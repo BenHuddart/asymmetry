@@ -22,7 +22,15 @@ from asymmetry.core.fitting.result_payload import (
 from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.project.json_values import decode_non_finite, encode_non_finite
 from asymmetry.core.pull_diagnostic import RefitOutcome
-from asymmetry.core.pull_request import make_pull_request, pull_model_unavailable_reason
+from asymmetry.core.pull_request import (
+    make_pull_request,
+    pull_acquisition_unavailable_reason,
+    pull_model_unavailable_reason,
+)
+
+_QUICK_FB_OPERATION = "quick_fb_asymmetry"
+# Laboratory-frame F/B ratios of one acquisition's counts, with no time or frame transform.
+_PULL_OPERATIONS = frozenset({"fb_asymmetry", _QUICK_FB_OPERATION, "red", "green"})
 
 
 class EngineRefit:
@@ -166,12 +174,16 @@ class PullFitInput:
             return "Pull Diagnostic cannot translate the executed frequency-offset constraints to laboratory parameters; ordinary fitting remains available."
         if not self.parameters.free_parameters:
             return "Fixed-only fits have no free-parameter Pull Diagnostic."
-        if self.dataset.histogram_observation is None:
+        observation = self.dataset.histogram_observation
+        if observation is None:
             return "Pull Diagnostic requires captured detector observations; transformed or curve-only fits are unsupported."
-        if self.dataset.effective_recipe is not None and self.dataset.effective_recipe.to_dict()[
-            "operation"
-        ] not in {"fb_asymmetry", "red", "green"}:
-            return "Pull Diagnostic requires an ordinary laboratory-frame F/B observation, not transformed data."
+        recipe = self.dataset.effective_recipe
+        if recipe is not None:
+            operation = recipe.to_dict()["operation"]
+            if operation not in _PULL_OPERATIONS:
+                return "Pull Diagnostic requires an ordinary laboratory-frame F/B observation, not transformed data."
+            if operation == _QUICK_FB_OPERATION:
+                return pull_acquisition_unavailable_reason(observation.source)
         return None
 
     def complete(self, result: FitResult):
@@ -184,6 +196,10 @@ class PullFitInput:
         options = json.loads(self.options_json)
         refit = EngineRefit(self.model, parameters, **options)
         observation = self.dataset.histogram_observation
+        recipe = self.dataset.effective_recipe
+        # A quick look and a counts-first replica can round the same bin centre
+        # differently. The captured binning already records the selected bin indices.
+        quick = recipe is not None and recipe.to_dict()["operation"] == _QUICK_FB_OPERATION
         request = make_pull_request(
             observation.source,
             self.model,
@@ -191,9 +207,11 @@ class PullFitInput:
             total_events=None,
             background_per_bin=None,
             track=[p.name for p in parameters.free_parameters],
-            time_range=(float(np.min(self.dataset.time)), float(np.max(self.dataset.time))),
+            time_range=None
+            if quick
+            else (float(np.min(self.dataset.time)), float(np.max(self.dataset.time))),
             binning=observation.binning,
-            source_recipe=self.dataset.effective_recipe,
+            source_recipe=recipe,
             refit_configuration=refit.configuration()
             | {
                 "source_fit_input_attribution": result.input_attribution,
