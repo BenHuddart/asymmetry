@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Reopen saved runs without a grouping profile with the same grouping and data,
+  so their saved fits stay current.
+
 - Build the integral scan from the runs selected in the Data Browser, even
   while a Batch series is open.
 
