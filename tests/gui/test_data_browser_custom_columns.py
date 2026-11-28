@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import QAbstractItemView, QInputDialog, QLineEdit
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.gui.panels.data_browser import (
@@ -117,6 +117,46 @@ def test_scroll_to_last_column_noop_without_extra_columns(qapp):
     # No extra column: must not raise and must leave the scrollbar untouched.
     panel._scroll_to_last_column()
     assert panel._table.horizontalScrollBar().value() == 0
+
+
+def test_mouse_edits_custom_column_after_scrolling_right(qapp):
+    panel = DataBrowserPanel()
+    panel.add_dataset(_dataset(1))
+    ds = _dataset(2)
+    panel.add_dataset(ds)
+    column = panel.add_custom_column("Anneal")
+    panel.resize(240, 200)
+    panel.show()
+    qapp.processEvents()
+
+    table = panel._table
+    table.setCurrentCell(0, 0)
+    for col in range(table.columnCount()):
+        table.horizontalHeader().resizeSection(col, 200)
+    qapp.processEvents()
+    bar = table.horizontalScrollBar()
+    scroll = bar.maximum()
+    assert scroll > 0
+    bar.setValue(scroll)
+    col_idx = table.columnCount() - 1
+    viewport = table.viewport()
+    pos = table.visualItemRect(table.item(1, col_idx)).center()
+    assert viewport.rect().contains(pos)
+
+    QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pos)
+    assert bar.value() == scroll
+    assert table.currentIndex().row() == 1
+    assert table.currentIndex().column() == col_idx
+
+    QTest.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=pos)
+    assert table.state() == QAbstractItemView.State.EditingState
+    editor = viewport.findChild(QLineEdit)
+    assert editor is not None
+    QTest.keyClicks(editor, "annealed")
+    QTest.keyClick(editor, Qt.Key.Key_Return)
+    qapp.processEvents()
+    assert panel.custom_column_value(ds, column.id) == "annealed"
+    panel.close()
 
 
 def test_custom_value_edit_stored_in_dataset_metadata(qapp):

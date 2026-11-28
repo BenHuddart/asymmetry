@@ -4244,25 +4244,21 @@ class DataBrowserPanel(QWidget):
                 event.type() == QEvent.Type.MouseButtonPress
                 and event.button() == Qt.MouseButton.LeftButton
             ):
-                row = self._table.rowAt(event.position().toPoint().y())
+                pos = event.position().toPoint()
+                row = self._table.rowAt(pos.y())
                 if row >= 0:
                     modifiers = event.modifiers()
-                    index = self._table.model().index(row, 0)
                     selection_model = self._table.selectionModel()
-
-                    # Chevron single-click: toggle collapse without changing
-                    # selection. ⓘ single-click: open the provenance popover,
-                    # likewise without disturbing the selection.
-                    _item = self._table.item(row, 0)
-                    if _item is not None:
-                        _gid = self._group_id_from_key(_item.data(self._GROUP_ROLE))
-                        if _gid is not None:
-                            _x = event.position().toPoint().x()
-                            if _x <= self._chevron_right_edge(row):
-                                self._toggle_group_collapsed(_gid)
+                    # Group controls leave selection untouched.
+                    label_item = self._table.item(row, 0)
+                    if label_item is not None:
+                        gid = self._group_id_from_key(label_item.data(self._GROUP_ROLE))
+                        if gid is not None:
+                            if pos.x() <= self._chevron_right_edge(row):
+                                self._toggle_group_collapsed(gid)
                                 return True
-                            if self._hit_info_indicator(row, _x):
-                                self._open_phase_popover(_gid, row)
+                            if self._hit_info_indicator(row, pos.x()):
+                                self._open_phase_popover(gid, row)
                                 return True
 
                     if bool(modifiers & Qt.KeyboardModifier.ShiftModifier):
@@ -4286,6 +4282,9 @@ class DataBrowserPanel(QWidget):
                     else:
                         self._selection_anchor_row = row
                         if selection_model is not None:
+                            index = self._table.indexAt(pos)
+                            if not index.isValid():
+                                index = self._table.model().index(row, 0)
                             selection_model.setCurrentIndex(
                                 index, QItemSelectionModel.SelectionFlag.NoUpdate
                             )

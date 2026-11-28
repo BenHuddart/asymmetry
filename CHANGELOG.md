@@ -155,6 +155,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   original data and fits and identifying both files in the log.
 - Keep a newly loaded run's own instrument and grouping when the project's grouping belongs to
   another instrument, and show grouping errors in the plot instead of the previous run's data.
+- Clicking a cell in a horizontally scrolled Data Browser no longer jumps back to
+  the first column, so custom-column cells can be double-clicked to edit.
 - Open **Grouping** on runs with missing detectors in the authored grouping,
   show the preview diagnostic, and let users repair the membership.
 - Returning from the FFT or MaxEnt view no longer replaces the time-domain fit
