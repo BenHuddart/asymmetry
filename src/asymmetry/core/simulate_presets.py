@@ -26,6 +26,7 @@ import numpy as np
 
 from asymmetry.core.data.dataset import Run
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.fitting.knight_shift import larmor_frequency_mhz
 from asymmetry.core.fitting.models import MODELS
 from asymmetry.core.simulate import build_builtin_template, simulate_run
 from asymmetry.core.utils.constants import GAUSS_TO_TESLA, MUON_GYROMAGNETIC_RATIO_MHZ_PER_T
@@ -144,6 +145,40 @@ def _generic_lf_specs() -> tuple[PresetRunSpec, ...]:
     )
 
 
+def _knight_shift_angle_specs() -> tuple[PresetRunSpec, ...]:
+    """Generate two axial Knight shifts with a shared contact term."""
+    expression = "Oscillatory * Exponential + Oscillatory * Exponential"
+    model = CompositeModel.from_expression(expression)
+    field_g = 2000.0
+    reference_mhz = larmor_frequency_mhz(field_g)
+    k_iso, k_ax_magnitude = 0.004, 0.003
+    specs = []
+    for angle_deg in range(0, 180, 15):
+        axial_factor = (3.0 * np.cos(np.deg2rad(angle_deg)) ** 2 - 1.0) / 2.0
+        specs.append(
+            PresetRunSpec(
+                model_name=expression,
+                model=model,
+                parameters={
+                    "A_1": 16.0,
+                    "frequency_1": reference_mhz * (1.0 + k_iso - k_ax_magnitude * axial_factor),
+                    "phase_1": 0.0,
+                    "Lambda_2": 0.03,
+                    "A_3": 8.0,
+                    "frequency_3": reference_mhz * (1.0 + k_iso + k_ax_magnitude * axial_factor),
+                    "phase_3": 0.0,
+                    "Lambda_4": 0.30,
+                },
+                title=f"Two-site Knight shift, {angle_deg}°",
+                temperature=100.0,
+                field=field_g,
+                field_state="TF",
+                total_events=80.0e6,
+            )
+        )
+    return tuple(specs)
+
+
 def _build_registry() -> dict[str, SimulatePreset]:
     fmuf = CompositeModel(["FmuF_Linear", "Constant"], operators=["+"])
     return {
@@ -245,6 +280,19 @@ def _build_registry() -> dict[str, SimulatePreset]:
                 ),
             ),
         ),
+        "knight_shift_angle": SimulatePreset(
+            key="knight_shift_angle",
+            label="Generic — two-site Knight shift angle scan",
+            chapter="Ch. 16",
+            description=(
+                "Twelve orientations in a 2000 G transverse field, with a shared contact "
+                "shift and opposite axial shifts. Different amplitudes and relaxation "
+                "rates distinguish the sites through both frequency crossings."
+            ),
+            template_key="ideal_continuous_fb",
+            seed=73,
+            specs=_knight_shift_angle_specs(),
+        ),
     }
 
 
@@ -263,9 +311,9 @@ def build_preset_runs(
     Each run is produced by :func:`asymmetry.core.simulate.simulate_run` on the
     preset's built-in instrument template, badged synthetic, and carries the
     preset key and textbook chapter in its ``metadata["simulation"]``
-    provenance. A scan preset (EuO, generic LF) returns several runs; seeds are the
-    preset's fixed seed offset by the member index, so the family is
-    reproducible. ``seed`` overrides the preset's fixed base seed when given.
+    provenance. A scan preset returns several runs. Each run uses the preset's
+    fixed seed plus the member index, making the scan reproducible. ``seed``
+    overrides the preset's fixed base seed when given.
 
     Raises :class:`KeyError` for an unknown preset key.
     """
