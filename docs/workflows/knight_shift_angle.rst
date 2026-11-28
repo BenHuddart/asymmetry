@@ -75,9 +75,9 @@ Walkthrough
 
 #. **Fit the two frequencies at each orientation.** Keep **F-B asymmetry**
    with **Bunch:** set to 1. Right-click the group and choose **Fit this
-   group…**. In **Batch**, use **Edit…** to build
-   ``Oscillatory * Exponential + Oscillatory * Exponential`` and confirm with
-   **OK**. Set **Fit range** to 0–9 µs and **Seeding** to
+   group…**. In **Batch**, click **Edit…**, then **Edit as text**. Replace
+   the expression with ``Oscillatory * Exponential + Oscillatory * Exponential``
+   and click **OK**. Set **Fit range** to 0–9 µs and **Seeding** to
    **Independent seeds**. Enter these values in the parameter table.
    Enable **Bounds** to enter the limits on the two frequency rows.
 
@@ -88,36 +88,36 @@ Walkthrough
         - Value
         - Type
         - Bounds
-      * - ``A_1``
-        - 16%
+      * - **A_1 (%)**
+        - 16
         - **Fixed**
         -
-      * - ``frequency_1``
-        - 27.21 MHz
+      * - **f_1 (MHz)**
+        - 27.21
         - **Local**
-        - 27–27.5 MHz
-      * - ``phase_1``
-        - 0 rad
+        - 27–27.5
+      * - **φ_1 (rad)**
+        - 0
         - **Fixed**
         -
-      * - ``Lambda_2``
-        - 0.03 µs\ :sup:`−1`
+      * - **λ_2 (µs⁻¹)**
+        - 0.03
         - **Fixed**
         -
-      * - ``A_3``
-        - 8%
+      * - **A_3 (%)**
+        - 8
         - **Fixed**
         -
-      * - ``frequency_3``
-        - 27.22 MHz
+      * - **f_3 (MHz)**
+        - 27.22
         - **Local**
-        - 27–27.5 MHz
-      * - ``phase_3``
-        - 0 rad
+        - 27–27.5
+      * - **φ_3 (rad)**
+        - 0
         - **Fixed**
         -
-      * - ``Lambda_4``
-        - 0.30 µs\ :sup:`−1`
+      * - **λ_4 (µs⁻¹)**
+        - 0.30
         - **Fixed**
         -
 
@@ -127,7 +127,7 @@ Walkthrough
    calibrated or fitted, with their uncertainties accounted for.
 
 #. **Convert to the Knight shift.** Right-click the group and choose
-   **Show series from this group**. In **Fit Parameters**, set **X:** to
+   **Show series from this group**. In **Fit Parameters**, set **x** to
    **Angle (°)**. Choose **Analysis → Knight shift analysis…**. In
    **Conversion**, select **Applied field (γ_µ·B)** and set **Unit** to
    **percent**. Each frequency becomes a branch in **Branches**. Use

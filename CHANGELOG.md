@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Generate and fit a 12-angle two-site Knight shift scan from **File → Simulate Preset**.
-
 - Report fitted frequency spacings descriptively and require a separate
   model comparison to assess spectral line multiplicity.
 - Use fitted frequency covariance for CLI line-spacing uncertainties and
@@ -122,6 +120,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Export every visible fit curve in plot text and GLE exports, with a separate
   file for each fit and one data table per dataset.
+
+### Added
+
+- Generate and fit a 12-angle two-site Knight shift scan from **File → Simulate Preset**.
 
 ## [0.29.0] - 2026-11-25
 
