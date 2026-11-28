@@ -65,8 +65,10 @@ def test_actual_loader_capture_and_reduction(tmp_path):
 
 
 @pytest.mark.parametrize("multiperiod", [False, True], ids=["nexus-v1", "nexus-v2-periods"])
-def test_loaded_recipe_captures_verified_acquisition(tmp_path, multiperiod):
+def test_loaded_recipe_captures_verified_acquisition(tmp_path, monkeypatch, multiperiod):
     from asymmetry.core.io import select_period
+    from asymmetry.core.transform.preparation import prepare_wizard_dataset
+    from asymmetry.core.utils.content import ContentReadError
     from tests.io.test_nexus_loader import _write_v2_file, h5py
 
     if multiperiod:
@@ -100,6 +102,28 @@ def test_loaded_recipe_captures_verified_acquisition(tmp_path, multiperiod):
                 (period, slot)
             }
         assert load(str(path), period=2).effective_recipe == cached[1]
+
+    def unavailable(*args, **kwargs):
+        raise ContentReadError("capture unavailable")
+
+    monkeypatch.setattr(ContentIdentity, "read", unavailable)
+    uncaptured = load(str(path))
+    views = [(dataset, uncaptured)]
+    if multiperiod:
+        views.extend((select_period(dataset, n), select_period(uncaptured, n)) for n in (1, 2))
+    for captured, unknown in views:
+        observation = captured.histogram_observation
+        assert observation.identity == unknown.histogram_observation.identity
+        fresh, control = (prepare_wizard_dataset(view, 2) for view in (captured, unknown))
+        assert fresh.n_points > 0
+        np.testing.assert_array_equal(fresh.time, control.time)
+        np.testing.assert_array_equal(fresh.asymmetry, control.asymmetry)
+        np.testing.assert_array_equal(fresh.error, control.error)
+        assert fresh.effective_recipe.identity == control.effective_recipe.identity
+        terms = fresh.effective_recipe.sources()
+        assert terms and all(term.expected == identity for term in terms)
+        assert all(term.expected is None for term in control.effective_recipe.sources())
+        assert observation.source.source_binding is captured.run.source_binding
 
 
 @pytest.mark.parametrize("suffix", [".bin", ".mdu", ".root"])

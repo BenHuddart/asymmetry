@@ -23,6 +23,7 @@ def capture_acquisition(decode):
         self, filepath, *, checkpoint=lambda: None, progress=lambda done, total: None, replay=None
     ):
         path = Path(filepath)
+        source_file = str(path)
         checkpoint()
         try:
             before = file_stamp(path.stat())
@@ -47,33 +48,40 @@ def capture_acquisition(decode):
                 identity = None
         binding = SourceBinding(identity, identity)
 
-        def bind(run):
+        def bind_run(run):
+            if run.source_file != source_file:
+                return run
             grouping = run.grouping
             if "period_inputs" in grouping:
                 grouping = dict(
-                    grouping, period_inputs=tuple(bind(r) for r in grouping["period_inputs"])
+                    grouping, period_inputs=tuple(bind_run(r) for r in grouping["period_inputs"])
                 )
             return replace(run, source_binding=binding, grouping=grouping)
 
         def bind_recipe(recipe):
             if identity is not None and recipe is not None:
-                return recipe.with_acquired_identity(str(path), identity)
+                return recipe.with_acquired_identity(source_file, identity)
             return recipe
+
+        def bind_observation(observation):
+            return replace(
+                observation,
+                source=bind_run(observation.source),
+                cached_periods=tuple(
+                    bind_observation(period) for period in observation.cached_periods
+                ),
+                cached_recipes=tuple(bind_recipe(recipe) for recipe in observation.cached_recipes),
+            )
 
         def bind_dataset(dataset):
             if dataset.run is None:
                 return dataset
             observation = dataset.histogram_observation
-            if identity is not None and observation is not None and observation.cached_recipes:
-                observation = replace(
-                    observation,
-                    cached_recipes=tuple(
-                        bind_recipe(recipe) for recipe in observation.cached_recipes
-                    ),
-                )
+            if identity is not None and observation is not None:
+                observation = bind_observation(observation)
             return replace(
                 dataset,
-                run=bind(dataset.run),
+                run=bind_run(dataset.run),
                 effective_recipe=bind_recipe(dataset.effective_recipe),
                 histogram_observation=observation,
             )
