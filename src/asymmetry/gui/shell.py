@@ -176,12 +176,21 @@ class ProjectShell(QWidget):
     def recover_untitled_autosaves(self) -> None:
         """Offer unclaimed untitled snapshots when the application starts."""
         directory = untitled_autosave_directory()
-        candidates = self._run_autosave_task(
-            "Checking untitled autosaves…",
-            lambda worker: recoverable_autosaves(
-                directory, checkpoint=partial(check_task_cancelled, worker)
-            ),
-        )
+        log = self.current_page()._log_panel.log
+
+        def scan(worker):
+            errors = []
+            candidates = recoverable_autosaves(
+                directory, checkpoint=partial(check_task_cancelled, worker), on_error=errors.append
+            )
+            return candidates, errors
+
+        scanned = self._run_autosave_task("Checking untitled autosaves…", scan)
+        if scanned is None:
+            return
+        candidates, errors = scanned
+        for message in errors:
+            log(message)
         if not candidates:
             return
         dialog = QMessageBox(self)
@@ -217,18 +226,19 @@ class ProjectShell(QWidget):
             return
         try:
             for message in batch.errors:
-                self.current_page()._log_panel.log(message)
+                log(message)
             while batch.claims:
+                page = self.add_project()
                 snapshot = batch.claims.popleft()
                 opened = False
                 try:
-                    page = self.add_project()
                     opened = page._open_project_file(snapshot)
-                    if not opened:
-                        self.close_page(page)
+                except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
+                    log(f"Could not restore untitled autosave {snapshot.path.name}: {exc}")
                 finally:
                     if not opened:
                         snapshot.release()
+                        self.close_page(page)
         finally:
             batch.release()
 

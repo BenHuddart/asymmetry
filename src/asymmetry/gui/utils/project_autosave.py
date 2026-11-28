@@ -149,13 +149,35 @@ class ProjectAutosave:
             self._recovery_original = snapshot
             return
         if snapshot.path.name == LEGACY_AUTOSAVE_NAME:
-            try:
-                snapshot = snapshot.move_to(self._new_snapshot_path)
-            except OSError as exc:
-                window._log_panel.log(f"Could not move untitled autosave: {exc}")
-                self._recovery_original = snapshot
-                return
+            self._move_legacy_snapshot(snapshot)
+        else:
+            self._snapshot = snapshot
+
+    def _move_legacy_snapshot(self, snapshot: UntitledAutosave) -> None:
+        self._recovery_original = snapshot
+        self._window._project_save_active = True
+        destination = self._new_snapshot_path
+
+        def move(worker):
+            check_task_cancelled(worker)
+            # A committed rename consumes the old lease and must deliver the new one.
+            return snapshot.move_to(destination)
+
+        self._window._tasks.start(
+            move,
+            on_finished=self._legacy_moved,
+            on_error=self._legacy_move_failed,
+            on_cancelled=self._write_ended,
+        )
+
+    def _legacy_moved(self, snapshot: UntitledAutosave) -> None:
         self._snapshot = snapshot
+        self._recovery_original = None
+        self._write_ended()
+
+    def _legacy_move_failed(self, message: str) -> None:
+        self._window._log_panel.log(f"Could not move untitled autosave: {message}")
+        self._write_ended()
 
     def saved(self, previous_path: str | None, path: str) -> None:
         """Remove snapshots replaced by a save of the current project generation."""

@@ -127,7 +127,9 @@ class RecoverableAutosave:
                 snapshot.release()
 
 
-def recoverable_autosaves(directory: Path, *, checkpoint=None) -> list[RecoverableAutosave]:
+def recoverable_autosaves(
+    directory: Path, *, checkpoint=None, on_error=None
+) -> list[RecoverableAutosave]:
     """List untitled snapshots that are not in use, most recent first."""
     paths = directory.iterdir() if directory.is_dir() else ()
     candidates = []
@@ -136,17 +138,22 @@ def recoverable_autosaves(directory: Path, *, checkpoint=None) -> list[Recoverab
             checkpoint()
         if path.name != LEGACY_AUTOSAVE_NAME and not fnmatchcase(path.name, _UNTITLED_PATTERN):
             continue
-        if RecoverableAutosave.read(path) is None:
-            continue
-        snapshot = UntitledAutosave.claim(path)
-        if snapshot is None:
-            continue
         try:
-            candidate = RecoverableAutosave.read(path)
-            if candidate is not None:
-                candidates.append(candidate)
-        finally:
-            snapshot.release()
+            if RecoverableAutosave.read(path) is None:
+                continue
+            snapshot = UntitledAutosave.claim(path)
+            if snapshot is None:
+                continue
+            try:
+                candidate = RecoverableAutosave.read(path)
+                if candidate is not None:
+                    candidates.append(candidate)
+            finally:
+                snapshot.release()
+        except OSError as exc:
+            if on_error is None:
+                raise
+            on_error(f"Could not check untitled autosave {path.name}: {exc}")
     return sorted(candidates, key=lambda candidate: (-candidate.modified_ns, candidate.path.name))
 
 

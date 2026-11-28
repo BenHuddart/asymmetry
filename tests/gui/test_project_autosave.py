@@ -31,6 +31,10 @@ import asymmetry.gui.utils.project_preparation as preparation_module  # noqa: E4
 from asymmetry.core.project.schema import save_project as core_save_project  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.shell import ProjectShell  # noqa: E402
+from asymmetry.gui.utils.untitled_autosave import (  # noqa: E402
+    UntitledAutosave,
+    recoverable_autosaves,
+)
 from tests._qt_helpers import wait_for  # noqa: E402
 
 
@@ -69,7 +73,6 @@ def _select_startup_recovery(monkeypatch, shell, choice="Recover", before_click=
 def test_startup_recovers_runs_and_fits_into_a_dirty_untitled_tab(
     qapp, tmp_path, monkeypatch, untitled_shell, legacy
 ) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
     from tests.project.test_source_decisions import owned_project
 
     source, state = owned_project(tmp_path)
@@ -84,6 +87,7 @@ def test_startup_recovers_runs_and_fits_into_a_dirty_untitled_tab(
     _select_startup_recovery(monkeypatch, untitled_shell)
 
     recovered = untitled_shell.current_page()
+    wait_for(lambda: not recovered._project_save_active, qapp)
     assert untitled_shell.pages() == [start, recovered]
     assert recovered._dirty and recovered._current_project_path is None
     assert recovered._data_browser.get_dataset(run).run.source_file == str(source)
@@ -106,8 +110,6 @@ def test_startup_recovers_runs_and_fits_into_a_dirty_untitled_tab(
 def test_failed_startup_recovery_keeps_snapshot_available(
     qapp, tmp_path, monkeypatch, untitled_shell
 ) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-
     directory = tmp_path / "app-data" / "autosave"
     directory.mkdir(parents=True)
     snapshot = directory / "untitled-malformed.autosave.asymp"
@@ -122,6 +124,117 @@ def test_failed_startup_recovery_keeps_snapshot_available(
     assert untitled_shell.pages() == [start]
     assert snapshot.read_text() == "{broken"
     assert [candidate.path for candidate in recoverable_autosaves(directory)] == [snapshot]
+
+
+def test_restore_error_keeps_failed_snapshot_and_recovers_next(
+    tmp_path, monkeypatch, untitled_shell
+):
+    from asymmetry.core.project import CURRENT_SCHEMA_VERSION
+    from tests.project.test_source_decisions import owned_project
+
+    initial = untitled_shell.current_page()
+    directory = initial._autosave.path().parent
+    directory.mkdir(parents=True)
+    valid = directory / "untitled-valid.autosave.asymp"
+    malformed = directory / "untitled-invalid-plot.autosave.asymp"
+    _source, state = owned_project(tmp_path)
+    core_save_project(state, valid)
+    core_save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": [],
+            "plot_state": {"fit_components": [{"y": ["bad"]}]},
+        },
+        malformed,
+    )
+    os.utime(valid, (1, 1))
+    original = malformed.read_bytes()
+    messages = []
+    monkeypatch.setattr(initial._log_panel, "log", messages.append)
+
+    _select_startup_recovery(monkeypatch, untitled_shell)
+
+    recovered = untitled_shell.current_page()
+    assert untitled_shell.pages() == [initial, recovered]
+    assert recovered._dirty
+    assert recovered._data_browser.get_dataset(state["datasets"][0]["run_number"]) is not None
+    assert recovered._autosave.path() == valid
+    assert any(malformed.name in message and "bad" in message for message in messages)
+    assert malformed.read_bytes() == original
+    assert [candidate.path for candidate in recoverable_autosaves(directory)] == [malformed]
+
+
+@pytest.mark.parametrize("stage", ["discovery", "claim"])
+def test_lock_error_on_one_snapshot_keeps_other_candidates(
+    monkeypatch, untitled_shell, stage
+) -> None:
+    initial = untitled_shell.current_page()
+    directory = initial._autosave.path().parent
+    directory.mkdir(parents=True)
+    unavailable = directory / "untitled-unlockable.autosave.asymp"
+    valid = directory / "untitled-good.autosave.asymp"
+    for path in (unavailable, valid):
+        core_save_project(initial.collect_project_state(), path)
+    original = unavailable.read_bytes()
+    claim = UntitledAutosave.claim
+    blocked = iter((stage == "discovery", True))
+    messages = []
+
+    def claim_snapshot(path):
+        if path == unavailable and next(blocked):
+            raise OSError("Could not create lock sidecar")
+        return claim(path)
+
+    monkeypatch.setattr(UntitledAutosave, "claim", claim_snapshot)
+    monkeypatch.setattr(initial._log_panel, "log", messages.append)
+    _select_startup_recovery(monkeypatch, untitled_shell)
+
+    recovered = untitled_shell.current_page()
+    assert untitled_shell.pages() == [initial, recovered]
+    assert recovered._autosave.path() == valid
+    assert any(unavailable.name in message and "lock sidecar" in message for message in messages)
+    assert unavailable.read_bytes() == original
+
+
+def test_legacy_move_keeps_committed_lease_when_cancelled_after_rename(
+    qapp, monkeypatch, win
+) -> None:
+    from threading import Event
+
+    destination = win._autosave.path()
+    directory = destination.parent
+    directory.mkdir(parents=True)
+    legacy = directory / "untitled.autosave.asymp"
+    original = b'{"legacy": true}'
+    legacy.write_bytes(original)
+    snapshot = UntitledAutosave.claim(legacy)
+    assert snapshot is not None
+    moved, deliver = Event(), Event()
+    ran_on_gui = []
+    gui_thread = qapp.thread()
+    move_to = UntitledAutosave.move_to
+
+    def pause_after_move(claim, path):
+        ran_on_gui.append(QThread.currentThread() == gui_thread)
+        owned = move_to(claim, path)
+        moved.set()
+        deliver.wait(5)
+        return owned
+
+    monkeypatch.setattr(UntitledAutosave, "move_to", pause_after_move)
+    win._autosave._move_legacy_snapshot(snapshot)
+    _, worker = win._tasks._live[-1]
+    try:
+        wait_for(moved.is_set, qapp)
+        worker.cancel()
+    finally:
+        deliver.set()
+    wait_for(lambda: not win._project_save_active, qapp)
+
+    assert ran_on_gui == [False]
+    assert not legacy.exists()
+    assert destination.read_bytes() == original
+    assert recoverable_autosaves(directory) == []
 
 
 def test_combined_recovery_reuses_snapshot_for_next_autosave(
@@ -176,7 +289,6 @@ def test_combined_recovery_reuses_snapshot_for_next_autosave(
 def test_history_only_recovery_keeps_original_bytes_until_a_real_save(
     qapp, tmp_path, monkeypatch, untitled_shell
 ) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
     from tests.io.test_acquisition_content import acquisition
     from tests.project.test_source_decisions import owned_project
 
@@ -221,8 +333,6 @@ def test_history_only_recovery_keeps_original_bytes_until_a_real_save(
 
 
 def test_quit_keeps_live_leases_until_all_tabs_accept(qapp, monkeypatch, untitled_shell) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-
     first = untitled_shell.current_page()
     second = untitled_shell.add_project()
     for page in (first, second):
@@ -246,8 +356,6 @@ def test_quit_keeps_live_leases_until_all_tabs_accept(qapp, monkeypatch, untitle
 
 
 def test_save_as_outrun_by_an_edit_keeps_untitled_snapshot_locked(qapp, tmp_path, win) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-
     win._mark_dirty()
     original = win._autosave.path()
     win._autosave.write()
@@ -361,8 +469,6 @@ def test_untitled_tab_cleanup_keeps_other_tabs_snapshot(
 
 
 def test_discovery_offers_legacy_and_unlocked_snapshots_only(tmp_path) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-
     names = (
         "untitled.autosave.asymp",
         "untitled-first.autosave.asymp",
@@ -383,8 +489,6 @@ def test_discovery_offers_legacy_and_unlocked_snapshots_only(tmp_path) -> None:
 
 
 def test_recovery_reclaims_snapshot_and_checks_it_is_still_the_offered_file(tmp_path) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-
     path = tmp_path / "untitled-project.autosave.asymp"
     path.write_text("{}")
     (candidate,) = recoverable_autosaves(tmp_path)
@@ -407,8 +511,6 @@ def test_recovery_reclaims_snapshot_and_checks_it_is_still_the_offered_file(tmp_
 
 
 def test_legacy_snapshot_moves_without_releasing_the_live_lease(tmp_path) -> None:
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-
     legacy = tmp_path / "untitled.autosave.asymp"
     legacy.write_text('{"previous": true}')
     (candidate,) = recoverable_autosaves(tmp_path)
@@ -477,7 +579,7 @@ def test_cancelled_batch_releases_already_claimed_snapshots(tmp_path) -> None:
     from types import SimpleNamespace
 
     from asymmetry.gui.tasks import TaskCancelledError
-    from asymmetry.gui.utils.untitled_autosave import act_on_autosaves, recoverable_autosaves
+    from asymmetry.gui.utils.untitled_autosave import act_on_autosaves
 
     for name in ("untitled-one.autosave.asymp", "untitled-two.autosave.asymp"):
         (tmp_path / name).write_text("{}")
@@ -495,7 +597,6 @@ def test_cancelled_dialog_releases_batch_delivered_after_cancel(qapp, tmp_path, 
     from asymmetry.gui.utils.untitled_autosave import (
         AutosaveBatch,
         act_on_autosaves,
-        recoverable_autosaves,
     )
 
     (tmp_path / "untitled-delayed.autosave.asymp").write_text("{}")
