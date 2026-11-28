@@ -22,7 +22,7 @@ from asymmetry.core.transform.fb_counts import (
 )
 from asymmetry.core.transform.grouping import shared_automatic_alpha
 from asymmetry.core.transform.rebin import BinningSpec
-from asymmetry.core.transform.t0 import resolve_selected_timing
+from asymmetry.core.transform.t0 import EFFECTIVE_DETECTOR_T0_KEY, resolve_selected_timing
 
 PERIOD_SUM_POLICY = "pooled_prepared_counts_v1"
 
@@ -55,6 +55,7 @@ def corrected_period_counts(
     allow_incomplete: bool = False,
     context: str = "",
     timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
     native_time_range: tuple[float | None, float | None] | None = None,
 ) -> dict[str, ForwardBackwardCounts]:
     """Coordinate F/B and contributing-period corrections before any statistic."""
@@ -97,6 +98,7 @@ def corrected_period_counts(
             and "period_inputs" not in effective
             and "t0_policy" in effective
             and "effective_t0_sources" not in effective
+            and EFFECTIVE_DETECTOR_T0_KEY not in effective
         ):
             policy = effective["t0_policy"]
             resolve_selected_timing(
@@ -120,6 +122,7 @@ def corrected_period_counts(
             if periods is not None
             else metadata,
             cancel_check=cancel_check,
+            timing_search=constituent_timing_search,
         )
         for label, (selected, effective) in selections.items()
     }

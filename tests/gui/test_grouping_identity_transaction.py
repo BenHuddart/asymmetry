@@ -480,3 +480,171 @@ def test_auto_timing_broadcast_uses_each_followers_acquisition(qapp):
     assert "detector_t0_sources" not in second.run.grouping
     assert second.run.grouping["first_good_bin"] == 135
     assert second.run.grouping["last_good_bin"] == 212
+
+
+@pytest.mark.parametrize("during_broadcast", [False, True])
+def test_grouping_timing_cancel_leaves_all_existing_state(qapp, monkeypatch, during_broadcast):
+    import asymmetry.gui.mainwindow as mainwindow_module
+
+    first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    window = MainWindow()
+    for dataset in (first, second):
+        window._data_browser.add_dataset(dataset)
+    first.metadata["grouping_profile"] = "GPS"
+    second.metadata.update(grouping_profile="GPS", grouping_overrides=True)
+    profile = profile_from_payload(
+        first.run.grouping, "GPS", profile_fingerprint_for_run(first.run), active=True
+    )
+    window._grouping_profiles = [profile]
+    request = {
+        "run_numbers": [4700, 4701],
+        "groups": first.run.grouping["groups"],
+        "forward_group": 3,
+        "backward_group": 4,
+        "t0_policy": {"mode": "auto_detect"},
+        "good_window_policy": {"mode": "from_file"},
+    }
+
+    class AcceptedDialog:
+        DialogCode = QDialog.DialogCode
+        t0_apply_warnings = ()
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def exec(self):
+            return self.DialogCode.Accepted
+
+        def get_grouping_result(self):
+            if during_broadcast:
+                raise ValueError("Time-zero detection canceled.")
+            return request
+
+        def get_profile_result(self):
+            return {
+                "profile": deepcopy(profile),
+                "assignments": {4700: "GPS", 4701: "GPS"},
+                "newly_reattached": {4701},
+            }
+
+    from asymmetry.core.transform.t0 import find_t0_for_run
+
+    calls = []
+
+    def search(histograms, metadata, **kwargs):
+        calls.append(metadata["run_number"])
+        if len(calls) == 2:
+            raise ValueError("Time-zero detection canceled.")
+        return find_t0_for_run(histograms, metadata)
+
+    monkeypatch.setattr(mainwindow_module, "GroupingDialog", AcceptedDialog)
+    monkeypatch.setattr(mainwindow_module, "search_t0_with_progress", search)
+    before = [
+        (
+            deepcopy(ds.metadata),
+            deepcopy(ds.run.grouping),
+            (ds.time.copy(), ds.asymmetry.copy(), ds.error.copy()),
+        )
+        for ds in (first, second)
+    ]
+    window._open_shared_grouping_dialog(selected_run_number=4700)
+
+    assert calls == ([] if during_broadcast else [4700, 4701])
+    assert window._grouping_profiles[0] is profile
+    for dataset, (metadata, grouping, arrays) in zip((first, second), before, strict=True):
+        assert dataset.metadata == metadata
+        assert dataset.run.grouping == grouping
+        for applied, previous in zip(
+            (dataset.time, dataset.asymmetry, dataset.error), arrays, strict=True
+        ):
+            np.testing.assert_array_equal(applied, previous)
+
+
+def test_apply_saved_held_timing_preserves_explicit_legacy_override(qapp):
+    dataset = gps_pair_timing_dataset()
+    green = gps_pair_timing_dataset(bin_shift=4)
+    dataset.run.grouping["period_histograms"] = [dataset.run.histograms, green.run.histograms]
+    window = MainWindow()
+    detector_t0s = [136, 136, 130, 130, 128, 128]
+    payload = {
+        **dataset.run.grouping,
+        "forward_group": 3,
+        "backward_group": 4,
+        "period_mode": "red",
+        "good_window_policy": {"mode": "from_file"},
+        "t0_policy": {"mode": "from_file"},
+        "effective_detector_t0_bins": detector_t0s,
+    }
+    assert window._apply_grouping_settings_to_dataset(dataset, PreparedGrouping(payload))[0]
+    assert dataset.run.grouping["t0_bin"] == 130
+    assert dataset.run.grouping["effective_detector_t0_bins"] == detector_t0s
+    assert dataset.time[0] == pytest.approx(0)
+
+
+@pytest.mark.parametrize(
+    ("mode", "policy", "expected", "offset", "scanned"),
+    [
+        ("red", {"mode": "auto_detect"}, [125, 126], 5, [132]),
+        ("green", {"mode": "auto_detect"}, [129, 130], 5, [136]),
+        ("green_minus_red", {"mode": "auto_detect"}, [125, 126], 5, [132, 136]),
+        ("green", {"mode": "manual", "offset_bins": 2}, [130, 130], 4, []),
+    ],
+)
+def test_prepared_held_period_timing_uses_its_acquired_grid(
+    qapp, mode, policy, expected, offset, scanned
+):
+    from asymmetry.core.transform.t0 import find_t0_for_run
+    from asymmetry.gui.windows.grouping.apply_timing import GroupingTimingSearches
+
+    red, green = gps_pair_timing_dataset(), gps_pair_timing_dataset(bin_shift=4)
+    red.run.grouping["period_histograms"] = [red.run.histograms, green.run.histograms]
+    request = {
+        **red.run.grouping,
+        "forward_group": 3,
+        "backward_group": 4,
+        "period_mode": mode,
+        "t0_policy": policy,
+        "good_window_policy": {"mode": "from_file"},
+    }
+    calls = []
+
+    def search(histograms, metadata):
+        calls.append(int(np.argmax(histograms[0].counts)))
+        return find_t0_for_run(histograms, metadata)
+
+    timing = GroupingTimingSearches()
+    timing.prepare(red.run, request, search)
+    assert calls == scanned
+    assert MainWindow()._apply_grouping_settings_to_dataset(red, request, timing_searches=timing)[0]
+    assert red.run.grouping["effective_detector_t0_bins"][2:4] == expected
+    assert red.run.grouping["t_good_offset"] == offset
+    assert red.time[0] == pytest.approx(offset * red.run.histograms[0].bin_width)
+
+
+def test_mapped_timing_uses_prepared_originals(qapp):
+    from asymmetry.core.io.periods import combine_mapped_periods
+    from asymmetry.core.transform.t0 import find_t0_for_run
+    from asymmetry.gui.windows.grouping.apply_timing import prepare_mapped_grouping_timing
+
+    originals = [gps_pair_timing_dataset(4700 + index, bin_shift=index * 4) for index in range(3)]
+    mapping = {1: "red", 2: "red", 3: "ignore"}
+    request = {
+        "groups": originals[0].run.grouping["groups"],
+        "forward_group": 3,
+        "backward_group": 4,
+        "t0_policy": {"mode": "auto_detect"},
+        "good_window_policy": {"mode": "from_file"},
+    }
+    calls = []
+
+    def search(histograms, metadata):
+        calls.append((metadata["run_number"], int(np.argmax(histograms[0].counts))))
+        return find_t0_for_run(histograms, metadata)
+
+    timing = prepare_mapped_grouping_timing(originals, mapping, request, search)
+    assert calls == [(4700, 132), (4701, 136)]
+    dataset = combine_mapped_periods(originals, mapping)
+    assert MainWindow()._apply_grouping_settings_to_dataset(
+        dataset, request, timing_searches=timing
+    )[0]
+    assert dataset.time[0] == pytest.approx(0.080)

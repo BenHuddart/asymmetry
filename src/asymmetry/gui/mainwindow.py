@@ -358,7 +358,12 @@ from asymmetry.gui.windows.global_parameter_fit_window import (
     GlobalParameterFitWindow,
     StudySidebarEntry,
 )
-from asymmetry.gui.windows.grouping.apply_timing import apply_grouping_timing
+from asymmetry.gui.windows.grouping.apply_timing import (
+    apply_grouping_timing,
+    mapping_siblings,
+    prepare_dialog_grouping_timing,
+    timing_search_options,
+)
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
 from asymmetry.gui.windows.joint_fit_window import (
@@ -4297,11 +4302,7 @@ class MainWindow(QMainWindow):
         selected_run_numbers: list[int] | None = None,
     ) -> None:
         """Show shared grouping dialog and apply settings to selected datasets."""
-        all_datasets = (
-            self._data_browser.get_all_datasets()
-            if hasattr(self._data_browser, "get_all_datasets")
-            else []
-        )
+        all_datasets = self._data_browser.get_all_datasets()
         (
             dialog_datasets,
             _reference_dataset,
@@ -4334,18 +4335,29 @@ class MainWindow(QMainWindow):
         if dialog.exec() != dialog.DialogCode.Accepted:
             return
 
-        # Advisory t0 verdicts remain inspectable after the dialog closes.
+        mapping = getattr(dialog, "period_mapping_request", None)
+        try:
+            grouping_result = dialog.get_grouping_result()
+            if not grouping_result:
+                return
+            profile_result = (
+                dialog.get_profile_result() if hasattr(dialog, "get_profile_result") else None
+            )
+            timing, mapped_timing = prepare_dialog_grouping_timing(
+                dialog_datasets,
+                grouping_result,
+                profile_result,
+                self._grouping_profiles,
+                search=partial(search_t0_with_progress, parent=self),
+                mapping=mapping,
+                all_datasets=all_datasets,
+            )
+        except (ValueError, OSError) as exc:
+            self.statusBar().showMessage(str(exc), 8000)
+            return
         for warning in dialog.t0_apply_warnings:
             self._log_panel.log(f"Time zero: {warning}", tag="grouping")
 
-        grouping_result = dialog.get_grouping_result()
-        if not grouping_result:
-            return
-
-        # Shared profiles and per-run overrides retain separate owners.
-        profile_result = (
-            dialog.get_profile_result() if hasattr(dialog, "get_profile_result") else None
-        )
         override_updated_runs: list[int] = []
         reassigned_runs: list[int] = []
         if profile_result is not None:
@@ -4378,9 +4390,11 @@ class MainWindow(QMainWindow):
                 self._record_instrument_choice(selected_dataset, identity_edit)
             self._reconcile_grouping_overrides(dialog_datasets, profile_result)
             override_updated_runs = self._apply_grouping_override_edits(
-                dialog_datasets, profile_result
+                dialog_datasets, profile_result, timing
             )
-            reassigned_runs = self._apply_profile_assignments(dialog_datasets, profile_result)
+            reassigned_runs = self._apply_profile_assignments(
+                dialog_datasets, profile_result, timing
+            )
 
         # An empty authored run list applies the shared profile to no runs.
         raw_run_numbers = grouping_result.get("run_numbers")
@@ -4397,7 +4411,6 @@ class MainWindow(QMainWindow):
         deadtime_missing = 0
         background_applied = 0
         background_missing = 0
-        first_updated_dataset = None
         updated_run_numbers: list[int] = []
         skip_reasons: list[str] = []
 
@@ -4406,7 +4419,9 @@ class MainWindow(QMainWindow):
                 continue
             try:
                 applied, outcomes = self._apply_grouping_settings_to_dataset(
-                    dataset, grouping_result
+                    dataset,
+                    grouping_result,
+                    **timing_search_options(timing, int(dataset.run_number)),
                 )
             except (ValueError, OSError) as exc:
                 skipped += 1
@@ -4416,7 +4431,6 @@ class MainWindow(QMainWindow):
                 skipped += 1
                 continue
             if profile_result is not None:
-                # The run follows the profile just saved: record the assignment.
                 self._assign_dataset_profile(dataset, profile_result["profile"].name)
             dt_applied = all(
                 item.deadtime.status == CorrectionStatus.APPLIED for item in outcomes.values()
@@ -4431,19 +4445,14 @@ class MainWindow(QMainWindow):
 
             if dataset is self._current_dataset:
                 self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
-            if first_updated_dataset is None:
-                first_updated_dataset = dataset
-            try:
-                updated_run_numbers.append(int(dataset.run_number))
-            except (TypeError, ValueError):
-                pass
+            updated_run_numbers.append(int(dataset.run_number))
             updated += 1
 
-        mapping_request = getattr(dialog, "period_mapping_request", None)
-        if mapping_request:
-            self._create_period_mapped_dataset(mapping_request, grouping_result)
+        if mapping:
+            self._create_period_mapped_dataset(
+                mapping, grouping_result, timing_searches=mapped_timing
+            )
 
-        rebuilt_combined_dataset = None
         if (
             updated > 0
             and combined_target_run_number is not None
@@ -4456,7 +4465,6 @@ class MainWindow(QMainWindow):
                 combined_target_run_number
             )
             if rebuilt_combined_dataset is not None:
-                first_updated_dataset = rebuilt_combined_dataset
                 if self._current_dataset is not None and int(
                     self._current_dataset.run_number
                 ) == int(combined_target_run_number):
@@ -4514,9 +4522,6 @@ class MainWindow(QMainWindow):
             if overridden and not override_updated_runs:
                 parts[0] += f" ({overridden} overridden run(s) unchanged)"
             self.statusBar().showMessage("; ".join(parts), 8000)
-        elif override_updated_runs:
-            runs = ", ".join(str(r) for r in override_updated_runs)
-            self.statusBar().showMessage(f"Updated override(s) for run(s) {runs}", 8000)
 
     def _dataset_has_grouping_override(self, dataset) -> bool:
         """An explicit override stays authoritative while its base profile is unavailable."""
@@ -4563,12 +4568,8 @@ class MainWindow(QMainWindow):
         else:
             metadata.pop("grouping_profile", None)
 
-    def _resolve_named_profile_for_run(self, name: str, run) -> dict | None:
-        """Resolve the named profile (of the run's fingerprint) onto *run*.
-
-        Returns the effective grouping payload, or ``None`` when no profile of
-        that name matches the run's fingerprint.
-        """
+    def _resolve_named_profile_for_run(self, name, run, *, timing_searches=None):
+        """Resolve the named profile belonging to this run’s fingerprint."""
         profile = named_profile_for_run(self._grouping_profiles, name, run)
         if profile is None:
             return None
@@ -4576,6 +4577,9 @@ class MainWindow(QMainWindow):
             profile,
             run,
             reference_resolver=self._resolve_background_reference,
+            timing_search=timing_searches.for_profile(run, profile.period_mode)
+            if timing_searches is not None
+            else None,
         )
 
     def _store_grouping_profile(
@@ -4676,15 +4680,8 @@ class MainWindow(QMainWindow):
         if remaining and not any(p.active for p in remaining):
             remaining[0].active = True
 
-    def _apply_profile_assignments(self, datasets, profile_result: dict) -> list[int]:
-        """Reconcile the dialog's run→profile assignment map into the datasets.
-
-        Every listed run's assignment is recorded. Runs whose assignment moved
-        to (or that reattached to) a profile *other than the edited one* are
-        re-resolved against that profile — the main apply loop only covers the
-        edited profile's followers. Returns the run numbers whose grouping was
-        re-resolved here (for cache invalidation).
-        """
+    def _apply_profile_assignments(self, datasets, profile_result, timing=None) -> list[int]:
+        """Record assignments and re-resolve moved followers outside the edited profile."""
         assignments = {
             int(rn): str(name) for rn, name in (profile_result.get("assignments") or {}).items()
         }
@@ -4709,10 +4706,11 @@ class MainWindow(QMainWindow):
             dataset = by_run.get(rn)
             if dataset is None or dataset.run is None:
                 continue
-            payload = self._resolve_named_profile_for_run(name, dataset.run)
+            options = timing_search_options(timing, rn)
+            payload = self._resolve_named_profile_for_run(name, dataset.run, **options)
             if payload is None:
                 continue
-            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, payload)
+            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, payload, **options)
             if not applied:
                 continue
             if dataset is self._current_dataset:
@@ -4721,14 +4719,7 @@ class MainWindow(QMainWindow):
         return sorted(updated)
 
     def _reconcile_grouping_overrides(self, datasets, profile_result: dict) -> None:
-        """Apply the scope panel's release/reattach decisions to the datasets.
-
-        A *newly released* run freezes its current grouping as a per-run override
-        (flagged in metadata for the browser badge and the project's
-        ``grouping_overrides`` persistence) and keeps the saved profile as its
-        assignment — the *base* profile Reattach returns it to; a *newly
-        reattached* run drops the override so it follows the profile again.
-        """
+        """Record releases and reattachments without replacing their retained base profile."""
         profile = profile_result.get("profile")
         profile_name = profile.name if profile is not None else None
         assignments = {
@@ -4752,7 +4743,7 @@ class MainWindow(QMainWindow):
                 if base:
                     self._assign_dataset_profile(dataset, base)
 
-    def _apply_grouping_override_edits(self, datasets, profile_result: dict) -> list[int]:
+    def _apply_grouping_override_edits(self, datasets, profile_result, timing=None) -> list[int]:
         """Apply each released run's captured override and return the updated runs."""
         override_edits = profile_result.get("override_edits") or {}
         if not override_edits:
@@ -4763,7 +4754,9 @@ class MainWindow(QMainWindow):
             dataset = by_run.get(int(run_number))
             if dataset is None or dataset.run is None:
                 continue
-            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, dict(payload))
+            applied, _dt = self._apply_grouping_settings_to_dataset(
+                dataset, dict(payload), **timing_search_options(timing, int(run_number))
+            )
             if not applied:
                 continue
             # The run keeps its override badge: the edit is its new override.
@@ -4997,7 +4990,7 @@ class MainWindow(QMainWindow):
                 target[key] = grouping_result.get(key)
 
     def _apply_grouping_settings_to_dataset(
-        self, dataset, grouping_result: dict | PreparedGrouping
+        self, dataset, grouping_result: dict | PreparedGrouping, *, timing_searches=None
     ) -> tuple[bool, dict[str, CorrectionOutcomes]]:
         """Apply atomically, returning success and each period's correction outcomes."""
         run = dataset.run
@@ -5253,7 +5246,11 @@ class MainWindow(QMainWindow):
             excluded_detectors=resolution_grouping["excluded_detectors"],
             period_mode=period_mode,
         )
-        timing_search = partial(search_t0_with_progress, parent=self)
+        fallback_search = partial(search_t0_with_progress, parent=self)
+        timing_search = fallback_search if timing_searches is None else timing_searches.for_period
+        constituent_search = (
+            fallback_search if timing_searches is None else timing_searches.for_original
+        )
         t0_bin, first_good, last_good = apply_grouping_timing(
             candidate,
             grouping,
@@ -5349,6 +5346,7 @@ class MainWindow(QMainWindow):
             metadata=reference_observation_metadata(candidate),
             reference_resolver=partial(background_reference_for_grouping, reference),
             timing_search=timing_search,
+            constituent_timing_search=constituent_search,
         )
         outcomes = reduced.corrections
         for key in ("background_method", "background_values", "background_details"):
@@ -5486,11 +5484,10 @@ class MainWindow(QMainWindow):
         """Return whether *mode* applies to this dataset (per-mode gating)."""
         return str(mode) in available_background_modes()
 
-    def _create_period_mapped_dataset(self, request: dict, grouping_result: dict) -> None:
-        """Build and register the combined red/green dataset for a mapping."""
-        run_numbers = [int(v) for v in request.get("period_run_numbers", [])]
-        siblings = [self._data_browser.get_dataset(number) for number in run_numbers]
-        if len(siblings) < 3 or any(ds is None or ds.run is None for ds in siblings):
+    def _create_period_mapped_dataset(self, request, grouping_result, *, timing_searches=None):
+        """Register the combined red/green dataset for the acquired mapping."""
+        siblings = mapping_siblings(self._data_browser.get_all_datasets(), request)
+        if not siblings:
             self.statusBar().showMessage(
                 "Period mapping skipped: per-period datasets are no longer loaded.", 8000
             )
@@ -5512,7 +5509,12 @@ class MainWindow(QMainWindow):
             self._log_panel.log(collision, tag="warn")
             self.statusBar().showMessage(f"Period mapping failed: {collision}", 8000)
             return
-        self._apply_grouping_settings_to_dataset(mapped, grouping_result)
+        if timing_searches is None:
+            self._apply_grouping_settings_to_dataset(mapped, grouping_result)
+        else:
+            self._apply_grouping_settings_to_dataset(
+                mapped, grouping_result, timing_searches=timing_searches
+            )
         self._data_browser.add_dataset(mapped)
         mapping_text = ", ".join(
             f"{period}→{target}"

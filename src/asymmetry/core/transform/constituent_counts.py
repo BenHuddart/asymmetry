@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -278,7 +279,9 @@ def resolve_group_observation(run, group_specs, *, cancel_check=None):
     return observation, replace(run, histograms=observation.histograms, grouping=grouping), specs
 
 
-def resolve_constituent_counts(histograms, grouping, pair, metadata=None, *, cancel_check=None):
+def resolve_constituent_counts(
+    histograms, grouping, pair, metadata=None, *, cancel_check=None, timing_search=None
+):
     """Resolve selected originals against current intent; Ignore never enters timing work."""
     originals = grouping.get("period_inputs")
     if originals is None:
@@ -298,7 +301,6 @@ def resolve_constituent_counts(histograms, grouping, pair, metadata=None, *, can
         effective = grouping_for_acquisition(original, grouping)
         policy = effective.get("t0_policy")
         if policy is not None:
-            # A held-set search cache cannot identify an original acquisition.
             resolve_selected_timing(
                 original.histograms,
                 effective,
@@ -307,6 +309,9 @@ def resolve_constituent_counts(histograms, grouping, pair, metadata=None, *, can
                 offset_bins=policy.get("offset_bins", 0),
                 selected_indices=sorted(sum(pair, ())),
                 cancel_check=cancel_check,
+                search_provider=partial(timing_search, acquisition_index=number - 1)
+                if timing_search is not None
+                else None,
             )
         members.append(
             AcquiredCounts(

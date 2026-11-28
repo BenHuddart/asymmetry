@@ -634,6 +634,7 @@ def reduce_period_asymmetry(
     allow_incomplete: bool = False,
     context: str = "",
     timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
 ) -> PeriodAsymmetryReduction:
     """Form pooled G+R once or difference independently reduced sets on common support."""
     from asymmetry.core.io.periods import combine_period_asymmetry
@@ -659,6 +660,7 @@ def reduce_period_asymmetry(
         allow_incomplete=allow_incomplete,
         context=context,
         timing_search=timing_search,
+        constituent_timing_search=constituent_timing_search,
     )
     automatic = shared_automatic_alpha(grouping, metadata)
     if automatic:
