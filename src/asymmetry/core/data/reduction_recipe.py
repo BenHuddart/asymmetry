@@ -138,6 +138,27 @@ class EffectiveReductionRecipe:
         """
         return recipe_source_declarations(self.to_dict())
 
+    def with_acquired_identity(
+        self, source_file: str, identity: ContentIdentity
+    ) -> EffectiveReductionRecipe:
+        """Bind the freshly decoded sample and constituent terms to verified bytes."""
+        digest = identity.to_dict()
+
+        def bind(value):
+            if isinstance(value, dict):
+                if value.get("source_file") == source_file and "content_identity" in value:
+                    value["content_identity"] = digest
+                for key, child in value.items():
+                    if key not in {"reference", "calibration"}:
+                        bind(child)
+            elif isinstance(value, list):
+                for child in value:
+                    bind(child)
+
+        recipe = self.to_dict()
+        bind(recipe)
+        return self.from_dict(recipe)
+
     def with_facts(self, **facts: Any) -> EffectiveReductionRecipe:
         """Complete a captured operation with its actual output facts."""
         return self.from_dict(self.to_dict() | facts)

@@ -1182,7 +1182,8 @@ Expected and observed acquisition bytes
 
 Dataset entries retain optional ``source_binding`` facts with separate
 ``expected`` and ``observed`` whole-file SHA-256 identities. Fresh acquisition
-reads record both from that read. Restoration preserves the saved expectation,
+reads record both from that read. The reduction recipe captured at load records
+the identity of the same verified read. Restoration preserves the saved expectation,
 including a legacy unknown, alongside the identity observed with newly loaded
 counts; explicit replacement establishes a new expectation for the selected
 current owner. Saving does not hash files, promote a new observation to an old

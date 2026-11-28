@@ -133,6 +133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Record the source file identity for runs fitted straight after loading so
+  reopening a project can verify those sources.
 - Refuse to load a different file with an occupied run number, keeping the
   original data and fits and identifying both files in the log.
 - Keep a newly loaded run's own instrument and grouping when the project's grouping belongs to
