@@ -185,6 +185,68 @@ def test_recipe_capture_preserves_other_sources_and_period_facts():
     assert bound.identity == recipe.identity
 
 
+def test_stable_alias_keeps_caller_locator_recognition_and_sidecar(tmp_path, monkeypatch):
+    from tests.io.test_psi_loader import _write_psi_bin, _write_psi_mon
+
+    physical = tmp_path / "physical"
+    caller = tmp_path / "caller"
+    physical.mkdir()
+    caller.mkdir()
+    source = physical / "owned.bin"
+    _write_psi_bin(source)
+    (physical / "link.bin").symlink_to(source.name)
+    (caller / "access").symlink_to(physical, target_is_directory=True)
+    alias = caller / "deltat_pta_gpd_4321.bin"
+    alias.symlink_to("access/link.bin")
+    monitor = caller / "run_4321_templs0.mon"
+    _write_psi_mon(monitor)
+    monkeypatch.chdir(tmp_path)
+    locator = str(alias.relative_to(tmp_path))
+
+    dataset = load(locator)
+    identity = ContentIdentity.read(source)
+    assert dataset.run.source_file == locator
+    assert dataset.metadata["instrument"] == "GPD"
+    assert dataset.metadata["psi_temperature_log"]["source_file"] == str(
+        monitor.relative_to(tmp_path)
+    )
+    assert dataset.run.source_binding == SourceBinding(identity, identity)
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(
+        term.source_file == locator and term.expected == identity for term in terms
+    )
+
+
+@pytest.mark.parametrize("aliased_entry", ["file", "directory", "nested-target"])
+def test_alias_namespace_change_leaves_acquisition_unknown(tmp_path, monkeypatch, aliased_entry):
+    source = acquisition(tmp_path)
+    namespace = tmp_path / "alias"
+    namespace.mkdir()
+    if aliased_entry == "directory":
+        (namespace / "view").symlink_to(source.parent, target_is_directory=True)
+        alias = namespace / "view" / source.name
+    else:
+        alias = namespace / source.name
+        alias.symlink_to(source)
+        if aliased_entry == "nested-target":
+            first = tmp_path / "caller.nxs"
+            first.symlink_to(alias)
+            alias = first
+    ordinary_decode = NexusLoader._reduce_handle
+
+    def add_catalog_entry(self, handle, source_file, *, replay):
+        dataset = ordinary_decode(self, handle, source_file, replay=replay)
+        (namespace / "catalog.txt").write_text("run loaded\n", encoding="utf-8")
+        return dataset
+
+    monkeypatch.setattr(NexusLoader, "_reduce_handle", add_catalog_entry)
+    dataset = load(str(alias))
+    assert dataset.n_points > 0
+    assert dataset.run.source_binding == SourceBinding()
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(term.expected is None for term in terms)
+
+
 def test_legacy_and_expected_observed_project_transport(tmp_path):
     path = acquisition(tmp_path)
     observed = load(str(path)).run.source_binding.observed
