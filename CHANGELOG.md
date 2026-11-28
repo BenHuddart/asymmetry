@@ -542,6 +542,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- Show how to reproduce the silicon photo-μSR period fits, calibration, and
+  carrier lifetime from the NeXus files or exported GUI fit results.
+
 - Distinguish reference-count subtraction from additive physical holder signals,
   with explicit percent/fraction units and bounded correction/error comparisons.
 

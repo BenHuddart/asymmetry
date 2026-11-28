@@ -54,9 +54,11 @@ The 25 Hz laser illuminates the sample on alternating muon pulses. The HiFi
 acquisition stores the illuminated and dark histograms as two periods in each
 NeXus file.
 
-Open run 103277 and choose **Grouping → RG Mode**. Select **Green** for the
-laser-OFF period and apply the grouping. Select **Red** in the same row and
-apply it to inspect the laser-ON period. Check the period assignment against
+Open ``HIFI00103277.nxs`` with **File → Open Data File(s)…**, select the run
+in the Data Browser, and click **Grouping** on the main toolbar. In the
+**RG Mode** row, select **Green** for the laser-OFF period and click
+**Apply**. Reopen **Grouping**, select **Red** in the same row, and click
+**Apply** to inspect the laser-ON period. Check the period assignment against
 the experiment log. With these data, period 1 (**Red**) shows the stronger
 early-time relaxation and period 2 (**Green**) gives the dark spectrum.
 The two fits below use the individually reduced period spectra.
@@ -83,31 +85,38 @@ good-frame normaliser and dead-time information.
    light_on = select_period(run, "red")
    light_off = select_period(run, "green")
 
-The following figure uses two prepared Data Browser entries, one for each of
-those period datasets. With both entries selected, enable **Overlay** in the
-Time plot toolbar. The **RG Mode** control chooses the current reduction of
-the original file entry.
+**RG Mode** switches the reduction of the selected run in place. To see both
+periods on a common time axis, run the :ref:`script replay <silicon-script-replay>`
+with ``--data-dir`` and ``--plots``, then open ``silicon-periods.png``.
 
 .. figure:: /_generated/corpus_screenshots/corpus_si_on_off_overlay.png
-   :alt: Time-domain asymmetry of run 103277 with the two prepared period
-         entries overlaid. The laser-ON trace relaxes more rapidly.
+   :alt: Dark and illuminated time-domain asymmetry of run 103277. The
+         laser-ON trace relaxes more rapidly.
    :width: 100%
 
-   In **Overlay**, the dark trace of run 103277 stays nearly flat, while
-   the illuminated trace drops rapidly. The measured observable for this
-   walkthrough is the illuminated relaxation rate.
+   The script plots the separately reduced **Green** and **Red** periods
+   from run 103277 on the same time axis. The illuminated relaxation rate
+   is the measured observable for this walkthrough.
 
 Fit each run’s illuminated relaxation
 --------------------------------------
 
-Open **Analysis → Fit**, choose **Single**, and select **Exponential**
-for the **Green** reduction. Set **Fit range** to 0–1 µs, with **Bunch**
-at 1, and fit
-:math:`A(t)=A_1 e^{-\lambda t}` with both parameters free. Record the fitted
-amplitude :math:`A_1`. Switch the same run to **Red**, keep the same fit range
-and model, and set and fix :math:`A_1` at its dark value. Fit
-:math:`\lambda` and record the rate and its symmetric standard error.
-Repeat the paired fits for each calibration and delay run.
+For a manual check on run 103277, fit the two reductions in sequence.
+
+#. Apply **Green** in **Grouping**, as above.
+#. Open **Analysis → Fit** and choose **Single**. In **Model**, click
+   **Edit…** and select an **Exponential** component. Set **Bunch** to 1
+   in the Time plot and **Fit range** to 0–1 µs.
+#. In **Parameters**, leave **Fix** clear for both parameters and click
+   **Fit**. This fits :math:`A(t)=A_1 e^{-\lambda t}`. Record the fitted
+   :math:`A_1` from the **Value** column.
+#. Reopen **Grouping**, apply **Red**, and confirm the same model, fit range,
+   and bunch factor. Enter the Green amplitude in the **Value** cell of the
+   amplitude row and tick its **Fix** checkbox.
+#. Leave the rate free and click **Fit**. Record the illuminated rate and
+   its symmetric standard error. To collect a manual rates file, repeat
+   the two fits for each calibration and delay run and
+   :ref:`export the rates <silicon-script-replay>`.
 
 This uses each dark period to estimate its own run's initial asymmetry and
 assumes that illumination leaves that amplitude unchanged. The rate errors
@@ -123,8 +132,8 @@ balance are outside those errors.
    Run 103277 gives a dark amplitude of about 15.54% and an illuminated rate
    of :math:`1.270 \pm 0.021\;\mathrm{\mu s^{-1}}`. The file's good bins in
    the nominal 0–1 µs window span approximately 0.108–0.988 µs. The
-   illuminated exponential has :math:`\chi^2/\nu \approx 2.68`; the formal
-   rate error does not cover departures from the exponential.
+   illuminated exponential has :math:`\chi^2/\nu \approx 2.68`. Departures
+   from the exponential are outside the formal rate error.
 
 The paper also fits the first microsecond and excludes the first 100 ns
 because of the muon pulse. A single rate in that window approximates the
@@ -135,14 +144,15 @@ The rate can also approach the dark relaxation when the carrier density is low.
 Fit and invert the rate calibration
 ------------------------------------
 
-Use the school injection densities to pair each calibration rate with its
-density. The prepared **Fit Parameters** series below uses
+The script pairs each calibration rate with the corresponding school
+injection density and plots
 :math:`x=\Delta n/\Delta n_0`, where
 :math:`\Delta n_0=8.9 \times 10^{13}\;\mathrm{cm^{-3}}` is a fixed
 reference density. Fit **PowerLaw** :math:`\lambda=a x^n+c`, with
-:math:`c=0` fixed as in Yokoyama *et al.*, Fig. 1(d). Under **Errors**, select **Column (propagated errors)** to weight the
-rates in :math:`\mathrm{\mu s^{-1}}` by their supplied standard errors.
-The log axes are for display.
+:math:`c=0` fixed as in Yokoyama *et al.*, Fig. 1(d). Weight each rate
+by its supplied standard error in :math:`\mathrm{\mu s^{-1}}`. The script
+writes the curve and data to ``silicon-calibration.png``, with log axes for
+display.
 
 .. figure:: /_generated/corpus_screenshots/corpus_si_lambda_vs_dn.png
    :alt: Illuminated relaxation rate versus normalised injected density on
@@ -172,6 +182,25 @@ still fall outside the supported calibration range. Long delays bring the
 illuminated rate close to the dark rate, where extrapolating the zero-offset
 curve also maps dark relaxation to a positive density.
 
+Inspect the inversion in Fit Parameters
+----------------------------------------
+
+If you have a **Fit Parameters** series containing the paired illuminated
+rates and their standard errors, you can check the inversion there as well.
+Use the Data Browser's :ref:`custom columns <logbook-columns>` to add a column
+for laser-to-muon delay. Enter the delays in µs from the school table for the
+delay runs and leave other rows blank. Select that column on the x rail and
+show the :math:`\lambda` card. On that card choose **ƒ → Custom…**, then
+paste the script's **Custom Y transform** expression into **Expression in x:**
+and click **OK**. Here ``x`` in the expression means the original rate.
+The transformed card values and bars should agree with the script's delay
+table in units of :math:`10^{13}\;\mathrm{cm^{-3}}`. The custom column places
+each run at its laser delay and the transform propagates its rate error
+at fixed calibration.
+
+The paired **Single** fits and report export below supply a TSV for the
+script. Use that route to reproduce the figures from the original runs.
+
 Fit the carrier lifetime
 ------------------------
 
@@ -190,15 +219,14 @@ is about 0.076 µs⁻¹ and the dark rate is about 0.090 µs⁻¹.
          first six points through 20 microseconds.
    :width: 100%
 
-   The prepared **Fit Parameters** series shows all twelve delay points.
+   The script writes all twelve delay points to ``silicon-decay.png``.
    The bars propagate each illuminated rate error with the calibration
    held fixed. The curve through 20 µs gives :math:`\tau=10.42\;\mathrm{\mu s}`
    and :math:`\Delta n(0)=9.85 \times 10^{13}\;\mathrm{cm^{-3}}`.
-   The red fit curve stops at 20 µs, before the labelled late-delay
-   extrapolations.
+   The fit curve stops at 20 µs, before the late-delay extrapolations.
 
-In **Fit Parameters**, set **Errors** to **Column (stabilised errors)**
-for the decay fit. This raises small input errors to half the median of
+The script uses the same weighting as **Column (stabilised errors)** in
+**Fit Parameters**. This raises small input errors to half the median of
 the included errors for weighting. The plotted bars show the supplied
 standard errors. The rate-only lifetime standard error is 0.21 µs.
 With the stabilised weights, the sum of squared weighted residuals
@@ -219,26 +247,47 @@ is omitted. The main estimate is 0.68 µs below the paper's
 short-window approximation, fixed dark amplitude and unavailable injection
 errors limit the precision of that comparison.
 
-Replay from the exported rates
---------------------------------
+.. _silicon-script-replay:
 
-Use **Analysis → Export fit report…** after fitting the illuminated periods. Collect the
-value and symmetric error on the ``Lambda = ... +/- ...`` line for each
-illuminated run. Save those in ``school-rates.tsv`` with one row per run
-103277–103298 and the tab-separated header columns ``run``,
-``lambda_per_us`` and ``sigma_lambda_per_us``. If a rate has no reported
-standard error, resolve the fit before including it.
+Replay from the NeXus files or GUI fit reports
+-----------------------------------------------
 
-The **Fit Parameters** figures use prepared series. Run the
-:download:`silicon lifetime example script <silicon_lifetime.py>` to build the
-density and delay coordinates from the school run table, fit the calibration,
-and reproduce the delay points and lifetime from the exported rates. The script
-prints the fitted calibration covariance and both lifetime sensitivity checks.
-It uses the installed Asymmetry Python package.
+Download :download:`silicon_lifetime.py <silicon_lifetime.py>` and run it with
+the Asymmetry Python package, its ``hdf5`` extra, and Matplotlib for
+``--plots``. The ``asymmetry[gui,hdf5]`` installation supplies all three.
+Pass the directory containing ``HIFI00103277.nxs`` through ``HIFI00103298.nxs``.
 
 .. code-block:: console
 
-   python silicon_lifetime.py school-rates.tsv
+   python silicon_lifetime.py school-rates.tsv --data-dir "path/to/Data" --plots silicon-figures
+
+For each run the script loads the two periods, fits the Green amplitude and
+rate over 0–1 µs, and fits the Red rate over the same range with the
+amplitude fixed to that run’s Green value. It writes the 22 illuminated rates
+and their conditional standard errors to ``school-rates.tsv``, then reads it
+to fit the calibration and lifetime. With ``--plots``, it writes the three
+plot PNGs to ``silicon-figures``. The printed output includes the calibration
+covariance, the conditional lifetime error, and both lifetime sensitivity
+checks.
+
+To use rates fitted manually, choose **Analysis → Export fit report…** with
+the Red fit saved for each run. The report can contain both Green and Red
+fits for the same run. Find the Red fit by its fixed amplitude, shown as
+``A_1 = ... +/- 0``, and take the two numbers on its
+``Lambda = ... +/- ...`` line. Save a tab-separated
+``school-rates.tsv`` with the following header and one row per run.
+
+.. code-block:: text
+
+   run	lambda_per_us	sigma_lambda_per_us
+
+If a rate has no reported standard error, resolve the fit before adding its
+row. Omit ``--data-dir`` to replay the exported rates and regenerate the
+calibration and lifetime figures.
+
+.. code-block:: console
+
+   python silicon_lifetime.py school-rates.tsv --plots silicon-figures
 
 See also
 --------
@@ -247,3 +296,8 @@ See also
 - :doc:`/reference/parameter_trending` for fitting and viewing parameter trends.
 - :doc:`/reference/fit_functions/relaxation` for the exponential model.
 - :doc:`/reference/fit_functions/muonium` for muonium dynamics.
+
+.. rubric:: References
+
+- K. Yokoyama *et al.*, `Phys. Rev. Lett. 119, 226601 (2017)
+  <https://doi.org/10.1103/PhysRevLett.119.226601>`__.

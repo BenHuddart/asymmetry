@@ -1,12 +1,14 @@
 # Silicon photo-μSR captures
 
-The Grouping and overlay captures use run 103277. The overlay opens its two
-period reductions as separate browser entries. For each run the time-domain
-fit uses the file grouping, nominal detector balance and good bins from the
-first microsecond. The Green fit supplies the fixed amplitude for the Red
-fit. The trend figures and downloadable silicon lifetime script use the same
-weighted, zero-offset calibration, and the decay figure fits the first six
-delay points.
+The **Grouping** and **Single** captures open run 103277. The **Single**
+capture switches between Green and Red using **RG Mode**, then fixes the Red
+amplitude at the fitted Green amplitude. Both fits use the file grouping,
+nominal detector balance, and good bins from the first microsecond.
 
-To replay the captures, set `ASYMMETRY_CORPUS_ROOT` to the extracted corpus
-and run `python -m docs.screenshots.capture_corpus --module silicon_photo`.
+The other figures use the downloadable silicon lifetime script's plotting
+functions. The script overlays the two period reductions, fits the weighted
+zero-offset calibration, and fits the lifetime from the first six delay points.
+
+Set `ASYMMETRY_CORPUS_ROOT` to the extracted corpus and run
+`python -m docs.screenshots.capture_corpus --module silicon_photo` to replay
+the captures.
