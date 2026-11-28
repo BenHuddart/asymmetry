@@ -113,6 +113,27 @@ def test_inspector_deck_is_widenable(shown_window) -> None:
     assert after >= 560  # reached most of the requested 620
 
 
+def test_reset_layout_redocks_floating_data_browser_and_log(shown_window) -> None:
+    window, app = shown_window
+    browser, log = window._dock_data_browser, window._dock_log
+    browser.setFloating(True)
+    log.setFloating(True)
+    browser.resize(550, browser.height())
+    log.resize(log.width(), 240)
+    _settle(app)
+    assert browser.isFloating() and log.isFloating()
+
+    window._reset_layout()
+    _settle(app)
+
+    assert (browser.isFloating(), log.isFloating()) == (False, False)
+    assert window.dockWidgetArea(browser) == Qt.DockWidgetArea.LeftDockWidgetArea
+    assert window.dockWidgetArea(log) == Qt.DockWidgetArea.BottomDockWidgetArea
+    assert browser.isVisible() and log.isVisible()
+    assert browser.width() == pytest.approx(330, abs=2)
+    assert log.height() == pytest.approx(112, abs=2)
+
+
 def test_reset_layout_restores_controls_fitting_width(shown_window) -> None:
     """View > Reset Layout must restore the same controls-fitting deck width.
 

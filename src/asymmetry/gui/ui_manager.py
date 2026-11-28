@@ -219,12 +219,15 @@ class UIManager(QObject):
         on top of this via _apply_inspector_for_domain.
         """
         window = self._window
-        window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, window._dock_data_browser)
-        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, window._dock_fourier)
-        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, window._dock_fit)
-        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, window._dock_fit_parameters)
-        window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, window._dock_log)
-        for dock in (window._dock_fourier, window._dock_fit, window._dock_fit_parameters):
+        default_areas = (
+            (window._dock_data_browser, Qt.DockWidgetArea.LeftDockWidgetArea),
+            (window._dock_fourier, Qt.DockWidgetArea.RightDockWidgetArea),
+            (window._dock_fit, Qt.DockWidgetArea.RightDockWidgetArea),
+            (window._dock_fit_parameters, Qt.DockWidgetArea.RightDockWidgetArea),
+            (window._dock_log, Qt.DockWidgetArea.BottomDockWidgetArea),
+        )
+        for dock, area in default_areas:
+            window.addDockWidget(area, dock)
             dock.setFloating(False)
         window.tabifyDockWidget(window._dock_fourier, window._dock_fit)
         window.tabifyDockWidget(window._dock_fit, window._dock_fit_parameters)
