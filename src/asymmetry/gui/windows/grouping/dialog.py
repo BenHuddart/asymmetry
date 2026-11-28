@@ -127,6 +127,7 @@ from asymmetry.gui.windows.grouping.alpha_section import (
     AlphaSectionWidget,
     CalibrationReference,
 )
+from asymmetry.gui.windows.grouping.apply_timing import RUN_TIMING_FACTS
 from asymmetry.gui.windows.grouping.background_section import (
     BackgroundReferenceRunCandidate,
     BackgroundSectionWidget,
@@ -5245,13 +5246,7 @@ class GroupingDialog(TimingControls, QDialog):
                         reference,
                         timing_search=partial(search_t0_with_progress, parent=self),
                     )
-        for key in (
-            "effective_detector_t0_bins",
-            "effective_t0_sources",
-            "effective_t0_period",
-            "t0_search_strategy",
-            "t0_search_spread_bins",
-        ):
+        for key in RUN_TIMING_FACTS:
             payload.pop(key, None)
         payload["run_numbers"] = sorted(followers)
         return payload

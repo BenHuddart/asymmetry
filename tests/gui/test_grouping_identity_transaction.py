@@ -443,6 +443,14 @@ def test_auto_timing_broadcast_uses_each_followers_acquisition(qapp):
         gps_pair_timing_dataset(4701, bin_shift=4),
         gps_pair_timing_dataset(4702),
     )
+    first.run.grouping["detector_t0_sources"] = ["file"] * 6
+    for key in (
+        "first_good_bin",
+        "last_good_bin",
+        "detector_first_good_bins",
+        "detector_last_good_bins",
+    ):
+        second.run.grouping.pop(key)
     profile = profile_from_payload(
         {
             **first.run.grouping,
@@ -464,8 +472,11 @@ def test_auto_timing_broadcast_uses_each_followers_acquisition(qapp):
     assert dialog._editing_target() == overridden.run_number
     payload = dialog.get_grouping_result()
     assert payload["run_numbers"] == [first.run_number, second.run_number]
-    assert "effective_detector_t0_bins" not in payload
     window = MainWindow()
     for dataset, expected in ((first, [125, 126]), (second, [129, 130])):
         assert window._apply_grouping_settings_to_dataset(dataset, payload)[0]
         assert dataset.run.grouping["effective_detector_t0_bins"][2:4] == expected
+    assert first.run.grouping["detector_t0_sources"] == ["file"] * 6
+    assert "detector_t0_sources" not in second.run.grouping
+    assert second.run.grouping["first_good_bin"] == 135
+    assert second.run.grouping["last_good_bin"] == 212

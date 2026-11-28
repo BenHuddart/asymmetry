@@ -23,6 +23,25 @@ from asymmetry.core.transform.t0 import (
     selected_t0_reference,
 )
 
+_STAGED_TIMING_FACTS = (
+    EFFECTIVE_DETECTOR_T0_KEY,
+    "detector_t0_bins",
+    "detector_first_good_bins",
+    "detector_last_good_bins",
+    "effective_t0_sources",
+    "effective_t0_period",
+    "t0_search_strategy",
+    "t0_search_spread_bins",
+    "t0_time_us",
+)
+RUN_TIMING_FACTS = (
+    *_STAGED_TIMING_FACTS,
+    "t0_source",
+    "detector_t0_sources",
+    "period_t0_sources",
+    "period_detector_t0_sources",
+)
+
 
 def apply_grouping_timing(
     run: Run,
@@ -75,6 +94,9 @@ def apply_grouping_timing(
         )
         first_good += timing["t0_bin"] - t0_bin
         t0_bin = timing["t0_bin"]
+        for key in ("first_good_bin", "last_good_bin"):
+            if key not in run.grouping:
+                timing.pop(key, None)
     else:
         timing.pop(EFFECTIVE_DETECTOR_T0_KEY, None)
         if uses_stored_bin:
@@ -95,17 +117,7 @@ def apply_grouping_timing(
         timing["t0_time_us"] = common_t0_time_us(
             histograms, timing, t0_bin, selected_indices=selected
         )
-    for key in (
-        EFFECTIVE_DETECTOR_T0_KEY,
-        "detector_t0_bins",
-        "detector_first_good_bins",
-        "detector_last_good_bins",
-        "effective_t0_sources",
-        "effective_t0_period",
-        "t0_search_strategy",
-        "t0_search_spread_bins",
-        "t0_time_us",
-    ):
+    for key in _STAGED_TIMING_FACTS:
         if key in timing:
             grouping[key] = timing[key]
         else:
