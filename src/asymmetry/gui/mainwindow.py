@@ -5991,14 +5991,9 @@ class MainWindow(QMainWindow):
         # Layout, matching "persist user-dragged widths".
 
     def _apply_default_dock_widths(self) -> None:
-        """Open the right inspector deck at its controls-fitting default width.
+        """Request the adaptive inspector width at launch and Reset layout.
 
-        The deck panes are tabified into one region, so they are resized as a
-        group (the raised tab drives the region width). resizeDocks caps the
-        result to the room the central plot and left dock can yield, so on a
-        narrow window the deck simply opens as wide as fits — and each panel's
-        own QScrollArea keeps its controls reachable below that. Also used by
-        Reset Layout to restore the deck width.
+        Qt caps the width to the space left by the central plot and other docks.
         """
         inspector_docks = self._inspector_deck_docks()
         if not inspector_docks:
@@ -6064,9 +6059,13 @@ class MainWindow(QMainWindow):
         visible = [dock for dock in docks if dock.isVisible()]
         if len(visible) < 2:
             return
-        # Qt resizes the region as a unit, including its hidden tabs.
-        width = max(dock.width() for dock in visible)
-        self.resizeDocks(docks, [width] * len(docks), Qt.Orientation.Horizontal)
+        # Inactive tabs can report stale widths while Qt parks them outside the window.
+        width = max(
+            (dock.width() for dock in visible if dock.geometry().intersects(self.rect())),
+            default=0,
+        )
+        if width:
+            self.resizeDocks(docks, [width] * len(docks), Qt.Orientation.Horizontal)
         dock_titles = {dock.windowTitle() for dock in visible}
         direct_only = Qt.FindChildOption.FindDirectChildrenOnly
         for tab_bar in self.findChildren(QTabBar, options=direct_only):

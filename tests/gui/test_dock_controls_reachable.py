@@ -73,16 +73,11 @@ def shown_window(app: QApplication):
 
 
 def _deck_region_width(window: MainWindow) -> int:
-    """Width of the tabified inspector region.
-
-    The panes share one region, but only the *raised* tab reports the true
-    region width — the others report a stale minimum. So the region width is the
-    max over the visible, docked panes, independent of which tab is raised.
-    """
+    """Measure the inspector pane presented within the main window."""
     widths = [
         dock.width()
         for dock in (window._dock_fit, window._dock_fourier, window._dock_fit_parameters)
-        if dock.isVisible() and not dock.isFloating()
+        if dock.isVisible() and not dock.isFloating() and window.rect().contains(dock.pos())
     ]
     return max(widths, default=0)
 
@@ -134,6 +129,28 @@ def test_inspector_deck_keeps_its_width_across_views(
         widths.append(_deck_region_width(window))
 
     assert widths == pytest.approx([500] * 4, abs=2)
+
+
+def test_inspector_view_switch_keeps_width_after_narrowing_a_different_tab(shown_window) -> None:
+    window, app = shown_window
+    group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
+    window._dock_fit.raise_()
+    window.resizeDocks(group, [500] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(500, abs=2)
+
+    window._dock_fit_parameters.raise_()
+    _settle(app)
+    window.resizeDocks(group, [_CLIPPED_DOCK_WIDTH] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
+
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
+    window._plot_workspace.set_active_view("fb_asymmetry")
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
 
 
 def test_reset_layout_menu_restores_inspector_width_in_fft_view(shown_window) -> None:
