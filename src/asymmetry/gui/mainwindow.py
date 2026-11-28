@@ -5953,25 +5953,9 @@ class MainWindow(QMainWindow):
         # bar is rebuilt once the visibility changes settle.
         QTimer.singleShot(0, self, self._refresh_inspector_tab_bar)
 
-    def _inspector_deck_docks(self, *, visible_only: bool = False) -> list[QDockWidget]:
-        """The docked inspector panes (Spectrum / Fit / Parameters), tabified as
-        one right-dock region; layout ops act on them together since resizing one
-        tabified dock alone is a no-op against its siblings.
-
-        Floating panes are always excluded (not part of the region). A currently
-        hidden pane IS included by default: Qt only honours a group ``resizeDocks``
-        to a new width when every region member is in the list, so the width
-        application must keep the hidden pane. Pass ``visible_only=True`` when the
-        operation acts on what is on screen (e.g. preserving current widths).
-        """
-        docks = [
-            dock
-            for dock in (self._dock_fit, self._dock_fourier, self._dock_fit_parameters)
-            if not dock.isFloating()
-        ]
-        if visible_only:
-            docks = [dock for dock in docks if dock.isVisible()]
-        return docks
+    def _inspector_deck_docks(self) -> list[QDockWidget]:
+        """Return all docked inspector panes, including hidden tabs in the region."""
+        return [dock for dock in self._inspector_dock_map().values() if not dock.isFloating()]
 
     def showEvent(self, event) -> None:  # noqa: N802 — Qt override
         super().showEvent(event)
@@ -6072,21 +6056,18 @@ class MainWindow(QMainWindow):
                 dock.setMinimumWidth(width)
 
     def _refresh_inspector_tab_bar(self) -> None:
-        """Force the right dock area to relayout so its tab bar reappears.
+        """Relayout the inspector tab bar while preserving the region width.
 
-        Works around a Qt quirk where the tab bar of a tabified dock group is
-        not re-shown after programmatic show/hide cycles. ``resizeDocks``
-        walks the same relayout path as a manual window resize, which is the
-        user-visible recovery for the missing tabs.
+        Qt can leave the tabs hidden after a programmatic show/hide cycle.
         """
-        docks = self._inspector_deck_docks(visible_only=True)
-        if len(docks) < 2:
+        docks = self._inspector_deck_docks()
+        visible = [dock for dock in docks if dock.isVisible()]
+        if len(visible) < 2:
             return
-        self.resizeDocks(docks, [dock.width() for dock in docks], Qt.Orientation.Horizontal)
-        # Belt-and-braces: if the relayout still left the group's tab bar
-        # hidden, re-show it directly. Dock tab bars are direct QTabBar
-        # children of the QMainWindow; ours is the one listing a dock title.
-        dock_titles = {dock.windowTitle() for dock in docks}
+        # Qt resizes the region as a unit, including its hidden tabs.
+        width = max(dock.width() for dock in visible)
+        self.resizeDocks(docks, [width] * len(docks), Qt.Orientation.Horizontal)
+        dock_titles = {dock.windowTitle() for dock in visible}
         direct_only = Qt.FindChildOption.FindDirectChildrenOnly
         for tab_bar in self.findChildren(QTabBar, options=direct_only):
             tab_texts = {tab_bar.tabText(i) for i in range(tab_bar.count())}
@@ -9668,6 +9649,8 @@ class MainWindow(QMainWindow):
         self._inspector_closed_docks.clear()
         self._ui_manager.reset_layout()
         self._apply_inspector_for_domain(self._plot_workspace.active_view())
+        # Apply the default after the inspector's deferred tab-bar relayout.
+        QTimer.singleShot(0, self, self._apply_default_dock_widths)
 
     def _on_dataset_selected(self, run_number: int) -> None:
         """Handle dataset selection from data browser."""

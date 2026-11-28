@@ -37,6 +37,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QScrollArea, QStyle
 
 from asymmetry.gui.mainwindow import MainWindow
@@ -113,6 +114,48 @@ def test_inspector_deck_is_widenable(shown_window) -> None:
     assert after >= 560  # reached most of the requested 620
 
 
+def test_inspector_deck_keeps_its_width_across_views(
+    shown_window, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window, app = shown_window
+    # MaxEnt is gated on having grouped counts even when no transform runs.
+    monkeypatch.setattr(window, "_dataset_supports_maxent", lambda _dataset: True)
+    window._sync_available_views()
+    group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
+    window.resizeDocks(group, [500] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(500, abs=2)
+
+    widths = []
+    for view in ("frequency", "fb_asymmetry", "maxent", "fb_asymmetry"):
+        window._plot_workspace.set_active_view(view)
+        _settle(app)
+        assert window._plot_workspace.active_view() == view
+        widths.append(_deck_region_width(window))
+
+    assert widths == pytest.approx([500] * 4, abs=2)
+
+
+def test_reset_layout_menu_restores_inspector_width_in_fft_view(shown_window) -> None:
+    window, app = shown_window
+    group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
+    window.resizeDocks(group, [_CLIPPED_DOCK_WIDTH] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) < window._inspector_default_width() - 1
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    assert window._plot_workspace.active_view() == "frequency"
+    assert _deck_region_width(window) < window._inspector_default_width() - 1
+
+    reset_action = next(
+        action for action in window.findChildren(QAction) if action.text() == "Reset layout"
+    )
+    reset_action.trigger()
+    _settle(app)
+
+    assert _deck_region_width(window) >= window._inspector_default_width() - 1
+
+
 def test_reset_layout_redocks_floating_data_browser_and_log(shown_window) -> None:
     window, app = shown_window
     browser, log = window._dock_data_browser, window._dock_log
@@ -132,22 +175,6 @@ def test_reset_layout_redocks_floating_data_browser_and_log(shown_window) -> Non
     assert browser.isVisible() and log.isVisible()
     assert browser.width() == pytest.approx(330, abs=2)
     assert log.height() == pytest.approx(112, abs=2)
-
-
-def test_reset_layout_restores_controls_fitting_width(shown_window) -> None:
-    """View > Reset Layout must restore the same controls-fitting deck width.
-
-    Reset previously resized only ``_dock_fit`` to a stale 340 — a no-op against
-    its tabified siblings — leaving the deck inconsistent with the launch
-    default. It now routes through the same default-width helper.
-    """
-    window, app = shown_window
-    group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
-    window.resizeDocks(group, [_CLIPPED_DOCK_WIDTH] * 3, Qt.Orientation.Horizontal)
-    _settle(app, 3)
-    window._ui_manager.reset_layout()
-    _settle(app)
-    assert _deck_region_width(window) >= window._inspector_default_width() - 1
 
 
 @pytest.mark.parametrize(
