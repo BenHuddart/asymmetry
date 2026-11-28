@@ -54,6 +54,11 @@ The 25 Hz laser illuminates the sample on alternating muon pulses. The HiFi
 acquisition stores the illuminated and dark histograms as two periods in each
 NeXus file.
 
+The school NeXus files use HDF4. For the GUI and the script replay, install
+``asymmetry[gui,hdf4]`` in the Python environment you will use. The
+:doc:`installation guide </getting_started/installation>` describes the
+platform-specific HDF4 dependencies.
+
 Open ``HIFI00103277.nxs`` with **File → Open Data File(s)…**, select the run
 in the Data Browser, and click **Grouping** on the main toolbar. In the
 **RG Mode** row, select **Green** for the laser-OFF period and click
@@ -101,11 +106,13 @@ with ``--data-dir`` and ``--plots``, then open ``silicon-periods.png``.
 Fit each run’s illuminated relaxation
 --------------------------------------
 
-For a manual check on run 103277, fit the two reductions in sequence.
+For a manual check on run 103277, fit the two reductions in sequence. Start
+in a fresh project to collect a dedicated series of the Red fits.
 
 #. Apply **Green** in **Grouping**, as above.
 #. Open **Analysis → Fit** and choose **Single**. In **Model**, click
-   **Edit…** and select an **Exponential** component. Set **Bunch** to 1
+   **Edit… → Edit as text**, replace the whole expression with
+   ``Exponential``, and click **Apply** and then **OK**. Set **Bunch** to 1
    in the Time plot and **Fit range** to 0–1 µs.
 #. In **Parameters**, leave **Fix** clear for both parameters and click
    **Fit**. This fits :math:`A(t)=A_1 e^{-\lambda t}`. Record the fitted
@@ -114,9 +121,15 @@ For a manual check on run 103277, fit the two reductions in sequence.
    and bunch factor. Enter the Green amplitude in the **Value** cell of the
    amplitude row and tick its **Fix** checkbox.
 #. Leave the rate free and click **Fit**. Record the illuminated rate and
-   its symmetric standard error. To collect a manual rates file, repeat
-   the two fits for each calibration and delay run and
-   :ref:`export the rates <silicon-script-replay>`.
+   its symmetric standard error.
+#. To collect the Red fits for trending, click **Add to series…** in
+   **Results** after each Red fit. Click **Yes** when **Add to Series**
+   offers to create the first series. Later Red fits go into the matching
+   series. If **Compatible series:** appears, select the series started with
+   the first Red fit and click **OK**.
+
+Repeat the Green and Red fits for each calibration and delay run to build
+the series and :ref:`export the rates <silicon-script-replay>`.
 
 This uses each dark period to estimate its own run's initial asymmetry and
 assumes that illumination leaves that amplitude unchanged. The rate errors
@@ -135,10 +148,10 @@ balance are outside those errors.
    illuminated exponential has :math:`\chi^2/\nu \approx 2.68`. Departures
    from the exponential are outside the formal rate error.
 
-The paper also fits the first microsecond and excludes the first 100 ns
-because of the muon pulse. A single rate in that window approximates the
-carrier density as constant. A lifetime of about 10 µs implies about a 9%
-density drop over 1 µs, so the fit yields an effective early-time rate.
+The paper also fits the first microsecond. A single rate in that window
+approximates the carrier density as constant. A lifetime of about 10 µs
+implies about a 9% density drop over 1 µs, so the fit yields an effective
+early-time rate.
 The rate can also approach the dark relaxation when the carrier density is low.
 
 Fit and invert the rate calibration
@@ -185,21 +198,22 @@ curve also maps dark relaxation to a positive density.
 Inspect the inversion in Fit Parameters
 ----------------------------------------
 
-If you have a **Fit Parameters** series containing the paired illuminated
-rates and their standard errors, you can check the inversion there as well.
-Use the Data Browser's :ref:`custom columns <logbook-columns>` to add a column
-for laser-to-muon delay. Enter the delays in µs from the school table for the
-delay runs and leave other rows blank. Select that column on the x rail and
-show the :math:`\lambda` card. On that card choose **ƒ → Custom…**, then
-paste the script's **Custom Y transform** expression into **Expression in x:**
-and click **OK**. Here ``x`` in the expression means the original rate.
-The transformed card values and bars should agree with the script's delay
-table in units of :math:`10^{13}\;\mathrm{cm^{-3}}`. The custom column places
-each run at its laser delay and the transform propagates its rate error
-at fixed calibration.
+Open **Analysis → Fit Parameters** and select the series you built from the
+Red fits. In the Data Browser, choose **+ → Custom column…** and enter a
+name such as ``Laser delay (µs)`` in **Column name:**. Click **OK**.
+Double-click the delay cells to enter each delay in µs from the school
+table. Leave the calibration rows blank. Select the new column in the
+**x** picker and show the :math:`\lambda` card.
 
-The paired **Single** fits and report export below supply a TSV for the
-script. Use that route to reproduce the figures from the original runs.
+On the :math:`\lambda` card, choose **ƒ → Custom…**. Copy the expression
+from the **Custom Y transform** line printed by the
+:ref:`script replay <silicon-script-replay>`. In **Custom Y transform**,
+paste it into **Expression in x:** and click **OK**. Here ``x`` in the
+expression means the original rate.
+The custom column places each run at its laser delay. The transformed card
+values and bars should agree with the script's delay table in units of
+:math:`10^{13}\;\mathrm{cm^{-3}}`, with the errors propagated at fixed
+calibration.
 
 Fit the carrier lifetime
 ------------------------
@@ -253,9 +267,9 @@ Replay from the NeXus files or GUI fit reports
 -----------------------------------------------
 
 Download :download:`silicon_lifetime.py <silicon_lifetime.py>` and run it with
-the Asymmetry Python package, its ``hdf5`` extra, and Matplotlib for
-``--plots``. The ``asymmetry[gui,hdf5]`` installation supplies all three.
-Pass the directory containing ``HIFI00103277.nxs`` through ``HIFI00103298.nxs``.
+the ``asymmetry[gui,hdf4]`` installation above. The ``gui`` extra supplies
+Matplotlib for ``--plots``. Pass the directory containing
+``HIFI00103277.nxs`` through ``HIFI00103298.nxs``.
 
 .. code-block:: console
 
@@ -279,7 +293,10 @@ fits for the same run. Find the Red fit by its fixed amplitude, shown as
 
 .. code-block:: text
 
-   run	lambda_per_us	sigma_lambda_per_us
+   run    lambda_per_us    sigma_lambda_per_us
+
+Separate the three column names and each row’s three values with literal
+Tab characters.
 
 If a rate has no reported standard error, resolve the fit before adding its
 row. Omit ``--data-dir`` to replay the exported rates and regenerate the
