@@ -180,6 +180,7 @@ from asymmetry.core.project.calibration import (
     calibration_values,
 )
 from asymmetry.core.project.grouping_request import (
+    apply_acquired_quick_grouping,
     instrument_state_for_run,
     merge_grouping_request,
     persistent_grouping_for_run,
@@ -4525,18 +4526,22 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Updated override(s) for run(s) {runs}", 8000)
 
     def _dataset_has_grouping_override(self, dataset) -> bool:
-        """Explicit release and a pending following assignment are distinct states."""
+        """An explicit override stays authoritative while its base profile is unavailable."""
         metadata = dataset.metadata
         if "grouping_overrides" in metadata:
-            return bool(metadata["grouping_overrides"])
+            return True
         if metadata.get("grouping_profile"):
             return False
-        run = dataset.run
+        return (
+            self._run_has_grouping_profile(dataset.run)
+            and default_profile_for_run(self._grouping_profiles, dataset.run) is None
+        )
+
+    def _run_has_grouping_profile(self, run) -> bool:
         if run is None or resolve_instrument(run).requires_choice:
             return False
         fingerprint = profile_fingerprint_for_run(run)
-        has_profile = any(p.fingerprint.matches(fingerprint) for p in self._grouping_profiles)
-        return has_profile and default_profile_for_run(self._grouping_profiles, run) is None
+        return any(p.fingerprint.matches(fingerprint) for p in self._grouping_profiles)
 
     def _dataset_assigned_profile_name(self, dataset) -> str | None:
         """The name of the grouping profile *dataset* is assigned to, if recorded.
@@ -4890,85 +4895,62 @@ class MainWindow(QMainWindow):
 
     def _restore_grouping_request(self, dataset, entry: dict, prepared) -> None:
         """Restore an owned request without replacing a pending assignment or identity."""
-        number = int(dataset.run_number)
+        run = dataset.run
+        grouping = prepared.groupings.get(int(dataset.run_number))
         requested_grouping = entry.get("grouping_overrides")
-        if not isinstance(requested_grouping, dict):
-            requested_grouping = None
         requested_profile_name = entry.get("profile")
+        has_profile = grouping is not None and self._run_has_grouping_profile(run)
+        if grouping is not None and (has_profile or requested_profile_name):
+            # Presence retains the request; the badge needs a matching fingerprint.
+            dataset.metadata["grouping_overrides"] = has_profile
+        else:
+            dataset.metadata.pop("grouping_overrides", None)
         try:
-            profile_name = requested_profile_name
-            grouping = prepared.groupings.get(number)
             if grouping is not None:
-                grouping_overrides = grouping.payload
-                requested_grouping = grouping_overrides
-                self._apply_grouping_settings_to_dataset(
-                    dataset, PreparedGrouping(requested_grouping)
+                requested_grouping = grouping.payload
+                self._apply_grouping_settings_to_dataset(dataset, grouping)
+            elif run is not None:
+                profile = assigned_profile_for_run(
+                    self._grouping_profiles, run, requested_profile_name
                 )
-                dataset.metadata["grouping_overrides"] = True
-                if profile_name:
-                    self._assign_dataset_profile(dataset, str(profile_name))
-            elif dataset.run is not None:
-                followed_name: str | None = None
-                if profile_name:
-                    resolved_grouping = self._resolve_named_profile_for_run(
-                        str(profile_name), dataset.run
+                if profile is not None:
+                    requested_profile_name = profile.name
+                    requested_grouping = resolve_effective_grouping(
+                        profile, run, reference_resolver=self._resolve_background_reference
                     )
-                    if resolved_grouping is not None:
-                        requested_grouping = resolved_grouping
-                        self._apply_grouping_settings_to_dataset(
-                            dataset, PreparedGrouping(requested_grouping)
-                        )
-                        followed_name = str(profile_name)
-                if followed_name is None and not profile_name:
-                    inherited = default_profile_for_run(self._grouping_profiles, dataset.run)
-                    if inherited is not None:
-                        run = dataset.run
-                        requested_profile_name = inherited.name
-                        resolved_grouping = resolve_effective_grouping(
-                            inherited,
-                            run,
-                            reference_resolver=self._resolve_background_reference,
-                        )
-                        requested_grouping = resolved_grouping
-                        self._apply_grouping_settings_to_dataset(
-                            dataset, PreparedGrouping(requested_grouping)
-                        )
-                        followed_name = inherited.name
-                if profile_name and followed_name is None:
+                    self._apply_grouping_settings_to_dataset(
+                        dataset, PreparedGrouping(requested_grouping)
+                    )
+                elif requested_profile_name:
+                    fingerprint = profile_fingerprint_for_run(run)
                     retained = next(
                         (
                             item
                             for item in self._grouping_profiles
-                            if item.name == str(profile_name)
-                            and item.fingerprint.matches(profile_fingerprint_for_run(dataset.run))
+                            if item.name == requested_profile_name
+                            and item.fingerprint.matches(fingerprint)
                         ),
                         None,
                     )
                     if retained is not None:
-                        requested_grouping = profile_grouping_request(retained, dataset.run)
+                        requested_grouping = profile_grouping_request(retained, run)
                     raise InvalidGroupingError(
                         "The recorded grouping profile is unavailable for the current instrument identity; "
                         "choose Instrument identity… to review it. The assignment is retained.",
-                        requested_grouping or dataset.run.grouping,
+                        requested_grouping or run.grouping,
                     )
-                if followed_name is not None:
-                    dataset.metadata.pop("grouping_overrides", None)
-                    self._assign_dataset_profile(dataset, followed_name)
-
         except (ValueError, OSError) as exc:
             if isinstance(exc, InvalidGroupingError) and requested_grouping is None:
                 requested_grouping = exc.grouping
-            if requested_grouping is not None and dataset.run is not None:
-                dataset.run.grouping = dict(dataset.run.grouping) | requested_grouping
-            if isinstance(entry.get("grouping_overrides"), dict):
-                dataset.metadata["grouping_overrides"] = True
-            if requested_profile_name is not None:
-                self._assign_dataset_profile(dataset, str(requested_profile_name))
+            if requested_grouping is not None and run is not None:
+                run.grouping = dict(run.grouping) | requested_grouping
             dataset.metadata["correction_error"] = str(exc)
             self._log_panel.log(
                 f"Run {dataset.run_number}: Corrections incomplete: {exc}",
                 tag="grouping",
             )
+        if requested_profile_name is not None:
+            self._assign_dataset_profile(dataset, requested_profile_name)
 
     def _extract_grouping_overrides(self, dataset) -> dict | None:
         """Retain the complete request through the core project transport owner."""
@@ -5034,6 +5016,10 @@ class MainWindow(QMainWindow):
         context = resolve_instrument(candidate)
         if context.requires_choice:
             raise InvalidGroupingError(str(InstrumentConflictError(context)), grouping_result)
+        if apply_acquired_quick_grouping(dataset, candidate, grouping_result):
+            self._reduction_cache.invalidate_run(run)
+            self._capture_time_results([dataset])
+            return True, {str(PeriodMode.RED): CorrectionOutcomes()}
         existing_grouping = dict(run.grouping) if isinstance(run.grouping, dict) else {}
 
         groups_raw = grouping_result.get("groups")

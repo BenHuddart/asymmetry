@@ -176,6 +176,7 @@ def test_conflict_restore_resave_and_replay_preserve_request_assignment_and_hist
     assert_request_retained(dataset.run.grouping, request)
     assert window._dataset_assigned_profile_name(dataset) == profile.name
     assert "correction_error" in dataset.metadata
+    assert not dataset.metadata.get("grouping_overrides")
     saved = window.collect_project_state()
     entry = saved["datasets"][0]
     assert entry["profile"] == profile.name

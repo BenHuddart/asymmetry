@@ -189,7 +189,8 @@ Data Browser marks a released run with a trailing **⊗** and the tooltip
 assigned to while released. A released run can later be **reattached**,
 dropping the override so it follows its base profile again. Release and
 reattach are both driven from the Grouping window's scope panel (`The
-Grouping window`_ below).
+Grouping window`_ below). On project reopen, a run whose fingerprint has no
+profile retains its recorded grouping and has no release marker.
 
 .. _Assigning runs to profiles:
 
