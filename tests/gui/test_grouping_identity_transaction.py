@@ -648,3 +648,173 @@ def test_mapped_timing_uses_prepared_originals(qapp):
         dataset, request, timing_searches=timing
     )[0]
     assert dataset.time[0] == pytest.approx(0.080)
+
+
+@pytest.mark.parametrize("mode", ["auto_detect", "from_file"])
+def test_grouping_checks_only_selected_timing_before_publishing(qapp, monkeypatch, mode):
+    import asymmetry.gui.mainwindow as mainwindow_module
+
+    first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    if mode == "auto_detect":
+        second.run.histograms[2].counts[:] = 0
+    else:
+        second.run.grouping["detector_t0_sources"] = ["file"] * 4 + ["missing", "file"]
+    window = MainWindow()
+    for dataset in (first, second):
+        window._data_browser.add_dataset(dataset)
+    profile = profile_from_payload(
+        first.run.grouping, "GPS", profile_fingerprint_for_run(first.run), active=True
+    )
+    window._grouping_profiles = [profile]
+    request = {
+        "run_numbers": [4700, 4701],
+        "groups": first.run.grouping["groups"],
+        "forward_group": 3,
+        "backward_group": 4,
+        "t0_policy": {"mode": mode},
+        "good_window_policy": {"mode": "from_file"},
+    }
+
+    class AcceptedDialog:
+        DialogCode = QDialog.DialogCode
+        t0_apply_warnings = ()
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def exec(self):
+            return self.DialogCode.Accepted
+
+        def get_grouping_result(self):
+            return request
+
+        def get_profile_result(self):
+            return {"profile": deepcopy(profile), "assignments": {4700: "GPS", 4701: "GPS"}}
+
+    monkeypatch.setattr(mainwindow_module, "GroupingDialog", AcceptedDialog)
+    if mode == "from_file":
+
+        def unexpected_search(*_args, **_kwargs):
+            raise AssertionError("A missing spectator anchor must not trigger a timing scan.")
+
+        monkeypatch.setattr(mainwindow_module, "search_t0_with_progress", unexpected_search)
+    before = [
+        (deepcopy(ds.metadata), deepcopy(ds.run.grouping), ds.time.copy()) for ds in (first, second)
+    ]
+    window._open_shared_grouping_dialog(selected_run_number=4700)
+    if mode == "auto_detect":
+        assert window._grouping_profiles[0] is profile
+        assert (
+            "Automatic t0 unavailable for selected channels 3"
+            in window.statusBar().currentMessage()
+        )
+        for ds, (metadata, grouping, time) in zip((first, second), before, strict=True):
+            assert ds.metadata == metadata
+            assert ds.run.grouping == grouping
+            np.testing.assert_array_equal(ds.time, time)
+    else:
+        assert second.run.grouping["t0_bin"] == 124
+        assert second.time[0] == pytest.approx(0.096)
+
+
+def test_held_followers_keep_distinct_peaks_when_editing_override(qapp, monkeypatch):
+    first = gps_pair_timing_dataset(4700)
+    second = gps_pair_timing_dataset(4701)
+    overridden = gps_pair_timing_dataset(4702)
+    for dataset in (first, second):
+        green = gps_pair_timing_dataset(bin_shift=4)
+        dataset.run.grouping["period_histograms"] = [dataset.run.histograms, green.run.histograms]
+        dataset.run.grouping["period_mode"] = "red"
+    for hist in second.run.histograms[2:4]:
+        hist.counts[:] = 10
+        hist.counts[138] = 500
+    profile = profile_from_payload(
+        {
+            **first.run.grouping,
+            "forward_group": 3,
+            "backward_group": 4,
+            "t0_policy": {"mode": "auto_detect"},
+        },
+        "GPS",
+        profile_fingerprint_for_run(first.run),
+        active=True,
+    )
+    window = MainWindow()
+    window._grouping_profiles = [profile]
+    for dataset in (first, second, overridden):
+        dataset.metadata["grouping_profile"] = profile.name
+        window._data_browser.add_dataset(dataset)
+    overridden.metadata["grouping_overrides"] = True
+
+    def accept(dialog):
+        assert dialog._editing_target() == overridden.run_number
+        assert "period_histograms" not in dialog.get_grouping_result()
+        return dialog.DialogCode.Accepted
+
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    window._open_shared_grouping_dialog(selected_run_number=overridden.run_number)
+    assert first.run.grouping["effective_detector_t0_bins"][2:4] == [125, 126]
+    assert second.run.grouping["effective_detector_t0_bins"][2:4] == [138, 138]
+
+
+def test_reassigned_held_profile_alpha_uses_prepared_timing(qapp, monkeypatch):
+    from PySide6.QtCore import QThread
+
+    import asymmetry.core.transform.t0 as timing_module
+    import asymmetry.gui.mainwindow as mainwindow_module
+
+    dataset = gps_pair_timing_dataset(4700)
+    green = gps_pair_timing_dataset(bin_shift=4)
+    dataset.run.grouping["period_histograms"] = [dataset.run.histograms, green.run.histograms]
+    fingerprint = profile_fingerprint_for_run(dataset.run)
+    closed = profile_from_payload(dataset.run.grouping, "GPS", fingerprint, active=True)
+    assigned = profile_from_payload(
+        {
+            **dataset.run.grouping,
+            "forward_group": 3,
+            "backward_group": 4,
+            "period_mode": "green_minus_red",
+            "t0_policy": {"mode": "auto_detect"},
+            "alpha_policy": {"mode": "per_run_estimate"},
+        },
+        "Held",
+        fingerprint,
+    )
+    window = MainWindow()
+    window._grouping_profiles = [closed, assigned]
+    window._data_browser.add_dataset(dataset)
+
+    class AcceptedDialog:
+        DialogCode = QDialog.DialogCode
+        t0_apply_warnings = ()
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def exec(self):
+            return self.DialogCode.Accepted
+
+        def get_grouping_result(self):
+            return {"run_numbers": [], "forward_group": 1, "backward_group": 2}
+
+        def get_profile_result(self):
+            return {
+                "profile": closed,
+                "assignments": {4700: "Held"},
+                "newly_assigned": {4700: "Held"},
+            }
+
+    scans = []
+    find = timing_module.find_t0_for_run
+
+    def scan(histograms, metadata, **kwargs):
+        assert QThread.currentThread() != qapp.thread()
+        scans.append(int(np.argmax(histograms[0].counts)))
+        return find(histograms, metadata, **kwargs)
+
+    monkeypatch.setattr(mainwindow_module, "GroupingDialog", AcceptedDialog)
+    monkeypatch.setattr(timing_module, "find_t0_for_run", scan)
+    window._open_shared_grouping_dialog(selected_run_number=4700)
+    assert scans == [132, 136]
+    assert dataset.run.grouping["alpha_method"] == "per_run_estimate"
+    assert dataset.run.grouping["effective_detector_t0_bins"][2:4] == [125, 126]

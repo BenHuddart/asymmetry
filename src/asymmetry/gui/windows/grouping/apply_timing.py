@@ -1,10 +1,12 @@
 """Resolve a grouping request against the acquisition being reduced."""
 
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import partial
 
 from asymmetry.core.data.dataset import Run
+from asymmetry.core.instrument import derive_projection_pairs
 from asymmetry.core.instruments.source import SourceAssessment
 from asymmetry.core.io.periods import (
     acquired_period_histograms,
@@ -15,10 +17,13 @@ from asymmetry.core.io.periods import (
     select_period_grouping,
     selected_period_index,
 )
+from asymmetry.core.project.grouping_request import merge_grouping_request
 from asymmetry.core.project.profiles import (
+    _PER_RUN_FACT_KEYS,
     GoodWindowPolicy,
     T0Policy,
     named_profile_for_run,
+    profile_grouping_request,
     resolve_run_good_window,
 )
 from asymmetry.core.transform.constituent_counts import (
@@ -27,16 +32,87 @@ from asymmetry.core.transform.constituent_counts import (
     grouping_for_acquisition,
 )
 from asymmetry.core.transform.corrections import reference_observation_metadata
-from asymmetry.core.transform.grouping import common_t0_for_groups
+from asymmetry.core.transform.grouping import common_t0_for_groups, effective_group_indices
 from asymmetry.core.transform.t0 import (
     EFFECTIVE_DETECTOR_T0_KEY,
     RunT0Search,
-    acquired_t0_sources,
     common_t0_time_us,
     resolve_selected_timing,
     selected_t0_reference,
 )
 from asymmetry.core.utils.constants import PeriodMode
+
+
+def normalize_grouping_axis(axis: object) -> str | None:
+    """Normalize canonical polarization aliases and retain explicit projection labels."""
+    raw = "" if axis is None else str(axis).strip()
+    token = raw.lower().replace(" ", "").replace("_", "")
+    return {
+        "all": "ALL",
+        "pall": "ALL",
+        "px": "P_x",
+        "x": "P_x",
+        "py": "P_y",
+        "y": "P_y",
+        "pz": "P_z",
+        "z": "P_z",
+    }.get(token, raw or None)
+
+
+@dataclass(frozen=True)
+class GroupingSelection:
+    groups: dict
+    group_names: dict | None
+    projections: list[dict] | None
+    axis_pairs: dict
+    axis: str | None
+    pair: tuple[int, int]
+    indices: tuple[list[int], list[int]]
+    excluded: list
+
+
+def grouping_selection(
+    run: Run, request: dict, *, authored_pair: bool = False
+) -> GroupingSelection | None:
+    """Select the same independent detector legs during preparation and reduction."""
+    existing = run.grouping if isinstance(run.grouping, dict) else {}
+    groups = {}
+    raw_groups = request.get("groups")
+    for key, values in raw_groups.items() if isinstance(raw_groups, dict) else ():
+        try:
+            groups[int(key)] = deepcopy(values)
+        except (TypeError, ValueError):
+            continue
+    try:
+        pair = (int(request.get("forward_group", 1)), int(request.get("backward_group", 2)))
+    except (TypeError, ValueError):
+        return None
+    names = request.get("group_names")
+    if not isinstance(names, dict):
+        names = existing.get("group_names")
+    projections = request.get("projections")
+    axes = derive_projection_pairs(groups, names, projections)
+    axis = normalize_grouping_axis(request.get("vector_axis", existing.get("vector_axis")))
+    if axes and not authored_pair:
+        if axis not in axes:
+            axis = "P_z" if "P_z" in axes else next(iter(axes))
+        pair = axes[axis]
+    excluded = request.get("excluded_detectors", existing.get("excluded_detectors", []))
+    selection = {"groups": groups, "excluded_detectors": excluded}
+    n_hist = len(run.histograms) or None
+    indices = tuple(effective_group_indices(selection, gid, n_histograms=n_hist) for gid in pair)
+    return GroupingSelection(
+        groups,
+        names,
+        [dict(p) for p in projections if isinstance(p, dict)]
+        if isinstance(projections, list) and projections
+        else None,
+        axes,
+        axis,
+        pair,
+        indices,
+        excluded,
+    )
 
 
 @dataclass(frozen=True)
@@ -54,12 +130,6 @@ class _AcquiredDetection:
         return self.search
 
 
-def _scan(histograms, metadata, search):
-    return _AcquiredDetection(
-        acquisition_grid(histograms), metadata["source_assessment"], search(histograms, metadata)
-    )
-
-
 @dataclass
 class GroupingTimingSearches:
     """Detached raw searches owned by one target, with independent period/original slots."""
@@ -73,11 +143,15 @@ class GroupingTimingSearches:
             raise ValueError("Selected period's time-zero search was not prepared.")
         return result.for_input(histograms, metadata)
 
-    def for_profile(self, run, mode):
+    def profile_options(self, run, mode):
         index = selected_period_index(run.grouping, mode)
         if index is None and "period_histograms" in run.grouping:
             index = 0
-        return partial(self.for_period, period_index=index)
+        return {
+            "timing_search": partial(self.for_period, period_index=index),
+            "period_timing_search": self.for_period,
+            "constituent_timing_search": self.for_original,
+        }
 
     def for_original(self, histograms, metadata, *, acquisition_index, **_options):
         result = self.originals.get(acquisition_index)
@@ -85,23 +159,33 @@ class GroupingTimingSearches:
             raise ValueError("Selected original's time-zero search was not prepared.")
         return result.for_input(histograms, metadata)
 
-    def prepare_original(self, index, original, facts, policy, search):
-        if index not in self.originals and _needs_timing_search(original.histograms, facts, policy):
-            self.originals[index] = _scan(
-                original.histograms, reference_observation_metadata(original), search
-            )
+    def prepare_original(self, index, original, facts, policy, selected, search):
+        resolve_selected_timing(
+            original.histograms,
+            facts,
+            reference_observation_metadata(original),
+            mode=policy.mode,
+            offset_bins=policy.offset_bins or 0,
+            selected_indices=selected,
+            search_provider=partial(self._record, self.originals, index, search),
+        )
 
-    def prepare(self, run, request, search):
-        """Scan each required raw acquisition before any grouping edit is published."""
+    def prepare(self, run, request, search, *, authored_pair=False):
+        """Resolve every selected clock before edits can be published."""
         if "t0_policy" not in request or not run.histograms:
             return
-        grouping = run.grouping | request
+        scope = grouping_selection(run, request, authored_pair=authored_pair)
+        if scope is None or not all(scope.indices):
+            return
+        selected = sorted(set(sum(scope.indices, [])))
+        grouping = merge_grouping_request(run.grouping, request)
         policy = T0Policy.from_dict(request["t0_policy"])
+        if policy.mode == "manual" and policy.offset_bins is None:
+            return
         mode = grouping.get("period_mode", PeriodMode.RED)
         combined = mode in {PeriodMode.GREEN_MINUS_RED, PeriodMode.GREEN_PLUS_RED}
-        if "period_inputs" in run.grouping:
-            modes = (PeriodMode.RED, PeriodMode.GREEN) if combined else (mode,)
-            for target in modes:
+        if "period_inputs" in grouping:
+            for target in (PeriodMode.RED, PeriodMode.GREEN) if combined else (mode,):
                 for number, original, _coefficient in active_acquisitions(
                     dict(grouping, period_mode=target)
                 ):
@@ -110,6 +194,7 @@ class GroupingTimingSearches:
                         original,
                         grouping_for_acquisition(original, grouping),
                         policy,
+                        selected,
                         search,
                     )
             return
@@ -117,20 +202,29 @@ class GroupingTimingSearches:
         indices = (0, 1) if combined and "period_histograms" in grouping else (period,)
         explicit_period = request.get("effective_t0_period", indices[0])
         for index in indices:
-            if index in self.held or (
-                index == explicit_period and EFFECTIVE_DETECTOR_T0_KEY in request
-            ):
+            if index == explicit_period and EFFECTIVE_DETECTOR_T0_KEY in request:
                 continue
             histograms, metadata = _acquired_timing(run, grouping, index)
-            facts = select_period_grouping(grouping, index) if index is not None else grouping
-            if metadata.get(
-                "raw_period_histograms_available"
-            ) is not False and _needs_timing_search(histograms, facts, policy):
-                self.held[index] = _scan(histograms, metadata, search)
+            facts = select_period_grouping(grouping, index) if index is not None else dict(grouping)
+            resolve_selected_timing(
+                histograms,
+                facts,
+                metadata,
+                mode=policy.mode,
+                offset_bins=policy.offset_bins or 0,
+                selected_indices=selected,
+                search_provider=partial(self._record, self.held, index, search),
+            )
 
-
-def _needs_timing_search(histograms, facts, policy):
-    return policy.mode == "auto_detect" or "missing" in acquired_t0_sources(facts, len(histograms))
+    @staticmethod
+    def _record(prepared, key, search, histograms, metadata, **_options):
+        if key not in prepared:
+            prepared[key] = _AcquiredDetection(
+                acquisition_grid(histograms),
+                metadata["source_assessment"],
+                search(histograms, metadata),
+            )
+        return prepared[key].for_input(histograms, metadata)
 
 
 def _acquired_timing(run, grouping, period):
@@ -168,6 +262,7 @@ def prepare_dialog_grouping_timing(
         if number == result.get("instrument_choice_run_number"):
             run = replace(run, instrument_choice=result["instrument_choice"])
         requests = []
+        named_request = None
         if selected is None or number in selected:
             requests.append(request)
         if number in overrides:
@@ -182,18 +277,15 @@ def prepare_dialog_grouping_timing(
         ):
             profile = named_profile_for_run(available, name, run)
             if profile is not None:
-                requests.append(
-                    {
-                        "t0_policy": profile.t0_policy.to_dict(),
-                        "period_mode": profile.period_mode
-                        or run.grouping.get("period_mode", PeriodMode.RED),
-                    }
-                )
+                named_request = profile_grouping_request(profile, run, retain_acquired=False)
+                requests.append(named_request)
         typed = [item for item in requests if "t0_policy" in item]
         if typed:
             searches = GroupingTimingSearches()
             for item in typed:
                 searches.prepare(run, item, search)
+            if named_request is not None:
+                searches.prepare(run, named_request, search, authored_pair=True)
             timing[number] = searches
     mapped = (
         prepare_mapped_grouping_timing(
@@ -229,6 +321,11 @@ def prepare_mapped_grouping_timing(siblings, mapping, request, search):
         else {mode}
     )
     searches = GroupingTimingSearches()
+    base = next(siblings[number - 1].run for number, target in targets.items() if target == "red")
+    scope = grouping_selection(base, request)
+    if scope is None or not all(scope.indices):
+        return None
+    selected = sorted(set(sum(scope.indices, [])))
     for number, sibling in enumerate(siblings, 1):
         if targets.get(number) not in used:
             continue
@@ -238,7 +335,9 @@ def prepare_mapped_grouping_timing(siblings, mapping, request, search):
             if len(active) != 1:
                 continue
             original = active[0][1]
-        searches.prepare_original(number - 1, original, original.grouping, policy, search)
+        searches.prepare_original(
+            number - 1, original, dict(original.grouping), policy, selected, search
+        )
     return searches
 
 
@@ -269,6 +368,15 @@ RUN_TIMING_FACTS = (
     "period_t0_sources",
     "period_detector_t0_sources",
 )
+
+
+def profile_broadcast_request(payload):
+    """Keep settings shared by followers and detach the preview run’s acquisition."""
+    return {
+        key: value
+        for key, value in payload.items()
+        if key not in _PER_RUN_FACT_KEYS and key not in RUN_TIMING_FACTS
+    }
 
 
 def apply_grouping_timing(

@@ -360,7 +360,9 @@ from asymmetry.gui.windows.global_parameter_fit_window import (
 )
 from asymmetry.gui.windows.grouping.apply_timing import (
     apply_grouping_timing,
+    grouping_selection,
     mapping_siblings,
+    normalize_grouping_axis,
     prepare_dialog_grouping_timing,
     timing_search_options,
 )
@@ -2181,30 +2183,7 @@ class MainWindow(QMainWindow):
             self._inspector_closed_docks.get(view, set()).discard(panel_key)
         self._ui_manager.show_panel(panel_key)
 
-    def _normalize_vector_axis(self, axis: object) -> str | None:
-        """Normalize a polarization/projection axis label.
-
-        The canonical EMU vector aliases (``px``/``x`` → ``P_x`` …) and the
-        ``ALL`` aggregate sentinel are recognised; any other non-empty label is
-        passed through unchanged, so transverse-field projection labels
-        (``"Top-Bottom"``, ``"Fwd-Back"`` …) survive end to end.  Returns
-        ``None`` only for an empty/absent axis.
-        """
-        if axis is None:
-            return None
-        raw = str(axis).strip()
-        if not raw:
-            return None
-        token = raw.lower().replace(" ", "").replace("_", "")
-        if token in {"all", "pall"}:
-            return "ALL"
-        if token in {"px", "x"}:
-            return "P_x"
-        if token in {"py", "y"}:
-            return "P_y"
-        if token in {"pz", "z"}:
-            return "P_z"
-        return raw
+    _normalize_vector_axis = staticmethod(normalize_grouping_axis)
 
     def _fit_overlay_axis_key(self, dataset) -> str | None:
         """The vector-axis key a fit overlay on *dataset* belongs to.
@@ -4577,9 +4556,9 @@ class MainWindow(QMainWindow):
             profile,
             run,
             reference_resolver=self._resolve_background_reference,
-            timing_search=timing_searches.for_profile(run, profile.period_mode)
-            if timing_searches is not None
-            else None,
+            **(
+                timing_searches.profile_options(run, profile.period_mode) if timing_searches else {}
+            ),
         )
 
     def _store_grouping_profile(
@@ -5012,62 +4991,15 @@ class MainWindow(QMainWindow):
             return True, {str(PeriodMode.RED): CorrectionOutcomes()}
         existing_grouping = dict(run.grouping) if isinstance(run.grouping, dict) else {}
 
-        groups_raw = grouping_result.get("groups")
-        groups: dict[int, list[object]] = {}
-        for key, values in groups_raw.items() if isinstance(groups_raw, dict) else ():
-            try:
-                gid = int(key)
-            except (TypeError, ValueError):
-                continue
-            groups[gid] = copy.deepcopy(values)
-
-        try:
-            forward_gid = int(grouping_result.get("forward_group", 1))
-            backward_gid = int(grouping_result.get("backward_group", 2))
-        except (TypeError, ValueError):
+        selection = grouping_selection(candidate, grouping_result)
+        if selection is None:
             return False, {}
-
-        group_names_for_axis = grouping_result.get("group_names")
-        if not isinstance(group_names_for_axis, dict) and isinstance(existing_grouping, dict):
-            group_names_for_axis = existing_grouping.get("group_names")
-        # Projections belong to the grouping being applied: a payload without
-        # them (a single-pair profile or preset) leaves the run with none, so a
-        # run moved off a vector grouping never keeps its old projections.
-        projections_for_axis = grouping_result.get("projections")
-        projections_to_store = (
-            [dict(p) for p in projections_for_axis if isinstance(p, dict)]
-            if isinstance(projections_for_axis, list) and projections_for_axis
-            else None
-        )
-        axis_pairs = self._vector_axis_pairs_for_grouping(
-            groups, group_names_for_axis, projections_for_axis
-        )
-        vector_axis = self._normalize_vector_axis(
-            grouping_result.get("vector_axis", existing_grouping.get("vector_axis"))
-        )
-        if axis_pairs:
-            # The selected axis may not be present (a partial subset, or a
-            # non-canonical projection set whose labels _normalize_vector_axis
-            # cannot represent); fall back to P_z when available, else the first
-            # declared projection, never indexing a missing key.
-            if vector_axis not in axis_pairs:
-                vector_axis = "P_z" if "P_z" in axis_pairs else next(iter(axis_pairs))
-            forward_gid, backward_gid = axis_pairs[vector_axis]
-
+        groups = selection.groups
+        forward_gid, backward_gid = selection.pair
+        forward_idx, backward_idx = selection.indices
+        group_names_for_axis, projections_to_store = selection.group_names, selection.projections
+        axis_pairs, vector_axis = selection.axis_pairs, selection.axis
         vector_alphas = self._resolve_vector_alpha_values(grouping_result, existing_grouping)
-
-        exclusion_source = (
-            grouping_result if "excluded_detectors" in grouping_result else existing_grouping
-        )
-        resolution_grouping = {
-            "groups": groups,
-            "excluded_detectors": exclusion_source.get("excluded_detectors", []),
-        }
-        n_hist = len(run.histograms) if run.histograms else None
-        forward_idx = effective_group_indices(resolution_grouping, forward_gid, n_histograms=n_hist)
-        backward_idx = effective_group_indices(
-            resolution_grouping, backward_gid, n_histograms=n_hist
-        )
 
         if run.histograms:
             max_bin = len(run.histograms[0].counts) - 1
@@ -5243,7 +5175,7 @@ class MainWindow(QMainWindow):
             groups=groups,
             forward_group=forward_gid,
             backward_group=backward_gid,
-            excluded_detectors=resolution_grouping["excluded_detectors"],
+            excluded_detectors=selection.excluded,
             period_mode=period_mode,
         )
         fallback_search = partial(search_t0_with_progress, parent=self)

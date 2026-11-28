@@ -127,7 +127,7 @@ from asymmetry.gui.windows.grouping.alpha_section import (
     AlphaSectionWidget,
     CalibrationReference,
 )
-from asymmetry.gui.windows.grouping.apply_timing import RUN_TIMING_FACTS
+from asymmetry.gui.windows.grouping.apply_timing import profile_broadcast_request
 from asymmetry.gui.windows.grouping.background_section import (
     BackgroundReferenceRunCandidate,
     BackgroundSectionWidget,
@@ -5199,26 +5199,30 @@ class GroupingDialog(TimingControls, QDialog):
         return {"excluded_detectors": [int(v) for v in ids]}
 
     def _profile_broadcast_payload(self) -> dict[str, Any]:
-        """Return profile settings for inheriting runs.
-
-        An override form cannot supply the profile's settings: resolve the draft
-        against a following run instead. The good-window policy travels with its
-        absolute preview coordinates so each follower resolves its own bounds.
-        """
+        """Read shared settings independently of an override editor’s acquired data."""
         if self._editing_target() == "profile":
             return self._current_grouping_payload()
-        followers = sorted(self._scope_panel.runs_following(self._draft_name)) or sorted(
-            self._scope_panel.inheriting_run_numbers()
+        followers = self._scope_panel.runs_following(self._draft_name)
+        reference = next(
+            (
+                ds.run
+                for ds in self._fingerprint_datasets()
+                if int(ds.run_number) in followers and ds.run is not None
+            ),
+            self._run,
         )
-        if not followers:
-            return profile_grouping_request(self._draft, self._run)
-        reference_run = self._run
-        for ds in self._fingerprint_datasets():
-            if int(ds.run_number) in followers and ds.run is not None:
-                reference_run = ds.run
-                break
+        return self._broadcast_settings(self._draft, reference)
+
+    def _broadcast_settings(self, profile, reference):
+        if profile.alpha_policy.mode != "per_run_estimate":
+            return profile_grouping_request(profile, reference, retain_acquired=False)
+        search = partial(search_t0_with_progress, parent=self)
         return payload_from_profile_for_preview(
-            self._draft, reference_run, timing_search=partial(search_t0_with_progress, parent=self)
+            profile,
+            reference,
+            timing_search=search,
+            period_timing_search=search,
+            constituent_timing_search=search,
         )
 
     def get_grouping_result(self) -> dict[str, Any] | None:
@@ -5241,13 +5245,8 @@ class GroupingDialog(TimingControls, QDialog):
                     reference = next(
                         item.run for item in self._datasets if int(item.run_number) in followers
                     )
-                    payload = payload_from_profile_for_preview(
-                        self._instrument_edit.profile,
-                        reference,
-                        timing_search=partial(search_t0_with_progress, parent=self),
-                    )
-        for key in RUN_TIMING_FACTS:
-            payload.pop(key, None)
+                    payload = self._broadcast_settings(self._instrument_edit.profile, reference)
+        payload = profile_broadcast_request(payload)
         payload["run_numbers"] = sorted(followers)
         return payload
 
