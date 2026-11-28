@@ -947,6 +947,9 @@ modified tab, so **Save Project** asks for a file name. A snapshot that fails to
 open stays available for later recovery. **Discard** removes the listed
 snapshots that are still available, and **Later** leaves them for the next
 start. The dialog also recognises ``untitled.autosave.asymp``.
+If a project name would use an untitled snapshot path for the project or its
+autosave, **Save Failed** asks you to “Choose a project name outside the untitled
+autosave namespace.”
 
 Opening a project whose autosave sibling is newer than the file itself asks "An autosave from
 *<time>* is newer than this project. Load the autosave instead?", with

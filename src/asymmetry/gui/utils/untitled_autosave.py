@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 from stat import S_ISREG
 from uuid import uuid4
@@ -12,6 +14,7 @@ from PySide6.QtCore import QLockFile
 from asymmetry.gui.utils import app_data
 
 LEGACY_AUTOSAVE_NAME = "untitled.autosave.asymp"
+_UNTITLED_PATTERN = "untitled-?*.autosave.asymp"
 
 
 def untitled_autosave_directory() -> Path:
@@ -22,6 +25,22 @@ def untitled_autosave_directory() -> Path:
 def new_untitled_autosave_path() -> Path:
     """Allocate a project snapshot name without creating any files."""
     return untitled_autosave_directory() / f"untitled-{uuid4().hex}.autosave.asymp"
+
+
+def is_managed_autosave(path: Path) -> bool:
+    """Recognise the reserved snapshot namespace through filesystem aliases."""
+    directory = untitled_autosave_directory().resolve()
+    for candidate in (path.parent.resolve() / path.name, path.resolve()):
+        name = candidate.name.casefold()
+        if name == LEGACY_AUTOSAVE_NAME or fnmatchcase(name, _UNTITLED_PATTERN):
+            if candidate.parent == directory:
+                return True
+            try:
+                if candidate.parent.samefile(directory):
+                    return True
+            except FileNotFoundError:
+                continue
+    return False
 
 
 class UntitledAutosave:
@@ -108,11 +127,15 @@ class RecoverableAutosave:
                 snapshot.release()
 
 
-def recoverable_autosaves(directory: Path) -> list[RecoverableAutosave]:
+def recoverable_autosaves(directory: Path, *, checkpoint=None) -> list[RecoverableAutosave]:
     """List untitled snapshots that are not in use, most recent first."""
-    paths = [directory / LEGACY_AUTOSAVE_NAME, *directory.glob("untitled-?*.autosave.asymp")]
+    paths = directory.iterdir() if directory.is_dir() else ()
     candidates = []
     for path in paths:
+        if checkpoint is not None:
+            checkpoint()
+        if path.name != LEGACY_AUTOSAVE_NAME and not fnmatchcase(path.name, _UNTITLED_PATTERN):
+            continue
         if RecoverableAutosave.read(path) is None:
             continue
         snapshot = UntitledAutosave.claim(path)
@@ -125,3 +148,44 @@ def recoverable_autosaves(directory: Path) -> list[RecoverableAutosave]:
         finally:
             snapshot.release()
     return sorted(candidates, key=lambda candidate: (-candidate.modified_ns, candidate.path.name))
+
+
+@dataclass
+class AutosaveBatch:
+    """Results of a recovery choice, including leases awaiting adoption."""
+
+    claims: deque[UntitledAutosave] = field(default_factory=deque)
+    errors: list[str] = field(default_factory=list)
+
+    def release(self) -> None:
+        """Release all snapshots that have not transferred to a tab."""
+        while self.claims:
+            self.claims.popleft().release()
+
+
+def act_on_autosaves(worker, candidates, *, discard: bool) -> AutosaveBatch:
+    """Claim each offered file again and perform the chosen action off-thread."""
+    from asymmetry.gui.tasks import check_task_cancelled
+
+    batch = AutosaveBatch()
+    try:
+        for candidate in candidates:
+            check_task_cancelled(worker)
+            try:
+                snapshot = candidate.claim()
+                if snapshot is None:
+                    continue
+                if discard:
+                    try:
+                        snapshot.discard()
+                    finally:
+                        snapshot.release()
+                else:
+                    batch.claims.append(snapshot)
+            except OSError as exc:
+                batch.errors.append(f"Could not use untitled autosave {candidate.path.name}: {exc}")
+        check_task_cancelled(worker)
+    except BaseException:
+        batch.release()
+        raise
+    return batch

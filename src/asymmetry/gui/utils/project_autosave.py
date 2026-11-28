@@ -13,6 +13,7 @@ from asymmetry.gui.tasks import check_task_cancelled
 from asymmetry.gui.utils.untitled_autosave import (
     LEGACY_AUTOSAVE_NAME,
     UntitledAutosave,
+    is_managed_autosave,
     new_untitled_autosave_path,
 )
 
@@ -27,6 +28,12 @@ def saved_autosave_path(path: str) -> Path:
     """Locate the autosave sibling of a named project."""
     current = Path(path)
     return current.with_name(f"{current.stem}.autosave.asymp")
+
+
+def validate_named_project_path(path: str) -> None:
+    """Protect managed snapshots from a named save and its future autosaves."""
+    if is_managed_autosave(Path(path)) or is_managed_autosave(saved_autosave_path(path)):
+        raise ValueError("Choose a project name outside the untitled autosave namespace.")
 
 
 class ProjectAutosave:
@@ -86,6 +93,8 @@ class ProjectAutosave:
                 snapshot = UntitledAutosave.claim(path)
                 if snapshot is None:
                     raise OSError(f"Another project owns {path.name}")
+            elif not untitled and is_managed_autosave(path):
+                raise ValueError("The project's autosave name is reserved for untitled projects.")
             save_project(state, path, backup=False)
             return snapshot
 
@@ -119,9 +128,16 @@ class ProjectAutosave:
         expected.update(
             entry["combined_run_number"] for entry in state.get("combined_datasets", [])
         )
-        loaded = {
-            dataset.run_number for dataset in window._data_browser.all_datasets() if dataset.run
-        }
+        browser = window._data_browser
+        loaded = set()
+        for dataset in browser.all_datasets():
+            if dataset.run is not None:
+                loaded.add(dataset.run_number)
+            loaded.update(
+                source.run_number
+                for source in browser.get_combined_source_datasets(dataset.run_number)
+                if source.run is not None
+            )
         if (
             window._project_load_incomplete
             or not expected <= loaded
@@ -148,7 +164,7 @@ class ProjectAutosave:
         self._release_snapshot(self._recovery_original, discard=True)
         self._recovery_original = None
         for saved_path in {previous_path, path} - {None}:
-            self._remove_saved_snapshot(saved_path)
+            self._remove_saved_snapshot(saved_path, committed=Path(path))
 
     def close(self, *, remove_saved: bool = False) -> None:
         """Release the tab's locks and preserve unsaved work for recovery."""
@@ -177,8 +193,18 @@ class ProjectAutosave:
         finally:
             snapshot.release()
 
-    def _remove_saved_snapshot(self, path: str) -> None:
+    def _remove_saved_snapshot(self, path: str, *, committed: Path | None = None) -> None:
         try:
-            saved_autosave_path(path).unlink(missing_ok=True)
+            snapshot = saved_autosave_path(path)
+            if is_managed_autosave(snapshot):
+                return
+            if (
+                committed is not None
+                and committed.exists()
+                and snapshot.exists()
+                and snapshot.samefile(committed)
+            ):
+                return
+            snapshot.unlink(missing_ok=True)
         except OSError as exc:
             self._window._log_panel.log(f"Could not remove autosave: {exc}")

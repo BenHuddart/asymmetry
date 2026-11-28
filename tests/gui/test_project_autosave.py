@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.gui, pytest.mark.real_save_guard]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QLockFile, QSettings, QTimer  # noqa: E402
+from PySide6.QtCore import QLockFile, QSettings, QThread, QTimer  # noqa: E402
 from PySide6.QtGui import QCloseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
@@ -44,14 +44,25 @@ def untitled_shell(qapp):
     shell.close()
 
 
-def _click_recover(qapp):
-    dialog = qapp.activeModalWidget()
-    if isinstance(dialog, QMessageBox):
-        button = next((button for button in dialog.buttons() if button.text() == "Recover"), None)
-        if button is None:
-            dialog.reject()
-        else:
-            button.click()
+def _select_startup_recovery(monkeypatch, shell, choice="Recover", before_click=None):
+    execute = QMessageBox.exec
+
+    def run_dialog(box):
+        def click():
+            if before_click is not None:
+                before_click(box)
+            button = next((button for button in box.buttons() if button.text() == choice), None)
+            if button is None:
+                box.reject()
+            else:
+                button.click()
+
+        QTimer.singleShot(0, box, click)
+        return execute(box)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(QMessageBox, "exec", run_dialog)
+        shell.recover_untitled_autosaves()
 
 
 @pytest.mark.parametrize("legacy", [False, True])
@@ -70,8 +81,7 @@ def test_startup_recovers_runs_and_fits_into_a_dirty_untitled_tab(
     original_snapshot = original.read_bytes()
     start = untitled_shell.current_page()
 
-    QTimer.singleShot(0, untitled_shell, lambda: _click_recover(qapp))
-    untitled_shell.recover_untitled_autosaves()
+    _select_startup_recovery(monkeypatch, untitled_shell)
 
     recovered = untitled_shell.current_page()
     assert untitled_shell.pages() == [start, recovered]
@@ -106,13 +116,61 @@ def test_failed_startup_recovery_keeps_snapshot_available(
     messages = []
     monkeypatch.setattr(QMessageBox, "critical", lambda *args: messages.append(args[-1]))
 
-    QTimer.singleShot(0, untitled_shell, lambda: _click_recover(qapp))
-    untitled_shell.recover_untitled_autosaves()
+    _select_startup_recovery(monkeypatch, untitled_shell)
 
     assert messages
     assert untitled_shell.pages() == [start]
     assert snapshot.read_text() == "{broken"
     assert [candidate.path for candidate in recoverable_autosaves(directory)] == [snapshot]
+
+
+def test_combined_recovery_reuses_snapshot_for_next_autosave(
+    qapp, tmp_path, monkeypatch, untitled_shell
+) -> None:
+    from asymmetry.core.io import load
+    from asymmetry.core.io.nexus_writer import write_nexus_v1
+    from asymmetry.core.project import CURRENT_SCHEMA_VERSION
+    from tests.core.test_workflow_reduction import _continuous_run
+
+    datasets = []
+    for number in (7, 8):
+        run = _continuous_run(0)
+        run.run_number = number
+        run.metadata["run_number"] = number
+        source = tmp_path / f"run-{number}.nxs"
+        write_nexus_v1(run, source)
+        loaded = load(str(source))
+        assert loaded.run_number == number
+        datasets.append(
+            {
+                "run_number": number,
+                "source_file": str(source),
+                "source_binding": loaded.run.source_binding.to_dict(),
+            }
+        )
+    directory = untitled_shell.current_page()._autosave.path().parent
+    directory.mkdir(parents=True)
+    original = directory / "untitled-combined.autosave.asymp"
+    core_save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": datasets,
+            "combined_datasets": [{"combined_run_number": -1, "source_run_numbers": [7, 8]}],
+        },
+        original,
+    )
+
+    _select_startup_recovery(monkeypatch, untitled_shell)
+    page = untitled_shell.current_page()
+    assert page._dirty
+    browser = page._data_browser
+    assert [dataset.run_number for dataset in browser.all_datasets()] == [-1]
+    assert [dataset.run_number for dataset in browser.get_combined_source_datasets(-1)] == [7, 8]
+    assert page._autosave.path() == original
+    page._autosave.timer.stop()
+    page._autosave.write()
+    wait_for(lambda: not page._project_save_active, qapp)
+    assert list(directory.glob("*.asymp")) == [original]
 
 
 def test_history_only_recovery_keeps_original_bytes_until_a_real_save(
@@ -208,6 +266,68 @@ def test_save_as_outrun_by_an_edit_keeps_untitled_snapshot_locked(qapp, tmp_path
     win._on_save_project()
     wait_for(lambda: not win._project_save_active, qapp)
     assert not original.exists()
+
+
+@pytest.mark.parametrize("route", ["save", "save_as", "close"])
+def test_named_save_refuses_to_replace_managed_snapshot(
+    qapp, tmp_path, monkeypatch, win, route
+) -> None:
+    win._mark_dirty()
+    snapshot = win._autosave.path()
+    win._autosave.write()
+    wait_for(lambda: not win._project_save_active, qapp)
+    original = snapshot.read_bytes()
+    messages = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: messages.append(args[-1]))
+    monkeypatch.setattr(win, "_prompt_save_project_path", lambda: str(snapshot))
+    if route == "save":
+        win._current_project_path = str(snapshot)
+        win._on_save_project()
+        win._current_project_path = None
+    elif route == "save_as":
+        win._on_save_project_as()
+    else:
+        monkeypatch.setattr(QMessageBox, "warning", lambda *args: QMessageBox.StandardButton.Save)
+        assert not win.close()
+    assert any("untitled autosave namespace" in message for message in messages)
+    assert not win._project_save_active
+    assert win._dirty
+    assert snapshot.read_bytes() == original
+
+
+def test_named_save_refuses_aliases_into_managed_autosaves(tmp_path, monkeypatch, win) -> None:
+    directory = win._autosave.path().parent
+    directory.mkdir(parents=True)
+    legacy = directory / "untitled.autosave.asymp"
+    legacy.write_text("{}")
+    directory_alias = tmp_path / "directory-alias"
+    file_alias = tmp_path / "file-alias.asymp"
+    try:
+        directory_alias.symlink_to(directory, target_is_directory=True)
+        file_alias.symlink_to(legacy)
+    except OSError:
+        pytest.skip("Filesystem symlinks unavailable")
+    messages = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: messages.append(args[-1]))
+    for path in (directory_alias / "untitled.asymp", file_alias):
+        win._write_project(str(path))
+    assert len(messages) == 2
+    assert all("untitled autosave namespace" in message for message in messages)
+    assert not (directory / "untitled.asymp").exists()
+    assert file_alias.is_symlink()
+    assert legacy.read_text() == "{}"
+
+
+def test_save_as_to_old_named_sibling_keeps_committed_file(qapp, tmp_path, win) -> None:
+    win._current_project_path = str(tmp_path / "project.asymp")
+    win._mark_dirty()
+    target = win._autosave.path()
+
+    win._write_project(str(target))
+    wait_for(lambda: not win._project_save_active, qapp)
+
+    assert win._current_project_path == str(target)
+    assert target.is_file()
 
 
 @pytest.mark.parametrize("action", ["close", "save_as"])
@@ -307,7 +427,9 @@ def test_legacy_snapshot_moves_without_releasing_the_live_lease(tmp_path) -> Non
 
 
 @pytest.mark.parametrize("choice", ["Discard", "Later"])
-def test_shell_startup_dialog_keeps_live_snapshots(qapp, tmp_path, choice) -> None:
+def test_shell_startup_dialog_keeps_live_snapshots(qapp, tmp_path, monkeypatch, choice) -> None:
+    import asymmetry.gui.shell as shell_module
+
     directory = tmp_path / "app-data" / "autosave"
     directory.mkdir(parents=True)
     legacy = directory / "untitled.autosave.asymp"
@@ -319,29 +441,90 @@ def test_shell_startup_dialog_keeps_live_snapshots(qapp, tmp_path, choice) -> No
     shell = ProjectShell()
     start = shell.add_project()
     shown = []
+    ran_on_gui = []
+    scan = shell_module.recoverable_autosaves
+    act = shell_module.act_on_autosaves
 
-    def choose():
-        dialog = qapp.activeModalWidget()
-        if isinstance(dialog, QMessageBox):
-            shown.append(dialog.windowTitle())
-            live_lock.tryLock(0)
-            button = next((button for button in dialog.buttons() if button.text() == choice), None)
-            if button is None:
-                dialog.reject()
-            else:
-                button.click()
+    def record_scan(*args, **kwargs):
+        ran_on_gui.append(QThread.currentThread() == qapp.thread())
+        return scan(*args, **kwargs)
 
-    QTimer.singleShot(0, shell, choose)
+    def record_action(*args, **kwargs):
+        ran_on_gui.append(QThread.currentThread() == qapp.thread())
+        return act(*args, **kwargs)
+
+    monkeypatch.setattr(shell_module, "recoverable_autosaves", record_scan)
+    monkeypatch.setattr(shell_module, "act_on_autosaves", record_action)
+
+    def claim_after_listing(dialog):
+        shown.append(dialog.windowTitle())
+        live_lock.tryLock(0)
+
     try:
-        shell.recover_untitled_autosaves()
+        _select_startup_recovery(monkeypatch, shell, choice, claim_after_listing)
 
         assert shown == ["Recover Untitled Projects"]
+        assert ran_on_gui == ([False, False] if choice == "Discard" else [False])
         assert live_lock.isLocked()
         assert shell.pages() == [start]
         assert offered_but_claimed.exists()
         assert legacy.exists() == (choice == "Later")
     finally:
         live_lock.unlock()
+
+
+def test_cancelled_batch_releases_already_claimed_snapshots(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from asymmetry.gui.tasks import TaskCancelledError
+    from asymmetry.gui.utils.untitled_autosave import act_on_autosaves, recoverable_autosaves
+
+    for name in ("untitled-one.autosave.asymp", "untitled-two.autosave.asymp"):
+        (tmp_path / name).write_text("{}")
+    candidates = recoverable_autosaves(tmp_path)
+    checkpoints = iter([False, True])
+    worker = SimpleNamespace(is_cancelled=lambda: next(checkpoints))
+    with pytest.raises(TaskCancelledError):
+        act_on_autosaves(worker, candidates, discard=False)
+    assert recoverable_autosaves(tmp_path) == candidates
+
+
+def test_cancelled_dialog_releases_batch_delivered_after_cancel(qapp, tmp_path, win) -> None:
+    from threading import Event
+
+    from asymmetry.gui.utils.untitled_autosave import (
+        AutosaveBatch,
+        act_on_autosaves,
+        recoverable_autosaves,
+    )
+
+    (tmp_path / "untitled-delayed.autosave.asymp").write_text("{}")
+    candidates = recoverable_autosaves(tmp_path)
+    dialog = preparation_module.ProjectPreparation(win, on_abandoned=AutosaveBatch.release)
+    ready = Event()
+    deliver = Event()
+
+    def prepare(worker):
+        batch = act_on_autosaves(worker, candidates, discard=False)
+        ready.set()
+        deliver.wait(5)
+        return batch
+
+    def cancel_when_claimed():
+        if ready.is_set():
+            cancel_timer.stop()
+            dialog.cancel_preparation()
+
+    cancel_timer = QTimer(dialog)
+    cancel_timer.timeout.connect(cancel_when_claimed)
+    cancel_timer.start(1)
+    try:
+        assert dialog.run(win._tasks, operation=prepare) is None
+        assert recoverable_autosaves(tmp_path) == []
+    finally:
+        cancel_timer.stop()
+        deliver.set()
+    wait_for(lambda: recoverable_autosaves(tmp_path) == candidates, qapp)
 
 
 @pytest.fixture

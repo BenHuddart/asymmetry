@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QSplashScreen, QWidget
 
@@ -515,6 +515,41 @@ def test_startup_splash_survives_until_the_window_paints(qapp):
     assert splash_visibility_at_paint[0]
     assert not splash.isVisible()
     window.close()
+
+
+@pytest.mark.parametrize("smoke", [False, True])
+def test_startup_recovery_runs_once_after_first_paint(qapp, monkeypatch, smoke):
+    splash = app_module._create_splash_screen(qapp)
+    observed = []
+
+    class Window(QWidget):
+        def add_project(self):
+            observed.append("project")
+
+        def paintEvent(self, event):  # noqa: N802 — Qt override
+            observed.append("paint")
+            super().paintEvent(event)
+
+        def recover_untitled_autosaves(self):
+            observed.append("recovery while splash visible" if splash.isVisible() else "recovery")
+            self.close()
+
+    monkeypatch.setattr(app_module, "_prepare_startup", lambda worker: (Window, ""))
+    timeout = QTimer(splash)
+    timeout.setSingleShot(True)
+    timeout.timeout.connect(lambda: qapp.exit(2))
+    timeout.start(5000)
+    try:
+        assert app_module._start_project_window(qapp, splash, smoke_test=smoke) == 0
+    finally:
+        timeout.stop()
+    assert observed[0] == "project"
+    if smoke:
+        assert "recovery" not in observed
+        assert "recovery while splash visible" not in observed
+    else:
+        assert observed.count("recovery") == 1
+        assert observed.index("paint") < observed.index("recovery")
 
 
 def _run_startup_script(tmp_path, script):

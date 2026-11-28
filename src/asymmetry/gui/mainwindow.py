@@ -323,7 +323,11 @@ from asymmetry.gui.utils.joint_publication import joint_source_publication
 from asymmetry.gui.utils.memory import settle_memory
 from asymmetry.gui.utils.phase_colors import phase_color
 from asymmetry.gui.utils.profile_colors import next_profile_color, used_profile_colors
-from asymmetry.gui.utils.project_autosave import ProjectAutosave, saved_autosave_path
+from asymmetry.gui.utils.project_autosave import (
+    ProjectAutosave,
+    saved_autosave_path,
+    validate_named_project_path,
+)
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
 from asymmetry.gui.utils.project_sources import (
     apply_project_application,
@@ -15301,10 +15305,7 @@ class MainWindow(QMainWindow):
     def _write_project(self, path: str) -> None:
         """Collect state on the GUI thread, then write *path* off-thread.
 
-        ``collect_project_state`` reads widgets, so it must run here; the file
-        write (the only blocking part) is handed to the shared TaskRunner so the
-        GUI stays live. Recent-projects/title bookkeeping runs in the GUI-thread
-        completion callback.
+        Capture widgets here and refuse autosave destinations before dispatching.
         """
         if not self._confirm_save_with_unsaved_synthetic_runs():
             return
@@ -15314,6 +15315,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("A project save is already in progress…")
             return
         try:
+            validate_named_project_path(path)
             state = self.collect_project_state()
         except Exception as e:
             QMessageBox.critical(self, "Save Failed", f"Could not save project:\n{e}")
@@ -15350,6 +15352,7 @@ class MainWindow(QMainWindow):
         if self._defer_project_change_while_saving():
             return False
         try:
+            validate_named_project_path(path)
             state = self.collect_project_state()
             generation = self._dirty_generation
             save_project(state, path)

@@ -10,6 +10,7 @@ and the quit sequence.
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -29,8 +30,15 @@ from PySide6.QtWidgets import (
 from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.tasks import check_task_cancelled
+from asymmetry.gui.utils.project_preparation import ProjectPreparation
 from asymmetry.gui.utils.reduction_cache import ReductionCache
-from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves, untitled_autosave_directory
+from asymmetry.gui.utils.untitled_autosave import (
+    AutosaveBatch,
+    act_on_autosaves,
+    recoverable_autosaves,
+    untitled_autosave_directory,
+)
 
 if TYPE_CHECKING:
     from asymmetry.gui.ui_manager import UIManager
@@ -167,11 +175,13 @@ class ProjectShell(QWidget):
 
     def recover_untitled_autosaves(self) -> None:
         """Offer unclaimed untitled snapshots when the application starts."""
-        try:
-            candidates = recoverable_autosaves(untitled_autosave_directory())
-        except OSError as exc:
-            self.current_page()._log_panel.log(f"Could not check untitled autosaves: {exc}")
-            return
+        directory = untitled_autosave_directory()
+        candidates = self._run_autosave_task(
+            "Checking untitled autosaves…",
+            lambda worker: recoverable_autosaves(
+                directory, checkpoint=partial(check_task_cancelled, worker)
+            ),
+        )
         if not candidates:
             return
         dialog = QMessageBox(self)
@@ -196,26 +206,47 @@ class ProjectShell(QWidget):
         if choice not in (recover, discard):
             return
 
-        for candidate in candidates:
-            page = self.current_page()
-            try:
-                snapshot = candidate.claim()
-                if snapshot is None:
-                    continue
-                transferred = False
+        batch = self._run_autosave_task(
+            "Discarding untitled autosaves…"
+            if choice is discard
+            else "Claiming untitled autosaves…",
+            partial(act_on_autosaves, candidates=candidates, discard=choice is discard),
+            on_abandoned=AutosaveBatch.release,
+        )
+        if batch is None:
+            return
+        try:
+            for message in batch.errors:
+                self.current_page()._log_panel.log(message)
+            while batch.claims:
+                snapshot = batch.claims.popleft()
+                opened = False
                 try:
-                    if choice is discard:
-                        snapshot.discard()
-                    else:
-                        page = self.add_project()
-                        transferred = page._open_project_file(snapshot)
-                        if not transferred:
-                            self.close_page(page)
+                    page = self.add_project()
+                    opened = page._open_project_file(snapshot)
+                    if not opened:
+                        self.close_page(page)
                 finally:
-                    if not transferred:
+                    if not opened:
                         snapshot.release()
-            except OSError as exc:
-                page._log_panel.log(f"Could not use untitled autosave {candidate.path.name}: {exc}")
+        finally:
+            batch.release()
+
+    def _run_autosave_task(self, label, operation, *, on_abandoned=None):
+        page = self.current_page()
+        dialog = ProjectPreparation(self, on_abandoned=on_abandoned)
+        dialog.setWindowTitle("Untitled Project Autosaves")
+        dialog.setLabelText(label)
+        page._bulk_load_active = True
+        page._bulk_load_cancel = dialog.cancel_preparation
+        try:
+            return dialog.run(page._tasks, operation=operation)
+        except (OSError, ValueError) as exc:
+            page._log_panel.log(f"{label} {exc}")
+            return None
+        finally:
+            page._bulk_load_active = False
+            page._bulk_load_cancel = None
 
     def close_page(self, page: MainWindow) -> None:
         """Close one project's tab, after its own unsaved-work guard agrees."""
