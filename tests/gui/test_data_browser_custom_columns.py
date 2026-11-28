@@ -119,34 +119,45 @@ def test_scroll_to_last_column_noop_without_extra_columns(qapp):
     assert panel._table.horizontalScrollBar().value() == 0
 
 
-def test_mouse_edits_custom_column_after_scrolling_right(qapp):
+@pytest.mark.parametrize("partial", [False, True], ids=["fully-visible", "partly-visible"])
+def test_mouse_edits_custom_column_after_scrolling_right(qapp, partial):
     panel = DataBrowserPanel()
     panel.add_dataset(_dataset(1))
     ds = _dataset(2)
     panel.add_dataset(ds)
-    column = panel.add_custom_column("Anneal")
+    columns = [panel.add_custom_column("Anneal"), panel.add_custom_column("Pressure")]
     panel.resize(240, 200)
     panel.show()
     qapp.processEvents()
 
     table = panel._table
     table.setCurrentCell(0, 0)
+    table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
+    viewport = table.viewport()
     for col in range(table.columnCount()):
-        table.horizontalHeader().resizeSection(col, 200)
+        table.horizontalHeader().resizeSection(col, viewport.width() - 20)
     qapp.processEvents()
     bar = table.horizontalScrollBar()
-    scroll = bar.maximum()
-    assert scroll > 0
+    col_idx = table.columnCount() - (2 if partial else 1)
+    scroll = col_idx - 1 if partial else bar.maximum()
+    assert 0 < scroll <= bar.maximum()
+    bar.setValue(0)
     bar.setValue(scroll)
-    col_idx = table.columnCount() - 1
-    viewport = table.viewport()
-    pos = table.visualItemRect(table.item(1, col_idx)).center()
-    assert viewport.rect().contains(pos)
+    rect = table.visualItemRect(table.item(1, col_idx))
+    visible_rect = rect.intersected(viewport.rect())
+    assert not visible_rect.isEmpty()
+    assert (visible_rect.width() < rect.width()) == partial
+    pos = visible_rect.center()
 
     QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pos)
     assert bar.value() == scroll
+    assert table.hasAutoScroll()
     assert table.currentIndex().row() == 1
     assert table.currentIndex().column() == col_idx
+    QTest.qWait(qapp.doubleClickInterval() + 150)
+    assert bar.value() == scroll
+    assert table.indexAt(pos) == table.currentIndex()
+    assert table.state() != QAbstractItemView.State.EditingState
 
     QTest.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=pos)
     assert table.state() == QAbstractItemView.State.EditingState
@@ -155,7 +166,8 @@ def test_mouse_edits_custom_column_after_scrolling_right(qapp):
     QTest.keyClicks(editor, "annealed")
     QTest.keyClick(editor, Qt.Key.Key_Return)
     qapp.processEvents()
-    assert panel.custom_column_value(ds, column.id) == "annealed"
+    expected = ["annealed", ""] if partial else ["", "annealed"]
+    assert [panel.custom_column_value(ds, column.id) for column in columns] == expected
     panel.close()
 
 

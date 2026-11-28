@@ -31,6 +31,7 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QIcon,
+    QMouseEvent,
     QPalette,
     QPixmap,
     QPolygon,
@@ -640,6 +641,21 @@ class _RowHighlightDelegate(QStyledItemDelegate):
             self._draw_phase_stripe(painter, option, index)
 
 
+class _DataBrowserTable(QTableWidget):
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        pos = event.position().toPoint()
+        if event.button() != Qt.MouseButton.LeftButton or not self.indexAt(pos).isValid():
+            super().mousePressEvent(event)
+            return
+        # Suppress Qt's delayed reveal of a partly visible cell after a click.
+        auto_scroll = self.hasAutoScroll()
+        self.setAutoScroll(False)
+        try:
+            super().mousePressEvent(event)
+        finally:
+            self.setAutoScroll(auto_scroll)
+
+
 class DataBrowserPanel(QWidget):
     """Logbook-style run table with grouping, sorting, filtering and co-add."""
 
@@ -819,7 +835,7 @@ class DataBrowserPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self._table = QTableWidget(0, len(self._COLUMNS))
+        self._table = _DataBrowserTable(0, len(self._COLUMNS))
         self._refresh_column_headers()
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
@@ -4145,12 +4161,9 @@ class DataBrowserPanel(QWidget):
     # ------------------------------------------------------------------
 
     def _chevron_right_edge(self, row: int) -> int:
-        """Viewport x below which a click on header *row* hits its chevron.
+        """Viewport right edge of a group header's chevron.
 
-        Indent-aware: a phase sub-header's chevron is drawn one nesting step in
-        (D2), so the zone shifts with the row's level rather than sitting at a
-        fixed offset that would put a phase's chevron outside its own hit area.
-        Only ever asked about a header row, which always stamps its level.
+        The hit area follows the header's indentation in viewport coordinates.
         """
         item = self._table.item(row, 0)
         level = int(item.data(_INDENT_LEVEL_ROLE))
@@ -4158,12 +4171,7 @@ class DataBrowserPanel(QWidget):
         return self._table.columnViewportPosition(0) + level * indent_px + _CHEVRON_ZONE_PX
 
     def _hit_info_indicator(self, row: int, x: int) -> bool:
-        """Whether *x* lands on the ⓘ indicator of header *row*.
-
-        The indicator is the tail of the right-aligned count cell in the last
-        base column, so its hit zone is that column's right edge. A header
-        without a partition carries no indicator and therefore no zone.
-        """
+        """Whether *x* hits the ⓘ indicator at the count column's right edge."""
         count_item = self._table.item(row, _COUNT_COLUMN)
         if not count_item.text().endswith(_INFO_INDICATOR.strip()):
             return False
@@ -4231,10 +4239,6 @@ class DataBrowserPanel(QWidget):
                 if item is not None:
                     gid = self._group_id_from_key(item.data(self._GROUP_ROLE))
                     if gid is not None:
-                        # Only a col-0 item carries the group role, so this
-                        # branch is reached for the label cell alone — the ⓘ
-                        # indicator lives in the count column and is handled by
-                        # the single-click path below.
                         if event.position().toPoint().x() <= self._chevron_right_edge(item.row()):
                             return True  # single-click already toggled; absorb silently
                         self._toggle_group_collapsed(gid)
@@ -4248,7 +4252,6 @@ class DataBrowserPanel(QWidget):
                 row = self._table.rowAt(pos.y())
                 if row >= 0:
                     modifiers = event.modifiers()
-                    selection_model = self._table.selectionModel()
                     # Group controls leave selection untouched.
                     label_item = self._table.item(row, 0)
                     if label_item is not None:
@@ -4261,32 +4264,26 @@ class DataBrowserPanel(QWidget):
                                 self._open_phase_popover(gid, row)
                                 return True
 
-                    if bool(modifiers & Qt.KeyboardModifier.ShiftModifier):
+                    if modifiers & Qt.KeyboardModifier.ShiftModifier:
                         anchor_row = self._selection_anchor_for_row(row)
-
-                        if selection_model is not None:
-                            add_to_selection = bool(
-                                modifiers
-                                & (
-                                    Qt.KeyboardModifier.ControlModifier
-                                    | Qt.KeyboardModifier.MetaModifier
-                                )
+                        add_to_selection = bool(
+                            modifiers
+                            & (
+                                Qt.KeyboardModifier.ControlModifier
+                                | Qt.KeyboardModifier.MetaModifier
                             )
-                            if self._select_visible_row_range(
-                                anchor_row,
-                                row,
-                                add_to_selection=add_to_selection,
-                            ):
-                                self._selection_anchor_row = anchor_row
-                                return True
+                        )
+                        if self._select_visible_row_range(
+                            anchor_row, row, add_to_selection=add_to_selection
+                        ):
+                            self._selection_anchor_row = anchor_row
+                            return True
                     else:
                         self._selection_anchor_row = row
-                        if selection_model is not None:
-                            index = self._table.indexAt(pos)
-                            if not index.isValid():
-                                index = self._table.model().index(row, 0)
-                            selection_model.setCurrentIndex(
-                                index, QItemSelectionModel.SelectionFlag.NoUpdate
+                        if not self._table.indexAt(pos).isValid():
+                            self._table.selectionModel().setCurrentIndex(
+                                self._table.model().index(row, 0),
+                                QItemSelectionModel.SelectionFlag.NoUpdate,
                             )
 
         if watched is header.viewport():
