@@ -15,12 +15,18 @@ from asymmetry.core.instruments.resolution import (
     resolve_instrument,
 )
 from asymmetry.core.project.calibration import PreparedGrouping
-from asymmetry.core.project.profiles import GroupingProfile, ProfileFingerprint
+from asymmetry.core.project.profiles import (
+    GroupingProfile,
+    ProfileFingerprint,
+    profile_fingerprint_for_run,
+    profile_from_payload,
+)
 from asymmetry.core.transform.grouping import InvalidGroupingError
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.windows.detector_layout_dialog import DetectorLayoutDialog
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
+from tests.gui.test_grouping_good_window import gps_pair_timing_dataset
 
 pytestmark = pytest.mark.gui
 
@@ -387,3 +393,79 @@ def test_pending_runs_identity_remains_revisable(editor, monkeypatch, accept_rev
     assert result["override_edits"][17]["alpha"] == pytest.approx(0.81)
     assert result["override_edits"][17]["groups"] == original[0]["groups"]
     assert (run.grouping, run.instrument_choice) == original
+
+
+@pytest.mark.parametrize(
+    ("mode", "t0", "offset", "detector_t0s"),
+    [("from_file", 124, 6, None), ("auto_detect", 126, 5, [125, 126])],
+)
+def test_apply_pair_timing_ignores_stale_control_value(qapp, mode, t0, offset, detector_t0s):
+    dataset = gps_pair_timing_dataset()
+    window = MainWindow()
+    payload = {
+        **dataset.run.grouping,
+        "forward_group": 3,
+        "backward_group": 4,
+        "good_window_policy": {"mode": "from_file"},
+        "t0_policy": {"mode": mode},
+    }
+    assert window._apply_grouping_settings_to_dataset(dataset, payload)[0]
+    grouping = dataset.run.grouping
+    assert grouping["t0_bin"] == t0
+    assert grouping["t_good_offset"] == offset
+    assert dataset.time[0] == pytest.approx(offset * dataset.run.histograms[0].bin_width)
+    if detector_t0s is None:
+        assert "effective_detector_t0_bins" not in grouping
+    else:
+        assert grouping["effective_detector_t0_bins"][2:4] == detector_t0s
+
+
+def test_apply_saved_timing_preserves_explicit_legacy_override(qapp):
+    dataset = gps_pair_timing_dataset()
+    window = MainWindow()
+    detector_t0s = [136, 136, 130, 130, 128, 128]
+    payload = {
+        **dataset.run.grouping,
+        "forward_group": 3,
+        "backward_group": 4,
+        "good_window_policy": {"mode": "from_file"},
+        "t0_policy": {"mode": "from_file"},
+        "effective_detector_t0_bins": detector_t0s,
+    }
+    assert window._apply_grouping_settings_to_dataset(dataset, PreparedGrouping(payload))[0]
+    assert dataset.run.grouping["effective_detector_t0_bins"] == detector_t0s
+    assert dataset.time[0] == pytest.approx(0)
+
+
+def test_auto_timing_broadcast_uses_each_followers_acquisition(qapp):
+    first, second, overridden = (
+        gps_pair_timing_dataset(4700),
+        gps_pair_timing_dataset(4701, bin_shift=4),
+        gps_pair_timing_dataset(4702),
+    )
+    profile = profile_from_payload(
+        {
+            **first.run.grouping,
+            "forward_group": 3,
+            "backward_group": 4,
+            "t0_policy": {"mode": "auto_detect"},
+        },
+        "GPS",
+        profile_fingerprint_for_run(first.run),
+        active=True,
+    )
+    dialog = GroupingDialog(
+        [first, second, overridden],
+        profiles=[profile],
+        assigned_profiles={ds.run_number: profile.name for ds in (first, second, overridden)},
+        overridden_run_numbers=[overridden.run_number],
+        selected_run_number=overridden.run_number,
+    )
+    assert dialog._editing_target() == overridden.run_number
+    payload = dialog.get_grouping_result()
+    assert payload["run_numbers"] == [first.run_number, second.run_number]
+    assert "effective_detector_t0_bins" not in payload
+    window = MainWindow()
+    for dataset, expected in ((first, [125, 126]), (second, [129, 130])):
+        assert window._apply_grouping_settings_to_dataset(dataset, payload)[0]
+        assert dataset.run.grouping["effective_detector_t0_bins"][2:4] == expected

@@ -149,9 +149,6 @@ from asymmetry.core.io import background_reference_for_grouping, resolve_backgro
 from asymmetry.core.io.periods import (
     combine_mapped_periods,
     held_period_count,
-    held_period_histograms,
-    histogram_grouping_facts,
-    selected_period_index,
 )
 from asymmetry.core.io.reference_selection import refresh_reference_timing_requests
 from asymmetry.core.io.run_preparation import ReplayState
@@ -187,7 +184,6 @@ from asymmetry.core.project.grouping_request import (
     restore_instrument_state,
 )
 from asymmetry.core.project.profiles import (
-    GoodWindowPolicy,
     GroupingProfile,
     assigned_profile_for_run,
     choose_instrument_for_run,
@@ -197,7 +193,6 @@ from asymmetry.core.project.profiles import (
     profile_fingerprint_for_run,
     profile_grouping_request,
     resolve_effective_grouping,
-    resolve_run_good_window,
 )
 from asymmetry.core.project.sources import sample_load_request
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
@@ -227,10 +222,8 @@ from asymmetry.core.representation.global_fit_study import (
 from asymmetry.core.representation.group import PhaseSpec, phase_group_name
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform import (
-    EFFECTIVE_DETECTOR_T0_KEY,
     FieldScan,
     available_background_modes,
-    common_t0_for_groups,
     detector_t0_overrides,
     differentiate_scan,
     effective_detector_t0_bins,
@@ -273,7 +266,6 @@ from asymmetry.core.transform.rotating_frame import (
     estimate_frame,
     run_period_weights,
 )
-from asymmetry.core.transform.t0 import common_t0_time_us, selected_t0_reference
 from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
@@ -353,7 +345,7 @@ from asymmetry.gui.utils.reference_timing import (
 )
 from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
-from asymmetry.gui.utils.scientific_input import map_period_inputs
+from asymmetry.gui.utils.scientific_input import map_period_inputs, search_t0_with_progress
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
@@ -366,6 +358,7 @@ from asymmetry.gui.windows.global_parameter_fit_window import (
     GlobalParameterFitWindow,
     StudySidebarEntry,
 )
+from asymmetry.gui.windows.grouping.apply_timing import apply_grouping_timing
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
 from asymmetry.gui.windows.joint_fit_window import (
@@ -5252,52 +5245,24 @@ class MainWindow(QMainWindow):
             return False, {}
 
         grouping = merge_grouping_request(existing_grouping, grouping_result)
-
-        timing_histograms = run.histograms
-        period_index = selected_period_index(grouping, period_mode)
-        if period_index is not None:
-            timing_histograms = held_period_histograms(run.histograms, grouping, period_index)
-            grouping = histogram_grouping_facts(timing_histograms, grouping)
-        elif isinstance(grouping.get("detector_t0_bins"), list) and len(
-            grouping["detector_t0_bins"]
-        ) == len(timing_histograms):
-            grouping["detector_t0_bins"] = [int(hist.t0_bin) for hist in timing_histograms]
-        # Timing overrides and derived bounds share the selected acquisition grid;
-        # acquired histograms and their period records remain unchanged.
-        file_common_t0 = common_t0_for_groups(
-            timing_histograms, forward_idx, backward_idx, detector_t0_bins=None
+        _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
+        grouping.update(
+            groups=groups,
+            forward_group=forward_gid,
+            backward_group=backward_gid,
+            excluded_detectors=resolution_grouping["excluded_detectors"],
+            period_mode=period_mode,
         )
-        delta = int(t0_bin) - int(file_common_t0)
-        if run.histograms and delta != 0:
-            grouping[EFFECTIVE_DETECTOR_T0_KEY] = [
-                max(0, int(hist.t0_bin) + delta) for hist in timing_histograms
-            ]
-        else:
-            grouping.pop(EFFECTIVE_DETECTOR_T0_KEY, None)
-        if EFFECTIVE_DETECTOR_T0_KEY in grouping_result:
-            grouping[EFFECTIVE_DETECTOR_T0_KEY] = grouping_result[EFFECTIVE_DETECTOR_T0_KEY]
-        policy = grouping_result.get("good_window_policy")
-        if policy is not None:
-            window_grouping = grouping | {
-                "groups": groups,
-                "forward_group": forward_gid,
-                "backward_group": backward_gid,
-                "excluded_detectors": exclusion_source.get("excluded_detectors", []),
-                "t0_bin": t0_bin,
-            }
-            first_good, last_good = resolve_run_good_window(
-                GoodWindowPolicy.from_dict(policy),
-                replace(run, histograms=timing_histograms),
-                window_grouping,
-            )
-            t_good_offset = first_good - t0_bin
-        grouping.pop("t0_time_us", None)
-        selected = sorted(set(forward_idx + backward_idx))
-        reference = selected_t0_reference(timing_histograms, grouping, selected_indices=selected)
-        if timing_histograms[reference].t0_time_us is not None:
-            grouping["t0_time_us"] = common_t0_time_us(
-                timing_histograms, grouping, t0_bin, selected_indices=selected
-            )
+        timing_search = partial(search_t0_with_progress, parent=self)
+        t0_bin, first_good, last_good = apply_grouping_timing(
+            candidate,
+            grouping,
+            grouping_result,
+            (forward_idx, backward_idx),
+            (t0_bin, first_good, last_good),
+            search_provider=timing_search,
+        )
+        t_good_offset = first_good - t0_bin
 
         grouping["deadtime_file_us"] = list(file_deadtime_table(existing_grouping))
 
@@ -5325,7 +5290,6 @@ class MainWindow(QMainWindow):
         ):
             if key in grouping_result:
                 grouping[key] = grouping_result.get(key)
-        _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
 
         reduction_grouping = dict(grouping)
         reduction_grouping.update(
@@ -5384,6 +5348,7 @@ class MainWindow(QMainWindow):
             facility=facility,
             metadata=reference_observation_metadata(candidate),
             reference_resolver=partial(background_reference_for_grouping, reference),
+            timing_search=timing_search,
         )
         outcomes = reduced.corrections
         for key in ("background_method", "background_values", "background_details"):

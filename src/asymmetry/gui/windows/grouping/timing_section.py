@@ -161,21 +161,17 @@ class TimingControls:
         self._good_window_label.setText(text)
         self._good_window_label.set_hover_text(text)
 
-    def _file_timing_needs_membership_repair(self) -> bool:
-        """An unusable selected pair displays the acquired fallback t0."""
-        return (
-            self._run is not None
-            and bool(self._run.histograms)
-            and self._editing_target() == "profile"
-            and self._current_t0_mode() == "from_file"
-            and "groups" not in self._good_window_grouping(inspect_file=True)
-        )
+    def _on_pair_changed(self) -> None:
+        """Publish timing for the new pair before capturing the edited request."""
+        self._refresh_timing_after_membership_edit()
+        self._mark_dirty()
+        self._refresh_preset_selection()
+        self._refresh_preview()
 
-    def _refresh_timing_after_membership_edit(self, needed_repair: bool) -> None:
-        """Replace the fallback t0 when the edited pair can use file timing."""
-        if needed_repair and not self._file_timing_needs_membership_repair():
-            self._seed_t0_spin_from_preview()
-        self._apply_good_window_mode_to_controls()
+    def _refresh_timing_after_membership_edit(self) -> None:
+        """Resolve selected anchors and window support, retaining authored edits."""
+        self._apply_t0_mode_to_controls()
+        self._seed_good_window_mode_from_draft()
 
     def _common_t0_for_preview_run(
         self, detector_t0_bins: list[int] | None, *, period_mode: str | None = None

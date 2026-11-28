@@ -101,3 +101,25 @@ def map_period_inputs(datasets, mapping, *, source_run_number, parent):
         return dialog.run(build)
     finally:
         dialog.deleteLater()
+
+
+def search_t0_with_progress(histograms, metadata, *, parent, pulsed=None, **_options):
+    """Search acquired channels on a cancellable worker."""
+    from functools import partial
+
+    from asymmetry.core.transform.t0 import find_t0_for_run
+    from asymmetry.gui.tasks import check_task_cancelled
+
+    def search(worker):
+        return find_t0_for_run(
+            histograms, metadata, pulsed=pulsed, cancel_check=partial(check_task_cancelled, worker)
+        )
+
+    dialog = ScientificInputDialog(parent, "Detecting time zero…", "Time-zero detection")
+    try:
+        result = dialog.run(search, show_after_ms=400)
+    finally:
+        dialog.deleteLater()
+    if result is None:
+        raise ValueError("Time-zero detection canceled.")
+    return result
