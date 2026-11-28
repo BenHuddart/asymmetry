@@ -55,8 +55,31 @@ def capture_acquisition(decode):
                 )
             return replace(run, source_binding=binding, grouping=grouping)
 
+        def bind_recipe(recipe):
+            if identity is not None and recipe is not None:
+                return recipe.with_acquired_identity(str(path), identity)
+            return recipe
+
+        def bind_dataset(dataset):
+            if dataset.run is None:
+                return dataset
+            observation = dataset.histogram_observation
+            if identity is not None and observation is not None and observation.cached_recipes:
+                observation = replace(
+                    observation,
+                    cached_recipes=tuple(
+                        bind_recipe(recipe) for recipe in observation.cached_recipes
+                    ),
+                )
+            return replace(
+                dataset,
+                run=bind(dataset.run),
+                effective_recipe=bind_recipe(dataset.effective_recipe),
+                histogram_observation=observation,
+            )
+
         datasets = result if isinstance(result, list) else [result]
-        captured = [replace(ds, run=bind(ds.run)) if ds.run is not None else ds for ds in datasets]
+        captured = [bind_dataset(ds) for ds in datasets]
         checkpoint()
         return captured if isinstance(result, list) else captured[0]
 

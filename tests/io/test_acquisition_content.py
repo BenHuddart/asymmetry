@@ -14,6 +14,7 @@ from asymmetry.core.data.acquisition import (
     SourceDeclaration,
     verify_sources,
 )
+from asymmetry.core.data.reduction_recipe import EffectiveReductionRecipe
 from asymmetry.core.io import load
 from asymmetry.core.io.nexus import NexusLoader
 from asymmetry.core.io.nexus_writer import write_nexus_v1
@@ -61,6 +62,103 @@ def test_actual_loader_capture_and_reduction(tmp_path):
     assert verify_sources(declarations)[0].status == "changed"
     np.testing.assert_array_equal(ds.asymmetry, before)
     assert ds.run.source_binding.observed == identity
+
+
+@pytest.mark.parametrize("multiperiod", [False, True], ids=["nexus-v1", "nexus-v2-periods"])
+def test_loaded_recipe_captures_verified_acquisition(tmp_path, multiperiod):
+    from asymmetry.core.io import select_period
+    from tests.io.test_nexus_loader import _write_v2_file, h5py
+
+    if multiperiod:
+        path = tmp_path / "periods.nxs"
+        _write_v2_file(path, multiperiod=True)
+        with h5py.File(path, "a") as handle:
+            beam = handle["raw_data_1/instrument"].create_group("beam")
+            beam.create_dataset("period_type", data=[2, 1, 2, 1])
+    else:
+        path = acquisition(tmp_path)
+
+    identity = ContentIdentity(hashlib.sha256(path.read_bytes()).hexdigest())
+    direct = NexusLoader().load(str(path))
+    dataset = load(str(path))
+    assert dataset.effective_recipe == direct.effective_recipe
+    assert dataset.run.source_binding == SourceBinding(identity, identity)
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(term.expected == identity for term in terms)
+    assert all(term.source_file == str(path) for term in terms)
+    assert dataset.effective_recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    if multiperiod:
+        cached = dataset.histogram_observation.cached_recipes
+        assert len(cached) == 2
+        for period, slot in ((1, 2), (2, 4)):
+            selected = select_period(dataset, period)
+            assert selected.effective_recipe is cached[period - 1]
+            assert selected.run.source_binding.observed is dataset.run.source_binding.observed
+            terms = selected.effective_recipe.sources()
+            assert terms and all(term.expected == identity for term in terms)
+            assert {(term.period_number, term.dae_period_number) for term in terms} == {
+                (period, slot)
+            }
+        assert load(str(path), period=2).effective_recipe == cached[1]
+
+
+@pytest.mark.parametrize("suffix", [".bin", ".mdu", ".root"])
+def test_continuous_loader_recipe_captures_verified_acquisition(tmp_path, suffix):
+    from tests.io.test_psi_loader import _write_psi_bin, _write_psi_mdu
+
+    path = tmp_path / f"owned{suffix}"
+    if suffix == ".root":
+        from tests.io.test_root_loader import _write_musrroot_directory
+
+        _write_musrroot_directory(path)
+    else:
+        {".bin": _write_psi_bin, ".mdu": _write_psi_mdu}[suffix](path)
+
+    dataset = load(str(path))
+    identity = ContentIdentity(hashlib.sha256(path.read_bytes()).hexdigest())
+    assert dataset.run.source_binding == SourceBinding(identity, identity)
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(
+        term.expected == identity and term.source_file == str(path) for term in terms
+    )
+
+
+def test_recipe_capture_preserves_other_sources_and_period_facts():
+    acquired = ContentIdentity("a" * 64)
+    reference = ContentIdentity("b" * 64)
+    payload = {
+        "version": 1,
+        "operation": "quick_fb_asymmetry",
+        "bin_width_us": 0.01,
+        "t0_time_us": 0.025,
+        "constituents": [
+            {
+                "input_number": period,
+                "coefficient": coefficient,
+                "source": {
+                    "source_file": filename,
+                    "run_number": 7,
+                    "data_period_number": period,
+                    "dae_period_number": 2 * period,
+                    "content_identity": None,
+                },
+            }
+            for period, coefficient, filename in (
+                (1, 1.0, "acquired.nxs"),
+                (2, -2.0, "acquired.nxs"),
+                (3, 3.0, "unrelated.nxs"),
+            )
+        ],
+        "reference": {"source_file": "acquired.nxs", "content_identity": reference.to_dict()},
+        "calibration": {"source_file": "acquired.nxs", "content_identity": None},
+    }
+    recipe = EffectiveReductionRecipe.from_dict(payload)
+    bound = recipe.with_acquired_identity("acquired.nxs", acquired)
+    assert recipe.to_dict() == payload
+    for term in payload["constituents"][:2]:
+        term["source"]["content_identity"] = acquired.to_dict()
+    assert bound.to_dict() == payload
+    assert bound.identity == recipe.identity
 
 
 def test_legacy_and_expected_observed_project_transport(tmp_path):
@@ -132,6 +230,11 @@ def test_decode_race_never_stamps_new_bytes_on_old_counts(tmp_path, monkeypatch)
     result = load(str(path))
     assert result.n_points > 0
     assert result.run.source_binding == SourceBinding()
+    recipe = result.effective_recipe
+    assert recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    assert recipe.to_dict()["n_points"] == result.n_points
+    terms = recipe.sources()
+    assert terms and all(term.expected is None and term.source_file == str(path) for term in terms)
 
 
 def test_hash_io_unavailable_does_not_reject_decodable_acquisition(tmp_path, monkeypatch):
@@ -375,8 +478,6 @@ def test_prepared_sources_keep_reference_calibration_and_combined_roles(tmp_path
 
 
 def test_result_recipe_inventory_retains_unknown_and_ordered_signed_terms():
-    from asymmetry.core.data.reduction_recipe import EffectiveReductionRecipe
-
     recipe = EffectiveReductionRecipe.from_dict(
         {
             "version": 1,

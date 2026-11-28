@@ -128,6 +128,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Record the source file identity for runs fitted straight after loading so
+  reopening a project can verify those sources.
 - Open **Grouping** on runs with missing detectors in the authored grouping,
   show the preview diagnostic, and let users repair the membership.
 - Returning from the FFT or MaxEnt view no longer replaces the time-domain fit
