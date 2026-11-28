@@ -4234,8 +4234,8 @@ class MainWindow(QMainWindow):
             else None
         )
         dataset.run, released = choose_instrument_for_run(run, choice, following)
-        if released:
-            dataset.metadata["grouping_overrides"] = True
+        if released or "grouping_overrides" in dataset.metadata:
+            dataset.metadata["grouping_overrides"] = self._run_has_grouping_profile(dataset.run)
         if dataset.metadata.get("correction_error") is not None:
             dataset.metadata["correction_error"] = (
                 "Instrument identity recorded; apply the retained Grouping settings to recompute."
@@ -4532,13 +4532,15 @@ class MainWindow(QMainWindow):
             return True
         if metadata.get("grouping_profile"):
             return False
+        run = dataset.run
         return (
-            self._run_has_grouping_profile(dataset.run)
-            and default_profile_for_run(self._grouping_profiles, dataset.run) is None
+            self._run_has_grouping_profile(run)
+            and not resolve_instrument(run).requires_choice
+            and default_profile_for_run(self._grouping_profiles, run) is None
         )
 
     def _run_has_grouping_profile(self, run) -> bool:
-        if run is None or resolve_instrument(run).requires_choice:
+        if run is None:
             return False
         fingerprint = profile_fingerprint_for_run(run)
         return any(p.fingerprint.matches(fingerprint) for p in self._grouping_profiles)
@@ -4901,8 +4903,10 @@ class MainWindow(QMainWindow):
         requested_profile_name = entry.get("profile")
         has_profile = grouping is not None and self._run_has_grouping_profile(run)
         if grouping is not None and (has_profile or requested_profile_name):
-            # Presence retains the request; the badge needs a matching fingerprint.
-            dataset.metadata["grouping_overrides"] = has_profile
+            # Presence retains the request; the badge needs a confirmed fingerprint.
+            dataset.metadata["grouping_overrides"] = (
+                has_profile and not resolve_instrument(run).requires_choice
+            )
         else:
             dataset.metadata.pop("grouping_overrides", None)
         try:

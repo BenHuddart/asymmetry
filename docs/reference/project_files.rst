@@ -754,8 +754,8 @@ block that stores the full custom grouping of a run *released* from its
 profile (or of a run whose fingerprint has no profile). When present, it is
 re-applied to the dataset on project load so that the exact detector grouping
 is preserved without re-running the Grouping dialog. When the recorded grouping
-matches the acquired grouping, applying it reproduces the load-time reduction,
-including the time centres and uncertainties.
+matches the acquired grouping for a verified source, applying it reproduces the
+load-time reduction, including the time centres and uncertainties.
 
 ``grouping_overrides`` keys:
 

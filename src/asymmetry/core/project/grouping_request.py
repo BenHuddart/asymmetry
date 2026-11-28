@@ -9,7 +9,11 @@ from asymmetry.core.instruments.defaults import retained_grouping_provenance
 from asymmetry.core.instruments.resolution import RecordedInstrumentChoice, resolve_instrument
 from asymmetry.core.instruments.source import assess_source, source_for_run
 from asymmetry.core.project.json_values import encode_non_finite, json_default
-from asymmetry.core.project.profiles import _PER_RUN_FACT_KEYS, grouping_request_payload
+from asymmetry.core.project.profiles import (
+    _PER_RUN_FACT_KEYS,
+    GoodWindowPolicy,
+    grouping_request_payload,
+)
 from asymmetry.core.transform.rebin import binning_spec
 from asymmetry.core.transform.reduce import correction_flags_from_grouping
 
@@ -52,15 +56,31 @@ def apply_acquired_quick_grouping(dataset: MuonDataset, candidate: Run, requeste
         return False
     acquired = observation.source
     facts = recipe.to_dict()
+    observed = candidate.source_binding.observed
     if (
         facts.get("operation") != "quick_fb_asymmetry"
         or "curve_operations" in facts
         or candidate.instrument_choice != acquired.instrument_choice
-        or candidate.source_binding.observed != acquired.source_binding.observed
+        or (candidate.source_file and observed is None)
+        or observed != acquired.source_binding.observed
     ):
         return False
     recorded = persistent_grouping_for_run(acquired)
-    if recorded is None or recorded.keys() != requested.keys():
+    if recorded is None:
+        return False
+    raw_keys = {"period_histograms", "period_inputs", "period_reduced"}
+    grouping = {key: value for key, value in acquired.grouping.items() if key not in raw_keys}
+    if raw_keys.intersection(acquired.grouping):
+        # Count replay spells out native-bin defaults that the acquired request may omit.
+        for key, value in (("beta", 1.0), ("binning_mode", "fixed")):
+            if key not in requested and recorded.get(key) == value:
+                recorded.pop(key)
+                grouping.pop(key)
+        window = GoodWindowPolicy().to_dict()
+        if requested.get("good_window_policy") == window:
+            recorded.setdefault("good_window_policy", window)
+            grouping.setdefault("good_window_policy", window)
+    if recorded.keys() != requested.keys():
         return False
     recorded, requested = (
         json.loads(json.dumps(encode_non_finite(payload), default=json_default))
@@ -68,7 +88,10 @@ def apply_acquired_quick_grouping(dataset: MuonDataset, candidate: Run, requeste
     )
     if recorded != requested:
         return False
-    run.grouping, run.instrument_choice = deepcopy(acquired.grouping), candidate.instrument_choice
+    run.grouping = deepcopy(grouping) | {
+        key: value for key, value in run.grouping.items() if key in raw_keys
+    }
+    run.instrument_choice = candidate.instrument_choice
     dataset.metadata.pop("correction_error", None)
     return True
 

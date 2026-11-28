@@ -190,7 +190,9 @@ assigned to while released. A released run can later be **reattached**,
 dropping the override so it follows its base profile again. Release and
 reattach are both driven from the Grouping window's scope panel (`The
 Grouping window`_ below). On project reopen, a run whose fingerprint has no
-profile retains its recorded grouping and has no release marker.
+profile retains its recorded grouping and has no release marker. If an
+instrument identity needs review, the marker appears after confirmation when
+the run's fingerprint matches a profile.
 
 .. _Assigning runs to profiles:
 

@@ -598,6 +598,10 @@ def test_open_compare_drops_cached_residuals_when_same_dataset_changes(mw, qapp)
 
 @pytest.fixture
 def unprofiled_run(qapp, tmp_path):
+    return _load_unprofiled_run(tmp_path)
+
+
+def _load_unprofiled_run(tmp_path):
     QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     path = tmp_path / "run.nxs"
     grouping_file(path, "v1", instrument="Unknown", count=4, table=[1, 1, 2, 2])
@@ -783,3 +787,70 @@ def test_unprofiled_hal_quick_reduction_reopens(qapp, tmp_path):
     assert restored.effective_recipe == dataset.effective_recipe
     np.testing.assert_array_equal(restored.time, dataset.time)
     np.testing.assert_array_equal(restored.asymmetry, dataset.asymmetry)
+
+
+def test_unprofiled_two_period_quick_reduction_reopens(qapp, tmp_path):
+    from tests.io.test_nexus_loader import _write_v2_file
+
+    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
+    path = tmp_path / "periods.nxs"
+    _write_v2_file(path, multiperiod=True, time_zero_us=0.04)
+    window = MainWindow()
+    window._load_files([str(path)])
+    original = window._data_browser.get_dataset(12345)
+    assert original.effective_recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    state = window.collect_project_state()
+    project = tmp_path / "periods.asymp"
+    save_project(state, project)
+
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    restored = reopened._data_browser.get_dataset(12345)
+    assert restored.effective_recipe == original.effective_recipe
+    np.testing.assert_array_equal(restored.time, original.time)
+    np.testing.assert_array_equal(restored.asymmetry, original.asymmetry)
+    np.testing.assert_array_equal(restored.error, original.error)
+    assert len(restored.run.grouping["period_reduced"]) == 2
+    request = state["datasets"][0]["grouping_overrides"]
+    assert reopened.collect_project_state()["datasets"][0]["grouping_overrides"] == request
+    request = dict(request, good_window_policy={"mode": "from_file"})
+    assert reopened._apply_grouping_settings_to_dataset(restored, request)[0]
+    assert restored.effective_recipe == original.effective_recipe
+    assert reopened._apply_grouping_settings_to_dataset(restored, dict(request, beta=1.1))[0]
+    assert restored.effective_recipe.to_dict()["operation"] == "red"
+
+
+def test_fit_reopens_historical_without_verified_file_capture(qapp, tmp_path, monkeypatch):
+    from asymmetry.core.io import acquisition
+
+    def unavailable(_path):
+        raise OSError("stable acquisition stamp unavailable")
+
+    monkeypatch.setattr(acquisition, "_acquisition_stamp", unavailable)
+    path, window, dataset = _load_unprofiled_run(tmp_path)
+    assert dataset.run.source_binding.observed is None
+    _tab(window)._set_composite_model(_EXP)
+    _tab(window)._run_fit()
+    assert _tab(window).wait_for_fit()
+    original = window._project_model.representation(42, RepresentationType.TIME_FB_ASYMMETRY).fit
+    assert original.result["success"]
+    assert not window._saved_fit_catalogue().entries[0].stale_reason
+    project = tmp_path / "unverified.asymp"
+    save_project(window.collect_project_state(), project)
+    previous = path.read_bytes()
+    with h5py.File(path, "r+") as handle:
+        handle.create_dataset("unused", data=1)
+    assert path.read_bytes() != previous
+
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    reopened._on_dataset_selected(42)
+    reopened._plot_workspace.set_active_view("fb_asymmetry")
+    assert "legacy_unknown" in reopened._log_panel.to_plain_text()
+    restored = reopened._data_browser.get_dataset(42)
+    assert restored.run.source_binding.observed is None
+    assert restored.effective_recipe.to_dict()["operation"] == "red"
+    np.testing.assert_array_equal(restored.asymmetry, dataset.asymmetry)
+    (entry,) = reopened._saved_fit_catalogue().entries
+    assert entry.fit_id == original.fit_id
+    assert entry.stale_reason.startswith("Historical fit:")

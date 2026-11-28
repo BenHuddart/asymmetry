@@ -432,3 +432,30 @@ def test_saved_request_extensions_do_not_replace_acquired_channel_evidence(workf
     assert dataset.run.grouping[label_key] == labels
     assert dataset.run.grouping["root_histo_numbers"] == numbers
     assert dataset.run.grouping["scientific_extension"] == {"retained": 0.93}
+
+
+@pytest.mark.parametrize("assigned", [False, True])
+def test_confirming_retained_identity_restores_explicit_release_badge(workflow, assigned):
+    window, state, profile, request, tmp_path = workflow
+    entry = state["datasets"][0]
+    entry["grouping_overrides"] = deepcopy(request)
+    if not assigned:
+        del entry["profile"]
+    window.restore_project_state(state, str(tmp_path / "released.asymp"))
+
+    dataset = window._data_browser.get_dataset(17)
+    assert resolve_instrument(dataset.run).requires_choice
+    assert not dataset.metadata.get("grouping_overrides")
+    assert_request_retained(
+        window.collect_project_state()["datasets"][0]["grouping_overrides"], request
+    )
+    retained = dataset.run.instrument_choice.selection
+    assert not window._record_instrument_choice(
+        dataset, accept_instrument_choice(dataset.run, retained)
+    )
+    assert not resolve_instrument(dataset.run).requires_choice
+    assert dataset.metadata["grouping_overrides"]
+    assert "Custom grouping" in window._data_browser._table.item(0, 0).toolTip()
+    saved = window.collect_project_state()["datasets"][0]
+    assert_request_retained(saved["grouping_overrides"], request)
+    assert saved.get("profile") == (profile.name if assigned else None)
