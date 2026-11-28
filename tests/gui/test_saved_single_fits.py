@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 import os
+import sys
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -28,10 +30,13 @@ from asymmetry.core.fitting.engine import FitResult  # noqa: E402
 from asymmetry.core.fitting.input_attribution import fit_input_attribution  # noqa: E402
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations  # noqa: E402
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E402
+from asymmetry.core.fitting.time_response import TimeResponse  # noqa: E402
 from asymmetry.core.representation import FitSlot, RepresentationType  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
 from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY  # noqa: E402
+from tests._qt_helpers import wait_for  # noqa: E402
+from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset  # noqa: E402
 
 _RUN = 500
 _EXP = CompositeModel(["Exponential", "Constant"], operators=["+"])
@@ -195,6 +200,98 @@ def test_opening_a_saved_fit_restores_its_form_and_swaps_the_curves(mw) -> None:
     assert _hint(mw) == ""
 
 
+@pytest.mark.parametrize(
+    ("response", "history_matches"),
+    [(TimeResponse(), True), (TimeResponse("double_delta", 0.4), True), (TimeResponse(), False)],
+)
+def test_saved_single_overlay_includes_only_verified_centres_beyond_rounded_bound(
+    mw, response, history_matches
+):
+    panel = mw._plot_panel
+    lower, upper = 0.2, 0.3
+    centre = np.nextafter(lower, -np.inf)
+    dataset = mw._data_browser.get_dataset(_RUN)
+    dataset.time[2] = centre
+    mw._on_dataset_selected(_RUN)
+    panel.set_fit_range(lower, upper)
+    _fit(mw, _EXP.with_time_response(response))
+    if not history_matches:
+        dataset.asymmetry = dataset.asymmetry.copy()
+        dataset.asymmetry[2] += 0.5
+        mw._on_dataset_selected(_RUN)
+    panel.set_fit_range(0.1, upper)
+    _fit(mw, _GAUSS)
+    _, fit_set = _fit_set(mw)
+    saved = fit_set.fits[0]
+
+    assert CompositeModel.from_dict(saved.model).time_response == response
+    assert saved.fit_range == {"min": lower, "max": upper}
+    assert saved.result["input_attribution"]["min"] == centre
+    overlay = panel._fit_curves_by_key[(_RUN, None, SAVED_FIT_ID_PREFIX + saved.fit_id)]
+    assert overlay[0][0] == (centre if history_matches else lower)
+
+    _tab(mw).saved_fit_open_requested.emit(saved.fit_id)
+    reopened = panel._fit_curves_by_key[(_RUN, None, SINGLE_FIT_ID)]
+    np.testing.assert_array_equal(reopened[0], overlay[0])
+    np.testing.assert_array_equal(reopened[1], overlay[1])
+    assert panel.get_fit_range() == (lower, upper)
+
+
+def test_opening_historical_fit_with_prearrival_window_restores_form_without_overlay(
+    mw, qapp, monkeypatch
+):
+    panel = mw._plot_panel
+    dataset = mw._data_browser.get_dataset(_RUN)
+    birth = -0.1626
+    dataset.time = np.array([birth, -0.1625756, -0.1625512, 0.3])
+    mw._on_dataset_selected(_RUN)
+    panel.set_fit_range(birth, dataset.time[2])
+    response = TimeResponse("double_delta", -2 * birth)
+    _fit(mw, _EXP.with_time_response(response))
+    panel.set_fit_range(birth, dataset.time[-1])
+    _fit(mw, _GAUSS)
+
+    _, fit_set = _fit_set(mw)
+    historical, current = fit_set.fits
+    historical.fit_range = {"min": -0.163, "max": -0.163}
+    historical.result["computation_revision"] = "21"
+    overlay_id = SAVED_FIT_ID_PREFIX + historical.fit_id
+    panel.clear_run_fit(_RUN, overlay_id)
+
+    mw._sync_saved_fit_overlays()
+    assert overlay_id not in panel.stored_fit_ids(_RUN)
+    mw._on_saved_fit_open_requested(historical.fit_id)
+    assert fit_set.open_id == historical.fit_id
+    assert SINGLE_FIT_ID not in panel.stored_fit_ids(_RUN)
+    assert panel.get_fit_range() == (-0.163, -0.163)
+    assert _tab(mw)._composite_model.time_response == response
+    assert _tab(mw)._composite_model.component_names == _EXP.component_names
+
+    _tab(mw).saved_fit_compare_requested.emit()
+    compare = mw._saved_fit_compare_window
+    wait_for(lambda: bool(compare._status.text()), qapp)
+    assert compare._status.text() == "The saved fit window is outside the model's supported range."
+    assert compare.panel.a_key() == historical.fit_id
+
+    compare.panel.set_a(current.fit_id)
+    current_status = compare._status.text()
+    compare.panel.set_b(historical.fit_id)
+    assert compare._status.text() == "The saved fit window is outside the model's supported range."
+    compare.panel.set_b(None)
+    unpinned_status = compare._status.text()
+    compare.panel.set_b(historical.fit_id)
+
+    exceptions = []
+    monkeypatch.setattr(
+        sys, "excepthook", lambda _type, value, _traceback: exceptions.append(value)
+    )
+    _tab(mw).saved_fit_delete_requested.emit(historical.fit_id)
+    assert not exceptions
+    assert compare.panel.a_key() == current.fit_id
+    assert compare.panel.b_key() is None
+    assert (current_status, unpinned_status, compare._status.text()) == ("", "", "")
+
+
 def test_rename_then_delete_down_to_no_fit(mw) -> None:
     _fit(mw, _EXP)
     _fit(mw, _GAUSS)
@@ -251,6 +348,57 @@ def test_compare_ranks_the_runs_fits_and_opens_a(mw) -> None:
     assert fit_set.open_id == exp.fit_id
     assert _tab(mw)._composite_model.component_names == ["Exponential", "Constant"]
     window.close()
+
+
+def test_failed_projection_clears_single_catalogue_and_compare_without_deleting_fits(
+    mw, monkeypatch
+):
+    good = _make_two_period_vector_dataset(7454)
+    invalid = _make_two_period_vector_dataset(7455)
+    invalid.run.grouping["groups"][5] = [7]
+    invalid.time, invalid.asymmetry, invalid.error = (np.empty(0) for _ in range(3))
+
+    browser, panel = mw._data_browser, mw._plot_panel
+    browser.add_dataset(good)
+    browser.add_dataset(invalid)
+    browser.select_runs({7454})
+    panel._on_projection_selection_changed(["P_x"])
+    _fit(mw, _EXP)
+    _fit(mw, _GAUSS)
+    good_rep = mw._project_model.representation(7454, RepresentationType.TIME_FB_ASYMMETRY)
+    invalid_rep = mw._project_model.ensure_dataset(7455).ensure(
+        RepresentationType.TIME_FB_ASYMMETRY
+    )
+    good_slots = good_rep.fit_set("P_x").fits
+    retained = [
+        invalid_rep.record_single_fit(
+            "P_x", replace(slot, fit_id="", fit_range=None), detached=True
+        )
+        for slot in good_slots
+    ]
+    _tab(mw)._compare_fits_btn.click()
+    assert mw._saved_fit_compare_window.isVisible()
+
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _trace: errors.append(error))
+    browser.select_runs({7455})
+
+    assert not errors
+    assert mw._fit_panel.single_dataset() is None
+    assert not mw._saved_fit_catalogue().entries
+    assert not _tab(mw)._compare_fits_btn.isEnabled()
+    compare = mw._saved_fit_compare_window
+    assert compare is None or not compare.isVisible()
+    assert not panel.stored_fit_ids(7455)
+    assert invalid_rep.fit_set("P_x").fits == retained
+
+    browser.select_runs({7454})
+    assert mw._fit_panel.single_dataset().run_number == 7454
+    assert [entry.fit_id for entry in mw._saved_fit_catalogue().entries] == [
+        slot.fit_id for slot in good_slots
+    ]
+    assert _tab(mw)._compare_fits_btn.isEnabled()
+    assert not errors
 
 
 def test_compare_follows_a_new_fit_on_the_run(mw) -> None:
