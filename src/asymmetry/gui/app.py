@@ -127,6 +127,7 @@ def _create_splash_screen(app, logo=None):
         def __init__(self, pixmap):
             super().__init__(None, Qt.WindowType.SplashScreen | Qt.WindowType.FramelessWindowHint)
             self.pixmap = pixmap
+            self._after_paint = None
             self.resize(pixmap.deviceIndependentSize().toSize())
 
         def paintEvent(self, _event):  # noqa: N802 — Qt override
@@ -136,13 +137,23 @@ def _create_splash_screen(app, logo=None):
         def mousePressEvent(self, _event):  # noqa: N802 — Qt override
             self.hide()
 
-        def finish_when_painted(self, window):
+        def finish_when_painted(self, window, after_paint=None):
+            self._after_paint = after_paint
             window.installEventFilter(self)
 
         def eventFilter(self, window, event):  # noqa: N802 — Qt override
             if event.type() in (QEvent.Type.Paint, QEvent.Type.Close):
                 window.removeEventFilter(self)
-                QTimer.singleShot(0, self, self.close)
+                after_paint, self._after_paint = self._after_paint, None
+                if event.type() == QEvent.Type.Paint and after_paint is not None:
+
+                    def finish():
+                        self.close()
+                        after_paint()
+
+                    QTimer.singleShot(0, window, finish)
+                else:
+                    QTimer.singleShot(0, self, self.close)
             return False
 
     # Literal px here are intentional: the splash paints before QSettings /
@@ -257,7 +268,9 @@ def _start_project_window(app, splash, *, smoke_test: bool) -> int:
             shell = shell_type()
             shell.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             shell.add_project()
-            splash.finish_when_painted(shell)
+            splash.finish_when_painted(
+                shell, None if smoke_test else shell.recover_untitled_autosaves
+            )
             shell.show()
             if smoke_test:
                 QTimer.singleShot(0, shell, shell.close)

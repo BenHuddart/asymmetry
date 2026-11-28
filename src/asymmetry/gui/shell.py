@@ -9,6 +9,7 @@ and the quit sequence.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QDockWidget,
     QHBoxLayout,
     QMenuBar,
+    QMessageBox,
     QSizePolicy,
     QStackedWidget,
     QTabBar,
@@ -28,6 +30,7 @@ from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.utils.reduction_cache import ReductionCache
+from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves, untitled_autosave_directory
 
 if TYPE_CHECKING:
     from asymmetry.gui.ui_manager import UIManager
@@ -162,6 +165,58 @@ class ProjectShell(QWidget):
             page = self.add_project()
         page._open_project_file(path)
 
+    def recover_untitled_autosaves(self) -> None:
+        """Offer unclaimed untitled snapshots when the application starts."""
+        try:
+            candidates = recoverable_autosaves(untitled_autosave_directory())
+        except OSError as exc:
+            self.current_page()._log_panel.log(f"Could not check untitled autosaves: {exc}")
+            return
+        if not candidates:
+            return
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Recover Untitled Projects")
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setText("Asymmetry found autosaves for untitled projects.")
+        dialog.setInformativeText(
+            "\n".join(
+                datetime.fromtimestamp(candidate.modified_ns / 1_000_000_000).strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+                for candidate in candidates
+            )
+        )
+        recover = dialog.addButton("Recover", QMessageBox.ButtonRole.AcceptRole)
+        discard = dialog.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        later = dialog.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(later)
+        dialog.setEscapeButton(later)
+        dialog.exec()
+        choice = dialog.clickedButton()
+        if choice not in (recover, discard):
+            return
+
+        for candidate in candidates:
+            page = self.current_page()
+            try:
+                snapshot = candidate.claim()
+                if snapshot is None:
+                    continue
+                transferred = False
+                try:
+                    if choice is discard:
+                        snapshot.discard()
+                    else:
+                        page = self.add_project()
+                        transferred = page._open_project_file(snapshot)
+                        if not transferred:
+                            self.close_page(page)
+                finally:
+                    if not transferred:
+                        snapshot.release()
+            except OSError as exc:
+                page._log_panel.log(f"Could not use untitled autosave {candidate.path.name}: {exc}")
+
     def close_page(self, page: MainWindow) -> None:
         """Close one project's tab, after its own unsaved-work guard agrees."""
         # A child widget's close() still delivers a QCloseEvent, so this runs
@@ -231,10 +286,10 @@ class ProjectShell(QWidget):
                 event.ignore()
                 return
         for page in pages:
-            if page._project_save_active:
-                page.statusBar().showMessage("Saving project — try closing again in a moment.")
+            if page._defer_project_change_while_saving():
                 event.ignore()
                 return
         for page in pages:
+            page._autosave.close()
             page._shutdown_workers()
         super().closeEvent(event)

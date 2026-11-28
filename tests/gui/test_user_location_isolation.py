@@ -36,17 +36,17 @@ def test_clean_window_close_does_not_create_app_data(qapp, tmp_path: Path) -> No
     assert directory.is_relative_to(tmp_path)
     assert fit_times.fit_times_path().is_relative_to(directory)
     window = MainWindow()
-    assert Path(window._autosave_path()).is_relative_to(directory)
+    assert window._autosave.path().is_relative_to(directory)
     window.close()
     assert not directory.exists()
 
 
 def test_autosave_round_trip_uses_test_app_data(qapp, tmp_path: Path) -> None:
     window = MainWindow()
-    path = Path(window._autosave_path())
+    path = window._autosave.path()
     assert path.is_relative_to(tmp_path)
     window._mark_dirty()
-    window._on_autosave_timeout()
+    window._autosave.write()
     wait_for(lambda: not window._project_save_active, qapp)
     assert path.is_file()
     window._clear_dirty()
@@ -57,15 +57,15 @@ def test_autosave_round_trip_uses_test_app_data(qapp, tmp_path: Path) -> None:
 def test_unwritable_app_data_logs_autosave_failure(qapp, tmp_path: Path, monkeypatch) -> None:
     from asymmetry.gui.utils import app_data
 
-    window = MainWindow()
     messages: list[str] = []
-    monkeypatch.setattr(window._log_panel, "log", messages.append)
     blocker = tmp_path / "regular-file"
     blocker.write_text("blocked", encoding="utf-8")
     with monkeypatch.context() as patch:
         patch.setattr(app_data, "app_data_dir", lambda: blocker / "data")
+        window = MainWindow()
+        patch.setattr(window._log_panel, "log", messages.append)
         window._mark_dirty()
-        window._on_autosave_timeout()
+        window._autosave.write()
         wait_for(lambda: not window._project_save_active, qapp)
     assert any(message.startswith("Autosave failed:") for message in messages)
     window._clear_dirty()
