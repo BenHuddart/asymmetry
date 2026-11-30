@@ -689,9 +689,15 @@ class ALCScanView(QWidget):
 
     def clear_analysis(self) -> None:
         """Drop the baseline regions, peaks, and any fitted overlays."""
+        self._clear_definitions()
+        self._clear_fit_results()
+
+    def _clear_definitions(self) -> None:
         with QSignalBlocker(self._regions_table), QSignalBlocker(self._peaks_table):
             self._regions_table.setRowCount(0)
             self._peaks_table.setRowCount(0)
+
+    def _clear_fit_results(self) -> None:
         self._baseline_curve = None
         self._fit_curve = None
         self.fit_history.invalidate("baseline", "peaks", "rf")
@@ -1075,22 +1081,15 @@ class ALCScanView(QWidget):
     # --- plotting ------------------------------------------------------------
 
     def clear(self, message: str = "Build a scan to see the ALC curve") -> None:
-        """Show an empty-state placeholder with *message*.
+        """Forget the scan and its definitions."""
+        self._clear_definitions()
+        self.show_empty_scan(message)
 
-        The scan is gone, so its analysis goes with it: the region/peak tables
-        and the results read-out are emptied (otherwise stale rows, markers, and
-        draggable handles would persist onto the next, unrelated scan).
-        """
-        self.fit_history.invalidate("baseline", "peaks", "rf")
+    def show_empty_scan(self, message: str) -> None:
+        """Show an unavailable coordinate without discarding definitions."""
+        self._clear_fit_results()
         self.set_fit_history_status("")
         self._last_plot = None
-        self._baseline_curve = None
-        self._fit_curve = None
-        with QSignalBlocker(self._regions_table), QSignalBlocker(self._peaks_table):
-            self._regions_table.setRowCount(0)
-            self._peaks_table.setRowCount(0)
-        self._peaks_results.setText("")
-        self._rf_results.setText("")
         self.set_provenance("")
         self._ax.clear()
         draw_empty_state_message(self._ax, message)
@@ -1155,12 +1154,7 @@ class ALCScanView(QWidget):
             "excluded": mask,
             "toggleable": bool(toggleable),
         }
-        self.fit_history.invalidate("baseline", "peaks", "rf")
-        # A fresh scan (rebuild / x-axis change) invalidates any fit overlays.
-        self._baseline_curve = None
-        self._fit_curve = None
-        self._peaks_results.setText("")
-        self._rf_results.setText("")
+        self._clear_fit_results()
         # New data (build, x-axis or derivative change) reframes both axes: a
         # stale manual range in the old units/scale would hide the new scan.
         # A same-scan re-render (click-exclude) passes reset_view=False to keep

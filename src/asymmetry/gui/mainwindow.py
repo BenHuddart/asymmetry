@@ -11642,8 +11642,6 @@ class MainWindow(QMainWindow):
         Same-scan click exclusions retain manual zoom when reset_view is False.
         """
         self._scan_fits.invalidate()
-        # Any re-render (rebuild or x-axis/derivative change) invalidates a
-        # previously-fitted baseline (it was tied to the old axis) and the RF fit.
         self._alc_baseline = None
         if not self._alc_scan_points:
             self._alc_scan_view.clear()
@@ -11655,10 +11653,9 @@ class MainWindow(QMainWindow):
         # fits run on the included-only scan (the default _alc_display_scan).
         scan = self._alc_display_scan(x_key, include_excluded=True)
         if scan is None:
-            # The scan built, but the chosen axis has too few points (e.g. runs
-            # lack a field/temperature log) — say so rather than show the
-            # "build a scan" placeholder.
-            self._alc_scan_view.clear(f"No {x_label} values to plot — try a different x-axis.")
+            self._alc_scan_view.show_empty_scan(
+                f"No {x_label} values to plot — try a different x-axis."
+            )
             return
 
         excluded_mask = np.array(
@@ -11670,7 +11667,7 @@ class MainWindow(QMainWindow):
             base = scan.select(~excluded_mask) if excluded_mask.any() else scan
             deriv = differentiate_scan(base) if base.n_points >= 2 else None
             if deriv is None or deriv.n_points < 1:
-                self._alc_scan_view.clear(
+                self._alc_scan_view.show_empty_scan(
                     f"No derivative points on {x_label} (need distinct, increasing x)."
                 )
                 return

@@ -279,17 +279,29 @@ class ScanController(QObject):
         window._next_scan_index += 1
         series.sort_members(runs_by_number)
         # One scan series owns the active integration window.
-        if window._alc_scan_series_id and window._project_model.batch(window._alc_scan_series_id):
+        previous = (
             window._project_model.remove_batch(window._alc_scan_series_id)
+            if window._alc_scan_series_id
+            else None
+        )
         window._project_model.add_batch(series)
         window._alc_scan_series_id = series.batch_id
-        # A successful scan changes the persistent project.
-        window._mark_dirty()
-
-        # Regions/peaks use the old x units; a new scan requires new selections.
-        window._alc_scan_view.clear_analysis()
+        view = window._alc_scan_view
+        derivative = view.derivative_enabled()
+        if previous is None or derivative:
+            # The peak amplitudes are in percent and the derivative is in percent per x unit.
+            view.clear_analysis()
         window._render_alc_scan()
+        window._scan_fits.reset()
+        window._sync_alc_series_extra()
+        window._mark_dirty()
         window._log_panel.log(f"Built integral scan '{series.label}' ({scan.n_points} points).")
+        if previous is not None:
+            window._log_panel.log(
+                "Cleared baseline regions and peak definitions for the derivative view."
+                if derivative
+                else "Kept the baseline and peak settings. Refit the rebuilt scan to update the results."
+            )
 
         # Parameters holds the scan's Baseline/Peaks/RF controls.
         window._show_panel("fit_parameters")

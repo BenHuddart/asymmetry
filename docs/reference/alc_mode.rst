@@ -185,7 +185,11 @@ reports how many runs contribute and, when relevant, how many were dropped and
 why (see :ref:`which runs are in the scan <alc-scan-membership>`). Runs missing
 the chosen x-axis log (for example, a run with no recorded field on a field
 scan) are dropped and named there. Re-pressing **Build Scan** after changing the
-window rebuilds the scan in place — it does not accumulate copies.
+window rebuilds the active scan. A rebuild in the original integral view keeps
+the baseline model, baseline regions and peak definitions for the selected axis.
+The old fits remain in the project's fit history. Their overlays and the
+baseline-corrected data clear until you refit. The log reports
+"Kept the baseline and peak settings. Refit the rebuilt scan to update the results."
 
 **Build Scan** opens an **Integral scan** progress dialog with **Cancel**.
 Count preparation runs on a worker while the interface remains responsive.
@@ -754,8 +758,11 @@ Common pitfalls
 * **"Add at least one non-resonant region".** The baseline needs at least one
   region, and a **Linear** baseline needs at least two usable points across the
   marked regions. Widen the regions or use a **Constant** baseline.
-* **Regions or peaks disappeared.** Changing the x-axis clears them, because they
-  are expressed in the units of the axis they were drawn on.
+* **Regions or peaks disappeared.** Changing the x-axis clears them because they
+  use the units of the axis they were drawn on. Toggling the derivative view keeps
+  the definitions available for the original integral scan. Rebuilding in the
+  derivative view clears them. The log reports
+  "Cleared baseline regions and peak definitions for the derivative view."
 * **The baseline or fit overlay vanished after an edit.** Editing a region or
   dragging a handle marks the fit stale on purpose; press **Fit baseline** (and
   then **Fit peaks**) again.

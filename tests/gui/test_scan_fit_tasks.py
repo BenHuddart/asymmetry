@@ -145,12 +145,11 @@ def test_internal_solve_heartbeat_cancel_stale_recovery(kind, action, qapp, monk
             assert window._alc_baseline is None
             prepare_scan(window, kind)
         elif action == "rebuild" and kind == "peaks":
-            _set_regions(view, [(50, 125), (275, 350)])
+            peaks = view.analysis_state()["peaks"]
+            assert len(peaks) == 1
+            assert peaks == old_job.settings["peaks"]
             window._on_fit_baseline()
             wait_for_fit(window)
-            view._add_peak("Gaussian")
-        elif action == "rebuild" and kind == "baseline":
-            _set_regions(view, [(50, 125), (275, 350)])
         # Late obsolete progress and every terminal type cannot touch a completed replacement.
         getattr(view, buttons[kind]).click()
         wait_for_fit(window)
