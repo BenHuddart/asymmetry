@@ -673,6 +673,8 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset, exact_t
         dataset, request, timing_searches=timing
     )[0]
     grouping = dataset.run.grouping
+    assert "excluded_detectors" not in grouping
+    assert "excluded_detectors" not in dataset.histogram_observation.source.grouping
     assert grouping["t0_policy"] == request["t0_policy"]
     assert grouping["good_window_policy"] == request["good_window_policy"]
     assert grouping["t0_bin"] == t0
