@@ -119,7 +119,7 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
 
 def test_gui_fft_weights_follow_positive_bins_when_window_changes(computed_fft, qapp):
     window, run, _, _ = computed_fft
-    # Keep enough weighted bins after masking three quarters of the narrow window.
+    # Keep enough weighted bins after masking every fourth bin in the narrow window.
     window._fourier_panel._padding_spin.setValue(16)
     window._fourier_panel._estimate_average_error_check.setChecked(True)
     window._on_compute_fourier()
