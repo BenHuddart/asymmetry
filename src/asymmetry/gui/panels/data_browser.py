@@ -2954,14 +2954,9 @@ class DataBrowserPanel(QWidget):
             log_value = log_value_source()
             if log_value is not None:
                 return float(log_value)
-        raw = dataset.metadata.get(metadata_key)
-        if raw is None:
-            return None
-        try:
-            value = float(raw)
-        except (TypeError, ValueError):
-            return None
-        return value if np.isfinite(value) else None
+        from asymmetry.core.data.combine import dataset_condition_value
+
+        return dataset_condition_value(dataset, metadata_key)
 
     def _series_mean_for_field(self, dataset: MuonDataset, field_key: str) -> float | None:
         """Return the mean from the time-series log associated with a summary field."""
@@ -4957,15 +4952,15 @@ class DataBrowserPanel(QWidget):
         cancel_check=None,
     ) -> MuonDataset:
         """Prepare original acquisitions off-thread, then pool corrected independent counts."""
-        from asymmetry.core.data.combine import combine_runs, reduce_combined_run
+        from asymmetry.core.data.combine import combine_dataset_runs
 
-        combined_run = combine_runs(
+        reduced = combine_dataset_runs(
             self._runs_for_combine(datasets),
+            run_numbers,
             run_number=combined_run_number,
+            operation="coadd",
             cancel_check=cancel_check,
-            label=" + ".join(map(str, run_numbers)),
         )
-        reduced = reduce_combined_run(combined_run, cancel_check=cancel_check)
         return self._store_combined_reduction(reduced, existing_dataset)
 
     def _subtract_datasets(
@@ -4978,30 +4973,15 @@ class DataBrowserPanel(QWidget):
         cancel_check=None,
     ) -> MuonDataset:
         """Subtract with the core Automatic exposure scale and independent variance."""
-        from asymmetry.core.data.combine import combine_runs, reduce_combined_run
-        from asymmetry.core.transform.reference_scale import (
-            ReferenceExposure,
-            ReferenceScaleRequest,
-        )
+        from asymmetry.core.data.combine import combine_dataset_runs
 
-        runs = self._runs_for_combine(datasets)
-        sample_run, reference_run = runs
-        scaling = ReferenceScaleRequest().resolve(
-            ReferenceExposure.from_grouping(sample_run.grouping),
-            ReferenceExposure.from_grouping(reference_run.grouping),
-        )
-
-        combined_run = combine_runs(
-            runs,
-            sign=-1,
-            scales=[1.0, scaling.coefficient],
+        reduced = combine_dataset_runs(
+            self._runs_for_combine(datasets),
+            run_numbers,
             run_number=combined_run_number,
+            operation="subtract_reference",
             cancel_check=cancel_check,
-            label=" − ".join(map(str, run_numbers)),
         )
-        reduced = reduce_combined_run(combined_run, cancel_check=cancel_check)
-        reduced.metadata["reference_scaling"] = scaling.provenance()
-        reduced.metadata["reference_scale_summary"] = scaling.summary()
         return self._store_combined_reduction(reduced, existing_dataset)
 
     def _signed_subtract_datasets(
@@ -5014,17 +4994,15 @@ class DataBrowserPanel(QWidget):
         cancel_check=None,
     ) -> MuonDataset:
         """Prepare independent acquisitions before applying the signed coefficients."""
-        from asymmetry.core.data.combine import combine_runs, reduce_combined_run
+        from asymmetry.core.data.combine import combine_dataset_runs
 
-        combined_run = combine_runs(
+        reduced = combine_dataset_runs(
             self._runs_for_combine(datasets),
-            sign=-1,
-            subtract_method="signed",
+            run_numbers,
             run_number=combined_run_number,
+            operation="subtract_signed",
             cancel_check=cancel_check,
-            label=" − ".join(map(str, run_numbers)),
         )
-        reduced = reduce_combined_run(combined_run, cancel_check=cancel_check)
         return self._store_combined_reduction(reduced, existing_dataset)
 
     def _runs_for_combine(self, datasets: list[MuonDataset]) -> list:
@@ -5073,8 +5051,7 @@ class DataBrowserPanel(QWidget):
         existing_dataset.computation_revision = reduced.computation_revision
         existing_dataset.histogram_observation = reduced.histogram_observation
         existing_dataset.ratio_validity = reduced.ratio_validity
-        if hasattr(existing_dataset, "_grouping_source_arrays_cache"):
-            delattr(existing_dataset, "_grouping_source_arrays_cache")
+        existing_dataset._grouping_source_arrays_cache = None
         return existing_dataset
 
     def _separate_combined(self) -> None:
@@ -5216,8 +5193,17 @@ class DataBrowserPanel(QWidget):
                 metadata_overrides, condition_overrides=metadata_overrides
             )
 
+        return self.install_combined_dataset(combined_dataset, source_run_numbers, sign, operation)
+
+    def install_combined_dataset(
+        self, dataset: MuonDataset, source_run_numbers: list[int], sign: int, operation: str | None
+    ) -> int:
+        """Publish a completed reduction and replace its source rows."""
+        combined_rn = int(dataset.run_number)
+        source_datasets = [self._datasets[rn] for rn in source_run_numbers]
+        signed = sign == -1 and operation == "subtract_signed"
         self._next_combined_id = min(self._next_combined_id, combined_rn - 1)
-        self._datasets[combined_rn] = combined_dataset
+        self._datasets[combined_rn] = dataset
         self._combined_datasets[combined_rn] = source_run_numbers
         self._combined_source_datasets[combined_rn] = source_datasets
         if sign == -1:
@@ -5419,11 +5405,10 @@ class DataBrowserPanel(QWidget):
             gid = str(entry.get("group_id") or "")
             if gid:
                 self._collapsed[gid] = bool(entry.get("collapsed", False))
-        self.sync_groups_from_project_model()
-
-        self._sort_table(rebuild=False)
-        self._move_groups_to_top()
-        self._rebuild_table()
+        with self.batch_updates():
+            self.sync_groups_from_project_model()
+            self._sort_table(rebuild=False)
+            self._move_groups_to_top()
 
         selected_runs = set(state.get("selected_run_numbers", []))
         selected_group_ids = {str(v) for v in state.get("selected_group_ids", [])}

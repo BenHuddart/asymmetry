@@ -232,6 +232,10 @@ class MuonDataset:
         default=(), repr=False
     )
 
+    _grouping_source_arrays_cache: tuple[NDArray, NDArray, NDArray] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
     # Convenience -------------------------------------------------------
 
     @property

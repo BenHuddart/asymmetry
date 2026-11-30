@@ -233,3 +233,26 @@ def reference_alignment(
         timing_sources=tuple((i, sources[i]) for i in indices),
         timing_strategy=grouping.get("t0_search_strategy", ""),
     )
+
+
+def prepare_reference_timing(reference, grouping, *, cancel_check=None):
+    """Resolve a reference's selected raw timing for detached reduction."""
+    from asymmetry.core.transform.grouping import independent_pair_indices
+
+    if reference is None:
+        return None
+    pair = independent_pair_indices(grouping, n_histograms=len(reference.histograms))
+    if not reference.timing.search_indices(sorted(set(pair[0]) | set(pair[1]))):
+        return reference
+    return resolve_reference_timing(reference, pair, cancel_check=cancel_check)
+
+
+def resolve_reference_timing(reference, pair, *, cancel_check=None):
+    """Resolve selected source anchors on the acquired reference grid."""
+    from dataclasses import replace
+
+    facts = reference.timing.resolve(reference.histograms, pair, cancel_check=cancel_check)
+    return replace(
+        reference,
+        resolved_timing=ResolvedReferenceTiming.from_grouping(reference.histograms, facts),
+    )

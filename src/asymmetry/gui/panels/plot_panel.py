@@ -322,7 +322,9 @@ class PlotPanel(QWidget):
         self._domain = "frequency" if str(domain).strip().lower() == "frequency" else "time"
         #: Host-injected counts-first re-reduction hook for display bunching
         #: Histogram-backed bunching requires this provider; curve-only panels do not.
-        self._counts_rebunch_provider: Callable[[MuonDataset, int], MuonDataset] | None = None
+        self._counts_rebunch_provider: Callable[[MuonDataset, int], MuonDataset | None] | None = (
+            None
+        )
         self._render_context: Callable[[], object] | None = None
         self._current_time_view_mode = "fb_asymmetry"
         self._connect_points = False
@@ -2738,7 +2740,7 @@ class PlotPanel(QWidget):
 
     def set_counts_rebunch_provider(
         self,
-        provider: Callable[[MuonDataset, int], MuonDataset] | None,
+        provider: Callable[[MuonDataset, int], MuonDataset | None] | None,
         *,
         render_context: Callable[[], object] | None = None,
     ) -> None:
@@ -8130,8 +8132,6 @@ class PlotPanel(QWidget):
         if not self._has_mpl:
             return
 
-        import numpy as np
-
         self._connect_points = bool(state.get("connect_points", False))
         self.connect_points_changed.emit(self._connect_points)
         if hasattr(self, "_rrf_controls"):
@@ -8157,9 +8157,8 @@ class PlotPanel(QWidget):
 
         self._active_label_group_id = None
         self._current_polarization_axis = self._axis_canonical_key(state.get("polarization_axis"))
-        # Seed the selected subset so a restored stacked-subplot view reopens
-        # with the exact projections it was saved with (the chip bar is rebuilt
-        # later by _refresh_vector_axis_selector, which reads this).
+        # Saved chips take precedence over any provisional selection from Browser restore.
+        self._projection_bar.set_projections([])
         raw_selection = state.get("projection_selection")
         self._selected_projection_labels = (
             [str(label) for label in raw_selection if label]

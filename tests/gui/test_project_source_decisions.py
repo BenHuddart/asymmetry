@@ -248,13 +248,13 @@ def test_verify_read_change_is_unavailable_and_marks_partial(qapp, tmp_path, mon
     path, state = owned_project(tmp_path)
     project = tmp_path / "race.asymp"
     save_project(state, project)
-    load_paths = window._load_paths_with_progress
+    load_file = window._load_file
 
-    def changed(paths):
+    def changed(path, *, replay, checkpoint):
         acquisition(tmp_path, 5)
-        return load_paths(paths)
+        return load_file(path, replay=replay, checkpoint=checkpoint)
 
-    monkeypatch.setattr(window, "_load_paths_with_progress", changed)
+    monkeypatch.setattr(window, "_load_file", changed)
     window._open_project_file(str(project))
     assert window._data_browser.get_dataset(7) is None
     assert window._project_load_incomplete
@@ -584,3 +584,137 @@ def test_computed_scan_uses_direct_captured_recipe_for_source_status(
     fresh = reduce_run(load(str(sources[0])).run, ReductionSettings(alpha=1.0, alpha_source="user"))
     window._data_browser.add_dataset(fresh)
     assert "Historical source contents" in window._series_stale_reason(series, None)
+
+
+@pytest.mark.parametrize("number_only", [True, False], ids=["loaded-number", "changed-external"])
+def test_legacy_combination_uses_checked_shared_reference(
+    number_only, qapp, tmp_path, monkeypatch, window
+):
+    from asymmetry.core.io.nexus_writer import write_nexus_v1
+    from asymmetry.core.project import restore
+    from asymmetry.core.project.grouping_request import persistent_grouping_for_run
+    from tests.core.test_workflow_reduction import _continuous_run
+
+    def write(number, extra_counts=0):
+        run = _continuous_run(0)
+        run.run_number = number
+        run.histograms[0].counts[:] += extra_counts
+        path = tmp_path / f"run{number}.nxs"
+        write_nexus_v1(run, path)
+        return path
+
+    def dataset_entry(path):
+        dataset = load(str(path))
+        return {
+            "run_number": dataset.run_number,
+            "source_file": str(path),
+            "source_binding": dataset.run.source_binding.to_dict(),
+            "grouping_overrides": persistent_grouping_for_run(dataset.run),
+        }
+
+    reference = write(90)
+    samples = [dataset_entry(write(number, 100)) for number in (11, 12)]
+    for sample in samples:
+        request = {
+            "run_number": 90,
+            "scale_request": {"mode": "manual", "coefficient": 0.1},
+        }
+        if not number_only:
+            request["source_file"] = str(reference)
+        sample["grouping_overrides"].update(
+            background_mode="reference_run", background_correction=True, background_run=request
+        )
+
+    project = tmp_path / "combined-reference.asymp"
+    save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": [dataset_entry(reference), *samples] if number_only else samples,
+            "combined_datasets": [{"combined_run_number": -1, "source_run_numbers": [11, 12]}],
+        },
+        project,
+    )
+
+    if not number_only:
+        combine = restore.combine_dataset_runs
+
+        def changed_before_combining(*args, **kwargs):
+            write(90, 5)
+            return combine(*args, **kwargs)
+
+        monkeypatch.setattr(restore, "combine_dataset_runs", changed_before_combining)
+
+    assert window._open_project_file(str(project))
+    row = window._data_browser.get_dataset(-1)
+    if number_only:
+        assert row.run is not None
+        assert row.histogram_observation.reference.run_number == 90
+        assert (
+            row.histogram_observation.reference.content_identity
+            == window._data_browser.get_dataset(90).run.source_binding.observed
+        )
+    else:
+        assert row.run is None
+        assert "after verification" in row.metadata["correction_error"]
+        assert window._data_browser.get_dataset(11) is not None
+        assert window._data_browser.get_dataset(12) is not None
+
+
+def test_workspace_projection_reuses_the_verified_reference_owner(
+    qapp, tmp_path, monkeypatch, window
+):
+    from tests.project.test_source_decisions import owned_project
+
+    _path, state = owned_project(tmp_path)
+    directory = tmp_path / "external"
+    directory.mkdir()
+    reference = acquisition(directory, 5)
+    identity = load(str(reference)).run.source_binding.observed
+    state["datasets"][0]["grouping_overrides"] = {
+        "groups": {1: [1], 2: [2], 3: [1], 4: [2], 5: [1], 6: [2]},
+        "group_names": {
+            1: "Pz Forward",
+            2: "Pz Backward",
+            3: "Py Top",
+            4: "Py Bottom",
+            5: "Px Left",
+            6: "Px Right",
+        },
+        "forward_group": 1,
+        "backward_group": 2,
+        "vector_axis": "P_z",
+        "alpha": 1.0,
+        "background_correction": True,
+        "background_mode": "reference_run",
+        "background_run": {
+            "source_file": str(reference),
+            "run_number": 7,
+            "content_identity": identity.to_dict(),
+            "scale_request": {"mode": "manual", "coefficient": 0.1},
+        },
+    }
+    state["browser_state"] = {"selected_run_numbers": [7]}
+    state["plot_state"] = {
+        **window.collect_project_state()["plot_state"],
+        "current_run_number": 7,
+        "polarization_axis": "ALL",
+        "projection_selection": ["P_x", "P_y"],
+    }
+    path = tmp_path / "projection-reference.asymp"
+    save_project(state, path)
+    restore_plot = window._plot_panel.restore_state
+    projected = []
+
+    def restore_plot_and_bind_two_projections(*args, **kwargs):
+        restore_plot(*args, **kwargs)
+        dataset = window._data_browser.get_dataset(7)
+        for projection in ("P_x", "P_y"):
+            assert window._synchronize_targets_to_axis([dataset], projection) == 1
+            request = dataset.run.grouping["background_run"]
+            assert window._project_source_application.reference_inputs(request)
+            projected.append(dataset.histogram_observation.reference.content_identity)
+
+    monkeypatch.setattr(window._plot_panel, "restore_state", restore_plot_and_bind_two_projections)
+    assert window._open_project_file(str(path))
+    assert projected == [identity, identity]
+    assert not window._data_browser.get_dataset(7).metadata.get("correction_error")

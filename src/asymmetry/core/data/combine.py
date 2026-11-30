@@ -278,7 +278,9 @@ def _retain_acquisitions(grouping, runs, coefficients, *, cancel_check=None):
         grouping["period_reference_exposure"] = exposures
 
 
-def reduce_combined_run(run: Run, *, reference=None, cancel_check=None) -> MuonDataset:
+def reduce_combined_run(
+    run: Run, *, reference=None, reference_resolver=None, cancel_check=None
+) -> MuonDataset:
     """Reduce canonical counts and retained variance through the normal owner."""
     from asymmetry.core.io import resolve_background_reference
     from asymmetry.core.transform.background import resolve_background_mode
@@ -294,9 +296,13 @@ def reduce_combined_run(run: Run, *, reference=None, cancel_check=None) -> MuonD
         and correction_flags_from_grouping(run.grouping).use_background
         and resolve_background_mode(run.grouping) == "reference_run"
     ):
-        reference = resolve_background_reference(
-            run.grouping.get("background_run"),
-            sample_exposure=ReferenceExposure.from_grouping(run.grouping),
+        reference = (
+            reference_resolver(run.grouping)
+            if reference_resolver is not None
+            else resolve_background_reference(
+                run.grouping.get("background_run"),
+                sample_exposure=ReferenceExposure.from_grouping(run.grouping),
+            )
         )
     reduced = prepare_histogram_asymmetry(
         run, merge=1, facility=None, reference=reference, cancel_check=cancel_check
@@ -314,6 +320,52 @@ def reduce_combined_run(run: Run, *, reference=None, cancel_check=None) -> MuonD
         effective_recipe=reduced.effective_recipe,
         computation_revision=reduced.computation_revision,
     )
+
+
+def combine_dataset_runs(
+    runs: Sequence[Run],
+    run_numbers: Sequence[int],
+    *,
+    run_number: int,
+    operation: str,
+    reference_resolver=None,
+    cancel_check=None,
+) -> MuonDataset:
+    """Prepare the common reduction for an interactive or restored combination."""
+    from asymmetry.core.transform.reference_scale import ReferenceExposure, ReferenceScaleRequest
+
+    scaling = None
+    if operation == "subtract_reference":
+        sample, reference = runs
+        scaling = ReferenceScaleRequest().resolve(
+            ReferenceExposure.from_grouping(sample.grouping),
+            ReferenceExposure.from_grouping(reference.grouping),
+        )
+    combined = combine_runs(
+        runs,
+        sign=1 if operation == "coadd" else -1,
+        scales=None if scaling is None else [1.0, scaling.coefficient],
+        subtract_method="signed" if operation == "subtract_signed" else "reference",
+        run_number=run_number,
+        cancel_check=cancel_check,
+        label=(" + " if operation == "coadd" else " − ").join(map(str, run_numbers)),
+    )
+    reduced = reduce_combined_run(
+        combined, reference_resolver=reference_resolver, cancel_check=cancel_check
+    )
+    if scaling is not None:
+        reduced.metadata["reference_scaling"] = scaling.provenance()
+        reduced.metadata["reference_scale_summary"] = scaling.summary()
+    return reduced
+
+
+def dataset_condition_value(dataset: MuonDataset, key: str) -> float | None:
+    """Read an available finite scalar from a dataset's displayed metadata."""
+    try:
+        value = float(dataset.metadata.get(key))
+    except (TypeError, ValueError):
+        return None
+    return value if np.isfinite(value) else None
 
 
 # --- in-batch co-add windowing ------------------------------------------------

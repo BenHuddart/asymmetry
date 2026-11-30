@@ -37,7 +37,7 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.asymmetry import compute_asymmetry
 from asymmetry.core.transform.corrections import CorrectionOutcomes
 from asymmetry.core.transform.reference_scale import ReferenceExposure
-from asymmetry.core.utils.constants import MUON_LIFETIME_US
+from asymmetry.core.utils.constants import MUON_LIFETIME_US, PeriodMode
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.styles import tokens
 from tests._qt_helpers import wait_for
@@ -330,7 +330,7 @@ def _make_two_period_vector_dataset(run_number: int) -> MuonDataset:
             "bunching_factor": 1,
             "deadtime_correction": False,
             "period_histograms": [red_histograms, green_histograms],
-            "period_mode": str(mw_module.PeriodMode.RED),
+            "period_mode": str(PeriodMode.RED),
             "period_good_frames": [1.0, 1.0],
             "period_dead_time_us": [[], []],
         },
@@ -4498,13 +4498,12 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
     ) -> None:
         dataset = _make_two_period_vector_dataset(7452)
-        assert dataset.run is not None
-        dataset.run.grouping["period_mode"] = str(mw_module.PeriodMode.GREEN)
+        dataset.run.grouping["period_mode"] = str(PeriodMode.GREEN)
 
         payload = mainwindow._extract_grouping_overrides(dataset)
 
         assert payload is not None
-        assert payload["period_mode"] == str(mw_module.PeriodMode.GREEN)
+        assert payload["period_mode"] == str(PeriodMode.GREEN)
 
     def test_extract_grouping_overrides_includes_t0_and_t_good_offset(
         self,
@@ -4531,14 +4530,14 @@ class TestMainWindowBasic:
         payload = mainwindow._extract_grouping_overrides(dataset)
 
         assert payload is not None
-        payload["period_mode"] = str(mw_module.PeriodMode.GREEN)
+        payload["period_mode"] = str(PeriodMode.GREEN)
 
         applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
 
         assert applied is True
         np.testing.assert_allclose(dataset.asymmetry, np.full(4, -20.0))
         assert dataset.run is not None
-        assert dataset.run.grouping["period_mode"] == str(mw_module.PeriodMode.GREEN)
+        assert dataset.run.grouping["period_mode"] == str(PeriodMode.GREEN)
 
     def test_apply_grouping_green_minus_red_combines_asymmetry_space(
         self,
@@ -4548,7 +4547,7 @@ class TestMainWindowBasic:
         payload = mainwindow._extract_grouping_overrides(dataset)
 
         assert payload is not None
-        payload["period_mode"] = str(mw_module.PeriodMode.GREEN_MINUS_RED)
+        payload["period_mode"] = str(PeriodMode.GREEN_MINUS_RED)
 
         applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
 
@@ -4575,7 +4574,7 @@ class TestMainWindowBasic:
     ) -> None:
         dataset = _make_two_period_vector_dataset(7456)
         assert dataset.run is not None
-        dataset.run.grouping["period_mode"] = str(mw_module.PeriodMode.GREEN)
+        dataset.run.grouping["period_mode"] = str(PeriodMode.GREEN)
 
         axis_map = mainwindow._build_vector_axis_datasets([dataset])
 
@@ -4592,7 +4591,7 @@ class TestMainWindowBasic:
         for axis in ("P_x", "P_y", "P_z"):
             clone = axis_map[axis][0]
             assert clone.run is not None
-            assert clone.run.grouping["period_mode"] == str(mw_module.PeriodMode.GREEN)
+            assert clone.run.grouping["period_mode"] == str(PeriodMode.GREEN)
             assert clone.run.grouping["vector_axis"] == axis
 
     def test_extract_grouping_overrides_includes_group_include_flags(
@@ -6428,7 +6427,7 @@ class TestPerRunGoodFramesNormaliser:
             "last_good_bin": 3,
             "bunching_factor": 1,
             "deadtime_correction": False,
-            "period_mode": str(mw_module.PeriodMode.RED),
+            "period_mode": str(PeriodMode.RED),
         }
 
         applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, regroup_payload)

@@ -102,33 +102,59 @@ def test_discovery_waits_for_delayed_project_preparation(startup, tmp_path, monk
     shell, page, _snapshot, loop, steps, finish_discovery = startup
     project = tmp_path / "named.asymp"
     save_project(page.collect_project_state(), project)
-    release_read = Event()
+    read_started, release_read = Event(), Event()
     read_project = project_preparation._read_project
 
     def pause_read(worker, path):
-        assert release_read.wait(5)
+        read_started.set()
+        assert release_read.wait(10)
         return read_project(worker, path)
 
+    def record_open_error(_parent, title, message):
+        steps.append(("project error", title, message))
+
     monkeypatch.setattr(project_preparation, "_read_project", pause_read)
+    monkeypatch.setattr(QMessageBox, "critical", record_open_error)
+    observe_read = QTimer(loop)
 
     def finish_during_preparation():
-        assert page._bulk_load_active
-        assert QApplication.activeModalWidget() is None
-        cancel = page._bulk_load_cancel
+        if not read_started.is_set():
+            return
+        observe_read.stop()
         try:
+            dialog = page._project_restore
+            progress_visible = dialog is not None and QApplication.activeModalWidget() is dialog
+            cancel = page._bulk_load_cancel
             finish_discovery()
-            steps.append(("preparation kept", page._bulk_load_cancel is cancel))
+            steps.append(
+                (
+                    "preparation kept",
+                    progress_visible,
+                    page._bulk_load_active,
+                    page._bulk_load_cancel is cancel,
+                    QApplication.activeModalWidget() is dialog,
+                )
+            )
         finally:
             release_read.set()
 
     def open_project():
         shell.recover_untitled_autosaves()
-        QTimer.singleShot(0, shell, finish_during_preparation)
+        observe_read.start(5)
         shell.open_project(str(project))
         steps.append("project opened")
 
+    observe_read.timeout.connect(finish_during_preparation)
     QTimer.singleShot(0, shell, open_project)
-    loop.exec()
+    try:
+        loop.exec()
+    finally:
+        observe_read.stop()
+        release_read.set()
 
-    assert steps == [("preparation kept", True), "project opened", "recovery offered"]
+    assert steps == [
+        ("preparation kept", True, True, True, True),
+        "project opened",
+        "recovery offered",
+    ]
     assert page._current_project_path == str(project)

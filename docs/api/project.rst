@@ -62,9 +62,9 @@ file/model availability, stale historical membership, draft fit forms, and origi
 constraint/uncertainty archives remain separate from structural validity. No load,
 save, or preparation assigns current execution to an old or unknown result.
 
-The GUI prepares before replacing the active session. Acquisition restoration can
-still be cancelled after application begins, retaining a marked partial load with
-a save confirmation. See :doc:`../reference/project_files` for the exact UI contract.
+The GUI prepares acquisitions before replacing the active session. Cancellation
+during run and workspace application retains the installed runs and marks the
+session incomplete, requiring a save confirmation. See :doc:`../reference/project_files` for the exact UI contract.
 
 Canonical file contents
 -----------------------

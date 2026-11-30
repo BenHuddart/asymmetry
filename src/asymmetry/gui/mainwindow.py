@@ -7,14 +7,13 @@ from __future__ import annotations
 import copy
 import functools
 import hashlib
-import logging
 import os
 import time
 import weakref
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import CancelledError
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
@@ -86,9 +85,6 @@ from asymmetry.core.fitting.cross_group import CrossGroupFitRun, run_cross_group
 from asymmetry.core.fitting.fit_curves import fit_curve_sample_count
 from asymmetry.core.fitting.fit_quality import recorded_statistic
 from asymmetry.core.fitting.input_attribution import saved_fit_matches
-from asymmetry.core.fitting.knight_analysis import (
-    migrate_legacy_state as migrate_legacy_knight_state,
-)
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ParameterGroupData,
@@ -106,7 +102,6 @@ from asymmetry.core.fitting.sc.trend_width import (
 )
 from asymmetry.core.fitting.trend_result import reduced_chi_squared_parameter, trend_fit_statistics
 from asymmetry.core.fitting.wizard_scope import (
-    restore_user_field_direction,
     set_user_field_direction,
     user_field_direction_overrides,
 )
@@ -131,7 +126,6 @@ from asymmetry.core.fourier.phase_fit import (
 )
 from asymmetry.core.fourier.spectrum import precompute_group_fourier_inputs
 from asymmetry.core.instrument import (
-    CANONICAL_VECTOR_AXES,
     PROJECTION_TINTS,
     TRANSVERSE_PROJECTION_TINTS,
     derive_projection_pairs,
@@ -139,14 +133,12 @@ from asymmetry.core.instrument import (
     recommend_grouping_preset_for_run,
 )
 from asymmetry.core.instruments.resolution import (
-    InstrumentConflictError,
     RecordedInstrumentChoice,
     layout_key_for_selection,
     resolve_instrument,
 )
-from asymmetry.core.io import background_reference_for_grouping, resolve_background_reference
+from asymmetry.core.io import resolve_background_reference
 from asymmetry.core.io.periods import (
-    combine_mapped_periods,
     held_period_count,
 )
 from asymmetry.core.io.reference_selection import refresh_reference_timing_requests
@@ -165,35 +157,42 @@ from asymmetry.core.maxent import (
 )
 from asymmetry.core.project import (
     CURRENT_SCHEMA_VERSION,
-    PreparedProject,
     UnsupportedSchemaVersion,
     prepare_project,
     save_project,
 )
 from asymmetry.core.project.calibration import (
-    CALIBRATION_PAYLOAD_KEYS,
     PreparedGrouping,
-    calibration_values,
+)
+from asymmetry.core.project.grouping_application import (
+    PER_RUN_NORMALISER_KEYS,
+    apply_grouping_to_dataset,
+    resolve_vector_alpha_values,
 )
 from asymmetry.core.project.grouping_request import (
-    apply_acquired_quick_grouping,
     instrument_state_for_run,
-    merge_grouping_request,
     persistent_grouping_for_run,
-    restore_instrument_state,
+)
+from asymmetry.core.project.grouping_timing import (
+    mapping_siblings,
+    normalize_grouping_axis,
+    prepare_dialog_grouping_timing,
+    timing_search_options,
 )
 from asymmetry.core.project.profiles import (
     GroupingProfile,
     assigned_profile_for_run,
     choose_instrument_for_run,
     default_profile_for_run,
-    heal_t0_policies,
     named_profile_for_run,
     profile_fingerprint_for_run,
-    profile_grouping_request,
     resolve_effective_grouping,
 )
-from asymmetry.core.project.sources import sample_load_request
+from asymmetry.core.project.restore import (
+    prepare_project_acquisitions,
+    prepare_workspace_grouping,
+    project_reference,
+)
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
 from asymmetry.core.representation import (
     FitSeries,
@@ -226,29 +225,23 @@ from asymmetry.core.transform import (
     differentiate_scan,
     effective_detector_t0_bins,
     effective_group_indices,
-    reduce_period_asymmetry,
     resolve_background_mode,
-    resolve_facility,
 )
 from asymmetry.core.transform.corrections import (
     BackgroundReference,
     CorrectionOutcomes,
     CorrectionStatus,
     CorrectionUnavailableError,
-    background_grouping_metadata,
     correction_warnings,
-    reference_observation_metadata,
 )
 from asymmetry.core.transform.deadtime import (
     DeadtimeCalibration,
-    file_deadtime_table,
     fit_deadtime_calibration,
     promote_deadtime_to_grouping,
 )
-from asymmetry.core.transform.grouping import InvalidGroupingError, grouping_balances
+from asymmetry.core.transform.grouping import InvalidGroupingError
 from asymmetry.core.transform.preparation import prepare_wizard_dataset
 from asymmetry.core.transform.projections import reduce_run_projections, reduction_identity
-from asymmetry.core.transform.rebin import binning_spec, merge_curve_bins
 from asymmetry.core.transform.reduce import (
     asymmetry_reduction_metadata,
     correction_flags_from_grouping,
@@ -267,7 +260,6 @@ from asymmetry.core.transform.rotating_frame import (
 from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
-    PeriodMode,
 )
 from asymmetry.core.utils.perf import set_perf_logging
 from asymmetry.gui.crash_log import open_log_folder
@@ -332,8 +324,8 @@ from asymmetry.gui.utils.project_autosave import (
     validate_named_project_path,
 )
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
+from asymmetry.gui.utils.project_publication import publish_project
 from asymmetry.gui.utils.project_sources import (
-    apply_project_application,
     prepare_source_application,
     series_source_reason,
 )
@@ -361,15 +353,6 @@ from asymmetry.gui.windows.global_fit_compare_dialog import GlobalFitCompareDial
 from asymmetry.gui.windows.global_parameter_fit_window import (
     GlobalParameterFitWindow,
     StudySidebarEntry,
-)
-from asymmetry.gui.windows.grouping.apply_timing import (
-    apply_grouping_timing,
-    grouping_bin_bounds,
-    grouping_selection,
-    mapping_siblings,
-    normalize_grouping_axis,
-    prepare_dialog_grouping_timing,
-    timing_search_options,
 )
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
@@ -591,56 +574,6 @@ def _coerce_bool(value: object, default: bool = False) -> bool:
     return bool(value)
 
 
-#: Grouping keys synced verbatim between dialog payloads and run.grouping:
-#: present in the payload → copied, absent → removed. One list feeds the
-#: apply paths AND the project-persistence extractor, so a new reduction
-#: setting cannot be persisted on one path and silently erased on another.
-ALPHA_PROVENANCE_KEYS = (
-    *CALIBRATION_PAYLOAD_KEYS,
-    "alpha_method",
-    "alpha_error",
-    "alpha_reference_run",
-    # Per-axis provenance for vector mode (mirrors the scalar keys per axis).
-    "alpha_x_error",
-    "alpha_x_reference_run",
-    "alpha_y_error",
-    "alpha_y_reference_run",
-    "alpha_z_error",
-    "alpha_z_reference_run",
-)
-REDUCTION_SETTING_KEYS = (
-    "t0_policy",
-    "effective_t0_sources",
-    "effective_t0_period",
-    "t0_search_strategy",
-    "t0_search_spread_bins",
-    "good_window_policy",
-    "background_mode",
-    "background_run",
-    "excluded_detectors",
-    "binning_mode",
-    "bin0_us",
-    "bin10_us",
-    # The intrinsic-asymmetry balance rides the copy-or-remove sync: a payload
-    # without the key (beta = 1) removes any stale value from the run.
-    "beta",
-)
-DEADTIME_SETTING_KEYS = (
-    "deadtime_manual_us",
-    "deadtime_estimated_us",
-    "deadtime_reference_run",
-)
-
-
-def _sync_grouping_keys(grouping: dict, payload: dict, keys: tuple[str, ...]) -> None:
-    """Copy each key from payload into grouping, removing it when absent."""
-    for key in keys:
-        if key in payload:
-            grouping[key] = payload.get(key)
-        else:
-            grouping.pop(key, None)
-
-
 def _mapped_instrument_identity(run: Run | None) -> tuple[str, str] | None:
     if run is None:
         return None
@@ -859,6 +792,8 @@ class MainWindow(QMainWindow):
         self._autosave = ProjectAutosave(self)
         self._bulk_load_active = False  # True while a bulk load's nested loop runs
         self._bulk_load_cancel: Callable[[], None] | None = None
+        self._project_restore: ProjectPreparation | None = None
+        self._replacement_project_path: str | None = None
         self._fourier_compute_active = False  # True while a background FFT runs
         self._fourier_phase_estimate_active = False  # True while auto-phase runs
         self._fourier_apodisation_suggest_active = False  # True while apodisation suggestion runs
@@ -2173,60 +2108,7 @@ class MainWindow(QMainWindow):
         axis_key = self._normalize_vector_axis(grouping.get("vector_axis"))
         return None if axis_key == "ALL" else axis_key
 
-    def _vector_alpha_key(self, axis: str | None) -> str | None:
-        """Return grouping alpha key for a canonical vector axis."""
-        return {
-            "P_x": "alpha_x",
-            "P_y": "alpha_y",
-            "P_z": "alpha_z",
-        }.get(str(axis) if axis is not None else "")
-
-    def _resolve_vector_alpha_values(
-        self,
-        grouping_result: dict,
-        existing_grouping: dict | None,
-    ) -> dict[str, float]:
-        """Resolve projection views for a partial grouping edit.
-
-        Canonical axes use their dedicated keys; other projections use their
-        declared alpha. Missing values use the authored base fallback, and
-        untouched settings come from the existing run.
-        """
-        existing = existing_grouping if isinstance(existing_grouping, dict) else {}
-        try:
-            base_alpha = float(grouping_result.get("alpha", existing.get("alpha", 1.0)))
-        except (TypeError, ValueError):
-            base_alpha = 1.0
-
-        resolved: dict[str, float] = {}
-
-        # Seed every declared projection with its own alpha. Prefer the freshly
-        # applied projections, falling back to the persisted ones.
-        projections = grouping_result.get("projections")
-        if not (isinstance(projections, list) and projections):
-            projections = existing.get("projections")
-        if isinstance(projections, list):
-            for proj in projections:
-                if not isinstance(proj, dict):
-                    continue
-                label = proj.get("label")
-                if not label:
-                    continue
-                try:
-                    resolved[str(label)] = float(proj.get("alpha", base_alpha))
-                except (TypeError, ValueError):
-                    resolved[str(label)] = base_alpha
-
-        # Canonical EMU axes override from their dedicated keys, falling back to
-        # the base alpha (not the seeded projection alpha) so EMU is unchanged.
-        for axis in CANONICAL_VECTOR_AXES:
-            key = self._vector_alpha_key(axis)
-            raw = grouping_result.get(key, existing.get(key, base_alpha))
-            try:
-                resolved[axis] = float(raw)
-            except (TypeError, ValueError):
-                resolved[axis] = base_alpha
-        return resolved
+    _resolve_vector_alpha_values = staticmethod(resolve_vector_alpha_values)
 
     def _vector_axis_pairs_for_grouping(
         self,
@@ -2241,27 +2123,6 @@ class MainWindow(QMainWindow):
         :func:`asymmetry.core.instrument.derive_projection_pairs`.
         """
         return derive_projection_pairs(groups, group_names, projections)
-
-    @staticmethod
-    def _store_projections(grouping: dict, projections: list[dict] | None) -> None:
-        """Write the resolved projections onto *grouping*, clearing when empty.
-
-        ``projections`` is already a freshly built list of fresh dicts, so it is
-        stored directly (no further copy). Shared by the time-domain and
-        count/global apply branches.
-        """
-        if projections:
-            grouping["projections"] = projections
-        else:
-            grouping.pop("projections", None)
-
-    @staticmethod
-    def _store_vector_axis(grouping: dict, axis: str | None) -> None:
-        """Write the active projection onto *grouping*, clearing it when ``None``."""
-        if axis:
-            grouping["vector_axis"] = axis
-        else:
-            grouping.pop("vector_axis", None)
 
     def _vector_axis_state_for_dataset(
         self, dataset
@@ -2629,7 +2490,7 @@ class MainWindow(QMainWindow):
         self,
         datasets: list[MuonDataset],
         labels: list[str] | None = None,
-    ) -> dict[str, list[MuonDataset]]:
+    ) -> dict[str, list[MuonDataset]] | None:
         """Return one core counting-observation cohort per vector run."""
         from asymmetry.gui.utils.vector_projections import vector_axis_datasets
 
@@ -2639,6 +2500,7 @@ class MainWindow(QMainWindow):
             self._projection_memberships(datasets),
             self._resolve_background_reference,
             self,
+            prepare_project=self._workspace_reduction_runner(),
         )
 
     def _synchronize_targets_to_axis(
@@ -2652,6 +2514,11 @@ class MainWindow(QMainWindow):
         if not axis or axis == "ALL":
             return 0
 
+        apply = (
+            self._restore_workspace_grouping
+            if self._restoring_project and self._project_restore is not None
+            else self._apply_grouping_settings_to_dataset
+        )
         updated = 0
         for dataset in targets:
             if dataset is None:
@@ -2681,7 +2548,7 @@ class MainWindow(QMainWindow):
             payload["backward_group"] = bwd_gid
             payload["vector_axis"] = axis
 
-            applied, _ = self._apply_grouping_settings_to_dataset(dataset, payload)
+            applied, _ = apply(dataset, payload)
             if applied:
                 updated += 1
 
@@ -2847,7 +2714,7 @@ class MainWindow(QMainWindow):
                 )
                 context = self._view_render_context()
                 axis_datasets = self._build_vector_axis_datasets(targets, labels)
-                if self._view_render_context() != context:
+                if axis_datasets is None or self._view_render_context() != context:
                     return
                 if labels and all(axis_datasets.get(label) for label in labels):
                     render_mode = "vector_all"
@@ -3012,7 +2879,7 @@ class MainWindow(QMainWindow):
         built = self._build_vector_axis_datasets(
             targets, [label for label in labels if label not in ROTATED_LABELS]
         )
-        if self._view_render_context() != context:
+        if built is None or self._view_render_context() != context:
             return []
         self._capture_time_results([ds for cohort in built.values() for ds in cohort])
         pair_runs = [ds for ds in targets if self._has_transverse_pair(ds)]
@@ -3045,9 +2912,10 @@ class MainWindow(QMainWindow):
         rotated = []
         if rotated_shown and not reason:
             for ds in pair_runs:
-                rotated.append(self._rotated_curves(ds, self._frame_snapshot(ds)))
-                if self._view_render_context() != context:
+                curves = self._rotated_curves(ds, self._frame_snapshot(ds))
+                if curves is None or self._view_render_context() != context:
                     return []
+                rotated.append(curves)
         self._plot_panel.frame_bar.show_frames(frames, selected, weights.get(selected, (1.0,)))
         if reason:
             self._plot_panel.show_message(reason)
@@ -3092,15 +2960,19 @@ class MainWindow(QMainWindow):
 
     def _rotated_curves(
         self, dataset: MuonDataset, snapshot: FrameSnapshot
-    ) -> dict[str, MuonDataset]:
+    ) -> dict[str, MuonDataset] | None:
         """*dataset*'s unbunched P′_x and P′_y in *snapshot*'s frame, each carrying it."""
         from asymmetry.gui.utils.vector_projections import rotated_vector_datasets
 
         context = self._view_render_context()
         result = rotated_vector_datasets(
-            dataset, snapshot, self._resolve_background_reference, self
+            dataset,
+            snapshot,
+            self._resolve_background_reference,
+            self,
+            prepare_project=self._workspace_reduction_runner(),
         )
-        if self._view_render_context() == context:
+        if result is not None and self._view_render_context() == context:
             self._capture_time_results(list(result.values()))
         return result
 
@@ -3606,7 +3478,15 @@ class MainWindow(QMainWindow):
                     break
                 worker.progress.emit(index, total, Path(path).name)
                 try:
-                    results[request] = self._load_file(path, replay=replay)
+                    started_at = time.perf_counter()
+                    dataset = self._load_file(path, replay=replay)
+                    self._log_perf_event(
+                        "load_file",
+                        started_at,
+                        file=Path(path).name,
+                        **self._perf_dataset_metrics(dataset),
+                    )
+                    results[request] = dataset
                 except Exception as exc:
                     results[request] = exc
             return results
@@ -3694,77 +3574,6 @@ class MainWindow(QMainWindow):
                 f"File loading cancelled after {len(results)} of {len(paths)} file(s)."
             )
         return results
-
-    def _apply_items_with_progress(
-        self,
-        title: str,
-        items: list[tuple[str, Callable[[], None]]],
-    ) -> bool:
-        """Apply bounded GUI work in order, one item per event-loop turn.
-
-        Window-modal progress permits cancellation between items, retaining
-        completed work and returning False; item exceptions propagate unchanged."""
-        global _bulk_load_owner
-
-        if not items:
-            return True
-        if _bulk_load_owner is not None and _bulk_load_owner is not self:
-            self.statusBar().showMessage(_BULK_LOAD_BUSY_MESSAGE)
-            self._log_panel.log(_BULK_LOAD_BUSY_MESSAGE)
-            return False
-
-        dialog = QProgressDialog(title, "Cancel", 0, len(items), self)
-        dialog.setWindowTitle(title)
-        dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        # Don't flash a dialog for loops that finish quickly.
-        dialog.setMinimumDuration(400)
-        dialog.setAutoClose(False)
-        dialog.setAutoReset(False)
-
-        loop = QEventLoop()
-        state: dict[str, object] = {"index": 0, "cancelled": False, "error": None}
-
-        def step() -> None:
-            if dialog.wasCanceled():
-                state["cancelled"] = True
-                loop.quit()
-                return
-            index = int(state["index"])  # type: ignore[arg-type]
-            if index >= len(items):
-                loop.quit()
-                return
-            label, fn = items[index]
-            dialog.setValue(index)
-            dialog.setLabelText(f"{label} ({index + 1}/{len(items)})…")
-            try:
-                fn()
-            except BaseException as exc:  # noqa: BLE001 — re-raised below unchanged
-                state["error"] = exc
-                loop.quit()
-                return
-            state["index"] = index + 1
-            QTimer.singleShot(0, step)
-
-        _bulk_load_owner = self
-        # Same busy state as the file load, so a close attempt mid-loop defers
-        # (and cancels at the next item boundary) instead of tearing down the
-        # window under the queued steps.
-        self._bulk_load_active = True
-        self._bulk_load_cancel = dialog.cancel
-        QTimer.singleShot(0, step)
-        try:
-            loop.exec()
-        finally:
-            self._bulk_load_active = False
-            self._bulk_load_cancel = None
-            _bulk_load_owner = None
-        dialog.close()
-        dialog.deleteLater()
-
-        error = state["error"]
-        if error is not None:
-            raise error  # type: ignore[misc]  # the item's own exception, unchanged
-        return not bool(state["cancelled"])
 
     def _load_files(self, paths: list[str]) -> None:
         """Load multiple data files."""
@@ -4029,20 +3838,16 @@ class MainWindow(QMainWindow):
             )
             return False
 
-    def _load_file(self, path: str, *, replay: ReplayState | None = None):
-        started_at = time.perf_counter()
+    @staticmethod
+    def _load_file(path: str, *, replay: ReplayState | None = None, checkpoint=None):
         from asymmetry.core.io import load
 
-        dataset = load(
-            path, replay=replay, period=replay.period_number if replay is not None else None
+        return load(
+            path,
+            replay=replay,
+            period=replay.period_number if replay is not None else None,
+            checkpoint=checkpoint,
         )
-        self._log_perf_event(
-            "load_file",
-            started_at,
-            file=Path(path).name,
-            **self._perf_dataset_metrics(dataset),
-        )
-        return dataset
 
     def _on_get_info_requested(self, run_number: int) -> None:
         """Open run-information dialog for a selected dataset row."""
@@ -4860,478 +4665,116 @@ class MainWindow(QMainWindow):
             key: value for key, value in definition.items() if key != "representations"
         }
 
-    def _restore_grouping_request(self, dataset, entry: dict, prepared) -> None:
-        """Restore an owned request without replacing a pending assignment or identity."""
-        run = dataset.run
-        grouping = prepared.groupings.get(int(dataset.run_number))
-        requested_grouping = entry.get("grouping_overrides")
-        requested_profile_name = entry.get("profile")
-        has_profile = grouping is not None and self._run_has_grouping_profile(run)
-        if grouping is not None and (has_profile or requested_profile_name):
-            # Presence retains the request; the badge needs a confirmed fingerprint.
-            dataset.metadata["grouping_overrides"] = (
-                has_profile and not resolve_instrument(run).requires_choice
-            )
-        else:
-            dataset.metadata.pop("grouping_overrides", None)
-        try:
-            if grouping is not None:
-                requested_grouping = grouping.payload
-                self._apply_grouping_settings_to_dataset(dataset, grouping)
-            elif run is not None:
-                profile = assigned_profile_for_run(
-                    self._grouping_profiles, run, requested_profile_name
-                )
-                if profile is not None:
-                    requested_profile_name = profile.name
-                    requested_grouping = resolve_effective_grouping(
-                        profile, run, reference_resolver=self._resolve_background_reference
-                    )
-                    self._apply_grouping_settings_to_dataset(
-                        dataset, PreparedGrouping(requested_grouping)
-                    )
-                elif requested_profile_name:
-                    fingerprint = profile_fingerprint_for_run(run)
-                    retained = next(
-                        (
-                            item
-                            for item in self._grouping_profiles
-                            if item.name == requested_profile_name
-                            and item.fingerprint.matches(fingerprint)
-                        ),
-                        None,
-                    )
-                    if retained is not None:
-                        requested_grouping = profile_grouping_request(retained, run)
-                    raise InvalidGroupingError(
-                        "The recorded grouping profile is unavailable for the current instrument identity; "
-                        "choose Instrument identity… to review it. The assignment is retained.",
-                        requested_grouping or run.grouping,
-                    )
-        except (ValueError, OSError) as exc:
-            if isinstance(exc, InvalidGroupingError) and requested_grouping is None:
-                requested_grouping = exc.grouping
-            if requested_grouping is not None and run is not None:
-                run.grouping = dict(run.grouping) | requested_grouping
-            dataset.metadata["correction_error"] = str(exc)
-            self._log_panel.log(
-                f"Run {dataset.run_number}: Corrections incomplete: {exc}",
-                tag="grouping",
-            )
-        if requested_profile_name is not None:
-            self._assign_dataset_profile(dataset, requested_profile_name)
-
     def _extract_grouping_overrides(self, dataset) -> dict | None:
         """Retain the complete request through the core project transport owner."""
         return persistent_grouping_for_run(dataset.run) if dataset.run is not None else None
 
-    def _grouping_source_arrays(
-        self,
-        dataset,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Return immutable source arrays for regrouping datasets without histograms."""
-        cached = getattr(dataset, "_grouping_source_arrays_cache", None)
-        if isinstance(cached, tuple) and len(cached) == 3:
-            return cached
-
-        cached = (
-            np.asarray(dataset.time, dtype=float).copy(),
-            np.asarray(dataset.asymmetry, dtype=float).copy(),
-            np.asarray(dataset.error, dtype=float).copy(),
-        )
-        setattr(dataset, "_grouping_source_arrays_cache", cached)
-        return cached
-
-    # Acquisition facts preserve the units in N·τ/(Δt·F) and reference scaling.
-    _PER_RUN_NORMALISER_KEYS = (
-        "good_frames",
-        "reference_exposure",
-        "period_reference_exposure",
-        "period_good_frames",
-        "period_dead_time_us",
-        "period_histograms",
-        "period_inputs",
-        "period_reduced",
-        "period_t0_sources",
-        "period_detector_t0_sources",
-        "detector_t0_sources",
-    )
-
-    def _preserve_per_run_normalisers(
-        self, target: dict, existing_grouping: dict, grouping_result: dict
-    ) -> None:
-        """Keep acquisition facts ahead of template exposure and period calibration."""
-        for key in self._PER_RUN_NORMALISER_KEYS:
-            own = existing_grouping.get(key)
-            if own is not None:
-                target[key] = own
-            elif grouping_result.get(key) is not None:
-                target[key] = grouping_result.get(key)
+    _PER_RUN_NORMALISER_KEYS = PER_RUN_NORMALISER_KEYS
 
     def _apply_grouping_settings_to_dataset(
         self, dataset, grouping_result: dict | PreparedGrouping, *, timing_searches=None
     ) -> tuple[bool, dict[str, CorrectionOutcomes]]:
-        """Apply atomically, returning success and each period's correction outcomes."""
-        run = dataset.run
-        if run is None:
-            return False, {}
-        candidate = run
-        if isinstance(grouping_result, PreparedGrouping):
-            if grouping_result.instrument_choice is not None:
-                candidate = replace(run, instrument_choice=grouping_result.instrument_choice)
-            grouping_result = grouping_result.payload
-        else:
-            grouping_result = calibration_values(grouping_result)
-        context = resolve_instrument(candidate)
-        if context.requires_choice:
-            raise InvalidGroupingError(str(InstrumentConflictError(context)), grouping_result)
-        if apply_acquired_quick_grouping(dataset, candidate, grouping_result):
-            self._reduction_cache.invalidate_run(run)
-            self._capture_time_results([dataset])
-            return True, {str(PeriodMode.RED): CorrectionOutcomes()}
-        existing_grouping = dict(run.grouping) if isinstance(run.grouping, dict) else {}
+        """Apply an interactive edit and publish its result."""
 
-        selection = grouping_selection(candidate, grouping_result)
-        if selection is None:
-            return False, {}
-        groups = selection.groups
-        forward_gid, backward_gid = selection.pair
-        forward_idx, backward_idx = selection.indices
-        group_names_for_axis, projections_to_store = selection.group_names, selection.projections
-        axis_pairs, vector_axis = selection.axis_pairs, selection.axis
-        vector_alphas = self._resolve_vector_alpha_values(grouping_result, existing_grouping)
-
-        if not run.histograms:
-            source_time, source_asymmetry, source_error = self._grouping_source_arrays(dataset)
-            t0_bin, first_good, last_good = grouping_bin_bounds(
-                grouping_result, existing_grouping, max(0, len(source_time) - 1)
+        def capture_observation(run, *, facility, reference, cancel_check):
+            return capture_histogram_observation(
+                run, facility=facility, reference=reference, parent=self
             )
-            t_good_offset = first_good - t0_bin
 
-        try:
-            bin_index_base = (
-                1
-                if int(
-                    grouping_result.get(
-                        "bin_index_base", existing_grouping.get("bin_index_base", 0)
-                    )
-                )
-                == 1
-                else 0
-            )
-        except (TypeError, ValueError):
-            bin_index_base = 0
-
-        if axis_pairs and vector_axis in vector_alphas:
-            alpha = float(vector_alphas[vector_axis])
-        else:
-            try:
-                alpha = float(grouping_result.get("alpha", existing_grouping.get("alpha", 1.0)))
-            except (TypeError, ValueError):
-                alpha = 1.0
-        bunch_factor = binning_spec(existing_grouping | grouping_result).factor
-        period_mode = str(
-            grouping_result.get(
-                "period_mode",
-                existing_grouping.get("period_mode", PeriodMode.RED),
-            )
-        )
-        use_deadtime = bool(grouping_result.get("deadtime_correction", False))
-        deadtime_mode = (
-            str(
-                grouping_result.get(
-                    "deadtime_mode",
-                    existing_grouping.get("deadtime_mode", "off"),
-                )
-            )
-            .strip()
-            .lower()
-            or "off"
-        )
-        from asymmetry.core.transform.deadtime import normalise_deadtime_mode
-
-        deadtime_mode = normalise_deadtime_mode(deadtime_mode)
-        background_mode = resolve_background_mode(
-            grouping_result if "background_mode" in grouping_result else existing_grouping
-        )
-        use_background = bool(
-            grouping_result.get("background_correction", False)
-            and background_mode != "none"
-            and self._dataset_allows_background_mode(dataset, background_mode)
-        )
-
-        if not run.histograms:
-            grouping = dict(existing_grouping)
-            if groups:
-                grouping["groups"] = groups
-                grouping["forward_group"] = forward_gid
-                grouping["backward_group"] = backward_gid
-            grouping["alpha"] = float(alpha if alpha > 0 else 1.0)
-            _sync_grouping_keys(grouping, grouping_result, ALPHA_PROVENANCE_KEYS)
-            if axis_pairs:
-                grouping["alpha_x"] = float(vector_alphas.get("P_x", grouping["alpha"]))
-                grouping["alpha_y"] = float(vector_alphas.get("P_y", grouping["alpha"]))
-                grouping["alpha_z"] = float(vector_alphas.get("P_z", grouping["alpha"]))
-            grouping["t0_bin"] = t0_bin
-            grouping["t_good_offset"] = t_good_offset
-            grouping["first_good_bin"] = first_good
-            grouping["last_good_bin"] = last_good
-            grouping["bin_index_base"] = bin_index_base
-            grouping["bunching_factor"] = bunch_factor
-            grouping["deadtime_correction"] = bool(
-                grouping_result.get("deadtime_correction", False)
-            )
-            grouping["deadtime_mode"] = deadtime_mode
-            if grouping_result.get("deadtime_method"):
-                grouping["deadtime_method"] = str(grouping_result.get("deadtime_method"))
-            else:
-                grouping.pop("deadtime_method", None)
-            _sync_grouping_keys(grouping, grouping_result, DEADTIME_SETTING_KEYS)
-            grouping.pop("deadtime_source_path", None)
-            grouping.pop("deadtime_loaded_us", None)
-            if deadtime_mode != "from_file":
-                if isinstance(grouping_result.get("dead_time_us"), list):
-                    grouping["dead_time_us"] = list(grouping_result.get("dead_time_us", []))
-            grouping["background_correction"] = use_background
-            _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
-            if not use_background:
-                grouping.pop("background_method", None)
-                grouping.pop("background_values", None)
-            grouping["period_mode"] = period_mode
-            group_names = grouping_result.get("group_names")
-            if isinstance(group_names, dict) and group_names:
-                grouping["group_names"] = {int(k): str(v) for k, v in group_names.items()}
-            included_groups = grouping_result.get("included_groups")
-            if isinstance(included_groups, dict):
-                grouping["included_groups"] = {int(k): bool(v) for k, v in included_groups.items()}
-            self._store_vector_axis(grouping, vector_axis if axis_pairs else None)
-            self._store_projections(grouping, projections_to_store)
-            preset_name = grouping_result.get("grouping_preset")
-            if preset_name:
-                grouping["grouping_preset"] = str(preset_name)
-            else:
-                grouping.pop("grouping_preset", None)
-            grouping.pop("grouping_provenance", None)
-            grouping = merge_grouping_request(existing_grouping, grouping_result) | grouping
-            self._preserve_per_run_normalisers(grouping, existing_grouping, grouping_result)
-            lo, hi = max(0, first_good), min(len(source_time) - 1, last_good)
-            if lo <= hi:
-                time_out = source_time[lo : hi + 1].copy()
-                asym_out = source_asymmetry[lo : hi + 1].copy()
-                err_out = source_error[lo : hi + 1].copy()
-                if bunch_factor > 1:
-                    time_out, asym_out, err_out = merge_curve_bins(
-                        time_out,
-                        asym_out,
-                        err_out,
-                        bunch_factor,
-                    )
-                dataset.time, dataset.asymmetry, dataset.error = time_out, asym_out, err_out
-
-            self._reduction_cache.invalidate_run(run)
-            run.grouping, run.instrument_choice = grouping, candidate.instrument_choice
-            dataset.metadata.pop("correction_error", None)
-            return True, {str(period_mode): CorrectionOutcomes()}
-
-        if not groups:
-            return False, {}
-        if not forward_idx or not backward_idx:
-            return False, {}
-
-        grouping = merge_grouping_request(existing_grouping, grouping_result)
-        _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
-        grouping.update(selection.request_fields, period_mode=period_mode)
-        fallback_search = partial(search_t0_with_progress, parent=self)
-        timing_search = fallback_search if timing_searches is None else timing_searches.for_period
-        constituent_search = (
-            fallback_search if timing_searches is None else timing_searches.for_original
-        )
-        t0_bin, first_good, last_good = apply_grouping_timing(
-            candidate,
-            grouping,
+        fallback = partial(search_t0_with_progress, parent=self)
+        applied, outcomes = apply_grouping_to_dataset(
+            dataset,
             grouping_result,
-            (forward_idx, backward_idx),
-            search_provider=timing_search,
+            reference_resolver=self._resolve_background_reference,
+            timing_search=fallback if timing_searches is None else timing_searches.for_period,
+            constituent_timing_search=(
+                fallback if timing_searches is None else timing_searches.for_original
+            ),
+            capture_observation=capture_observation,
         )
-        t_good_offset = first_good - t0_bin
+        if applied:
+            self._reduction_cache.invalidate_run(dataset.run)
+            if dataset.run.histograms:
+                self._capture_time_results([dataset])
+        return applied, outcomes
 
-        grouping["deadtime_file_us"] = list(file_deadtime_table(existing_grouping))
-
-        grouping["deadtime_mode"] = deadtime_mode
-        if grouping_result.get("deadtime_method"):
-            grouping["deadtime_method"] = str(grouping_result.get("deadtime_method"))
-        else:
-            grouping.pop("deadtime_method", None)
-        _sync_grouping_keys(grouping, grouping_result, DEADTIME_SETTING_KEYS)
-        grouping.pop("deadtime_source_path", None)
-        grouping.pop("deadtime_loaded_us", None)
-
-        if deadtime_mode == "from_file":
-            if isinstance(grouping.get("deadtime_file_us"), list):
-                grouping["dead_time_us"] = list(grouping.get("deadtime_file_us", []))
-        elif isinstance(grouping_result.get("dead_time_us"), list):
-            grouping["dead_time_us"] = list(grouping_result.get("dead_time_us", []))
-        self._preserve_per_run_normalisers(grouping, existing_grouping, grouping_result)
-        for key in (
-            "background_ranges",
-            "background_range",
-            "background_forward_range",
-            "background_backward_range",
-            "background_fixed_values",
-        ):
-            if key in grouping_result:
-                grouping[key] = grouping_result.get(key)
-
-        timing_values = {
-            "t0_bin": t0_bin,
-            "t_good_offset": t_good_offset,
-            "first_good_bin": first_good,
-            "last_good_bin": last_good,
-        }
-        reduction_grouping = dict(grouping)
-        _sync_grouping_keys(grouping, grouping_result, ("excluded_detectors",))
-        reduction_grouping.update(
-            {
-                "group_names": group_names_for_axis or {},
-                "alpha": float(alpha if alpha > 0 else 1.0),
-                **timing_values,
-                "bin_index_base": bin_index_base,
-                "bunching_factor": bunch_factor,
-                "deadtime_correction": use_deadtime,
-                "deadtime_mode": deadtime_mode,
-                "background_correction": use_background,
-            }
+    def _restore_workspace_grouping(self, dataset, request):
+        """Preserve run identity when installing a projection prepared for a saved view."""
+        run = dataset.run
+        detached = copy.copy(dataset)
+        detached.run = replace(run, grouping=dict(run.grouping))
+        detached.metadata = dict(dataset.metadata)
+        source_request = run.grouping.get("background_run")
+        if request.get("background_run") is not None:
+            request = dict(request, background_run=copy.deepcopy(request["background_run"]))
+        resolve_reference = partial(
+            project_reference,
+            self._project_source_application,
+            datasets=tuple(self._data_browser.get_all_datasets()),
+            cache=dict(self._background_run_cache),
+            source_request=source_request,
         )
-        if axis_pairs:
-            reduction_grouping["alpha_x"] = float(vector_alphas.get("P_x", alpha))
-            reduction_grouping["alpha_y"] = float(vector_alphas.get("P_y", alpha))
-            reduction_grouping["alpha_z"] = float(vector_alphas.get("P_z", alpha))
 
-        if not use_deadtime:
-            grouping.pop("deadtime_method", None)
+        def prepare(cancel_check):
+            return prepare_workspace_grouping(
+                detached,
+                request,
+                partial(resolve_reference, checkpoint=cancel_check),
+                cancel_check=cancel_check,
+            )
 
-        self._store_projections(reduction_grouping, projections_to_store)
-        self._store_vector_axis(reduction_grouping, vector_axis if axis_pairs else None)
-        run_alpha, run_beta = grouping_balances(reduction_grouping)
-        outcomes: dict[str, CorrectionOutcomes] = {}
-        facility = resolve_facility(
-            metadata=run.metadata,
-            grouping=reduction_grouping,
-            instrument_choice=candidate.instrument_choice,
-        ) or resolve_facility(metadata=dataset.metadata)
-        reference = (
-            self._resolve_background_reference(reduction_grouping)
-            if use_background and resolve_background_mode(reduction_grouping) == "reference_run"
-            else None
-        )
-        reduced = reduce_period_asymmetry(
-            run.histograms,
-            reduction_grouping,
-            period_mode,
-            binning=binning_spec(reduction_grouping),
-            forward_idx=forward_idx,
-            backward_idx=backward_idx,
-            alpha=run_alpha,
-            beta=run_beta,
-            use_deadtime=use_deadtime,
-            deadtime_mode=deadtime_mode,
-            use_background=use_background,
-            facility=facility,
-            metadata=reference_observation_metadata(candidate),
-            reference_resolver=partial(background_reference_for_grouping, reference),
-            timing_search=timing_search,
-            constituent_timing_search=constituent_search,
-        )
-        if "period_inputs" in grouping and "t0_policy" in grouping_result:
-            timing_values = reduced.native_timing()
-            reduction_grouping.update(timing_values)
-        outcomes = reduced.corrections
-        for key in ("background_method", "background_values", "background_details"):
-            grouping.pop(key, None)
-        grouping.update(background_grouping_metadata(outcomes))
+        result = self._prepare_workspace_reduction(prepare, label="Preparing saved projection…")
+        if result is None:
+            return False, {}
+        updated, applied, outcomes = result
+        if applied:
+            self._reduction_cache.invalidate_run(run)
+            run.grouping = updated.run.grouping
+            if source_request is not None and "background_run" in run.grouping:
+                run.grouping["background_run"] = source_request
+            run.instrument_choice = updated.run.instrument_choice
+            updated.run = run
+            vars(dataset).update(vars(updated))
+        return applied, outcomes
 
-        # Inherited scope enters the snapshot after staged fields on both apply and replay.
-        if (
-            "excluded_detectors" in reduction_grouping
-            and "excluded_detectors" not in grouping_result
-        ):
-            reduction_grouping["excluded_detectors"] = reduction_grouping.pop("excluded_detectors")
-        observation = capture_histogram_observation(
-            replace(candidate, grouping=reduction_grouping),
-            facility=facility,
-            reference=reference,
-            parent=self,
-        )
-        grouping.update(
-            {
-                "groups": groups,
-                "forward_group": forward_gid,
-                "backward_group": backward_gid,
-                "alpha": float(
-                    grouping_result.get("alpha", run_alpha) if axis_pairs else run_alpha
-                ),
-                **timing_values,
-                "bin_index_base": bin_index_base,
-                "bunching_factor": bunch_factor,
-                "deadtime_correction": use_deadtime,
-                "deadtime_mode": deadtime_mode,
-                "background_correction": use_background,
-                "period_mode": period_mode,
-            }
-        )
-        _sync_grouping_keys(grouping, grouping_result, ALPHA_PROVENANCE_KEYS)
-        if axis_pairs:
-            grouping["alpha_x"] = float(vector_alphas.get("P_x", run_alpha))
-            grouping["alpha_y"] = float(vector_alphas.get("P_y", run_alpha))
-            grouping["alpha_z"] = float(vector_alphas.get("P_z", run_alpha))
-        group_names = grouping_result.get("group_names")
-        if isinstance(group_names, dict) and group_names:
-            grouping["group_names"] = {int(k): str(v) for k, v in group_names.items()}
-        included_groups = grouping_result.get("included_groups")
-        if isinstance(included_groups, dict):
-            grouping["included_groups"] = {int(k): bool(v) for k, v in included_groups.items()}
-        self._store_vector_axis(grouping, vector_axis if axis_pairs else None)
-        self._store_projections(grouping, projections_to_store)
-        preset_name = grouping_result.get("grouping_preset")
-        if preset_name:
-            grouping["grouping_preset"] = str(preset_name)
-        else:
-            grouping.pop("grouping_preset", None)
-        metadata = reduced.metadata_with_alignment(dataset.metadata)
-        metadata.pop("correction_error", None)
-        time, asymmetry, error = map(np.copy, (reduced.time, reduced.asymmetry, reduced.error))
-        self._reduction_cache.invalidate_run(run)
-        run.grouping, run.instrument_choice = grouping, candidate.instrument_choice
-        dataset.metadata = metadata
-        dataset.effective_recipe = reduced.effective_recipe
-        dataset.computation_revision = reduced.computation_revision
-        dataset.histogram_observation = observation
-        dataset.ratio_validity = reduced.ratio_validity
-        dataset.time, dataset.asymmetry, dataset.error = time, asymmetry, error
-        self._capture_time_results([dataset])
-        return True, outcomes
+    def _workspace_reduction_runner(self):
+        """Return the preparation owner only during saved workspace application."""
+        if self._restoring_project and self._project_restore is not None:
+            return self._prepare_workspace_reduction
+        return None
+
+    def _prepare_workspace_reduction(self, prepare, *, label):
+        """Use the current restore's worker and progress for a view-derived request."""
+        dialog = self._project_restore
+        dialog.prepare_phase(label)
+
+        def run(worker):
+            try:
+                return prepare(cancel_check=partial(check_task_cancelled, worker))
+            except (ValueError, OSError) as exc:
+                return exc
+
+        return dialog.run(self._tasks, keep_open=True, operation=run)
 
     def _counts_first_rebunched_dataset(
         self, dataset: MuonDataset, extra_bunch_factor: int
-    ) -> MuonDataset:
+    ) -> MuonDataset | None:
         observation = dataset.histogram_observation
         if observation is None:
             raise ValueError("Counts-first bunching requires a resolved histogram observation.")
-        refresh_reference_timing_requests(self._data_browser.get_all_datasets())
-        grouping = observation.source.grouping
-        flags = correction_flags_from_grouping(grouping)
-        reference = (
-            self._resolve_background_reference(
-                grouping | {"background_run": copy.deepcopy(grouping.get("background_run"))},
-                **(
-                    {"source_request": grouping.get("background_run")}
-                    if self._restoring_project
-                    else {}
-                ),
+        restoring = self._restoring_project and self._project_restore is not None
+        reference = None
+        if not restoring:
+            refresh_reference_timing_requests(self._data_browser.get_all_datasets())
+            grouping = observation.source.grouping
+            flags = correction_flags_from_grouping(grouping)
+            reference = (
+                self._resolve_background_reference(
+                    grouping | {"background_run": copy.deepcopy(grouping.get("background_run"))},
+                )
+                if flags.use_background and resolve_background_mode(grouping) == "reference_run"
+                else None
             )
-            if flags.use_background and resolve_background_mode(grouping) == "reference_run"
-            else None
-        )
         if reference is not None:
             content = histogram_content_key(reference.histograms, self)
             if content is None:
@@ -5355,7 +4798,14 @@ class MainWindow(QMainWindow):
         key = (observation.identity, observation.binning, extra_bunch_factor)
 
         def compute():
-            result = prepare_wizard_dataset(selected, extra_bunch_factor)
+            prepare = partial(prepare_wizard_dataset, selected, extra_bunch_factor)
+            result = (
+                self._prepare_workspace_reduction(prepare, label="Preparing saved binning…")
+                if restoring
+                else prepare()
+            )
+            if result is None:
+                return None
             return replace(
                 result,
                 run=None,
@@ -5370,6 +4820,8 @@ class MainWindow(QMainWindow):
             compute,
             lambda result: result.time.nbytes + result.asymmetry.nbytes + result.error.nbytes,
         )
+        if prepared is None:
+            return None
         return replace(
             prepared,
             metadata=asymmetry_reduction_metadata(dataset.metadata, prepared.metadata),
@@ -10930,6 +10382,7 @@ class MainWindow(QMainWindow):
                             self._reduction_cache,
                             self._resolve_background_reference,
                             self,
+                            prepare_project=self._workspace_reduction_runner(),
                         )
                     except InvalidGroupingError as exc:
                         unavailable[int(source.run_number)] = str(exc)
@@ -14956,10 +14409,15 @@ class MainWindow(QMainWindow):
         if snapshot is None:
             source = dataset
         else:
-            source = self._rotated_curves(dataset, snapshot)[projection]
+            curves = self._rotated_curves(dataset, snapshot)
+            if curves is None:
+                return None
+            source = curves[projection]
             source.metadata = dict(dataset.metadata) | rotated_tags
         if analysis_dataset is None or snapshot is not None:
             analysis_dataset = self._plot_panel.get_analysis_dataset(source)
+        if analysis_dataset is None:
+            return None
         crop = self._plot_panel.get_fit_dataset(analysis_dataset, requested)
         if entry is None:
             try:
@@ -14982,11 +14440,10 @@ class MainWindow(QMainWindow):
         """
         current = self._current_dataset
         projection = self._current_single_fit_projection()
-        source = (
-            self._rotated_curves(current, self._frame_snapshot(current))[projection]
-            if projection in ROTATED_PROJECTIONS
-            else current
-        )
+        source = current
+        if projection in ROTATED_PROJECTIONS:
+            curves = self._rotated_curves(current, self._frame_snapshot(current))
+            source = None if curves is None else curves[projection]
         analysis_dataset = self._plot_panel.get_analysis_dataset(source)
         return self._plot_panel.get_full_fit_context(analysis_dataset)
 
@@ -15157,6 +14614,7 @@ class MainWindow(QMainWindow):
             return
         if self._defer_project_change_while_saving():
             return
+        self._replacement_project_path = None
         self._autosave.reset()
         self._clear_all_state()
         self._current_project_path = None
@@ -15186,9 +14644,30 @@ class MainWindow(QMainWindow):
         if self._shell is not None:
             self._shell.open_project(path)
             return
+        if self._queue_project_replacement(path):
+            return
         if not self._maybe_save("opening another project"):
             return
         self._open_project_file(path)
+
+    def _queue_project_replacement(self, path: str) -> bool:
+        """Replace this tab's active restore after its guarded event loop unwinds."""
+        if self._project_restore is None and self._replacement_project_path is None:
+            return False
+        self._replacement_project_path = path
+        if self._project_restore is not None:
+            self._bulk_load_cancel()
+        return True
+
+    def _open_project_replacement(self) -> None:
+        """Start the latest queued path on the page that owned the abandoned restore."""
+        path, self._replacement_project_path = self._replacement_project_path, None
+        if path is None:
+            return
+        if self._shell is None:
+            self._open_project_request(path)
+        else:
+            self._open_project_file(path)
 
     def _on_save_project(self) -> None:
         """Save the current project to its existing path, or prompt if new."""
@@ -15247,21 +14726,16 @@ class MainWindow(QMainWindow):
         return answer == QMessageBox.StandardButton.Save
 
     def _confirm_save_with_incomplete_load(self) -> bool:
-        """Hard-confirm a save when the open project is known to be incomplete.
-
-        A project open cancelled mid-prefetch loads only the runs read before
-        the cancel; the rest are absent. Saving over the project file in that
-        state silently drops them, so require an explicit confirmation.
-        """
+        """Confirm replacing a saved project with the retained partial session."""
         if not self._project_load_incomplete:
             return True
         answer = QMessageBox.warning(
             self,
             "Project not fully loaded",
-            "This project was not fully loaded — its file load was cancelled, so "
-            "some runs are missing from the session. Saving now will drop those "
-            "runs from the project file permanently.\n\n"
-            "Re-open the project and let it finish loading to keep them. "
+            "This project was not fully loaded. It may be missing runs or workspace "
+            "settings. Saving now will replace the saved project with this partial "
+            "session.\n\n"
+            "Re-open the project and let it finish loading to keep the saved state. "
             "Save the partial project anyway?",
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
@@ -15273,6 +14747,9 @@ class MainWindow(QMainWindow):
 
         Capture widgets here and refuse autosave destinations before dispatching.
         """
+        if self._restoring_project:
+            self.statusBar().showMessage("Finish restoring the project before saving.")
+            return
         if not self._confirm_save_with_unsaved_synthetic_runs():
             return
         if not self._confirm_save_with_incomplete_load():
@@ -15342,6 +14819,7 @@ class MainWindow(QMainWindow):
         either would drop the only record of it — and the autosave timer is
         re-armed to snapshot it.
         """
+        self._project_load_incomplete = False
         previous_path = self._current_project_path
         self._current_project_path = path
         self._add_recent_project(path)
@@ -15436,6 +14914,12 @@ class MainWindow(QMainWindow):
         assert clicked is cancel_btn
         return None, False
 
+    def _report_project_open_busy(self) -> None:
+        self.statusBar().showMessage(
+            "Finish or cancel the current file load before opening a project."
+        )
+        self._log_panel.log("Project open ignored: a file load is in progress.")
+
     def _open_project_file(self, project: str | UntitledAutosave) -> bool:
         """Prepare a named project or a claimed untitled snapshot before applying it."""
         global _bulk_load_owner
@@ -15443,16 +14927,8 @@ class MainWindow(QMainWindow):
         if self._defer_project_change_while_saving():
             return False
         if self._bulk_load_active or _bulk_load_owner is not None:
-            # Restoring clears all state first, then prefetches data files via
-            # _load_paths_with_progress — which the in-progress bulk load's
-            # re-entrancy guard would refuse, leaving a wiped, run-less session
-            # labelled as the project. Refuse the open up front instead.
-            self.statusBar().showMessage(
-                "Finish or cancel the current file load before opening a project."
-            )
-            self._log_panel.log("Project open ignored: a file load is in progress.")
+            self._report_project_open_busy()
             return False
-        self._scan_fits.stop()
         snapshot = project if isinstance(project, UntitledAutosave) else None
         if snapshot is not None:
             source_path = str(snapshot.path)
@@ -15461,47 +14937,57 @@ class MainWindow(QMainWindow):
             source_path, leave_dirty = self._resolve_open_source(project)
         if source_path is None:
             return False
-        try:
-            prepared = self._prepare_project_application(source_path)
-            if prepared is None:
-                self.statusBar().showMessage("Project opening cancelled — existing work retained.")
-                self._log_panel.log(
-                    f"Project opening cancelled: {source_path}; existing work retained."
-                )
+        with self._project_restore_request() as dialog:
+            try:
+                result = self._prepare_project_application(dialog, source_path)
+                if result is None:
+                    self.statusBar().showMessage(
+                        "Project opening cancelled — existing work retained."
+                    )
+                    self._log_panel.log(
+                        f"Project opening cancelled: {source_path}; existing work retained."
+                    )
+                    return False
+            except UnsupportedSchemaVersion as exc:
+                QMessageBox.critical(self, "Unsupported Project File", str(exc))
+                self._log_panel.log(f"ERROR opening project: {exc}")
                 return False
-        except UnsupportedSchemaVersion as e:
-            QMessageBox.critical(self, "Unsupported Project File", str(e))
-            self._log_panel.log(f"ERROR opening project: {e}")
-            return False
-        except Exception as e:
-            QMessageBox.critical(
-                self, "Could Not Open Project", f"Failed to read project file:\n{e}"
-            )
-            self._log_panel.log(f"ERROR opening project: {e}")
-            return False
+            except (ValueError, OSError) as exc:
+                QMessageBox.critical(
+                    self, "Could Not Open Project", f"Failed to read project file:\n{exc}"
+                )
+                self._log_panel.log(f"ERROR opening project: {exc}")
+                return False
 
-        if self._defer_project_change_while_saving():
-            return False
-        if snapshot is None:
-            self._autosave.reset()
-        self._restoring_project = True
-        try:
-            self._clear_all_state()
-            self._apply_prepared_project(prepared, source_path if snapshot is not None else project)
-        finally:
-            self._restoring_project = False
-        if snapshot is None:
-            self._current_project_path = project
-            self._add_recent_project(project)
-        else:
-            self._current_project_path = None
-            self._autosave.adopt(snapshot, prepared)
-        if leave_dirty:
-            self._mark_dirty()
-        else:
-            self._clear_dirty()
-        self._update_window_title()
-        self._schedule_memory_settle()
+            if self._defer_project_change_while_saving():
+                return False
+            application, acquisitions = result
+            if snapshot is None:
+                self._autosave.reset()
+            self._restoring_project = True
+            try:
+                self._clear_all_state()
+                publish_project(
+                    self,
+                    application,
+                    acquisitions,
+                    source_path if snapshot is not None else project,
+                    dialog,
+                )
+            finally:
+                self._restoring_project = False
+            if snapshot is None:
+                self._current_project_path = project
+                self._add_recent_project(project)
+            else:
+                self._current_project_path = None
+                self._autosave.adopt(snapshot, application)
+            if leave_dirty:
+                self._mark_dirty()
+            else:
+                self._clear_dirty()
+            self._update_window_title()
+            self._schedule_memory_settle()
         return True
 
     def collect_project_state(self) -> dict:
@@ -15827,6 +15313,11 @@ class MainWindow(QMainWindow):
 
     def _restore_alc_scan(self) -> None:
         """Rebuild the ALC scan + analysis from the persisted computed series."""
+        for _ in self._restore_alc_scan_phases():
+            pass
+
+    def _restore_alc_scan_phases(self):
+        """Publish analysis controls, scan points and recorded overlays in order."""
         series = next(
             (
                 batch
@@ -15854,9 +15345,11 @@ class MainWindow(QMainWindow):
                 continue
         self._alc_excluded_runs = excluded & member_runs
         self._alc_scan_view.restore_analysis_state(series.extra)
+        yield "Rendering Integral scan…"
         self._render_alc_scan()
         from asymmetry.gui.scan.fit_history import restore_fits
 
+        yield "Restoring Integral scan fits…"
         restore_fits(
             self, series.extra.get("fit_history", {"records": [], "active": {}, "missing": []})
         )
@@ -15941,480 +15434,66 @@ class MainWindow(QMainWindow):
         global _bulk_load_owner
         if self._bulk_load_active or _bulk_load_owner is not None:
             return
-        application = self._prepare_project_application(project_path, state)
-        if application is not None:
-            self._apply_prepared_project(application, project_path)
+        if self._defer_project_change_while_saving():
+            return
+        with self._project_restore_request() as dialog:
+            result = self._prepare_project_application(dialog, project_path, state)
+            if result is not None:
+                application, acquisitions = result
+                publish_project(self, application, acquisitions, project_path, dialog)
 
-    def _prepare_project_application(self, path, state=None):
+    @contextmanager
+    def _project_restore_request(self):
+        """Own this physical window until its prepared project has been published."""
         global _bulk_load_owner
         dialog = ProjectPreparation(self)
+        self._project_restore = dialog
         _bulk_load_owner = self
         self._bulk_load_active = True
         self._bulk_load_cancel = dialog.cancel_preparation
         try:
-            prepared = (
-                dialog.run(self._tasks, path)
-                if state is None
-                else dialog.run(
-                    self._tasks,
-                    operation=lambda worker: prepare_project(
-                        state, checkpoint=lambda: check_task_cancelled(worker)
-                    ),
-                )
-            )
-            return None if prepared is None else prepare_source_application(self, prepared, path)
+            yield dialog
         finally:
-            self._bulk_load_active = False
             self._bulk_load_cancel = None
+            self._bulk_load_active = False
             _bulk_load_owner = None
+            self._project_restore = None
+            dialog.hide()
+            dialog.deleteLater()
+            if self._replacement_project_path is not None:
+                QTimer.singleShot(0, self, self._open_project_replacement)
 
-    def _apply_prepared_project(self, application, project_path: str) -> None:
-        apply_project_application(self, application, project_path)
-
-    def _restore_project_state_impl(self, prepared: PreparedProject, project_path: str) -> None:
-        """Apply prepared declarations; acquisition cancellation retains completed items."""
-        state = prepared.state
-        application = self._project_source_application
-        loaded_run_numbers: set[int] = set()
-        datasets_info = state.get("datasets", [])
-        self._grouping_profiles = prepared.profiles
-        requests_by_run = {
-            fact.source.run_number: sample_load_request(prepared, fact)
-            for index, fact in enumerate(application.verification)
-            if fact.source.owner.active
-            and fact.source.role == "sample"
-            and application.available(index)
-        }
-        requests = list(requests_by_run.values())
-        prefetched = application.checked_samples(self._load_paths_with_progress(requests))
-        if len(prefetched) < len(requests):
-            self._project_load_incomplete = True
-            self._log_panel.log(
-                "WARNING: project loading was cancelled before all data files were "
-                f"read ({len(prefetched)} of {len(requests)}). The project is "
-                "PARTIALLY loaded — saving it now would drop the missing runs."
+    def _prepare_project_application(self, dialog, path, state=None):
+        prepared = (
+            dialog.run(self._tasks, path, keep_open=True)
+            if state is None
+            else dialog.run(
+                self._tasks,
+                keep_open=True,
+                operation=lambda worker: prepare_project(
+                    state, checkpoint=partial(check_task_cancelled, worker)
+                ),
             )
-        loaded_file_cache = {
-            request: prefetched.get(request, RuntimeError("file load cancelled"))
-            for request in requests
-        }
-        # Resolve persisted timing policies against acquired run facts.
-        runs_by_number: dict[int, Run] = {}
-        for loaded_obj in loaded_file_cache.values():
-            candidates = loaded_obj if isinstance(loaded_obj, list) else [loaded_obj]
-            for candidate in candidates:
-                if isinstance(candidate, MuonDataset) and candidate.run is not None:
-                    runs_by_number.setdefault(int(candidate.run_number), candidate.run)
-        for message in heal_t0_policies(self._grouping_profiles, runs_by_number):
-            logging.getLogger(__name__).info(message)
-            self._log_panel.log(message, tag="grouping")
-        combined_datasets_info = state.get("combined_datasets", [])
-        with self._browser_batch():
-            # Apply completed datasets on the GUI thread between event-loop turns.
-            def _restore_one_dataset(index: int, ds_info: dict) -> None:
-                rn = ds_info.get("run_number")
-                source_file = ds_info.get("source_file", "")
-                if not source_file:
-                    self._log_panel.log(f"WARNING: Run {rn} has no source file; skipping.")
-                    return
-
-                request = requests_by_run.get(rn)
-                if request is None:
-                    self._log_panel.log(f"WARNING: Source file not found: {source_file}; skipping.")
-                    return
-
-                resolved = request[1]
-                try:
-                    loaded_obj = loaded_file_cache[request]
-                    if isinstance(loaded_obj, Exception):
-                        raise loaded_obj
-
-                    if loaded_obj is None:
-                        return
-
-                    candidates = loaded_obj if isinstance(loaded_obj, list) else [loaded_obj]
-                    dataset = None
-                    for cand in candidates:
-                        if cand is None:
-                            continue
-                        try:
-                            if int(cand.run_number) == int(rn):
-                                dataset = cand
-                                break
-                        except (TypeError, ValueError):
-                            continue
-                    if dataset is None:
-                        overrides = ds_info.get("grouping_overrides")
-                        persisted_mapping = (
-                            overrides.get("period_mapping") if isinstance(overrides, dict) else None
-                        )
-                        period_candidates = [cand for cand in candidates if cand is not None]
-                        if persisted_mapping and len(period_candidates) >= 2:
-                            try:
-                                dataset = combine_mapped_periods(
-                                    period_candidates,
-                                    persisted_mapping,
-                                    source_run_number=int(rn),
-                                    source_file=resolved,
-                                )
-                            except (ValueError, TypeError) as exc:
-                                self._log_panel.log(
-                                    f"WARNING: Run {rn} period mapping could not be rebuilt: {exc}"
-                                )
-
-                    if dataset is None:
-                        self._log_panel.log(
-                            f"WARNING: Run {rn} not found in loaded file {source_file}; skipping."
-                        )
-                        return
-                    if int(dataset.run_number) in loaded_run_numbers:
-                        return
-                    from asymmetry.core.io.acquisition import restore_source_binding
-
-                    source_index = application.input_for(("datasets", index))
-                    application.check_capture(source_index, dataset.run.source_binding.observed)
-                    dataset.run = restore_source_binding(dataset, ds_info.get("source_binding")).run
-
-                    overrides = dict(ds_info.get("metadata_overrides", {}))
-                    saved_direction = overrides.pop("field_direction", None)
-                    overrides.pop("field_direction_source", None)
-                    for key, val in overrides.items():
-                        dataset.metadata[key] = val
-                        if dataset.run:
-                            dataset.run.metadata[key] = val
-                    if saved_direction is not None:
-                        restore_user_field_direction(dataset, saved_direction)
-
-                    self._restore_grouping_request(dataset, ds_info, prepared)
-
-                    self._data_browser.add_dataset(dataset)
-                    loaded_run_numbers.add(dataset.run_number)
-                except Exception as e:
-                    self._project_load_incomplete = True
-                    self._log_panel.log(f"ERROR loading {source_file}: {e}")
-
-            def _restore_one_combined(index: int, combined_info: dict) -> None:
-                src_runs = combined_info.get("source_run_numbers", [])
-                operation = combined_info.get("operation")
-                sign = -1 if operation in ("subtract_reference", "subtract_signed") else 1
-                if all(rn in loaded_run_numbers for rn in src_runs):
-                    from asymmetry.core.data.combine import CombineError
-
-                    try:
-                        application.check_constituents(index, self._data_browser.get_all_datasets())
-                        restored_id = self._data_browser.add_combined_dataset(
-                            src_runs,
-                            sign=sign,
-                            operation=operation,
-                            combined_run_number=int(combined_info["combined_run_number"]),
-                            metadata_overrides=combined_info.get("metadata_overrides"),
-                            source_expectations=combined_info.get("constituent_sources"),
-                        )
-                    except (CombineError, ValueError) as exc:
-                        self._restore_unavailable_combination(
-                            combined_info, str(exc), prepared.model
-                        )
-                        self._log_panel.log(
-                            f"WARNING: Could not recreate combined dataset {src_runs}: {exc}"
-                        )
-                        return
-                    if restored_id is None:
-                        self._log_panel.log(
-                            f"WARNING: Could not recreate combined dataset {src_runs}; missing source histograms."
-                        )
-                    elif any(
-                        key in combined_info
-                        for key in (
-                            "instrument_choice",
-                            "source_assessment",
-                            "grouping_overrides",
-                            "profile",
-                        )
-                    ):
-                        combined = self._data_browser.get_dataset(restored_id)
-                        if combined.run is not None:
-                            combined.run = restore_instrument_state(
-                                combined.run,
-                                prepared.instrument_choices.get(restored_id),
-                                prepared.source_assessments.get(restored_id),
-                            )
-                        self._restore_grouping_request(combined, combined_info, prepared)
-                else:
-                    self._restore_unavailable_combination(
-                        combined_info, "Source acquisitions unavailable", prepared.model
-                    )
-                    missing = [rn for rn in src_runs if rn not in loaded_run_numbers]
-                    self._log_panel.log(
-                        f"WARNING: Could not recreate combined dataset "
-                        f"{src_runs}; missing runs: {missing}"
-                    )
-
-            items: list[tuple[str, Callable[[], None]]] = [
-                (
-                    f"Run {ds_info.get('run_number', '?')}",
-                    functools.partial(_restore_one_dataset, index, ds_info),
-                )
-                for index, ds_info in enumerate(datasets_info)
-            ]
-            items += [
-                (
-                    "Combined " + "+".join(str(rn) for rn in ci.get("source_run_numbers", [])),
-                    functools.partial(_restore_one_combined, index, ci),
-                )
-                for index, ci in enumerate(combined_datasets_info)
-            ]
-            completed = self._apply_items_with_progress("Restoring project", items)
-            if not completed:
-                self._project_load_incomplete = True
-                self._log_panel.log(
-                    "WARNING: project restore was cancelled before every dataset was "
-                    f"re-applied ({len(loaded_run_numbers)} of {len(datasets_info)} runs). "
-                    "The project is PARTIALLY loaded — saving it now would drop the "
-                    "missing runs."
-                )
-
-        for entry in datasets_info:
-            if entry["run_number"] not in loaded_run_numbers:
-                owner = prepared.model.ensure_dataset(entry["run_number"])
-                owner.unavailable_source = {
-                    key: value for key, value in entry.items() if key != "representations"
-                }
-        # Unavailable definitions retain their history rows.
-        lost_combined_runs = {
-            int(ci["combined_run_number"]) for ci in combined_datasets_info
-        } - set(self._data_browser._combined_datasets)
-        self._data_browser.restore_state(dict(state.get("browser_state", {})))
-        self._sync_temperature_log_option_action()
-        self._sync_field_log_option_action()
-
-        # ── restore plot state ─────────────────────────────────────────
-        plot_state = state.get("plot_state", {})
-        current_run = plot_state.get("current_run_number")
-        current_dataset = (
-            self._data_browser.get_dataset(int(current_run)) if current_run is not None else None
         )
-        if current_dataset is not None:
-            self._current_dataset = current_dataset
-        self._plot_panel.restore_state(plot_state, current_dataset)
-        self._auto_enable_rrf_for_active_project()
-        self._frequency_plot_panel.restore_state(plot_state.get("frequency_plot_state", {}), None)
-        views = state.get("view_modes_state") or {}
-        self._active_view_mode_index = views.get("active_index", 0)
-        self._view_modes = list(views.get("modes", [None] * VIEW_MODE_COUNT))
-        self._set_view_bunch_spin_value(self._plot_panel.get_bunch_factor())
-        self._plot_workspace.restore_state(plot_state.get("workspace_state"))
-        view = self._plot_workspace.active_view()
-        self._sync_saved_view_toolbar(view)
-        if view == "fb_asymmetry" and self._activate_saved_fb_view():
-            self._render_current_selection_plot()
-        self._restore_frequency_spectra_state(state.get("fourier_spectra_state"))
-        self._restore_frequency_representations(prepared.model, lost_combined_runs)
-        if self._plot_workspace.active_domain() == "frequency":
-            self._sync_frequency_plot_for_current_dataset()
-        if (
-            current_dataset is not None
-            and hasattr(self._plot_panel, "get_fit_range")
-            and hasattr(self._plot_panel, "_set_fit_range")
-        ):
-            fit_range = self._plot_panel.get_fit_range()
-            if fit_range is not None:
-                self._plot_panel._set_fit_range(
-                    float(fit_range[0]),
-                    float(fit_range[1]),
-                    emit_signal=False,
-                    redraw=True,
-                )
-        # A restored frequency view with no computed spectrum keeps its compute
-        # prompt (drawn by _render_frequency_spectra) rather than silently
-        # bouncing to the time view — the user chose the frequency domain.
+        if prepared is None:
+            return None
+        application = prepare_source_application(self, prepared, path, dialog)
+        if application is None:
+            return None
+        dialog.prepare_phase("Reading project data…")
+        self._perf_logging_is_enabled()
+        load_file = self._load_file
 
-        # Propagate current dataset to fit panel.
-        if current_dataset is not None:
-            self._fit_panel.set_dataset(self._single_fit_dataset(current_dataset))
-        self._update_selected_datasets()
-
-        restored_axis = self._normalize_vector_axis(plot_state.get("polarization_axis"))
-        if restored_axis == "ALL":
-            # restore_state redraws via plot_dataset(dataset), which is a single
-            # axis path. Force a selection-aware rerender so ALL mode shows
-            # stacked vector subplots immediately after project load.
-            self._render_current_selection_plot()
-            self._refresh_vector_axis_selector()
-
-        # ── restore fit panel states (after dataset propagation) ──────
-        # v11+ persists both fitting domains symmetrically under ``fit_states``
-        # and routes each through ``restore_domain_state`` so a blob is only
-        # ever applied to its own domain (F21c). Older payloads (or callers that
-        # bypass schema migration) used un-keyed top-level
-        # ``single_fit_state``/``global_fit_state``/``fit_ui_state`` for the time
-        # domain and a nested ``frequency_fit_state`` for frequency; read those
-        # as a fallback but never write them.
-        # Prefer the keyed block per domain, falling back to the legacy key for
-        # *that domain only* — a `fit_states` dict that carries just one domain
-        # must not suppress the legacy fallback for the other (F21c hardening).
-        fit_states = state.get("fit_states")
-        fit_states = fit_states if isinstance(fit_states, dict) else {}
-
-        time_fit_state = fit_states.get("time")
-        if not isinstance(time_fit_state, dict):
-            time_fit_state = {
-                "domain": "time",
-                "single_fit_state": state.get("single_fit_state") or {},
-                "global_fit_state": state.get("global_fit_state") or {},
-                "fit_ui_state": state.get("fit_ui_state") or {},
-            }
-        frequency_fit_state = fit_states.get("frequency")
-        if not isinstance(frequency_fit_state, dict):
-            frequency_fit_state = state.get("frequency_fit_state")
-
-        # Time-domain single/global blobs drive the "open fit dock on load"
-        # heuristic below (``_has_saved_fit_results``).
-        single_fit_state = time_fit_state.get("single_fit_state")
-        global_fit_state = time_fit_state.get("global_fit_state")
-
-        if hasattr(self._fit_panel, "restore_domain_state"):
-            self._fit_panel.restore_domain_state("time", time_fit_state)
-        else:
-            # Panels without domain routing: apply the time blob directly.
-            single = time_fit_state.get("single_fit_state")
-            if single:
-                self._fit_panel.restore_single_state(single)
-            global_state = time_fit_state.get("global_fit_state")
-            if global_state:
-                self._fit_panel.restore_global_state(global_state)
-            ui_state = time_fit_state.get("fit_ui_state")
-            if ui_state:
-                self._fit_panel.restore_ui_state(ui_state)
-
-        multi_group_fit_state = state.get("multi_group_fit_state")
-        if (
-            multi_group_fit_state
-            and self._multi_group_fit_window is not None
-            and hasattr(self._multi_group_fit_window, "restore_state")
-        ):
-            self._multi_group_fit_window.restore_state(multi_group_fit_state)
-
-        if isinstance(frequency_fit_state, dict) and hasattr(
-            self._fit_panel, "restore_domain_state"
-        ):
-            self._fit_panel.restore_domain_state("frequency", frequency_fit_state)
-            if (
-                isinstance(frequency_fit_state, dict)
-                and self._plot_workspace.active_domain() == "frequency"
-            ):
-                if hasattr(self._fit_panel, "set_domain"):
-                    self._fit_panel.set_domain("frequency")
-                self._fit_panel.set_dataset(self._active_frequency_fit_dataset())
-                self._set_frequency_fit_datasets_for_selection()
-
-        fit_parameters_state = state.get("fit_parameters_state")
-        panel_supports_deferred_refresh = hasattr(self._fit_parameters_panel, "refresh_display")
-        if fit_parameters_state:
-            # Defer the panel's own table/plot draw: _refresh_trend_panel below
-            # re-derives and refreshes it once. Drawing here too would build the
-            # panel — and re-run the heavy trend-curve compute — twice per open.
-            if panel_supports_deferred_refresh:
-                self._fit_parameters_panel.restore_state(fit_parameters_state, defer_refresh=True)
-            else:
-                self._fit_parameters_panel.restore_state(fit_parameters_state)
-
-        # F21a/b: the serialized trend-panel cache holds only whichever
-        # representation was active at save, so restoring it blindly can leave
-        # the active representation showing another representation's chips (and
-        # missing its own). Re-derive the chip set from the project model — the
-        # authoritative, representation-typed source — for the active
-        # representation, exactly as a view switch does. ``_project_model`` is
-        # already populated (``_restore_frequency_representations`` above); the
-        # pull preserves per-series trend model-fits for surviving series.
-        refreshed = self._refresh_trend_panel(surface=False)
-        self._rearm_trends_from_project()
-        self._reopen_saved_batch_series()
-        if fit_parameters_state and not refreshed and panel_supports_deferred_refresh:
-            # No active representation to re-derive from (e.g. a non-fit view was
-            # active at save): draw the deferred restore now so the panel isn't
-            # left blank.
-            self._fit_parameters_panel.refresh_display()
-
-        self._restore_global_fit_studies(state, fit_parameters_state, prepared.studies)
-        # Joint fits: the records came back with the project model; re-arm the
-        # id counter, the submenu, and the window's open record (D11).
-        self._restore_joint_fits(state)
-
-        # Knight shift analysis window: cache the saved state (applied when the
-        # window opens). Projects saved before the window existed migrate their
-        # trend-panel conversion block so the analysis reopens configured.
-        knight_state = state.get("knight_shift_analysis_state")
-        if not isinstance(knight_state, dict):
-            migrated = migrate_legacy_knight_state(fit_parameters_state)
-            knight_state = migrated.to_dict() if migrated is not None else None
-        self._knight_shift_analysis_state = knight_state
-        if self._knight_shift_window is not None:
-            if knight_state is not None:
-                self._knight_shift_window.restore_state(knight_state)
-            self._knight_shift_window.set_snapshot(
-                self._fit_parameters_panel.knight_analysis_snapshot()
+        def prepare_acquisitions(worker):
+            return prepare_project_acquisitions(
+                application,
+                load_file,
+                checkpoint=partial(check_task_cancelled, worker),
+                progress=worker.progress.emit,
             )
 
-        # ── restore Fourier state ──────────────────────────────────────
-        fourier_state = state.get("fourier_state")
-        if fourier_state:
-            raw_group_phase_states = fourier_state.get("group_phase_state_by_run", {})
-            self._fourier_group_phase_state_by_run = {}
-            self._fourier_included_seeded.clear()
-            if isinstance(raw_group_phase_states, dict):
-                for run_number, run_state in raw_group_phase_states.items():
-                    try:
-                        parsed_run = int(run_number)
-                    except (TypeError, ValueError):
-                        continue
-                    if isinstance(run_state, dict):
-                        self._fourier_group_phase_state_by_run[parsed_run] = dict(run_state)
-            self._fourier_panel.restore_state(fourier_state)
-            if current_dataset is not None:
-                if int(current_dataset.run_number) not in self._fourier_group_phase_state_by_run:
-                    self._fourier_group_phase_state_by_run[int(current_dataset.run_number)] = {
-                        "group_enabled_table": dict(fourier_state.get("group_enabled_table", {})),
-                        "group_phase_table": dict(fourier_state.get("group_phase_table", {})),
-                        "group_auto_filled_ids": list(
-                            fourier_state.get("group_auto_filled_ids", [])
-                        ),
-                    }
-                self._sync_fourier_panel_for_dataset(current_dataset)
-
-        maxent_state = state.get("maxent_state")
-        if isinstance(maxent_state, dict):
-            self._maxent_panel.restore_state(maxent_state)
-        raw_maxent_states = state.get("maxent_state_by_run")
-        self._maxent_panel_state_by_run = {}
-        if isinstance(raw_maxent_states, dict):
-            for run_number, run_state in raw_maxent_states.items():
-                try:
-                    parsed_run = int(run_number)
-                except (TypeError, ValueError):
-                    continue
-                if isinstance(run_state, dict):
-                    self._maxent_panel_state_by_run[parsed_run] = dict(run_state)
-        if current_dataset is not None:
-            self._sync_maxent_panel_for_dataset(current_dataset)
-
-        # Open fit-related docks automatically when project contains saved
-        # results/state for those panes.
-        if _has_saved_fit_results(single_fit_state, global_fit_state):
-            self._show_panel("fit")
-
-        if _has_saved_fit_parameters_results(fit_parameters_state):
-            self._show_panel("fit_parameters")
-
-        # Rebuild the ALC scan view (scan points + analysis) from its series.
-        # Never let a malformed/foreign ALC `extra` abort the whole project open.
-        try:
-            self._restore_alc_scan()
-        except Exception as exc:  # noqa: BLE001 — restore is best-effort
-            self._log_panel.log(f"Could not restore ALC scan: {exc}")
-
-        n_loaded = len(loaded_run_numbers)
-        self._log_panel.log(f"Project opened: {n_loaded} run(s) loaded from {project_path}")
-        self.statusBar().showMessage(f"Opened project — {n_loaded} run(s) loaded")
+        acquisitions = dialog.run(self._tasks, keep_open=True, operation=prepare_acquisitions)
+        return None if acquisitions is None else (application, acquisitions)
 
     def _clear_all_state(self) -> None:
         """Reset every panel to its empty initial state."""
@@ -16696,32 +15775,7 @@ class MainWindow(QMainWindow):
         if self._defer_project_change_while_saving():
             event.ignore()
             return
+        self._replacement_project_path = None
         self._autosave.close(remove_saved=True)
         self._shutdown_workers()
         super().closeEvent(event)
-
-
-def _has_saved_fit_results(single_fit_state: dict | None, global_fit_state: dict | None) -> bool:
-    """Return True when project state contains persisted fit result text."""
-    default_single = "No fit performed yet"
-    single_html = ""
-    if isinstance(single_fit_state, dict):
-        single_html = str(single_fit_state.get("result_html", "")).strip()
-    if single_html and single_html != default_single:
-        return True
-
-    global_html = ""
-    if isinstance(global_fit_state, dict):
-        global_html = str(global_fit_state.get("result_html", "")).strip()
-    if global_html and "No fit performed yet" not in global_html:
-        return True
-
-    return False
-
-
-def _has_saved_fit_parameters_results(fit_parameters_state: dict | None) -> bool:
-    """Return True when project state contains persisted fitted-parameter rows."""
-    if not isinstance(fit_parameters_state, dict):
-        return False
-    rows = fit_parameters_state.get("rows", [])
-    return isinstance(rows, list) and len(rows) > 0

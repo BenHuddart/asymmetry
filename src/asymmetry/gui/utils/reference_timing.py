@@ -8,7 +8,7 @@ from PySide6.QtCore import QThread
 from asymmetry.core.fourier.group_preparation import histogram_grid_identity
 from asymmetry.core.transform.corrections import CorrectionUnavailableError
 from asymmetry.core.transform.grouping import independent_pair_indices
-from asymmetry.core.transform.reference_timing import ResolvedReferenceTiming
+from asymmetry.core.transform.reference_timing import resolve_reference_timing
 from asymmetry.gui.tasks import check_task_cancelled
 from asymmetry.gui.utils.reduction_cache import histogram_content_key
 from asymmetry.gui.utils.scientific_input import ScientificInputDialog
@@ -63,14 +63,10 @@ def prepare_reference_timing(reference, grouping, parent, *, cache=None):
 
 def _resolve_reference_timing(reference, pair, worker=None):
     """Resolve selected source anchors on the cancellable worker boundary."""
-    grouping = reference.timing.resolve(
-        reference.histograms,
+    return resolve_reference_timing(
+        reference,
         pair,
         cancel_check=partial(check_task_cancelled, worker) if worker is not None else None,
-    )
-    return replace(
-        reference,
-        resolved_timing=ResolvedReferenceTiming.from_grouping(reference.histograms, grouping),
     )
 
 

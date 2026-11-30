@@ -255,3 +255,136 @@ def test_mapping_constructs_snapshot_on_worker_and_registers_only_completed_resu
     else:
         assert applied == [mapped]
         assert len(mapped.histogram_observation.source.grouping["period_inputs"]) == 4
+
+
+@pytest.mark.parametrize("mode", ["manual", "auto_detect"])
+def test_project_vector_reduction_resolves_reference_timing_per_detector_pair(mode):
+    from dataclasses import replace
+
+    from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+    from asymmetry.core.instruments.source import SourceAssessment
+    from asymmetry.core.transform.corrections import BackgroundReference
+    from asymmetry.core.transform.preparation import (
+        histogram_observation,
+        prepare_histogram_asymmetry,
+    )
+    from asymmetry.core.transform.reference_scale import ReferenceExposure, ReferenceScaleRequest
+    from asymmetry.core.transform.reference_timing import ReferenceTiming, resolve_reference_timing
+    from asymmetry.core.transform.rotating_frame import (
+        FrameSnapshot,
+        RotatingFrame,
+        rotate_transverse,
+    )
+    from asymmetry.gui.utils.vector_projections import rotated_vector_datasets, vector_axis_datasets
+
+    bins = np.arange(80.0)
+    reference_histograms = []
+    for index in range(6):
+        counts = 10 + bins * (index + 1) / 100
+        counts[10 + 2 * index] = 500
+        reference_histograms.append(
+            Histogram(counts, bin_width=0.1, t0_bin=0 if index < 2 else 4 + index)
+        )
+    exposure = ReferenceExposure()
+    reference = BackgroundReference(
+        reference_histograms,
+        ReferenceScaleRequest.from_payload(
+            {"scale_request": {"mode": "manual", "coefficient": 0.1}}
+        ).resolve(exposure, exposure),
+        source_file="reference.nxs",
+        run_number=12,
+        timing=ReferenceTiming(
+            mode=mode,
+            offset_bins=2 if mode == "manual" else 0,
+            file_sources=("missing", "missing", "file", "file", "file", "file"),
+            source=SourceAssessment(False, "known", "metadata"),
+        ),
+    )
+    pairs = {"P_z": (1, 2), "P_y": (3, 4), "P_x": (5, 6)}
+    run = Run(
+        run_number=42,
+        source_file="sample.nxs",
+        histograms=[
+            Histogram(500 + 30 * index + bins * (index + 1), bin_width=0.1, t0_bin=6)
+            for index in range(6)
+        ],
+        grouping={
+            "groups": {index: [index] for index in range(1, 7)},
+            "group_names": {
+                1: "Pz Forward",
+                2: "Pz Backward",
+                3: "Py Top",
+                4: "Py Bottom",
+                5: "Px Left",
+                6: "Px Right",
+            },
+            "forward_group": 1,
+            "backward_group": 2,
+            "t0_bin": 6,
+            "first_good_bin": 10,
+            "last_good_bin": 45,
+            "alpha": 1.0,
+            "background_mode": "reference_run",
+            "background_correction": True,
+        },
+    )
+    original_pair_reference = resolve_reference_timing(reference, ([0], [1]))
+    dataset = MuonDataset(
+        np.empty(0),
+        np.empty(0),
+        np.empty(0),
+        run=run,
+        histogram_observation=histogram_observation(run, reference=original_pair_reference),
+    )
+
+    def prepare_project(operation, *, label):
+        return operation(cancel_check=lambda: None)
+
+    def unexpected_reference_read(grouping):
+        pytest.fail("A saved vector reduction should use its checked reference counts")
+
+    def assert_curves(actual, expected):
+        np.testing.assert_allclose(actual.time, expected.time, rtol=0, atol=1e-13)
+        np.testing.assert_allclose(actual.asymmetry, expected.asymmetry, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(actual.error, expected.error, rtol=0, atol=1e-12)
+
+    actual = vector_axis_datasets(
+        [dataset],
+        list(pairs),
+        {label: [0] for label in pairs},
+        unexpected_reference_read,
+        None,
+        prepare_project=prepare_project,
+    )
+    independently_reduced = {}
+    for label, (forward, backward) in pairs.items():
+        nearby_reference = resolve_reference_timing(reference, ([forward - 1], [backward - 1]))
+        selected = replace(
+            run,
+            grouping=dict(
+                run.grouping, forward_group=forward, backward_group=backward, vector_axis=label
+            ),
+        )
+        expected = prepare_histogram_asymmetry(
+            selected, merge=1, facility=None, reference=nearby_reference
+        )
+        (curve,) = actual[label]
+        assert_curves(curve, expected)
+        independently_reduced[label] = replace(
+            curve, time=expected.time, asymmetry=expected.asymmetry, error=expected.error
+        )
+
+    frame = RotatingFrame.typed_frequency(0.1, 1)
+    snapshot = FrameSnapshot(frame, (1.0,), "test")
+    rotated = rotated_vector_datasets(
+        dataset,
+        snapshot,
+        unexpected_reference_read,
+        None,
+        prepare_project=prepare_project,
+    )
+    expected_rotated = rotate_transverse(
+        independently_reduced["P_x"], independently_reduced["P_y"], frame, weights=(1.0,)
+    )
+    for expected in expected_rotated:
+        assert_curves(rotated[expected.metadata["projection"]], expected)

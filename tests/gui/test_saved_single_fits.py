@@ -624,6 +624,7 @@ def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypa
     from asymmetry.gui.utils import project_sources
 
     path, window, dataset = unprofiled_run
+    window._data_browser.select_runs({42})
     tab = _tab(window)
     tab._set_composite_model(_EXP)
     window._plot_panel.set_fit_range(np.nextafter(dataset.time[0], np.inf), dataset.time[-1])
@@ -641,11 +642,14 @@ def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypa
     save_project(state, project)
 
     reopened = MainWindow()
-    reopened._open_project_file(str(project))
+    assert reopened._open_project_file(str(project))
+    assert [item.run_number for item in reopened._data_browser.get_all_datasets()] == [42]
+    assert [item.run_number for item in reopened._data_browser.get_selected_datasets()] == [42]
     reopened._on_dataset_selected(42)
     reopened._plot_workspace.set_active_view("fb_asymmetry")
     restored = reopened._data_browser.get_dataset(42)
     assert restored.effective_recipe == dataset.effective_recipe
+    assert restored.histogram_observation.identity == dataset.histogram_observation.identity
     for expected, actual in (
         (dataset.time, restored.time),
         (dataset.asymmetry, restored.asymmetry),
@@ -754,6 +758,7 @@ def test_reopened_released_run_can_reattach_to_its_profile(unprofiled_run, tmp_p
 
 def test_failed_unprofiled_grouping_restore_keeps_the_request_without_a_release(unprofiled_run):
     from asymmetry.core.project.preparation import prepare_project
+    from asymmetry.core.project.restore import restore_grouping_request
 
     _, window, dataset = unprofiled_run
     state = window.collect_project_state()
@@ -761,7 +766,9 @@ def test_failed_unprofiled_grouping_restore_keeps_the_request_without_a_release(
     request = entry["grouping_overrides"]
     request["groups"] = {1: [1, 2], 2: [1, 3]}
     dataset.metadata["grouping_overrides"] = True
-    window._restore_grouping_request(dataset, entry, prepare_project(state))
+    restore_grouping_request(
+        dataset, entry, prepare_project(state), reference_resolver=None, checkpoint=lambda: None
+    )
     assert dataset.metadata["correction_error"]
     assert not dataset.metadata.get("grouping_overrides")
     assert dataset.run.grouping["groups"] == request["groups"]

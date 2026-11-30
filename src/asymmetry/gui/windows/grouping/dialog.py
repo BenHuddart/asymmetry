@@ -68,6 +68,7 @@ from asymmetry.core.project.calibration import (
     QuickCalibratedCoefficient,
     resolve_projection_calibrations,
 )
+from asymmetry.core.project.grouping_timing import profile_broadcast_request
 from asymmetry.core.project.profiles import (
     AlphaPolicy,
     BackgroundPolicy,
@@ -127,7 +128,6 @@ from asymmetry.gui.windows.grouping.alpha_section import (
     AlphaSectionWidget,
     CalibrationReference,
 )
-from asymmetry.gui.windows.grouping.apply_timing import profile_broadcast_request
 from asymmetry.gui.windows.grouping.background_section import (
     BackgroundReferenceRunCandidate,
     BackgroundSectionWidget,
@@ -5246,9 +5246,7 @@ class GroupingDialog(TimingControls, QDialog):
                         item.run for item in self._datasets if int(item.run_number) in followers
                     )
                     payload = self._broadcast_settings(self._instrument_edit.profile, reference)
-        payload = profile_broadcast_request(payload)
-        payload["run_numbers"] = sorted(followers)
-        return payload
+        return profile_broadcast_request(payload) | {"run_numbers": sorted(followers)}
 
     def get_profile_result(self) -> dict[str, Any] | None:
         """Return shared profile changes, per-run edits and the separately confirmed identity."""

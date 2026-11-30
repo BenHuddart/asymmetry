@@ -10,7 +10,6 @@ from asymmetry.core.project.sources import (
     verify_project_sources,
 )
 from asymmetry.gui.tasks import check_task_cancelled
-from asymmetry.gui.utils.project_preparation import ProjectPreparation
 
 
 def select_replacements(parent, facts):
@@ -61,7 +60,7 @@ def source_change_question(parent, facts, changed):
     return box, history, replace
 
 
-def prepare_source_application(parent, prepared, project_path):
+def prepare_source_application(parent, prepared, project_path, dialog):
     """Locate candidates, verify on the existing worker, then collect one decision."""
     candidates = source_candidates(prepared, project_path)
     missing = [
@@ -75,12 +74,11 @@ def prepare_source_application(parent, prepared, project_path):
             return None
         if directory:
             candidates = source_candidates(prepared, project_path, directory=directory)
-    dialog = ProjectPreparation(parent)
     parent._bulk_load_cancel = dialog.cancel_preparation
-    dialog.setLabelText("Verifying project sources…")
-    dialog.setMinimumDuration(0)
+    dialog.prepare_phase("Verifying project sources…")
     verified = dialog.run(
         parent._tasks,
+        keep_open=True,
         operation=lambda worker: verify_project_sources(
             prepared,
             project_path,
@@ -96,10 +94,11 @@ def prepare_source_application(parent, prepared, project_path):
     selected = select_replacements(parent, verified.facts)
     if selected is None:
         return None
-    dialog = ProjectPreparation(parent)
     parent._bulk_load_cancel = dialog.cancel_preparation
+    dialog.prepare_phase("Preparing project sources…")
     return dialog.run(
         parent._tasks,
+        keep_open=True,
         operation=lambda worker: apply_source_decisions(
             verified, replacements=selected, checkpoint=lambda: check_task_cancelled(worker)
         ),
@@ -134,20 +133,6 @@ def locate_source_directory(parent, missing, project_path):
     if dialog.exec() != QFileDialog.DialogCode.Accepted:
         return None
     return dialog.selectedFiles()[0]
-
-
-def apply_project_application(parent, application, project_path):
-    """Publish deliberate decisions and retain the completed-item restore contract."""
-    previous_restoring = parent._restoring_project
-    parent._restoring_project = True
-    parent._project_source_application = application
-    parent._background_run_cache.clear()
-    for fact in application.report():
-        parent._log_panel.log(f"Source {fact['index']} ({fact['role']}): {fact['status']}")
-    try:
-        parent._restore_project_state_impl(application.prepared, project_path)
-    finally:
-        parent._restoring_project = previous_restoring
 
 
 def series_source_reason(parent, series):

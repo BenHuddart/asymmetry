@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep multi-run project opens responsive, with progress through workspace
+  restoration and cancellation during data preparation and run application.
+
 - Switch to Individual groups without waiting for grouped fit preparation,
   and avoid grouped count processing on FFT and F-B view switches.
 

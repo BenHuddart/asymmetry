@@ -6,6 +6,7 @@ from functools import partial
 from asymmetry.core import computation
 from asymmetry.core.instrument import derive_projection_pairs
 from asymmetry.core.transform.background import resolve_background_mode, resolve_facility
+from asymmetry.core.transform.corrections import CorrectionUnavailableError
 from asymmetry.core.transform.preparation import observation_histograms
 from asymmetry.core.transform.projections import (
     reduce_selected_projections,
@@ -19,7 +20,9 @@ from asymmetry.gui.utils.reduction_cache import prepare_histogram_operation
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
 
 
-def vector_axis_datasets(datasets, labels, memberships, reference_resolver, parent):
+def vector_axis_datasets(
+    datasets, labels, memberships, reference_resolver, parent, *, prepare_project=None
+):
     """Build each run's declared projections together, retaining shared noise."""
     axis_labels = list(labels) if labels else list(memberships)
     axis_map = {label: [] for label in axis_labels}
@@ -35,26 +38,43 @@ def vector_axis_datasets(datasets, labels, memberships, reference_resolver, pare
         if len(pairs) < 2:
             axis_map[selected[0]].append(dataset)
             continue
-        cohort = _prepare_vector(dataset, reference_resolver, parent, reduce_selected_projections)
+        cohort = _prepare_vector(
+            dataset,
+            reference_resolver,
+            parent,
+            reduce_selected_projections,
+            prepare_project=prepare_project,
+        )
+        if cohort is None:
+            return None
         for label in selected:
             curve = cohort[label]
             axis_map[label].append(curve)
     return axis_map
 
 
-def fit_projection_dataset(dataset, projection, cache, reference_resolver, parent):
+def fit_projection_dataset(
+    dataset, projection, cache, reference_resolver, parent, *, prepare_project=None
+):
     """Prepare a lab fit projection from the run's captured histogram observation."""
     observation = dataset.histogram_observation
+
+    def projected(snapshot, resolve_reference):
+        cohort = _prepare_vector(
+            snapshot,
+            resolve_reference,
+            parent,
+            reduce_selected_projections,
+            prepare_project=prepare_project,
+        )
+        return None if cohort is None else cohort[projection]
+
     if observation is None:
-        return _prepare_vector(dataset, reference_resolver, parent, reduce_selected_projections)[
-            projection
-        ]
+        return projected(dataset, reference_resolver)
 
     def prepare():
         snapshot = replace(dataset, run=observation.source)
-        return _prepare_vector(
-            snapshot, lambda _: observation.reference, parent, reduce_selected_projections
-        )[projection]
+        return projected(snapshot, lambda _: observation.reference)
 
     key = (observation.identity, projection, computation.COMPUTATION_REVISION)
     return cache.get_or_compute(dataset.run, "lab_fit_projection", key, prepare, _projection_bytes)
@@ -109,43 +129,60 @@ def _projection_metadata(dataset, curve):
     )
 
 
-def _prepare_vector(dataset, reference_resolver, parent, operation):
+def _prepare_vector(dataset, reference_resolver, parent, operation, *, prepare_project=None):
     run = dataset.run
     grouping = run.grouping
     flags = correction_flags_from_grouping(grouping)
-    reference = (
-        reference_resolver(grouping)
-        if flags.use_background and resolve_background_mode(grouping) == "reference_run"
-        else None
-    )
-    result = prepare_histogram_operation(
+    reference = None
+    if flags.use_background and resolve_background_mode(grouping) == "reference_run":
+        if prepare_project is None:
+            reference = reference_resolver(grouping)
+        elif dataset.histogram_observation is not None:
+            reference = dataset.histogram_observation.reference
+        if reference is None:
+            raise CorrectionUnavailableError("The selected projection has no captured reference.")
+        if prepare_project is not None:
+            # The captured t0 table belongs to the original F/B detector pair.
+            reference = replace(reference, resolved_timing=None)
+    prepare = partial(
+        operation,
         run,
-        reference=reference,
-        parent=parent,
-        prepare=partial(
-            operation,
-            run,
-            facility=resolve_facility(
-                metadata=run.metadata, grouping=grouping, instrument_choice=run.instrument_choice
-            ),
-            reference=reference,
+        facility=resolve_facility(
+            metadata=run.metadata, grouping=grouping, instrument_choice=run.instrument_choice
         ),
-        label="Preparing vector projections…",
-        context="Vector projection",
+        reference=reference,
     )
+    label = "Preparing vector projections…"
+    result = (
+        prepare_project(prepare, label=label)
+        if prepare_project is not None
+        else prepare_histogram_operation(
+            run,
+            reference=reference,
+            parent=parent,
+            prepare=prepare,
+            label=label,
+            context="Vector projection",
+        )
+    )
+    if result is None:
+        return None
     for curve in result.values():
         curve.metadata = _projection_metadata(dataset, curve)
     return result
 
 
-def rotated_vector_datasets(dataset, snapshot, reference_resolver, parent):
+def rotated_vector_datasets(dataset, snapshot, reference_resolver, parent, *, prepare_project=None):
     """Obtain rotated display and fit observations from the same worker operation."""
     result = _prepare_vector(
         dataset,
         reference_resolver,
         parent,
         partial(rotate_selected_projections, frame=snapshot.frame, weights=snapshot.weights),
+        prepare_project=prepare_project,
     )
+    if result is None:
+        return None
     for curve in result.values():
         curve.metadata[FRAME_METADATA_KEY] = snapshot
     return result

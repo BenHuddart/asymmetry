@@ -75,7 +75,7 @@ def workflow(qapp, tmp_path, monkeypatch):
         InstrumentSelection("psi.gps", "bin_combined", "1", "legacy"), ()
     )
 
-    def load_source(path, *, replay=None):
+    def load_source(path, *, replay=None, checkpoint=None):
         metadata = {
             "run_number": 17,
             "facility": "PSI",
@@ -319,7 +319,7 @@ def test_combined_identity_source_and_released_request_survive_save_and_replay(
     window, state, profile, request, tmp_path = workflow
     original_loader = window._load_file
 
-    def load_constituent(path, *, replay=None):
+    def load_constituent(path, *, replay=None, checkpoint=None):
         dataset = original_loader(path)
         number = 18 if Path(path).name == "second-flame.bin" else 17
         dataset.run.run_number = number
