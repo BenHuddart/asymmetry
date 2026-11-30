@@ -149,9 +149,6 @@ from asymmetry.core.io import background_reference_for_grouping, resolve_backgro
 from asymmetry.core.io.periods import (
     combine_mapped_periods,
     held_period_count,
-    held_period_histograms,
-    histogram_grouping_facts,
-    selected_period_index,
 )
 from asymmetry.core.io.reference_selection import refresh_reference_timing_requests
 from asymmetry.core.io.run_preparation import ReplayState
@@ -187,7 +184,6 @@ from asymmetry.core.project.grouping_request import (
     restore_instrument_state,
 )
 from asymmetry.core.project.profiles import (
-    GoodWindowPolicy,
     GroupingProfile,
     assigned_profile_for_run,
     choose_instrument_for_run,
@@ -197,7 +193,6 @@ from asymmetry.core.project.profiles import (
     profile_fingerprint_for_run,
     profile_grouping_request,
     resolve_effective_grouping,
-    resolve_run_good_window,
 )
 from asymmetry.core.project.sources import sample_load_request
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
@@ -227,10 +222,8 @@ from asymmetry.core.representation.global_fit_study import (
 from asymmetry.core.representation.group import PhaseSpec, phase_group_name
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform import (
-    EFFECTIVE_DETECTOR_T0_KEY,
     FieldScan,
     available_background_modes,
-    common_t0_for_groups,
     detector_t0_overrides,
     differentiate_scan,
     effective_detector_t0_bins,
@@ -273,7 +266,6 @@ from asymmetry.core.transform.rotating_frame import (
     estimate_frame,
     run_period_weights,
 )
-from asymmetry.core.transform.t0 import common_t0_time_us, selected_t0_reference
 from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
@@ -353,7 +345,7 @@ from asymmetry.gui.utils.reference_timing import (
 )
 from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
-from asymmetry.gui.utils.scientific_input import map_period_inputs
+from asymmetry.gui.utils.scientific_input import map_period_inputs, search_t0_with_progress
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
@@ -365,6 +357,15 @@ from asymmetry.gui.windows.global_fit_compare_dialog import GlobalFitCompareDial
 from asymmetry.gui.windows.global_parameter_fit_window import (
     GlobalParameterFitWindow,
     StudySidebarEntry,
+)
+from asymmetry.gui.windows.grouping.apply_timing import (
+    apply_grouping_timing,
+    grouping_bin_bounds,
+    grouping_selection,
+    mapping_siblings,
+    normalize_grouping_axis,
+    prepare_dialog_grouping_timing,
+    timing_search_options,
 )
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
@@ -2183,30 +2184,7 @@ class MainWindow(QMainWindow):
             self._inspector_closed_docks.get(view, set()).discard(panel_key)
         self._ui_manager.show_panel(panel_key)
 
-    def _normalize_vector_axis(self, axis: object) -> str | None:
-        """Normalize a polarization/projection axis label.
-
-        The canonical EMU vector aliases (``px``/``x`` → ``P_x`` …) and the
-        ``ALL`` aggregate sentinel are recognised; any other non-empty label is
-        passed through unchanged, so transverse-field projection labels
-        (``"Top-Bottom"``, ``"Fwd-Back"`` …) survive end to end.  Returns
-        ``None`` only for an empty/absent axis.
-        """
-        if axis is None:
-            return None
-        raw = str(axis).strip()
-        if not raw:
-            return None
-        token = raw.lower().replace(" ", "").replace("_", "")
-        if token in {"all", "pall"}:
-            return "ALL"
-        if token in {"px", "x"}:
-            return "P_x"
-        if token in {"py", "y"}:
-            return "P_y"
-        if token in {"pz", "z"}:
-            return "P_z"
-        return raw
+    _normalize_vector_axis = staticmethod(normalize_grouping_axis)
 
     def _fit_overlay_axis_key(self, dataset) -> str | None:
         """The vector-axis key a fit overlay on *dataset* belongs to.
@@ -4304,11 +4282,7 @@ class MainWindow(QMainWindow):
         selected_run_numbers: list[int] | None = None,
     ) -> None:
         """Show shared grouping dialog and apply settings to selected datasets."""
-        all_datasets = (
-            self._data_browser.get_all_datasets()
-            if hasattr(self._data_browser, "get_all_datasets")
-            else []
-        )
+        all_datasets = self._data_browser.get_all_datasets()
         (
             dialog_datasets,
             _reference_dataset,
@@ -4341,18 +4315,29 @@ class MainWindow(QMainWindow):
         if dialog.exec() != dialog.DialogCode.Accepted:
             return
 
-        # Advisory t0 verdicts remain inspectable after the dialog closes.
+        mapping = getattr(dialog, "period_mapping_request", None)
+        try:
+            grouping_result = dialog.get_grouping_result()
+            if not grouping_result:
+                return
+            profile_result = (
+                dialog.get_profile_result() if hasattr(dialog, "get_profile_result") else None
+            )
+            timing, mapped_timing = prepare_dialog_grouping_timing(
+                dialog_datasets,
+                grouping_result,
+                profile_result,
+                self._grouping_profiles,
+                search=partial(search_t0_with_progress, parent=self),
+                mapping=mapping,
+                all_datasets=all_datasets,
+            )
+        except (ValueError, OSError) as exc:
+            self.statusBar().showMessage(str(exc), 8000)
+            return
         for warning in dialog.t0_apply_warnings:
             self._log_panel.log(f"Time zero: {warning}", tag="grouping")
 
-        grouping_result = dialog.get_grouping_result()
-        if not grouping_result:
-            return
-
-        # Shared profiles and per-run overrides retain separate owners.
-        profile_result = (
-            dialog.get_profile_result() if hasattr(dialog, "get_profile_result") else None
-        )
         override_updated_runs: list[int] = []
         reassigned_runs: list[int] = []
         if profile_result is not None:
@@ -4385,9 +4370,11 @@ class MainWindow(QMainWindow):
                 self._record_instrument_choice(selected_dataset, identity_edit)
             self._reconcile_grouping_overrides(dialog_datasets, profile_result)
             override_updated_runs = self._apply_grouping_override_edits(
-                dialog_datasets, profile_result
+                dialog_datasets, profile_result, timing
             )
-            reassigned_runs = self._apply_profile_assignments(dialog_datasets, profile_result)
+            reassigned_runs = self._apply_profile_assignments(
+                dialog_datasets, profile_result, timing
+            )
 
         # An empty authored run list applies the shared profile to no runs.
         raw_run_numbers = grouping_result.get("run_numbers")
@@ -4404,7 +4391,6 @@ class MainWindow(QMainWindow):
         deadtime_missing = 0
         background_applied = 0
         background_missing = 0
-        first_updated_dataset = None
         updated_run_numbers: list[int] = []
         skip_reasons: list[str] = []
 
@@ -4413,7 +4399,9 @@ class MainWindow(QMainWindow):
                 continue
             try:
                 applied, outcomes = self._apply_grouping_settings_to_dataset(
-                    dataset, grouping_result
+                    dataset,
+                    grouping_result,
+                    **timing_search_options(timing, int(dataset.run_number)),
                 )
             except (ValueError, OSError) as exc:
                 skipped += 1
@@ -4423,7 +4411,6 @@ class MainWindow(QMainWindow):
                 skipped += 1
                 continue
             if profile_result is not None:
-                # The run follows the profile just saved: record the assignment.
                 self._assign_dataset_profile(dataset, profile_result["profile"].name)
             dt_applied = all(
                 item.deadtime.status == CorrectionStatus.APPLIED for item in outcomes.values()
@@ -4438,19 +4425,14 @@ class MainWindow(QMainWindow):
 
             if dataset is self._current_dataset:
                 self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
-            if first_updated_dataset is None:
-                first_updated_dataset = dataset
-            try:
-                updated_run_numbers.append(int(dataset.run_number))
-            except (TypeError, ValueError):
-                pass
+            updated_run_numbers.append(int(dataset.run_number))
             updated += 1
 
-        mapping_request = getattr(dialog, "period_mapping_request", None)
-        if mapping_request:
-            self._create_period_mapped_dataset(mapping_request, grouping_result)
+        if mapping:
+            self._create_period_mapped_dataset(
+                mapping, grouping_result, timing_searches=mapped_timing
+            )
 
-        rebuilt_combined_dataset = None
         if (
             updated > 0
             and combined_target_run_number is not None
@@ -4463,7 +4445,6 @@ class MainWindow(QMainWindow):
                 combined_target_run_number
             )
             if rebuilt_combined_dataset is not None:
-                first_updated_dataset = rebuilt_combined_dataset
                 if self._current_dataset is not None and int(
                     self._current_dataset.run_number
                 ) == int(combined_target_run_number):
@@ -4521,9 +4502,6 @@ class MainWindow(QMainWindow):
             if overridden and not override_updated_runs:
                 parts[0] += f" ({overridden} overridden run(s) unchanged)"
             self.statusBar().showMessage("; ".join(parts), 8000)
-        elif override_updated_runs:
-            runs = ", ".join(str(r) for r in override_updated_runs)
-            self.statusBar().showMessage(f"Updated override(s) for run(s) {runs}", 8000)
 
     def _dataset_has_grouping_override(self, dataset) -> bool:
         """An explicit override stays authoritative while its base profile is unavailable."""
@@ -4570,12 +4548,8 @@ class MainWindow(QMainWindow):
         else:
             metadata.pop("grouping_profile", None)
 
-    def _resolve_named_profile_for_run(self, name: str, run) -> dict | None:
-        """Resolve the named profile (of the run's fingerprint) onto *run*.
-
-        Returns the effective grouping payload, or ``None`` when no profile of
-        that name matches the run's fingerprint.
-        """
+    def _resolve_named_profile_for_run(self, name, run, *, timing_searches=None):
+        """Resolve the named profile belonging to this run’s fingerprint."""
         profile = named_profile_for_run(self._grouping_profiles, name, run)
         if profile is None:
             return None
@@ -4583,6 +4557,9 @@ class MainWindow(QMainWindow):
             profile,
             run,
             reference_resolver=self._resolve_background_reference,
+            **(
+                timing_searches.profile_options(run, profile.period_mode) if timing_searches else {}
+            ),
         )
 
     def _store_grouping_profile(
@@ -4683,15 +4660,8 @@ class MainWindow(QMainWindow):
         if remaining and not any(p.active for p in remaining):
             remaining[0].active = True
 
-    def _apply_profile_assignments(self, datasets, profile_result: dict) -> list[int]:
-        """Reconcile the dialog's run→profile assignment map into the datasets.
-
-        Every listed run's assignment is recorded. Runs whose assignment moved
-        to (or that reattached to) a profile *other than the edited one* are
-        re-resolved against that profile — the main apply loop only covers the
-        edited profile's followers. Returns the run numbers whose grouping was
-        re-resolved here (for cache invalidation).
-        """
+    def _apply_profile_assignments(self, datasets, profile_result, timing=None) -> list[int]:
+        """Record assignments and re-resolve moved followers outside the edited profile."""
         assignments = {
             int(rn): str(name) for rn, name in (profile_result.get("assignments") or {}).items()
         }
@@ -4716,10 +4686,11 @@ class MainWindow(QMainWindow):
             dataset = by_run.get(rn)
             if dataset is None or dataset.run is None:
                 continue
-            payload = self._resolve_named_profile_for_run(name, dataset.run)
+            options = timing_search_options(timing, rn)
+            payload = self._resolve_named_profile_for_run(name, dataset.run, **options)
             if payload is None:
                 continue
-            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, payload)
+            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, payload, **options)
             if not applied:
                 continue
             if dataset is self._current_dataset:
@@ -4728,14 +4699,7 @@ class MainWindow(QMainWindow):
         return sorted(updated)
 
     def _reconcile_grouping_overrides(self, datasets, profile_result: dict) -> None:
-        """Apply the scope panel's release/reattach decisions to the datasets.
-
-        A *newly released* run freezes its current grouping as a per-run override
-        (flagged in metadata for the browser badge and the project's
-        ``grouping_overrides`` persistence) and keeps the saved profile as its
-        assignment — the *base* profile Reattach returns it to; a *newly
-        reattached* run drops the override so it follows the profile again.
-        """
+        """Record releases and reattachments without replacing their retained base profile."""
         profile = profile_result.get("profile")
         profile_name = profile.name if profile is not None else None
         assignments = {
@@ -4759,7 +4723,7 @@ class MainWindow(QMainWindow):
                 if base:
                     self._assign_dataset_profile(dataset, base)
 
-    def _apply_grouping_override_edits(self, datasets, profile_result: dict) -> list[int]:
+    def _apply_grouping_override_edits(self, datasets, profile_result, timing=None) -> list[int]:
         """Apply each released run's captured override and return the updated runs."""
         override_edits = profile_result.get("override_edits") or {}
         if not override_edits:
@@ -4770,7 +4734,9 @@ class MainWindow(QMainWindow):
             dataset = by_run.get(int(run_number))
             if dataset is None or dataset.run is None:
                 continue
-            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, dict(payload))
+            applied, _dt = self._apply_grouping_settings_to_dataset(
+                dataset, dict(payload), **timing_search_options(timing, int(run_number))
+            )
             if not applied:
                 continue
             # The run keeps its override badge: the edit is its new override.
@@ -5004,7 +4970,7 @@ class MainWindow(QMainWindow):
                 target[key] = grouping_result.get(key)
 
     def _apply_grouping_settings_to_dataset(
-        self, dataset, grouping_result: dict | PreparedGrouping
+        self, dataset, grouping_result: dict | PreparedGrouping, *, timing_searches=None
     ) -> tuple[bool, dict[str, CorrectionOutcomes]]:
         """Apply atomically, returning success and each period's correction outcomes."""
         run = dataset.run
@@ -5026,94 +4992,22 @@ class MainWindow(QMainWindow):
             return True, {str(PeriodMode.RED): CorrectionOutcomes()}
         existing_grouping = dict(run.grouping) if isinstance(run.grouping, dict) else {}
 
-        groups_raw = grouping_result.get("groups")
-        groups: dict[int, list[object]] = {}
-        for key, values in groups_raw.items() if isinstance(groups_raw, dict) else ():
-            try:
-                gid = int(key)
-            except (TypeError, ValueError):
-                continue
-            groups[gid] = copy.deepcopy(values)
-
-        try:
-            forward_gid = int(grouping_result.get("forward_group", 1))
-            backward_gid = int(grouping_result.get("backward_group", 2))
-        except (TypeError, ValueError):
+        selection = grouping_selection(candidate, grouping_result)
+        if selection is None:
             return False, {}
-
-        group_names_for_axis = grouping_result.get("group_names")
-        if not isinstance(group_names_for_axis, dict) and isinstance(existing_grouping, dict):
-            group_names_for_axis = existing_grouping.get("group_names")
-        # Projections belong to the grouping being applied: a payload without
-        # them (a single-pair profile or preset) leaves the run with none, so a
-        # run moved off a vector grouping never keeps its old projections.
-        projections_for_axis = grouping_result.get("projections")
-        projections_to_store = (
-            [dict(p) for p in projections_for_axis if isinstance(p, dict)]
-            if isinstance(projections_for_axis, list) and projections_for_axis
-            else None
-        )
-        axis_pairs = self._vector_axis_pairs_for_grouping(
-            groups, group_names_for_axis, projections_for_axis
-        )
-        vector_axis = self._normalize_vector_axis(
-            grouping_result.get("vector_axis", existing_grouping.get("vector_axis"))
-        )
-        if axis_pairs:
-            # The selected axis may not be present (a partial subset, or a
-            # non-canonical projection set whose labels _normalize_vector_axis
-            # cannot represent); fall back to P_z when available, else the first
-            # declared projection, never indexing a missing key.
-            if vector_axis not in axis_pairs:
-                vector_axis = "P_z" if "P_z" in axis_pairs else next(iter(axis_pairs))
-            forward_gid, backward_gid = axis_pairs[vector_axis]
-
+        groups = selection.groups
+        forward_gid, backward_gid = selection.pair
+        forward_idx, backward_idx = selection.indices
+        group_names_for_axis, projections_to_store = selection.group_names, selection.projections
+        axis_pairs, vector_axis = selection.axis_pairs, selection.axis
         vector_alphas = self._resolve_vector_alpha_values(grouping_result, existing_grouping)
 
-        exclusion_source = (
-            grouping_result if "excluded_detectors" in grouping_result else existing_grouping
-        )
-        resolution_grouping = {
-            "groups": groups,
-            "excluded_detectors": exclusion_source.get("excluded_detectors", []),
-        }
-        n_hist = len(run.histograms) if run.histograms else None
-        forward_idx = effective_group_indices(resolution_grouping, forward_gid, n_histograms=n_hist)
-        backward_idx = effective_group_indices(
-            resolution_grouping, backward_gid, n_histograms=n_hist
-        )
-
-        if run.histograms:
-            max_bin = len(run.histograms[0].counts) - 1
-            t0_default = int(run.histograms[0].t0_bin)
-        else:
+        if not run.histograms:
             source_time, source_asymmetry, source_error = self._grouping_source_arrays(dataset)
-            max_bin = max(0, len(source_time) - 1)
-            t0_default = int(existing_grouping.get("t0_bin", 0))
-
-        try:
-            t0_bin = int(grouping_result.get("t0_bin", existing_grouping.get("t0_bin", t0_default)))
-        except (TypeError, ValueError):
-            t0_bin = t0_default
-        t0_bin = max(0, min(max_bin, t0_bin))
-
-        raw_t_good_offset = grouping_result.get("t_good_offset")
-        if raw_t_good_offset is None:
-            try:
-                raw_first_good = int(
-                    grouping_result.get(
-                        "first_good_bin",
-                        existing_grouping.get("first_good_bin", t0_bin),
-                    )
-                )
-                raw_t_good_offset = raw_first_good - t0_bin
-            except (TypeError, ValueError):
-                raw_t_good_offset = 0
-        try:
-            t_good_offset = int(raw_t_good_offset)
-        except (TypeError, ValueError):
-            t_good_offset = 0
-        first_good = t0_bin + t_good_offset
+            t0_bin, first_good, last_good = grouping_bin_bounds(
+                grouping_result, existing_grouping, max(0, len(source_time) - 1)
+            )
+            t_good_offset = first_good - t0_bin
 
         try:
             bin_index_base = (
@@ -5128,12 +5022,6 @@ class MainWindow(QMainWindow):
             )
         except (TypeError, ValueError):
             bin_index_base = 0
-
-        try:
-            last_good_raw = int(grouping_result.get("last_good_bin", max_bin))
-        except (TypeError, ValueError):
-            last_good_raw = max_bin
-        last_good = last_good_raw
 
         if axis_pairs and vector_axis in vector_alphas:
             alpha = float(vector_alphas[vector_axis])
@@ -5252,52 +5140,21 @@ class MainWindow(QMainWindow):
             return False, {}
 
         grouping = merge_grouping_request(existing_grouping, grouping_result)
-
-        timing_histograms = run.histograms
-        period_index = selected_period_index(grouping, period_mode)
-        if period_index is not None:
-            timing_histograms = held_period_histograms(run.histograms, grouping, period_index)
-            grouping = histogram_grouping_facts(timing_histograms, grouping)
-        elif isinstance(grouping.get("detector_t0_bins"), list) and len(
-            grouping["detector_t0_bins"]
-        ) == len(timing_histograms):
-            grouping["detector_t0_bins"] = [int(hist.t0_bin) for hist in timing_histograms]
-        # Timing overrides and derived bounds share the selected acquisition grid;
-        # acquired histograms and their period records remain unchanged.
-        file_common_t0 = common_t0_for_groups(
-            timing_histograms, forward_idx, backward_idx, detector_t0_bins=None
+        _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
+        grouping.update(selection.request_fields, period_mode=period_mode)
+        fallback_search = partial(search_t0_with_progress, parent=self)
+        timing_search = fallback_search if timing_searches is None else timing_searches.for_period
+        constituent_search = (
+            fallback_search if timing_searches is None else timing_searches.for_original
         )
-        delta = int(t0_bin) - int(file_common_t0)
-        if run.histograms and delta != 0:
-            grouping[EFFECTIVE_DETECTOR_T0_KEY] = [
-                max(0, int(hist.t0_bin) + delta) for hist in timing_histograms
-            ]
-        else:
-            grouping.pop(EFFECTIVE_DETECTOR_T0_KEY, None)
-        if EFFECTIVE_DETECTOR_T0_KEY in grouping_result:
-            grouping[EFFECTIVE_DETECTOR_T0_KEY] = grouping_result[EFFECTIVE_DETECTOR_T0_KEY]
-        policy = grouping_result.get("good_window_policy")
-        if policy is not None:
-            window_grouping = grouping | {
-                "groups": groups,
-                "forward_group": forward_gid,
-                "backward_group": backward_gid,
-                "excluded_detectors": exclusion_source.get("excluded_detectors", []),
-                "t0_bin": t0_bin,
-            }
-            first_good, last_good = resolve_run_good_window(
-                GoodWindowPolicy.from_dict(policy),
-                replace(run, histograms=timing_histograms),
-                window_grouping,
-            )
-            t_good_offset = first_good - t0_bin
-        grouping.pop("t0_time_us", None)
-        selected = sorted(set(forward_idx + backward_idx))
-        reference = selected_t0_reference(timing_histograms, grouping, selected_indices=selected)
-        if timing_histograms[reference].t0_time_us is not None:
-            grouping["t0_time_us"] = common_t0_time_us(
-                timing_histograms, grouping, t0_bin, selected_indices=selected
-            )
+        t0_bin, first_good, last_good = apply_grouping_timing(
+            candidate,
+            grouping,
+            grouping_result,
+            (forward_idx, backward_idx),
+            search_provider=timing_search,
+        )
+        t_good_offset = first_good - t0_bin
 
         grouping["deadtime_file_us"] = list(file_deadtime_table(existing_grouping))
 
@@ -5325,26 +5182,25 @@ class MainWindow(QMainWindow):
         ):
             if key in grouping_result:
                 grouping[key] = grouping_result.get(key)
-        _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
 
+        timing_values = {
+            "t0_bin": t0_bin,
+            "t_good_offset": t_good_offset,
+            "first_good_bin": first_good,
+            "last_good_bin": last_good,
+        }
         reduction_grouping = dict(grouping)
+        _sync_grouping_keys(grouping, grouping_result, ("excluded_detectors",))
         reduction_grouping.update(
             {
-                "groups": groups,
                 "group_names": group_names_for_axis or {},
-                "forward_group": forward_gid,
-                "backward_group": backward_gid,
                 "alpha": float(alpha if alpha > 0 else 1.0),
-                "t0_bin": t0_bin,
-                "t_good_offset": t_good_offset,
-                "first_good_bin": first_good,
-                "last_good_bin": last_good,
+                **timing_values,
                 "bin_index_base": bin_index_base,
                 "bunching_factor": bunch_factor,
                 "deadtime_correction": use_deadtime,
                 "deadtime_mode": deadtime_mode,
                 "background_correction": use_background,
-                "period_mode": period_mode,
             }
         )
         if axis_pairs:
@@ -5384,12 +5240,23 @@ class MainWindow(QMainWindow):
             facility=facility,
             metadata=reference_observation_metadata(candidate),
             reference_resolver=partial(background_reference_for_grouping, reference),
+            timing_search=timing_search,
+            constituent_timing_search=constituent_search,
         )
+        if "period_inputs" in grouping and "t0_policy" in grouping_result:
+            timing_values = reduced.native_timing()
+            reduction_grouping.update(timing_values)
         outcomes = reduced.corrections
         for key in ("background_method", "background_values", "background_details"):
             grouping.pop(key, None)
         grouping.update(background_grouping_metadata(outcomes))
 
+        # Inherited scope enters the snapshot after staged fields on both apply and replay.
+        if (
+            "excluded_detectors" in reduction_grouping
+            and "excluded_detectors" not in grouping_result
+        ):
+            reduction_grouping["excluded_detectors"] = reduction_grouping.pop("excluded_detectors")
         observation = capture_histogram_observation(
             replace(candidate, grouping=reduction_grouping),
             facility=facility,
@@ -5404,10 +5271,7 @@ class MainWindow(QMainWindow):
                 "alpha": float(
                     grouping_result.get("alpha", run_alpha) if axis_pairs else run_alpha
                 ),
-                "t0_bin": t0_bin,
-                "t_good_offset": t_good_offset,
-                "first_good_bin": first_good,
-                "last_good_bin": last_good,
+                **timing_values,
                 "bin_index_base": bin_index_base,
                 "bunching_factor": bunch_factor,
                 "deadtime_correction": use_deadtime,
@@ -5521,11 +5385,10 @@ class MainWindow(QMainWindow):
         """Return whether *mode* applies to this dataset (per-mode gating)."""
         return str(mode) in available_background_modes()
 
-    def _create_period_mapped_dataset(self, request: dict, grouping_result: dict) -> None:
-        """Build and register the combined red/green dataset for a mapping."""
-        run_numbers = [int(v) for v in request.get("period_run_numbers", [])]
-        siblings = [self._data_browser.get_dataset(number) for number in run_numbers]
-        if len(siblings) < 3 or any(ds is None or ds.run is None for ds in siblings):
+    def _create_period_mapped_dataset(self, request, grouping_result, *, timing_searches=None):
+        """Register the combined red/green dataset for the acquired mapping."""
+        siblings = mapping_siblings(self._data_browser.get_all_datasets(), request)
+        if not siblings:
             self.statusBar().showMessage(
                 "Period mapping skipped: per-period datasets are no longer loaded.", 8000
             )
@@ -5547,7 +5410,12 @@ class MainWindow(QMainWindow):
             self._log_panel.log(collision, tag="warn")
             self.statusBar().showMessage(f"Period mapping failed: {collision}", 8000)
             return
-        self._apply_grouping_settings_to_dataset(mapped, grouping_result)
+        if timing_searches is None:
+            self._apply_grouping_settings_to_dataset(mapped, grouping_result)
+        else:
+            self._apply_grouping_settings_to_dataset(
+                mapped, grouping_result, timing_searches=timing_searches
+            )
         self._data_browser.add_dataset(mapped)
         mapping_text = ", ".join(
             f"{period}→{target}"

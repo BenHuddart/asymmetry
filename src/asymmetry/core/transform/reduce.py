@@ -586,6 +586,41 @@ class PeriodAsymmetryReduction:
     effective_recipe: EffectiveReductionRecipe | None = None
     computation_revision: str | None = None
 
+    def native_timing(self) -> dict[str, int | float]:
+        """Export the uncropped native timing and inclusive good window."""
+        from asymmetry.core.transform.t0 import t0_reference_index
+        from asymmetry.core.utils.constants import PeriodMode
+
+        if self.effective_recipe is None:
+            raise ValueError("Native timing requires a resolved period reduction recipe.")
+        recipe = self.effective_recipe.to_dict()
+        mode = recipe["operation"]
+        # A difference puts both periods on the same native support.
+        labels = (
+            (PeriodMode.RED, PeriodMode.GREEN) if mode == PeriodMode.GREEN_MINUS_RED else (mode,)
+        )
+        periods = [recipe["periods"][label] for label in labels]
+        period = periods[0]
+        alignment, window = period["alignment"], period["good_window"]
+        origin = alignment["first_bin"]
+        timing: dict[str, int | float] = {
+            "t0_bin": origin + alignment["common_t0_bin"],
+            "first_good_bin": origin + window["first"],
+            "last_good_bin": origin + window["last"],
+            "t_good_offset": window["first"] - alignment["common_t0_bin"],
+        }
+        detectors = [
+            detector
+            for item in periods
+            for member in item["constituents"]
+            for detector in sorted(member["detectors"], key=lambda value: value["index"])
+        ]
+        anchors = [detector["t0_bin"] for detector in detectors]
+        reference = detectors[t0_reference_index(anchors, range(len(anchors)))]
+        if reference["file_t0_time_us"] is not None:
+            timing["t0_time_us"] = period["t0_time_us"] + origin * period["bin_width_us"]
+        return timing
+
     def metadata_with_alignment(self, metadata: dict) -> dict:
         """Replace inherited alignment with the actual selected period resolutions."""
         result = {}
@@ -634,6 +669,7 @@ def reduce_period_asymmetry(
     allow_incomplete: bool = False,
     context: str = "",
     timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
 ) -> PeriodAsymmetryReduction:
     """Form pooled G+R once or difference independently reduced sets on common support."""
     from asymmetry.core.io.periods import combine_period_asymmetry
@@ -659,6 +695,7 @@ def reduce_period_asymmetry(
         allow_incomplete=allow_incomplete,
         context=context,
         timing_search=timing_search,
+        constituent_timing_search=constituent_timing_search,
     )
     automatic = shared_automatic_alpha(grouping, metadata)
     if automatic:
