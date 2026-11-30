@@ -593,8 +593,8 @@ def test_apply_saved_held_timing_preserves_explicit_legacy_override(qapp):
 def test_prepared_held_period_timing_uses_its_acquired_grid(
     qapp, mode, policy, expected, offset, scanned
 ):
+    from asymmetry.core.project.grouping_timing import GroupingTimingSearches
     from asymmetry.core.transform.t0 import find_t0_for_run
-    from asymmetry.gui.windows.grouping.apply_timing import GroupingTimingSearches
 
     red, green = gps_pair_timing_dataset(), gps_pair_timing_dataset(bin_shift=4)
     red.run.grouping["period_histograms"] = [red.run.histograms, green.run.histograms]
@@ -638,9 +638,9 @@ def test_mapped_timing_uses_prepared_originals(
     qapp, policy, t0, offset, exact_t0, narrow_window, inherited, authored
 ):
     from asymmetry.core.io.periods import combine_mapped_periods
+    from asymmetry.core.project.grouping_timing import prepare_mapped_grouping_timing
     from asymmetry.core.transform.preparation import wizard_observation_identity
     from asymmetry.core.transform.t0 import find_t0_for_run
-    from asymmetry.gui.windows.grouping.apply_timing import prepare_mapped_grouping_timing
 
     originals = [gps_pair_timing_dataset(4700 + index, bin_shift=index * 4) for index in range(3)]
     mapping = {1: "red", 2: "red", 3: "ignore"}

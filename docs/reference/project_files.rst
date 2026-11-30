@@ -73,12 +73,15 @@ Saved historical constraints and uncertainty archives remain inspectable; stale
 series and joint-fit membership do not become malformed merely because a live
 member is absent. Optional blocks and custom metadata can remain absent.
 
-After preparation succeeds, restoration reloads source acquisitions and applies
-items in order. Cancelling **Restoring project** retains completed items and marks
-the session as partially loaded. Its log states **The project is PARTIALLY loaded
-— saving it now would drop the missing runs.** Saving requires the existing
-incomplete-project confirmation. This deliberately partial restore does not roll
-back to the outgoing session.
+The **Opening Project** dialog remains visible while Asymmetry reads acquisitions
+(**Reading project data…**), prepares grouping and corrections (**Preparing project
+reductions…**), and restores the saved workspace. **Cancel** during either
+preparation step keeps the outgoing session.
+
+Once Asymmetry starts applying **Restoring runs…** and **Restoring combined runs…**,
+**Cancel** keeps the items already applied and finishes restoring the workspace for
+that partial session. The log states **The project is PARTIALLY loaded — saving it now
+would drop the missing runs.** Saving requires the incomplete-project confirmation.
 
 .. image:: /_generated/screenshots/project_rejection.png
    :alt: A contextual malformed-project error in the log with retained unsaved synthetic Gaussian-field data.

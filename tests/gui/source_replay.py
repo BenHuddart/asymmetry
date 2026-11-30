@@ -6,11 +6,13 @@ from asymmetry.core.io.run_preparation import ReplayState, prepare_loaded_run
 def sample_decoder(decode, *, expected_path=None):
     """Adapt a synthetic file decoder without changing any scientific arrays."""
 
-    def load(path, *, replay=None):
+    def load(path, *, replay=None, checkpoint=None):
         assert isinstance(path, str)
         assert expected_path is None or path == str(expected_path)
         assert replay is None or isinstance(replay, ReplayState)
         assert replay is None or replay.run_number is not None
+        if checkpoint is not None:
+            checkpoint()
         result = decode(path)
         if result is None:
             return None

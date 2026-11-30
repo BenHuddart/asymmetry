@@ -316,6 +316,49 @@ def reduce_combined_run(run: Run, *, reference=None, cancel_check=None) -> MuonD
     )
 
 
+def combine_dataset_runs(
+    runs: Sequence[Run],
+    run_numbers: Sequence[int],
+    *,
+    run_number: int,
+    operation: str,
+    cancel_check=None,
+) -> MuonDataset:
+    """Prepare the common reduction for an interactive or restored combination."""
+    from asymmetry.core.transform.reference_scale import ReferenceExposure, ReferenceScaleRequest
+
+    scaling = None
+    if operation == "subtract_reference":
+        sample, reference = runs
+        scaling = ReferenceScaleRequest().resolve(
+            ReferenceExposure.from_grouping(sample.grouping),
+            ReferenceExposure.from_grouping(reference.grouping),
+        )
+    combined = combine_runs(
+        runs,
+        sign=1 if operation == "coadd" else -1,
+        scales=None if scaling is None else [1.0, scaling.coefficient],
+        subtract_method="signed" if operation == "subtract_signed" else "reference",
+        run_number=run_number,
+        cancel_check=cancel_check,
+        label=(" + " if operation == "coadd" else " − ").join(map(str, run_numbers)),
+    )
+    reduced = reduce_combined_run(combined, cancel_check=cancel_check)
+    if scaling is not None:
+        reduced.metadata["reference_scaling"] = scaling.provenance()
+        reduced.metadata["reference_scale_summary"] = scaling.summary()
+    return reduced
+
+
+def dataset_condition_value(dataset: MuonDataset, key: str) -> float | None:
+    """Read an available finite scalar from a dataset's displayed metadata."""
+    try:
+        value = float(dataset.metadata.get(key))
+    except (TypeError, ValueError):
+        return None
+    return value if np.isfinite(value) else None
+
+
 # --- in-batch co-add windowing ------------------------------------------------
 
 

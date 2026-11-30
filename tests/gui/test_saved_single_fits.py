@@ -754,6 +754,7 @@ def test_reopened_released_run_can_reattach_to_its_profile(unprofiled_run, tmp_p
 
 def test_failed_unprofiled_grouping_restore_keeps_the_request_without_a_release(unprofiled_run):
     from asymmetry.core.project.preparation import prepare_project
+    from asymmetry.core.project.restore import restore_grouping_request
 
     _, window, dataset = unprofiled_run
     state = window.collect_project_state()
@@ -761,7 +762,9 @@ def test_failed_unprofiled_grouping_restore_keeps_the_request_without_a_release(
     request = entry["grouping_overrides"]
     request["groups"] = {1: [1, 2], 2: [1, 3]}
     dataset.metadata["grouping_overrides"] = True
-    window._restore_grouping_request(dataset, entry, prepare_project(state))
+    restore_grouping_request(
+        dataset, entry, prepare_project(state), reference_resolver=None, checkpoint=lambda: None
+    )
     assert dataset.metadata["correction_error"]
     assert not dataset.metadata.get("grouping_overrides")
     assert dataset.run.grouping["groups"] == request["groups"]

@@ -68,6 +68,7 @@ from asymmetry.core.project.calibration import (
     QuickCalibratedCoefficient,
     resolve_projection_calibrations,
 )
+from asymmetry.core.project.grouping_timing import profile_broadcast_request
 from asymmetry.core.project.profiles import (
     AlphaPolicy,
     BackgroundPolicy,
@@ -127,7 +128,6 @@ from asymmetry.gui.windows.grouping.alpha_section import (
     AlphaSectionWidget,
     CalibrationReference,
 )
-from asymmetry.gui.windows.grouping.apply_timing import profile_broadcast_request
 from asymmetry.gui.windows.grouping.background_section import (
     BackgroundReferenceRunCandidate,
     BackgroundSectionWidget,

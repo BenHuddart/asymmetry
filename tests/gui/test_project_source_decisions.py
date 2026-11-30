@@ -248,13 +248,13 @@ def test_verify_read_change_is_unavailable_and_marks_partial(qapp, tmp_path, mon
     path, state = owned_project(tmp_path)
     project = tmp_path / "race.asymp"
     save_project(state, project)
-    load_paths = window._load_paths_with_progress
+    load_file = window._load_file
 
-    def changed(paths):
+    def changed(path, *, replay, checkpoint):
         acquisition(tmp_path, 5)
-        return load_paths(paths)
+        return load_file(path, replay=replay, checkpoint=checkpoint)
 
-    monkeypatch.setattr(window, "_load_paths_with_progress", changed)
+    monkeypatch.setattr(window, "_load_file", changed)
     window._open_project_file(str(project))
     assert window._data_browser.get_dataset(7) is None
     assert window._project_load_incomplete
