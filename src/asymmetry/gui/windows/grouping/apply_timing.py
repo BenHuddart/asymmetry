@@ -109,7 +109,7 @@ def grouping_selection(
         pair = axes[axis]
     excluded = request.get("excluded_detectors", existing.get("excluded_detectors", []))
     exclusion_fields = {}
-    if not isinstance(excluded, list) or excluded or "excluded_detectors" in request:
+    if not isinstance(excluded, (list, tuple)) or excluded or "excluded_detectors" in request:
         exclusion_fields["excluded_detectors"] = excluded
     selection = {"groups": groups, **exclusion_fields}
     n_hist = len(run.histograms) or None

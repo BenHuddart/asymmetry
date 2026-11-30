@@ -622,16 +622,21 @@ def test_prepared_held_period_timing_uses_its_acquired_grid(
 
 
 @pytest.mark.parametrize(
-    ("policy", "t0", "offset", "exact_t0", "narrow_window"),
+    ("policy", "t0", "offset", "exact_t0", "narrow_window", "inherited", "authored"),
     [
-        ({"mode": "from_file"}, 128, 6, None, False),
-        ({"mode": "from_file"}, 128, 6, 2.058, False),
-        ({"mode": "from_file"}, 128, 6, 2.058, True),
-        ({"mode": "auto_detect"}, 130, 5, None, False),
-        ({"mode": "manual", "offset_bins": 2}, 130, 4, None, False),
+        ({"mode": "from_file"}, 128, 6, None, False, None, None),
+        ({"mode": "from_file"}, 128, 6, None, False, [6], None),
+        ({"mode": "from_file"}, 128, 6, None, False, (), None),
+        ({"mode": "from_file"}, 128, 6, None, False, [6], []),
+        ({"mode": "from_file"}, 128, 6, 2.058, False, None, None),
+        ({"mode": "from_file"}, 128, 6, 2.058, True, None, None),
+        ({"mode": "auto_detect"}, 130, 5, None, False, None, None),
+        ({"mode": "manual", "offset_bins": 2}, 130, 4, None, False, None, None),
     ],
 )
-def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset, exact_t0, narrow_window):
+def test_mapped_timing_uses_prepared_originals(
+    qapp, policy, t0, offset, exact_t0, narrow_window, inherited, authored
+):
     from asymmetry.core.io.periods import combine_mapped_periods
     from asymmetry.core.transform.preparation import wizard_observation_identity
     from asymmetry.core.transform.t0 import find_t0_for_run
@@ -641,6 +646,8 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset, exact_t
     mapping = {1: "red", 2: "red", 3: "ignore"}
     for original in originals:
         run = original.run
+        if inherited is not None:
+            run.grouping["excluded_detectors"] = inherited
         for histogram in run.histograms:
             if exact_t0 is not None:
                 histogram.t0_time_us = (histogram.t0_bin + 0.5) * histogram.bin_width + 0.002
@@ -658,6 +665,8 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset, exact_t
         "bunching_factor": 3,
         "good_window_policy": {"mode": "from_file"},
     }
+    if authored is not None:
+        request["excluded_detectors"] = authored
     calls = []
 
     def search(histograms, metadata):
@@ -673,8 +682,11 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset, exact_t
         dataset, request, timing_searches=timing
     )[0]
     grouping = dataset.run.grouping
-    assert "excluded_detectors" not in grouping
-    assert "excluded_detectors" not in dataset.histogram_observation.source.grouping
+    expected_exclusions = authored if authored is not None else (inherited or None)
+    captured = dataset.histogram_observation.source.grouping
+    assert ("excluded_detectors" in grouping) == (authored is not None)
+    assert ("excluded_detectors" in captured) == (expected_exclusions is not None)
+    assert captured.get("excluded_detectors") == expected_exclusions
     assert grouping["t0_policy"] == request["t0_policy"]
     assert grouping["good_window_policy"] == request["good_window_policy"]
     assert grouping["t0_bin"] == t0
