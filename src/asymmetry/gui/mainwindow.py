@@ -5190,12 +5190,10 @@ class MainWindow(QMainWindow):
             "last_good_bin": last_good,
         }
         reduction_grouping = dict(grouping)
+        _sync_grouping_keys(grouping, grouping_result, ("excluded_detectors",))
         reduction_grouping.update(
             {
-                "groups": groups,
                 "group_names": group_names_for_axis or {},
-                "forward_group": forward_gid,
-                "backward_group": backward_gid,
                 "alpha": float(alpha if alpha > 0 else 1.0),
                 **timing_values,
                 "bin_index_base": bin_index_base,
@@ -5203,7 +5201,6 @@ class MainWindow(QMainWindow):
                 "deadtime_correction": use_deadtime,
                 "deadtime_mode": deadtime_mode,
                 "background_correction": use_background,
-                "period_mode": period_mode,
             }
         )
         if axis_pairs:
