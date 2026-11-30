@@ -387,8 +387,7 @@ def test_grouped_fit_overlays_keep_the_toolbar_bins(mainwindow, tmp_path, comple
     button = tab._fit_btn if complete else tab._preview_btn
     assert button.isEnabled()
     button.click()
-    if complete:
-        assert tab.wait_for_fit()
+    assert tab.wait_for_fit()
     (base_curves,) = emitted
     if complete:
         assert all(result.success for result, *_ in base_curves.values())
