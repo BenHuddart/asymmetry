@@ -33,13 +33,6 @@ from PySide6.QtWidgets import (
 )
 
 from asymmetry.core import computation
-from asymmetry.core.data.combine import (
-    CombineError,
-    coadd_member_windows,
-    combine_runs,
-    reduce_combined_run,
-    runs_with_dataset_metadata,
-)
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import (
@@ -52,6 +45,7 @@ from asymmetry.core.fitting.count_domain import (
     fit_single_histogram,
     single_histogram_overlay,
 )
+from asymmetry.core.fitting.count_inputs import grouped_count_group_specs
 from asymmetry.core.fitting.domain_library import coerce_domain
 from asymmetry.core.fitting.engine import FitEngine, FitResult
 from asymmetry.core.fitting.fit_curves import fit_curve_sample_count
@@ -63,17 +57,11 @@ from asymmetry.core.fitting.global_fit_wizard import (
     GlobalFitWizardRecommendation,
 )
 from asymmetry.core.fitting.global_search.trend_objective import left_out_note
-from asymmetry.core.fitting.grouped_seeding import (
-    seed_group_absolute_phases,
-    seed_group_background_and_n0,
-)
 from asymmetry.core.fitting.grouped_time_domain import (
     GROUP_NUISANCE_PARAMS,
     _group_dataset_run_number,
     build_count_group,
     build_grouped_count_model,
-    build_grouped_time_domain_datasets,
-    build_grouped_time_domain_groups,
     fit_grouped_series,
     fit_grouped_time_domain,
     validate_grouped_model_contract,
@@ -110,6 +98,14 @@ from asymmetry.core.representation.naming import format_run_range
 from asymmetry.core.representation.series import FitSeries, normalise_recipe
 from asymmetry.core.transform.preparation import wizard_observation_identity
 from asymmetry.core.transform.rebin import BINNING_POLICY
+from asymmetry.gui.panels.fit.grouped_preparation import (
+    GroupedContext,
+    GroupedFitPreparation,
+    PreparedGroupedFit,
+    grouped_fit_bounds,
+    grouped_nuisance_seeds,
+    prepare_grouped_fit,
+)
 from asymmetry.gui.panels.fit_function_builder import FitFunctionBuilderDialog
 from asymmetry.gui.panels.initial_values_dialog import InitialValuesDialog
 from asymmetry.gui.styles import tokens
@@ -135,6 +131,8 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.tasks import TaskRunner, TaskWorker
 from asymmetry.gui.utils.count_results import count_result_rows
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
+from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
+from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.widgets.fit_results_card import (
     TONE_COLOURS,
     FitCardSummary,
@@ -329,6 +327,11 @@ def _finite_time_span(time_values) -> tuple[float, float]:
     return float(values.min()), float(values.max())
 
 
+def _grouped_display_span(dataset: MuonDataset) -> tuple[float, float]:
+    span = dataset.metadata.get("grouped_time_domain_full_span")
+    return tuple(span) if span is not None else _finite_time_span(dataset.time)
+
+
 @dataclasses.dataclass(frozen=True)
 class FitLaunch:
     """The launch-time context a fit completion is interpreted against.
@@ -458,6 +461,8 @@ class GlobalFitTab(FitTabBase):
         *,
         member_kind: str = "runs",
         grouped_single: bool = False,
+        grouped_view_context: Callable[[], tuple] | None = None,
+        reduction_cache: ReductionCache | None = None,
         settings: QSettings | None = None,
     ) -> None:
         super().__init__(parent)
@@ -505,7 +510,8 @@ class GlobalFitTab(FitTabBase):
         self._grouped_members: dict[int, list[object]] = {}
         # Lazily-computed per-(run, group) nuisance auto-seeds, cached under the
         # same key as the grouped context (invalidated together).
-        self._grouped_seed_cache: tuple[object, dict] | None = None
+        self._grouped_seeds = None
+        self._grouped_preparation = None
         # Batch-series seeding mode (menu-bar "Batch seeding"); "auto" picks
         # chain-from-previous for ordered scans, else independent seeds.
         self._batch_seeding_mode = "auto"
@@ -898,8 +904,16 @@ class GlobalFitTab(FitTabBase):
         self._fit_worker: TaskWorker | None = None
         self._count_fit_worker: TaskWorker | None = None
         self._fit_call_runner = TaskRunner(self)
+        if grouped_view_context is not None and self.is_grouped_time_domain_mode():
+            self._grouped_preparation = GroupedFitPreparation(
+                self,
+                self._fit_call_runner,
+                reduction_cache if reduction_cache is not None else ReductionCache(),
+                lambda: (grouped_view_context(), self._grouped_fit_key()),
+                functools.partial(self._results_card.set_message, tag="Error", tone="error"),
+            )
 
-        self._setup_group_nuisance_table()
+        self._rebuild_group_nuisance_table(preserved_state=None)
         self._set_composite_model(self._composite_model)
         self._update_mode_ui(preserve_result=False)
 
@@ -1866,7 +1880,7 @@ class GlobalFitTab(FitTabBase):
         """
         self._member_datasets = [ds for ds in (datasets or []) if ds is not None]
         self._grouped_context_cache = None
-        self._grouped_seed_cache = None
+        self._grouped_seeds = None
         self._reseed_parameter_tables()
         self._refresh_inherited_single_fit_defaults()
         self._update_mode_ui(preserve_result=False)
@@ -1918,9 +1932,11 @@ class GlobalFitTab(FitTabBase):
             # surface's members are set independently of the active dataset,
             # and dropping the memo would recompute the same grouped count
             # domains a second time on every run switch.
-            self._grouped_seed_cache = None
+            self._grouped_seeds = None
         # Only the grouped surface's seeds describe the active run; the batch
         # table's describe its members and follow ``set_datasets`` instead.
+        if not self.is_grouped_time_domain_mode():
+            return
         self._reseed_grouped_model_table()
         if not same_dataset:
             # The shared model phase is held at zero in grouped fits; the
@@ -2236,6 +2252,15 @@ class GlobalFitTab(FitTabBase):
             next_parent = getattr(parent, "parent", None)
             parent = next_parent() if callable(next_parent) else None
         return None
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        if self._grouped_preparation is not None:
+            self._grouped_preparation.cancel()
+        super().hideEvent(event)
+
+    def invalidate_grouped_preparation(self) -> None:
+        if self._grouped_preparation is not None:
+            self._grouped_preparation.invalidate_stale()
 
     def set_fit_blocked(self, blocked: bool, reason: str = "") -> None:
         """Enable/disable global-fit execution while preserving selected datasets."""
@@ -2977,7 +3002,9 @@ class GlobalFitTab(FitTabBase):
     def _open_grouped_initial_values_dialog(self) -> None:
         """Open the per-(run, group) nuisance initial-value editor for grouped fits."""
         # Ensure the grouped context (and ``_grouped_members``) is current.
-        self._grouped_mode_context()
+        self._prepare_grouped_action(self._edit_grouped_initial_values)
+
+    def _edit_grouped_initial_values(self, _context: GroupedContext) -> None:
         if not self._grouped_members:
             return
         try:
@@ -3288,7 +3315,10 @@ class GlobalFitTab(FitTabBase):
             self._run_count_domain_fit()
             return
 
-        grouped_groups, grouped_datasets, message = self._grouped_mode_context()
+        self._prepare_grouped_action(self._fit_prepared_groups)
+
+    def _fit_prepared_groups(self, context: GroupedContext) -> None:
+        grouped_groups, grouped_datasets, message = context
         if grouped_groups is None or grouped_datasets is None:
             self._results_card.set_message(message, tag="Error", tone="error")
             return
@@ -3364,6 +3394,7 @@ class GlobalFitTab(FitTabBase):
     def set_count_fit_cost(self, cost: str) -> None:
         """Select the count-fit cost: ``poisson`` (default) or ``gaussian``."""
         self._count_fit_cost = Objective(cost).value
+        self.invalidate_grouped_preparation()
 
     def set_count_single_side(self, side: str) -> None:
         """Select which detector group the single-histogram fit targets."""
@@ -4012,7 +4043,7 @@ class GlobalFitTab(FitTabBase):
         self._coadd_window_spin.setEnabled(self._coadd_mode != "off")
         self._coadd_window_label.setEnabled(self._coadd_mode != "off")
         self._grouped_context_cache = None
-        self._grouped_seed_cache = None
+        self._grouped_seeds = None
         self._update_mode_ui(preserve_result=False)
         self._refresh_series_row()
 
@@ -4021,7 +4052,7 @@ class GlobalFitTab(FitTabBase):
         self._coadd_window = max(2, int(value))
         if self._coadd_mode != "off":
             self._grouped_context_cache = None
-            self._grouped_seed_cache = None
+            self._grouped_seeds = None
             self._update_mode_ui(preserve_result=False)
         self._refresh_series_row()
 
@@ -4212,7 +4243,7 @@ class GlobalFitTab(FitTabBase):
             for pname, kind in launch.model.parameter_kinds().items():
                 if kind is ParameterKind.AMPLITUDE:
                     param_dict.setdefault(pname, 1.0)
-            fit_t_min, fit_t_max = _finite_time_span(dataset.time)
+            fit_t_min, fit_t_max = _grouped_display_span(dataset)
             n_samples = fit_curve_sample_count(launch.model, param_dict, fit_t_min, fit_t_max)
             t_fit = np.linspace(fit_t_min, fit_t_max, n_samples)
             y_fit = grouped_model(t_fit, **param_dict)
@@ -4249,7 +4280,10 @@ class GlobalFitTab(FitTabBase):
             )
             return
 
-        grouped_groups, grouped_datasets, message = self._grouped_mode_context()
+        self._prepare_grouped_action(self._preview_prepared_groups)
+
+    def _preview_prepared_groups(self, context: GroupedContext) -> None:
+        grouped_groups, grouped_datasets, message = context
         if grouped_groups is None or grouped_datasets is None:
             self._results_card.set_message(message, tag="Error", tone="error")
             return
@@ -5053,7 +5087,7 @@ class GlobalFitTab(FitTabBase):
                     param_dict.setdefault(pname, 1.0)
             # Every group was fitted over the launch run's span; a member with no
             # run behind it (no active dataset) falls back to its own samples.
-            fit_t_min, fit_t_max = launch.time_span or _finite_time_span(dataset.time)
+            fit_t_min, fit_t_max = launch.time_span or _grouped_display_span(dataset)
             n_samples = fit_curve_sample_count(
                 launch.model,
                 param_dict,
@@ -5133,6 +5167,8 @@ class GlobalFitTab(FitTabBase):
         evaluations), so a timed-out wait degrades to a reaped (leaked) thread
         rather than hanging closeEvent for the rest of a long migrad/MINOS step.
         """
+        if self._grouped_preparation is not None:
+            self._grouped_preparation.cancel()
         self._fit_call_runner.shutdown()
         self._param_table_dialog.close()
         for window in self._member_windows.values():
@@ -5362,17 +5398,30 @@ class GlobalFitTab(FitTabBase):
         )
 
         if grouped:
-            grouped_groups, grouped_datasets, message = self._grouped_mode_context()
-            desired_group_specs = self._grouped_parameter_specs(grouped_groups)
-            if desired_group_specs != self._group_param_group_specs:
-                preserved_state = self._current_group_param_table_state()
-                if grouped_groups and not self._group_param_group_specs:
-                    self._reset_initial_group_nuisance_placeholders(preserved_state)
-                self._rebuild_group_nuisance_table(
-                    preserved_state,
-                    grouped_groups=grouped_groups if grouped_groups is not None else [],
+            preparation = self._grouped_preparation
+            if preparation is None:
+                groups, datasets, message = self._grouped_mode_context()
+                specs = self._grouped_parameter_specs(groups or [])
+                ready = groups is not None and datasets is not None
+            else:
+                preparation.invalidate_stale()
+                members = self._grouped_member_datasets()
+                specs = next(
+                    (specs for ds in members if (specs := grouped_count_group_specs(ds))), []
                 )
-            ready = grouped_groups is not None and grouped_datasets is not None
+                ready = len(specs) >= 2
+                message = (
+                    "Detector groups selected." if ready else "Select a run with grouped counts."
+                )
+                message = self._fit_block_reason or message
+                groups = None
+            if specs != self._group_param_group_specs:
+                preserved = self._current_group_param_table_state()
+                if not self._group_param_group_specs:
+                    self._reset_initial_group_nuisance_placeholders(preserved)
+                self._rebuild_group_nuisance_table(
+                    preserved, grouped_groups=groups, group_specs=specs
+                )
             self._grouped_context_label.setText(message)
             self._fit_btn.setEnabled(ready and (not self._fit_blocked) and editable)
             self._fit_btn.setToolTip(self._fit_block_reason if self._fit_blocked else message)
@@ -5416,217 +5465,77 @@ class GlobalFitTab(FitTabBase):
                 f"{n} {domain_label} selected. Configure parameters and click Run series."
             )
 
-    def _grouped_mode_context(
-        self,
-    ) -> tuple[list[object] | None, list[MuonDataset] | None, str]:
-        """Reuse grouped inputs while members, corrections and likelihood stay unchanged."""
-        cache = self._grouped_context_cache
-        # Identity of each member *and* of its data arrays and run: a
-        # re-reduction (grouping edit, projection change) reassigns those
-        # attributes on the same dataset object, and the grouped count domains
-        # must follow it.
-        member_ids = tuple(
-            (id(ds), id(ds.time), id(ds.asymmetry), id(ds.error), id(ds.run))
-            for ds in self._grouped_member_datasets()
-        )
-        key = (
-            member_ids,
+    def _grouped_fit_key(self, *, include_content: bool = False) -> tuple:
+        return (
+            tuple(
+                (
+                    GroupedSourceSnapshot.source_key(ds.run, include_content=include_content),
+                    grouped_fit_bounds(ds),
+                    repr(ds.metadata),
+                )
+                for ds in self._grouped_member_datasets()
+            ),
             self._fit_blocked,
             self._count_fit_cost,
             self._coadd_mode,
             self._coadd_window,
         )
-        if cache is not None and cache[0] == key:
-            return cache[1]
-        result = self._compute_grouped_mode_context()
-        self._grouped_context_cache = (key, result)
-        return result
 
-    def _compute_grouped_mode_context(
-        self,
-    ) -> tuple[list[object] | None, list[MuonDataset] | None, str]:
-        """Build grouped groups/datasets for every member run.
+    def _prepare_grouped_action(self, action: Callable[[GroupedContext], None]) -> None:
+        if self._grouped_preparation is None:
+            action(self._grouped_mode_context())
+        elif not self._fit_blocked:
+            self._grouped_preparation.start(
+                self._grouped_member_datasets(),
+                Objective(self._count_fit_cost) is Objective.GAUSSIAN,
+                self._coadd_mode,
+                self._coadd_window,
+                functools.partial(self._publish_grouped_fit, action),
+            )
 
-        Populates :attr:`_grouped_members` (``run -> groups``) for the series fit
-        and returns ``(representative_groups, flat_datasets, message)`` for the UI
-        — ``representative_groups`` is the first member's group structure (the
-        per-group tables assume a consistent grouping across runs) and
-        ``flat_datasets`` concatenates every member's grouped traces. A single
-        member reduces to the previous single-run behaviour.
-        """
-        if self._fit_blocked:
+    def _publish_grouped_fit(self, action, prepared: PreparedGroupedFit) -> None:
+        self._grouped_members = dict(prepared.members)
+        self._grouped_seeds = prepared.seeds
+        groups, _, _ = prepared.context
+        if groups:
+            self._rebuild_group_nuisance_table(
+                self._current_group_param_table_state(), grouped_groups=groups
+            )
+        try:
+            action(prepared.context)
+        finally:
+            self._grouped_members = {}
+            self._grouped_seeds = None
+
+    def _grouped_mode_context(self) -> GroupedContext:
+        """Resolve standalone grouped forms over their current fit members."""
+        if self._fit_blocked or not self.is_grouped_time_domain_mode():
             self._grouped_members = {}
             return None, None, self._fit_block_reason or "Grouped fitting is unavailable."
-
-        member_datasets = self._grouped_member_datasets()
-        if not member_datasets:
-            self._grouped_members = {}
-            return (
-                None,
-                None,
-                "Grouped time-domain mode requires an active dataset in the "
-                "FB Asymmetry or Individual Groups workspace.",
+        key = self._grouped_fit_key(include_content=True)
+        if self._grouped_context_cache is None or self._grouped_context_cache[0] != key:
+            prepared = prepare_grouped_fit(
+                self._grouped_member_datasets(),
+                Objective(self._count_fit_cost) is Objective.GAUSSIAN,
+                self._coadd_mode,
+                self._coadd_window,
             )
-
-        member_datasets, coadd_note = self._apply_inbatch_coadd(member_datasets)
-
-        members: dict[int, list[object]] = {}
-        grouped_datasets: list[MuonDataset] = []
-        representative_groups: list[object] | None = None
-        first_label = ""
-        skipped: list[str] = []
-        for dataset in member_datasets:
-            if dataset is None or np.asarray(dataset.time).size == 0:
-                continue
-            time_values = np.asarray(dataset.time, dtype=float)
-            finite_mask = np.isfinite(time_values)
-            fit_t_min = float(np.min(time_values[finite_mask])) if np.any(finite_mask) else None
-            fit_t_max = float(np.max(time_values[finite_mask])) if np.any(finite_mask) else None
-            run_label = getattr(dataset, "run_label", str(dataset.run_number))
-            try:
-                groups = build_grouped_time_domain_groups(
-                    dataset,
-                    t_min=fit_t_min,
-                    t_max=fit_t_max,
-                    lifetime_corrected=Objective(self._count_fit_cost) is Objective.GAUSSIAN,
-                )
-                datasets = build_grouped_time_domain_datasets(dataset)
-            except ValueError as exc:
-                skipped.append(f"{run_label}: {exc}")
-                continue
-            members[int(dataset.run_number)] = groups
-            grouped_datasets.extend(datasets)
-            if representative_groups is None:
-                representative_groups = groups
-                first_label = run_label
-
-        self._grouped_members = members
-        if representative_groups is None or not grouped_datasets:
-            reason = (
-                "; ".join(skipped)
-                if skipped
-                else "Grouped time-domain mode requires a non-empty active dataset."
-            )
-            if coadd_note:
-                reason = f"{coadd_note} {reason}"
-            return None, None, reason
-
-        n_runs = len(members)
-        if n_runs == 1:
-            message = (
-                f"{len(grouped_datasets)} grouped traces from {first_label} are ready for fitting."
-            )
-        else:
-            message = (
-                f"{len(grouped_datasets)} grouped traces from {n_runs} runs are ready for fitting."
-            )
-        if coadd_note:
-            message = f"{coadd_note} {message}"
-        if skipped:
-            message += f" (skipped {len(skipped)}: {'; '.join(skipped)})"
-        return representative_groups, grouped_datasets, message
-
-    def _apply_inbatch_coadd(
-        self, member_datasets: list[MuonDataset]
-    ) -> tuple[list[MuonDataset], str]:
-        """Co-add successive members per the Smooth/Bin control before fitting.
-
-        Returns ``(transformed_members, note)``. With co-add off, fewer than two
-        members, or no source histograms available, the members pass through
-        unchanged. Each co-add window sums the raw histograms of its members via
-        :func:`combine_runs` and reduces the combined run to a member dataset, so
-        the chain-seeding and grouped-contract paths see ordinary runs.
-        """
-        if self._coadd_mode == "off" or len(member_datasets) < 2:
-            return member_datasets, ""
-
-        windows = coadd_member_windows(
-            len(member_datasets), mode=self._coadd_mode, window=self._coadd_window
-        )
-        if not windows:
-            return (
-                member_datasets,
-                f"Co-add window of {self._coadd_window} exceeds the "
-                f"{len(member_datasets)} selected runs; co-add skipped.",
-            )
-
-        verb = "binned" if self._coadd_mode == "bin" else "smoothed"
-        combined: list[MuonDataset] = []
-        failures = 0
-        for indices in windows:
-            window_datasets = [member_datasets[i] for i in indices]
-            # Ordered master labels include the displayed scalar overrides.
-            runs = runs_with_dataset_metadata(window_datasets)
-            if len(runs) != len(window_datasets):
-                # A member without source histograms can't be co-added; keep the
-                # window's members un-combined rather than silently dropping data.
-                combined.extend(window_datasets)
-                failures += 1
-                continue
-            try:
-                combined_run = combine_runs(runs, sign=1)
-                combined.append(reduce_combined_run(combined_run))
-            except (CombineError, ValueError):
-                combined.extend(window_datasets)
-                failures += 1
-        note = f"Co-add ({verb}, {self._coadd_window} runs/fit): {len(windows)} combined members."
-        if failures:
-            note += f" ({failures} window(s) left un-combined — no source histograms.)"
-        return combined, note
-
-    def _setup_group_nuisance_table(self) -> None:
-        self._rebuild_group_nuisance_table(preserved_state=None)
+            self._grouped_context_cache = (key, prepared.context)
+            self._grouped_members = dict(prepared.members)
+            self._grouped_seeds = None
+        return self._grouped_context_cache[1]
 
     def _grouped_member_nuisance_seeds(self) -> dict[int, dict[str, dict[str, float]]]:
-        """Per-(run, group) nuisance auto-seeds: ``{run -> {param -> {group_id: value}}}``.
-
-        Each member dataset's own groups are seeded independently (its own FFT
-        phase and count statistics) via the shared seeding helpers, so a batch
-        fit starts every dataset from its own estimates rather than a single
-        representative run's. Computed lazily and cached under the same key as the
-        grouped context, so no FFTs run on table rebuilds or selection changes —
-        only when a fit launches or the per-group dialog opens.
-        """
-        self._grouped_mode_context()  # ensure _grouped_members is current
-        member_ids = tuple(id(ds) for ds in self._grouped_member_datasets())
-        key = (
-            member_ids,
-            self._fit_blocked,
-            self._count_fit_cost,
-            self._coadd_mode,
-            self._coadd_window,
-        )
-        cache = self._grouped_seed_cache
-        if cache is not None and cache[0] == key:
-            return cache[1]
-
-        seeds: dict[int, dict[str, dict[str, float]]] = {}
-        for run, groups in self._grouped_members.items():
-            phases = seed_group_absolute_phases(groups)
-            per_param: dict[str, dict[str, float]] = {name: {} for name in GROUP_NUISANCE_PARAMS}
-            for group in groups:
-                gid = str(getattr(group, "group_id", ""))
-                counts = np.asarray(getattr(group, "counts", []), dtype=float)
-                if counts.size:
-                    background, n0, amplitude = seed_group_background_and_n0(
-                        counts, time=getattr(group, "time", None)
-                    )
-                    per_param["N0"][gid] = n0
-                    per_param["background"][gid] = background
-                    per_param["amplitude"][gid] = amplitude
-                if gid in phases and "relative_phase" in per_param:
-                    per_param["relative_phase"][gid] = phases[gid]
-            seeds[int(run)] = per_param
-
-        self._grouped_seed_cache = (key, seeds)
-        return seeds
+        if self._grouped_preparation is None:
+            self._grouped_mode_context()
+        if self._grouped_seeds is None:
+            self._grouped_seeds = grouped_nuisance_seeds(self._grouped_members)
+        return self._grouped_seeds
 
     def _grouped_parameter_specs(
         self,
-        grouped_groups: list[object] | None = None,
+        grouped_groups: list[object],
     ) -> list[tuple[object, str]]:
-        if grouped_groups is None:
-            grouped_groups, _grouped_datasets, _message = self._grouped_mode_context()
         if not grouped_groups:
             return []
         specs: list[tuple[object, str]] = []
@@ -5685,6 +5594,7 @@ class GlobalFitTab(FitTabBase):
         preserved_state: dict[str, dict[str, object]] | None,
         *,
         grouped_groups: list[object] | None = None,
+        group_specs: list[tuple[object, str]] | None = None,
     ) -> None:
         defaults = {
             "N0": (100.0, "Local", "0, inf"),
@@ -5698,7 +5608,9 @@ class GlobalFitTab(FitTabBase):
             "relative_phase": (0.0, "Local", f"{-2.0 * np.pi:.6g}, {2.0 * np.pi:.6g}"),
         }
         grouped_groups = grouped_groups or []
-        self._group_param_group_specs = self._grouped_parameter_specs(grouped_groups)
+        self._group_param_group_specs = (
+            self._grouped_parameter_specs(grouped_groups) if group_specs is None else group_specs
+        )
         value_headers = [name for _group_id, name in self._group_param_group_specs] or ["Value"]
         column_count = 1 + len(value_headers) + 3
         previous_signal_state = self._group_param_table.blockSignals(True)
@@ -5729,31 +5641,14 @@ class GlobalFitTab(FitTabBase):
         )
         self._group_param_table.setRowCount(len(GROUP_NUISANCE_PARAMS))
 
-        n0_defaults_by_group: dict[str, float] = {}
-        background_defaults_by_group: dict[str, float] = {}
-        amplitude_defaults_by_group: dict[str, float] = {}
-        relative_phase_defaults_by_group: dict[str, float] = {}
-        # Only the (visible) single grouped table is FFT-seeded here. The batch
-        # table is hidden and its per-(run, group) seeds come from the lazy
-        # _grouped_member_nuisance_seeds helper at fit/dialog time, so skip the
-        # per-group FFT/count estimates here to avoid a rebuild-time FFT storm.
-        if self._grouped_single:
-            # Grouped fits hold the shared model phase fixed at zero, so each
-            # group's per-group phase nuisance carries the full *absolute* FFT
-            # phase estimate rather than an offset relative to the first group.
-            relative_phase_defaults_by_group = seed_group_absolute_phases(grouped_groups)
-            for group in grouped_groups:
-                counts = np.asarray(getattr(group, "counts", []), dtype=float)
-                if counts.size == 0:
-                    continue
-                group_id = getattr(group, "group_id", None)
-                background_default, n0_default, amplitude_default = seed_group_background_and_n0(
-                    counts,
-                    time=getattr(group, "time", None),
-                )
-                n0_defaults_by_group[str(group_id)] = n0_default
-                background_defaults_by_group[str(group_id)] = background_default
-                amplitude_defaults_by_group[str(group_id)] = amplitude_default
+        seeds = {}
+        if self._grouped_single and grouped_groups:
+            run = grouped_groups[0].source_run_number
+            by_run = self._grouped_seeds
+            if by_run is None:
+                by_run = grouped_nuisance_seeds({run: grouped_groups})
+            seeds = by_run.get(run, {})
+        deferred = self._grouped_preparation is not None and not grouped_groups
 
         for row, name in enumerate(GROUP_NUISANCE_PARAMS):
             label_item = _make_param_name_item(format_param_label(name), name)
@@ -5768,26 +5663,9 @@ class GlobalFitTab(FitTabBase):
             fallback_value = str(previous_value) if previous_value not in (None, "") else ""
             for offset, entry in enumerate(self._group_param_value_column_entries(), start=1):
                 entry_key = str(entry)
-                entry_default = (
-                    n0_defaults_by_group.get(entry_key, default_value)
-                    if name == "N0"
-                    else (
-                        background_defaults_by_group.get(entry_key, default_value)
-                        if name == "background"
-                        else (
-                            amplitude_defaults_by_group.get(entry_key, default_value)
-                            if name == "amplitude"
-                            else (
-                                relative_phase_defaults_by_group.get(entry_key, default_value)
-                                if name == "relative_phase"
-                                else default_value
-                            )
-                        )
-                    )
-                )
                 value_text = str(previous_group_values.get(entry_key, fallback_value))
-                if not value_text:
-                    value_text = f"{entry_default:.6g}"
+                if not value_text and not deferred:
+                    value_text = f"{seeds.get(name, {}).get(entry_key, default_value):.6g}"
                 self._group_param_table.setItem(row, offset, QTableWidgetItem(value_text))
 
             type_combo = QComboBox()
@@ -5903,7 +5781,6 @@ class GlobalFitTab(FitTabBase):
         survived the model change, and a parameter with no entry is seeded.
         """
         grouped_model = self._grouped_fit_model()
-        grouped_groups, _grouped_datasets, _message = self._grouped_mode_context()
         visible_param_names = [
             pname
             for pname, kind in grouped_model.parameter_kinds().items()
@@ -6292,15 +6169,13 @@ class GlobalFitTab(FitTabBase):
             self._updating_group_param_values = False
 
     def _update_group_parameter_defaults(self) -> None:
-        had_group_columns = bool(self._group_param_group_specs)
-        grouped_groups, _grouped_datasets, _message = self._grouped_mode_context()
-        preserved_state = self._current_group_param_table_state()
-        if grouped_groups and not had_group_columns:
-            self._reset_initial_group_nuisance_placeholders(preserved_state)
-        self._rebuild_group_nuisance_table(
-            preserved_state,
-            grouped_groups=grouped_groups if grouped_groups is not None else [],
-        )
+        if self._grouped_preparation is not None:
+            return
+        groups, _, _ = self._grouped_mode_context()
+        preserved = self._current_group_param_table_state()
+        if groups and not self._group_param_group_specs:
+            self._reset_initial_group_nuisance_placeholders(preserved)
+        self._rebuild_group_nuisance_table(preserved, grouped_groups=groups)
 
     def _reset_initial_group_nuisance_placeholders(
         self,
@@ -6323,10 +6198,13 @@ class GlobalFitTab(FitTabBase):
             preserved_state[pname] = updated_state
 
     def _reset_group_parameter_estimates(self) -> None:
-        grouped_groups, _grouped_datasets, _message = self._grouped_mode_context()
-        preserved_state = self._current_group_param_table_state()
-        self._clear_group_parameter_value_placeholders(preserved_state, GROUP_NUISANCE_PARAMS)
-        self._rebuild_group_nuisance_table(
-            preserved_state,
-            grouped_groups=grouped_groups if grouped_groups is not None else [],
-        )
+        self._prepare_grouped_action(self._reset_prepared_group_parameter_estimates)
+
+    def _reset_prepared_group_parameter_estimates(self, context: GroupedContext) -> None:
+        groups, _, message = context
+        if not groups and self._grouped_preparation is not None:
+            self._results_card.set_message(message, tag="Error", tone="error")
+            return
+        preserved = self._current_group_param_table_state()
+        self._clear_group_parameter_value_placeholders(preserved, GROUP_NUISANCE_PARAMS)
+        self._rebuild_group_nuisance_table(preserved, grouped_groups=groups)

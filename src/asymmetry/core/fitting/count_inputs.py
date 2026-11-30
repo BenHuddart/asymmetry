@@ -100,18 +100,23 @@ def _resolve_group_indices(
     return groups
 
 
+def grouped_count_group_specs(dataset: MuonDataset | None) -> list[tuple[int, str]]:
+    """Identify group columns from the recipe without preparing observations."""
+    if dataset is None:
+        return []
+    try:
+        run, grouping, groups, included = _count_group_setup(dataset)
+        specs = _resolve_group_indices(grouping, groups, included, len(run.histograms))
+    except ValueError:
+        return []
+    names = grouping.get("group_names")
+    names = names if isinstance(names, dict) else {}
+    return [(gid, str(names.get(gid, f"Group {gid}"))) for gid, _ in specs]
+
+
 def grouped_time_domain_available(dataset: MuonDataset | None) -> bool:
     """Check for two included groups without aligning or binning histogram arrays."""
-    if dataset is None:
-        return False
-    try:
-        run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
-        return (
-            len(_resolve_group_indices(grouping, groups_raw, included_groups, len(run.histograms)))
-            >= 2
-        )
-    except ValueError:
-        return False
+    return len(grouped_count_group_specs(dataset)) >= 2
 
 
 def _count_group_context(
@@ -315,6 +320,7 @@ def _build_one_count_group(
             if isinstance(ctx.prepared, PreparedConstituents)
             else (),
             "grouped_time_domain_bunch_factor": bunch_factor,
+            "grouped_time_domain_full_span": (float(time[0]), float(time[-1])),
             "grouped_time_domain_lifetime_corrected": bool(lifetime_corrected),
             "count_fit_raw_windows": tuple(
                 (ctx.first_good + i * bunch_factor, ctx.first_good + (i + 1) * bunch_factor - 1)

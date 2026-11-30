@@ -12,9 +12,8 @@ grouping payload that puts one detector per group. The scenario then:
    (the dedicated count-domain grouped-fit surface), selects the
    ``OscillatoryField * Exponential`` composite matching the generator's
    exp(-0.08 t)-damped precession, and runs the real grouped time-domain
-   fit synchronously (the per-group N₀/background/amplitude/phase
-   nuisances and the shared field already auto-seed from the run's own
-   counts and applied field, so a single fit call converges with
+   fit (the action seeds per-group N₀/background/amplitude/phase from
+   the fit window and uses the applied field, so one fit converges with
    average χ²ᵣ ≈ 1.0).
 
 The per-group N₀, amplitude, baseline, and relative phase fit as local
@@ -100,19 +99,13 @@ class GroupedFitYbcoKnightScenario(Scenario):
         )
         _process_events_for(milliseconds=80)
 
-        # Run the real grouped time-domain fit synchronously (worker thread,
-        # blocked on with a live event loop so the capture is deterministic —
-        # mirrors the corpus euo_ordering.py scenarios). The per-group nuisances and shared
-        # field parameter already auto-seed from the run's own counts/applied
-        # field when the table was built above, so a single fit call
-        # converges and the parameter table reads as a completed workflow
-        # instead of pre-fit defaults.
         completed = []
         single_fit_tab.grouped_fit_completed.connect(
             lambda datasets, results: completed.append(results)
         )
-        single_fit_tab._run_global_fit()
-        single_fit_tab.wait_for_fit()
+        single_fit_tab._fit_btn.click()
+        assert not single_fit_tab._grouped_preparation._overlay.isHidden()
+        assert single_fit_tab.wait_for_fit()
         assert completed and all(result[0].success for result in completed[0].values())
         _process_events_for(milliseconds=80)
         return window

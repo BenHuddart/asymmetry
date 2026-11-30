@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Switch to Individual groups without waiting for grouped fit preparation,
+  and avoid grouped count processing on FFT and F-B view switches.
+
 - Keep the toolbar, plot, inspector and status bar on the same view when
   a view is clicked during a slow switch.
 

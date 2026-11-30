@@ -48,7 +48,15 @@ def _included_groups_key(grouping: dict) -> tuple:
 
 def _grouped_recipe(run: Run) -> tuple:
     return (
+        run.run_number,
+        run.source_file,
+        repr(run.source_binding),
+        repr(run.source_assessment),
         fourier_grouping_digest(run),
+        run.grouping.get("period_mode"),
+        repr(run.grouping.get("good_window_policy")),
+        repr(run.instrument_choice),
+        repr(run.metadata),
         _included_groups_key(run.grouping),
         repr(run.grouping.get("group_names")),
         run.grouping.get("good_frames"),
@@ -74,19 +82,55 @@ def _grouped_source_descriptors(run: Run) -> Run:
     return replace(run, grouping=grouping)
 
 
-def _capture_grouped_source(dataset: MuonDataset, worker: TaskWorker) -> tuple[MuonDataset, tuple]:
-    """Freeze the same count buffers for the fingerprint and numerical build."""
-    borrowed = dataset.run
-    memo = {}
-    for array in histogram_arrays(observation_histograms(borrowed)):
-        if array is not None and id(array) not in memo:
-            check_task_cancelled(worker)
-            owned = np.array(array, copy=True, order="C")
-            owned.setflags(write=False)
-            memo[id(array)] = owned
-    source = deepcopy(borrowed, memo)
-    data = histogram_arrays(observation_histograms(source))
-    return replace(dataset, run=source), histogram_array_fingerprints(data, worker)
+@dataclass(frozen=True)
+class GroupedSourceSnapshot:
+    """Detach acquisition descriptors, then freeze count buffers on a worker."""
+
+    dataset: MuonDataset
+
+    @classmethod
+    def borrowed(cls, dataset: MuonDataset) -> GroupedSourceSnapshot:
+        run = dataset.run
+        if run is None:
+            return cls(replace(dataset, metadata=dict(dataset.metadata)))
+        arrays = histogram_arrays(observation_histograms(run))
+        snapshot = deepcopy(
+            _grouped_source_descriptors(run),
+            {id(array): array for array in arrays if array is not None},
+        )
+        return cls(replace(dataset, run=snapshot, metadata=dict(dataset.metadata)))
+
+    @staticmethod
+    def source_key(run: Run | None, *, include_content: bool = False) -> tuple:
+        if run is None:
+            return ()
+        arrays = histogram_arrays(observation_histograms(run))
+        buffers = (
+            histogram_array_fingerprints(arrays, None)
+            if include_content
+            else tuple(map(id, arrays))
+        )
+        return id(run), _grouped_recipe(run), buffers
+
+    def freeze(self, worker: TaskWorker) -> MuonDataset:
+        borrowed = self.dataset.run
+        if borrowed is None:
+            return self.dataset
+        memo = {}
+        for array in histogram_arrays(observation_histograms(borrowed)):
+            if array is not None and id(array) not in memo:
+                check_task_cancelled(worker)
+                owned = np.array(array, copy=True, order="C")
+                owned.setflags(write=False)
+                memo[id(array)] = owned
+        return replace(self.dataset, run=deepcopy(borrowed, memo))
+
+    def fingerprint(self, worker: TaskWorker) -> tuple[MuonDataset, tuple]:
+        source = self.freeze(worker)
+        arrays = (
+            histogram_arrays(observation_histograms(source.run)) if source.run is not None else ()
+        )
+        return source, histogram_array_fingerprints(arrays, worker)
 
 
 def _grouped_bytes(datasets: list[MuonDataset]) -> int:
@@ -201,12 +245,7 @@ class GroupedDisplay:
             # Context already includes the active view and display bunch factor.
             return True
         self.cancel()
-        # Detach the acquisition descriptors, borrowing the source count buffers.
-        # The worker freezes one array snapshot for both its cache key and reduction.
-        snapshot = deepcopy(
-            _grouped_source_descriptors(run),
-            {id(array): array for array in arrays if array is not None},
-        )
+        snapshot = GroupedSourceSnapshot.borrowed(dataset)
         request = _GroupedPlotRequest(
             run,
             run.grouping,
@@ -217,7 +256,9 @@ class GroupedDisplay:
             lifetime_corrected,
         )
         request.worker = self._tasks.start(
-            partial(_capture_grouped_source, _display_dataset(dataset, snapshot, factor)),
+            GroupedSourceSnapshot(
+                _display_dataset(snapshot.dataset, snapshot.dataset.run, factor)
+            ).fingerprint,
             on_finished=partial(self._on_fingerprinted, request),
             on_error=partial(self._on_error, request),
             on_cancelled=partial(self._on_cancelled, request),
