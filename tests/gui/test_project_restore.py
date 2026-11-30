@@ -818,11 +818,15 @@ def test_workspace_cancel_preserves_newer_named_autosave(monkeypatch, qapp, tmp_
         window.close()
 
 
-def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, qapp, tmp_path):
+@pytest.mark.parametrize("reuse", [False, True], ids=["new-window", "reused-window"])
+def test_project_reopens_single_rotating_projection_on_its_worker(
+    monkeypatch, qapp, tmp_path, reuse
+):
     from threading import Event, get_ident
 
     import asymmetry.gui.mainwindow as mainwindow
     from asymmetry.gui.utils import vector_projections
+    from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
     from tests.gui.test_rotating_frame_projection import _frame, _rotate, _show, _vector
 
     source = tmp_path / "rotating-source.nxs"
@@ -836,7 +840,8 @@ def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, q
 
     monkeypatch.setattr(mainwindow.MainWindow, "_load_file", sample_method(make_run))
     first = mainwindow.MainWindow()
-    first._project_model.rotating_frames[number] = _frame(rf_phase_deg=35.0)
+    saved_frame = _frame(rf_phase_deg=35.0)
+    first._project_model.rotating_frames[number] = saved_frame
     dataset = make_run(str(source))
     applied, _ = first._apply_grouping_settings_to_dataset(
         dataset, first._extract_grouping_overrides(dataset)
@@ -853,8 +858,15 @@ def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, q
     assert state["plot_state"]["rotating_frame"]["rotating"]
     path = tmp_path / "rotating.asymp"
     save_project(state, path)
-    first._clear_dirty()
-    first.close()
+    if reuse:
+        first._project_model.rotating_frames[number] = _frame(rf_phase_deg=80.0)
+        first._on_frames_changed()
+        assert first._plot_panel.fit_target_projection() == "P′_x"
+        reopened = first
+    else:
+        first._clear_dirty()
+        first.close()
+        reopened = mainwindow.MainWindow()
 
     rotate = vector_projections.rotate_selected_projections
     entered, release = Event(), Event()
@@ -869,7 +881,6 @@ def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, q
         return rotate(*args, **kwargs)
 
     monkeypatch.setattr(vector_projections, "rotate_selected_projections", held_rotation)
-    reopened = mainwindow.MainWindow()
     reopened.show()
     timer = QTimer(reopened)
 
@@ -887,6 +898,9 @@ def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, q
         assert heartbeats == [(True, "Preparing vector projections…")]
         assert reopened._plot_panel.frame_rotating()
         assert list(reopened._plot_panel._vector_subplot_datasets) == ["P′_x"]
+        fitted = reopened._fit_panel.single_dataset()
+        assert fitted.metadata["projection"] == "P′_x"
+        assert fitted.metadata[FRAME_METADATA_KEY].frame == saved_frame
         (actual,) = reopened._plot_panel._vector_subplot_datasets["P′_x"]
         np.testing.assert_allclose(actual.time, expected.time)
         np.testing.assert_allclose(actual.asymmetry, expected.asymmetry)
