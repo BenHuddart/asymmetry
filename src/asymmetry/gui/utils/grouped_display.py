@@ -13,6 +13,8 @@ import numpy as np
 from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting import build_grouped_time_domain_datasets
 from asymmetry.core.fourier.grouping_identity import fourier_grouping_digest
+from asymmetry.core.instruments.resolution import ACQUIRED_LABEL_KEYS
+from asymmetry.core.transform.constituent_counts import acquisition_grid
 from asymmetry.core.transform.preparation import observation_histograms
 from asymmetry.core.transform.rebin import binning_spec
 from asymmetry.core.transform.t0 import detector_t0_overrides
@@ -52,7 +54,28 @@ def _grouped_recipe(run: Run) -> tuple:
         run.source_file,
         repr(run.source_binding),
         repr(run.source_assessment),
-        fourier_grouping_digest(run),
+        fourier_grouping_digest(run, "fb_asymmetry"),
+        acquisition_grid(observation_histograms(run)),
+        tuple(
+            (key, repr(run.grouping.get(key)))
+            for key in sorted(ACQUIRED_LABEL_KEYS)
+            if key in run.grouping
+        ),
+        tuple(
+            (
+                repr(source.instrument_choice),
+                tuple(
+                    (key, repr(source.grouping.get(key)), repr(source.metadata.get(key)))
+                    for key in sorted(ACQUIRED_LABEL_KEYS)
+                    if key in source.grouping or key in source.metadata
+                ),
+            )
+            for source in run.grouping.get("period_inputs", ())
+        ),
+        repr(run.grouping.get("readout_set")),
+        repr(run.grouping.get("histogram_labels")),
+        repr(run.grouping.get("implicit_period_inputs")),
+        repr(run.grouping.get("period_good_frames")),
         run.grouping.get("period_mode"),
         repr(run.grouping.get("good_window_policy")),
         repr(run.instrument_choice),
@@ -125,12 +148,26 @@ class GroupedSourceSnapshot:
                 memo[id(array)] = owned
         return replace(self.dataset, run=deepcopy(borrowed, memo))
 
+    def content_key(self, worker: TaskWorker) -> tuple:
+        run = self.dataset.run
+        arrays = histogram_arrays(observation_histograms(run)) if run is not None else ()
+        return histogram_array_fingerprints(arrays, worker)
+
     def fingerprint(self, worker: TaskWorker) -> tuple[MuonDataset, tuple]:
         source = self.freeze(worker)
-        arrays = (
-            histogram_arrays(observation_histograms(source.run)) if source.run is not None else ()
-        )
-        return source, histogram_array_fingerprints(arrays, worker)
+        return source, GroupedSourceSnapshot(source).content_key(worker)
+
+
+def lookup_grouped_display(
+    cache: ReductionCache,
+    run: Run,
+    recipe: tuple,
+    fingerprints: tuple,
+    factor: int,
+    corrected: bool,
+) -> list[MuonDataset] | None:
+    key = recipe, fingerprints, factor, corrected
+    return cast(list[MuonDataset] | None, cache.lookup(run, _GROUPED_CACHE_KIND, key))
 
 
 def _grouped_bytes(datasets: list[MuonDataset]) -> int:
@@ -278,8 +315,13 @@ class GroupedDisplay:
             return
         dataset, fingerprints = captured
         key = request.cache_key(fingerprints)
-        cached = cast(
-            list[MuonDataset] | None, self._cache.lookup(request.source, _GROUPED_CACHE_KIND, key)
+        cached = lookup_grouped_display(
+            self._cache,
+            request.source,
+            request.recipe,
+            fingerprints,
+            request.factor,
+            request.lifetime_corrected,
         )
         request.worker = self._tasks.start(
             partial(request.prepare, dataset, cached),

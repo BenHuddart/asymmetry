@@ -5,18 +5,21 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
+from sys import getsizeof
 from typing import cast
 
 import numpy as np
 
 from asymmetry.core.data.combine import (
-    CombineError,
     coadd_member_windows,
     combine_runs,
     reduce_combined_run,
     runs_with_dataset_metadata,
 )
+from asymmetry.core.data.correspondence import correspondence_error
 from asymmetry.core.data.dataset import MuonDataset, Run
+from asymmetry.core.fitting.count_inputs import build_count_groups
+from asymmetry.core.fitting.engine import FitCancelledError
 from asymmetry.core.fitting.grouped_seeding import (
     seed_group_absolute_phases,
     seed_group_background_and_n0,
@@ -24,11 +27,16 @@ from asymmetry.core.fitting.grouped_seeding import (
 from asymmetry.core.fitting.grouped_time_domain import (
     GROUP_NUISANCE_PARAMS,
     GroupedTimeDomainGroup,
+    build_grouped_time_domain_datasets,
     build_grouped_time_domain_groups,
-    grouped_datasets_from_groups,
 )
-from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
-from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot, _grouped_recipe
+from asymmetry.gui.tasks import TaskCancelledError, TaskRunner, TaskWorker, check_task_cancelled
+from asymmetry.gui.utils.grouped_display import (
+    GroupedSourceSnapshot,
+    _copy_drawable,
+    _grouped_recipe,
+    lookup_grouped_display,
+)
 from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 
@@ -41,6 +49,14 @@ class PreparedGroupedFit:
     members: dict[int, list[GroupedTimeDomainGroup]]
     context: GroupedContext
     seeds: GroupSeeds
+
+
+def _grouped_metadata_bytes(metadata: dict) -> int:
+    containers = getsizeof(metadata) + sum(
+        getsizeof(key) + getsizeof(value) for key, value in metadata.items()
+    )
+    windows = metadata.get("count_fit_raw_windows", ())
+    return containers + len(windows) * (getsizeof((0, 0)) + 2 * getsizeof(0))
 
 
 def grouped_nuisance_seeds(members) -> GroupSeeds:
@@ -72,8 +88,12 @@ def prepare_grouped_fit(
     *,
     cancel_check: Callable[[], None] = lambda: None,
     seed: bool = False,
+    correspondence: tuple[str | None, ...] | None = None,
+    full_displays: dict[int, list[MuonDataset]] | None = None,
 ) -> PreparedGroupedFit:
-    members, coadd_note = coadd_grouped_members(members, coadd_mode, coadd_window, cancel_check)
+    members, coadd_note = coadd_grouped_members(
+        members, coadd_mode, coadd_window, cancel_check, correspondence=correspondence
+    )
     grouped_members = {}
     datasets = []
     seeds = {}
@@ -85,6 +105,7 @@ def prepare_grouped_fit(
         if bounds is None:
             continue
         run_label = dataset.run_label
+        run_number = int(dataset.run_number)
         try:
             groups = build_grouped_time_domain_groups(
                 dataset,
@@ -93,13 +114,16 @@ def prepare_grouped_fit(
                 lifetime_corrected=lifetime_corrected,
                 cancel_check=cancel_check,
             )
+            full_display = full_displays.get(run_number) if full_displays is not None else None
+            if full_display is None:
+                full_display = build_grouped_time_domain_datasets(
+                    dataset, cancel_check=cancel_check
+                )
         except ValueError as exc:
             skipped.append(f"{run_label}: {exc}")
             continue
-        grouped_members[int(dataset.run_number)] = groups
-        datasets.extend(
-            grouped_datasets_from_groups(groups, lifetime_corrected=True, cancel_check=cancel_check)
-        )
+        grouped_members[run_number] = groups
+        datasets.extend(full_display)
         if seed:
             seeds.update(grouped_nuisance_seeds({dataset.run_number: groups}))
         if not first_label:
@@ -126,6 +150,8 @@ def coadd_grouped_members(
     mode: str,
     window: int,
     cancel_check: Callable[[], None] = lambda: None,
+    *,
+    correspondence: tuple[str | None, ...] | None = None,
 ) -> tuple[list[MuonDataset], str]:
     """Co-add successive members per the Smooth/Bin control before fitting.
 
@@ -148,28 +174,48 @@ def coadd_grouped_members(
 
     verb = "binned" if mode == "bin" else "smoothed"
     combined: list[MuonDataset] = []
-    failures = 0
-    for indices in windows:
+    failures = []
+    for index, indices in enumerate(windows):
         cancel_check()
         window_datasets = [member_datasets[i] for i in indices]
-        # Ordered master labels include the displayed scalar overrides.
         runs = runs_with_dataset_metadata(window_datasets)
+        error = correspondence[index] if correspondence else None
         if len(runs) != len(window_datasets):
-            # A member without source histograms can't be co-added; keep the
-            # window's members un-combined rather than silently dropping data.
-            combined.extend(window_datasets)
-            failures += 1
-            continue
-        try:
-            combined_run = combine_runs(runs, sign=1, cancel_check=cancel_check)
-            combined.append(reduce_combined_run(combined_run, cancel_check=cancel_check))
-        except (CombineError, ValueError):
-            combined.extend(window_datasets)
-            failures += 1
-    note = f"Co-add ({verb}, {window} runs/fit): {len(windows)} combined members."
+            error = "no source histograms"
+        if error is None:
+            try:
+                combined_run = combine_runs(runs, sign=1, cancel_check=cancel_check)
+                combined.append(reduce_combined_run(combined_run, cancel_check=cancel_check))
+                continue
+            except ValueError as exc:
+                error = str(exc)
+        labels = ", ".join(str(dataset.run_label) for dataset in window_datasets)
+        failures.append(f"{labels}: {error}")
+        combined.extend(window_datasets)
+    note = f"Co-add ({verb}, {window} runs/fit): {len(windows) - len(failures)} combined members."
     if failures:
-        note += f" ({failures} window(s) left un-combined — no source histograms.)"
+        note += f" ({len(failures)} window(s) left un-combined: {'; '.join(failures)}.)"
     return combined, note
+
+
+def fit_count_domain_with_seed(call, dataset, group_id, params, *, cancel_callback):
+    """Establish the first-bin normalization on the count-fit worker."""
+
+    def check_cancelled():
+        if cancel_callback():
+            raise FitCancelledError
+
+    try:
+        (group,) = build_count_groups(
+            dataset, [group_id], lifetime_corrected=False, cancel_check=check_cancelled
+        )
+    except ValueError:
+        # The fit still validates its own crop when the full range is unusable.
+        pass
+    else:
+        if group.counts.size:
+            params["N0"].value = float(group.counts[0])
+    return call(cancel_callback=cancel_callback)
 
 
 def grouped_fit_bounds(dataset: MuonDataset) -> tuple[float, float] | None:
@@ -180,7 +226,7 @@ def grouped_fit_bounds(dataset: MuonDataset) -> tuple[float, float] | None:
 @dataclass(eq=False)
 class _FitPreparationRequest:
     context_key: tuple
-    anchor: Run | None
+    source_runs: tuple[Run | None, ...]
     recipe: tuple[bool, str, int]
     callback: Callable[[PreparedGroupedFit], None]
     worker: TaskWorker = field(init=False)
@@ -190,11 +236,24 @@ class _FitPreparationRequest:
 class _CapturedFitInputs:
     datasets: list[MuonDataset]
     key: tuple
+    borrowed: list[GroupedSourceSnapshot]
+    correspondence: tuple[str | None, ...] | None
 
     @classmethod
-    def capture(cls, sources, worker: TaskWorker) -> _CapturedFitInputs:
+    def capture(
+        cls, sources: list[GroupedSourceSnapshot], coadd: tuple[str, int], worker: TaskWorker
+    ) -> _CapturedFitInputs:
         datasets = []
         key = []
+        mode, window = coadd
+        correspondence = None
+        if mode != "off" and len(sources) > 1:
+            conflicts = []
+            for indices in coadd_member_windows(len(sources), mode=mode, window=window):
+                check_task_cancelled(worker)
+                runs = runs_with_dataset_metadata([sources[i].dataset for i in indices])
+                conflicts.append(correspondence_error(runs))
+            correspondence = tuple(conflicts)
         for source in sources:
             check_task_cancelled(worker)
             dataset, fingerprint = source.fingerprint(worker)
@@ -202,19 +261,42 @@ class _CapturedFitInputs:
             datasets.append(dataset)
             recipe = _grouped_recipe(dataset.run) if dataset.run is not None else None
             key.append((recipe, fingerprint, grouped_fit_bounds(dataset), repr(dataset.metadata)))
-        return cls(datasets, tuple(key))
+        captured = cls(datasets, tuple(key), sources, correspondence)
+        captured.require_unchanged_borrowed_inputs(worker)
+        return captured
 
-    def prepare(self, recipe: tuple[bool, str, int], worker: TaskWorker) -> PreparedGroupedFit:
-        return prepare_grouped_fit(
-            self.datasets, *recipe, cancel_check=partial(check_task_cancelled, worker), seed=True
+    def require_unchanged_borrowed_inputs(self, worker: TaskWorker) -> None:
+        for source, (_, fingerprint, bounds, _) in zip(self.borrowed, self.key, strict=True):
+            if fingerprint != source.content_key(worker) or bounds != grouped_fit_bounds(
+                source.dataset
+            ):
+                raise TaskCancelledError
+
+    def prepare(
+        self,
+        recipe: tuple[bool, str, int],
+        full_displays: dict[int, list[MuonDataset]],
+        worker: TaskWorker,
+    ) -> PreparedGroupedFit:
+        result = prepare_grouped_fit(
+            self.datasets,
+            *recipe,
+            cancel_check=partial(check_task_cancelled, worker),
+            seed=True,
+            correspondence=self.correspondence,
+            full_displays={
+                run: _copy_drawable(displays, worker) for run, displays in full_displays.items()
+            },
         )
+        self.require_unchanged_borrowed_inputs(worker)
+        return result
 
 
 class GroupedFitPreparation:
     """Own the scoped observations required by one explicit fit form action."""
 
     def __init__(self, target, tasks: TaskRunner, cache: ReductionCache, context, publish_error):
-        self._overlay = LoadingOverlay(target)
+        self._overlay = LoadingOverlay(target, on_cancel=self.cancel)
         self._tasks = tasks
         self._cache = cache
         self._context = context
@@ -232,14 +314,14 @@ class GroupedFitPreparation:
         self.cancel()
         request = _FitPreparationRequest(
             self._context(),
-            next((ds.run for ds in members if ds.run is not None), None),
+            tuple(ds.run for ds in members),
             (lifetime_corrected, coadd_mode, coadd_window),
             callback,
         )
         snapshots = [GroupedSourceSnapshot.borrowed(ds) for ds in members]
         self._start_stage(
             request,
-            partial(_CapturedFitInputs.capture, snapshots),
+            partial(_CapturedFitInputs.capture, snapshots, (coadd_mode, coadd_window)),
             partial(self._captured, request),
         )
         self._request = request
@@ -271,17 +353,27 @@ class GroupedFitPreparation:
     def _captured(self, request: _FitPreparationRequest, captured: _CapturedFitInputs) -> None:
         if not self._is_current(request):
             return
-        key = request.recipe, captured.key
-        if request.anchor is not None:
-            cached = cast(
-                PreparedGroupedFit | None, self._cache.lookup(request.anchor, "grouped_fit", key)
-            )
+        key = request.recipe, captured.key, captured.correspondence
+        anchor = next((run for run in request.source_runs if run is not None), None)
+        if anchor is not None:
+            cached = cast(PreparedGroupedFit | None, self._cache.lookup(anchor, "grouped_fit", key))
             if cached is not None:
                 self._cancelled(request)
                 request.callback(cached)
                 return
+        full_displays = {}
+        if request.recipe[1] == "off":
+            for run, dataset, (recipe, fingerprint, *_) in zip(
+                request.source_runs, captured.datasets, captured.key, strict=True
+            ):
+                if run is not None:
+                    display = lookup_grouped_display(self._cache, run, recipe, fingerprint, 1, True)
+                    if display is not None:
+                        full_displays[int(dataset.run_number)] = display
         self._start_stage(
-            request, partial(captured.prepare, request.recipe), partial(self._finish, request, key)
+            request,
+            partial(captured.prepare, request.recipe, full_displays),
+            partial(self._finish, request, key),
         )
 
     def _finish(
@@ -289,22 +381,25 @@ class GroupedFitPreparation:
     ) -> None:
         if not self._is_current(request):
             return
-        if request.anchor is not None:
+        anchor = next((run for run in request.source_runs if run is not None), None)
+        if anchor is not None:
             count_bytes = sum(
                 g.time.nbytes
                 + g.counts.nbytes
                 + g.error.nbytes
                 + (g.detector_counts.nbytes if g.detector_counts is not None else 0)
+                + _grouped_metadata_bytes(g.metadata)
                 for groups in prepared.members.values()
                 for g in groups
             )
             dataset_bytes = sum(
-                ds.time.nbytes + ds.asymmetry.nbytes + ds.error.nbytes
+                ds.time.nbytes
+                + ds.asymmetry.nbytes
+                + ds.error.nbytes
+                + _grouped_metadata_bytes(ds.metadata)
                 for ds in prepared.context[1] or ()
             )
-            self._cache.store(
-                request.anchor, "grouped_fit", key, prepared, count_bytes + dataset_bytes
-            )
+            self._cache.store(anchor, "grouped_fit", key, prepared, count_bytes + dataset_bytes)
         self._cancelled(request)
         request.callback(prepared)
 

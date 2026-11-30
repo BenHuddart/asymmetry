@@ -186,9 +186,11 @@ The toolbar stays available while **Individual groups** prepares a large run.
 The plot shows **Preparing individual groups for run …** during preparation.
 Choose another view to leave the grouped plot and show the new representation.
 **Run grouped fit** and **Preview** prepare the counts within the fit range
-and display **Preparing grouped fit observations…** while they work. The
-first preparation fills any empty per-group initial values. Use **Reset to Estimates**
-in the per-group parameter section to estimate them again.
+and check the full traces used for the fit output. They display
+**Preparing grouped fit observations…** during this step. Choose **Cancel**
+to stop preparation. The first preparation fills empty per-group initial
+values. Use **Reset to Estimates** in the per-group parameter section to
+estimate them again.
 
 **Raw counts** plots counts for each detector group, and **Individual groups**
 plots lifetime-corrected counts. **Bunch:** combines the grouping's fixed bins

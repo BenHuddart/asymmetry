@@ -2068,10 +2068,9 @@ def test_grouped_mode_context_uses_current_fit_window(qapp: QApplication, object
     assert len(groups) == len(traces) == 2
     for group, trace in zip(groups, traces, strict=True):
         np.testing.assert_allclose(group.time, [0.1, 0.2])
-        np.testing.assert_allclose(trace.time, group.time)
+        np.testing.assert_allclose(trace.time, [0.0, 0.1, 0.2, 0.3])
         assert group.metadata["grouped_time_domain_lifetime_corrected"] == (objective == "gaussian")
         assert trace.metadata["grouped_time_domain_lifetime_corrected"]
-        assert trace.metadata["grouped_time_domain_full_span"] == pytest.approx((0.0, 0.3))
 
 
 def test_grouped_context_builds_members_for_multiple_runs(qapp: QApplication) -> None:

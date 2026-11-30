@@ -58,6 +58,22 @@ def _physics_row(tab, name: str) -> int:
     raise AssertionError(f"physics param {name!r} not found")
 
 
+def _prepared_parameters(tab, runs):
+    params = {}
+
+    def collect(_context):
+        config = tab._parse_grouped_parameter_configuration()
+        for run in runs:
+            groups = tab._grouped_members[run]
+            params[run] = next(
+                iter(tab._build_grouped_initial_params(groups, config, run_number=run).values())
+            )
+
+    tab._prepare_grouped_action(collect)
+    assert tab.wait_for_fit()
+    return params
+
+
 def test_batch_nuisance_seeds_differ_per_dataset(qapp) -> None:
     # Each member dataset's groups are seeded from their OWN data (FFT phase,
     # counts), not a single representative run's.
@@ -69,17 +85,109 @@ def test_batch_nuisance_seeds_differ_per_dataset(qapp) -> None:
             _member(402, field=250.0, phi=1.2, seed=2),
         ]
     )
-    cfg = tab._parse_grouped_parameter_configuration()
-    seeds = {}
-    for run in (401, 402):
-        groups = tab._grouped_members[run]
-        params = tab._build_grouped_initial_params(groups, cfg, run_number=run)
-        first = next(iter(params.values()))
-        seeds[run] = (first["relative_phase"].value, first["N0"].value)
-    # The two runs were injected with different phases/statistics, so their
-    # per-group nuisance seeds must differ.
-    assert seeds[401][0] != pytest.approx(seeds[402][0])
-    assert seeds[401][1] != pytest.approx(seeds[402][1])
+    seeds = _prepared_parameters(tab, (401, 402))
+    assert seeds[401]["relative_phase"].value != pytest.approx(seeds[402]["relative_phase"].value)
+    assert seeds[401]["N0"].value != pytest.approx(seeds[402]["N0"].value)
+
+
+def _prepare_context(tab):
+    result = []
+    tab._prepare_grouped_action(
+        lambda context: result.append((context, tuple(tab._grouped_members)))
+    )
+    assert tab.wait_for_fit()
+    assert len(result) == 1
+    return result[0]
+
+
+def test_grouped_coadd_requires_independent_source_buffers_even_on_cache_hit(qapp) -> None:
+    from tests.gui.test_fit_panel_tabs import _grouped_run_dataset
+
+    win = MultiGroupFitWindow()
+    tab = win._batch_fit_tab
+    first = _grouped_run_dataset(421, 5.0)
+    second = _grouped_run_dataset(422, 5.0)
+    first.run.source_file = "first.nxs"
+    second.run.source_file = "second.nxs"
+    acquired = np.array([120.0, 115.0, 110.0, 105.0, 100.0])
+    first.run.histograms[0].counts = acquired[:-1]
+    second.run.histograms[0].counts = acquired[1:]
+    tab.set_member_datasets([first, second])
+    tab._coadd_mode = "bin"
+    tab._coadd_window = 2
+
+    (_, _, note), members = _prepare_context(tab)
+    assert members == (421, 422)
+    assert "left un-combined" in note
+    assert (
+        "421, 422: Run arithmetic requires independent observations"
+        in tab._grouped_context_label.text()
+    )
+
+    second.run.histograms[0].counts = acquired[1:].copy()
+    (_, _, note), members = _prepare_context(tab)
+    assert members == (421,)
+    assert "left un-combined" not in note
+
+    second.run.histograms[0].counts = acquired[1:]
+    (_, _, note), members = _prepare_context(tab)
+    assert members == (421, 422)
+    assert "left un-combined" in note
+
+
+def test_grouped_warm_preparation_revalidates_acquired_readout_choice(qapp) -> None:
+    from tests.core.test_readout_overlap import gps_run
+
+    run = gps_run({1: [7, 8], 2: [9, 10]})
+    run.run_number = 431
+    run.grouping["readout_set"] = "individual"
+    times = np.arange(40) * 0.1
+    dataset = MuonDataset(times, np.zeros_like(times), np.ones_like(times), run=run)
+    win = MultiGroupFitWindow()
+    win.set_dataset(dataset)
+    tab = win._single_fit_tab
+
+    (_, traces, _), members = _prepare_context(tab)
+    assert len(traces) == 2
+    assert members == (431,)
+
+    run.grouping["readout_set"] = "hardware_combined"
+    (_, traces, reason), members = _prepare_context(tab)
+    assert traces is None
+    assert not members
+    assert "outside readout set" in reason
+
+
+def test_grouped_batch_finds_first_member_with_two_included_groups(qapp) -> None:
+    win = MultiGroupFitWindow()
+    tab = win._batch_fit_tab
+    first = _member(451, field=100.0, phi=0.3, seed=31)
+    first.run.grouping["included_groups"] = {2: False}
+    second = _member(452, field=150.0, phi=0.6, seed=32)
+    tab.set_member_datasets([first, second])
+    assert tab._fit_btn.isEnabled()
+    assert _prepare_context(tab)[1] == (452,)
+    assert (
+        "451: Grouped time-domain fitting requires at least two included detector groups"
+        in tab._grouped_context_label.text()
+    )
+
+
+def test_blocking_grouped_batch_keeps_member_binding_for_next_fit(qapp) -> None:
+    win = MultiGroupFitWindow()
+    tab = win._batch_fit_tab
+    members = [
+        _member(441, field=100.0, phi=0.3, seed=21),
+        _member(442, field=150.0, phi=0.6, seed=22),
+    ]
+    tab.set_member_datasets(members)
+    assert _prepare_context(tab)[1] == (441, 442)
+
+    tab.set_fit_blocked(True, "Fit temporarily blocked")
+    assert not tab._fit_btn.isEnabled()
+    tab.set_fit_blocked(False)
+    assert tab._fit_btn.isEnabled()
+    assert _prepare_context(tab)[1] == (441, 442)
 
 
 def test_grouped_batch_default_classification_is_local(qapp) -> None:
@@ -115,8 +223,11 @@ def test_batch_seed_helper_is_cached(qapp) -> None:
     tab.set_member_datasets(
         [_member(403, field=100.0, phi=0.3, seed=3), _member(404, field=120.0, phi=0.7, seed=4)]
     )
-    first = tab._grouped_member_nuisance_seeds()
-    assert first is tab._grouped_member_nuisance_seeds()  # cache hit (no recompute)
+    seeds = []
+    for _ in range(2):
+        tab._prepare_grouped_action(lambda _: seeds.append(tab._grouped_member_nuisance_seeds()))
+        assert tab.wait_for_fit()
+    assert seeds[0] and seeds[0] is seeds[1]
 
 
 def test_batch_physics_chain_seeds_local_per_run_global_averaged(qapp) -> None:
@@ -133,9 +244,7 @@ def test_batch_physics_chain_seeds_local_per_run_global_averaged(qapp) -> None:
     assert tab._inherited_model_dict is not None
 
     def lambda_seed(run: int) -> float:
-        cfg = tab._parse_grouped_parameter_configuration()
-        params = tab._build_grouped_initial_params(tab._grouped_members[run], cfg, run_number=run)
-        return next(iter(params.values()))["Lambda"].value
+        return _prepared_parameters(tab, (run,))[run]["Lambda"].value
 
     # Default role is Local (D5) → each run seeds from its own single fit.
     assert lambda_seed(405) == pytest.approx(0.5)
@@ -170,12 +279,9 @@ def test_batch_physics_fixed_value_typed_after_inheritance_reaches_fit(qapp) -> 
     tab._group_model_table.cellWidget(row, 2).setCurrentText("Fixed")
     tab._group_model_table.item(row, 1).setText("2.5")
 
-    cfg = tab._parse_grouped_parameter_configuration()
-    for run in (415, 416):
-        params = tab._build_grouped_initial_params(tab._grouped_members[run], cfg, run_number=run)
-        lam = next(iter(params.values()))["Lambda"]
-        assert lam.fixed
-        assert lam.value == pytest.approx(2.5)
+    for params in _prepared_parameters(tab, (415, 416)).values():
+        assert params["Lambda"].fixed
+        assert params["Lambda"].value == pytest.approx(2.5)
 
 
 def test_send_to_batch_copies_model_and_seeds(qapp) -> None:

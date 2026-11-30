@@ -172,47 +172,33 @@ def build_grouped_time_domain_datasets(
             lifetime_corrected=lifetime_corrected,
             cancel_check=cancel_check,
         )
-        grouped_datasets = grouped_datasets_from_groups(groups, cancel_check=cancel_check)
+        y_label = "Lifetime-corrected counts" if lifetime_corrected else "Counts"
+        grouped_datasets: list[MuonDataset] = []
+        for index, group in enumerate(groups, start=1):
+            if cancel_check is not None:
+                cancel_check()
+            synthetic_run_number = _group_dataset_run_number(group.source_run_number, index)
+            metadata = {
+                **dict(group.metadata),
+                "run_number": synthetic_run_number,
+                "run_label": str(group.group_name),
+                "source_run_number": group.source_run_number,
+                "deadtime_outcome": group.deadtime.to_dict(),
+                "x_label": "Time (µs)",
+                "y_label": y_label,
+            }
+            grouped_datasets.append(
+                MuonDataset(
+                    time=np.asarray(group.time, dtype=float).copy(),
+                    asymmetry=np.asarray(group.counts, dtype=float).copy(),
+                    error=np.asarray(group.error, dtype=float).copy(),
+                    metadata=metadata,
+                    run=None,
+                )
+            )
         bins = grouped_datasets[0].n_points if grouped_datasets else 0
         perf.detail(n_groups=len(grouped_datasets), bins=bins)
         return grouped_datasets
-
-
-def grouped_datasets_from_groups(
-    groups: list[GroupedTimeDomainGroup],
-    *,
-    lifetime_corrected: bool | None = None,
-    cancel_check: Callable[[], None] | None = None,
-) -> list[MuonDataset]:
-    """Give prepared observations their plot identities and count units."""
-    datasets = []
-    for index, group in enumerate(groups, start=1):
-        if cancel_check is not None:
-            cancel_check()
-        corrected = group.metadata["grouped_time_domain_lifetime_corrected"]
-        use_corrected = corrected if lifetime_corrected is None else lifetime_corrected
-        scale = 1.0
-        if use_corrected != corrected:
-            sign = 1 if use_corrected else -1
-            scale = np.exp(sign * group.time / MUON_LIFETIME_US)
-        metadata = group.metadata | {
-            "run_number": _group_dataset_run_number(group.source_run_number, index),
-            "run_label": str(group.group_name),
-            "source_run_number": group.source_run_number,
-            "deadtime_outcome": group.deadtime.to_dict(),
-            "grouped_time_domain_lifetime_corrected": use_corrected,
-            "x_label": "Time (µs)",
-            "y_label": "Lifetime-corrected counts" if use_corrected else "Counts",
-        }
-        datasets.append(
-            MuonDataset(
-                time=group.time.copy(),
-                asymmetry=group.counts * scale,
-                error=group.error * scale,
-                metadata=metadata,
-            )
-        )
-    return datasets
 
 
 def build_grouped_time_domain_groups(

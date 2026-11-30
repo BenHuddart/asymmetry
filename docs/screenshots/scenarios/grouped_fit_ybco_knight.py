@@ -5,7 +5,7 @@ grouping payload that puts one detector per group. The scenario then:
 
 1. Selects the run.
 2. Switches the central plot workspace to the **Individual Groups**
-   domain so the four per-group asymmetries are visible side by side, and
+   domain so the four lifetime-corrected count traces are visible, and
    zooms the time axis to ~1.5 µs so the ~2.72 MHz Larmor oscillations
    resolve individually instead of rendering as a near-solid band.
 3. Opens the Fit dock, which auto-engages the **MultiGroupFitWindow**
@@ -67,7 +67,7 @@ class GroupedFitYbcoKnightScenario(Scenario):
         )
 
         # Switch to the Individual Groups domain so the four per-group
-        # asymmetries are shown in the central plot. The fit dock then
+        # count traces are shown in the central plot. The fit dock then
         # auto-engages the MultiGroupFitWindow via _sync_fit_dock_mode().
         window._on_domain_button_clicked("groups")
         pump_until(lambda: len(window._plot_panel._grouped_time_subplot_datasets) == 4)

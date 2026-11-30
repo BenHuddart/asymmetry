@@ -240,7 +240,7 @@ def test_colliding_model_name_reports_error(qapp, fb_dataset):
     window._target_combo.setCurrentIndex(1)  # fb
     tab = window._single_fit_tab
     with pytest.raises(ValueError, match="collide with reserved count-fit names"):
-        tab._count_fit_seed_params(fb_dataset, _Model(), mode="fb")
+        tab._count_fit_seed_params(_Model(), mode="fb")
 
 
 def test_separation_control_supplies_fixed_input_to_both_tabs(qapp, fb_dataset):
@@ -252,7 +252,7 @@ def test_separation_control_supplies_fixed_input_to_both_tabs(qapp, fb_dataset):
     window._dpsep_spin.setValue(0.324)
     assert "fit" not in [check.text() for check in window.findChildren(QCheckBox)]
     for tab in (window._single_fit_tab, window._batch_fit_tab):
-        params = tab._count_fit_seed_params(fb_dataset, tab._grouped_fit_model(), mode="single")
+        params = tab._count_fit_seed_params(tab._grouped_fit_model(), mode="single")
         assert params["dpsep"].fixed
         assert params["dpsep"].value == pytest.approx(0.324)
 
@@ -657,5 +657,5 @@ def test_count_scan_is_not_a_persisted_authored_recipe(qapp, fb_dataset):
     restored.restore_state(state)
     assert restored._dpsep_spin.value() == 0
     assert "dpsep" not in restored._single_fit_tab._count_fit_seed_params(
-        fb_dataset, restored._single_fit_tab._grouped_fit_model(), mode="single"
+        restored._single_fit_tab._grouped_fit_model(), mode="single"
     )

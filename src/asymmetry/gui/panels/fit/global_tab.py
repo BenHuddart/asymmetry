@@ -60,7 +60,6 @@ from asymmetry.core.fitting.global_search.trend_objective import left_out_note
 from asymmetry.core.fitting.grouped_time_domain import (
     GROUP_NUISANCE_PARAMS,
     _group_dataset_run_number,
-    build_count_group,
     build_grouped_count_model,
     fit_grouped_series,
     fit_grouped_time_domain,
@@ -102,6 +101,7 @@ from asymmetry.gui.panels.fit.grouped_preparation import (
     GroupedContext,
     GroupedFitPreparation,
     PreparedGroupedFit,
+    fit_count_domain_with_seed,
     grouped_fit_bounds,
     grouped_nuisance_seeds,
     prepare_grouped_fit,
@@ -325,11 +325,6 @@ def _finite_time_span(time_values) -> tuple[float, float]:
     if finite.size:
         return float(finite.min()), float(finite.max())
     return float(values.min()), float(values.max())
-
-
-def _grouped_display_span(dataset: MuonDataset) -> tuple[float, float]:
-    span = dataset.metadata.get("grouped_time_domain_full_span")
-    return tuple(span) if span is not None else _finite_time_span(dataset.time)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1936,6 +1931,7 @@ class GlobalFitTab(FitTabBase):
         # Only the grouped surface's seeds describe the active run; the batch
         # table's describe its members and follow ``set_datasets`` instead.
         if not self.is_grouped_time_domain_mode():
+            self._update_mode_ui(preserve_result=False)
             return
         self._reseed_grouped_model_table()
         if not same_dataset:
@@ -3390,6 +3386,7 @@ class GlobalFitTab(FitTabBase):
     def set_count_fit_mode(self, mode: str) -> None:
         """Select the count-domain fit target: ``all``, ``fb`` or ``single``."""
         self._count_fit_mode = mode if mode in ("all", "fb", "single") else "all"
+        self.invalidate_grouped_preparation()
 
     def set_count_fit_cost(self, cost: str) -> None:
         """Select the count-fit cost: ``poisson`` (default) or ``gaussian``."""
@@ -3476,15 +3473,7 @@ class GlobalFitTab(FitTabBase):
             return lo, hi
         return None, None
 
-    def _count_n0_seed(self, dataset: MuonDataset, group_id: int) -> float:
-        try:
-            group = build_count_group(dataset, group_id, lifetime_corrected=False)
-        except ValueError:
-            return 1.0
-        counts = np.asarray(group.counts, dtype=float)
-        return float(counts[0]) if counts.size else 1.0
-
-    def _count_fit_seed_params(self, dataset: MuonDataset, model, *, mode: str) -> ParameterSet:
+    def _count_fit_seed_params(self, model, *, mode: str) -> ParameterSet:
         """Seed a count-fit parameter set with the model amplitude left FREE.
 
         Count modes recover the asymmetry amplitude itself (carried by the model),
@@ -3500,7 +3489,7 @@ class GlobalFitTab(FitTabBase):
                 "rename them before running a count-domain fit."
             )
 
-        config = self._parse_grouped_parameter_configuration()
+        config = self._parse_grouped_parameter_configuration(include_nuisance=False)
         model_values = dict(config["model_values"])
         bounds = dict(config["bounds"])
         fixed = set(config["fixed"])
@@ -3540,16 +3529,11 @@ class GlobalFitTab(FitTabBase):
                     )
                 )
 
-        forward, backward = self._count_fb_groups(dataset)
+        params.add(Parameter(name="N0", value=1.0, min=0.0))
+        params.add(Parameter(name="background", value=0.0, min=0.0))
         if mode == "fb":
-            params.add(Parameter(name="N0", value=self._count_n0_seed(dataset, forward), min=0.0))
-            params.add(Parameter(name="background", value=0.0, min=0.0))
             params.add(Parameter(name="background_b", value=0.0, min=0.0))
             params.add(Parameter(name="alpha", value=1.0, min=0.05, max=20.0))
-        else:
-            target = backward if self._count_single_side == "backward" else forward
-            params.add(Parameter(name="N0", value=self._count_n0_seed(dataset, target), min=0.0))
-            params.add(Parameter(name="background", value=0.0, min=0.0))
         if self._count_fit_t0:
             params.add(Parameter(name="t0", value=0.0, min=-0.1, max=0.1))
         if self._count_baseline:
@@ -3586,7 +3570,7 @@ class GlobalFitTab(FitTabBase):
 
         model = self._grouped_fit_model()
         try:
-            params = self._count_fit_seed_params(dataset, model, mode=self._count_fit_mode)
+            params = self._count_fit_seed_params(model, mode=self._count_fit_mode)
         except ValueError as exc:
             self._results_card.set_message(str(exc), tag="Error", tone="error")
             return
@@ -3603,6 +3587,7 @@ class GlobalFitTab(FitTabBase):
         # the fit that actually ran. The TaskRunner relay invokes the closures
         # on the GUI thread.
         if self._count_fit_mode == "fb":
+            target = forward
             call = functools.partial(
                 fit_fb_alpha,
                 dataset,
@@ -3646,7 +3631,7 @@ class GlobalFitTab(FitTabBase):
 
         self._count_fit_worker = _start_fit_call(
             self,
-            call,
+            functools.partial(fit_count_domain_with_seed, call, dataset, target, params),
             on_finished=on_finished,
             on_error=self._on_count_fit_error,
             on_cancelled=self._on_count_fit_cancelled,
@@ -4243,7 +4228,7 @@ class GlobalFitTab(FitTabBase):
             for pname, kind in launch.model.parameter_kinds().items():
                 if kind is ParameterKind.AMPLITUDE:
                     param_dict.setdefault(pname, 1.0)
-            fit_t_min, fit_t_max = _grouped_display_span(dataset)
+            fit_t_min, fit_t_max = _finite_time_span(dataset.time)
             n_samples = fit_curve_sample_count(launch.model, param_dict, fit_t_min, fit_t_max)
             t_fit = np.linspace(fit_t_min, fit_t_max, n_samples)
             y_fit = grouped_model(t_fit, **param_dict)
@@ -5087,7 +5072,7 @@ class GlobalFitTab(FitTabBase):
                     param_dict.setdefault(pname, 1.0)
             # Every group was fitted over the launch run's span; a member with no
             # run behind it (no active dataset) falls back to its own samples.
-            fit_t_min, fit_t_max = launch.time_span or _grouped_display_span(dataset)
+            fit_t_min, fit_t_max = launch.time_span or _finite_time_span(dataset.time)
             n_samples = fit_curve_sample_count(
                 launch.model,
                 param_dict,
@@ -5407,7 +5392,8 @@ class GlobalFitTab(FitTabBase):
                 preparation.invalidate_stale()
                 members = self._grouped_member_datasets()
                 specs = next(
-                    (specs for ds in members if (specs := grouped_count_group_specs(ds))), []
+                    (specs for ds in members if len(specs := grouped_count_group_specs(ds)) >= 2),
+                    [],
                 )
                 ready = len(specs) >= 2
                 message = (
@@ -5422,7 +5408,8 @@ class GlobalFitTab(FitTabBase):
                 self._rebuild_group_nuisance_table(
                     preserved, grouped_groups=groups, group_specs=specs
                 )
-            self._grouped_context_label.setText(message)
+            if preparation is None or not preserve_result or self._fit_blocked or not ready:
+                self._grouped_context_label.setText(message)
             self._fit_btn.setEnabled(ready and (not self._fit_blocked) and editable)
             self._fit_btn.setToolTip(self._fit_block_reason if self._fit_blocked else message)
             self._preview_btn.setEnabled(ready and (not self._fit_blocked) and editable)
@@ -5476,6 +5463,7 @@ class GlobalFitTab(FitTabBase):
                 for ds in self._grouped_member_datasets()
             ),
             self._fit_blocked,
+            self._count_fit_mode,
             self._count_fit_cost,
             self._coadd_mode,
             self._coadd_window,
@@ -5496,7 +5484,8 @@ class GlobalFitTab(FitTabBase):
     def _publish_grouped_fit(self, action, prepared: PreparedGroupedFit) -> None:
         self._grouped_members = dict(prepared.members)
         self._grouped_seeds = prepared.seeds
-        groups, _, _ = prepared.context
+        groups, _, message = prepared.context
+        self._grouped_context_label.setText(message)
         if groups:
             self._rebuild_group_nuisance_table(
                 self._current_group_param_table_state(), grouped_groups=groups
@@ -5511,6 +5500,7 @@ class GlobalFitTab(FitTabBase):
         """Resolve standalone grouped forms over their current fit members."""
         if self._fit_blocked or not self.is_grouped_time_domain_mode():
             self._grouped_members = {}
+            self._grouped_context_cache = None
             return None, None, self._fit_block_reason or "Grouped fitting is unavailable."
         key = self._grouped_fit_key(include_content=True)
         if self._grouped_context_cache is None or self._grouped_context_cache[0] != key:
@@ -5647,7 +5637,7 @@ class GlobalFitTab(FitTabBase):
             by_run = self._grouped_seeds
             if by_run is None:
                 by_run = grouped_nuisance_seeds({run: grouped_groups})
-            seeds = by_run.get(run, {})
+            seeds = next(iter(by_run.values()), {})
         deferred = self._grouped_preparation is not None and not grouped_groups
 
         for row, name in enumerate(GROUP_NUISANCE_PARAMS):
@@ -5876,7 +5866,9 @@ class GlobalFitTab(FitTabBase):
             }
         )
 
-    def _parse_grouped_parameter_configuration(self) -> dict[str, object]:
+    def _parse_grouped_parameter_configuration(
+        self, *, include_nuisance: bool = True
+    ) -> dict[str, object]:
         global_params: list[str] = []
         from asymmetry.core.fitting.analysis_history import analysis_block_reason
 
@@ -5898,7 +5890,8 @@ class GlobalFitTab(FitTabBase):
         group_type_column = self._group_param_type_column()
         group_min_column = self._group_param_min_column()
         actual_group_ids = [group_id for group_id, _name in self._group_param_group_specs]
-        for row in range(self._group_param_table.rowCount()):
+        nuisance_rows = self._group_param_table.rowCount() if include_nuisance else 0
+        for row in range(nuisance_rows):
             name_item = self._group_param_table.item(row, 0)
             pname = name_item.data(Qt.ItemDataRole.UserRole) if name_item else None
             if not isinstance(pname, str):

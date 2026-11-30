@@ -15,8 +15,10 @@ paths alike.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 from asymmetry.gui.styles import tokens
 
@@ -24,7 +26,7 @@ from asymmetry.gui.styles import tokens
 class LoadingOverlay(QWidget):
     """Translucent busy overlay parented to (and covering) ``target``."""
 
-    def __init__(self, target: QWidget) -> None:
+    def __init__(self, target: QWidget, *, on_cancel: Callable[[], None] | None = None) -> None:
         super().__init__(target)
         self._target = target
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -55,6 +57,11 @@ class LoadingOverlay(QWidget):
             f"QProgressBar::chunk {{ background-color: {tokens.ACCENT}; border-radius: 2px; }}"
         )
         layout.addWidget(self._bar, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        if on_cancel is not None:
+            cancel = QPushButton("Cancel", self)
+            cancel.clicked.connect(on_cancel)
+            layout.addWidget(cancel, alignment=Qt.AlignmentFlag.AlignCenter)
 
         # Follow the target's geometry: resizes and moves both reach us through
         # the event filter so the scrim never lags behind the panel.

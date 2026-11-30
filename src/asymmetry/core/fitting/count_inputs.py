@@ -320,7 +320,6 @@ def _build_one_count_group(
             if isinstance(ctx.prepared, PreparedConstituents)
             else (),
             "grouped_time_domain_bunch_factor": bunch_factor,
-            "grouped_time_domain_full_span": (float(time[0]), float(time[-1])),
             "grouped_time_domain_lifetime_corrected": bool(lifetime_corrected),
             "count_fit_raw_windows": tuple(
                 (ctx.first_good + i * bunch_factor, ctx.first_good + (i + 1) * bunch_factor - 1)
