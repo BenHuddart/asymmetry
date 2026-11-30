@@ -323,3 +323,59 @@ def test_coadd_preflight_accepts_unequal_acquired_clocks_and_file_tables():
     panel._separate_combined()
     assert panel.get_dataset(901) is datasets[0]
     panel.close()
+
+
+@pytest.mark.parametrize(
+    ("enable_log", "readings", "field", "source"),
+    [
+        (False, [20.0, 20.0], 0.0, "unrecorded"),
+        (True, [float("nan"), float("nan")], 0.0, "unrecorded"),
+        (True, [20.0, 20.0], 20.0, "log"),
+        (True, [0.0, 0.0], 0.0, "log"),
+    ],
+)
+def test_combined_field_uses_source_of_displayed_value(enable_log, readings, field, source):
+    panel = DataBrowserPanel()
+    first, second = _dataset(401), _dataset(402)
+    first.metadata.update(
+        field=0.0,
+        field_source="unrecorded",
+        nexus_time_series={
+            "entry/sample/magnetic_field": {"time": [0, 10], "values": readings, "units": "G"},
+        },
+    )
+    panel.add_dataset(first)
+    panel.add_dataset(second)
+    panel.set_dataset_field_from_log(401, enable_log)
+    combined_id = panel.add_combined_dataset([401, 402], combined_run_number=-1)
+    combined = panel.get_dataset(combined_id)
+
+    for metadata in combined.metadata, combined.run.metadata:
+        assert metadata["field"] == field
+        assert metadata["field_source"] == source
+
+
+@pytest.mark.parametrize(
+    ("field", "adjusted_source"), [(5.0, "saved_project"), (0.0, "unrecorded")]
+)
+def test_combined_restore_preserves_legacy_field_override(field, adjusted_source):
+    panel = DataBrowserPanel()
+    first, second = _dataset(401), _dataset(402)
+    for metadata in first.metadata, first.run.metadata:
+        metadata.update(field=0.0, field_source="unrecorded")
+    panel.add_dataset(first)
+    panel.add_dataset(second)
+    combined_id = panel.add_combined_dataset(
+        [401, 402],
+        combined_run_number=-1,
+        metadata_overrides={"field": field},
+    )
+    restored = panel.get_dataset(combined_id)
+    rebuilt = panel.rebuild_combined_dataset(combined_id)
+
+    for dataset in restored, rebuilt:
+        for metadata in dataset.metadata, dataset.run.metadata:
+            assert metadata["field"] == field
+            assert metadata["field_source"] == adjusted_source
+            if adjusted_source == "saved_project":
+                assert metadata["condition_overrides"]["field_source"] == adjusted_source

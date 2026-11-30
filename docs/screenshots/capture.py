@@ -370,6 +370,7 @@ def _import_scenarios() -> None:
         scientific_component_help,
         signed_deadtime,
         simulate_dialog,
+        single_fit_cross_field_carry,
         single_fit_saved_fits,
         spectral_fit_errors,
         spectral_moments_readout,

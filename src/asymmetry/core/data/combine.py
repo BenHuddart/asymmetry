@@ -35,7 +35,7 @@ __all__ = [
 
 #: Scalar metadata keys a dataset may override (display/log scalars not on the
 #: underlying run); merged onto run copies for combine's master labels.
-_DATASET_SCALAR_KEYS = ("temperature", "field", "title")
+_DATASET_SCALAR_KEYS = ("temperature", "field", "field_source", "title")
 
 #: Bin-width agreement tolerance (µs) for the count-level compatibility check.
 _BIN_WIDTH_RTOL = 1e-6
@@ -678,6 +678,7 @@ def _combined_metadata(
         "facility",
         "beamline",
         "sample",
+        "field_source",
         "field_direction",
         "field_state",
         "source_pulsed",

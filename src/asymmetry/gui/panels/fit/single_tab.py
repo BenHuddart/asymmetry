@@ -73,6 +73,7 @@ from asymmetry.gui.widgets.series_dialogs import SAVED_FIT, confirm_delete, prom
 from asymmetry.gui.windows.fit_results_window import FitResults, FitResultsWindow
 from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 
+from .carry_forward import CarrySource
 from .result_readout import fit_statistic_text
 from .tab_base import (
     USER,
@@ -160,7 +161,7 @@ class SingleFitTab(FitTabBase):
         Set the current dataset to fit.
     """
 
-    fit_completed = Signal(object, object, object)  # (FitResult, fitted_curve, component_curves)
+    fit_completed = Signal(object, object, object, object)  # Result, curve, components, source
     preview_requested = Signal(
         object, object, object
     )  # (FitResult, fitted_curve, component_curves)
@@ -641,21 +642,6 @@ class SingleFitTab(FitTabBase):
             self._set_composite_model(CompositeModel(["Exponential", "Constant"], operators=["+"]))
         self.set_dataset(self._current_dataset)
 
-    def show_carry_forward(self, run: int | None, text: str) -> None:
-        """Tag the results card: this form was carried, not fitted for this run.
-
-        *run* is the run the values came from, which the tag names; ``None`` is
-        the case where nothing has been fitted anywhere yet, so there is no run
-        to point at. *text* is the full sentence, kept as the tag's hover text.
-        """
-        self._results_card.set_meta_tag(
-            "carried seeds" if run is None else f"seeds from {run}", text
-        )
-
-    def clear_carry_forward(self) -> None:
-        """Drop the carry-forward tag (e.g. a real fit now exists for this run)."""
-        self._results_card.set_meta_tag(None)
-
     def set_dataset(self, dataset: MuonDataset | None) -> None:
         """Set the current dataset to fit.
 
@@ -896,20 +882,14 @@ class SingleFitTab(FitTabBase):
     def _full_fit_context(
         self,
     ) -> tuple[MuonDataset | None, tuple[float | None, float | None] | None]:
-        """Resolve the uncropped record and fit range, tolerating no provider.
-
-        Without a provider — a bare ``SingleFitTab`` in a test, or a host that
-        has not installed one — the wizard falls back to analysing the cropped
-        dataset it was already given, which is the previous behaviour.
-        """
+        """Use the host’s full record or leave the Wizard on its supplied crop."""
         provider = self._full_fit_context_provider
         if provider is None:
             return None, None
         try:
             full_dataset, fit_range = provider()
         except Exception:
-            # A broken host must not block the wizard, but a silent fallback to
-            # the cropped record would be hard to diagnose: say what failed.
+            # Report the fallback because a crop can omit early-time relaxation.
             logger.warning(
                 "Fit wizard full-record context provider failed; analysing the "
                 "fit-range crop instead.",
@@ -949,10 +929,7 @@ class SingleFitTab(FitTabBase):
                 self.field_direction_answered.emit
             )
 
-        # Analyse the whole record, not the plot's fit-range crop: a heavily
-        # damped line lives before most fit ranges start and a slow one needs
-        # the tail, so cropping first answers a different question. The applied
-        # fit still uses the user's range — the wizard only reports it.
+        # Analyze the whole record so short and long relaxation times are visible.
         full_dataset, fit_range = self._full_fit_context()
         signature = self._wizard_context_signature(full_dataset)
         self._fit_wizard_window.set_analysis_context(
@@ -981,11 +958,17 @@ class SingleFitTab(FitTabBase):
         self,
         assessment: CandidateAssessment,
         recommendation: FitWizardRecommendation,
+        signature: dict | None = None,
     ) -> None:
-        """Apply a fit-wizard assessment back into the single-fit tab."""
-        if self._current_dataset is None:
+        """Apply an assessment only to its analyzed run."""
+        dataset = self._current_dataset
+        if dataset is None or not isinstance(assessment, CandidateAssessment):
             return
-        if not isinstance(assessment, CandidateAssessment):
+        run_number = int(dataset.run_number)
+        wizard = self._fit_wizard_window if signature is not None else None
+        if (signature or {}).get("run_number") not in (None, run_number):
+            if wizard is not None:
+                wizard.statusBar().showMessage("Select the analyzed run before applying this fit.")
             return
         if assessment.analysis_history is not None:
             from asymmetry.core.fitting.analysis_history import CONSTRAINT_EDIT_MESSAGE
@@ -1022,10 +1005,10 @@ class SingleFitTab(FitTabBase):
         for row in range(self._param_table.rowCount()):
             name_item = self._param_table.item(row, 0)
             param_name = name_item.data(Qt.ItemDataRole.UserRole) if name_item else None
-            if not isinstance(param_name, str):
-                continue
-            fitted = fitted_by_name.get(param_name)
-            if fitted is None:
+            if (
+                not isinstance(param_name, str)
+                or (fitted := fitted_by_name.get(param_name)) is None
+            ):
                 continue
 
             value_item = self._param_table.item(row, 1)
@@ -1066,7 +1049,7 @@ class SingleFitTab(FitTabBase):
         self._record_fit_verdict(result)
 
         param_dict = {parameter.name: parameter.value for parameter in result.parameters}
-        t_min, t_max = _fit_curve_time_bounds(self._current_dataset)
+        t_min, t_max = _fit_curve_time_bounds(dataset)
         n_samples = fit_curve_sample_count(self._composite_model, param_dict, t_min, t_max)
         t_fit = self._composite_model.time_response.curve_times(t_min, t_max, n_samples)
         y_fit = self._composite_model.function(t_fit, **param_dict)
@@ -1075,7 +1058,14 @@ class SingleFitTab(FitTabBase):
             additive_only=True,
             **param_dict,
         )
-        self.fit_completed.emit(result, (t_fit, y_fit), component_curves)
+        source = (
+            CarrySource.from_dataset(dataset)
+            if signature is None
+            else CarrySource(run_number, signature.get("field_gauss"))
+        )
+        self.fit_completed.emit(result, (t_fit, y_fit), component_curves, source)
+        if wizard is not None:
+            wizard.statusBar().showMessage(f"Applied fit: {assessment.template.title}")
 
     def _on_preview(self) -> None:
         """Generate and emit a preview fit curve with current parameters."""
@@ -1267,6 +1257,7 @@ class SingleFitTab(FitTabBase):
         # GUI thread with each launch's own context, so a late result can
         # never be applied against a different launch's snapshot.
         dataset = self._current_dataset
+        source = CarrySource.from_dataset(dataset)
         # Only thread the RRF offset when one is active, so the ordinary fit
         # path (and its test doubles) is unchanged.
         fit_kwargs: dict = {"minos": self._minos_checkbox.isChecked()}
@@ -1288,12 +1279,16 @@ class SingleFitTab(FitTabBase):
                 fit_seed,
                 **fit_kwargs,
             ),
-            on_finished=(
-                lambda result, p=parameters, d=dataset, m=model, g=self._model_generation, off=rrf_offsets, nu0=rrf_nu0, captured=pull_input: (
-                    self._apply_single_fit_result(
-                        result, p, d, m, g, rrf_offsets=off, rrf_nu0=nu0, pull_input=captured
-                    )
-                )
+            on_finished=functools.partial(
+                self._apply_single_fit_result,
+                parameters=parameters,
+                dataset=dataset,
+                model=model,
+                model_generation=self._model_generation,
+                rrf_offsets=rrf_offsets,
+                rrf_nu0=rrf_nu0,
+                pull_input=pull_input,
+                source=source,
             ),
             on_error=self._on_single_fit_error,
             on_cancelled=self._on_single_fit_cancelled,
@@ -1415,6 +1410,7 @@ class SingleFitTab(FitTabBase):
         rrf_offsets=None,
         rrf_nu0=None,
         pull_input=None,
+        source: CarrySource | None = None,
     ) -> None:
         """Apply a completed single fit to the panel (GUI thread)."""
         self._set_fit_busy(False)
@@ -1521,7 +1517,7 @@ class SingleFitTab(FitTabBase):
         t_fit = self._composite_model.time_response.curve_times(t_min, t_max, n_samples)
         y_fit = model.function(t_fit, **param_dict)
         component_curves = model.evaluate_components(t_fit, additive_only=True, **param_dict)
-        self.fit_completed.emit(result, (t_fit, y_fit), component_curves)
+        self.fit_completed.emit(result, (t_fit, y_fit), component_curves, source)
 
     # ── project state helpers ──────────────────────────────────────────
 

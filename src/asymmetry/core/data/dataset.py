@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from asymmetry.core.transform.counting_noise import CountingNoise, CountingObservation
     from asymmetry.core.transform.preparation import HistogramObservation
 
+UNRECORDED_FIELD_SOURCE = "unrecorded"
+
 
 @dataclass
 class Histogram:

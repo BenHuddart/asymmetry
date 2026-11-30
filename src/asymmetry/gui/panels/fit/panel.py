@@ -42,6 +42,7 @@ from asymmetry.core.fitting.spectral import (
 from asymmetry.core.transform.rebin import BINNING_POLICY
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
+from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
 from .global_tab import NO_UNAVAILABLE, GlobalFitTab
 from .result_readout import fit_readout_html
 from .single_tab import SavedFitCatalogue, SingleFitTab
@@ -95,19 +96,15 @@ class _CurrentPageTabWidget(CurrentPageSizingMixin, QTabWidget):
 class FitPanel(QWidget):
     """Fit setup and results for single datasets and global multi-dataset fits."""
 
-    fit_completed = Signal(object, object, object)  # (FitResult, fitted_curve, component_curves)
+    fit_completed = Signal(object, object, object, object)  # Result, curve, components, source
     preview_requested = Signal(
         object, object, object
     )  # (preview_result, fitted_curve, component_curves)
-    # Keep payload generic to preserve Python dict key/value types end-to-end.
     members_changed = Signal()
-    global_fit_started = Signal()  # forwarded from GlobalFitTab at worker launch
+    global_fit_started = Signal(object)
     global_fit_completed = Signal(object, object)  # (results_dict, global_params)
     grouped_fit_completed = Signal(object, object)  # (grouped_datasets, results_dict)
-    # (recommendation, partition_k) — forwarded from the Batch tab when the
-    # Global Fit Wizard's Transitions card asks for its optimised partition to
-    # become phase data groups (the main window owns the group policy).
-    apply_wizard_phases_requested = Signal(object, int)
+    apply_wizard_phases_requested = Signal(object, int, object)
     series_group_requested = Signal(object)  # forwarded from GlobalFitTab
     add_single_fit_to_series_requested = Signal()
     # Forwarded from the Single tab's Saved fits row (single-fit plan D1/D2).
@@ -151,29 +148,9 @@ class FitPanel(QWidget):
 
         self._single_state_by_run: dict[int, dict] = {}
         self._active_single_run_number: int | None = None
-        # Provenance of the single-fit form's current contents (D2/F6, D5):
-        # "own_slot" (a recorded fit — single or batch/global member — for
-        # this run/projection: PROTECTED, never auto-overwritten),
-        # "carried_from_run" (REFRESHABLE: inherited from a specific source
-        # run, tracked in ``_single_fit_carry_source_run`` — the session's
-        # most recent *fitted* function whenever one exists), "carried_session"
-        # (REFRESHABLE, no fit exists anywhere yet: this run's own previously
-        # cached-but-never-fit form — no specific source run to name), or
-        # "representation_default" (blanked to the domain default — no
-        # badge; nothing has ever been shown/fit in this panel, or this exact
-        # slot was positively confirmed unfit with no fit anywhere yet).
-        # Driven entirely by ``set_dataset``'s restore precedence; see its
-        # docstring.
         self._single_fit_provenance: str | None = None
-        self._single_fit_carry_source_run: int | None = None
-        # D5 "refresh-unless-fitted": the most recent single-tab state that was
-        # actually *fitted* in this session (and the run it was fitted for),
-        # updated at every point a fit lands in the single form's world —
-        # see ``_note_last_fitted_single_state``. ``set_dataset`` sources a
-        # non-protected run's refresh from this instead of whatever that run
-        # (or the previously active one) happened to be displaying.
-        self._last_fitted_single_state: dict | None = None
-        self._last_fitted_single_run: int | None = None
+        self._single_fit_carry_source: CarrySource | None = None
+        self._last_fitted_single_form: tuple[CarrySource, dict] | None = None
         # Optional mediator that supplies a per-(run, representation, projection)
         # single-fit restore payload, installed by the main window.  It keeps the
         # panel decoupled from the project model: ``set_dataset`` asks it for the
@@ -266,8 +243,7 @@ class FitPanel(QWidget):
         if projection != self._active_single_projection:
             self._single_form_snapshot = None
         self._active_single_projection = projection
-        if hasattr(self, "_single_fit_provenance"):
-            self._update_single_fit_carry_tag()
+        self.refresh_single_fit_carry_tag()
         if not hasattr(self, "_projection_echo"):
             return
         if projection:
@@ -295,13 +271,8 @@ class FitPanel(QWidget):
         """
         single_index = self._tabs.indexOf(self._single_tab)
         if index == single_index:
-            snapshot = self._single_form_snapshot
-            if (
-                snapshot is not None
-                and snapshot.get("run") == self._active_single_run_number
-                and snapshot.get("domain") == self._domain
-            ):
-                self._single_tab.restore_state(snapshot["state"])
+            if (state := self._single_form_snapshot_state()) is not None:
+                self._single_tab.restore_state(state)
         else:
             self._single_form_snapshot = {
                 "run": self._active_single_run_number,
@@ -313,6 +284,16 @@ class FitPanel(QWidget):
                 "state": copy.deepcopy(self._single_tab.get_state()),
             }
         self.tab_changed.emit(index)
+
+    def _single_form_snapshot_state(self) -> dict | None:
+        snapshot = self._single_form_snapshot
+        if (
+            snapshot is not None
+            and snapshot["run"] == self._active_single_run_number
+            and snapshot["domain"] == self._domain
+        ):
+            return snapshot["state"]
+        return None
 
     def set_batch_seeding_mode(self, mode: str) -> None:
         """Forward the batch-series seeding mode to the Batch tab."""
@@ -346,8 +327,7 @@ class FitPanel(QWidget):
         # A different domain fits a structurally different model (frequency
         # peaks vs. time relaxation) -- the other domain's last-fitted state
         # is not a valid D5 refresh source here, so it does not carry across.
-        self._last_fitted_single_state = None
-        self._last_fitted_single_run = None
+        self._last_fitted_single_form = None
         self._single_tab.set_domain(normalized)
         self._global_tab.set_domain(normalized)
 
@@ -371,8 +351,7 @@ class FitPanel(QWidget):
         self._active_single_projection = None
         # A new project has no fitted function yet: clear the D5 refresh
         # source, or a closed project's fit would leak into the next one.
-        self._last_fitted_single_state = None
-        self._last_fitted_single_run = None
+        self._last_fitted_single_form = None
         self._domain = "time"
         self._single_tab.set_domain("time")
         self._global_tab.set_domain("time")
@@ -382,11 +361,12 @@ class FitPanel(QWidget):
         self._set_single_fit_provenance(None)
         self._tabs.setCurrentIndex(0)
 
-    def _on_single_fit_completed(self, fit_result, fitted_curve, component_curves) -> None:
+    def _on_single_fit_completed(self, fit_result, fitted_curve, component_curves, source) -> None:
         """Forward single-fit completion and cache seeds for global fitting."""
         dataset = self._single_tab._current_dataset
         if dataset is not None:
-            run_number = int(dataset.run_number)
+            source = source if source is not None else CarrySource.from_dataset(dataset)
+            run_number = source.run_number
             self._global_tab.register_single_fit_seed(
                 run_number,
                 self._single_tab._composite_model,
@@ -400,27 +380,15 @@ class FitPanel(QWidget):
             self._set_single_fit_provenance("own_slot")
             # D5: this run just became the session's newest fitted function —
             # the source every non-protected run's refresh will draw from.
-            self._note_last_fitted_single_state(run_number)
-        self.fit_completed.emit(fit_result, fitted_curve, component_curves)
+            self._note_last_fitted_single_state(source)
+        self.fit_completed.emit(fit_result, fitted_curve, component_curves, source)
 
-    def _note_last_fitted_single_state(self, run_number: int, state: dict | None = None) -> None:
-        """Record the session's most recent *fitted* single-tab state (D5).
-
-        Called at every point a fit lands in the single form's world: a fresh
-        single fit (above), a batch/global write-back
-        (``register_global_fit_results`` — the last successful member wins,
-        which is fine as "most recent"), and ``set_dataset`` restoring an
-        ``own_slot`` payload (a loaded project's fitted run being selected is,
-        from here on, the newest fitted function the user is looking at).
-
-        Defaults to the tab's current live state, the common case where the
-        run just fitted (or just restored) is also the active one; batch
-        write-back passes each member's own reconstructed state explicitly
-        since it is not the active tab.
-        """
+    def _note_last_fitted_single_state(
+        self, source: CarrySource, state: dict | None = None
+    ) -> None:
+        """Snapshot the last fitted form alongside its source run and field."""
         source_state = state if state is not None else self._single_tab.get_state()
-        self._last_fitted_single_state = copy.deepcopy(source_state)
-        self._last_fitted_single_run = run_number
+        self._last_fitted_single_form = (source, copy.deepcopy(source_state))
 
     def _run_number_from_dataset(self, dataset: MuonDataset | None) -> int | None:
         if dataset is None:
@@ -465,8 +433,12 @@ class FitPanel(QWidget):
         as this run's own.
         """
         previous_run_number = self._active_single_run_number
-        if self._active_single_run_number is not None:
-            self._single_state_by_run[self._active_single_run_number] = self._single_tab.get_state()
+        previous_source = None
+        if previous_run_number is not None:
+            self._single_state_by_run[previous_run_number] = self._single_tab.get_state()
+            previous_source = CarrySource(
+                previous_run_number, recorded_field_gauss(self.single_dataset())
+            )
 
         self._single_tab.set_dataset(dataset)
         self._global_tab.set_current_dataset(dataset)
@@ -499,16 +471,18 @@ class FitPanel(QWidget):
         elif payload is not None:
             self._refresh_confirmed_unfit_slot(run_number)
         else:
-            self._refresh_single_fit_form(run_number, previous_run_number)
+            self._refresh_single_fit_form(run_number, previous_source)
 
     def _restore_protected_single_fit_form(self, run_number: int, payload: dict) -> None:
         """PROTECTED (D5): restore this run's own recorded fit verbatim."""
         self.restore_single_fit_ui(payload)
         self._set_single_fit_provenance("own_slot")
-        # A loaded project's fitted run being selected is, from here on, the
-        # newest fitted function the user is looking at (D5) — count it as
-        # the refresh source for the runs that are not protected.
-        self._note_last_fitted_single_state(run_number)
+        field = (
+            payload["producing_field_gauss"]
+            if "producing_field_gauss" in payload
+            else recorded_field_gauss(self.single_dataset())
+        )
+        self._note_last_fitted_single_state(CarrySource(run_number, field))
 
     def _refresh_confirmed_unfit_slot(self, run_number: int) -> None:
         """REFRESHABLE (D5): the mediator confirmed this exact slot is unfit.
@@ -520,18 +494,18 @@ class FitPanel(QWidget):
         exactly as before: this slot has no meaningful "previous run" to carry
         from, since it was positively confirmed unfit rather than unseen.
         """
-        if self._last_fitted_single_state is not None:
-            self._carry_forward_single_fit_form(source_state=self._last_fitted_single_state)
-            self._set_single_fit_provenance("carried_from_run", self._last_fitted_single_run)
+        if self._carry_last_fitted_single_form():
             self._single_state_by_run[run_number] = self._single_tab.get_state()
         else:
             self._reset_single_fit_form()
             self._set_single_fit_provenance("representation_default")
 
-    def _refresh_single_fit_form(self, run_number: int, previous_run_number: int | None) -> None:
+    def _refresh_single_fit_form(
+        self, run_number: int, previous_source: CarrySource | None
+    ) -> None:
         """REFRESHABLE (D5): no mediator opinion at all for this run.
 
-        Sources the refresh from ``_last_fitted_single_state`` when a fit
+        Sources the refresh from ``_last_fitted_single_form`` when a fit
         exists anywhere in the session — this supersedes even this run's own
         stale cached carry, so navigating away and back doesn't resurrect it.
         Only once nothing has been fitted yet does it fall back to today's
@@ -543,46 +517,53 @@ class FitPanel(QWidget):
         *shown* in this panel yet (see ``_carry_forward_single_fit_form``'s
         docstring for why that case must not be badged as "carried").
         """
-        if self._last_fitted_single_state is not None:
-            self._carry_forward_single_fit_form(source_state=self._last_fitted_single_state)
-            self._set_single_fit_provenance("carried_from_run", self._last_fitted_single_run)
-        elif run_number in self._single_state_by_run:
+        if self._carry_last_fitted_single_form():
+            self._single_state_by_run[run_number] = self._single_tab.get_state()
+            return
+        if run_number in self._single_state_by_run:
             self._single_tab.restore_state(self._single_state_by_run[run_number])
             self._set_single_fit_provenance("carried_session")
-        elif previous_run_number is None:
+        elif previous_source is None:
             self._carry_forward_single_fit_form()
             self._set_single_fit_provenance("representation_default")
         else:
             self._carry_forward_single_fit_form()
-            self._set_single_fit_provenance("carried_from_run", previous_run_number)
+            self._set_single_fit_provenance("carried_from_run", previous_source)
         self._single_state_by_run[run_number] = self._single_tab.get_state()
 
-    def _set_single_fit_provenance(self, kind: str | None, source_run: int | None = None) -> None:
+    def _carry_last_fitted_single_form(self) -> bool:
+        if self._last_fitted_single_form is None:
+            return False
+        source, form = self._last_fitted_single_form
+        self._carry_forward_single_fit_form(source_state=form)
+        self._set_single_fit_provenance("carried_from_run", source)
+        return True
+
+    def _set_single_fit_provenance(
+        self, kind: str | None, source: CarrySource | None = None
+    ) -> None:
         """Record why the single-fit form holds its contents and re-tag the card.
 
         ``kind`` is one of ``own_slot`` / ``representation_default`` (no tag),
-        ``carried_from_run`` (the tag names ``source_run`` when known — the
+        ``carried_from_run`` (the tag names ``source`` when known — the
         session's most recent fitted function), or ``carried_session``
         (a generic tag, no fit exists anywhere yet — this run's own
         previously cached but never-fitted form).
         """
         self._single_fit_provenance = kind
-        self._single_fit_carry_source_run = source_run if kind == "carried_from_run" else None
-        self._update_single_fit_carry_tag()
+        self._single_fit_carry_source = source
+        self.refresh_single_fit_carry_tag()
 
-    def _update_single_fit_carry_tag(self) -> None:
+    def refresh_single_fit_carry_tag(self) -> None:
+        """Update the badge from the bound target's current field."""
         kind = self._single_fit_provenance
         if kind not in ("carried_from_run", "carried_session"):
-            self._single_tab.clear_carry_forward()
+            self._single_tab._results_card.set_meta_tag(None)
             return
-        projection = self._active_single_projection
-        suffix = f" ({projection})" if projection else ""
-        source_run = self._single_fit_carry_source_run
-        origin = f" from run {source_run}" if source_run is not None else ""
-        self._single_tab.show_carry_forward(
-            source_run,
-            f"Model carried{origin}{suffix} — not fitted for this run",
+        tag, tooltip = carry_tag(
+            self._single_fit_carry_source, self._active_single_projection, self.single_dataset()
         )
+        self._single_tab._results_card.set_meta_tag(tag, tooltip)
 
     def _carry_forward_single_fit_form(self, source_state: dict | None = None) -> None:
         """Inherit *source_state*'s model + parameter setup, sans result.
@@ -676,9 +657,9 @@ class FitPanel(QWidget):
         """
         if isinstance(payload, dict) and payload:
             self._single_tab.restore_state(payload)
-            # A real persisted fit is now shown; drop any stale tab-switch
-            # snapshot so it can't override this fit on the next return to Single.
-            self._single_form_snapshot = None
+            # A recorded fit supersedes the active binding's form snapshot.
+            if self._single_form_snapshot_state() is not None:
+                self._single_form_snapshot = None
         else:
             self._reset_single_fit_form()
 
@@ -707,12 +688,14 @@ class FitPanel(QWidget):
         return self._global_tab.batch_datasets()
 
     def set_bound_group(self, group_id: str | None, name: str | None = None) -> None:
-        """Bind the Batch tab to a data group ("Fit this group…", D1)."""
         self._global_tab.set_bound_group(group_id, name)
 
-    def apply_wizard_phase_assessments(self, recommendation, phases) -> None:
-        """Delegate the per-phase wizard apply to the Batch tab (D3)."""
-        self._global_tab.apply_wizard_phase_assessments(recommendation, phases)
+    def apply_wizard_phase_assessments(
+        self, recommendation, phases, partition_k=None, signature=None
+    ) -> None:
+        self._global_tab.apply_wizard_phase_assessments(
+            recommendation, phases, partition_k, signature
+        )
 
     def clear_bound_group(self) -> None:
         """Clear the Batch tab's group binding (ad-hoc selection, D1)."""
@@ -1020,25 +1003,29 @@ class FitPanel(QWidget):
                 }
             )
 
-        return {
+        payload = {
             "model_name": "Composite",
             "composite_model": model.to_dict(),
             "parameters": params,
             "result_html": self._result_html_from_slot_result(result),
             "result_tag": _result_tag(bool(result.get("success", False))),
         }
+        if "producing_field_gauss" in result:
+            payload["producing_field_gauss"] = result["producing_field_gauss"]
+        return payload
 
     def _result_html_from_slot_result(self, result: dict, *, source: str = "Batch fit") -> str:
         return fit_readout_html(result, source)
 
     def register_global_fit_results(
-        self, results_by_run: dict[int, tuple[object, object, object]]
+        self,
+        results_by_run: dict[int, tuple[object, object, object]],
+        member_fields_gauss: Mapping[int, float | None] | None = None,
     ) -> None:
-        """Persist per-run single-tab state using the latest successful global fit."""
+        """Cache successful Batch members with their launch-time fields."""
         model = self._global_tab._composite_model
         active_run = self._active_single_run_number
         roles = self._global_tab.param_role_map()
-
         for run_number, payload in results_by_run.items():
             if not isinstance(payload, tuple) or not payload:
                 continue
@@ -1049,13 +1036,12 @@ class FitPanel(QWidget):
             run_state = self._single_state_from_fit_result(
                 model, fit_result, source="Batch fit", roles=roles
             )
-            self._single_state_by_run[int(run_number)] = run_state
-            # D5: a batch write-back counts as a fit landing for this member;
-            # the last successful one processed is fine as "most recent".
-            self._note_last_fitted_single_state(int(run_number), run_state)
-
-            if active_run is not None and int(run_number) == int(active_run):
-                self._single_tab.restore_state(run_state)
+            self._single_state_by_run[run_number] = run_state
+            field_gauss = member_fields_gauss.get(run_number) if member_fields_gauss else None
+            self._note_last_fitted_single_state(CarrySource(run_number, field_gauss), run_state)
+            if run_number == active_run:
+                self.restore_single_fit_ui(run_state)
+                self._set_single_fit_provenance("own_slot")
 
     # ── project state helpers ──────────────────────────────────────────
 

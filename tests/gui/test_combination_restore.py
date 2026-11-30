@@ -15,11 +15,11 @@ pytestmark = [pytest.mark.gui]
 
 
 @pytest.mark.parametrize(
-    ("conflict", "explicit_exclusions"),
-    [(False, False), (True, False), (False, True)],
+    ("conflict", "explicit_exclusions", "legacy_field"),
+    [(False, False, False), (True, False, False), (False, True, False), (False, False, True)],
 )
 def test_project_restores_target_override_or_unavailable_definition_with_history(
-    qapp, tmp_path, monkeypatch, conflict, explicit_exclusions
+    qapp, tmp_path, monkeypatch, conflict, explicit_exclusions, legacy_field
 ):
     window = MainWindow()
     for number in (401, 402):
@@ -28,6 +28,9 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
         path.touch()
         dataset.run.source_file = str(path)
         dataset.metadata["temperature"] = None if number == 401 else 20
+        if legacy_field and number == 401:
+            dataset.metadata.update(field=0.0, field_source="unrecorded")
+            dataset.run.metadata.update(field=0.0, field_source="unrecorded")
         window._data_browser.add_dataset(dataset)
     browser = window._data_browser
     browser.add_combined_dataset([401, 402], combined_run_number=-1)
@@ -43,7 +46,10 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
         )
     )
     state = window.collect_project_state()
-    assert state["combined_datasets"][0]["metadata_overrides"] == {"field": 42}
+    overrides = state["combined_datasets"][0]["metadata_overrides"]
+    assert overrides == {"field": 42, "field_source": "user"}
+    if legacy_field:
+        del overrides["field_source"]
     project = tmp_path / "combined.asymp"
     save_project(state, project)
     restored = MainWindow()
@@ -53,6 +59,9 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
         dataset = _dataset(number)
         dataset.run.source_file = path
         dataset.metadata["temperature"] = None if number == 401 else 20
+        if legacy_field and number == 401:
+            dataset.metadata.update(field=0.0, field_source="unrecorded")
+            dataset.run.metadata.update(field=0.0, field_source="unrecorded")
         dataset.run.grouping["histogram_labels"] = (
             ["Backward", "Forward"] if conflict and number == 402 else ["Forward", "Backward"]
         )
@@ -76,6 +85,9 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
     else:
         assert result.metadata["temperature"] is None
         assert result.metadata["field"] == 42
+        source = "saved_project" if legacy_field else "user"
+        assert result.metadata["field_source"] == result.run.metadata["field_source"] == source
+        assert result.metadata["condition_overrides"] == {"field": 42, "field_source": source}
         assert restored._data_browser.displayed_coordinate(-1)["temperature"] is None
         assert np.isfinite(result.asymmetry).all()
     historical = restored._project_model.representation(-1, RepresentationType.TIME_FB_ASYMMETRY)
@@ -93,6 +105,8 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
         expected = json.loads(json.dumps(state["combined_datasets"][0]))
         expected["grouping_overrides"]["histogram_labels"] = ["Forward", "Backward"]
         expected["grouping_overrides"]["deadtime_file_us"] = []
+        if legacy_field:
+            expected["metadata_overrides"]["field_source"] = "saved_project"
         assert json.loads(
             json.dumps({key: value for key, value in current.items() if key != "representations"})
         ) == {key: value for key, value in expected.items() if key != "representations"}
@@ -100,6 +114,85 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
             "effective_recipes"
         ]
         assert records == original["effective_recipes"]
+
+
+@pytest.mark.parametrize("logged_field", [0.0, 20.0])
+@pytest.mark.parametrize("saved_condition", ["automatic", "legacy", "manual"])
+def test_reopened_combination_keeps_log_field_for_seed_provenance(
+    qapp, tmp_path, monkeypatch, logged_field, saved_condition
+):
+    from asymmetry.gui.panels.fit.carry_forward import CarrySource, carry_tag
+    from asymmetry.gui.utils.run_metadata import recorded_field_gauss
+
+    paths = {number: tmp_path / f"run-{number}.nxs" for number in (401, 402)}
+    for source_file in paths.values():
+        source_file.touch()
+
+    def load_source(path):
+        number = int(path.rsplit("-", 1)[1].split(".", 1)[0])
+        dataset = _dataset(number)
+        dataset.run.source_file = path
+        if number == 401:
+            dataset.metadata["nexus_time_series"] = {
+                "entry/sample/magnetic_field": {
+                    "time": [0, 10],
+                    "values": [logged_field, logged_field],
+                    "units": "G",
+                },
+            }
+        return dataset
+
+    window = MainWindow()
+    browser = window._data_browser
+    for path in paths.values():
+        browser.add_dataset(load_source(str(path)))
+    browser.set_dataset_field_from_log(401, True)
+    browser.add_combined_dataset([401, 402], combined_run_number=-1)
+    combined = browser.get_dataset(-1)
+    assert recorded_field_gauss(combined) == logged_field
+    combined.metadata["condition_overrides"] = {"temperature": 32.0}
+    if saved_condition == "manual":
+        browser._table.item(0, 3).setText("42")
+    project = tmp_path / "combined-log.asymp"
+    state = window.collect_project_state()
+    if saved_condition == "legacy":
+        state["combined_datasets"][0]["metadata_overrides"] = {"temperature": 32.0}
+    save_project(state, project)
+
+    reopened = MainWindow()
+    monkeypatch.setattr(reopened, "_load_file", sample_decoder(load_source))
+    reopened.restore_project_state(load_project(project), str(project))
+    browser = reopened._data_browser
+    restored = browser.get_dataset(-1)
+
+    expected_field, expected_source = {
+        "automatic": (logged_field, "log"),
+        "legacy": (100.0, None),
+        "manual": (42.0, "user"),
+    }[saved_condition]
+    assert restored.field == recorded_field_gauss(restored) == expected_field
+    for metadata in (restored.metadata, restored.run.metadata):
+        assert metadata.get("field_source") == expected_source
+        if saved_condition == "automatic":
+            assert metadata["combination"]["constituents"][0]["field"] == expected_field
+    tag, _ = carry_tag(CarrySource(400, expected_field), None, restored)
+    assert tag == "seeds from 400"
+
+    master, _ = browser.get_combined_source_datasets(-1)
+    series = master.metadata["nexus_time_series"]["entry/sample/magnetic_field"]
+    series["values"] = [35.0, 35.0]
+    browser.set_dataset_field_from_log(401, True)
+    assert browser.rebuild_combined_dataset(-1) is restored
+    assert restored.field == (42.0 if saved_condition == "manual" else 35.0)
+
+    browser.set_dataset_field_from_log(401, False)
+    assert browser.rebuild_combined_dataset(-1) is restored
+    field, source = (42.0, "user") if saved_condition == "manual" else (100.0, None)
+    for metadata in (restored.metadata, restored.run.metadata):
+        assert metadata["field"] == field
+        assert metadata.get("field_source") == source
+        manual = {"field": field, "field_source": source} if saved_condition == "manual" else {}
+        assert metadata["condition_overrides"] == {"temperature": 32.0, **manual}
 
 
 @pytest.mark.parametrize("sign,scales", [(1, [1, 2]), (-1, [2, 0.5])])

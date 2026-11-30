@@ -97,6 +97,7 @@ from asymmetry.gui.utils.phase_colors import (
     format_axis_range,
     phase_color,
 )
+from asymmetry.gui.utils.run_metadata import recorded_field_gauss
 from asymmetry.gui.utils.wizard_expectations import (
     _default_parameter_bounds,
     _default_parameter_role,
@@ -434,10 +435,10 @@ def _run_global_fit_wizard_analysis(
 class GlobalFitWizardWindow(WizardWindowBase):
     """Present a guided workflow for global-fit model recommendation."""
 
-    apply_assessment_requested = Signal(object, object)
+    apply_assessment_requested = Signal(object, object, object)
     #: ``(recommendation, partition_k)`` — apply the optimised partition as
     #: phase data groups, one global-fit series per phase.
-    apply_phases_requested = Signal(object, int)
+    apply_phases_requested = Signal(object, int, object)
     analysis_cached = Signal(object, str, object)
     parameter_setup_applied = Signal(object)
     single_fit_recommendations_generated = Signal(object)
@@ -1102,7 +1103,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
         self._progress_hosts[step].layout().addWidget(self._run_progress)
 
     def _begin_run(self, mode: str, opening_log: str) -> None:
-        """Run ``mode``'s analysis with its progress in the step it feeds (D2)."""
+        """Show progress on the step the analysis feeds."""
         run = _RUN_MODES[mode]
         self._analysis_mode = mode
         self._run_origin = self._stepper.current_key()
@@ -1245,8 +1246,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
             self._status_label.setText("Global fit wizard requires at least two datasets.")
             return
 
-        # Read the embedded expectations table (the ex-dialog). Invalid bounds
-        # stop the run and surface inline instead of via a modal warning.
         try:
             setup_config = self._read_expectations_configuration()
         except ValueError as exc:
@@ -1262,9 +1261,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
 
         self._analysis_stale = False
         self._stale_banner.setVisible(False)
-        # Same-signature short-circuit: serve the cached recommendation without
-        # recomputing. Scope is in the signature, so a change-then-revert to the
-        # cached scope makes any stale flag obsolete, as cleared above.
         if (
             self._cached_signature == self._analysis_signature()
             and self._recommendation is not None
@@ -1291,7 +1287,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
             "Running coupled global optimisation for the selected candidates. "
             "Progress is streamed to the live log."
         )
-        # The leaderboard shows the families as running.
         self._repopulate()
         self._begin_run(
             "optimize",
@@ -1314,8 +1309,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
         )
 
     def _create_worker_task(self, request_id: int):
-        # Capture inputs at submit time; the closure runs on the worker thread
-        # and must touch no widgets — it returns a plain _GlobalAnalysisResult.
         mode = self._analysis_mode
         datasets = list(self._datasets)
         current_model = self._current_model
@@ -1329,8 +1322,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
         scope = self._picker.scope()
         fit_times = self._fit_times()
         effort_tier = self.current_effort_tier()
-        # The path and the row index travel together — the core refuses one
-        # without the other — and only the per-phase mode has either.
         if mode == "optimize_phases":
             partition_path = self._recommendation.partition_path
             partition_k = self._partition_k
@@ -1361,8 +1352,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
         return task
 
     def _populate_results(self, result: object) -> None:
-        # Apply the single-fit update the worker computed (formerly the one-shot
-        # single_fit_precomputed signal, now folded into the result object).
         if result.updated_single_fit_recommendations:
             typed_payload = {
                 int(run_number): rec
@@ -1372,13 +1361,26 @@ class GlobalFitWizardWindow(WizardWindowBase):
             self.single_fit_recommendations_generated.emit(typed_payload)
 
         merging = result.mode in _MERGING_MODES
+        signature = self._cached_signature
+        if signature is not None:
+            updated = result.recommendation
+            keys_by_field_map = {
+                "assessment_fields_gauss": (
+                    row.selection_key for row in updated.optimized_assessments()
+                ),
+                "phase_fields_gauss": (str(k) for k, _ in updated.phase_assessments),
+            }
+            for field_map, keys in keys_by_field_map.items():
+                prior = signature.get(field_map, {}) if merging else {}
+                signature[field_map] = prior | dict.fromkeys(
+                    keys, signature.get("member_fields_gauss", {})
+                )
         if merging:
             self._recommendation = merge_global_fit_wizard_recommendations(
                 self._recommendation,
                 result.recommendation,
             )
         else:
-            # A screening holds no optimised fit, so it carries the chosen objective.
             self._recommendation = replace(
                 result.recommendation, objective=self.current_objective()
             )
@@ -1398,7 +1400,6 @@ class GlobalFitWizardWindow(WizardWindowBase):
             self.current_log_text(),
             copy.deepcopy(self._cached_signature) if self._cached_signature is not None else None,
         )
-        # A new screening pre-ticks the shortlist (D7); an optimise keeps the ticks.
         self._populate_from_recommendation(
             self._leaderboard.ticked() if merging else _shortlist_keys(recommendation),
             _recommended_optimised_key(recommendation),
@@ -1412,9 +1413,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
         return shared_fit_time_store().estimates(self._datasets)
 
     def _reset_result_state(self) -> None:
-        # Screening starts from a clean slate — no recommendation, so a cancel or
-        # failure lands on Scope rather than on emptied results; both optimise
-        # modes merge into the existing screening recommendation, so they keep it.
+        # Optimisation needs the existing recommendation to merge its new results.
         if self._analysis_mode in _MERGING_MODES:
             return
         self._recommendation = None
@@ -1500,12 +1499,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
         log_text: str = "",
         status_text: str | None = None,
     ) -> None:
-        """Show an already-computed recommendation for the context's runs.
-
-        Call :meth:`set_analysis_context` with the recommendation's runs first.
-        Lands on Compare when the recommendation holds optimised rows, else on
-        Screen.
-        """
+        """Show a cached recommendation for the runs set by ``set_analysis_context``."""
         context_runs = {int(dataset.run_number) for dataset in self._datasets}
         missing = sorted(set(map(int, recommendation.dataset_order)) - context_runs)
         if missing:
@@ -1519,13 +1513,9 @@ class GlobalFitWizardWindow(WizardWindowBase):
         self._partition_k = self._default_partition_k(recommendation)
         self._apply_target = None
         self._applied_target = None
-        # Restore the scope the cached result was screened under; a signature
-        # without one keeps the default. Cached state is never stale.
         signature_dict = signature if isinstance(signature, dict) else {}
         if "scope" in signature_dict:
             self._picker.set_scope(WizardScope.from_payload(signature_dict["scope"]))
-        # Every effort tier runs the exact engine and the visible control is a
-        # single "Optimize" mode, so a legacy Low/Balanced payload stays on it.
         self._set_effort_tier(effort_tier_from_payload(signature_dict.get("effort_tier")))
         self._analysis_stale = False
         self._stale_banner.setVisible(False)
@@ -1586,9 +1576,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
         return effort_tier_from_payload(self._effort_combo.currentData())
 
     def _set_effort_tier(self, tier: EffortTier) -> None:
-        # The one-item control only carries the exact (Optimize) tier; a legacy
-        # Low/Balanced payload finds no matching item and is left on the exact
-        # mode, which is correct now that every tier runs the exact engine.
+        # Legacy effort tiers keep the exact Optimize setting.
         index = self._effort_combo.findData(tier.value)
         if index < 0:
             return
@@ -1597,11 +1585,17 @@ class GlobalFitWizardWindow(WizardWindowBase):
         self._effort_combo.blockSignals(False)
 
     def _analysis_signature(self) -> dict[str, object]:
+        cached = self._cached_signature or {}
         return {
             "binning_policy": BINNING_POLICY,
             "computation_revision": computation.COMPUTATION_REVISION,
             "observation": [wizard_observation_identity(ds) for ds in self._datasets],
             "run_numbers": [int(dataset.run_number) for dataset in self._datasets],
+            "member_fields_gauss": {
+                str(ds.run_number): recorded_field_gauss(ds) for ds in self._datasets
+            },
+            "assessment_fields_gauss": cached.get("assessment_fields_gauss", {}),
+            "phase_fields_gauss": cached.get("phase_fields_gauss", {}),
             "model": self._current_model.to_dict() if self._current_model is not None else None,
             "types": {str(key): str(value) for key, value in self._current_parameter_types.items()},
             "values": {str(key): float(value) for key, value in self._current_values.items()},
@@ -2059,7 +2053,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
         )
 
     def _apply_chosen(self) -> None:
-        """Hand the chosen target to the global fit tab (the unchanged signals)."""
+        """Hand the chosen assessment or phase partition to the global fit tab."""
         recommendation = self._recommendation
         if (
             recommendation is None
@@ -2068,13 +2062,14 @@ class GlobalFitWizardWindow(WizardWindowBase):
         ):
             return
         target = self._apply_target
+        signature = self._cached_signature or {}
         match target:
             case _ModelTarget(key=key):
                 self.apply_assessment_requested.emit(
-                    recommendation.assessment_for_key(key), recommendation
+                    recommendation.assessment_for_key(key), recommendation, signature
                 )
             case _PhasesTarget(partition_k=partition_k):
-                self.apply_phases_requested.emit(recommendation, partition_k)
+                self.apply_phases_requested.emit(recommendation, partition_k, signature)
             case _:
                 raise RuntimeError("Apply is only offered once a target has been chosen")
         self.statusBar().showMessage(f"Applied: {self._target_title(target)}")
@@ -2088,12 +2083,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
     def _default_partition_k(
         recommendation: GlobalFitWizardRecommendation,
     ) -> int | None:
-        """Which path row to select for *recommendation*, or ``None`` for no path.
-
-        An optimised recommendation names the row its per-phase verification
-        settled on (the elbow can move onto a neighbour the exact fits measured);
-        a screening-only one names the closed-form elbow.
-        """
+        """Prefer the optimised row to the screening elbow."""
         path = recommendation.partition_path
         if path is None:
             return None

@@ -190,3 +190,13 @@ def test_workflow_source_uses_master_without_copying_acquisition_caches(monkeypa
     assert combined.metadata["instrument"] == "EMU"
     assert "source_file" not in combined.metadata
     assert "stale_cached_diagnostic" not in combined.metadata
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_combined_field_retains_master_source(sign):
+    a, b = acquisition(1), acquisition(2)
+    a.metadata.update(field=0.0, field_source="unrecorded")
+    b.metadata.update(field=20.0, field_source="user")
+    combined = combine_runs([a, b], sign=sign)
+    assert combined.metadata["field"] == 0.0
+    assert combined.metadata["field_source"] == "unrecorded"

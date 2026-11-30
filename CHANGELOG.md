@@ -291,6 +291,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A model carried onto a run with a different applied field says so in its
+  **seeds from** tag.
+
 - Reduce CI runtime variability in workflow geometry checks while retaining
   dedicated finite-field model validation.
 

@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 
 from asymmetry.core import computation
-from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, Histogram, MuonDataset, Run
 from asymmetry.core.io.acquisition import capture_acquisition
 from asymmetry.core.io.base import BaseLoader, comment_field_gauss, field_direction_from_text
 from asymmetry.core.io.physical_units import (
@@ -750,9 +750,6 @@ class RootLoader(BaseLoader):
             "orientation": header.get("RunInfo/Sample Orientation", ""),
             "setup": header.get("RunInfo/Setup", ""),
             "comment": comment,
-            # MusrRoot has no structured field-state; trust an explicit TF/LF/ZF
-            # token in the free-text setup/comment/title (see
-            # field_direction_from_text). "" when absent or ambiguous.
             "field_direction": field_direction_from_text(
                 comment,
                 header.get("RunInfo/Setup", ""),
@@ -770,6 +767,8 @@ class RootLoader(BaseLoader):
             "root_histo_numbers": list(root_numbers),
             "source_file": str(path),
         }
+        if quantities["Sample Magnetic Field"][1] is None or not np.isfinite(field):
+            metadata["field_source"] = UNRECORDED_FIELD_SOURCE
         if not metadata["beamline"]:
             metadata["beamline"] = "muE4" if metadata["instrument"] == "LEM" else ""
         if not metadata["facility"] and metadata["instrument"] in {"LEM", "FLAME"}:

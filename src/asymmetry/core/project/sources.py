@@ -4,11 +4,14 @@ Historical declarations are informational. Decisions never rewrite result recipe
 calibration expectations, or the observations and execution recorded by a fit.
 """
 
+import math
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from numbers import Real
 from pathlib import Path
 
 from asymmetry.core.data.acquisition import SourceBinding, SourceVerification, verify_sources
+from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, MuonDataset
 from asymmetry.core.project.instrument_migration import legacy_choice_with_acquired_evidence
 from asymmetry.core.project.preparation import PreparedProject, prepare_project
 
@@ -152,6 +155,40 @@ def verify_project_sources(
     facts = tuple(replace(fact, source=source) for fact, source in zip(facts, sources, strict=True))
     checkpoint()
     return ProjectSourceVerification(rebound, facts)
+
+
+def restored_field_overrides(metadata: dict, overrides: dict) -> dict:
+    """Recover a differing legacy field from the project that supplied it."""
+    field = overrides.get("field")
+    if (
+        "field_source" not in overrides
+        and metadata.get("field_source") == UNRECORDED_FIELD_SOURCE
+        and isinstance(field, Real)
+        and not isinstance(field, bool)
+        and math.isfinite(field)
+        and field != metadata.get("field")
+    ):
+        return {**overrides, "field_source": "saved_project"}
+    return overrides
+
+
+def saved_combination_conditions(overrides: dict | None) -> tuple[dict, dict]:
+    """Separate the captured master field from permanent combination overrides."""
+    manual = dict(overrides or {})
+    recorded = {}
+    if manual.get("field_source") == "log" and "field" in manual:
+        recorded = {key: manual.pop(key) for key in ("field", "field_source")}
+    return recorded, manual
+
+
+def apply_combined_condition_overrides(dataset: MuonDataset, overrides: dict) -> None:
+    """Restore manual conditions on a combined dataset and its optional acquisition."""
+    if not overrides:
+        return
+    overrides = restored_field_overrides(dataset.metadata, overrides)
+    dataset.metadata.update(overrides, condition_overrides=overrides)
+    if dataset.run is not None:
+        dataset.run.metadata.update(overrides, condition_overrides=overrides)
 
 
 def source_record(state, address):

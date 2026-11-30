@@ -1218,7 +1218,6 @@ def test_v2_missing_field_metadata_filled_from_sidecar_log_nonzero(
 
 
 def test_v2_present_field_state_is_never_overridden_by_log(tmp_path, loader: NexusLoader) -> None:
-    """A NeXus file that already records TF must not be relabelled ZF by a log."""
     path = tmp_path / "run_v2_tf_with_log.nxs"
     _write_v2_file(path, field_state="TF", magnetic_field=0.0)
     path.with_suffix(".log").write_text(_ZF_LOG_TEXT)
@@ -1230,14 +1229,14 @@ def test_v2_present_field_state_is_never_overridden_by_log(tmp_path, loader: Nex
     assert "field_source" not in ds.metadata
 
 
-def test_v2_no_sidecar_log_leaves_metadata_unchanged(tmp_path, loader: NexusLoader) -> None:
+def test_v2_missing_field_keeps_zero_default(tmp_path, loader: NexusLoader) -> None:
     path = tmp_path / "run_v2_no_state_no_log.nxs"
     _write_v2_file(path, field_state=None, magnetic_field=None)
 
     ds = loader.load(str(path))
     assert ds.metadata["field_direction"] == ""
-    assert ds.metadata["field"] == 0.0  # _safe_float default, unchanged
-    assert "field_source" not in ds.metadata
+    assert ds.metadata["field"] == 0.0
+    assert ds.metadata["field_source"] == ds.run.metadata["field_source"] == "unrecorded"
 
 
 def test_v2_malformed_sidecar_log_does_not_raise(tmp_path, loader: NexusLoader) -> None:
@@ -1245,9 +1244,9 @@ def test_v2_malformed_sidecar_log_does_not_raise(tmp_path, loader: NexusLoader) 
     _write_v2_file(path, field_state=None, magnetic_field=None)
     path.with_suffix(".log").write_text("this is not a valid ICP log\n\x00\xff garbage")
 
-    ds = loader.load(str(path))  # must not raise
+    ds = loader.load(str(path))
     assert ds.metadata["field_direction"] == ""
-    assert "field_source" not in ds.metadata
+    assert ds.metadata["field_source"] == "unrecorded"
 
 
 # --- ISIS 1-based bin decode, exact t0 and t0_source -------------------------

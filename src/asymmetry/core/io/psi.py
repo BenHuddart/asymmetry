@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from asymmetry.core import computation
-from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, Histogram, MuonDataset, Run
 from asymmetry.core.instrument import (
     InstrumentLayout,
     get_instrument_layout,
@@ -1031,8 +1031,6 @@ class PsiLoader(BaseLoader):
             "orientation": raw.orientation,
             "setup": raw.setup,
             "comment": raw.comment,
-            # Only explicit TF/LF/ZF text establishes the applied-field direction;
-            # detector/sample orientation does not establish that geometry.
             "field_direction": field_direction_from_text(
                 raw.comment, raw.setup, raw.title, raw.orientation
             ),
@@ -1046,6 +1044,8 @@ class PsiLoader(BaseLoader):
             "histogram_labels": list(raw.histogram_labels),
             "source_file": raw.source_file,
         }
+        if "field" not in raw.declared_units or not np.isfinite(raw.field):
+            metadata["field_source"] = UNRECORDED_FIELD_SOURCE
         if raw.temperature_logs is not None:
             metadata["nexus_time_series"] = raw.temperature_logs.time_series
             metadata["psi_temperature_log"] = {
@@ -1058,8 +1058,6 @@ class PsiLoader(BaseLoader):
             }
             metadata["psi_temperature_log_file"] = raw.temperature_logs.source_file
             metadata["psi_temperature_log_channels"] = list(raw.temperature_logs.channels)
-        # Rejected run/date matches remain provenance; they cannot supply
-        # a sample temperature for this acquisition.
         rejections = [dict(entry) for entry in raw.temperature_log_rejections]
         if raw.sensor_temperatures:
             metadata["psi_sensor_temperatures"] = list(raw.sensor_temperatures)

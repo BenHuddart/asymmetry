@@ -283,6 +283,17 @@ and ``resolution`` uses ``picoseconds``. These declarations follow the
 `muon NeXus definition <https://nmi3.eu/nexus_instrument_definitions_for_muon_data-get_file=nexus_instrument_definitions_for_muon_data.pdf.pdf>`_
 (v1, pp. 9, 11, and 14). Per-detector time zero retains its sub-bin precision.
 
+The ICP sidecar can supply the field magnitude when the NeXus
+``sample/magnetic_field`` dataset is absent. An unparseable value in
+that dataset, or an absent dataset without an ICP magnitude, gives a
+numerical default of 0 G. Missing and non-finite magnitudes set
+``field_source`` to ``unrecorded``.
+PSI BIN, PSI MDU and MusrRoot also mark their missing-field defaults
+``unrecorded``. The carry tag treats these defaults and non-finite readings
+as unknown. A field recorded as 0 G remains a reading. If you accept a
+comment-derived field when opening a PSI or MusrRoot file, Asymmetry uses
+that reading.
+
 HiFi can sweep the field with its small Z coil on top of the main solenoid held
 persistent, and such a run records only the Z offset (a title of ``F=50`` with
 the main at 20900 G). Both coils are logged, as ``Field_Main`` and ``Field_Z``;
@@ -290,7 +301,9 @@ when the recorded field matches ``Field_Z`` rather than ``Field_Main``, the
 run's field is their sum (20950.6 G for that run), and the offset and the main
 field are kept beside it in the run's metadata as ``field_sweep_gauss`` and
 ``field_main_gauss``, with ``field_source`` ``main+sweep``. A run whose recorded
-field is the main field itself is left as recorded.
+field is the main field itself is left as recorded. If the sweep offset is
+unrecorded, the field stays unknown for carry tags even when the numeric
+default is added to the main-field reading.
 
 Geometry from the logged coils
 """"""""""""""""""""""""""""""

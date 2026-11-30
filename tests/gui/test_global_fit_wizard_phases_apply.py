@@ -10,7 +10,9 @@ phase claimed stays a member of the parent alone.
 
 from __future__ import annotations
 
+import json
 import os
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -249,6 +251,110 @@ def _apply(mw, monkeypatch) -> tuple[str, list]:
         group.group_id for group in mw._project_model.data_groups.values() if not group.is_phase
     )
     return parent_id, mw._project_model.phase_groups_for(parent_id)
+
+
+@pytest.mark.parametrize("cache_mode", ["current", "legacy", "retained-partition"])
+def test_apply_phases_keeps_the_optimized_member_fields(mw, qapp, monkeypatch, cache_mode):
+    from asymmetry.gui.windows import global_fit_wizard_window
+    from tests._qt_helpers import wait_for
+    from tests.gui.test_global_fit_wizard_window import _fake_recommendation
+    from tests.gui.test_single_fit_carry_forward_badge_gui import _edit_browser_field
+
+    browser = mw._data_browser
+    datasets = [browser.get_dataset(run) for run in _RUNS]
+    screening = _fake_recommendation(datasets)
+    recommendation = replace(
+        _recommendation(),
+        fingerprints_by_run=screening.fingerprints_by_run,
+        templates=screening.templates,
+    )
+    monkeypatch.setattr(
+        global_fit_wizard_window,
+        "build_global_fit_wizard_screening_recommendation",
+        lambda *_args, **_kwargs: replace(
+            recommendation, phase_assessments={}, recommended_partition_k=None
+        ),
+    )
+
+    def optimize(*_args, partition_k, **_kwargs):
+        if partition_k == 2:
+            return recommendation
+        return replace(
+            recommendation,
+            phase_assessments={
+                (1, 0): _assessment(_PHASE_I, "Cold phase model"),
+                (1, 1): _assessment(_PHASE_II + (_EXCLUDED,), "Warm phase model"),
+            },
+            recommended_partition_k=1,
+        )
+
+    monkeypatch.setattr(
+        global_fit_wizard_window, "build_global_fit_wizard_recommendation", optimize
+    )
+    fields = dict(zip(_RUNS, (20.0, 0.0, 15.0, 8.0, 22.0, 0.0), strict=True))
+    for run, field in fields.items():
+        _edit_browser_field(browser, run, str(field))
+    mw._on_dataset_selected(_RUNS[0])
+    panel = mw._fit_panel
+    panel.set_datasets(datasets)
+    panel._global_tab._open_fit_wizard()
+    wizard = panel._global_tab._fit_wizard_window
+    wizard._show_objective(SelectionObjective.STATISTICAL)
+    wizard._start_analysis()
+    wait_for(
+        lambda: wizard.current_recommendation() is not None and wizard._tasks.active_count == 0,
+        qapp,
+    )
+    wizard._transitions_card._table.selectRow(2)
+    wizard._transitions_card._optimize_btn.click()
+    wait_for(
+        lambda: (
+            bool(wizard.current_recommendation().phase_assessments)
+            and wizard._tasks.active_count == 0
+        ),
+        qapp,
+    )
+    for run in _RUNS[:5]:
+        _edit_browser_field(browser, run, "99")
+    if cache_mode == "retained-partition":
+        wizard._transitions_card._table.selectRow(1)
+        wizard._transitions_card._optimize_btn.click()
+        wait_for(
+            lambda: (
+                (1, 0) in wizard.current_recommendation().phase_assessments
+                and wizard._tasks.active_count == 0
+            ),
+            qapp,
+        )
+    signature = json.loads(json.dumps(wizard._cached_signature))
+    if cache_mode == "legacy":
+        signature.pop("phase_fields_gauss", None)
+    wizard.set_cached_recommendation(wizard.current_recommendation(), signature=signature)
+    wizard._transitions_card._table.selectRow(2)
+    wizard._transitions_card._apply_btn.click()
+    assert wizard._stepper.current_key() == "apply"
+    launches = []
+    panel.global_fit_started.connect(
+        lambda _fields: launches.append(mw._global_fit_launch.member_fields_gauss)
+    )
+    wizard._apply_btn.click()
+
+    legacy = cache_mode == "legacy"
+    assert launches == ([{}] if legacy else [fields]) * 3
+    saved_signature = panel._global_tab._wizard_cache_entry_for_run_set(_RUNS)["signature"]
+    expected = {} if legacy else {"2": {str(run): field for run, field in fields.items()}}
+    if cache_mode == "retained-partition":
+        expected["1"] = {str(run): 99.0 if run in _RUNS[:5] else fields[run] for run in _RUNS}
+    assert saved_signature.get("phase_fields_gauss", {}) == expected
+
+    assert sorted(series.member_run_numbers for series in mw._project_model.batches.values()) == [
+        list(_PHASE_I),
+        list(_PHASE_II),
+    ]
+    for series in mw._project_model.batches.values():
+        assert {
+            run: row["producing_field_gauss"] for run, row in series.results_by_run.items()
+        } == {run: None if legacy else fields[run] for run in series.member_run_numbers}
 
 
 def test_apply_creates_one_phase_group_per_non_excluded_segment(mw, monkeypatch) -> None:

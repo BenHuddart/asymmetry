@@ -45,6 +45,7 @@ _DATA = "Magnetism/A molecular antiferromagnet/Data/MUSR000%d.nxs"
 
 _ZF_MODEL = (["Oscillatory", "Exponential", "Constant"], ["*", "+"])
 _ZF_FIT_RANGE_US = (0.11, 8.0)
+_ZF_START_MHZ = 1.6
 
 # The resolved precession branch spans 1.2–6 K.
 _ZF_OP_RUNS: list[tuple[int, float]] = [
@@ -85,16 +86,12 @@ def _molecular_balance():
     return outcome.result
 
 
-def _fit_zf_frequency(dataset, nu_seed: float):
-    """Fit damped precession over the same time window as the Single tab."""
-    from asymmetry.core.fitting.composite import CompositeModel
-    from asymmetry.core.fitting.engine import FitEngine
+def _zf_parameters(dataset, nu_seed: float):
+    """Build the starting values and bounds used in the zero-field walkthrough."""
     from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 
-    model = CompositeModel(_ZF_MODEL[0], operators=_ZF_MODEL[1])
-    t_min, t_max = _ZF_FIT_RANGE_US
-    tail = (dataset.time > 3.0) & (dataset.time < t_max)
-    params = ParameterSet(
+    tail = (dataset.time > 3.0) & (dataset.time < _ZF_FIT_RANGE_US[1])
+    return ParameterSet(
         [
             Parameter("A_1", 4.0, min=0.0),
             Parameter("frequency", nu_seed, min=0.3, max=2.5),
@@ -103,7 +100,18 @@ def _fit_zf_frequency(dataset, nu_seed: float):
             Parameter("A_bg", float(np.nanmedian(dataset.asymmetry[tail]))),
         ]
     )
-    return FitEngine().fit(dataset, model.function, params, t_min=t_min, t_max=t_max)
+
+
+def _fit_zf_frequency(dataset, nu_seed: float):
+    """Fit damped precession over the same time window as the Single tab."""
+    from asymmetry.core.fitting.composite import CompositeModel
+    from asymmetry.core.fitting.engine import FitEngine
+
+    model = CompositeModel(_ZF_MODEL[0], operators=_ZF_MODEL[1])
+    t_min, t_max = _ZF_FIT_RANGE_US
+    return FitEngine().fit(
+        dataset, model.function, _zf_parameters(dataset, nu_seed), t_min=t_min, t_max=t_max
+    )
 
 
 def _wait_until(predicate, *, timeout_ms: int, poll_ms: int = 30) -> None:
@@ -205,20 +213,11 @@ class MolAfmZfFitScenario(CorpusScenario):
 
         table = single_tab._param_table
         rows = _param_table_rows_by_name(table)
-        tail = (dataset.time > 3.0) & (dataset.time < _ZF_FIT_RANGE_US[1])
-        seeds = {
-            "A_1": 4.0,
-            "frequency": 1.6,
-            "phase": 0.0,
-            "Lambda": 0.2,
-            "A_bg": float(np.nanmedian(dataset.asymmetry[tail])),
-        }
-        for name, value in seeds.items():
-            _set_param_table_value(table, rows[name], value)
-        for name in ("A_1", "Lambda"):
-            table.item(rows[name], table.COL_MIN).setText("0.0")
-        table.item(rows["frequency"], table.COL_MIN).setText("0.3")
-        table.item(rows["frequency"], table.COL_MAX).setText("2.5")
+        for parameter in _zf_parameters(dataset, _ZF_START_MHZ):
+            row = rows[parameter.name]
+            _set_param_table_value(table, row, parameter.value)
+            table.item(row, table.COL_MIN).setText(str(parameter.min))
+            table.item(row, table.COL_MAX).setText(str(parameter.max))
         window._plot_panel.set_fit_range(*_ZF_FIT_RANGE_US)
         single_tab._run_fit()
         single_tab.wait_for_fit()

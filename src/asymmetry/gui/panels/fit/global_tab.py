@@ -398,14 +398,14 @@ class GlobalFitTab(FitTabBase):
 
     # Use object/object to avoid Qt container coercion (which can alter key types).
     members_changed = Signal()
-    global_fit_started = Signal()  # emitted just before the worker launches
+    global_fit_started = Signal(object)  # Analyzed fields for Wizard Apply, else None
     global_fit_completed = Signal(object, object)  # (results_dict, global_params)
     # (recommendation, partition_k) — the Global Fit Wizard's Transitions card
     # asked for its optimised partition to become phase data groups. The tab
     # cannot answer this alone: minting/reusing the *series* group is the main
     # window's policy (``_resolve_batch_group``), so the request travels up and
     # the window drives the per-phase applies back through this tab.
-    apply_wizard_phases_requested = Signal(object, int)
+    apply_wizard_phases_requested = Signal(object, int, object)
     #: ``(run numbers)`` — bind this tab to the data group that owns these runs,
     #: minting one if need be, before a fit that leaves some of them out is recorded.
     series_group_requested = Signal(object)
@@ -3154,7 +3154,7 @@ class GlobalFitTab(FitTabBase):
             name for name in global_params if name not in fixed_params and name not in file_params
         ]
         self._series_seeding_meta = None
-        self.global_fit_started.emit()
+        self.global_fit_started.emit(None)
         # Zero-padded FFT spectra carry correlated samples (frequency-domain
         # global fits); one scalar for the whole batch — members share a recipe
         # in practice, and max() errs conservative if they ever diverge.
@@ -4488,8 +4488,10 @@ class GlobalFitTab(FitTabBase):
         self,
         assessment: GlobalCandidateAssessment,
         recommendation: GlobalFitWizardRecommendation,
+        signature: dict | None = None,
+        *,
+        analyzed_fields: dict | None = None,
     ) -> None:
-        """Apply a global-fit wizard assessment back into the global tab."""
         if not isinstance(assessment, GlobalCandidateAssessment):
             return
         if assessment.analysis_history is not None:
@@ -4523,17 +4525,13 @@ class GlobalFitTab(FitTabBase):
                 if self._fit_wizard_window is not None
                 else self._cached_wizard_log_text
             )
-            # Cached under the series the wizard analysed: an earlier apply may
-            # have left this tab on fewer runs (a phase, or a rung's coupled runs).
             self._cache_wizard_analysis(
                 recommendation,
-                signature=self._wizard_context_signature(parsed)
+                signature=(signature or self._wizard_context_signature(parsed))
                 | {"run_numbers": [int(run) for run in recommendation.dataset_order]},
                 log_text=log_text,
             )
 
-        # Exempt runs stay in the group, unticked, and out of the coupled fit.
-        # The group must own them before recording; minting it republishes selection.
         pool = list(self._member_pool)
         if assessment.exempt_runs and self._bound_group_id is None:
             self.series_group_requested.emit(sorted(assessment.fit_results_by_run))
@@ -4591,7 +4589,6 @@ class GlobalFitTab(FitTabBase):
             fitted = fitted_by_name.get(pname)
             if value_item is not None and fitted is not None:
                 value_item.setText(f"{display_values.get(pname, fitted.value):.6g}")
-                # A fitted value is the user's result, never a re-seedable seed.
                 _set_value_provenance(value_item, USER)
 
             if fitted is not None:
@@ -4600,11 +4597,15 @@ class GlobalFitTab(FitTabBase):
         self._synchronize_fraction_value_rows()
 
         self._status_text_from_global_wizard(assessment, recommendation)
-        # The wizard computed these results elsewhere, but applying them *is* a
-        # batch run as far as every listener is concerned: the started signal
-        # carries the launch context the completion is recorded against, so it
-        # must precede the completion here exactly as it does around the worker.
-        self.global_fit_started.emit()
+        if analyzed_fields is None and signature is not None:
+            analyzed_fields = signature.get("assessment_fields_gauss", {}).get(
+                assessment.selection_key, {}
+            )
+        self.global_fit_started.emit(
+            None
+            if analyzed_fields is None
+            else {int(run): field for run, field in analyzed_fields.items()}
+        )
         self.global_fit_completed.emit(
             {
                 run_number: (
@@ -4622,8 +4623,8 @@ class GlobalFitTab(FitTabBase):
         self,
         recommendation: GlobalFitWizardRecommendation,
         partition_k: int,
+        signature: dict | None = None,
     ) -> None:
-        """Forward phase creation only while its fixed response is current."""
         if not computation.is_current(recommendation.computation_revision):
             self._results_card.set_message(
                 "Historical computation revision; reanalyse before applying.",
@@ -4645,31 +4646,28 @@ class GlobalFitTab(FitTabBase):
         if error is not None:
             self._results_card.set_message(error, tag="Stale", tone="warn")
             return
-        self.apply_wizard_phases_requested.emit(recommendation, int(partition_k))
+        self.apply_wizard_phases_requested.emit(recommendation, int(partition_k), signature)
 
     def apply_wizard_phase_assessments(
         self,
         recommendation: GlobalFitWizardRecommendation,
         phases: Sequence[tuple[str, str, GlobalCandidateAssessment]],
+        partition_k: int | None = None,
+        signature: dict | None = None,
     ) -> None:
-        """Apply current-response assessments bound to their owning phase groups.
-
-        Each application records through the normal series completion signal.
-        The first phase remains bound after a multi-phase application.
-        """
         error = _wizard_response_error(
             self._composite_model, (assessment.template.model for _, _, assessment in phases)
         )
         if error is not None:
             self._results_card.set_message(error, tag="Stale", tone="warn")
             return
-        for group_id, group_name, assessment in phases:
+        fields = (signature or {}).get("phase_fields_gauss", {}).get(str(partition_k), {})
+        order = (*phases, phases[0]) if len(phases) > 1 else phases
+        for group_id, group_name, assessment in order:
             self.set_bound_group(group_id, group_name)
-            self._apply_fit_wizard_assessment(assessment, recommendation)
-        if len(phases) > 1:
-            first_group_id, first_group_name, first_assessment = phases[0]
-            self.set_bound_group(first_group_id, first_group_name)
-            self._apply_fit_wizard_assessment(first_assessment, recommendation)
+            self._apply_fit_wizard_assessment(
+                assessment, recommendation, signature, analyzed_fields=fields
+            )
 
     def _status_text_from_global_wizard(
         self,
