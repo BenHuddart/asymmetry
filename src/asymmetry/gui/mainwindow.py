@@ -14726,12 +14726,7 @@ class MainWindow(QMainWindow):
         return answer == QMessageBox.StandardButton.Save
 
     def _confirm_save_with_incomplete_load(self) -> bool:
-        """Hard-confirm a save when the open project is known to be incomplete.
-
-        A project open cancelled mid-prefetch loads only the runs read before
-        the cancel; the rest are absent. Saving over the project file in that
-        state silently drops them, so require an explicit confirmation.
-        """
+        """Confirm replacing a saved project with the retained partial session."""
         if not self._project_load_incomplete:
             return True
         answer = QMessageBox.warning(
@@ -14824,6 +14819,7 @@ class MainWindow(QMainWindow):
         either would drop the only record of it — and the autosave timer is
         re-armed to snapshot it.
         """
+        self._project_load_incomplete = False
         previous_path = self._current_project_path
         self._current_project_path = path
         self._add_recent_project(path)
@@ -15437,6 +15433,8 @@ class MainWindow(QMainWindow):
         """Prepare direct input before any mutation, then restore canonical owners."""
         global _bulk_load_owner
         if self._bulk_load_active or _bulk_load_owner is not None:
+            return
+        if self._defer_project_change_while_saving():
             return
         with self._project_restore_request() as dialog:
             result = self._prepare_project_application(dialog, project_path, state)

@@ -759,6 +759,8 @@ def test_autosave_claim_in_other_tab_keeps_dirty_tab_when_open_is_requested(
 def test_workspace_cancel_does_not_overwrite_newer_named_autosave(monkeypatch, qapp, tmp_path):
     import os
 
+    from PySide6.QtWidgets import QMessageBox
+
     from asymmetry.gui.utils import project_autosave
     from tests._qt_helpers import wait_for
     from tests.gui.test_project_autosave import _patch_recovery_choice
@@ -791,6 +793,17 @@ def test_workspace_cancel_does_not_overwrite_newer_named_autosave(monkeypatch, q
         window._autosave.write()
         wait_for(lambda: not window._project_save_active, qapp)
         assert snapshot.read_bytes() == complete
+        monkeypatch.setattr(QMessageBox, "warning", lambda *args: QMessageBox.StandardButton.Save)
+        window._write_project(str(path))
+        wait_for(lambda: not window._project_save_active, qapp)
+        assert not window._project_load_incomplete
+        assert not snapshot.exists()
+        window._data_browser.select_runs({-1})
+        window._mark_dirty()
+        window._autosave.write()
+        wait_for(lambda: not window._project_save_active, qapp)
+        assert snapshot.exists()
+        assert snapshot.read_bytes() != complete
     finally:
         window._clear_dirty()
         window.close()

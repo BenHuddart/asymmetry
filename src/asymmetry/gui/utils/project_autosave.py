@@ -69,7 +69,9 @@ class ProjectAutosave:
     def write(self) -> None:
         """Capture widget state before dispatching the atomic write."""
         window = self._window
-        if not window._dirty or window._project_load_incomplete or autosave_interval_minutes() <= 0:
+        if not window._dirty or autosave_interval_minutes() <= 0:
+            return
+        if window._project_load_incomplete and window._current_project_path is not None:
             return
         if window._project_save_active or window._restoring_project:
             self.timer.start(self.timer.interval() or _FIRST_UNTITLED_AUTOSAVE_MS)
