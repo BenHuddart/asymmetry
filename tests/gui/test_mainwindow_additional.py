@@ -5953,7 +5953,7 @@ class TestMainWindowBasic:
             mainwindow, "_reconcile_grouping_overrides", lambda _datasets, _result: None
         )
         monkeypatch.setattr(
-            mainwindow, "_apply_grouping_override_edits", lambda _datasets, _result: [8121]
+            mainwindow, "_apply_grouping_override_edits", lambda _datasets, _result, _timing: [8121]
         )
         monkeypatch.setattr(mainwindow._data_browser, "_rebuild_table", lambda: None)
         monkeypatch.setattr(mainwindow._data_browser, "get_selected_datasets", lambda: [ds1])
