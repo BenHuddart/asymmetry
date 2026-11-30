@@ -334,11 +334,12 @@ A nonzero generated flat background can therefore change the mean asymmetry;
 this is a simpler experiment, not replay of background-subtracted observations.
 Timing, alpha, detector membership/exclusions, and calibration are fixed.
 
-Captured count packing, centre-selected fit support, model,
-bounds, fixed/tied parameters, Gaussian objective, and optional MINOS are reused through the ordinary fitting
-engine. Replicas start at the fitted plug-in values; original execution starts
-and parameter history remain source context. Source frequency offsets are recorded; synthetic refits optimise
-laboratory parameters, omitting that numerical conditioning reparameterisation. Frequencies
+The ordinary fitting engine reuses the captured binning, fit support, model,
+bounds, fixed and tied parameters, Gaussian objective, and optional MINOS. For
+the loader's native-bin F/B curve, replicas reuse the selected aligned bin
+indices. Replicas start at the fitted plug-in values. The source record retains
+execution starts, parameter history, and frequency offsets. Synthetic refits
+optimise laboratory parameters directly. Frequencies
 and generating values remain in the laboratory frame; amplitudes and symmetric
 errors use percent. FFT error oversampling is recorded with the captured options,
 but transformed/FFT observations have no matching generator in this diagnostic.
