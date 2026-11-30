@@ -84,7 +84,8 @@ that partial session. **Cancel** during workspace restoration keeps the installe
 runs and stops the remaining view updates. The log reports **Project workspace
 restoration cancelled — applied runs retained.** For a partial run restore, the
 log states **The project is PARTIALLY loaded — saving it now would drop the
-missing runs.** Saving either kind of incomplete project requires confirmation.
+missing runs.** Saving either kind of incomplete project opens **Project not fully loaded**,
+which offers **Save** and **Cancel**.
 
 .. image:: /_generated/screenshots/project_rejection.png
    :alt: A contextual malformed-project error in the log with retained unsaved synthetic Gaussian-field data.

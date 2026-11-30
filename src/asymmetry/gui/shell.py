@@ -198,7 +198,7 @@ class ProjectShell(QWidget):
         if page._queue_project_replacement(path):
             return
         if any(project._bulk_load_active for project in self.pages()):
-            page._open_project_file(path)
+            page._report_project_open_busy()
             return
         if (
             page._dirty
@@ -296,7 +296,10 @@ class ProjectShell(QWidget):
                 finally:
                     if not opened:
                         snapshot.release()
-                        self.close_page(page)
+                        if page._replacement_project_path is not None:
+                            page._open_project_replacement()
+                        else:
+                            self.close_page(page)
         finally:
             batch.release()
 

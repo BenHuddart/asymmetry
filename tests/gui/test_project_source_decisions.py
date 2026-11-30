@@ -658,3 +658,63 @@ def test_legacy_combination_uses_checked_shared_reference(
         assert "after verification" in row.metadata["correction_error"]
         assert window._data_browser.get_dataset(11) is not None
         assert window._data_browser.get_dataset(12) is not None
+
+
+def test_workspace_projection_reuses_the_verified_reference_owner(
+    qapp, tmp_path, monkeypatch, window
+):
+    from tests.project.test_source_decisions import owned_project
+
+    _path, state = owned_project(tmp_path)
+    directory = tmp_path / "external"
+    directory.mkdir()
+    reference = acquisition(directory, 5)
+    identity = load(str(reference)).run.source_binding.observed
+    state["datasets"][0]["grouping_overrides"] = {
+        "groups": {1: [1], 2: [2], 3: [1], 4: [2], 5: [1], 6: [2]},
+        "group_names": {
+            1: "Pz Forward",
+            2: "Pz Backward",
+            3: "Py Top",
+            4: "Py Bottom",
+            5: "Px Left",
+            6: "Px Right",
+        },
+        "forward_group": 1,
+        "backward_group": 2,
+        "vector_axis": "P_z",
+        "alpha": 1.0,
+        "background_correction": True,
+        "background_mode": "reference_run",
+        "background_run": {
+            "source_file": str(reference),
+            "run_number": 7,
+            "content_identity": identity.to_dict(),
+            "scale_request": {"mode": "manual", "coefficient": 0.1},
+        },
+    }
+    state["browser_state"] = {"selected_run_numbers": [7]}
+    state["plot_state"] = {
+        **window.collect_project_state()["plot_state"],
+        "current_run_number": 7,
+        "polarization_axis": "ALL",
+        "projection_selection": ["P_x", "P_y"],
+    }
+    path = tmp_path / "projection-reference.asymp"
+    save_project(state, path)
+    restore_plot = window._plot_panel.restore_state
+    projected = []
+
+    def restore_plot_and_bind_two_projections(*args, **kwargs):
+        restore_plot(*args, **kwargs)
+        dataset = window._data_browser.get_dataset(7)
+        for projection in ("P_x", "P_y"):
+            assert window._synchronize_targets_to_axis([dataset], projection) == 1
+            request = dataset.run.grouping["background_run"]
+            assert window._project_source_application.reference_inputs(request)
+            projected.append(dataset.histogram_observation.reference.content_identity)
+
+    monkeypatch.setattr(window._plot_panel, "restore_state", restore_plot_and_bind_two_projections)
+    assert window._open_project_file(str(path))
+    assert projected == [identity, identity]
+    assert not window._data_browser.get_dataset(7).metadata.get("correction_error")

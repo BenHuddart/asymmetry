@@ -2490,7 +2490,7 @@ class MainWindow(QMainWindow):
         self,
         datasets: list[MuonDataset],
         labels: list[str] | None = None,
-    ) -> dict[str, list[MuonDataset]]:
+    ) -> dict[str, list[MuonDataset]] | None:
         """Return one core counting-observation cohort per vector run."""
         from asymmetry.gui.utils.vector_projections import vector_axis_datasets
 
@@ -2500,6 +2500,7 @@ class MainWindow(QMainWindow):
             self._projection_memberships(datasets),
             self._resolve_background_reference,
             self,
+            prepare_project=self._workspace_reduction_runner(),
         )
 
     def _synchronize_targets_to_axis(
@@ -2713,7 +2714,7 @@ class MainWindow(QMainWindow):
                 )
                 context = self._view_render_context()
                 axis_datasets = self._build_vector_axis_datasets(targets, labels)
-                if self._view_render_context() != context:
+                if axis_datasets is None or self._view_render_context() != context:
                     return
                 if labels and all(axis_datasets.get(label) for label in labels):
                     render_mode = "vector_all"
@@ -2878,7 +2879,7 @@ class MainWindow(QMainWindow):
         built = self._build_vector_axis_datasets(
             targets, [label for label in labels if label not in ROTATED_LABELS]
         )
-        if self._view_render_context() != context:
+        if built is None or self._view_render_context() != context:
             return []
         self._capture_time_results([ds for cohort in built.values() for ds in cohort])
         pair_runs = [ds for ds in targets if self._has_transverse_pair(ds)]
@@ -2911,9 +2912,10 @@ class MainWindow(QMainWindow):
         rotated = []
         if rotated_shown and not reason:
             for ds in pair_runs:
-                rotated.append(self._rotated_curves(ds, self._frame_snapshot(ds)))
-                if self._view_render_context() != context:
+                curves = self._rotated_curves(ds, self._frame_snapshot(ds))
+                if curves is None or self._view_render_context() != context:
                     return []
+                rotated.append(curves)
         self._plot_panel.frame_bar.show_frames(frames, selected, weights.get(selected, (1.0,)))
         if reason:
             self._plot_panel.show_message(reason)
@@ -2958,15 +2960,19 @@ class MainWindow(QMainWindow):
 
     def _rotated_curves(
         self, dataset: MuonDataset, snapshot: FrameSnapshot
-    ) -> dict[str, MuonDataset]:
+    ) -> dict[str, MuonDataset] | None:
         """*dataset*'s unbunched P′_x and P′_y in *snapshot*'s frame, each carrying it."""
         from asymmetry.gui.utils.vector_projections import rotated_vector_datasets
 
         context = self._view_render_context()
         result = rotated_vector_datasets(
-            dataset, snapshot, self._resolve_background_reference, self
+            dataset,
+            snapshot,
+            self._resolve_background_reference,
+            self,
+            prepare_project=self._workspace_reduction_runner(),
         )
-        if self._view_render_context() == context:
+        if result is not None and self._view_render_context() == context:
             self._capture_time_results(list(result.values()))
         return result
 
@@ -4695,11 +4701,10 @@ class MainWindow(QMainWindow):
     def _restore_workspace_grouping(self, dataset, request):
         """Preserve run identity when installing a projection prepared for a saved view."""
         run = dataset.run
-        detached = replace(
-            dataset,
-            run=replace(run, grouping=dict(run.grouping)),
-            metadata=dict(dataset.metadata),
-        )
+        detached = copy.copy(dataset)
+        detached.run = replace(run, grouping=dict(run.grouping))
+        detached.metadata = dict(dataset.metadata)
+        source_request = run.grouping.get("background_run")
         if request.get("background_run") is not None:
             request = dict(request, background_run=copy.deepcopy(request["background_run"]))
         resolve_reference = partial(
@@ -4707,7 +4712,7 @@ class MainWindow(QMainWindow):
             self._project_source_application,
             datasets=tuple(self._data_browser.get_all_datasets()),
             cache=dict(self._background_run_cache),
-            source_request=run.grouping.get("background_run"),
+            source_request=source_request,
         )
 
         def prepare(cancel_check):
@@ -4725,10 +4730,18 @@ class MainWindow(QMainWindow):
         if applied:
             self._reduction_cache.invalidate_run(run)
             run.grouping = updated.run.grouping
+            if source_request is not None and "background_run" in run.grouping:
+                run.grouping["background_run"] = source_request
             run.instrument_choice = updated.run.instrument_choice
             updated.run = run
             vars(dataset).update(vars(updated))
         return applied, outcomes
+
+    def _workspace_reduction_runner(self):
+        """Return the preparation owner only during saved workspace application."""
+        if self._restoring_project and self._project_restore is not None:
+            return self._prepare_workspace_reduction
+        return None
 
     def _prepare_workspace_reduction(self, prepare, *, label):
         """Use the current restore's worker and progress for a view-derived request."""
@@ -10369,11 +10382,7 @@ class MainWindow(QMainWindow):
                             self._reduction_cache,
                             self._resolve_background_reference,
                             self,
-                            prepare_project=(
-                                self._prepare_workspace_reduction
-                                if self._restoring_project and self._project_restore is not None
-                                else None
-                            ),
+                            prepare_project=self._workspace_reduction_runner(),
                         )
                     except InvalidGroupingError as exc:
                         unavailable[int(source.run_number)] = str(exc)
@@ -14400,7 +14409,10 @@ class MainWindow(QMainWindow):
         if snapshot is None:
             source = dataset
         else:
-            source = self._rotated_curves(dataset, snapshot)[projection]
+            curves = self._rotated_curves(dataset, snapshot)
+            if curves is None:
+                return None
+            source = curves[projection]
             source.metadata = dict(dataset.metadata) | rotated_tags
         if analysis_dataset is None or snapshot is not None:
             analysis_dataset = self._plot_panel.get_analysis_dataset(source)
@@ -14428,11 +14440,10 @@ class MainWindow(QMainWindow):
         """
         current = self._current_dataset
         projection = self._current_single_fit_projection()
-        source = (
-            self._rotated_curves(current, self._frame_snapshot(current))[projection]
-            if projection in ROTATED_PROJECTIONS
-            else current
-        )
+        source = current
+        if projection in ROTATED_PROJECTIONS:
+            curves = self._rotated_curves(current, self._frame_snapshot(current))
+            source = None if curves is None else curves[projection]
         analysis_dataset = self._plot_panel.get_analysis_dataset(source)
         return self._plot_panel.get_full_fit_context(analysis_dataset)
 
@@ -14726,10 +14737,10 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.warning(
             self,
             "Project not fully loaded",
-            "This project was not fully loaded — its file load was cancelled, so "
-            "some runs are missing from the session. Saving now will drop those "
-            "runs from the project file permanently.\n\n"
-            "Re-open the project and let it finish loading to keep them. "
+            "This project was not fully loaded. It may be missing runs or workspace "
+            "settings. Saving now will replace the saved project with this partial "
+            "session.\n\n"
+            "Re-open the project and let it finish loading to keep the saved state. "
             "Save the partial project anyway?",
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
@@ -14741,6 +14752,9 @@ class MainWindow(QMainWindow):
 
         Capture widgets here and refuse autosave destinations before dispatching.
         """
+        if self._restoring_project:
+            self.statusBar().showMessage("Finish restoring the project before saving.")
+            return
         if not self._confirm_save_with_unsaved_synthetic_runs():
             return
         if not self._confirm_save_with_incomplete_load():
@@ -14904,6 +14918,12 @@ class MainWindow(QMainWindow):
         assert clicked is cancel_btn
         return None, False
 
+    def _report_project_open_busy(self) -> None:
+        self.statusBar().showMessage(
+            "Finish or cancel the current file load before opening a project."
+        )
+        self._log_panel.log("Project open ignored: a file load is in progress.")
+
     def _open_project_file(self, project: str | UntitledAutosave) -> bool:
         """Prepare a named project or a claimed untitled snapshot before applying it."""
         global _bulk_load_owner
@@ -14911,10 +14931,7 @@ class MainWindow(QMainWindow):
         if self._defer_project_change_while_saving():
             return False
         if self._bulk_load_active or _bulk_load_owner is not None:
-            self.statusBar().showMessage(
-                "Finish or cancel the current file load before opening a project."
-            )
-            self._log_panel.log("Project open ignored: a file load is in progress.")
+            self._report_project_open_busy()
             return False
         snapshot = project if isinstance(project, UntitledAutosave) else None
         if snapshot is not None:

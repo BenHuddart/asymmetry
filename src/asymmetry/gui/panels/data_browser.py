@@ -5405,11 +5405,10 @@ class DataBrowserPanel(QWidget):
             gid = str(entry.get("group_id") or "")
             if gid:
                 self._collapsed[gid] = bool(entry.get("collapsed", False))
-        self.sync_groups_from_project_model()
-
-        self._sort_table(rebuild=False)
-        self._move_groups_to_top()
-        self._rebuild_table()
+        with self.batch_updates():
+            self.sync_groups_from_project_model()
+            self._sort_table(rebuild=False)
+            self._move_groups_to_top()
 
         selected_runs = set(state.get("selected_run_numbers", []))
         selected_group_ids = {str(v) for v in state.get("selected_group_ids", [])}

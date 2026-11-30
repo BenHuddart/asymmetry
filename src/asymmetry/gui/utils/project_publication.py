@@ -5,6 +5,7 @@ from asymmetry.core.fitting.knight_analysis import (
 )
 from asymmetry.core.project.restore import combination_operation
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
+from asymmetry.gui.utils.run_sources import first_run_source_collision
 
 
 def publish_project(window, application, acquisitions, project_path, dialog):
@@ -47,8 +48,19 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
             if item.failure == "sample":
                 window._project_load_incomplete = True
             if item.dataset is not None:
-                browser.add_dataset(item.dataset)
-                loaded_run_numbers.add(item.dataset.run_number)
+                dataset = item.dataset
+                prior = browser.get_dataset(dataset.run_number)
+                collision = (
+                    first_run_source_collision({prior.run_number: prior}, (dataset,))
+                    if prior is not None
+                    else None
+                )
+                if collision:
+                    window._project_load_incomplete = True
+                    window._log_panel.log(f"ERROR loading {entry['source_file']}: {collision}")
+                else:
+                    browser.add_dataset(dataset)
+                    loaded_run_numbers.add(dataset.run_number)
             yield f"Restored run {entry['run_number']}…"
 
         if combined_datasets_info:
@@ -58,7 +70,8 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
                 break
             for notice in item.notices:
                 window._log_panel.log(notice.text, tag=notice.tag)
-            if item.dataset is not None:
+            missing = set(entry["source_run_numbers"]) - loaded_run_numbers
+            if item.dataset is not None and not missing:
                 operation = combination_operation(entry)
                 browser.install_combined_dataset(
                     item.dataset,
@@ -66,8 +79,10 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
                     1 if operation == "coadd" else -1,
                     operation,
                 )
-            elif item.failure == "combination":
-                window._restore_unavailable_combination(entry, item.reason, prepared.model)
+            elif item.failure == "combination" or missing:
+                window._restore_unavailable_combination(
+                    entry, item.reason or "Source acquisitions unavailable", prepared.model
+                )
             yield f"Restored combined run {entry['combined_run_number']}…"
 
         if dialog.wasCanceled():
@@ -90,13 +105,14 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     lost_combined_runs = {int(ci["combined_run_number"]) for ci in combined_datasets_info} - set(
         window._data_browser._combined_datasets
     )
-    window._restore_frequency_spectra_state(state.get("fourier_spectra_state"))
-    window._restore_frequency_representations(prepared.model, lost_combined_runs)
-    dialog.begin_workspace_publication()
     window._data_browser.restore_state(dict(state.get("browser_state", {})))
     window._sync_temperature_log_option_action()
     window._sync_field_log_option_action()
+    yield "Restoring saved results…"
 
+    window._restore_frequency_spectra_state(state.get("fourier_spectra_state"))
+    window._restore_frequency_representations(prepared.model, lost_combined_runs)
+    dialog.begin_workspace_publication()
     yield "Restoring plots…"
 
     # ── restore plot state ─────────────────────────────────────────

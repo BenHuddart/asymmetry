@@ -3,12 +3,13 @@
 import numpy as np
 import pytest
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QProgressDialog
+from PySide6.QtWidgets import QApplication, QProgressDialog, QPushButton
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset
 from asymmetry.core.project import grouping_application as grouping
 from asymmetry.core.project import save_project
 from tests.gui.source_replay import sample_method
+from tests.gui.test_project_autosave import untitled_shell as untitled_shell
 
 pytestmark = pytest.mark.gui
 
@@ -354,7 +355,7 @@ def test_cancel_during_workspace_publication_retains_applied_workspace_owners(
             paint_beats.append(
                 (dialog.windowTitle(), window._data_browser.get_dataset(-1) is not None)
             )
-            dialog.cancel()
+            dialog.findChild(QPushButton).click()
 
         QTimer.singleShot(0, window, cancel_next_phase)
 
@@ -398,9 +399,8 @@ def test_curve_only_legacy_row_does_not_discard_other_acquisitions(monkeypatch, 
         window.close()
 
 
-def test_reopens_saved_projection_and_binning_on_the_project_worker(monkeypatch, qapp, tmp_path):
-    from threading import get_ident
-
+def saved_vector_project(monkeypatch, tmp_path, *, projection, bunch_factor, with_histograms=True):
+    """Write a workspace with a saved projection differing from acquired P_z."""
     import asymmetry.gui.mainwindow as mainwindow
     from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset
 
@@ -411,6 +411,17 @@ def test_reopens_saved_projection_and_binning_on_the_project_worker(monkeypatch,
     def make_run(_path):
         dataset = _make_two_period_vector_dataset(number)
         dataset.run.source_file = str(source)
+        if not with_histograms:
+            dataset.run.histograms = []
+            dataset.run.grouping = {
+                key: value
+                for key, value in dataset.run.grouping.items()
+                if not key.startswith("period_") and key not in ("first_good_bin", "last_good_bin")
+            }
+            dataset.run.grouping.update(first_good_bin=1, last_good_bin=8, bunching_factor=2)
+            dataset.time = np.arange(10.0)
+            dataset.asymmetry = dataset.time * 2
+            dataset.error = np.ones(10)
         return dataset
 
     monkeypatch.setattr(mainwindow.MainWindow, "_load_file", sample_method(make_run))
@@ -422,16 +433,29 @@ def test_reopens_saved_projection_and_binning_on_the_project_worker(monkeypatch,
     plot_state = state["plot_state"]
     plot_state.update(
         current_run_number=number,
-        bunch_factor=2,
-        polarization_axis="P_x",
-        projection_selection=["P_x"],
+        bunch_factor=bunch_factor,
+        polarization_axis=projection,
+        projection_selection=["P_x", "P_y"] if projection == "ALL" else [projection],
         projection_memory={},
     )
     state["view_modes_state"] = None
     path = tmp_path / "vector.asymp"
     save_project(state, path)
 
-    expected = make_run(str(source))
+    return mainwindow, first, path, make_run
+
+
+@pytest.mark.parametrize("cancel", [False, True], ids=["complete", "cancel-while-bunching"])
+def test_reopens_saved_projection_and_binning_on_the_project_worker(
+    monkeypatch, qapp, tmp_path, cancel
+):
+    from threading import Event, get_ident
+
+    mainwindow, first, path, make_run = saved_vector_project(
+        monkeypatch, tmp_path, projection="P_x", bunch_factor=2
+    )
+    number = 7454
+    expected = make_run(None)
     expected_payload = first._extract_grouping_overrides(expected)
     expected_payload.update(forward_group=5, backward_group=6, vector_axis="P_x")
     assert first._apply_grouping_settings_to_dataset(expected, expected_payload)[0]
@@ -442,6 +466,7 @@ def test_reopens_saved_projection_and_binning_on_the_project_worker(monkeypatch,
 
     gui_thread = get_ident()
     projection_threads, bunch_threads = [], []
+    entered, release = Event(), Event()
     original_projection = mainwindow.prepare_workspace_grouping
 
     def project(*args, **kwargs):
@@ -450,15 +475,39 @@ def test_reopens_saved_projection_and_binning_on_the_project_worker(monkeypatch,
 
     def bunch(*args, **kwargs):
         bunch_threads.append(get_ident())
+        if cancel and not entered.is_set():
+            entered.set()
+            release.wait(5)
         return original_bunch(*args, **kwargs)
 
     monkeypatch.setattr(mainwindow, "prepare_workspace_grouping", project)
     monkeypatch.setattr(mainwindow, "prepare_wizard_dataset", bunch)
     window = mainwindow.MainWindow()
     window.show()
+    timer = QTimer(window)
+
+    def cancel_bunching():
+        if entered.is_set():
+            timer.stop()
+            dialog = window._project_restore
+            dialog.findChild(QPushButton).click()
+
+    if cancel:
+        timer.timeout.connect(cancel_bunching)
+        timer.start(10)
     try:
         assert window._open_project_file(str(path))
         actual = window._data_browser.get_dataset(number)
+        if cancel:
+            assert entered.is_set()
+            assert window._project_load_incomplete
+            saved_bunch = window._plot_panel.get_bunch_factor()
+            assert saved_bunch == 2
+            release.set()
+            rebound = window._get_fit_dataset(actual, fit_range=(0.0, 100.0))
+            assert rebound is not actual
+            assert rebound.n_points == expected_bunch.n_points
+            return
         assert actual.run.grouping["vector_axis"] == "P_x"
         assert [dataset.run_number for dataset in window._data_browser.get_selected_datasets()] == [
             number
@@ -471,4 +520,236 @@ def test_reopens_saved_projection_and_binning_on_the_project_worker(monkeypatch,
         np.testing.assert_array_equal(bunched.asymmetry, expected_bunch.asymmetry)
         np.testing.assert_array_equal(bunched.error, expected_bunch.error)
     finally:
+        release.set()
+        timer.stop()
         window.close()
+
+
+def test_replacing_saved_all_workspace_retires_its_vector_worker(monkeypatch, qapp, tmp_path):
+    import sys
+    from threading import Event, get_ident
+
+    from asymmetry.gui.utils import vector_projections
+    from tests._qt_helpers import flush_deferred_deletes, wait_for
+
+    mainwindow, first, path, _make_run = saved_vector_project(
+        monkeypatch, tmp_path, projection="ALL", bunch_factor=1
+    )
+    first._clear_dirty()
+    first.close()
+    opened = mainwindow.MainWindow()
+    opened.show()
+    replacement = tmp_path / "replacement.asymp"
+    save_project(opened.collect_project_state(), replacement)
+    entered, release = Event(), Event()
+    gui_thread = get_ident()
+    threads, progress, errors = [], [], []
+    reduce = vector_projections.reduce_selected_projections
+    monkeypatch.setattr(sys, "excepthook", lambda *args: errors.append(args))
+
+    def held_vector(*args, **kwargs):
+        if not entered.is_set():
+            threads.append(get_ident())
+            entered.set()
+            release.wait(5)
+        kwargs["cancel_check"] = None
+        return reduce(*args, **kwargs)
+
+    monkeypatch.setattr(vector_projections, "reduce_selected_projections", held_vector)
+    timer = QTimer(opened)
+
+    def replace_held_vector():
+        if entered.is_set():
+            timer.stop()
+            dialog = opened._project_restore
+            progress.append((dialog.isVisible(), dialog.labelText()))
+            opened._open_project_request(str(replacement))
+
+    timer.timeout.connect(replace_held_vector)
+    timer.start(10)
+    try:
+        assert opened._open_project_file(str(path))
+        assert threads and threads[0] != gui_thread
+        assert progress == [(True, "Preparing vector projections…")]
+        assert opened._project_load_incomplete
+        wait_for(lambda: opened._current_project_path == str(replacement), qapp)
+        flush_deferred_deletes(qapp)
+        release.set()
+        wait_for(lambda: opened._tasks.active_count == 0, qapp)
+        assert not opened._data_browser.get_all_datasets()
+        assert not errors
+    finally:
+        release.set()
+        timer.stop()
+        opened.close()
+
+
+def test_curve_backed_projection_keeps_original_window_and_binning(monkeypatch, qapp, tmp_path):
+    mainwindow, first, path, _make_run = saved_vector_project(
+        monkeypatch, tmp_path, projection="P_x", bunch_factor=1, with_histograms=False
+    )
+    first._clear_dirty()
+    first.close()
+    second = mainwindow.MainWindow()
+    try:
+        assert second._open_project_file(str(path))
+        actual = second._data_browser.get_dataset(7454)
+        assert actual.run.grouping["vector_axis"] == "P_x"
+        np.testing.assert_array_equal(actual.time, [1.5, 3.5, 5.5, 7.5])
+        restored_grouping = second._extract_grouping_overrides(actual)
+        restored_grouping.update(bunching_factor=1, last_good_bin=6)
+        assert second._apply_grouping_settings_to_dataset(actual, restored_grouping)[0]
+        np.testing.assert_array_equal(actual.time, np.arange(1.0, 7.0))
+        np.testing.assert_array_equal(actual.asymmetry, actual.time * 2)
+    finally:
+        second.close()
+
+
+def test_direct_restore_uses_incoming_legacy_group_seed(monkeypatch, qapp, tmp_path):
+    from copy import deepcopy
+
+    mainwindow, state = TestProjectRestore._two_run_project(tmp_path, monkeypatch, qapp)
+    state["combined_datasets"].clear()
+    second = deepcopy(state)
+    for draft, name in [(state, "outgoing"), (second, "incoming")]:
+        draft["browser_state"].update(
+            data_groups=[
+                {
+                    "group_id": name,
+                    "name": name,
+                    "kind": "user",
+                    "member_run_numbers": [6001, 6002],
+                }
+            ],
+            selected_group_ids=[name],
+        )
+    window = mainwindow.MainWindow()
+    try:
+        window.restore_project_state(state, str(tmp_path / "outgoing.asymp"))
+        assert list(window._project_model.data_groups) == ["outgoing"]
+        window.restore_project_state(second, str(tmp_path / "incoming.asymp"))
+        assert list(window._project_model.data_groups) == ["incoming"]
+        assert window._data_browser.get_selected_group_ids() == ["incoming"]
+        assert [
+            group["group_id"]
+            for group in window.collect_project_state()["browser_state"]["data_groups"]
+        ] == ["incoming"]
+    finally:
+        window.close()
+
+
+@pytest.mark.real_save_guard
+def test_named_open_supersedes_held_startup_recovery_without_consuming_snapshot(
+    qapp, tmp_path, monkeypatch, untitled_shell
+):
+    from threading import Event
+
+    import asymmetry.gui.mainwindow as mw_module
+    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
+    from tests._qt_helpers import wait_for
+    from tests.gui.test_project_autosave import _select_startup_recovery
+    from tests.project.test_source_decisions import owned_project
+
+    _source, state = owned_project(tmp_path)
+    starter = untitled_shell.current_page()
+    directory = starter._autosave.path().parent
+    directory.mkdir(parents=True)
+    original = directory / "untitled-held.autosave.asymp"
+    save_project(state, original)
+    before = original.read_bytes()
+    named = tmp_path / "named.asymp"
+    save_project(starter.collect_project_state(), named)
+    entered, release = Event(), Event()
+    real_prepare = mw_module.prepare_project_acquisitions
+    pages = []
+
+    def hold_recovery(application, *args, **kwargs):
+        result = real_prepare(application, *args, **kwargs)
+        if application.prepared.state["datasets"]:
+            entered.set()
+            release.wait(5)
+        return result
+
+    monkeypatch.setattr(mw_module, "prepare_project_acquisitions", hold_recovery)
+    timer = QTimer(untitled_shell)
+
+    def request_named_project():
+        if entered.is_set():
+            timer.stop()
+            pages.append(untitled_shell.current_page())
+            untitled_shell.open_project(str(named))
+
+    timer.timeout.connect(request_named_project)
+    timer.start(10)
+    try:
+        _select_startup_recovery(monkeypatch, untitled_shell)
+        assert len(pages) == 1
+        page = pages[0]
+        assert untitled_shell.pages() == [starter, page]
+        assert page._current_project_path == str(named)
+        assert not page._dirty
+        assert original.read_bytes() == before
+        assert [item.path for item in recoverable_autosaves(directory)] == [original]
+        release.set()
+        wait_for(lambda: page._tasks.active_count == 0, qapp)
+        assert not page._data_browser.get_all_datasets()
+    finally:
+        release.set()
+        timer.stop()
+
+
+@pytest.mark.real_save_guard
+def test_autosave_claim_in_other_tab_keeps_dirty_tab_when_open_is_requested(
+    qapp, tmp_path, untitled_shell
+):
+    from threading import Event
+
+    from tests.gui.test_project_shell import _ds
+
+    claiming = untitled_shell.current_page()
+    dirty = untitled_shell.add_project()
+    dataset = _ds()
+    dirty._data_browser.add_dataset(dataset)
+    assert dirty._dirty
+    original_model = dirty._project_model
+    named = tmp_path / "new.asymp"
+    save_project(claiming.collect_project_state(), named)
+    untitled_shell._tabs.setCurrentIndex(0)
+    entered, release = Event(), Event()
+    requests = []
+
+    def claim(worker):
+        entered.set()
+        release.wait(5)
+        return "Claim finished"
+
+    timer = QTimer(untitled_shell)
+
+    def request_open_on_other_page():
+        if entered.is_set():
+            timer.stop()
+            untitled_shell._tabs.setCurrentIndex(1)
+            untitled_shell.open_project(str(named))
+            requests.append(dirty.statusBar().currentMessage())
+            release.set()
+
+    timer.timeout.connect(request_open_on_other_page)
+    timer.start(10)
+    try:
+        assert untitled_shell._run_autosave_task("Claiming untitled autosaves…", claim) == (
+            "Claim finished"
+        )
+        assert requests == ["Finish or cancel the current file load before opening a project."]
+        assert untitled_shell.pages() == [claiming, dirty]
+        assert dirty._project_model is original_model
+        assert dirty._data_browser.get_dataset(dataset.run_number) is dataset
+        assert dirty._dirty
+
+        untitled_shell.open_project(str(named))
+        opened = untitled_shell.current_page()
+        assert untitled_shell.pages() == [claiming, dirty, opened]
+        assert opened._current_project_path == str(named)
+        assert dirty._data_browser.get_dataset(dataset.run_number) is dataset
+    finally:
+        release.set()
+        timer.stop()
