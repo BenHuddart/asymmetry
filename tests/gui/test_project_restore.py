@@ -816,3 +816,77 @@ def test_workspace_cancel_preserves_newer_named_autosave(monkeypatch, qapp, tmp_
     finally:
         window._clear_dirty()
         window.close()
+
+
+def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, qapp, tmp_path):
+    from threading import Event, get_ident
+
+    import asymmetry.gui.mainwindow as mainwindow
+    from asymmetry.gui.utils import vector_projections
+    from tests.gui.test_rotating_frame_projection import _frame, _rotate, _show, _vector
+
+    source = tmp_path / "rotating-source.nxs"
+    source.write_bytes(b"synthetic rotating acquisition")
+    number = 916
+
+    def make_run(_path):
+        dataset = _vector(number)
+        dataset.run.source_file = str(source)
+        return dataset
+
+    monkeypatch.setattr(mainwindow.MainWindow, "_load_file", sample_method(make_run))
+    first = mainwindow.MainWindow()
+    first._project_model.rotating_frames[number] = _frame(rf_phase_deg=35.0)
+    panel = _show(first, make_run(str(source)))
+    _rotate(panel)
+    bar = panel._projection_bar
+    bar.set_selected(["P_x"])
+    bar.selection_changed.emit(bar.selected_labels())
+    (expected,) = panel._vector_subplot_datasets["P′_x"]
+    state = first.collect_project_state()
+    assert state["plot_state"]["projection_selection"] == ["P_x"]
+    assert state["plot_state"]["rotating_frame"]["rotating"]
+    path = tmp_path / "rotating.asymp"
+    save_project(state, path)
+    first._clear_dirty()
+    first.close()
+
+    rotate = vector_projections.rotate_selected_projections
+    entered, release = Event(), Event()
+    threads, heartbeats = [], []
+    gui_thread = get_ident()
+
+    def held_rotation(*args, **kwargs):
+        if not entered.is_set():
+            threads.append(get_ident())
+            entered.set()
+            release.wait(5)
+        return rotate(*args, **kwargs)
+
+    monkeypatch.setattr(vector_projections, "rotate_selected_projections", held_rotation)
+    reopened = mainwindow.MainWindow()
+    reopened.show()
+    timer = QTimer(reopened)
+
+    def observe_held_rotation():
+        if entered.is_set() and not release.is_set():
+            dialog = reopened._project_restore
+            heartbeats.append((dialog.isVisible(), dialog.labelText()))
+            release.set()
+
+    timer.timeout.connect(observe_held_rotation)
+    timer.start(10)
+    try:
+        assert reopened._open_project_file(str(path))
+        assert threads and threads[0] != gui_thread
+        assert heartbeats == [(True, "Preparing vector projections…")]
+        assert reopened._plot_panel.frame_rotating()
+        assert list(reopened._plot_panel._vector_subplot_datasets) == ["P′_x"]
+        (actual,) = reopened._plot_panel._vector_subplot_datasets["P′_x"]
+        np.testing.assert_allclose(actual.time, expected.time)
+        np.testing.assert_allclose(actual.asymmetry, expected.asymmetry)
+        np.testing.assert_allclose(actual.error, expected.error)
+    finally:
+        release.set()
+        timer.stop()
+        reopened.close()
