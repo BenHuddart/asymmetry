@@ -113,7 +113,8 @@ def test_tabs_hold_independent_state(shell: ProjectShell, qapp: QApplication) ->
     assert page2._dirty is False
     assert page1._data_browser is not page2._data_browser
     assert page1._project_model is not page2._project_model
-    assert shell.pages()[0]._reduction_cache is shell.pages()[1]._reduction_cache
+    assert page1._reduction_cache is page2._reduction_cache
+    assert page1._grouped_display._cache is page2._grouped_display._cache is page1._reduction_cache
 
 
 # ── open_project tab routing ─────────────────────────────────────────────

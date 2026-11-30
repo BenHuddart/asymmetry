@@ -39,7 +39,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import TypeVar
+from typing import TypeVar, cast
 
 import numpy as np
 
@@ -107,33 +107,42 @@ class ReductionCache:
 
         A single result larger than the whole budget is returned uncached.
         """
+        cached = self.lookup(run, kind, key)
+        if cached is not None:
+            return cast(T, cached)
+        value = compute()
+        if value is not None:
+            self.store(run, kind, key, value, nbytes(value))
+        return value
+
+    def lookup(self, run: object, kind: str, key: tuple) -> object | None:
+        """Read a cached reduction and update its recency on the GUI thread."""
         entry_key = (id(run), kind, key)
         cached = self._entries.get(entry_key)
-        if cached is not None:
-            self._entries.move_to_end(entry_key)
-            self.hits += 1
-            self._log(kind, hit=True)
-            return cached.value  # type: ignore[return-value]
-
-        self.misses += 1
-        self._log(kind, hit=False)
-        value = compute()
-        if value is None:
+        if cached is None:
+            self.misses += 1
+            self._log(kind, hit=False)
             return None
+        self._entries.move_to_end(entry_key)
+        self.hits += 1
+        self._log(kind, hit=True)
+        return cached.value
 
-        size = int(nbytes(value))
-        # An oversized single entry would evict everything and still not fit;
-        # skip the cache and hand it back uncached.
+    def store(self, run: object, kind: str, key: tuple, value: object, nbytes: int) -> None:
+        """Publish a completed reduction on the GUI thread."""
+        size = int(nbytes)
         if size > self._budget_bytes:
-            return value
-
+            return
+        run_id = id(run)
+        entry_key = (run_id, kind, key)
+        previous = self._entries.pop(entry_key, None)
+        if previous is not None:
+            self._total_bytes -= previous.nbytes
         self._register_finalizer(run)
-        entry = _Entry(run_id=id(run), kind=kind, value=value, nbytes=size)
-        self._entries[entry_key] = entry
+        self._entries[entry_key] = _Entry(run_id, kind, value, size)
         self._total_bytes += size
-        self._enforce_per_run_kind_cap(id(run), kind)
+        self._enforce_per_run_kind_cap(run_id, kind)
         self._evict_to_budget()
-        return value
 
     def invalidate_run(self, run: object) -> None:
         """Drop every entry for ``run`` (belt-and-braces on wholesale edits).
@@ -259,19 +268,27 @@ def prepare_histogram_operation(
 
 def histogram_content_key(histograms, parent):
     """Fingerprint mutable source contents; keep large scans off the GUI thread."""
-    arrays = tuple(array for hist in histograms for array in (hist.counts, hist.count_variance))
-    if sum(array.nbytes for array in arrays if array is not None) <= _INLINE_INPUT_BYTES:
-        return _histogram_array_fingerprints(arrays)
+    arrays = histogram_arrays(histograms)
+    if not histogram_scan_needs_worker(arrays):
+        return histogram_array_fingerprints(arrays)
     dialog = ScientificInputDialog(parent, "Checking histogram data…", "Histogram content check")
     try:
-        return dialog.run(partial(_histogram_array_fingerprints, arrays))
+        return dialog.run(partial(histogram_array_fingerprints, arrays))
     finally:
         dialog.close()
         dialog.deleteLater()
 
 
-def _histogram_array_fingerprints(arrays, worker=None):
-    """Read every source byte, retaining shape and dtype as part of its identity."""
+def histogram_arrays(histograms):
+    return tuple(array for hist in histograms for array in (hist.counts, hist.count_variance))
+
+
+def histogram_scan_needs_worker(arrays) -> bool:
+    return sum(array.nbytes for array in arrays if array is not None) > _INLINE_INPUT_BYTES
+
+
+def histogram_array_fingerprints(arrays, worker=None):
+    """Fingerprint every source byte along with its shape and dtype."""
     records = []
     for array in arrays:
         if array is None:

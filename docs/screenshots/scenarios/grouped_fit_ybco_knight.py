@@ -34,7 +34,7 @@ from PySide6.QtWidgets import QWidget
 
 from ..data import make_ybco_knight_grouped
 from ..data.required_observations import with_unused_saturated_detector
-from ._base import Scenario, _process_events_for, register
+from ._base import Scenario, _process_events_for, pump_until, register
 
 
 class GroupedFitYbcoKnightScenario(Scenario):
@@ -71,7 +71,8 @@ class GroupedFitYbcoKnightScenario(Scenario):
         # asymmetries are shown in the central plot. The fit dock then
         # auto-engages the MultiGroupFitWindow via _sync_fit_dock_mode().
         window._on_domain_button_clicked("groups")
-        _process_events_for(milliseconds=120)
+        pump_until(lambda: len(window._plot_panel._grouped_time_subplot_datasets) == 4)
+        assert len(window._plot_panel._grouped_time_subplot_datasets) == 4
         window._on_fit()
         _process_events_for(milliseconds=160)
 

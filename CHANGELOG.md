@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the toolbar, plot, inspector and status bar on the same view when
+  a view is clicked during a slow switch.
+
 - Reopen saved runs without a grouping profile with the same grouping and data,
   so their saved fits stay current.
 - Rebuilding an integral scan over the same axis keeps its baseline regions

@@ -522,8 +522,8 @@ def test_reference_count_views_show_diagnostic_and_recover(mainwindow, view):
     dataset = histogram_run_dataset(np.full(32, 200.0), np.full(32, 150.0))
     mainwindow._data_browser.add_dataset(dataset)
     mainwindow._on_dataset_selected(dataset.run_number)
-    mainwindow._plot_panel.set_time_view_modes(["fb_asymmetry", "groups", "raw_counts"], view)
-    mainwindow._render_current_selection_plot()
+    mainwindow._refresh_time_view_selector()
+    mainwindow._plot_workspace.set_active_view(view)
     assert len(mainwindow._plot_panel._grouped_time_subplot_datasets) == 2
 
     dataset.run.grouping.update(
@@ -531,7 +531,7 @@ def test_reference_count_views_show_diagnostic_and_recover(mainwindow, view):
         background_mode="reference_run",
         background_run={"run_number": 42},
     )
-    mainwindow._on_plot_time_view_changed(view)
+    mainwindow._render_current_selection_plot()
     message = " ".join(text.get_text() for text in mainwindow._plot_panel._ax.texts)
     assert "reference-run subtraction is unsupported" in message
     assert "Disable background correction or choose a non-reference background mode" in message

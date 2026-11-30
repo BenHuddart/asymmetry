@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 from PySide6.QtWidgets import QWidget
 
-from ._base import Scenario, _process_events_for, register
+from ._base import Scenario, _process_events_for, pump_until, register
 
 
 def _tf_asymmetry(t, A=20.0, f=1.5, phi=0.3):  # noqa: N803 — A is the asymmetry symbol
@@ -147,15 +147,14 @@ class CountReferenceDisplayScenario(Scenario):
         dataset = make_ybco_knight_grouped()
         window._data_browser.add_dataset(dataset)
         window._on_dataset_selected(dataset.run_number)
-        window._plot_panel.set_time_view_modes(
-            ["fb_asymmetry", "groups", "raw_counts"], "raw_counts"
-        )
         dataset.run.grouping.update(
             background_correction=True,
             background_mode="reference_run",
             background_run={"run_number": 3521},
         )
-        window._render_current_selection_plot()
+        window._refresh_time_view_selector()
+        window._raw_counts_action.trigger()
+        pump_until(lambda: not window._tasks.active_count)
         panel = window._plot_panel
         if not any(
             "reference-run subtraction is unsupported" in text.get_text()

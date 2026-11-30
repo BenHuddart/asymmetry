@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..data import make_ybco_knight_grouped
-from ._base import Scenario, register
+from ._base import Scenario, pump_until, register
 
 
 class GroupedCountBunchingScenario(Scenario):
@@ -27,6 +27,7 @@ class GroupedCountBunchingScenario(Scenario):
         super().settle(window)
         window._raw_counts_action.trigger()
         window._view_bunch_spin.setValue(2)
+        pump_until(lambda: not window._tasks.active_count)
         window._dock_fit.hide()
         window._dock_fourier.hide()
         window._dock_fit_parameters.hide()

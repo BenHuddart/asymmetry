@@ -182,6 +182,10 @@ the existing fit path where practical:
   bunching factor
 * the active fit range still decides which part of the active dataset is sent to the grouped fitter
 
+The toolbar stays available while **Individual groups** prepares a large run.
+The plot shows **Preparing individual groups for run …** during preparation.
+Choose another view to leave the grouped plot and show the new representation.
+
 **Raw counts** plots counts for each detector group, and **Individual groups**
 plots lifetime-corrected counts. **Bunch:** combines the grouping's fixed bins
 once for the display. The plotted points and export tables use the same bin

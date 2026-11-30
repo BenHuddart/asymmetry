@@ -3250,12 +3250,12 @@ class TestMainWindowBasic:
         assert mainwindow._fit_stack.currentWidget() is mainwindow._multi_group_fit_window
         assert not mainwindow._dock_fit.isHidden()
 
-    def test_count_fit_overlay_routes_to_group_subplots(
+    def test_count_fit_overlay_routes_to_group_keys_without_replacing_fb(
         self,
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A count-fit overlay is keyed onto each group's synthetic-run subplot."""
+        """Count-fit overlay keys address groups without redrawing the F-B plot."""
         # Two display groups whose synthetic run numbers differ from their group ids.
         grouped_datasets = [
             MuonDataset(
@@ -3276,28 +3276,23 @@ class TestMainWindowBasic:
             "_grouped_time_domain_display_datasets",
             lambda dataset=None, **_kwargs: grouped_datasets,
         )
-        captured: dict[str, object] = {}
-        mainwindow._plot_panel.set_global_fits = lambda payload: captured.update(
-            {"payload": payload}
-        )
-        mainwindow._plot_panel.plot_grouped_time_domain_subplots = lambda datasets: captured.update(
-            {"datasets": list(datasets)}
-        )
+        overlays_written = []
+        mainwindow._plot_panel.set_global_fits = overlays_written.append
 
         overlays = {
             1: (np.array([0.0, 1.0]), np.array([10.0, 11.0])),
             2: (np.array([0.0, 1.0]), np.array([20.0, 21.0])),
         }
-        source = MuonDataset(time=np.array([]), asymmetry=np.array([]), error=np.array([]))
+        mainwindow._current_dataset = source = _make_dataset(4301, with_grouping=True)
         mainwindow._on_count_fit_completed(source, {"result": None, "overlays": overlays})
 
-        payload = captured["payload"]
+        (payload,) = overlays_written
         # Each group's overlay lands on that group's synthetic run-number key.
         assert set(payload) == {-4301001, -4301002}
         assert payload[-4301001][2] == "Count Fit"
         np.testing.assert_allclose(payload[-4301001][1], [10.0, 11.0])
         np.testing.assert_allclose(payload[-4301002][1], [20.0, 21.0])
-        assert captured["datasets"] == grouped_datasets
+        assert not mainwindow._plot_panel._grouped_time_subplot_datasets
 
     def test_count_fit_overlay_skips_unmatched_group(
         self,
@@ -3327,7 +3322,7 @@ class TestMainWindowBasic:
         )
 
         # Group 7 is not among the displayed groups → no payload, no redraw.
-        source = MuonDataset(time=np.array([]), asymmetry=np.array([]), error=np.array([]))
+        mainwindow._current_dataset = source = _make_dataset(4302, with_grouping=True)
         mainwindow._on_count_fit_completed(
             source, {"result": None, "overlays": {7: (np.array([0.0]), np.array([1.0]))}}
         )
