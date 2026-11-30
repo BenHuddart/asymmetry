@@ -12,8 +12,11 @@ in one folder; it never opens or parses the data files.
 
 from __future__ import annotations
 
+import errno
 import itertools
+import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,9 +28,7 @@ _NAME_RE = re.compile(r"^(?P<prefix>.*?)(?P<num>\d+)$")
 
 #: Default cap on directory entries inspected by :func:`scan_run_files`. Some
 #: facility folders hold tens of thousands of files (often on a network
-#: mount), and the scan does a ``stat`` + regex per entry — this bounds the
-#: worst case rather than threading the scan (out of scope here). Exposed as
-#: a module attribute so tests can monkeypatch it down cheaply.
+#: mount), so the scan limits directory reads and matching work.
 DEFAULT_MAX_SCAN_ENTRIES = 20_000
 
 
@@ -61,6 +62,7 @@ def scan_run_files(
     *,
     ext: str | None = None,
     max_entries: int | None = None,
+    cancel_check: Callable[[], None] | None = None,
 ) -> ScanRunFilesResult:
     """Parse every run file in ``folder`` into ``(prefix, run_number, path)``.
 
@@ -72,29 +74,46 @@ def scan_run_files(
 
     At most ``max_entries`` (default :data:`DEFAULT_MAX_SCAN_ENTRIES`)
     directory entries are inspected — a facility folder can hold tens of
-    thousands of files, and each entry costs a ``stat`` + regex match. When
-    the folder holds more entries than the cap, ``result.truncated`` is
-    ``True`` and ``result.entries`` reflects only the inspected prefix (in
-    filesystem iteration order, not sorted by run number, so some in-range
-    runs beyond the cap may be missing).
+    thousands of files. When the folder holds more entries than the cap,
+    ``result.truncated`` is ``True``. The inspected entries follow filesystem
+    iteration order, so the sorted result may omit some in-range runs.
+
+    If supplied, ``cancel_check`` may raise an exception to stop the scan.
+    It is called before opening the folder and between directory entries.
     """
     folder = Path(folder)
-    if not folder.is_dir():
-        raise ValueError(f"Run-range folder does not exist or is not a directory: {folder}")
     cap = DEFAULT_MAX_SCAN_ENTRIES if max_entries is None else max_entries
     allowed = _allowed_extensions(ext)
-    entries = list(itertools.islice(folder.iterdir(), cap + 1))
-    truncated = len(entries) > cap
-    entries = entries[:cap]
+    if cancel_check is not None:
+        cancel_check()
+    try:
+        directory = os.scandir(folder)
+    except OSError as exc:
+        if exc.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+            raise
+        raise ValueError(
+            f"Run-range folder does not exist or is not a directory: {folder}"
+        ) from exc
     found: list[tuple[str, int, Path]] = []
-    for entry in entries:
-        if not entry.is_file() or entry.suffix.lower() not in allowed:
-            continue
-        parsed = _parse_stem(entry.stem)
-        if parsed is None:
-            continue
-        name_prefix, run_number = parsed
-        found.append((name_prefix, run_number, entry))
+    truncated = False
+    with directory as entries:
+        for index, entry in enumerate(itertools.islice(entries, cap + 1)):
+            if cancel_check is not None:
+                cancel_check()
+            if index == cap:
+                truncated = True
+                break
+            path = folder / entry.name
+            if path.suffix.lower() not in allowed:
+                continue
+            # Path.is_file() treats a symlink loop as a non-file.
+            is_file = path.is_file() if entry.is_symlink() else entry.is_file()
+            if not is_file:
+                continue
+            parsed = _parse_stem(path.stem)
+            if parsed is not None:
+                name_prefix, run_number = parsed
+                found.append((name_prefix, run_number, path))
     found.sort(key=lambda item: item[1])
     return ScanRunFilesResult(entries=found, truncated=truncated)
 

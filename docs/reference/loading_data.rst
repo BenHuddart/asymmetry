@@ -1126,21 +1126,29 @@ silently truncated and the load has to be split into batches. The run-range
 path resolves the files itself and never passes them through that field, so a
 whole scan loads at once.
 
-**In the GUI.** Choose **File → Load Run Range…**. Pick the folder that holds
-the run files; the dialog prefills the run *Prefix* (e.g. ``MUSR``) and the
-first/last run numbers from the files it finds there. Adjust the range if you
-want a subset, then click **OK**. The matching runs are loaded through the
-ordinary multi-file path (duplicate prompts, auto-grouping, and the missing-run
-gap warning all apply). The log records how many of the requested runs were
-found, e.g. ``Loading run range 1276–1289: 14 of 14 runs found.``
+**In the GUI.** Choose **File → Load Run Range…**. Use **Browse…** or enter
+a path in **Folder:**. The dialog scans the folder after you select it
+or finish editing the field. It suggests the most common named prefix in
+**Prefix:** and sets **First run:** and **Last run:** to the smallest and
+largest run numbers with that prefix. Clear **Prefix:** to detect it again.
+You can narrow the range yourself. It keeps your values until you change
+folders or choose a different prefix. Click **OK** to load the range.
+The matching runs are loaded through the ordinary multi-file path (duplicate
+prompts, auto-grouping, and the missing-run gap warning all apply). The log
+records how many of the requested runs were found, e.g.
+``Loading run range 1276–1289: 14 of 14 runs found.``
 
-The prefill scan is capped at 20,000 directory entries so a huge facility
-folder (often on a slow network mount) cannot stall the dialog. When the cap
-is hit, a warning appears under the folder field — *"This folder has too many
+While **Scanning run files…** is displayed, you can choose another folder
+or click **Cancel**. An invalid or empty folder clears the suggested range.
+If the dialog reports **The chosen folder does not exist.** or **The chosen
+folder could not be scanned.**, click **OK** or select the folder with
+**Browse…** to retry. Check the updated range before loading.
+
+The prefill scan inspects up to 20,000 directory entries. When the cap is hit,
+a warning appears below the fields. *"This folder has too many
 files to scan in full — showing the first N run files found. Adjust the range
-by hand if runs are missing."* — and the prefilled first/last numbers may
-cover only part of the folder; type the range you want and the load proceeds
-normally.
+by hand if runs are missing."* The prefilled bounds may cover only part of the
+folder. You can type the range you want.
 
 **In scripts.** :func:`~asymmetry.core.io.run_range.resolve_run_range` is the pure,
 GUI-free resolver behind the dialog. It scans a folder and returns the existing
