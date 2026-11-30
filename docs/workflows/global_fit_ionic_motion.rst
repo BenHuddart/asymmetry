@@ -258,13 +258,77 @@ an implanted muon more frequently. The fitted :math:`\nu` is close to
 0.27 MHz at the five lowest setpoints and rises to about 1.09 MHz at 404 K.
 The rising part of the rate is the signal used to estimate a hopping barrier.
 
+Collect the rates with the CLI
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Run these commands from a fresh working directory outside the data folder.
+An existing ``asymmetry-work`` may belong to a different data folder. Set
+``runs`` to the path of the downloaded Al-LLZ data folder containing run
+``51315`` and the 39 science runs. The reduction uses the file timing and
+good-bin range, the standard EMU forward/backward groups, and the diamagnetic
+calibration from ``51315`` (:math:`\alpha=0.858376`). It keeps the original bins
+and applies neither deadtime nor count background corrections.
+
+.. code-block:: bash
+
+   runs="/path/to/Ionic motion in a solid electrolyte/Data"
+   asymmetry reduce "$runs" --runs 51341-51379 --alpha-from 51315 \
+       --calibration-method diamagnetic --deadtime off --background none --rebin 1
+
+   asymmetry recipe "$runs" --name llz-keren --expression "Keren + Constant" \
+       --initial A_1=15 --initial Delta=0.3 --initial nu=0.2 --initial A_bg=5 \
+       --tmin 0 --tmax 12
+
+The recipe command supplies the starting values and the 0–12 μs fit window.
+Set the bounds from Step 3 in the saved recipe.
+
+.. code-block:: bash
+
+   python - <<'PY'
+   import json
+   from pathlib import Path
+
+   path = Path("asymmetry-work/recipes/llz-keren.json")
+   recipe = json.loads(path.read_text())
+   bounds = {"A_1": (0, 40), "Delta": (0, 2), "nu": (0, 8), "A_bg": (-10, 20)}
+   for parameter in recipe["parameters"]:
+       if parameter["name"] in bounds:
+           parameter["min"], parameter["max"] = bounds[parameter["name"]]
+   path.write_text(json.dumps(recipe, indent=2) + "\n")
+   PY
+
+Each semicolon-separated range below gives one simultaneous fit. The four
+shared parameters are fitted once within each triplet, and ``--field-param B_L``
+holds the applied field at each run's recorded value. The triplets are ordered
+by their mean file setpoint in kelvin with ``--group-order temperature``.
+
+.. code-block:: bash
+
+   asymmetry fit-global "$runs" \
+       --groups '51341-51343;51344-51346;51347-51349;51350-51352;
+              51353-51355;51356-51358;51359-51361;51362-51364;
+              51365-51367;51368-51370;51371-51373;51374-51376;
+              51377-51379' \
+       --recipe llz-keren --shared A_1,Delta,nu,A_bg --field-param B_L \
+       --order field --group-order temperature --name llz
+   asymmetry trend "$runs" --series llz --csv llz-rates.csv
+
+The 13 fits are stored as ``llz-1`` through ``llz-13`` in
+``asymmetry-work/series/``. The ``llz`` trend has one row per triplet and exports
+the setpoint as ``x``, the shared rate as ``nu``, and its standard error as
+``nu_err`` in MHz. Use `Replay from the fitted rates`_ on the CSV to fit the
+plateau-subtracted logarithm against reciprocal temperature.
+
+Inspect the desktop fit
+~~~~~~~~~~~~~~~~~~~~~~~
+
 Each Batch fit records one series of three fields. Open **View → Show Fit
 Parameters**, select that series, and open **Table** to see the shared :math:`\nu` and its fitted standard error under **Global fitting
 parameters**. Choose **⋯ → Export TSV…** to save the entry.
-In the export's header, read the line ``#   nu (MHz) = ... +/- ...``. Record the
-EMU setpoint in kelvin, the rate before ``+/-``, and the standard error after it,
-once per triplet. The command-line ``fit-global --groups`` command can also
-collect the shared parameters along ``--group-order temperature``.
+In the export's header, read the line ``#   nu (MHz) = ... +/- ...``. To replay
+a calculation from these desktop fits, record the EMU setpoint in kelvin,
+the rate before ``+/-``, and the standard error after it, once per triplet, in a
+CSV file named ``llz-rates.csv`` with the headers ``x,nu,nu_err``.
 
 The **Fit Parameters** figure uses a prepared trend series of those thirteen
 summaries. The controls below show how the fit is set up on that series.
@@ -332,10 +396,13 @@ trend arithmetic after the time-domain fit.
 Replay from the fitted rates
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Save the thirteen shared rate summaries to ``llz-rates.tsv`` with one row per
-setpoint and three tab-separated columns. Use ``T_K``, ``nu_MHz``, and
-``sigma_nu_MHz`` as the header. Run this calculation on those columns to check
-the energy, conditional fit error, and plateau sensitivity.
+Run this calculation with ``llz-rates.csv`` in the working directory. It reads
+the CLI export directly and calculates the slope, energy, conditional fit
+error, and plateau sensitivity.
+
+The grouped CLI fit starts each triplet from the recipe. The desktop example
+carries the fitted values forward as seeds. The plateau estimates differ
+slightly, and both routes give the slope above at the stated precision.
 
 .. code-block:: python
 
@@ -343,14 +410,17 @@ the energy, conditional fit error, and plateau sensitivity.
 
    from asymmetry.core.utils.constants import BOLTZMANN_CONSTANT_MEV_PER_K
 
-   t, rate, error = np.loadtxt("llz-rates.tsv", delimiter="\t", skiprows=1, unpack=True)
-   cold = t < 264
+   rates = np.genfromtxt(
+       "llz-rates.csv", delimiter=",", names=True, usecols=("x", "nu", "nu_err")
+   )
+   t, rate, error = rates["x"], rates["nu"], rates["nu_err"]
+   cold = (t >= 160) & (t <= 240)
    c = float(f"{rate[cold].mean():.6g}")
    dc = np.linalg.norm(error[cold]) / cold.sum()
    k_b = BOLTZMANN_CONSTANT_MEV_PER_K / 1000  # eV/K
 
    def fit_line(lower, plateau, scale=1.0):
-       selected = t >= lower
+       selected = (t >= lower) & (t <= 404)
        x = 1 / t[selected]
        excess = scale * (rate[selected] - plateau)
        if np.any(excess <= 0):
@@ -365,6 +435,8 @@ the energy, conditional fit error, and plateau sensitivity.
        return slope, 1 / np.sqrt(spread), y_mean - slope * x_mean
 
    m, dm, intercept = fit_line(264, c)
+   print(f"Plateau = {c:.6f} MHz")
+   print(f"Slope = {m:.0f} ± {dm:.0f} K (fixed plateau)")
    print(f"{-k_b * m:.4f} ± {k_b * dm:.4f} eV (fixed plateau)")
    np.testing.assert_allclose(
        fit_line(264, c, 2 * np.pi), (m, dm, intercept + np.log(2 * np.pi))
@@ -372,6 +444,20 @@ the energy, conditional fit error, and plateau sensitivity.
    for lower in (264, 284, 304):
        energies = [-k_b * fit_line(lower, offset)[0] for offset in (c - dc, c, c + dc)]
        print(lower, ", ".join(f"{energy:.4f}" for energy in energies))
+
+To fit the rate law directly with the CLI, use the plateau as the fixed
+offset ``c``. This command uses the plateau from the desktop figure.
+Substitute the plateau printed by the replay to use the CLI estimate.
+
+.. code-block:: bash
+
+   asymmetry trend "$runs" --series llz --model "Arrhenius + Constant" \
+       --param nu --xmin 264 --xmax 404 --fix c=0.273517
+
+This fit uses the rate errors in MHz and prints the activation energy in meV.
+The first error column includes scaling by :math:`\sqrt{\chi^2_r}` when
+:math:`\chi^2_r>1`. The slope check uses the propagated errors of the
+logarithms and reports its unscaled conditional error.
 
 Sensitivity to the plateau and temperature interval
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
