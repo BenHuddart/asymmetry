@@ -5919,7 +5919,6 @@ class TestMainWindowBasic:
                 Accepted = 1
 
             def __init__(self, *_args, **_kwargs):
-                # Part of the dialog's result contract (D9): the caller logs it.
                 self.t0_apply_warnings: list[str] = []
 
             def exec(self):

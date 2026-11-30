@@ -69,7 +69,7 @@ class GroupingSelection:
     axis: str | None
     pair: tuple[int, int]
     indices: tuple[list[int], list[int]]
-    excluded: list
+    exclusion_fields: dict
 
     @property
     def request_fields(self):
@@ -77,7 +77,7 @@ class GroupingSelection:
             "groups": self.groups,
             "forward_group": self.pair[0],
             "backward_group": self.pair[1],
-            "excluded_detectors": self.excluded,
+            **self.exclusion_fields,
         }
 
 
@@ -108,7 +108,10 @@ def grouping_selection(
             axis = "P_z" if "P_z" in axes else next(iter(axes))
         pair = axes[axis]
     excluded = request.get("excluded_detectors", existing.get("excluded_detectors", []))
-    selection = {"groups": groups, "excluded_detectors": excluded}
+    exclusion_fields = {}
+    if not isinstance(excluded, list) or excluded or "excluded_detectors" in request:
+        exclusion_fields["excluded_detectors"] = excluded
+    selection = {"groups": groups, **exclusion_fields}
     n_hist = len(run.histograms) or None
     indices = tuple(effective_group_indices(selection, gid, n_histograms=n_hist) for gid in pair)
     return GroupingSelection(
@@ -121,7 +124,7 @@ def grouping_selection(
         axis,
         pair,
         indices,
-        excluded,
+        exclusion_fields,
     )
 
 
