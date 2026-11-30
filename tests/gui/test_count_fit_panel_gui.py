@@ -240,7 +240,7 @@ def test_colliding_model_name_reports_error(qapp, fb_dataset):
     window._target_combo.setCurrentIndex(1)  # fb
     tab = window._single_fit_tab
     with pytest.raises(ValueError, match="collide with reserved count-fit names"):
-        tab._count_fit_seed_params(fb_dataset, _Model(), mode="fb")
+        tab._count_fit_seed_params(_Model(), mode="fb")
 
 
 def test_separation_control_supplies_fixed_input_to_both_tabs(qapp, fb_dataset):
@@ -252,7 +252,7 @@ def test_separation_control_supplies_fixed_input_to_both_tabs(qapp, fb_dataset):
     window._dpsep_spin.setValue(0.324)
     assert "fit" not in [check.text() for check in window.findChildren(QCheckBox)]
     for tab in (window._single_fit_tab, window._batch_fit_tab):
-        params = tab._count_fit_seed_params(fb_dataset, tab._grouped_fit_model(), mode="single")
+        params = tab._count_fit_seed_params(tab._grouped_fit_model(), mode="single")
         assert params["dpsep"].fixed
         assert params["dpsep"].value == pytest.approx(0.324)
 
@@ -619,6 +619,34 @@ def test_grouped_single_oscillatory_phase_fixed_at_zero(qapp):
         assert checkbox is not None and checkbox.isChecked()
 
 
+def test_hidden_grouped_project_form_keeps_distinct_nuisance_values_on_first_bind(qapp):
+    dataset = _grouped_run_dataset(706)
+    original = MultiGroupFitWindow()
+    original.set_dataset(dataset)
+    expected = {
+        "N0": (123, 456),
+        "background": (3, 4),
+        "amplitude": (0.24, 0.38),
+        "relative_phase": (0.51, -0.83),
+    }
+    for tab in (original._single_fit_tab, original._batch_fit_tab):
+        for row in range(tab._group_param_table.rowCount()):
+            name = tab._group_param_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            for column, value in enumerate(expected[name], start=1):
+                tab._group_param_table.item(row, column).setText(str(value))
+    saved = original.get_state()
+
+    restored = MultiGroupFitWindow()
+    restored.restore_state(saved)
+    assert not restored._single_fit_tab._group_param_group_specs
+    assert not restored._batch_fit_tab._group_param_group_specs
+    restored.set_dataset(dataset)
+    restored.set_member_datasets([dataset])
+    again = restored.get_state()
+    for mode in ("single", "batch"):
+        assert again[mode]["group_parameters"] == saved[mode]["group_parameters"]
+
+
 def test_grouped_single_state_cleared_on_project_reset(qapp):
     # The per-run form store must not bleed across projects: clearing drops it,
     # so a reused run number starts clean instead of inheriting a stale function.
@@ -657,5 +685,5 @@ def test_count_scan_is_not_a_persisted_authored_recipe(qapp, fb_dataset):
     restored.restore_state(state)
     assert restored._dpsep_spin.value() == 0
     assert "dpsep" not in restored._single_fit_tab._count_fit_seed_params(
-        fb_dataset, restored._single_fit_tab._grouped_fit_model(), mode="single"
+        restored._single_fit_tab._grouped_fit_model(), mode="single"
     )

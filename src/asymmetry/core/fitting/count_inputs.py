@@ -100,18 +100,23 @@ def _resolve_group_indices(
     return groups
 
 
+def grouped_count_group_specs(dataset: MuonDataset | None) -> list[tuple[int, str]]:
+    """Identify group columns from the recipe without preparing observations."""
+    if dataset is None:
+        return []
+    try:
+        run, grouping, groups, included = _count_group_setup(dataset)
+        specs = _resolve_group_indices(grouping, groups, included, len(run.histograms))
+    except ValueError:
+        return []
+    names = grouping.get("group_names")
+    names = names if isinstance(names, dict) else {}
+    return [(gid, str(names.get(gid, f"Group {gid}"))) for gid, _ in specs]
+
+
 def grouped_time_domain_available(dataset: MuonDataset | None) -> bool:
     """Check for two included groups without aligning or binning histogram arrays."""
-    if dataset is None:
-        return False
-    try:
-        run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
-        return (
-            len(_resolve_group_indices(grouping, groups_raw, included_groups, len(run.histograms)))
-            >= 2
-        )
-    except ValueError:
-        return False
+    return len(grouped_count_group_specs(dataset)) >= 2
 
 
 def _count_group_context(
@@ -185,9 +190,12 @@ def _count_group_context(
     )
     if not np.any(mask):
         return None
+    # Consecutive merged bins cover consecutive raw bins after any detector offset.
+    starts = np.flatnonzero(mask & ~np.r_[False, mask[:-1]])
+    stops = np.flatnonzero(mask & ~np.r_[mask[1:], False]) + 1
     windows = [
-        BinWindow(first_good + i * bunch_factor, first_good + (i + 1) * bunch_factor - 1)
-        for i in np.flatnonzero(mask)
+        BinWindow(first_good + start * bunch_factor, first_good + stop * bunch_factor - 1)
+        for start, stop in zip(starts, stops, strict=True)
     ]
     if cancel_check is not None:
         cancel_check()

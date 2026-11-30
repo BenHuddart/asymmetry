@@ -151,7 +151,9 @@ def test_two_value_columns_share_the_leftover_width(qapp, settings, monkeypatch)
                 2, "Backward", np.arange(2.0), np.array([80.0, 79.0]), np.ones(2)
             ),
         ]
-        monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (groups, [], "ready"))
+        from tests.gui.test_fit_panel_tabs import _provide_grouped_fit
+
+        _provide_grouped_fit(tab, monkeypatch, groups)
         tab.resize(char_width(70), 1000)
         tab.show()
         tab.set_current_dataset(_dataset(3001))

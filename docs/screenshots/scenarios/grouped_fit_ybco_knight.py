@@ -5,16 +5,15 @@ grouping payload that puts one detector per group. The scenario then:
 
 1. Selects the run.
 2. Switches the central plot workspace to the **Individual Groups**
-   domain so the four per-group asymmetries are visible side by side, and
+   domain so the four lifetime-corrected count traces are visible, and
    zooms the time axis to ~1.5 µs so the ~2.72 MHz Larmor oscillations
    resolve individually instead of rendering as a near-solid band.
 3. Opens the Fit dock, which auto-engages the **MultiGroupFitWindow**
    (the dedicated count-domain grouped-fit surface), selects the
    ``OscillatoryField * Exponential`` composite matching the generator's
    exp(-0.08 t)-damped precession, and runs the real grouped time-domain
-   fit synchronously (the per-group N₀/background/amplitude/phase
-   nuisances and the shared field already auto-seed from the run's own
-   counts and applied field, so a single fit call converges with
+   fit (the action seeds per-group N₀/background/amplitude/phase from
+   the fit window and uses the applied field, so one fit converges with
    average χ²ᵣ ≈ 1.0).
 
 The per-group N₀, amplitude, baseline, and relative phase fit as local
@@ -68,7 +67,7 @@ class GroupedFitYbcoKnightScenario(Scenario):
         )
 
         # Switch to the Individual Groups domain so the four per-group
-        # asymmetries are shown in the central plot. The fit dock then
+        # count traces are shown in the central plot. The fit dock then
         # auto-engages the MultiGroupFitWindow via _sync_fit_dock_mode().
         window._on_domain_button_clicked("groups")
         pump_until(lambda: len(window._plot_panel._grouped_time_subplot_datasets) == 4)
@@ -100,19 +99,13 @@ class GroupedFitYbcoKnightScenario(Scenario):
         )
         _process_events_for(milliseconds=80)
 
-        # Run the real grouped time-domain fit synchronously (worker thread,
-        # blocked on with a live event loop so the capture is deterministic —
-        # mirrors the corpus euo_ordering.py scenarios). The per-group nuisances and shared
-        # field parameter already auto-seed from the run's own counts/applied
-        # field when the table was built above, so a single fit call
-        # converges and the parameter table reads as a completed workflow
-        # instead of pre-fit defaults.
         completed = []
         single_fit_tab.grouped_fit_completed.connect(
             lambda datasets, results: completed.append(results)
         )
-        single_fit_tab._run_global_fit()
-        single_fit_tab.wait_for_fit()
+        single_fit_tab._fit_btn.click()
+        assert not single_fit_tab._grouped_preparation._overlay.isHidden()
+        assert single_fit_tab.wait_for_fit()
         assert completed and all(result[0].success for result in completed[0].values())
         _process_events_for(milliseconds=80)
         return window

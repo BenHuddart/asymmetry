@@ -1644,7 +1644,11 @@ class MainWindow(QMainWindow):
         #: window's), which its ``Trends →`` hand-off selects in the Parameters
         #: panel. A surface's entry exists exactly once its hand-off is armed.
         self._last_batch_id_by_surface: dict[str, str] = {}
-        self._multi_group_fit_window = MultiGroupFitWindow(self)
+        self._multi_group_fit_window = MultiGroupFitWindow(
+            self,
+            grouped_view_context=self._view_render_context,
+            reduction_cache=self._reduction_cache,
+        )
         self._multi_group_fit_window.grouped_fit_completed.connect(
             lambda grouped_datasets, results_dict: self._on_grouped_fit_completed(
                 grouped_datasets,
@@ -2987,7 +2991,7 @@ class MainWindow(QMainWindow):
                 else None
             )
             self._fit_panel.set_active_projection_label(projection, tint)
-        if self._multi_group_fit_window is not None:
+        if self._grouped_fit_surface_active():
             self._multi_group_fit_window.set_fit_blocked(blocked, reason)
 
     def _on_fit_target_projection_changed(self, label: str) -> None:
@@ -5622,13 +5626,7 @@ class MainWindow(QMainWindow):
         return self._grouped_time_domain_available()
 
     def _grouped_fit_surface_active(self) -> bool:
-        """True when the multi-group fit window is the visible fit surface.
-
-        The window's dataset/member bindings rebuild its per-group tables and
-        grouped count domains; while it is swapped out of the fit dock those
-        rebuilds are pure cost on every run switch, so selection tracking is
-        gated on this and ``_sync_fit_dock_mode`` re-binds on entry.
-        """
+        """Track selection only while the grouped surface owns the fit dock."""
         return (
             self._multi_group_fit_window is not None
             and self._should_launch_multi_group_fit_window()

@@ -12,6 +12,7 @@ driven through the real selection pipeline (``DataBrowserPanel.select_runs``
 from __future__ import annotations
 
 import sys
+import threading
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -19,15 +20,16 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, QTimer  # noqa: E402
-from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
+from PySide6.QtCore import QSettings, Qt, QTimer  # noqa: E402
+from PySide6.QtWidgets import QApplication, QPushButton, QWidget  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
-import asymmetry.gui.panels.fit.global_tab as global_tab_module  # noqa: E402
+import asymmetry.gui.panels.fit.grouped_preparation as grouped_fit_module  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
+from asymmetry.core.fitting import grouped_time_domain  # noqa: E402
 from asymmetry.core.representation import RepresentationType  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
-from asymmetry.gui.tasks import TaskWorker  # noqa: E402
+from asymmetry.gui.tasks import TaskCancelledError, TaskWorker  # noqa: E402
 from tests._qt_helpers import wait_for  # noqa: E402
 
 pytestmark = [pytest.mark.gui]
@@ -134,6 +136,315 @@ def test_queued_view_switch_keeps_the_last_plot(
     assert mainwindow._status_sel_label.text().endswith("F-B asymmetry view")
     assert mainwindow.statusBar().currentMessage() == "Viewing run 9101"
     assert returned == list(views)
+
+
+@pytest.mark.parametrize("view", ["groups", "fb_asymmetry"])
+def test_visible_switch_prepares_only_the_requested_grouped_counts(
+    mainwindow: MainWindow,
+    qapp: QApplication,
+    monkeypatch: pytest.MonkeyPatch,
+    view: str,
+) -> None:
+    dataset = _worker_sized_dataset(9101)
+    mainwindow._data_browser.add_dataset(dataset)
+    mainwindow._data_browser.select_runs({9101})
+    mainwindow.show()
+    qapp.processEvents()
+
+    calls = []
+    original = grouped_time_domain.build_grouped_time_domain_groups
+
+    def count(dataset, **kwargs):
+        calls.append(dataset.run_number)
+        return original(dataset, **kwargs)
+
+    monkeypatch.setattr(grouped_time_domain, "build_grouped_time_domain_groups", count)
+    monkeypatch.setattr(grouped_fit_module, "build_grouped_time_domain_groups", count)
+    buttons = mainwindow._domain_buttons_by_token
+    if view == "fb_asymmetry":
+        buttons["frequency"].click()
+        wait_for(lambda: not mainwindow._tasks.active_count, qapp)
+    buttons[view].click()
+    wait_for(lambda: not mainwindow._tasks.active_count, qapp)
+
+    assert mainwindow._plot_workspace.active_view() == view
+    assert buttons[view].isChecked()
+    panel = mainwindow._plot_panel
+    if view == "groups":
+        assert [trace.run_label for trace in panel._grouped_time_subplot_datasets] == ["F", "B"]
+        assert calls == [9101]
+    else:
+        assert len(panel._current_datasets) == 1
+        assert panel._current_datasets[0] is dataset
+        assert calls == []
+
+
+def test_groups_view_returns_while_worker_waits_and_switch_back_cancels_it(
+    mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset = _worker_sized_dataset(9101)
+    mainwindow._data_browser.add_dataset(dataset)
+    mainwindow._data_browser.select_runs({9101})
+    mainwindow.show()
+    qapp.processEvents()
+
+    working, released, cancelled = threading.Event(), threading.Event(), threading.Event()
+    gui_thread = threading.get_ident()
+    original = grouped_time_domain.build_grouped_time_domain_groups
+
+    def gated(dataset, *, cancel_check, **kwargs):
+        assert threading.get_ident() != gui_thread
+        working.set()
+        assert released.wait(30)
+        try:
+            cancel_check()
+        except TaskCancelledError:
+            cancelled.set()
+            raise
+        return original(dataset, cancel_check=cancel_check, **kwargs)
+
+    monkeypatch.setattr(grouped_time_domain, "build_grouped_time_domain_groups", gated)
+    buttons = mainwindow._domain_buttons_by_token
+    try:
+        buttons["groups"].click()
+        wait_for(working.is_set, qapp)
+        assert mainwindow._plot_workspace.active_view() == "groups"
+        assert not mainwindow._grouped_display._overlay.isHidden()
+        buttons["fb_asymmetry"].click()
+        assert mainwindow._plot_workspace.active_view() == "fb_asymmetry"
+        assert mainwindow._grouped_display._overlay.isHidden()
+    finally:
+        released.set()
+    wait_for(lambda: cancelled.is_set() and not mainwindow._tasks.active_count, qapp)
+    assert mainwindow._plot_panel._current_datasets == [dataset]
+    assert not mainwindow._plot_panel._grouped_time_subplot_datasets
+
+
+@pytest.mark.parametrize("objective", ["poisson", "gaussian"])
+def test_grouped_fit_preview_prepares_and_reuses_the_cropped_observation(
+    mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch, objective: str
+) -> None:
+    dataset = _worker_sized_dataset(9101)
+    source = dataset.run.histograms[0]
+    source.count_variance = np.maximum(source.counts, 1.0)
+    mainwindow._data_browser.add_dataset(dataset)
+    mainwindow._data_browser.select_runs({9101})
+    mainwindow.show()
+    buttons = mainwindow._domain_buttons_by_token
+    display_jobs = _hold_task_outcomes(mainwindow._tasks, monkeypatch)
+    buttons["groups"].click()
+    fingerprint = display_jobs[-1]
+    fingerprint.finish(fingerprint.work(fingerprint.worker))
+    display_job = display_jobs[-1]
+    display_job.finish(display_job.work(display_job.worker))
+
+    tab = mainwindow._multi_group_fit_window._single_fit_tab
+    tab.set_current_dataset(
+        replace(
+            dataset,
+            time=dataset.time[:30],
+            asymmetry=dataset.asymmetry[:30],
+            error=dataset.error[:30],
+        )
+    )
+    tab.set_count_fit_cost(objective)
+    table = tab._group_param_table
+    background_row = next(
+        row
+        for row in range(table.rowCount())
+        if table.item(row, 0).data(Qt.ItemDataRole.UserRole) == "background"
+    )
+    table.item(background_row, 1).setText("7.5")
+    publication = []
+    tab.grouped_preview_requested.connect(
+        lambda datasets, plots: publication.append((datasets, plots))
+    )
+    jobs = _hold_task_outcomes(tab._fit_call_runner, monkeypatch)
+    full_builds = []
+    original = grouped_fit_module.build_grouped_time_domain_datasets
+
+    def build_full(member, **kwargs):
+        full_builds.append(member.run_number)
+        return original(member, **kwargs)
+
+    monkeypatch.setattr(grouped_fit_module, "build_grouped_time_domain_datasets", build_full)
+
+    tab._preview_btn.click()
+    capture = jobs[-1]
+    assert not publication
+    capture.finish(capture.work(capture.worker))
+    prepare = jobs[-1]
+    assert prepare is not capture
+    result = prepare.work(prepare.worker)
+    assert not full_builds
+    groups = result.members[9101]
+    assert len(groups) == 2
+    np.testing.assert_allclose(groups[0].time, dataset.time[:30])
+    raw_counts = source.counts[:30]
+    raw_errors = np.sqrt(source.count_variance[:30])
+    np.testing.assert_allclose(result.context[1][0].time, dataset.time)
+    compact = groups[0].time
+    from asymmetry.core.utils.constants import MUON_LIFETIME_US
+
+    scale = np.exp(compact / MUON_LIFETIME_US) if objective == "gaussian" else 1.0
+    np.testing.assert_allclose(groups[0].counts, raw_counts * scale)
+    np.testing.assert_allclose(groups[0].error, raw_errors * scale)
+    prepare.finish(result)
+    assert table.item(background_row, 1).text() == "7.5"
+    assert len(publication) == 1
+    assert set(publication[0][1]) == {-9101001, -9101002}
+    np.testing.assert_allclose(publication[0][0][0].time, dataset.time)
+
+    tab._preview_btn.click()
+    capture = jobs[-1]
+    capture.finish(capture.work(capture.worker))
+    assert len(publication) == 2
+    assert jobs[-1] is capture
+
+    source.count_variance[1] += 10.0
+    tab._preview_btn.click()
+    capture = jobs[-1]
+    capture.finish(capture.work(capture.worker))
+    assert jobs[-1] is not capture
+    updater = jobs[-1]
+    updated = updater.work(updater.worker)
+    assert full_builds == [9101]
+    assert updated.members[9101][0].error[1] > groups[0].error[1]
+    updater.finish(updated)
+    assert len(publication) == 3
+
+    source.count_variance[1] += 10.0
+    tab._preview_btn.click()
+    capture = jobs[-1]
+    capture.finish(capture.work(capture.worker))
+    outdated = jobs[-1]
+    source.count_variance[1] += 10.0
+    with pytest.raises(TaskCancelledError):
+        outdated.work(outdated.worker)
+    outdated.cancel()
+    assert len(publication) == 3
+    assert tab._grouped_preparation._overlay.isHidden()
+
+    source.count_variance[100] = np.nan
+    dataset.run.grouping.update(
+        background_correction=True, background_mode="range", background_range=[70, 80]
+    )
+    crop_options = {"t_min": float(compact[0]), "t_max": float(compact[-1])}
+    assert grouped_time_domain.build_grouped_time_domain_groups(dataset, **crop_options)
+    tab._preview_btn.click()
+    capture = jobs[-1]
+    capture.finish(capture.work(capture.worker))
+    invalid = jobs[-1]
+    invalid.finish(invalid.work(invalid.worker))
+    assert len(publication) == 3
+    assert "unknown independent count noise" in tab._results_card.content_html()
+
+    dataset.run.grouping["background_range"] = [99, 101]
+    with pytest.raises(ValueError, match="unknown independent count noise"):
+        grouped_time_domain.build_grouped_time_domain_groups(dataset, **crop_options)
+
+
+@pytest.mark.parametrize(("target", "fitter"), [(1, "fit_fb_alpha"), (2, "fit_single_histogram")])
+def test_count_targets_accept_empty_grouped_nuisance_cells(
+    mainwindow: MainWindow,
+    qapp: QApplication,
+    monkeypatch: pytest.MonkeyPatch,
+    target: int,
+    fitter: str,
+) -> None:
+    from asymmetry.gui.panels.fit import global_tab
+
+    dataset = _grouped_dataset(9101)
+    mainwindow._data_browser.add_dataset(dataset)
+    mainwindow._data_browser.select_runs({9101})
+    mainwindow._domain_buttons_by_token["groups"].click()
+    window = mainwindow._multi_group_fit_window
+    tab = window._single_fit_tab
+    assert tab._group_param_table.item(0, 1).text() == ""
+    window._target_combo.setCurrentIndex(target)
+    seen = []
+    gui_thread = threading.get_ident()
+
+    def finish(*args, **_kwargs):
+        assert threading.get_ident() != gui_thread
+        params = args[-1]
+        seen.append(params["N0"].value)
+        return SimpleNamespace(success=False, message="Fit call captured")
+
+    monkeypatch.setattr(global_tab, fitter, finish)
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    wait_for(lambda: not mainwindow._tasks.active_count, qapp)
+    assert seen == [dataset.run.histograms[0].counts[0]]
+
+
+@pytest.mark.parametrize(
+    ("change", "phase", "outcome"),
+    [
+        ("target", "capture", "success"),
+        ("members", "prepare", "error"),
+        ("view", "prepare", "cancel"),
+    ],
+)
+def test_old_grouped_fit_preparation_leaves_new_request_and_display_intact(
+    mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch, change: str, phase: str, outcome: str
+) -> None:
+    first = _grouped_dataset(9101)
+    second = _grouped_dataset(9102)
+    for dataset in (first, second):
+        mainwindow._data_browser.add_dataset(dataset)
+    mainwindow._data_browser.select_runs({9101})
+    mainwindow.show()
+    buttons = mainwindow._domain_buttons_by_token
+    buttons["groups"].click()
+    window = mainwindow._multi_group_fit_window
+    tab = window._single_fit_tab
+    if change == "members":
+        window._tabs.setCurrentWidget(window._batch_fit_tab)
+        tab = window._batch_fit_tab
+    prepared = []
+    jobs = _hold_task_outcomes(tab._fit_call_runner, monkeypatch)
+    tab._prepare_grouped_action(prepared.append)
+    capture = jobs[-1]
+    result = capture.work(capture.worker)
+    old = capture
+    if phase == "prepare":
+        capture.finish(result)
+        old = jobs[-1]
+        result = old.work(old.worker)
+
+    if change == "target":
+        window._target_combo.setCurrentIndex(1)
+        window._target_combo.setCurrentIndex(0)
+    elif change == "members":
+        mainwindow._data_browser.select_runs({9102})
+    else:
+        buttons["fb_asymmetry"].click()
+        buttons["groups"].click()
+    assert old.worker.is_cancelled()
+    tab._prepare_grouped_action(prepared.append)
+    new = jobs[-1]
+    loader = tab._grouped_preparation._overlay
+    assert not loader.isHidden()
+    if outcome == "success":
+        old.finish(result)
+    elif outcome == "error":
+        old.error("Stale grouped fit error")
+    else:
+        old.cancel()
+    assert jobs[-1] is new
+    assert not loader.isHidden()
+    assert not prepared
+    assert "Stale grouped fit error" not in tab._results_card.content_html()
+    traces = mainwindow._plot_panel._grouped_time_subplot_datasets
+    assert {trace.metadata["source_run_number"] for trace in traces} == {
+        9102 if change == "members" else 9101
+    }
+
+    cancel = next(btn for btn in loader.findChildren(QPushButton) if btn.text() == "Cancel")
+    cancel.click()
+    assert new.worker.is_cancelled()
+    assert loader.isHidden()
 
 
 def test_reference_rebunch_does_not_replace_a_new_raw_counts_view(
@@ -263,6 +574,8 @@ def _hold_task_outcomes(tasks, monkeypatch: pytest.MonkeyPatch):
     ("change", "late_outcome"),
     [
         ("view", "success"),
+        ("view", "error"),
+        ("view", "cancel"),
         ("selection", "error"),
         ("run", "success"),
         ("names", "success"),
@@ -549,13 +862,13 @@ class TestRunSwitchWork:
     ) -> None:
         _a, _b = _load_two_runs(mainwindow)
         calls: list[int] = []
-        original = global_tab_module.build_grouped_time_domain_groups
+        original = grouped_fit_module.build_grouped_time_domain_groups
 
         def _counting(dataset, **kwargs):
             calls.append(int(dataset.run_number))
             return original(dataset, **kwargs)
 
-        monkeypatch.setattr(global_tab_module, "build_grouped_time_domain_groups", _counting)
+        monkeypatch.setattr(grouped_fit_module, "build_grouped_time_domain_groups", _counting)
 
         mainwindow._data_browser.select_runs({9102})
 

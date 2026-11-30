@@ -32,6 +32,7 @@ from asymmetry.core.transform import resolve_background_mode
 from asymmetry.gui.panels.fit_panel import GlobalFitTab
 from asymmetry.gui.styles import metrics
 from asymmetry.gui.styles.widgets import make_section
+from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.widgets.no_scroll_spin import NoScrollDoubleSpinBox
 from asymmetry.gui.widgets.panel_section import PanelSection
 
@@ -59,17 +60,35 @@ class MultiGroupFitWindow(QWidget):
     # Parameters panel (the main window owns which batch that is).
     trends_requested = Signal()
 
-    def __init__(self, parent=None) -> None:
+    def __init__(
+        self,
+        parent=None,
+        *,
+        grouped_view_context: Callable[[], tuple] | None = None,
+        reduction_cache: ReductionCache | None = None,
+    ) -> None:
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
         layout.addWidget(self._build_target_controls())
 
+        cache = reduction_cache if reduction_cache is not None else ReductionCache()
         self._tabs = QTabWidget()
         # Single = the active run's multi-group fit; Batch = the multi-run series.
-        self._single_fit_tab = GlobalFitTab(self, member_kind="groups", grouped_single=True)
-        self._batch_fit_tab = GlobalFitTab(self, member_kind="groups")
+        self._single_fit_tab = GlobalFitTab(
+            self,
+            member_kind="groups",
+            grouped_single=True,
+            grouped_view_context=grouped_view_context,
+            reduction_cache=cache,
+        )
+        self._batch_fit_tab = GlobalFitTab(
+            self,
+            member_kind="groups",
+            grouped_view_context=grouped_view_context,
+            reduction_cache=cache,
+        )
         for tab in (self._single_fit_tab, self._batch_fit_tab):
             tab.grouped_fit_completed.connect(self.grouped_fit_completed.emit)
             tab.grouped_preview_requested.connect(self.grouped_preview_requested.emit)
