@@ -8,10 +8,8 @@ changes. It is the most direct μSR route to the muon stopping site, because
 the anisotropy of :math:`K(\theta)` is fixed by the dipolar coupling tensor
 at the site (Amato & Morenzoni 2024, Ch. 5). The data here are synthetic, but
 the workflow — per-orientation fitting, conversion to the Knight shift, and a
-joint :math:`K(\theta)` fit that resolves the component labelling through
-crossings — is exactly the one used on real data. The full feature reference
-lives at :ref:`knight-shift`; the per-orientation grouped fit that feeds it is
-documented in :doc:`/reference/grouped_time_domain_fitting`.
+joint :math:`K(\theta)` fit through frequency crossings — is the same one
+used on measured data. See :ref:`knight-shift` for the analysis controls.
 
 Using your own measurements
 ---------------------------
@@ -53,144 +51,146 @@ branches can cross and their labels become ambiguous.
 The data
 --------
 
-The example is a synthetic orientation series of transverse-field runs at
-:math:`\theta = 0, 15, \ldots, 165^\circ`, with two inequivalent muon sites.
-The two sites are given the same contact shift
-(:math:`K_{\mathrm{iso}} = 0.40\%`) and equal-but-opposite axial shifts
-(:math:`K_{\mathrm{ax}} = \mp 0.30\%`), so their :math:`K(\theta)` branches
-cross twice — at both magic angles — the case the joint fit exists to handle.
+The preset contains 12 synthetic transverse-field runs at 2000 G, from
+:math:`\theta = 0^\circ` to :math:`165^\circ` in :math:`15^\circ` steps.
+Each run uses the ideal continuous forward/backward template with 1 ns bins
+and an expected signal budget of 80 million muon decays before truncating the
+time window. The Poisson seeds run from 73 to 84.
+
+Both sites have the same contact shift (:math:`K_{\mathrm{iso}} = 0.40\%`)
+and opposite axial shifts (:math:`K_{\mathrm{ax}} = \mp 0.30\%`). Their
+frequencies cross between 45° and 60° and between 120° and 135°. The sites
+have different amplitudes and exponential relaxation rates, which let the
+time-domain fit keep the site labels through the crossings.
 
 Walkthrough
 -----------
 
-#. **Load and tag the orientation.** Load the runs and give each one an
-   **Angle (°)** value in a logbook column (:ref:`logbook-columns`). This is
-   the column the trend panel will use as its x-axis.
+#. **Generate and tag the orientations.** Choose **File → Simulate Preset →
+   Generic — two-site Knight shift angle scan**. In the Data Browser, open
+   the column header rail's **+** menu and choose **Angle (°)**. Double-click
+   each cell in that column and enter the number of degrees from the run's
+   title (0, 15, …, 165). Select all 12 runs, right-click and choose
+   **Form Data Group**. Name it ``Two-site angle scan``.
 
-#. **Fit each orientation.** Fit the precession frequency at every angle. For a
-   site-resolved measurement this is the individual-groups time-domain fit
-   (:doc:`/reference/grouped_time_domain_fitting`), which fits each detector
-   group separately so the per-site lines are kept apart. Seed each fit from its
-   neighbour (chained batch seeding) so each component keeps a stable label
-   through the scan and the trend follows one site at a time.
+#. **Fit the two frequencies at each orientation.** Keep **F-B asymmetry**
+   with **Bunch:** set to 1. Right-click the group and choose **Fit this
+   group…**. In **Batch**, click **Edit…**, then **Edit as text**. Replace
+   the expression with ``Oscillatory * Exponential + Oscillatory * Exponential``
+   and click **OK**. Set **Fit range** to 0–9 µs and **Seeding** to
+   **Independent seeds**. Enable **Bounds** to show the **Min** and **Max**
+   columns, then enter these values in the parameter table.
 
-#. **Convert to the Knight shift.** With the fitted frequencies trended, open
-   the **Knight shift analysis** window — the **Knight shift window…** action
-   in the Fit Parameters panel's y rail **+** menu (or its **⋯** menu), or
-   **Analysis → Knight shift analysis…** — and reference against the
-   **Applied field** in the *Conversion* section of its sidebar. Each frequency
-   trace becomes a branch in the *Branches* section, converted live as you edit
-   the reference or unit. This yields the directly measured shift
-   :math:`K_{\mathrm{exp}}`; if the sample's shape and bulk susceptibility are
-   known, tick **Lorentz/demag correction**, pick the **Shape** (or **Custom
-   N**) and enter **χ (SI)**, to recover the intrinsic :math:`K_\mu` — see
-   *Reading the result*, below, for the caveat this correction carries under
-   rotation.
+   .. list-table::
+      :header-rows: 1
 
-   .. figure:: /_generated/screenshots/knight_shift_window.png
-      :width: 100%
-      :align: center
-      :alt: The Knight shift analysis window, with the Applied field
-         reference selected, two frequency branches converted, a completed
-         joint K(theta) fit in the Model fit section, the Suggest next angle
-         section expanded with a computed D-optimal refine suggestion, and
-         the fitted curves plus the suggestion's utility band on the K(theta)
-         plot.
+      * - Parameter
+        - Seed
+        - Type
+        - Min
+        - Max
+      * - **A_1 (%)**
+        - 16
+        - **Fixed**
+        -
+        -
+      * - **f_1 (MHz)**
+        - 27.21
+        - **Local**
+        - 27
+        - 27.5
+      * - **φ_1 (rad)**
+        - 0
+        - **Fixed**
+        -
+        -
+      * - **λ_2 (µs⁻¹)**
+        - 0.03
+        - **Fixed**
+        -
+        -
+      * - **A_3 (%)**
+        - 8
+        - **Fixed**
+        -
+        -
+      * - **f_3 (MHz)**
+        - 27.22
+        - **Local**
+        - 27
+        - 27.5
+      * - **φ_3 (rad)**
+        - 0
+        - **Fixed**
+        -
+        -
+      * - **λ_4 (µs⁻¹)**
+        - 0.30
+        - **Fixed**
+        -
+        -
 
-      The Knight shift analysis window on a two-site angle scan. The sidebar
-      reads top to bottom as the pipeline — **Source** (the fitted series
-      supplying the frequencies), **Conversion** (reference and unit),
-      **Branches** (one :math:`K` trace per converted component, with a count
-      of the crossings flagged along the scan), **Model fit** (the joint
-      :math:`K(\theta)` fit covered in a later step, shown here already run),
-      and **Suggest next angle** (covered further below, shown here already
-      expanded with a computed **Refine parameters** suggestion); the plot
-      shows both branches against angle with their fitted curves,
-      **Crossing markers** on (dashed at the scan intervals where the raw
-      component labels can swap), and the suggestion's utility band with the
-      suggested angle marked. Converting here does not touch the trend
-      table — press **Send K columns to trend table** in the footer to
-      publish the :math:`K[\ldots]` columns for plotting and export (the
-      joint fit runs here in the window and does not need them published
-      first).
+   Click **Run series**. The same frequency seeds are used at every angle.
+   The fit errors are conditional on the amplitudes, phases, and rates fixed
+   to their preset values. On measured data those quantities must be
+   calibrated or fitted, with their uncertainties accounted for.
 
-#. **Plot against orientation.** Back in the trend panel, select **Angle (°)**
-   as the trend x-axis to see the published :math:`K[\ldots]` traces. If the
-   scan wraps past one period, the **Fold** control overlays equivalent
-   orientations onto a single :math:`180^\circ` period, doubling the effective
-   angular sampling — the same fold the analysis window offers as its own
-   **Fold 180°** view toggle for inspecting the branches before publishing.
+#. **Convert to the Knight shift.** Right-click the group and choose
+   **Show series from this group**. In **Fit Parameters**, set **x** to
+   **Angle (°)**. Choose **Analysis → Knight shift analysis…**. In
+   **Conversion**, select **Applied field (γ_µ·B)** and set **Unit** to
+   **percent**. Each frequency becomes a branch in **Branches**. Use
+   **Crossing markers** to see where the order of the two frequencies
+   changes before fitting the angular model. Leave **Lorentz/demag correction**
+   off for these simulated runs.
 
-#. **Resolve and fit with a joint** :math:`K(\theta)` **fit.** Back in the
-   Knight shift analysis window, use its **Model fit** sidebar section:
-   pick a model (``KnightAnisotropy`` for the axial dipolar form used here)
-   and press the footer's **Run joint K(θ) fit** button. This fits one
-   :math:`K(\theta)` curve per site at once and, at each angle, assigns that
-   angle's points one-to-one to the curves they best match (a Hungarian
-   matching), iterating until both the curves and the assignment settle. The
-   plotted branches realign so each follows a single physical site
-   continuously through the crossings, with the per-curve fits overlaid and
-   swap markers at the angles where the assignment changes. ``KnightAnisotropy``
-   also fits a per-site :math:`\theta_0`, the goniometer/mount misalignment
-   between the scale's zero and the crystal's principal axis. A large reduced
-   :math:`\chi^2` with :math:`\theta_0` pinned at zero was the old failure
-   mode here — a mount that is even slightly off-axis pushes the residual
-   misalignment into :math:`K_{\mathrm{iso}}` and :math:`K_{\mathrm{ax}}`
-   instead, biasing exactly the parameters that identify the site; fitting
-   :math:`\theta_0` absorbs it. If **Scale errors by √χ²ᵣ** is ticked and the
-   fit's reduced :math:`\chi^2` still exceeds one after that, the quoted
-   uncertainties are inflated accordingly. The Knight shift analysis window
-   captured above already shows the result of this step — both branches
-   converted and the joint fit run, with swap markers at the angles where
-   the assignment changes so each trace continues through the crossings
-   along its own site.
+#. **Fit the angular dependence.** Under **Model fit**, choose
+   **KnightAnisotropy** and click **Run joint K(θ) fit**. The fit assigns
+   the two observations at each angle to separate curves and iterates
+   between assignment and curve fitting. Each curve also has its own
+   :math:`\theta_0`, the offset between the marked zero and the crystal's
+   principal axis. For this scan the time-domain fits retain their site
+   labels, so the angular fit keeps their assignments through both crossings.
 
-#. **Which angle next?** With the joint fit in hand, the window's own
-   collapsible **Suggest next angle** section (:ref:`knight-shift`) plans
-   the *next* run rather than just fitting the ones already taken. Leave
-   **Mode** on **Refine parameters** and **Target** on **All parameters
-   (D-optimal)** to see where a new angle would tighten both sites' fitted
-   curves at once — for this scan, still coarsely sampled every
-   :math:`15^\circ`, the suggestion lands away from the two magic-angle
-   crossings, where each site's own curve has the steepest slope (the
-   screenshot above shows this suggestion already computed).
+#. **Publish or plan another measurement.** Click **Send K columns to trend
+   table** to publish the converted shifts for plotting or export. To
+   explore where another run would improve the fitted parameters, expand
+   **Suggest next angle**, keep **Mode** on **Refine parameters** and
+   **Target** on **All parameters (D-optimal)**, then click **Suggest**.
+   The reference describes the other suggestion modes and the **Fold 180°**
+   view for longer scans (:ref:`knight-shift`).
 
-   It is also worth asking whether the rotation axis is really aligned
-   rather than assuming it, especially given how cleanly the two sites came
-   out equal-and-opposite: switch **Mode** to **Test misalignment** and
-   click **Suggest** again. This fits the first-harmonic
-   ``AngularFourier2`` alternative in the background and reports which
-   model the data currently prefer — here, correctly, the aligned
-   ``KnightAnisotropy`` fit, by a decisive Akaike weight, since the
-   synthetic scan was built from a perfectly aligned axis.
+.. figure:: /_generated/screenshots/knight_shift_window.png
+   :width: 100%
+   :align: center
+   :alt: The Knight shift analysis window with a completed joint fit to two
+      frequency branches and a suggested next angle of 105°.
 
-   Finally, **Resolve assignment** targets the crossings themselves: near
-   :math:`54.7^\circ` and :math:`125.3^\circ` the classification-EM step
-   above had a competing, near-equally-good labelling available (the
-   envelope assignment this whole workflow exists to avoid), and this mode
-   ranks candidate angles by how well a new run would tell the winning
-   assignment apart from that runner-up — typically somewhere between the
-   crossings, where the two labellings genuinely disagree, rather than at a
-   crossing itself.
+   The joint fit to the preset's 12 runs. **Branches** counts two flags in
+   each of the two crossing intervals. The frequency gap changes sign, and
+   following the nearest frequency across the interval would swap the
+   component labels. **Model fit** shows the recovered shifts.
+   **Suggest next angle** shows the **Refine parameters** suggestion and its
+   utility band.
 
 Reading the result
 ------------------
 
-The joint fit recovers the two branches cleanly:
-:math:`K_{\mathrm{iso}} \approx 0.40\%` for both sites, with
-:math:`K_{\mathrm{ax}} \approx -0.30\%` and :math:`+0.30\%` — the values the
-scan was built from. The point of the assignment is visible at the two magic
-angles: without it, a fit to the raw label order would track the *envelope* of
-the two branches (the upper curve, then the lower) and report a spurious
-near-flat shift; with it, each trace continues through the crossing along its
-own site, and the fitted :math:`K_{\mathrm{ax}}` carries the real sign and
-magnitude. That sign, together with the magnitude of the anisotropy, is what
-constrains the candidate stopping site.
+With **Scale errors by √χ²ᵣ** off, the joint fit gives
+:math:`K_{\mathrm{iso}} = 0.39989(9)\%` and
+:math:`K_{\mathrm{ax}} = -0.30000(14)\%` for the first site, and
+:math:`K_{\mathrm{iso}} = 0.39984(46)\%` and
+:math:`K_{\mathrm{ax}} = +0.29988(74)\%` for the second. The
+quoted uncertainties are one standard error. The generating shifts are
+within two standard errors of the recovered values. A plot ordered by
+frequency alone would follow the upper and lower envelopes and exchange
+sites at each crossing. The fitted curves keep the site identities, giving
+opposite signs of the dipolar anisotropy.
 
 For the absolute shift, note that the conversion by itself yields the directly
 measured :math:`K_{\mathrm{exp}}`; recovering the intrinsic :math:`K_\mu` needs
-the **Lorentz/demag correction** step above, with the sample geometry and bulk
-susceptibility as inputs. For a rotating sample that is not itself spheroidal,
+enabling **Lorentz/demag correction** and supplying the sample geometry and
+bulk susceptibility. For a rotating sample that is not itself spheroidal,
 remember that the correction assumes a fixed demagnetisation factor :math:`N`
 along the field — exact for a sphere, an approximation as the sample turns
 otherwise. To turn a :math:`K`–:math:`\chi` pair into a hyperfine coupling, see
@@ -205,8 +205,7 @@ See also
   *Suggest next angle*.
 - :doc:`/reference/suggest_next_point` — the same Bayesian-experimental-design
   acquisition, for a scalar trend rather than a joint angular fit.
-- :doc:`/reference/grouped_time_domain_fitting` — the individual-groups
-  time-domain fit that produces the per-site frequencies.
+- :doc:`/reference/simulation` — the preset gallery and synthetic run settings.
 - :doc:`temperature_scan_magnetism` — the companion trend workflow, fitting a
   power law to a frequency trend rather than an anisotropy to a shift.
 
