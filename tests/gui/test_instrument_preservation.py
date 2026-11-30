@@ -176,6 +176,7 @@ def test_conflict_restore_resave_and_replay_preserve_request_assignment_and_hist
     assert_request_retained(dataset.run.grouping, request)
     assert window._dataset_assigned_profile_name(dataset) == profile.name
     assert "correction_error" in dataset.metadata
+    assert not dataset.metadata.get("grouping_overrides")
     saved = window.collect_project_state()
     entry = saved["datasets"][0]
     assert entry["profile"] == profile.name
@@ -279,9 +280,11 @@ def test_cancel_menu_identity_leaves_the_complete_live_state_unchanged(workflow,
     assert not window._dirty
 
 
-def test_fresh_file_retains_template_identity_request_and_fresh_raw_evidence(workflow):
-    window, state, profile, request, tmp_path = workflow
-    template = window._load_file(state["datasets"][0]["source_file"])
+def test_fresh_file_keeps_its_own_identity_and_grouping_with_foreign_template(workflow):
+    window, state, _, request, tmp_path = workflow
+    source = state["datasets"][0]["source_file"]
+    expected = window._load_file(source)
+    template = window._load_file(source)
     template.run.run_number = 11
     template.metadata["run_number"] = 11
     template.run.metadata["run_number"] = 11
@@ -294,14 +297,14 @@ def test_fresh_file_retains_template_identity_request_and_fresh_raw_evidence(wor
     )
     window._data_browser.add_dataset(template)
     assert window._grouping_profiles == []
-    window._load_files([state["datasets"][0]["source_file"]])
+    window._load_files([source])
     fresh = window._data_browser.get_dataset(17)
     assert fresh is not None
     assert fresh.run.metadata["instrument"] == "FLAME"
-    assert fresh.run.instrument_choice.selection.identity == ("psi.gps", "bin_combined")
-    assert resolve_instrument(fresh.run).requires_choice
-    assert_request_retained(fresh.run.grouping, request)
-    assert "Instrument identity conflicts" in fresh.metadata["correction_error"]
+    assert fresh.run.instrument_choice == expected.run.instrument_choice
+    assert resolve_instrument(fresh.run).selection.identity == ("psi.flame", "eight_channel")
+    assert fresh.run.grouping == expected.run.grouping
+    assert "correction_error" not in fresh.metadata
     assert window._grouping_profiles == []
     assert_request_retained(template.run.grouping, request)
 
@@ -429,3 +432,30 @@ def test_saved_request_extensions_do_not_replace_acquired_channel_evidence(workf
     assert dataset.run.grouping[label_key] == labels
     assert dataset.run.grouping["root_histo_numbers"] == numbers
     assert dataset.run.grouping["scientific_extension"] == {"retained": 0.93}
+
+
+@pytest.mark.parametrize("assigned", [False, True])
+def test_confirming_retained_identity_restores_explicit_release_badge(workflow, assigned):
+    window, state, profile, request, tmp_path = workflow
+    entry = state["datasets"][0]
+    entry["grouping_overrides"] = deepcopy(request)
+    if not assigned:
+        del entry["profile"]
+    window.restore_project_state(state, str(tmp_path / "released.asymp"))
+
+    dataset = window._data_browser.get_dataset(17)
+    assert resolve_instrument(dataset.run).requires_choice
+    assert not dataset.metadata.get("grouping_overrides")
+    assert_request_retained(
+        window.collect_project_state()["datasets"][0]["grouping_overrides"], request
+    )
+    retained = dataset.run.instrument_choice.selection
+    assert not window._record_instrument_choice(
+        dataset, accept_instrument_choice(dataset.run, retained)
+    )
+    assert not resolve_instrument(dataset.run).requires_choice
+    assert dataset.metadata["grouping_overrides"]
+    assert "Custom grouping" in window._data_browser._table.item(0, 0).toolTip()
+    saved = window.collect_project_state()["datasets"][0]
+    assert_request_retained(saved["grouping_overrides"], request)
+    assert saved.get("profile") == (profile.name if assigned else None)

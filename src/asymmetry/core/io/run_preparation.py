@@ -3,7 +3,9 @@
 from dataclasses import dataclass, replace
 
 from asymmetry.core.data.dataset import Run
+from asymmetry.core.instruments.catalog import profile_by_key
 from asymmetry.core.instruments.resolution import (
+    InstrumentContext,
     InstrumentSelection,
     RecordedInstrumentChoice,
     resolve_instrument,
@@ -13,14 +15,20 @@ from asymmetry.core.instruments.source import SourceAssessment, assess_source, s
 
 @dataclass(frozen=True)
 class ReplayState:
-    """One load purpose's retained authority; an omitted source is legacy replay."""
+    """One load purpose's retained authority; an omitted source is legacy replay.
+
+    Deferred grouping leaves detector membership to the project's explicit request.
+    """
 
     instrument_choice: RecordedInstrumentChoice | None = None
     source: SourceAssessment | None = None
     run_number: int | None = None
     period_number: int | None = None
+    defer_grouping: bool = False
 
     def __post_init__(self):
+        if type(self.defer_grouping) is not bool:
+            raise ValueError("Replay grouping deferral requires a boolean")
         if self.instrument_choice is not None and not isinstance(
             self.instrument_choice, RecordedInstrumentChoice
         ):
@@ -67,6 +75,23 @@ def prepare_loaded_run(run: Run, replay: ReplayState | None = None) -> Run:
     if choice is None and context.selection is not None:
         choice = RecordedInstrumentChoice(context.selection, context.observed.evidence)
     return replace(run, instrument_choice=choice, source_assessment=source_for_run(run))
+
+
+def deferred_grouping_context(run: Run, replay: ReplayState | None) -> InstrumentContext | None:
+    """Keep historical grouping authority when an acquired map needs review."""
+    if replay is None or not replay.defer_grouping or not replay.selects(run):
+        return None
+    context = resolve_instrument(run)
+    observed, selected = context.observed.selection, context.selection
+    if observed is None or (selected is not None and selected.identity == observed.identity):
+        return None
+    profile = profile_by_key(observed.profile_key)
+    if any(
+        config.key == observed.acquisition and config.previously_unmapped_revisions
+        for config in profile.detectors.acquisitions
+    ):
+        return context
+    return None
 
 
 def prepare_legacy_loaded_run(run: Run, replay: ReplayState | None) -> None:

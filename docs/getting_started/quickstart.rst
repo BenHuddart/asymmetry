@@ -84,8 +84,6 @@ Save and reopen the analysis
 #. Close the project tab. Choose **File → Open Project…** and select
    ``first_analysis.asymp``. Select run **76935** if needed and check that
    **Saved fits** in the **Single** tab lists ``StaticGKT_ZF + Constant``.
-   If Asymmetry shows **Historical fit**, the plot may hide the curve,
-   while the fitted parameters and report export remain available.
 
 The project records the analysis settings and fit and refers to the original
 NeXus file for detector counts. Keep ``ARGUS00076935.nxs`` with the project
