@@ -174,6 +174,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
         # The ordinary plot restore cannot render a vector cohort before its chips are bound.
         window._render_current_selection_plot()
         window._refresh_vector_axis_selector()
+        window._rebind_single_fit_to_active_projection()
 
     yield "Restoring saved fits…"
 
