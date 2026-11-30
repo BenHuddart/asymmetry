@@ -5183,6 +5183,12 @@ class MainWindow(QMainWindow):
             if key in grouping_result:
                 grouping[key] = grouping_result.get(key)
 
+        timing_values = {
+            "t0_bin": t0_bin,
+            "t_good_offset": t_good_offset,
+            "first_good_bin": first_good,
+            "last_good_bin": last_good,
+        }
         reduction_grouping = dict(grouping)
         reduction_grouping.update(
             {
@@ -5191,10 +5197,7 @@ class MainWindow(QMainWindow):
                 "forward_group": forward_gid,
                 "backward_group": backward_gid,
                 "alpha": float(alpha if alpha > 0 else 1.0),
-                "t0_bin": t0_bin,
-                "t_good_offset": t_good_offset,
-                "first_good_bin": first_good,
-                "last_good_bin": last_good,
+                **timing_values,
                 "bin_index_base": bin_index_base,
                 "bunching_factor": bunch_factor,
                 "deadtime_correction": use_deadtime,
@@ -5244,8 +5247,8 @@ class MainWindow(QMainWindow):
             constituent_timing_search=constituent_search,
         )
         if "period_inputs" in grouping and "t0_policy" in grouping_result:
-            t0_bin, first_good, last_good = reduced.native_good_bins()
-            t_good_offset = first_good - t0_bin
+            timing_values = reduced.native_timing()
+            reduction_grouping.update(timing_values)
         outcomes = reduced.corrections
         for key in ("background_method", "background_values", "background_details"):
             grouping.pop(key, None)
@@ -5265,10 +5268,7 @@ class MainWindow(QMainWindow):
                 "alpha": float(
                     grouping_result.get("alpha", run_alpha) if axis_pairs else run_alpha
                 ),
-                "t0_bin": t0_bin,
-                "t_good_offset": t_good_offset,
-                "first_good_bin": first_good,
-                "last_good_bin": last_good,
+                **timing_values,
                 "bin_index_base": bin_index_base,
                 "bunching_factor": bunch_factor,
                 "deadtime_correction": use_deadtime,

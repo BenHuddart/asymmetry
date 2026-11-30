@@ -477,6 +477,7 @@ def apply_grouping_timing(
     uses_stored_bin = "t0_policy" not in request or (
         policy.mode == "manual" and policy.offset_bins is None
     )
+    mapped_policy = "period_inputs" in timing and "t0_policy" in request
     if EFFECTIVE_DETECTOR_T0_KEY in request:
         # A recorded explicit table preserves saved overrides and run-specific resolutions.
         timing[EFFECTIVE_DETECTOR_T0_KEY] = request[EFFECTIVE_DETECTOR_T0_KEY]
@@ -505,18 +506,19 @@ def apply_grouping_timing(
                 timing[EFFECTIVE_DETECTOR_T0_KEY] = [
                     max(0, int(hist.t0_bin) + delta) for hist in histograms
                 ]
-    if "good_window_policy" in request:
+    if "good_window_policy" in request and not mapped_policy:
         first_good, last_good = resolve_run_good_window(
             GoodWindowPolicy.from_dict(request["good_window_policy"]),
             replace(run, histograms=histograms),
             timing,
         )
     timing.pop("t0_time_us", None)
-    reference = selected_t0_reference(histograms, timing, selected_indices=selected)
-    if histograms[reference].t0_time_us is not None:
-        timing["t0_time_us"] = common_t0_time_us(
-            histograms, timing, t0_bin, selected_indices=selected
-        )
+    if not mapped_policy:
+        reference = selected_t0_reference(histograms, timing, selected_indices=selected)
+        if histograms[reference].t0_time_us is not None:
+            timing["t0_time_us"] = common_t0_time_us(
+                histograms, timing, t0_bin, selected_indices=selected
+            )
     for key in _STAGED_TIMING_FACTS:
         if key in timing:
             grouping[key] = timing[key]

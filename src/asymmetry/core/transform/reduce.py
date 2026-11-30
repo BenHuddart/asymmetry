@@ -586,23 +586,40 @@ class PeriodAsymmetryReduction:
     effective_recipe: EffectiveReductionRecipe | None = None
     computation_revision: str | None = None
 
-    def native_good_bins(self) -> tuple[int, int, int]:
-        """Return the native t0 and inclusive good window before output binning."""
+    def native_timing(self) -> dict[str, int | float]:
+        """Export the uncropped native timing and inclusive good window."""
+        from asymmetry.core.transform.t0 import t0_reference_index
         from asymmetry.core.utils.constants import PeriodMode
 
         if self.effective_recipe is None:
-            raise ValueError("Native good bins require a resolved period reduction recipe.")
+            raise ValueError("Native timing requires a resolved period reduction recipe.")
         recipe = self.effective_recipe.to_dict()
         mode = recipe["operation"]
         # A difference puts both periods on the same native support.
-        period = recipe["periods"][PeriodMode.RED if mode == PeriodMode.GREEN_MINUS_RED else mode]
+        labels = (
+            (PeriodMode.RED, PeriodMode.GREEN) if mode == PeriodMode.GREEN_MINUS_RED else (mode,)
+        )
+        periods = [recipe["periods"][label] for label in labels]
+        period = periods[0]
         alignment, window = period["alignment"], period["good_window"]
         origin = alignment["first_bin"]
-        return (
-            origin + alignment["common_t0_bin"],
-            origin + window["first"],
-            origin + window["last"],
-        )
+        timing: dict[str, int | float] = {
+            "t0_bin": origin + alignment["common_t0_bin"],
+            "first_good_bin": origin + window["first"],
+            "last_good_bin": origin + window["last"],
+            "t_good_offset": window["first"] - alignment["common_t0_bin"],
+        }
+        detectors = [
+            detector
+            for item in periods
+            for member in item["constituents"]
+            for detector in sorted(member["detectors"], key=lambda value: value["index"])
+        ]
+        anchors = [detector["t0_bin"] for detector in detectors]
+        reference = detectors[t0_reference_index(anchors, range(len(anchors)))]
+        if reference["file_t0_time_us"] is not None:
+            timing["t0_time_us"] = period["t0_time_us"] + origin * period["bin_width_us"]
+        return timing
 
     def metadata_with_alignment(self, metadata: dict) -> dict:
         """Replace inherited alignment with the actual selected period resolutions."""

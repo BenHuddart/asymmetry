@@ -622,20 +622,34 @@ def test_prepared_held_period_timing_uses_its_acquired_grid(
 
 
 @pytest.mark.parametrize(
-    ("policy", "t0", "offset"),
+    ("policy", "t0", "offset", "exact_t0", "narrow_window"),
     [
-        ({"mode": "from_file"}, 128, 6),
-        ({"mode": "auto_detect"}, 130, 5),
-        ({"mode": "manual", "offset_bins": 2}, 130, 4),
+        ({"mode": "from_file"}, 128, 6, None, False),
+        ({"mode": "from_file"}, 128, 6, 2.058, False),
+        ({"mode": "from_file"}, 128, 6, 2.058, True),
+        ({"mode": "auto_detect"}, 130, 5, None, False),
+        ({"mode": "manual", "offset_bins": 2}, 130, 4, None, False),
     ],
 )
-def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset):
+def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset, exact_t0, narrow_window):
     from asymmetry.core.io.periods import combine_mapped_periods
+    from asymmetry.core.transform.preparation import wizard_observation_identity
     from asymmetry.core.transform.t0 import find_t0_for_run
     from asymmetry.gui.windows.grouping.apply_timing import prepare_mapped_grouping_timing
 
     originals = [gps_pair_timing_dataset(4700 + index, bin_shift=index * 4) for index in range(3)]
     mapping = {1: "red", 2: "red", 3: "ignore"}
+    for original in originals:
+        run = original.run
+        for histogram in run.histograms:
+            if exact_t0 is not None:
+                histogram.t0_time_us = (histogram.t0_bin + 0.5) * histogram.bin_width + 0.002
+        if narrow_window:
+            for histogram in run.histograms[2:4]:
+                histogram.good_bin_start = histogram.t0_bin + 6
+                histogram.good_bin_end = histogram.t0_bin + 8
+            run.grouping["detector_first_good_bins"] = [h.good_bin_start for h in run.histograms]
+            run.grouping["detector_last_good_bins"] = [h.good_bin_end for h in run.histograms]
     request = {
         "groups": originals[0].run.grouping["groups"],
         "forward_group": 3,
@@ -653,6 +667,8 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset):
     timing = prepare_mapped_grouping_timing(originals, mapping, request, search)
     assert calls == ([(4700, 132), (4701, 136)] if policy["mode"] == "auto_detect" else [])
     dataset = combine_mapped_periods(originals, mapping)
+    if narrow_window:
+        timing.prepare(dataset.run, request, search)
     assert MainWindow()._apply_grouping_settings_to_dataset(
         dataset, request, timing_searches=timing
     )[0]
@@ -662,8 +678,15 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset):
     assert grouping["t0_bin"] == t0
     assert grouping["t_good_offset"] == offset
     assert grouping["first_good_bin"] == t0 + offset
-    assert grouping["last_good_bin"] == 212
-    assert dataset.time[0] == pytest.approx((1 + offset) * dataset.run.histograms[0].bin_width)
+    assert grouping["last_good_bin"] == (136 if narrow_window else 212)
+    if exact_t0 is None:
+        assert "t0_time_us" not in grouping
+    else:
+        assert grouping["t0_time_us"] == pytest.approx(exact_t0)
+    width = dataset.run.histograms[0].bin_width
+    assert dataset.time[0] == pytest.approx((1 + offset) * width - (0.002 if exact_t0 else 0))
+    for key in ("t0_bin", "first_good_bin", "last_good_bin", "t_good_offset", "t0_time_us"):
+        assert dataset.histogram_observation.source.grouping.get(key) == grouping.get(key)
     saved = MainWindow()
     payload = saved._extract_grouping_overrides(dataset)
     recipe = dataset.effective_recipe
@@ -672,6 +695,7 @@ def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset):
         replayed, PreparedGrouping(payload), timing_searches=timing
     )[0]
     assert replayed.effective_recipe == recipe
+    assert wizard_observation_identity(replayed) == wizard_observation_identity(dataset)
     for actual, original in zip(
         (replayed.time, replayed.asymmetry, replayed.error),
         (dataset.time, dataset.asymmetry, dataset.error),
