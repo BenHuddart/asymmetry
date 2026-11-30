@@ -753,3 +753,44 @@ def test_autosave_claim_in_other_tab_keeps_dirty_tab_when_open_is_requested(
     finally:
         release.set()
         timer.stop()
+
+
+@pytest.mark.real_save_guard
+def test_workspace_cancel_does_not_overwrite_newer_named_autosave(monkeypatch, qapp, tmp_path):
+    import os
+
+    from asymmetry.gui.utils import project_autosave
+    from tests._qt_helpers import wait_for
+    from tests.gui.test_project_autosave import _patch_recovery_choice
+
+    mainwindow, state = TestProjectRestore._two_run_project(tmp_path, monkeypatch, qapp)
+    window = mainwindow.MainWindow()
+    window.show()
+    path = tmp_path / "saved.asymp"
+    snapshot = project_autosave.saved_autosave_path(path)
+    save_project(window.collect_project_state(), path)
+    save_project(state, snapshot)
+    newer = path.stat().st_mtime + 10
+    os.utime(snapshot, (newer, newer))
+    complete = snapshot.read_bytes()
+    _patch_recovery_choice(monkeypatch, "load")
+    monkeypatch.setattr(project_autosave, "autosave_interval_minutes", lambda: 5)
+    plot = window._plot_panel.restore_state
+
+    def stop_after_plot(*args, **kwargs):
+        plot(*args, **kwargs)
+        cancel = window._project_restore.findChild(QPushButton)
+        QTimer.singleShot(0, cancel, cancel.click)
+
+    monkeypatch.setattr(window._plot_panel, "restore_state", stop_after_plot)
+    try:
+        assert window._open_project_file(str(path))
+        assert window._current_project_path == str(path)
+        assert window._dirty and window._project_load_incomplete
+        assert window._data_browser.get_dataset(-1) is not None
+        window._autosave.write()
+        wait_for(lambda: not window._project_save_active, qapp)
+        assert snapshot.read_bytes() == complete
+    finally:
+        window._clear_dirty()
+        window.close()
