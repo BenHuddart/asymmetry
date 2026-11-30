@@ -138,6 +138,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Transverse (opposed pairs)** and F1/F5 asymmetry.
 - Generate and fit a 12-angle two-site Knight shift scan from **File → Simulate Preset**.
 
+### Changed
+
+- Show how to reproduce the silicon photo-μSR period fits, calibration, and
+  carrier lifetime from the NeXus files or exported GUI fit results.
+
 ### Fixed
 
 - Show and apply the new pair's file t0 after changing the Forward or Backward group,
