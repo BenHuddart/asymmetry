@@ -23,7 +23,7 @@ def computed_fft(qapp):
     window, first_source = _computed_window(MainWindow())
     _, second_source = _computed_window(window, run_number=78)
     run = int(first_source.run_number)
-    window._current_dataset = first_source
+    window._data_browser.select_runs([run])
     window._plot_workspace.set_active_view("frequency")
     spectrum = window._cached_frequency_spectra(run, FFT)[0]
     return window, run, int(second_source.run_number), spectrum
@@ -38,15 +38,21 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     expected_time = spectrum.time[(spectrum.time >= fit_range[0]) & (spectrum.time <= fit_range[1])]
     window._frequency_plot_panel._set_fit_range(*fit_range, emit_signal=True, redraw=False)
     single = window._fit_panel._single_tab
+    assert single._current_dataset.run_number == run
     assert np.array_equal(single._current_dataset.time, expected_time)
     assert np.array_equal(single._current_dataset.error, np.zeros_like(expected_time))
 
     monkeypatch.setattr(asymmetry, "__version__", "0.29.0")
     solved = []
-    single.fit_completed.connect(lambda result, *_: solved.append(result))
+    single.fit_completed.connect(
+        lambda result, _curve, _components, source: solved.append((result, source))
+    )
     single._run_fit()
     wait_for(lambda: bool(solved), qapp)
-    single_result = solved[0]
+    single_result, source = solved[0]
+    assert source.run_number == run
+    assert source.field_gauss == 200.0
+    assert window._project_model.representation(other_run, FFT).fit.result is None
     assert single_result.success
     assert single_result.parameters["nu0"].value == pytest.approx(2.7, abs=0.03)
     np.testing.assert_array_equal(single_result.residual_time, expected_time)
@@ -97,6 +103,7 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     assert slot.result["producing_version"] == "0.29.0"
     assert {record["producing_version"] for record in series.results_by_run.values()} == {"0.30.0"}
     for record in (slot.result, *series.results_by_run.values()):
+        assert record["producing_field_gauss"] == 200.0
         assert record["input_attribution"]["spectral_weighting"]["policy"] == "unit"
         assert record["quality"] is None and record["reduced_chi_squared"] is None
     report = tmp_path / "fit-report.txt"
@@ -112,6 +119,8 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
 
 def test_gui_fft_weights_follow_positive_bins_when_window_changes(computed_fft, qapp):
     window, run, _, _ = computed_fft
+    # Keep enough weighted bins after masking three quarters of the narrow window.
+    window._fourier_panel._padding_spin.setValue(16)
     window._fourier_panel._estimate_average_error_check.setChecked(True)
     window._on_compute_fourier()
     wait_for(lambda: not window._fourier_compute_active, qapp)
