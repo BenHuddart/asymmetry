@@ -86,6 +86,27 @@ def _short_group(group_id: int, name: str, counts=()) -> GroupedTimeDomainGroup:
     )
 
 
+def _provide_grouped_fit(tab, monkeypatch, groups, datasets=(), members=None):
+    context = (groups, list(datasets), "ready")
+    members = members if members is not None else {101: groups}
+    prepared = grouped_fit_module.PreparedGroupedFit(
+        members, context, grouped_fit_module.grouped_nuisance_seeds(members)
+    )
+    owner = tab._grouped_preparation
+    monkeypatch.setattr(owner, "start", lambda *args: args[-1](prepared))
+    monkeypatch.setattr(owner, "current_report", lambda: "ready")
+    tab._publish_grouped_fit(lambda _: None, prepared)
+
+
+def _prepared_grouped_context(tab):
+    captured = []
+    tab._prepare_grouped_action(
+        lambda result: captured.append((result, dict(tab._grouped_members)))
+    )
+    assert tab.wait_for_fit()
+    return captured[0]
+
+
 @pytest.fixture
 def dataset() -> MuonDataset:
     t = np.linspace(0.0, 4.0, 80)
@@ -1336,14 +1357,8 @@ def test_global_fit_error_sets_message(qapp: QApplication, dataset: MuonDataset)
 def test_grouped_fit_error_formats_keyerror_message(
     qapp: QApplication,
     dataset: MuonDataset,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tab = GlobalFitTab(member_kind="groups")
-    grouped_groups = [
-        _short_group(1, "Forward", np.array([120.0, 118.0])),
-        _short_group(2, "Backward", np.array([80.0, 79.0])),
-    ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
     tab.set_current_dataset(dataset)
 
     tab._on_fit_error(fit_panel_module._format_fit_worker_exception(KeyError(1651)))
@@ -1412,9 +1427,7 @@ def test_grouped_fit_finished_updates_grouped_tables(
     ]
 
     tab = GlobalFitTab(member_kind="groups")
-    monkeypatch.setattr(
-        tab, "_grouped_mode_context", lambda: (grouped_groups, grouped_datasets, "ready")
-    )
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups, grouped_datasets)
     tab.set_current_dataset(dataset)
 
     forward_params = ParameterSet(
@@ -1618,7 +1631,7 @@ def test_grouped_tab_shows_one_value_column_per_group(
         _short_group(1, "Forward", np.array([120.0, 118.0])),
         _short_group(2, "Backward", np.array([80.0, 79.0])),
     ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
 
     tab.set_current_dataset(dataset)
 
@@ -1675,7 +1688,7 @@ def test_grouped_tab_defaults_to_oscillatory_field_model(
         _short_group(1, "Forward", np.array([120.0, 118.0])),
         _short_group(2, "Backward", np.array([80.0, 79.0])),
     ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
 
     tab.set_current_dataset(dataset)
 
@@ -1692,14 +1705,8 @@ def test_grouped_tab_defaults_to_oscillatory_field_model(
 def test_grouped_tab_clearing_current_dataset_does_not_crash(
     qapp: QApplication,
     dataset: MuonDataset,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tab = GlobalFitTab(member_kind="groups")
-    grouped_groups = [
-        _short_group(1, "Forward", np.array([120.0, 118.0])),
-        _short_group(2, "Backward", np.array([80.0, 79.0])),
-    ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
 
     tab.set_current_dataset(dataset)
     tab.set_current_dataset(None)
@@ -1710,14 +1717,8 @@ def test_grouped_tab_clearing_current_dataset_does_not_crash(
 def test_grouped_tab_fractionizes_additive_fit_function(
     qapp: QApplication,
     dataset: MuonDataset,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tab = GlobalFitTab(member_kind="groups")
-    grouped_groups = [
-        _short_group(1, "Forward", np.array([120.0, 118.0])),
-        _short_group(2, "Backward", np.array([80.0, 79.0])),
-    ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
 
     tab.set_current_dataset(dataset)
     tab._set_composite_model(CompositeModel(["Exponential", "Constant"], operators=["+"]))
@@ -1736,14 +1737,8 @@ def test_grouped_tab_fractionizes_additive_fit_function(
 def test_grouped_tab_synchronizes_fraction_rows(
     qapp: QApplication,
     dataset: MuonDataset,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tab = GlobalFitTab(member_kind="groups")
-    grouped_groups = [
-        _short_group(1, "Forward", np.array([120.0, 118.0])),
-        _short_group(2, "Backward", np.array([80.0, 79.0])),
-    ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
     tab.set_current_dataset(dataset)
     tab._set_composite_model(CompositeModel(["Exponential", "Constant"], operators=["+"]))
 
@@ -1769,12 +1764,12 @@ def test_grouped_fit_uses_per_group_seed_values_from_group_columns(
     dataset: MuonDataset,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tab = GlobalFitTab(member_kind="groups")
+    tab = GlobalFitTab(member_kind="groups", grouped_single=True)
     grouped_groups = [
         _short_group(1, "Forward", np.array([120.0, 118.0])),
         _short_group(2, "Backward", np.array([80.0, 79.0])),
     ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
     tab.set_current_dataset(dataset)
 
     row_by_name = {
@@ -1814,7 +1809,6 @@ def test_grouped_fit_uses_per_group_seed_values_from_group_columns(
 
 def test_grouped_model_phase_fixed_at_zero(
     qapp: QApplication,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The batch grouped physics table fixes the shared model phase at zero (the
     # per-group phase nuisance carries the absolute phase), mirroring the Single
@@ -1822,17 +1816,6 @@ def test_grouped_model_phase_fixed_at_zero(
     time = np.linspace(0.0, 8.0, 801)
     frequency = 3.2
     field = frequency / (MUON_GYROMAGNETIC_RATIO_MHZ_PER_T * GAUSS_TO_TESLA)
-    n0 = 100.0
-    background = 8.0
-    amplitude = 0.18
-    phase_a = np.deg2rad(25.0)
-    phase_b = np.deg2rad(-55.0)
-
-    def _counts(phase: float) -> np.ndarray:
-        return n0 * (1.0 + amplitude * np.cos(2.0 * np.pi * frequency * time + phase)) + (
-            background * np.exp(time / float(MUON_LIFETIME_US))
-        )
-
     dataset = MuonDataset(
         time=time,
         asymmetry=np.zeros_like(time),
@@ -1840,27 +1823,7 @@ def test_grouped_model_phase_fixed_at_zero(
         metadata={"run_number": 101, "field": field},
         run=Run(run_number=101, metadata={"field": field}),
     )
-    grouped_groups = [
-        GroupedTimeDomainGroup(
-            group_id=1,
-            group_name="Forward",
-            time=time,
-            counts=_counts(phase_a),
-            error=np.full_like(time, 0.05),
-            metadata={"field": field},
-        ),
-        GroupedTimeDomainGroup(
-            group_id=2,
-            group_name="Backward",
-            time=time,
-            counts=_counts(phase_b),
-            error=np.full_like(time, 0.05),
-            metadata={"field": field},
-        ),
-    ]
-
     tab = GlobalFitTab(member_kind="groups")
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
     tab.set_current_dataset(dataset)
     tab._set_composite_model(CompositeModel(["OscillatoryField", "Constant"], operators=["+"]))
 
@@ -1921,7 +1884,7 @@ def test_grouped_single_nuisance_phase_seeds_are_absolute(
     )
 
     tab = GlobalFitTab(member_kind="groups", grouped_single=True)
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
     tab.set_current_dataset(dataset)
     tab._reset_group_parameter_estimates()  # seeds the nuisance estimates
 
@@ -1961,7 +1924,7 @@ def test_grouped_tab_reset_button_restores_estimated_values(
         _short_group(1, "Forward", np.array([120.0, 118.0])),
         _short_group(2, "Backward", np.array([80.0, 79.0])),
     ]
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
     tab.set_current_dataset(dataset)
 
     row_by_name = {
@@ -2029,7 +1992,7 @@ def test_grouped_tab_state_roundtrip_preserves_per_group_parameter_columns(
     ]
 
     tab = GlobalFitTab(member_kind="groups")
-    monkeypatch.setattr(tab, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
     tab.set_current_dataset(dataset)
     row_by_name = {
         tab._group_param_table.item(row, 0).data(Qt.ItemDataRole.UserRole): row
@@ -2041,7 +2004,7 @@ def test_grouped_tab_state_roundtrip_preserves_per_group_parameter_columns(
     saved = tab.get_state()
 
     restored = GlobalFitTab(member_kind="groups")
-    monkeypatch.setattr(restored, "_grouped_mode_context", lambda: (grouped_groups, [], "ready"))
+    _provide_grouped_fit(restored, monkeypatch, grouped_groups)
     restored.set_current_dataset(dataset)
     restored.restore_state(saved)
 
@@ -2063,7 +2026,7 @@ def test_grouped_mode_context_uses_current_fit_window(qapp: QApplication, object
     tab.set_count_fit_cost(objective)
     tab.set_current_dataset(dataset)
 
-    groups, traces, _ = tab._grouped_mode_context()
+    (groups, traces, _), _members = _prepared_grouped_context(tab)
 
     assert len(groups) == len(traces) == 2
     for group, trace in zip(groups, traces, strict=True):
@@ -2077,11 +2040,11 @@ def test_grouped_context_builds_members_for_multiple_runs(qapp: QApplication) ->
     tab = GlobalFitTab(member_kind="groups")
     tab.set_member_datasets([_grouped_run_dataset(50, 5.0), _grouped_run_dataset(51, 10.0)])
 
-    groups, datasets, _ = tab._grouped_mode_context()
+    (groups, datasets, _), members = _prepared_grouped_context(tab)
 
     assert groups is not None
-    assert set(tab._grouped_members) == {50, 51}
-    assert len(tab._grouped_members[50]) == 2
+    assert set(members) == {50, 51}
+    assert len(members[50]) == 2
     assert [dataset.run_number for dataset in datasets] == [-50001, -50002, -51001, -51002]
 
 
@@ -2090,16 +2053,8 @@ def test_grouped_series_fit_dispatches_for_multiple_members(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tab = GlobalFitTab(member_kind="groups")
-    # Pretend the context found two member runs (the series-branch trigger).
-    tab._grouped_members = {
-        50: [SimpleNamespace(group_id=1)],
-        51: [SimpleNamespace(group_id=1)],
-    }
-    monkeypatch.setattr(
-        tab,
-        "_grouped_mode_context",
-        lambda: ([SimpleNamespace(group_id=1)], [SimpleNamespace()], "ready"),
-    )
+    groups = [_short_group(1, "Forward")]
+    _provide_grouped_fit(tab, monkeypatch, groups, [SimpleNamespace()], {50: groups, 51: groups})
     monkeypatch.setattr(
         tab,
         "_parse_grouped_parameter_configuration",
@@ -2307,11 +2262,7 @@ def test_grouped_tab_preview_rejects_conflicting_fit_function_amplitude(
     ]
 
     tab = GlobalFitTab(member_kind="groups")
-    monkeypatch.setattr(
-        tab,
-        "_grouped_mode_context",
-        lambda: (grouped_groups, grouped_datasets, "ready"),
-    )
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups, grouped_datasets)
     tab.set_current_dataset(dataset)
 
     row_by_name = {
@@ -2342,19 +2293,10 @@ def test_grouped_mode_ui_refresh_rebuilds_group_value_columns_when_groups_appear
         _short_group(1, "Forward", np.array([120.0, 118.0])),
         _short_group(2, "Backward", np.array([80.0, 79.0])),
     ]
-    state = {"ready": False}
-
-    def _context():
-        if not state["ready"]:
-            return None, None, "not ready"
-        return grouped_groups, [], "ready"
-
-    monkeypatch.setattr(tab, "_grouped_mode_context", _context)
-
     tab.set_current_dataset(dataset)
     assert tab._group_param_table.columnCount() == 5
 
-    state["ready"] = True
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups)
     tab._update_mode_ui(preserve_result=True)
 
     headers = [
@@ -3756,24 +3698,37 @@ def test_restore_preserves_out_of_range_link_group(qapp: QApplication) -> None:
 def test_rebinding_equivalent_fit_members_keeps_the_grouped_context(
     qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from asymmetry.gui.utils import grouped_display
+
     tab = GlobalFitTab(member_kind="groups", grouped_single=True)
     dataset = _grouped_run_dataset(700, 5.0)
     calls: list[int] = []
     original = grouped_fit_module.build_grouped_time_domain_groups
+    fingerprint = grouped_display.histogram_array_fingerprints
+    caller = threading.get_ident()
 
     def count(ds, **kwargs):
         calls.append(ds.run_number)
         return original(ds, **kwargs)
 
+    def fingerprint_on_worker(arrays, worker):
+        assert threading.get_ident() != caller
+        return fingerprint(arrays, worker)
+
+    monkeypatch.setattr(grouped_display, "histogram_array_fingerprints", fingerprint_on_worker)
     monkeypatch.setattr(grouped_fit_module, "build_grouped_time_domain_groups", count)
     tab.set_current_dataset(dataset)
+    assert not calls
+    _prepared_grouped_context(tab)
     assert calls == [700]
 
     tab.set_current_dataset(dataset)
     tab.set_current_dataset(replace(dataset, time=dataset.time.copy(), error=dataset.error.copy()))
+    _prepared_grouped_context(tab)
     assert calls == [700]
 
     tab.set_current_dataset(replace(dataset, time=dataset.time[1:]))
+    _prepared_grouped_context(tab)
     assert calls == [700, 700]
 
 
@@ -3781,11 +3736,11 @@ def test_grouped_context_memo_follows_acquired_counts(qapp: QApplication) -> Non
     tab = GlobalFitTab(member_kind="groups")
     dataset = _grouped_run_dataset(701, 5.0)
     tab.set_current_dataset(dataset)
-    first = tab._grouped_mode_context()
-    assert tab._grouped_mode_context() is first
+    first, _ = _prepared_grouped_context(tab)
+    assert _prepared_grouped_context(tab)[0] is first
 
     dataset.run.histograms[0].counts[1] += 1.0
-    assert tab._grouped_mode_context() is not first
+    assert _prepared_grouped_context(tab)[0] is not first
 
 
 # ── parameter carry-over across a model edit ────────────────────────────────
@@ -4152,9 +4107,6 @@ def test_global_per_run_initial_values_drop_a_deleted_component(
 
 def _grouped_tab(*, grouped_single: bool) -> GlobalFitTab:
     tab = GlobalFitTab(member_kind="groups", grouped_single=grouped_single)
-    # Stub only the grouped context, so the physics table can be rebuilt
-    # without a live dataset/grouping; the model itself stays real.
-    tab._grouped_mode_context = lambda: ([], [], "")  # type: ignore[method-assign]
     tab._set_composite_model(CompositeModel(["Exponential", "Exponential"], operators=["+"]))
     return tab
 

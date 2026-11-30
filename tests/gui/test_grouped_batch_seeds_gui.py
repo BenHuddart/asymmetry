@@ -158,6 +158,54 @@ def test_grouped_warm_preparation_revalidates_acquired_readout_choice(qapp) -> N
     assert "outside readout set" in reason
 
 
+def test_grouped_fit_reprepares_when_retained_timing_policy_changes(qapp) -> None:
+    from asymmetry.core.data.combine import combine_runs
+    from tests.core.test_acquired_run_preparation import acquired
+
+    run = combine_runs([acquired(1, (60, 40), anchor=1), acquired(2, (90, 10), anchor=3)])
+    time = np.arange(16) * 0.1 - 0.5
+    dataset = MuonDataset(time, np.zeros_like(time), np.ones_like(time), run=run)
+    win = MultiGroupFitWindow()
+    tab = win._single_fit_tab
+    tab.set_current_dataset(dataset)
+    (initial, _, _), _ = _prepare_context(tab)
+    assert _prepare_context(tab)[0][0] is initial
+
+    run.grouping["t0_policy"] = {"mode": "manual", "offset_bins": 1}
+    (warm, _, _), _ = _prepare_context(tab)
+    other_window = MultiGroupFitWindow()
+    cold_tab = other_window._single_fit_tab
+    cold_tab.set_current_dataset(dataset)
+    (cold, _, _), _ = _prepare_context(cold_tab)
+    assert not np.array_equal(initial[0].time, cold[0].time)
+    np.testing.assert_array_equal(warm[0].time, cold[0].time)
+    np.testing.assert_array_equal(warm[0].counts, cold[0].counts)
+
+
+def test_grouped_fit_rechecks_retained_acquisition_identity(qapp) -> None:
+    from asymmetry.core.data.combine import combine_runs
+    from asymmetry.core.instruments.resolution import choice_for_layout
+    from tests.core.test_readout_overlap import gps_run
+
+    sources = [gps_run({1: [7, 8], 2: [9, 10]}) for _ in range(2)]
+    for number, source in enumerate(sources, start=1):
+        source.run_number = number
+        source.source_file = f"gps-{number}.root"
+        source.instrument_choice = choice_for_layout(source, "GPS-RD15")
+    run = combine_runs(sources)
+    time = np.arange(40) * 0.1
+    dataset = MuonDataset(time, np.zeros_like(time), np.ones_like(time), run=run)
+    win = MultiGroupFitWindow()
+    tab = win._single_fit_tab
+    tab.set_current_dataset(dataset)
+    assert _prepare_context(tab)[1] == (1,)
+
+    run.grouping["period_inputs"][1].metadata.update(instrument="EMU", facility="ISIS")
+    (_, traces, message), members = _prepare_context(tab)
+    assert not members and traces is None
+    assert "Instrument identity conflicts" in message
+
+
 def test_grouped_batch_finds_first_member_with_two_included_groups(qapp) -> None:
     win = MultiGroupFitWindow()
     tab = win._batch_fit_tab
@@ -173,6 +221,36 @@ def test_grouped_batch_finds_first_member_with_two_included_groups(qapp) -> None
     )
 
 
+def test_prepared_group_columns_survive_status_refresh_with_a_rejected_first_run(qapp) -> None:
+    from tests.gui.test_fit_panel_tabs import _grouped_run_dataset
+
+    win = MultiGroupFitWindow()
+    tab = win._batch_fit_tab
+    unusable = _grouped_run_dataset(461, 5.0)
+    unusable.run.histograms[0].count_variance = np.array([np.nan, 1.0, 1.0, 1.0])
+    valid = _grouped_run_dataset(462, 5.0)
+    valid.run.grouping.update(groups={3: [1], 4: [2]}, group_names={3: "Up", 4: "Down"})
+    tab.set_member_datasets([unusable, valid])
+    assert tab._group_param_group_specs == [(1, "Forward"), (2, "Backward")]
+    assert _prepare_context(tab)[1] == (462,)
+
+    tab._update_mode_ui(preserve_result=True)
+    assert tab._group_param_group_specs == [(3, "Up"), (4, "Down")]
+    assert "461: Detector 1 requires supplied variance" in tab._fit_btn.toolTip()
+    state = tab.get_state()
+    assert all(set(row["group_values"]) == {"3", "4"} for row in state["group_parameters"])
+
+    tab.set_fit_blocked(True, "Fit temporarily blocked")
+    assert tab._grouped_context_label.text() == "Fit temporarily blocked"
+    tab.set_fit_blocked(False)
+    assert "461: Detector 1 requires supplied variance" in tab._grouped_context_label.text()
+    assert tab._group_param_group_specs == [(3, "Up"), (4, "Down")]
+
+    tab.set_member_datasets([unusable])
+    assert tab._grouped_context_label.text() == "Detector groups selected."
+    assert tab._group_param_group_specs == [(1, "Forward"), (2, "Backward")]
+
+
 def test_blocking_grouped_batch_keeps_member_binding_for_next_fit(qapp) -> None:
     win = MultiGroupFitWindow()
     tab = win._batch_fit_tab
@@ -186,6 +264,8 @@ def test_blocking_grouped_batch_keeps_member_binding_for_next_fit(qapp) -> None:
     tab.set_fit_blocked(True, "Fit temporarily blocked")
     assert not tab._fit_btn.isEnabled()
     tab.set_fit_blocked(False)
+    assert "Fit temporarily blocked" not in tab._grouped_context_label.text()
+    assert "Fit temporarily blocked" not in tab._fit_btn.toolTip()
     assert tab._fit_btn.isEnabled()
     assert _prepare_context(tab)[1] == (441, 442)
 
@@ -225,7 +305,7 @@ def test_batch_seed_helper_is_cached(qapp) -> None:
     )
     seeds = []
     for _ in range(2):
-        tab._prepare_grouped_action(lambda _: seeds.append(tab._grouped_member_nuisance_seeds()))
+        tab._prepare_grouped_action(lambda _: seeds.append(tab._grouped_seeds))
         assert tab.wait_for_fit()
     assert seeds[0] and seeds[0] is seeds[1]
 

@@ -190,9 +190,12 @@ def _count_group_context(
     )
     if not np.any(mask):
         return None
+    # Consecutive merged bins cover consecutive raw bins after any detector offset.
+    starts = np.flatnonzero(mask & ~np.r_[False, mask[:-1]])
+    stops = np.flatnonzero(mask & ~np.r_[mask[1:], False]) + 1
     windows = [
-        BinWindow(first_good + i * bunch_factor, first_good + (i + 1) * bunch_factor - 1)
-        for i in np.flatnonzero(mask)
+        BinWindow(first_good + start * bunch_factor, first_good + stop * bunch_factor - 1)
+        for start, stop in zip(starts, stops, strict=True)
     ]
     if cancel_check is not None:
         cancel_check()

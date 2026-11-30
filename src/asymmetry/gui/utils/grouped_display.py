@@ -12,12 +12,10 @@ import numpy as np
 
 from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting import build_grouped_time_domain_datasets
-from asymmetry.core.fourier.grouping_identity import fourier_grouping_digest
-from asymmetry.core.instruments.resolution import ACQUIRED_LABEL_KEYS
-from asymmetry.core.transform.constituent_counts import acquisition_grid
+from asymmetry.core.io import reference_file_identity
+from asymmetry.core.transform.constituent_counts import acquisition_grid, held_period_grids
 from asymmetry.core.transform.preparation import observation_histograms
 from asymmetry.core.transform.rebin import binning_spec
-from asymmetry.core.transform.t0 import detector_t0_overrides
 from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
 from asymmetry.gui.utils.reduction_cache import (
     ReductionCache,
@@ -34,56 +32,28 @@ if TYPE_CHECKING:
 _GROUPED_CACHE_KIND = "grouped_td"
 
 
-def _included_groups_key(grouping: dict) -> tuple:
-    """Key group visibility explicitly, which the numerical grouping digest omits."""
-    raw = grouping.get("included_groups")
-    if not isinstance(raw, dict):
-        return ()
-    items: list[tuple[int, bool]] = []
-    for gid, shown in raw.items():
-        try:
-            items.append((int(gid), bool(shown)))
-        except (TypeError, ValueError):
-            continue
-    return tuple(sorted(items))
-
-
 def _grouped_recipe(run: Run) -> tuple:
+    """Capture authored and acquired descriptors without evaluating a reduction."""
+    grouping = run.grouping
+    settings = {
+        key: value
+        for key, value in grouping.items()
+        if key not in {"period_histograms", "period_inputs", "period_reduced"}
+    }
     return (
         run.run_number,
         run.source_file,
         repr(run.source_binding),
         repr(run.source_assessment),
-        fourier_grouping_digest(run, "fb_asymmetry"),
-        acquisition_grid(observation_histograms(run)),
-        tuple(
-            (key, repr(run.grouping.get(key)))
-            for key in sorted(ACQUIRED_LABEL_KEYS)
-            if key in run.grouping
-        ),
-        tuple(
-            (
-                repr(source.instrument_choice),
-                tuple(
-                    (key, repr(source.grouping.get(key)), repr(source.metadata.get(key)))
-                    for key in sorted(ACQUIRED_LABEL_KEYS)
-                    if key in source.grouping or key in source.metadata
-                ),
-            )
-            for source in run.grouping.get("period_inputs", ())
-        ),
-        repr(run.grouping.get("readout_set")),
-        repr(run.grouping.get("histogram_labels")),
-        repr(run.grouping.get("implicit_period_inputs")),
-        repr(run.grouping.get("period_good_frames")),
-        run.grouping.get("period_mode"),
-        repr(run.grouping.get("good_window_policy")),
         repr(run.instrument_choice),
         repr(run.metadata),
-        _included_groups_key(run.grouping),
-        repr(run.grouping.get("group_names")),
-        run.grouping.get("good_frames"),
-        tuple(detector_t0_overrides(run.grouping, len(run.histograms)) or ()),
+        repr(settings),
+        acquisition_grid(run.histograms),
+        held_period_grids(grouping) if grouping.get("period_histograms") else (),
+        reference_file_identity(grouping.get("background_run"))
+        if grouping.get("background_correction")
+        else None,
+        tuple(_grouped_recipe(source) for source in grouping.get("period_inputs", ())),
     )
 
 
@@ -110,6 +80,7 @@ class GroupedSourceSnapshot:
     """Detach acquisition descriptors, then freeze count buffers on a worker."""
 
     dataset: MuonDataset
+    recipe: tuple = ()
 
     @classmethod
     def borrowed(cls, dataset: MuonDataset) -> GroupedSourceSnapshot:
@@ -121,19 +92,16 @@ class GroupedSourceSnapshot:
             _grouped_source_descriptors(run),
             {id(array): array for array in arrays if array is not None},
         )
-        return cls(replace(dataset, run=snapshot, metadata=dict(dataset.metadata)))
+        return cls(
+            replace(dataset, run=snapshot, metadata=dict(dataset.metadata)), _grouped_recipe(run)
+        )
 
     @staticmethod
-    def source_key(run: Run | None, *, include_content: bool = False) -> tuple:
+    def source_key(run: Run | None) -> tuple:
         if run is None:
             return ()
         arrays = histogram_arrays(observation_histograms(run))
-        buffers = (
-            histogram_array_fingerprints(arrays, None)
-            if include_content
-            else tuple(map(id, arrays))
-        )
-        return id(run), _grouped_recipe(run), buffers
+        return id(run), _grouped_recipe(run), tuple(map(id, arrays))
 
     def freeze(self, worker: TaskWorker) -> MuonDataset:
         borrowed = self.dataset.run

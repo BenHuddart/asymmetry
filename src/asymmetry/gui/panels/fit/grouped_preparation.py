@@ -34,7 +34,6 @@ from asymmetry.gui.tasks import TaskCancelledError, TaskRunner, TaskWorker, chec
 from asymmetry.gui.utils.grouped_display import (
     GroupedSourceSnapshot,
     _copy_drawable,
-    _grouped_recipe,
     lookup_grouped_display,
 )
 from asymmetry.gui.utils.reduction_cache import ReductionCache
@@ -259,13 +258,16 @@ class _CapturedFitInputs:
             dataset, fingerprint = source.fingerprint(worker)
             dataset.time = dataset.time.copy()
             datasets.append(dataset)
-            recipe = _grouped_recipe(dataset.run) if dataset.run is not None else None
-            key.append((recipe, fingerprint, grouped_fit_bounds(dataset), repr(dataset.metadata)))
+            key.append(
+                (source.recipe, fingerprint, grouped_fit_bounds(dataset), repr(dataset.metadata))
+            )
         captured = cls(datasets, tuple(key), sources, correspondence)
         captured.require_unchanged_borrowed_inputs(worker)
         return captured
 
     def require_unchanged_borrowed_inputs(self, worker: TaskWorker) -> None:
+        # Cache and publish the same frozen observations. Normal GUI edits replace
+        # the source or recipe and are checked again at delivery.
         for source, (_, fingerprint, bounds, _) in zip(self.borrowed, self.key, strict=True):
             if fingerprint != source.content_key(worker) or bounds != grouped_fit_bounds(
                 source.dataset
@@ -302,6 +304,7 @@ class GroupedFitPreparation:
         self._context = context
         self._publish_error = publish_error
         self._request: _FitPreparationRequest | None = None
+        self._published: tuple[tuple, str] | None = None
 
     def start(
         self,
@@ -358,8 +361,7 @@ class GroupedFitPreparation:
         if anchor is not None:
             cached = cast(PreparedGroupedFit | None, self._cache.lookup(anchor, "grouped_fit", key))
             if cached is not None:
-                self._cancelled(request)
-                request.callback(cached)
+                self._deliver(request, cached)
                 return
         full_displays = {}
         if request.recipe[1] == "off":
@@ -400,8 +402,19 @@ class GroupedFitPreparation:
                 for ds in prepared.context[1] or ()
             )
             self._cache.store(anchor, "grouped_fit", key, prepared, count_bytes + dataset_bytes)
+        self._deliver(request, prepared)
+
+    def _deliver(self, request: _FitPreparationRequest, prepared: PreparedGroupedFit) -> None:
         self._cancelled(request)
+        self._published = request.context_key, prepared.context[2]
         request.callback(prepared)
+
+    def current_report(self) -> str | None:
+        if self._published is not None:
+            if self._published[0] == self._context():
+                return self._published[1]
+            self._published = None
+        return None
 
     def _error(self, request, message) -> None:
         if self._is_current(request):

@@ -292,11 +292,9 @@ def test_grouped_tab_preview_emits_curves_for_each_group(
     ]
 
     tab = GlobalFitTab(member_kind="groups")
-    monkeypatch.setattr(
-        tab,
-        "_grouped_mode_context",
-        lambda: (grouped_groups, grouped_datasets, "ready"),
-    )
+    from tests.gui.test_fit_panel_tabs import _provide_grouped_fit
+
+    _provide_grouped_fit(tab, monkeypatch, grouped_groups, grouped_datasets)
     tab.set_current_dataset(dataset)
 
     row_by_name = {

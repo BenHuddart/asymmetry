@@ -27,11 +27,8 @@ from asymmetry.gui.panels.fit_panel import FitParameterTable, GlobalFitTab
 def _grouped_single_tab(qapp) -> GlobalFitTab:
     tab = GlobalFitTab(member_kind="groups", grouped_single=True)
     model = CompositeModel(["Exponential", "Constant"], operators=["+"])
-    # Stub the grouped context so the physics table can be rebuilt without a
-    # live dataset/grouping.
     tab._composite_model = model
     tab._grouped_fit_model = lambda: model  # type: ignore[method-assign]
-    tab._grouped_mode_context = lambda: ([], [], "")  # type: ignore[method-assign]
     return tab
 
 
@@ -88,7 +85,6 @@ def test_single_grouped_fraction_bounds_survive_restore(qapp):
     grouped = model.with_default_fraction_groups()
     tab._composite_model = model
     tab._grouped_fit_model = lambda: grouped  # type: ignore[method-assign]
-    tab._grouped_mode_context = lambda: ([], [], "")  # type: ignore[method-assign]
     tab._rebuild_grouped_model_table({})
 
     tab.restore_state(tab.get_state())

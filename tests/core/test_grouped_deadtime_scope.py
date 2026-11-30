@@ -130,6 +130,50 @@ def test_count_masks_keep_disjoint_raw_windows_and_complete_merged_bins():
         build_count_groups(dataset, [1], lifetime_corrected=False)
 
 
+def test_grouped_merged_windows_match_dense_offsets_exclusion_and_background(monkeypatch):
+    from asymmetry.core.fitting import count_inputs
+    from asymmetry.core.transform.fb_counts import BinWindow
+
+    run = scoped_run("prefix")
+    run.histograms[0].counts[:] = np.arange(64.0) + 4.0
+    run.histograms[0].count_variance = np.arange(64.0) + 6.0
+    run.histograms[1].t0_bin = 2
+    run.metadata["facility"] = "PSI"
+    run.grouping.update(
+        first_good_bin=8,
+        last_good_bin=18,
+        bunching_factor=2,
+        background_correction=True,
+        background_mode="range",
+        background_range=[3, 4],
+    )
+    dataset = MuonDataset(np.arange(64.0), np.zeros(64), np.ones(64), run=run)
+    options = {"exclude": (10.0, 11.0), "lifetime_corrected": False}
+    compact = build_count_groups(dataset, [1, 2], **options)
+    original = count_inputs.observation_domain
+    dense_windows = [BinWindow(i, i + 1) for i in (6, 8, 12, 14)]
+
+    def use_dense_windows(parts):
+        alignment, selected, merged = parts[0]
+        assert tuple(window.first for window in merged) == (6, 12)
+        assert dict(alignment.detector_offsets) == {0: 0, 1: -2}
+        assert all(window.last < 6 for _, _, windows in parts[1:] for window in windows)
+        return original([(alignment, selected, dense_windows), *parts[1:]])
+
+    monkeypatch.setattr(count_inputs, "observation_domain", use_dense_windows)
+    dense = build_count_groups(dataset, [1, 2], **options)
+    for actual, reference in zip(compact, dense, strict=True):
+        assert (
+            actual.deadtime.to_dict()["effective"]["scope"]
+            == reference.deadtime.to_dict()["effective"]["scope"]
+        )
+        assert actual.metadata["count_fit_raw_windows"] == tuple(
+            (w.first, w.last) for w in dense_windows
+        )
+        for field in ("time", "counts", "error", "detector_counts"):
+            np.testing.assert_array_equal(getattr(actual, field), getattr(reference, field))
+
+
 def test_group_range_background_keeps_exact_dependency_gap():
     run = scoped_run("prefix")
     run.metadata["facility"] = "PSI"

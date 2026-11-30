@@ -73,7 +73,6 @@ class MultiGroupFitWindow(QWidget):
 
         layout.addWidget(self._build_target_controls())
 
-        context = grouped_view_context if grouped_view_context is not None else tuple
         cache = reduction_cache if reduction_cache is not None else ReductionCache()
         self._tabs = QTabWidget()
         # Single = the active run's multi-group fit; Batch = the multi-run series.
@@ -81,13 +80,13 @@ class MultiGroupFitWindow(QWidget):
             self,
             member_kind="groups",
             grouped_single=True,
-            grouped_view_context=context,
+            grouped_view_context=grouped_view_context,
             reduction_cache=cache,
         )
         self._batch_fit_tab = GlobalFitTab(
             self,
             member_kind="groups",
-            grouped_view_context=context,
+            grouped_view_context=grouped_view_context,
             reduction_cache=cache,
         )
         for tab in (self._single_fit_tab, self._batch_fit_tab):
