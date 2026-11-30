@@ -78,47 +78,56 @@ Walkthrough
    group…**. In **Batch**, click **Edit…**, then **Edit as text**. Replace
    the expression with ``Oscillatory * Exponential + Oscillatory * Exponential``
    and click **OK**. Set **Fit range** to 0–9 µs and **Seeding** to
-   **Independent seeds**. Enter these values in the parameter table.
-   Enable **Bounds** to enter the limits on the two frequency rows.
+   **Independent seeds**. Enable **Bounds** to show the **Min** and **Max**
+   columns, then enter these values in the parameter table.
 
    .. list-table::
       :header-rows: 1
 
       * - Parameter
-        - Value
+        - Seed
         - Type
-        - Bounds
+        - Min
+        - Max
       * - **A_1 (%)**
         - 16
         - **Fixed**
         -
+        -
       * - **f_1 (MHz)**
         - 27.21
         - **Local**
-        - 27–27.5
+        - 27
+        - 27.5
       * - **φ_1 (rad)**
         - 0
         - **Fixed**
+        -
         -
       * - **λ_2 (µs⁻¹)**
         - 0.03
         - **Fixed**
         -
+        -
       * - **A_3 (%)**
         - 8
         - **Fixed**
         -
+        -
       * - **f_3 (MHz)**
         - 27.22
         - **Local**
-        - 27–27.5
+        - 27
+        - 27.5
       * - **φ_3 (rad)**
         - 0
         - **Fixed**
         -
+        -
       * - **λ_4 (µs⁻¹)**
         - 0.30
         - **Fixed**
+        -
         -
 
    Click **Run series**. The same frequency seeds are used at every angle.
