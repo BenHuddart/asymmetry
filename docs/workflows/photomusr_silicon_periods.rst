@@ -112,8 +112,8 @@ in a fresh project to collect a dedicated series of the Red fits.
 #. Apply **Green** in **Grouping**, as above.
 #. Open **Analysis → Fit** and choose **Single**. In **Model**, click
    **Edit… → Edit as text**, replace the whole expression with
-   ``Exponential``, and click **Apply** and then **OK**. Set **Bunch** to 1
-   in the Time plot and **Fit range** to 0–1 µs.
+   ``Exponential``, and click **Apply** and then **OK**. Set **Bunch:** to 1
+   on the main toolbar and **Fit range** to 0–1 µs.
 #. In **Parameters**, leave **Fix** clear for both parameters and click
    **Fit**. This fits :math:`A(t)=A_1 e^{-\lambda t}`. Record the fitted
    :math:`A_1` from the **Value** column.
