@@ -203,6 +203,12 @@ The presets and the physics they carry:
   between two fluorine neighbours at :math:`r \approx 1.17` Å.
 * **YBCO — transverse-field precession.** Knight-shifted Larmor precession in
   a 200 G transverse field.
+* **Generic — two-site Knight shift angle scan.** Twelve ideal continuous
+  transverse-field runs at 2000 G with angles from 0° to 165° in 15° steps.
+  The 1 ns bins and high event budget let two damped precessions be resolved
+  on either side of both magic-angle crossings. Use the run titles to fill
+  **Angle (°)** and follow :doc:`/workflows/knight_shift_angle` to recover
+  the contact and axial shifts from the fitted frequencies.
 
 Because each preset is a real synthetic run, you can refit it and recover the
 input physics. Fitting the generic ZF preset, for instance, returns

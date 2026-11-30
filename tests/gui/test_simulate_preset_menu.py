@@ -57,3 +57,24 @@ def test_preset_runs_get_distinct_run_numbers(win, qapp) -> None:
         if isinstance(ds.run, object) and ds.run is not None and ds.run.metadata.get("synthetic")
     ]
     assert len(numbers) == len(set(numbers))  # no collisions
+
+
+def test_knight_shift_angle_menu_action(win, qapp) -> None:
+    file_action = next(action for action in win.menuBar().actions() if action.text() == "&File")
+    preset_action = next(
+        action for action in file_action.menu().actions() if action.text() == "Simulate Preset"
+    )
+    action = next(
+        action
+        for action in preset_action.menu().actions()
+        if action.text() == "Generic — two-site Knight shift angle scan"
+    )
+    action.trigger()
+    qapp.processEvents()
+
+    datasets = win._data_browser.all_datasets()
+    assert [dataset.metadata["title"] for dataset in datasets] == [
+        f"Two-site Knight shift, {angle}°" for angle in range(0, 180, 15)
+    ]
+    assert all(dataset.metadata["synthetic"] for dataset in datasets)
+    assert all(dataset.time[1] - dataset.time[0] == 0.001 for dataset in datasets)

@@ -133,6 +133,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   errors in the window, and add Help → Open Log Folder.
 - Open HAL-9500 files with the nine-channel forward-ring readout using
   **Transverse (opposed pairs)** and F1/F5 asymmetry.
+- Generate and fit a 12-angle two-site Knight shift scan from **File → Simulate Preset**.
 
 ### Fixed
 
