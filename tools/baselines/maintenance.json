@@ -684,7 +684,7 @@
     "src/asymmetry/gui/mainwindow.py": 16727,
     "src/asymmetry/gui/panels/alc_panel.py": 1494,
     "src/asymmetry/gui/panels/data_browser.py": 5437,
-    "src/asymmetry/gui/panels/fit/global_tab.py": 6117,
+    "src/asymmetry/gui/panels/fit/global_tab.py": 6127,
     "src/asymmetry/gui/panels/fit/panel.py": 1297,
     "src/asymmetry/gui/panels/fit/single_tab.py": 1572,
     "src/asymmetry/gui/panels/fit/tab_base.py": 2411,

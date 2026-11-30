@@ -619,6 +619,34 @@ def test_grouped_single_oscillatory_phase_fixed_at_zero(qapp):
         assert checkbox is not None and checkbox.isChecked()
 
 
+def test_hidden_grouped_project_form_keeps_distinct_nuisance_values_on_first_bind(qapp):
+    dataset = _grouped_run_dataset(706)
+    original = MultiGroupFitWindow()
+    original.set_dataset(dataset)
+    expected = {
+        "N0": (123, 456),
+        "background": (3, 4),
+        "amplitude": (0.24, 0.38),
+        "relative_phase": (0.51, -0.83),
+    }
+    for tab in (original._single_fit_tab, original._batch_fit_tab):
+        for row in range(tab._group_param_table.rowCount()):
+            name = tab._group_param_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            for column, value in enumerate(expected[name], start=1):
+                tab._group_param_table.item(row, column).setText(str(value))
+    saved = original.get_state()
+
+    restored = MultiGroupFitWindow()
+    restored.restore_state(saved)
+    assert not restored._single_fit_tab._group_param_group_specs
+    assert not restored._batch_fit_tab._group_param_group_specs
+    restored.set_dataset(dataset)
+    restored.set_member_datasets([dataset])
+    again = restored.get_state()
+    for mode in ("single", "batch"):
+        assert again[mode]["group_parameters"] == saved[mode]["group_parameters"]
+
+
 def test_grouped_single_state_cleared_on_project_reset(qapp):
     # The per-run form store must not bleed across projects: clearing drops it,
     # so a reused run number starts clean instead of inheriting a stale function.

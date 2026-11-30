@@ -101,7 +101,7 @@ def _provide_grouped_fit(tab, monkeypatch, groups, datasets=(), members=None):
 def _prepared_grouped_context(tab):
     captured = []
     tab._prepare_grouped_action(
-        lambda result: captured.append((result, dict(tab._grouped_members)))
+        lambda result: captured.append((result.context, dict(tab._grouped_members)))
     )
     assert tab.wait_for_fit()
     return captured[0]

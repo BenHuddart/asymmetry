@@ -30,6 +30,7 @@ from asymmetry.core.fitting.grouped_time_domain import (
     build_grouped_time_domain_datasets,
     build_grouped_time_domain_groups,
 )
+from asymmetry.gui.panels.fit.tab_base import _fit_curve_time_bounds
 from asymmetry.gui.tasks import TaskCancelledError, TaskRunner, TaskWorker, check_task_cancelled
 from asymmetry.gui.utils.grouped_display import (
     GroupedSourceSnapshot,
@@ -48,6 +49,7 @@ class PreparedGroupedFit:
     members: dict[int, list[GroupedTimeDomainGroup]]
     context: GroupedContext
     seeds: GroupSeeds
+    sole_member_span: tuple[float, float] | None = None
 
 
 def _grouped_metadata_bytes(metadata: dict) -> int:
@@ -98,6 +100,7 @@ def prepare_grouped_fit(
     seeds = {}
     skipped = []
     first_label = ""
+    first_span = None
     for dataset in members:
         cancel_check()
         bounds = grouped_fit_bounds(dataset)
@@ -125,8 +128,9 @@ def prepare_grouped_fit(
         datasets.extend(full_display)
         if seed:
             seeds.update(grouped_nuisance_seeds({dataset.run_number: groups}))
-        if not first_label:
+        if len(grouped_members) == 1:
             first_label = str(run_label)
+            first_span = _fit_curve_time_bounds(dataset)
 
     n_runs = len(grouped_members)
     if n_runs:
@@ -141,7 +145,7 @@ def prepare_grouped_fit(
     if coadd_note:
         message = f"{coadd_note} {message}"
     context = (next(iter(grouped_members.values()), None), datasets or None, message)
-    return PreparedGroupedFit(grouped_members, context, seeds)
+    return PreparedGroupedFit(grouped_members, context, seeds, first_span if n_runs == 1 else None)
 
 
 def coadd_grouped_members(

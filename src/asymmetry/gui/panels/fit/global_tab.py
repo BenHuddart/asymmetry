@@ -98,7 +98,6 @@ from asymmetry.core.representation.series import FitSeries, normalise_recipe
 from asymmetry.core.transform.preparation import wizard_observation_identity
 from asymmetry.core.transform.rebin import BINNING_POLICY
 from asymmetry.gui.panels.fit.grouped_preparation import (
-    GroupedContext,
     GroupedFitPreparation,
     PreparedGroupedFit,
     fit_count_domain_with_seed,
@@ -157,7 +156,6 @@ from .tab_base import (
     _apply_param_table_style,
     _CommitOnTabDelegate,
     _configure_fraction_rows_in_table,
-    _fit_curve_time_bounds,
     _fit_domain_mismatch_message,
     _fit_summary,
     _format_bound,
@@ -2971,7 +2969,7 @@ class GlobalFitTab(FitTabBase):
         # Ensure the grouped context (and ``_grouped_members``) is current.
         self._prepare_grouped_action(self._edit_grouped_initial_values)
 
-    def _edit_grouped_initial_values(self, _context: GroupedContext) -> None:
+    def _edit_grouped_initial_values(self, _prepared: PreparedGroupedFit) -> None:
         if not self._grouped_members:
             return
         try:
@@ -3284,8 +3282,8 @@ class GlobalFitTab(FitTabBase):
 
         self._prepare_grouped_action(self._fit_prepared_groups)
 
-    def _fit_prepared_groups(self, context: GroupedContext) -> None:
-        grouped_groups, grouped_datasets, message = context
+    def _fit_prepared_groups(self, prepared: PreparedGroupedFit) -> None:
+        grouped_groups, grouped_datasets, message = prepared.context
         if grouped_groups is None or grouped_datasets is None:
             self._results_card.set_message(message, tag="Error", tone="error")
             return
@@ -3310,14 +3308,13 @@ class GlobalFitTab(FitTabBase):
         local_params = list(grouped_config["local"])
 
         # Multiple member runs → grouped *series* fit (batch across runs).
-        if len(self._grouped_members) > 1:
+        if len(prepared.members) > 1:
             self._run_grouped_series_fit(
                 grouped_datasets, grouped_model, global_params, local_params, grouped_config
             )
             return
 
-        active = self._current_dataset
-        single_run = int(active.run_number) if active is not None else None
+        single_run = next(iter(prepared.members))
         initial_params = self._build_grouped_initial_params(
             grouped_groups, grouped_config, run_number=single_run
         )
@@ -3325,14 +3322,11 @@ class GlobalFitTab(FitTabBase):
         self._results_card.set_message("Fitting grouped time-domain data…", tag="Fitting")
         self._set_series_busy(True)
 
-        # The members, the model and the active run's fit span are GUI-side
-        # launch context (not produced by the engine); bind them into the
-        # finished closure so the completion never reads the live form.
         launch = FitLaunch(
             model=grouped_model,
             global_params=tuple(global_params),
             datasets=tuple(grouped_datasets),
-            time_span=_fit_curve_time_bounds(active) if active is not None else None,
+            time_span=prepared.sole_member_span,
             run_number=single_run,
         )
         self._fit_worker = _start_fit_call(
@@ -4234,8 +4228,8 @@ class GlobalFitTab(FitTabBase):
 
         self._prepare_grouped_action(self._preview_prepared_groups)
 
-    def _preview_prepared_groups(self, context: GroupedContext) -> None:
-        grouped_groups, grouped_datasets, message = context
+    def _preview_prepared_groups(self, prepared: PreparedGroupedFit) -> None:
+        grouped_groups, grouped_datasets, message = prepared.context
         if grouped_groups is None or grouped_datasets is None:
             self._results_card.set_message(message, tag="Error", tone="error")
             return
@@ -5429,7 +5423,7 @@ class GlobalFitTab(FitTabBase):
             self._coadd_window,
         )
 
-    def _prepare_grouped_action(self, action: Callable[[GroupedContext], None]) -> None:
+    def _prepare_grouped_action(self, action: Callable[[PreparedGroupedFit], None]) -> None:
         if self._grouped_preparation is not None and not self._fit_blocked:
             self._grouped_preparation.start(
                 self._grouped_member_datasets(),
@@ -5449,7 +5443,7 @@ class GlobalFitTab(FitTabBase):
                 self._current_group_param_table_state(), grouped_groups=groups
             )
         try:
-            action(prepared.context)
+            action(prepared)
         finally:
             self._grouped_members = {}
             self._grouped_seeds = {}
@@ -5499,7 +5493,14 @@ class GlobalFitTab(FitTabBase):
             for offset, entry in enumerate(value_entries, start=1):
                 value_item = self._group_param_table.item(row, offset)
                 value_text = value_item.text() if value_item is not None else ""
-                group_values[str(entry)] = value_text
+                stored = (
+                    value_item.data(Qt.ItemDataRole.UserRole)
+                    if entry == "default" and value_item is not None
+                    else None
+                )
+                group_values.update(
+                    stored if isinstance(stored, dict) else {str(entry): value_text}
+                )
                 if offset == 1:
                     fallback_value = value_text
             type_combo = self._group_param_table.cellWidget(row, type_column)
@@ -5533,8 +5534,7 @@ class GlobalFitTab(FitTabBase):
         specs = (
             self._grouped_parameter_specs(grouped_groups) if group_specs is None else group_specs
         )
-        if specs and not self._group_param_group_specs and preserved_state is not None:
-            self._clear_group_parameter_value_placeholders(preserved_state, GROUP_NUISANCE_PARAMS)
+        first_binding = bool(specs) and not self._group_param_group_specs
         self._group_param_group_specs = specs
         value_headers = [name for _group_id, name in self._group_param_group_specs] or ["Value"]
         column_count = 1 + len(value_headers) + 3
@@ -5580,12 +5580,19 @@ class GlobalFitTab(FitTabBase):
                 previous_group_values = {}
             previous_value = previous.get("value")
             fallback_value = str(previous_value) if previous_value not in (None, "") else ""
+            default_text = f"{default_value:.6g}"
+            if first_binding and not (previous_group_values.keys() - {"default"}):
+                if fallback_value in (default_text, str(default_value)):
+                    fallback_value = ""
             for offset, entry in enumerate(self._group_param_value_column_entries(), start=1):
                 entry_key = str(entry)
                 value_text = str(previous_group_values.get(entry_key, fallback_value))
                 if not value_text and not deferred:
                     value_text = f"{seeds.get(name, {}).get(entry_key, default_value):.6g}"
-                self._group_param_table.setItem(row, offset, QTableWidgetItem(value_text))
+                value_item = QTableWidgetItem(value_text)
+                if entry == "default" and previous_group_values.keys() - {"default"}:
+                    value_item.setData(Qt.ItemDataRole.UserRole, previous_group_values)
+                self._group_param_table.setItem(row, offset, value_item)
 
             type_combo = QComboBox()
             # The single grouped fit shares physics across the dataset's groups, so
@@ -6078,6 +6085,9 @@ class GlobalFitTab(FitTabBase):
                     if value_item is None:
                         continue
                     value_item.setText(str(group_values.get(str(group_entry), fallback_value)))
+                    if group_entry == "default":
+                        # Named values remain available before the detector columns bind.
+                        value_item.setData(Qt.ItemDataRole.UserRole, group_values or None)
                 type_combo = self._group_param_table.cellWidget(row, type_column)
                 if isinstance(type_combo, QComboBox):
                     idx = type_combo.findText(str(entry.get("type", "")))
@@ -6107,8 +6117,8 @@ class GlobalFitTab(FitTabBase):
     def _reset_group_parameter_estimates(self) -> None:
         self._prepare_grouped_action(self._reset_prepared_group_parameter_estimates)
 
-    def _reset_prepared_group_parameter_estimates(self, context: GroupedContext) -> None:
-        groups, _, message = context
+    def _reset_prepared_group_parameter_estimates(self, prepared: PreparedGroupedFit) -> None:
+        groups, _, message = prepared.context
         if not groups:
             self._results_card.set_message(message, tag="Error", tone="error")
             return

@@ -93,7 +93,7 @@ def test_batch_nuisance_seeds_differ_per_dataset(qapp) -> None:
 def _prepare_context(tab):
     result = []
     tab._prepare_grouped_action(
-        lambda context: result.append((context, tuple(tab._grouped_members)))
+        lambda prepared: result.append((prepared.context, tuple(tab._grouped_members)))
     )
     assert tab.wait_for_fit()
     assert len(result) == 1
@@ -249,6 +249,52 @@ def test_prepared_group_columns_survive_status_refresh_with_a_rejected_first_run
     tab.set_member_datasets([unusable])
     assert tab._grouped_context_label.text() == "Detector groups selected."
     assert tab._group_param_group_specs == [(1, "Forward"), (2, "Backward")]
+
+
+def test_single_surviving_batch_fit_publishes_the_prepared_run(qapp, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from asymmetry.core.fitting.engine import FitResult
+    from asymmetry.core.fitting.likelihood import Objective
+    from asymmetry.core.fitting.parameters import ParameterSet
+    from asymmetry.gui.panels.fit import global_tab
+    from tests.gui.test_fit_panel_tabs import _grouped_run_dataset
+
+    win = MultiGroupFitWindow()
+    tab = win._batch_fit_tab
+    rejected = _grouped_run_dataset(471, 5.0)
+    rejected.run.histograms[0].count_variance = np.full(4, np.nan)
+    rejected.metadata["fit_range"] = (0.0, 0.1)
+    survivor = _grouped_run_dataset(472, 5.0)
+    survivor.run.grouping.update(groups={3: [1], 4: [2]}, group_names={3: "Up", 4: "Down"})
+    survivor.metadata["fit_range"] = (0.05, 0.35)
+    tab.set_current_dataset(rejected)
+    tab.set_member_datasets([rejected, survivor])
+    tab._user_grouped_initial_values = {-472001: {"N0": 171.0}}
+    output = []
+    tab.grouped_fit_completed.connect(lambda datasets, curves: output.append((datasets, curves)))
+
+    def fitted(_groups, _model, _global, _local, seeds, **_kwargs):
+        return SimpleNamespace(
+            shared_parameters=ParameterSet(),
+            group_results={
+                group: FitResult(parameters=params, objective=Objective.POISSON, success=True)
+                for group, params in seeds.items()
+            },
+        )
+
+    monkeypatch.setattr(global_tab, "fit_grouped_time_domain", fitted)
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+
+    [(datasets, curves)] = output
+    assert [dataset.metadata["source_run_number"] for dataset in datasets] == [472, 472]
+    assert set(curves) == {-472001, -472002}
+    fit, (time, _), _ = curves[-472001]
+    assert fit.parameters["N0"].value == 171.0
+    np.testing.assert_allclose(time[[0, -1]], [0.05, 0.35])
+    assert tab.grouped_simulate_seed_for_run(471) is None
+    assert tab.grouped_simulate_seed_for_run(472)["specs"][0]["n0_weight"] == 171.0
 
 
 def test_blocking_grouped_batch_keeps_member_binding_for_next_fit(qapp) -> None:
