@@ -4498,7 +4498,6 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
     ) -> None:
         dataset = _make_two_period_vector_dataset(7452)
-        assert dataset.run is not None
         dataset.run.grouping["period_mode"] = str(PeriodMode.GREEN)
 
         payload = mainwindow._extract_grouping_overrides(dataset)

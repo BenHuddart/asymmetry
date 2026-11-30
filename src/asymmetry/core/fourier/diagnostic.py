@@ -181,7 +181,7 @@ def diagnostic_fit_record(
     view = diagnostic if diagnostic is not None else prepare_diagnostic_observation(dataset)
     record = dataset.fit_record()
     return DiagnosticFitRecord(
-        **{f.name: vars(record)[f.name] for f in fields(MuonDataset)},
+        **{field.name: getattr(record, field.name) for field in fields(MuonDataset) if field.init},
         diagnostic_observation=view,
     )
 

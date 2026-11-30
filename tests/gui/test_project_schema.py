@@ -1586,8 +1586,11 @@ class _StubFitParamsClear(_StubFitParams):
     def get_state(self):
         return {"rows": []}
 
-    def restore_state(self, state):
+    def restore_state(self, state, *, defer_refresh=False):
         self._restored_state = state
+
+    def refresh_display(self):
+        pass
 
 
 class _StubFitParamsWithCrossGroup(_StubFitParamsClear):
@@ -1621,25 +1624,25 @@ class _StubPlotPanelWithState(_StubPlotPanel):
     def restore_state(self, state, dataset=None):
         self._restored_state = state
 
+    def _set_fit_range(self, low, high, *, emit_signal, redraw):
+        self.set_fit_range(low, high)
+
 
 class _StubFitPanelWithState(_StubFitPanel):
     def get_single_state(self):
         return {"model_name": "ExponentialRelaxation", "parameters": []}
 
-    def restore_single_state(self, state):
-        self._single_state = state
-
     def get_global_state(self):
         return {"model_name": "ExponentialRelaxation", "parameters": []}
-
-    def restore_global_state(self, state):
-        self._global_state = state
 
     def get_ui_state(self):
         return {"active_tab_index": 0}
 
-    def restore_ui_state(self, state):
-        self._ui_state = state
+    def restore_domain_state(self, domain, state):
+        if domain == "time":
+            self._single_state = state.get("single_fit_state", {})
+            self._global_state = state.get("global_fit_state", {})
+            self._ui_state = state.get("fit_ui_state", {})
 
 
 class _StubMultiGroupFitWindowWithState(QWidget):

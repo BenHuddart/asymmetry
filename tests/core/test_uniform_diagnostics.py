@@ -87,9 +87,17 @@ def test_independent_cropped_merged_native_membership_unequal_banks():
     assert not view.time.flags.writeable
 
 
-def test_transient_worker_record_drops_raw_and_crop_does_not_expand():
+@pytest.mark.parametrize("cached", [False, True], ids=["fresh", "cached-source-arrays"])
+def test_transient_worker_record_drops_raw_and_crop_does_not_expand(cached):
     dataset, _, _, _ = _selected_counts()
+    if cached:
+        dataset._grouping_source_arrays_cache = (
+            dataset.time.copy(),
+            dataset.asymmetry.copy(),
+            dataset.error.copy(),
+        )
     record = diagnostic_fit_record(dataset)
+    assert record._grouping_source_arrays_cache is None
     assert isinstance(record, DiagnosticFitRecord)
     assert not record.run.histograms and record.histogram_observation is None
     assert diagnostic_fit_record(record) is record

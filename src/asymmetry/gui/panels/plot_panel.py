@@ -8132,8 +8132,6 @@ class PlotPanel(QWidget):
         if not self._has_mpl:
             return
 
-        import numpy as np
-
         self._connect_points = bool(state.get("connect_points", False))
         self.connect_points_changed.emit(self._connect_points)
         if hasattr(self, "_rrf_controls"):

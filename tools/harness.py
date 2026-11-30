@@ -411,8 +411,7 @@ def find_process_events_violations(gui_root: Path = GUI_ROOT) -> list[HarnessFai
                         lineno,
                         (
                             "`processEvents(` outside the startup allowlist. "
-                            "Use `TaskRunner`, `ProjectPreparation.apply_phases`, "
-                            "or a worker + nested `QEventLoop` "
+                            "Use `TaskRunner` or `ProjectPreparation.apply_phases` "
                             "(docs/GUI_GUIDELINES.md § Keeping the GUI responsive)."
                         ),
                     )

@@ -141,19 +141,10 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
 
     if window._plot_workspace.active_domain() == "frequency":
         window._sync_frequency_plot_for_current_dataset()
-    if (
-        current_dataset is not None
-        and hasattr(window._plot_panel, "get_fit_range")
-        and hasattr(window._plot_panel, "_set_fit_range")
-    ):
-        fit_range = window._plot_panel.get_fit_range()
-        if fit_range is not None:
-            window._plot_panel._set_fit_range(
-                float(fit_range[0]),
-                float(fit_range[1]),
-                emit_signal=False,
-                redraw=True,
-            )
+    if current_dataset is not None:
+        low, high = window._plot_panel.get_fit_range()
+        if low is not None and high is not None:
+            window._plot_panel._set_fit_range(low, high, emit_signal=False, redraw=True)
     # A restored frequency view with no computed spectrum keeps its compute
     # prompt (drawn by _render_frequency_spectra) rather than silently
     # bouncing to the time view — the user chose the frequency domain.
@@ -198,58 +189,31 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     single_fit_state = time_fit_state.get("single_fit_state")
     global_fit_state = time_fit_state.get("global_fit_state")
 
-    if hasattr(window._fit_panel, "restore_domain_state"):
-        window._fit_panel.restore_domain_state("time", time_fit_state)
-    else:
-        # Panels without domain routing: apply the time blob directly.
-        single = time_fit_state.get("single_fit_state")
-        if single:
-            window._fit_panel.restore_single_state(single)
-        global_state = time_fit_state.get("global_fit_state")
-        if global_state:
-            window._fit_panel.restore_global_state(global_state)
-        ui_state = time_fit_state.get("fit_ui_state")
-        if ui_state:
-            window._fit_panel.restore_ui_state(ui_state)
+    window._fit_panel.restore_domain_state("time", time_fit_state)
 
     yield "Restoring fit windows…"
 
     multi_group_fit_state = state.get("multi_group_fit_state")
-    if (
-        multi_group_fit_state
-        and window._multi_group_fit_window is not None
-        and hasattr(window._multi_group_fit_window, "restore_state")
-    ):
+    if multi_group_fit_state and window._multi_group_fit_window is not None:
         window._multi_group_fit_window.restore_state(multi_group_fit_state)
 
-    if isinstance(frequency_fit_state, dict) and hasattr(window._fit_panel, "restore_domain_state"):
+    if isinstance(frequency_fit_state, dict):
         window._fit_panel.restore_domain_state("frequency", frequency_fit_state)
-        if (
-            isinstance(frequency_fit_state, dict)
-            and window._plot_workspace.active_domain() == "frequency"
-        ):
-            if hasattr(window._fit_panel, "set_domain"):
-                window._fit_panel.set_domain("frequency")
+        if window._plot_workspace.active_domain() == "frequency":
+            window._fit_panel.set_domain("frequency")
             window._fit_panel.set_dataset(window._active_frequency_fit_dataset())
             window._set_frequency_fit_datasets_for_selection()
 
     yield "Restoring fit trends…"
 
     fit_parameters_state = state.get("fit_parameters_state")
-    panel_supports_deferred_refresh = hasattr(window._fit_parameters_panel, "refresh_display")
     if fit_parameters_state:
-        # Defer the panel's own table/plot draw: _refresh_trend_panel below
-        # re-derives and refreshes it once. Drawing here too would build the
-        # panel — and re-run the heavy trend-curve compute — twice per open.
-        if panel_supports_deferred_refresh:
-            window._fit_parameters_panel.restore_state(fit_parameters_state, defer_refresh=True)
-        else:
-            window._fit_parameters_panel.restore_state(fit_parameters_state)
+        window._fit_parameters_panel.restore_state(fit_parameters_state, defer_refresh=True)
 
     refreshed = window._refresh_trend_panel(surface=False)
     window._rearm_trends_from_project()
     window._reopen_saved_batch_series()
-    if fit_parameters_state and not refreshed and panel_supports_deferred_refresh:
+    if fit_parameters_state and not refreshed:
         # No active representation to re-derive from (e.g. a non-fit view was
         # active at save): draw the deferred restore now so the panel isn't
         # left blank.
