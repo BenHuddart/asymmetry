@@ -356,7 +356,7 @@ class MaxEntPanel(QWidget):
         self._use_fitted_phases_btn.clicked.connect(self.use_fitted_phases_requested.emit)
         self._send_phases_to_fit_btn = self._make_secondary_button("Send phases to fit")
         self._send_phases_to_fit_btn.setToolTip(
-            "Write the current MaxEnt group phases back to the grouped time-domain fit."
+            "Send the active run's reconstructed MaxEnt phases to its grouped time-domain fit."
         )
         self._send_phases_to_fit_btn.clicked.connect(self.send_phases_to_fit_requested.emit)
         phase_buttons.addWidget(self._use_fitted_phases_btn, 0, 0)

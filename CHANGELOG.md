@@ -154,6 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- MaxEnt **Send phases to fit** sends the reconstruction's phases instead of the
+  Groups table's fallback seeds.
 - Show and apply the new pair's file t0 after changing the Forward or Backward group,
   keeping the reduced time axis aligned to the selected detectors.
 - Record the source file identity for runs fitted straight after loading so

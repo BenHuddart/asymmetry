@@ -8743,19 +8743,17 @@ class MainWindow(QMainWindow):
         )
 
     def _on_maxent_send_phases_to_fit(self) -> None:
-        """Write the current MaxEnt group phases back to the grouped fit seed."""
+        """Write the active run's reconstructed MaxEnt phases to the grouped fit seed."""
         run_number = self._maxent_active_run_number_or_none()
         if run_number is None:
             self._set_fourier_status("Select a run before exchanging phases.")
             return
-        phases_rad = {
-            int(gid): float(np.deg2rad(value))
-            for gid, value in self._maxent_panel.group_phase_table().items()
-        }
-        ok = hasattr(self._multi_group_fit_window, "update_grouped_phase_seed") and (
-            self._multi_group_fit_window.update_grouped_phase_seed(run_number, phases_rad)
-        )
-        if not ok:
+        state = self._maxent_state_by_run.get(run_number)
+        if state is None:
+            self._set_fourier_status("Reconstruct MaxEnt for this run before sending phases.")
+            return
+        phases_rad = {gid: float(np.deg2rad(value)) for gid, value in state.phases.items()}
+        if not self._multi_group_fit_window.update_grouped_phase_seed(run_number, phases_rad):
             self._set_fourier_status(
                 "No grouped time-domain fit for this run to receive the phases."
             )
@@ -9002,7 +9000,7 @@ class MainWindow(QMainWindow):
         state: MaxEntState | None,
         run_number: int,
     ) -> None:
-        """Start a background MaxEnt worker on the shared TaskRunner."""
+        """Launch MaxEnt with a worker-local copy of any completed state."""
         self._maxent_active = True
         self._maxent_active_run_number = int(run_number)
         self._maxent_active_run = run
@@ -9014,7 +9012,7 @@ class MainWindow(QMainWindow):
                 run,
                 config,
                 cycles=cycles,
-                state=state,
+                state=copy.deepcopy(state),
                 progress_callback=w.progress.emit,
                 cancel_callback=w.is_cancelled,
             ),

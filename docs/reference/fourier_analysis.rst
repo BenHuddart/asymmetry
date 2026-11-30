@@ -1914,11 +1914,13 @@ MaxEnt needs one phase per detector group, and a good spectrum needs good
 phases. The **Calibration** controls connect MaxEnt to the rest of the analysis.
 
 **Phase exchange.** If you have already fitted the run with a grouped
-time-domain fit, click **Use fitted phases** to seed the MaxEnt group phases
-from that fit (converted from radians to degrees). After MaxEnt has refined the
-phases, **Send phases to fit** writes them back to the grouped fit. A provenance
-line records which direction the exchange went and when. (Phases are matched by
-group id, so the forward/backward mapping never gets crossed.)
+time-domain fit, click **Use fitted phases** to fill the Groups table's phase
+seeds from that fit (converted from radians to degrees). After MaxEnt completes
+a reconstruction for the active run, click **Send phases to fit** to copy the
+phases used in that reconstruction into the grouped fit. The transfer matches
+group IDs and converts degrees to radians. Without a completed reconstruction,
+the status reads **Reconstruct MaxEnt for this run before sending phases.**
+A provenance line records the direction and time of the exchange.
 
 .. note::
 

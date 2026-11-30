@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from threading import Event
 
 import numpy as np
 import pytest
@@ -22,20 +23,27 @@ from asymmetry.core.maxent import (
     run_cycles,
 )
 from asymmetry.core.representation import build_maxent_reconstruction_datasets
+from asymmetry.core.utils.constants import MUON_LIFETIME_US
 from asymmetry.gui.panels.maxent_panel import MaxEntPanel
 from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.panels.plot_workspace_panel import PlotWorkspacePanel
 
 
-def _fb_run() -> Run:
+def _tf_run(
+    run_number: int = 7,
+    group_phases: dict[int, tuple[str, float]] | None = None,
+) -> Run:
+    if group_phases is None:
+        group_phases = {1: ("F", 0.0), 2: ("B", 180.0)}
+    group_ids = {name: gid for gid, (name, _) in group_phases.items()}
     rng = np.random.default_rng(11)
     bin_width = 0.04
     n = 256
     time = np.arange(n, dtype=float) * bin_width
     histograms = []
-    for phase in (0.0, 180.0):
+    for _, phase in group_phases.values():
         signal = 1.0 + 0.20 * np.cos(2.0 * np.pi * 1.5 * time + np.deg2rad(phase))
-        counts = 3000.0 * np.exp(-time / 2.1969811) * signal
+        counts = 3000.0 * np.exp(-time / MUON_LIFETIME_US) * signal
         histograms.append(
             Histogram(
                 counts=rng.poisson(np.clip(counts, 1.0, None)).astype(float),
@@ -44,12 +52,14 @@ def _fb_run() -> Run:
             )
         )
     return Run(
-        run_number=7,
+        run_number=run_number,
         histograms=histograms,
         metadata={"field": 110.0},
         grouping={
-            "groups": {1: [1], 2: [2]},
-            "group_names": {1: "F", 2: "B"},
+            "groups": {gid: [detector] for detector, gid in enumerate(group_phases, 1)},
+            "group_names": {gid: name for gid, (name, _) in group_phases.items()},
+            "forward_group": group_ids["F"],
+            "backward_group": group_ids["B"],
             "first_good_bin": 0,
             "last_good_bin": n - 1,
             "deadtime_correction": False,
@@ -58,7 +68,7 @@ def _fb_run() -> Run:
 
 
 def _reconstruction_datasets():
-    run = _fb_run()
+    run = _tf_run()
     config = MaxEntConfig(
         n_spectrum_points=128,
         f_min_mhz=0.5,
@@ -401,7 +411,7 @@ def test_real_maxent_worker_reports_invalid_request_then_accepts_ignore(qapp):
     from tests._qt_helpers import wait_for
 
     window = MainWindow()
-    dataset = reduce_run_to_dataset(_fb_run())
+    dataset = reduce_run_to_dataset(_tf_run())
     window._data_browser.add_dataset(dataset)
     window._on_dataset_selected(dataset.run_number)
     window._on_domain_button_clicked("maxent")
@@ -418,3 +428,123 @@ def test_real_maxent_worker_reports_invalid_request_then_accepts_ignore(qapp):
     result, _config = window._maxent_result_by_run[dataset.run_number]
     assert result.metadata["pulse_response"] == {"mode": "ignore"}
     assert panel._pulse_half_width_edit.text() == "0"
+
+
+def test_phase_exchange_uses_the_active_run_reconstruction(qapp: QApplication) -> None:
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui.mainwindow import MainWindow
+    from tests._qt_helpers import wait_for
+
+    window = MainWindow()
+    panel = window._maxent_panel
+    fit_window = window._multi_group_fit_window
+    groups = {2: ("F", 25.0), 5: ("R", 115.0), 9: ("B", 205.0), 12: ("L", 295.0)}
+    fitted_degrees = {12: 10.0, 9: -20.0, 5: 35.0, 2: 50.0}
+    fitted_radians = {gid: np.deg2rad(value) for gid, value in fitted_degrees.items()}
+    for run_number in (7, 8):
+        dataset = reduce_run_to_dataset(_tf_run(run_number, groups))
+        window._data_browser.add_dataset(dataset)
+        fit_window._single_fit_tab._grouped_simulate_seed[run_number] = {
+            "specs": [
+                {"group_id": gid, "relative_phase": value} for gid, value in fitted_radians.items()
+            ]
+        }
+
+    def fit_phases(run_number: int) -> dict[int, float]:
+        seed = fit_window.grouped_simulate_seed_for_run(run_number)
+        return {spec["group_id"]: spec["relative_phase"] for spec in seed["specs"]}
+
+    window._on_dataset_selected(7)
+    window._on_domain_button_clicked("maxent")
+    panel._points_spin.setValue(128)
+    assert panel._auto_phase_seed_check.isChecked()
+    panel._cycle_one_btn.click()
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+    state = window._maxent_state_by_run[7]
+    assert state.phases.keys() == fitted_degrees.keys()
+    reconstructed_radians = {gid: np.deg2rad(value) for gid, value in state.phases.items()}
+    assert all(abs(value) > 0.1 for value in reconstructed_radians.values())
+    assert panel.group_phase_table() == dict.fromkeys(fitted_degrees, 0.0)
+
+    panel._send_phases_to_fit_btn.click()
+    assert fit_phases(7) == pytest.approx(reconstructed_radians)
+    assert panel._phase_provenance_label.text().startswith("Phases sent to grouped fit")
+
+    assert fit_window.update_grouped_phase_seed(7, fitted_radians)
+    panel._group_table.item(0, 2).setText("42")
+    panel._send_phases_to_fit_btn.click()
+    assert fit_phases(7) == pytest.approx(reconstructed_radians)
+    assert panel.group_phase_table()[2] == 42.0
+    panel._use_fitted_phases_btn.click()
+    assert panel.group_phase_table() == pytest.approx(state.phases, abs=5e-4)
+
+    window._on_dataset_selected(8)
+    panel._use_fitted_phases_btn.click()
+    assert panel.group_phase_table() == pytest.approx(fitted_degrees)
+    assert not panel._auto_phase_seed_check.isChecked()
+    assert fit_phases(8) == pytest.approx(fitted_radians)
+    panel._group_table.item(0, 2).setText("42")
+    panel._send_phases_to_fit_btn.click()
+    message = "Reconstruct MaxEnt for this run before sending phases."
+    assert panel._action_footer._status_label.text() == message
+    assert window.statusBar().currentMessage() == message
+    assert fit_phases(8) == pytest.approx(fitted_radians)
+    assert fit_phases(7) == pytest.approx(reconstructed_radians)
+
+
+def test_phase_exchange_retains_completed_phases_during_cancelled_resume(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui import mainwindow
+    from tests._qt_helpers import wait_for
+
+    window = mainwindow.MainWindow()
+    dataset = reduce_run_to_dataset(_tf_run())
+    window._data_browser.add_dataset(dataset)
+    window._on_dataset_selected(dataset.run_number)
+    window._on_domain_button_clicked("maxent")
+    panel = window._maxent_panel
+    panel._points_spin.setValue(128)
+    fit_tab = window._multi_group_fit_window._single_fit_tab
+    spec = {"group_id": 1, "relative_phase": 0.0}
+    fit_tab._grouped_simulate_seed[dataset.run_number] = {"specs": [spec]}
+
+    panel._cycle_one_btn.click()
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+    original = window._maxent_state_by_run[dataset.run_number]
+    original_phase = original.phases[1]
+
+    mutated, release = Event(), Event()
+
+    def interruptible_resume(*args, state, cancel_callback, **kwargs):
+        state.phases[1] += 90.0
+        mutated.set()
+        assert release.wait(10)
+        assert cancel_callback()
+        raise mainwindow.MaxEntCancelledError("cancelled")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(mainwindow, "maxent", interruptible_resume)
+        panel._cycle_one_btn.click()
+        try:
+            wait_for(mutated.is_set, qapp)
+            panel._send_phases_to_fit_btn.click()
+            assert spec["relative_phase"] == pytest.approx(np.deg2rad(original_phase))
+        finally:
+            panel._cancel_btn.click()
+            release.set()
+            wait_for(lambda: not window._maxent_active, qapp)
+
+    assert window.statusBar().currentMessage() == "MaxEnt calculation cancelled."
+    panel._send_phases_to_fit_btn.click()
+    assert spec["relative_phase"] == pytest.approx(np.deg2rad(original_phase))
+    assert window._maxent_state_by_run[dataset.run_number] is original
+
+    panel._cycle_one_btn.click()
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+    published = window._maxent_state_by_run[dataset.run_number]
+    assert published.cycle == original.cycle + 1
+    assert original.phases[1] == original_phase
+    panel._send_phases_to_fit_btn.click()
+    assert spec["relative_phase"] == pytest.approx(np.deg2rad(published.phases[1]))
