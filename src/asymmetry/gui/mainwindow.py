@@ -5251,6 +5251,12 @@ class MainWindow(QMainWindow):
             grouping.pop(key, None)
         grouping.update(background_grouping_metadata(outcomes))
 
+        # Inherited scope enters the snapshot after staged fields on both apply and replay.
+        if (
+            "excluded_detectors" in reduction_grouping
+            and "excluded_detectors" not in grouping_result
+        ):
+            reduction_grouping["excluded_detectors"] = reduction_grouping.pop("excluded_detectors")
         observation = capture_histogram_observation(
             replace(candidate, grouping=reduction_grouping),
             facility=facility,
