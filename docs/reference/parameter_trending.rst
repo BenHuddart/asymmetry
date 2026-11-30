@@ -554,7 +554,11 @@ Seeding and running
 ~~~~~~~~~~~~~~~~~~~
 
 The seed (starting-value) table lists each model parameter with its start value,
-bounds and a Fixed toggle; you can also type bounds to constrain the fit.
+bounds and a **Fixed** toggle. You can type bounds to constrain the fit. The
+lower bounds follow the domain declared by each component. For example,
+``Redfield`` requires a positive exponent :math:`m`, and the slope of a
+``Linear`` trend is unbounded by default. **Parameter limits adjusted** names
+any parameters whose bounds or starts were adjusted when you run the fit.
 Starting values are chosen data-aware where it matters: the critical-temperature
 components take :math:`T_c` and amplitude seeds derived from the actual x/y data,
 so an ``OrderParameter`` default lands close to the transition rather than at a

@@ -185,10 +185,6 @@ _PARAM_UNITS = {
     "lambda_0D": "us^-1",
 }
 
-_NON_NEGATIVE_PARAMS = {"D", "D_2D", "D_nD", "D_perp", "lambda_BG", "lambda_0D", "f"}
-_STRICTLY_POSITIVE_PARAMS = {"tau", "B0", "Bwid", "nu", "m"}
-_POSITIVE_EPS = 1e-12
-
 # The fixed-degree polynomial family reads as one group in *degree* order
 # (Linear, Quadratic, Cubic, …) rather than scattered alphabetically. Aliasing
 # each to ``Polynomial <n>`` sorts them together, in degree order, at the
@@ -311,30 +307,21 @@ def _normalize_parameter_limits(
     value: float,
     p_min: float,
     p_max: float,
+    domain_min: float | None,
 ) -> tuple[float, float, float, list[str]]:
-    """Normalize start/min/max based on model-domain expectations."""
+    """Normalize start and bounds against the component's declared minimum."""
     notes: list[str] = []
-    base = _base_param_name(name)
 
     if p_min > p_max:
         p_min, p_max = p_max, p_min
         notes.append(f"{name}: swapped min/max")
 
-    if base in _NON_NEGATIVE_PARAMS:
-        if p_min < 0.0:
-            p_min = 0.0
-            notes.append(f"{name}: min clamped to 0")
+    if domain_min is not None and p_min < domain_min:
+        p_min = domain_min
+        notes.append(f"{name}: min clamped to {domain_min:g}")
         if p_max < p_min:
-            p_max = p_min + 1.0
+            p_max = p_min * 10.0 if p_min > 0.0 else p_min + 1.0
             notes.append(f"{name}: max raised above min")
-
-    if base in _STRICTLY_POSITIVE_PARAMS:
-        if p_min < _POSITIVE_EPS:
-            p_min = _POSITIVE_EPS
-            notes.append(f"{name}: min clamped to >0")
-        if p_max < p_min:
-            p_max = p_min * 10.0
-            notes.append(f"{name}: max raised above positive min")
 
     clamped_value = min(max(value, p_min), p_max)
     if clamped_value != value:
@@ -3500,7 +3487,9 @@ class ModelFitDialog(QDialog):
             except (TypeError, ValueError):
                 p_max = float("inf")
 
-            value, p_min, p_max, notes = _normalize_parameter_limits(name, value, p_min, p_max)
+            value, p_min, p_max, notes = _normalize_parameter_limits(
+                name, value, p_min, p_max, fit_range.model.param_info[name].default_min
+            )
             adjustments.extend(notes)
 
             if value_item is not None:
@@ -3526,8 +3515,7 @@ class ModelFitDialog(QDialog):
 
         if adjustments:
             self._range_hint_label.setText(
-                "Adjusted parameter values to satisfy model-domain requirements "
-                "(e.g. positive tau/B0/nu and non-negative diffusion rates)."
+                "Adjusted parameter values to satisfy the model components' domains."
             )
             if notify_adjustments:
                 _show_info(self, "Parameter limits adjusted", "; ".join(dict.fromkeys(adjustments)))

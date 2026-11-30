@@ -425,8 +425,7 @@ def _lcr_lorentzian_pair(
 ) -> NDArray[np.float64]:
     """Green − red signal of a Lorentzian LCR: the line at B0 less the same line at B0 + dB.
 
-    The red period's field sits dB below the recorded one, so the red period
-    meets the resonance when the recorded field is dB higher.
+    The signed offset is dB = B_green - B_red.
     """
     return _lcr_lorentzian(x, f, B0, Bwid) - _lcr_lorentzian(x, f, float(B0) + float(dB), Bwid)
 
@@ -502,6 +501,20 @@ def _ballistic_lf_3d(
         ballistic_lambda_total(x, C=A, D_hop=D_hop, lambda_0D=0.0, n=3),
         dtype=float,
     )
+
+
+_LCR_PARAM_INFO = {
+    "f": replace(get_param_info("f"), default_min=None),  # signed excursion from baseline
+    "B0": get_param_info("B0"),  # signed field coordinate in B - B0
+    "Bwid": replace(get_param_info("Bwid"), default_min=1e-12),  # width divides B - B0
+}
+
+_DIFFUSION_LF_PARAM_INFO = {
+    "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
+    # Both the n-dimensional and transverse hopping rates in J(B) allow zero.
+    "D_2D": replace(get_param_info("D_2D"), default_min=0.0),
+    "D_perp": replace(get_param_info("D_perp"), default_min=0.0),
+}
 
 
 PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
@@ -645,7 +658,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         param_defaults={"a": 1.0, "tau": 10.0, "c": 0.0},
         param_info={
             "a": get_param_info("a"),
-            "tau": get_param_info("tau"),
+            "tau": replace(get_param_info("tau"), default_min=1e-12),  # x/tau, decay scale
             "c": get_param_info("c"),
         },
         formula_template="{a}*exp(-x/{tau}) + {c}",
@@ -658,7 +671,11 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_arrhenius,
         param_names=["a", "Ea"],
         param_defaults={"a": 1.0, "Ea": 1.0},
-        param_info={"a": get_param_info("a"), "Ea": get_param_info("Ea")},
+        # A rate proportional to the inverse hop rate has negative apparent Ea.
+        param_info={
+            "a": get_param_info("a"),
+            "Ea": replace(get_param_info("Ea"), default_min=None),
+        },
         formula_template="{a}*exp(-{Ea}/(k_B*T))",
         latex_equation=r"y(T) = a e^{-E_a / (k_B T)}",
         scopes=("temperature",),
@@ -672,7 +689,10 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         param_info={
             "a": get_param_info("a"),
             "Tc": get_param_info("Tc"),
-            "nu": ParamInfo("nu", "nu", "ν", r"$\nu$", r"\nu", unit="dimensionless"),
+            # A positive nu makes |T - Tc|^(-nu) diverge as T approaches Tc.
+            "nu": ParamInfo(
+                "nu", "nu", "ν", r"$\nu$", r"\nu", unit="dimensionless", default_min=1e-12
+            ),
             "c": get_param_info("c"),
         },
         formula_template="{a}*|x-{Tc}|^(-{nu}) + {c}",
@@ -718,11 +738,13 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         param_names=["D", "nu", "m"],
         param_defaults={"D": 10.0, "nu": 10.0, "m": 2},
         param_info={
-            "D": get_param_info("D"),
+            "D": replace(get_param_info("D"), default_min=0.0),  # coupling magnitude in D²
             "nu": replace(
                 get_param_info("nu"),
+                default_min=1e-12,  # divisor in 2/nu and (omega_mu/nu)^m
                 description="Cyclic frequency scale in MHz; for m=2 the inverse correlation time is r=2πν.",
             ),
+            # A positive exponent gives field decoupling as |omega_mu/nu| increases.
             "m": replace(get_param_info("m"), default_min=1e-12),
         },
         formula_template="(({D}^2)/4)*(2/{nu})/(1 + ((gamma_mu*x)/{nu})^{m})",
@@ -739,7 +761,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         param_defaults={"a": 1.0, "B0": 100.0, "c": 0.0},
         param_info={
             "a": get_param_info("a"),
-            "B0": get_param_info("B0"),
+            "B0": replace(get_param_info("B0"), default_min=1e-12),  # half-width in B/B0
             "c": get_param_info("c"),
         },
         formula_template="{a}/(1 + (x/{B0})^2) + {c}",
@@ -772,11 +794,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_lcr_gaussian,
         param_names=["f", "B0", "Bwid"],
         param_defaults={"f": 0.1, "B0": 1000.0, "Bwid": 100.0},
-        param_info={
-            "f": get_param_info("f"),
-            "B0": get_param_info("B0"),
-            "Bwid": get_param_info("Bwid"),
-        },
+        param_info=_LCR_PARAM_INFO,
         formula_template="{f}*G(x; {B0}; {Bwid})",
         latex_equation=r"\lambda_{LCR}(B) = f\,\exp\left(-\frac{(B-B_0)^2}{2 B_{wid}^2}\right)",
         scopes=("field",),
@@ -788,11 +806,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_lcr_lorentzian,
         param_names=["f", "B0", "Bwid"],
         param_defaults={"f": 0.1, "B0": 1000.0, "Bwid": 100.0},
-        param_info={
-            "f": get_param_info("f"),
-            "B0": get_param_info("B0"),
-            "Bwid": get_param_info("Bwid"),
-        },
+        param_info=_LCR_PARAM_INFO,
         formula_template="{f}*L(x; {B0}; {Bwid})",
         latex_equation=r"\lambda_{LCR}(B) = \frac{f}{1 + \left((B-B_0)/B_{wid}\right)^2}",
         scopes=("field",),
@@ -804,12 +818,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_lcr_lorentzian_pair,
         param_names=["f", "B0", "Bwid", "dB"],
         param_defaults={"f": 0.1, "B0": 1000.0, "Bwid": 100.0, "dB": 50.0},
-        param_info={
-            "f": get_param_info("f"),
-            "B0": get_param_info("B0"),
-            "Bwid": get_param_info("Bwid"),
-            "dB": get_param_info("dB"),
-        },
+        param_info=_LCR_PARAM_INFO | {"dB": replace(get_param_info("dB"), default_min=None)},
         formula_template="{f}*[L(x; {B0}; {Bwid}) - L(x; {B0}+{dB}; {Bwid})]",
         latex_equation=(
             r"\lambda_{LCR}(B) = \frac{f}{1 + \left((B-B_0)/B_{wid}\right)^2}"
@@ -824,11 +833,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_diffusion_lf_1d,
         param_names=["A", "D_2D", "D_perp"],
         param_defaults={"A": 1.0, "D_2D": 1.0, "D_perp": 0.0},
-        param_info={
-            "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
-            "D_2D": get_param_info("D_2D"),
-            "D_perp": get_param_info("D_perp"),
-        },
+        param_info=_DIFFUSION_LF_PARAM_INFO,
         formula_template="(({A}^2)/4)*J(x; n=1, D_2D={D_2D}, D_perp={D_perp})",
         latex_equation=(r"\lambda_{1D}(B) = \frac{A^2}{4} J\left(B; n=1, D_{2D}, D_{\perp}\right)"),
         scopes=("field",),
@@ -839,11 +844,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_diffusion_lf_2d,
         param_names=["A", "D_2D", "D_perp"],
         param_defaults={"A": 1.0, "D_2D": 1.0, "D_perp": 0.0},
-        param_info={
-            "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
-            "D_2D": get_param_info("D_2D"),
-            "D_perp": get_param_info("D_perp"),
-        },
+        param_info=_DIFFUSION_LF_PARAM_INFO,
         formula_template="(({A}^2)/4)*J(x; n=2, D_2D={D_2D}, D_perp={D_perp})",
         latex_equation=(r"\lambda_{2D}(B) = \frac{A^2}{4} J\left(B; n=2, D_{2D}, D_{\perp}\right)"),
         scopes=("field",),
@@ -854,11 +855,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_diffusion_lf_3d,
         param_names=["A", "D_2D", "D_perp"],
         param_defaults={"A": 1.0, "D_2D": 1.0, "D_perp": 0.0},
-        param_info={
-            "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
-            "D_2D": get_param_info("D_2D"),
-            "D_perp": get_param_info("D_perp"),
-        },
+        param_info=_DIFFUSION_LF_PARAM_INFO,
         formula_template="(({A}^2)/4)*J(x; n=3, D_2D={D_2D}, D_perp={D_perp})",
         latex_equation=(r"\lambda_{3D}(B) = \frac{A^2}{4} J\left(B; n=3, D_{2D}, D_{\perp}\right)"),
         scopes=("field",),
@@ -917,7 +914,8 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_lambda_bg,
         param_names=["lambda_BG"],
         param_defaults={"lambda_BG": 0.0},
-        param_info={"lambda_BG": get_param_info("lambda_BG")},
+        # The additive field-independent relaxation rate can vanish.
+        param_info={"lambda_BG": replace(get_param_info("lambda_BG"), default_min=0.0)},
         formula_template="{lambda_BG}",
         latex_equation=r"\lambda_{bg}(B) = \lambda_{BG}",
         scopes=("field",),
@@ -941,17 +939,17 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
             "BG": 0.0,
         },
         param_info={
-            name: replace(get_param_info(name), description=description)
-            for name, description in {
-                "A_mu": "Isotropic electron–muon contact hyperfine coupling (cyclic MHz).",
-                "A_p": "Isotropic electron–proton contact hyperfine coupling (cyclic MHz).",
-                "nu_RF": "Applied cyclic RF frequency in MHz; hold fixed at the experimental value.",
-                "ampl1": "Height of the first selected-branch Lorentzian; negative for a dip.",
-                "wid1": "Half width at half maximum of the first selected-branch peak in Gauss.",
-                "ampl2": "Height of the second selected-branch Lorentzian; negative for a dip.",
-                "wid2": "Half width at half maximum of the second selected-branch peak in Gauss.",
-                "BG": "Additive constant baseline in the same units as the fitted observable.",
-            }.items()
+            name: replace(get_param_info(name), default_min=minimum, description=description)
+            for name, minimum, description in (
+                ("A_mu", None, "Signed isotropic electron–muon contact coupling (cyclic MHz)."),
+                ("A_p", None, "Signed isotropic electron–proton contact coupling (cyclic MHz)."),
+                ("nu_RF", 0.0, "Applied cyclic RF frequency (MHz). Fix at the experimental value."),
+                ("ampl1", None, "First Lorentzian's height. Negative for a dip."),
+                ("wid1", 0.0, "Half width at half maximum of the first Lorentzian (G)."),
+                ("ampl2", None, "Second Lorentzian's height. Negative for a dip."),
+                ("wid2", 0.0, "Half width at half maximum of the second Lorentzian (G)."),
+                ("BG", None, "Signed baseline."),
+            )
         },
         formula_template=(
             "{BG} + {ampl1}*{wid1}^2/({wid1}^2 + (x-B1)^2)"

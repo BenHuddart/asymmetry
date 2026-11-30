@@ -45,7 +45,7 @@ from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.parameter_carry import ComponentParameter
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel, suggest_trend_seeds
-from asymmetry.core.fitting.parameters import get_param_info, split_parameter_name
+from asymmetry.core.fitting.parameters import ParamInfo, param_info_map, split_parameter_name
 from asymmetry.core.fitting.spectral import (
     dataset_nyquist_mhz,
     field_gauss_to_frequency_mhz,
@@ -249,10 +249,7 @@ def seed_trend_parameters(
     reseed. A trend is fitted against a series rather than a run, so nothing
     here is run-bound.
     """
-    seeds = _base_seeds(model.param_names, model.param_defaults, frozenset())
-    for name, info in model.param_info.items():
-        if info.default_min is not None:
-            seeds[name] = replace(seeds[name], min=float(info.default_min))
+    seeds = _base_seeds(model.param_info, model.param_defaults, frozenset())
     _apply_values(seeds, _trend_scale_values(model, x, y), run_bound=False)
     _apply_values(seeds, suggest_trend_seeds(model, x, y), run_bound=False)
     return seeds
@@ -263,7 +260,9 @@ def seed_trend_parameters(
 
 def _static_default_seeds(model: CompositeModel, context: SeedContext) -> dict[str, Seed]:
     """Layer 1: each component's declared defaults, lower bound and Fix state."""
-    return _base_seeds(model.param_names, model.param_defaults, model.fixed_by_default_params())
+    return _base_seeds(
+        param_info_map(model.param_names), model.param_defaults, model.fixed_by_default_params()
+    )
 
 
 def _record_scale_values(model: CompositeModel, context: SeedContext) -> dict[str, float]:
@@ -421,7 +420,7 @@ def _individual_group_held_names(model: CompositeModel, context: SeedContext) ->
 
 
 def _base_seeds(
-    param_names: list[str],
+    param_info: dict[str, ParamInfo],
     param_defaults: dict[str, float],
     fixed_by_default: set[str],
 ) -> dict[str, Seed]:
@@ -431,17 +430,11 @@ def _base_seeds(
         param_name: Seed(
             value=float(param_defaults[param_name]),
             fixed=param_name in fixed_names,
-            min=_default_min(param_name),
+            min=-math.inf if info.default_min is None else float(info.default_min),
             max=math.inf,
         )
-        for param_name in param_names
+        for param_name, info in param_info.items()
     }
-
-
-def _default_min(param_name: str) -> float:
-    """Return a parameter's default lower bound (``-inf`` when it has none)."""
-    default_min = get_param_info(param_name).default_min
-    return -math.inf if default_min is None else float(default_min)
 
 
 def _apply_values(seeds: dict[str, Seed], values: dict[str, float], *, run_bound: bool) -> None:

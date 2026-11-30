@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- A `Linear` trend model can fit a negative slope. Trend bounds follow each
+  component's own domain.
+
 - Keep multi-run project opens responsive, with progress through workspace
   restoration and cancellation during data preparation and run application.
 
