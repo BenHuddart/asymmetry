@@ -36,31 +36,20 @@ def period_statistic_policy(grouping):
     )
 
 
-def corrected_period_counts(
-    histograms: list[Histogram],
-    grouping: dict,
-    period_mode: str,
+def prepare_period_observations(
+    histograms,
+    grouping,
+    period_mode,
+    pair,
     *,
-    binning: BinningSpec,
-    forward_idx: list[int],
-    backward_idx: list[int],
-    use_deadtime: bool,
-    deadtime_mode: str,
-    use_background: bool,
-    output_time_range: tuple[float | None, float | None] | None = None,
-    facility: str | None = None,
-    metadata: dict[str, Any] | None = None,
-    reference_resolver: Callable | None = None,
-    cancel_check: Callable[[], None] | None = None,
-    allow_incomplete: bool = False,
-    context: str = "",
-    timing_search: Callable | None = None,
-    constituent_timing_search: Callable | None = None,
-    native_time_range: tuple[float | None, float | None] | None = None,
-) -> dict[str, ForwardBackwardCounts]:
-    """Coordinate F/B and contributing-period corrections before any statistic."""
+    metadata=None,
+    cancel_check=None,
+    timing_search=None,
+    constituent_timing_search=None,
+    copy_counts=True,
+):
+    """Resolve the active periods and common support before counting or corrections."""
     from asymmetry.core.io.periods import select_period_histograms
-    from asymmetry.core.transform.reduce import grouped_correction_plan, prepare_grouped_corrections
     from asymmetry.core.utils.constants import PeriodMode
 
     mode = PeriodMode(period_mode)
@@ -81,7 +70,9 @@ def corrected_period_counts(
     ):
         raise ValueError("Held periods must contain nonempty histogram lists.")
     selections = {
-        label: select_period_histograms(histograms, grouping, int(label == PeriodMode.GREEN))
+        label: select_period_histograms(
+            histograms, grouping, int(label == PeriodMode.GREEN), copy_counts=copy_counts
+        )
         if periods is not None
         else (histograms, grouping)
         for label in labels
@@ -112,7 +103,6 @@ def corrected_period_counts(
                 if timing_search is not None
                 else None,
             )
-    pair = (tuple(forward_idx), tuple(backward_idx))
     observations = {
         label: resolve_constituent_counts(
             selected,
@@ -174,6 +164,47 @@ def corrected_period_counts(
                     common, alignment=observation.acquired_alignment(alignment)
                 )
                 offset += size
+    return selections, observations, layouts
+
+
+def corrected_period_counts(
+    histograms: list[Histogram],
+    grouping: dict,
+    period_mode: str,
+    *,
+    binning: BinningSpec,
+    forward_idx: list[int],
+    backward_idx: list[int],
+    use_deadtime: bool,
+    deadtime_mode: str,
+    use_background: bool,
+    output_time_range: tuple[float | None, float | None] | None = None,
+    facility: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    reference_resolver: Callable | None = None,
+    cancel_check: Callable[[], None] | None = None,
+    allow_incomplete: bool = False,
+    context: str = "",
+    timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
+    native_time_range: tuple[float | None, float | None] | None = None,
+) -> dict[str, ForwardBackwardCounts]:
+    """Coordinate F/B and contributing-period corrections before any statistic."""
+    from asymmetry.core.transform.reduce import grouped_correction_plan, prepare_grouped_corrections
+    from asymmetry.core.utils.constants import PeriodMode
+
+    combined = period_mode in {PeriodMode.GREEN_MINUS_RED, PeriodMode.GREEN_PLUS_RED}
+    periods = grouping.get("period_histograms")
+    selections, observations, layouts = prepare_period_observations(
+        histograms,
+        grouping,
+        period_mode,
+        (tuple(forward_idx), tuple(backward_idx)),
+        metadata=metadata,
+        cancel_check=cancel_check,
+        timing_search=timing_search,
+        constituent_timing_search=constituent_timing_search,
+    )
     output_windows, plans = {}, {}
     for label, (selected, effective) in selections.items():
         if native_time_range is not None:

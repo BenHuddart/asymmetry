@@ -360,6 +360,7 @@ from asymmetry.gui.windows.global_parameter_fit_window import (
 )
 from asymmetry.gui.windows.grouping.apply_timing import (
     apply_grouping_timing,
+    grouping_bin_bounds,
     grouping_selection,
     mapping_siblings,
     normalize_grouping_axis,
@@ -5001,37 +5002,12 @@ class MainWindow(QMainWindow):
         axis_pairs, vector_axis = selection.axis_pairs, selection.axis
         vector_alphas = self._resolve_vector_alpha_values(grouping_result, existing_grouping)
 
-        if run.histograms:
-            max_bin = len(run.histograms[0].counts) - 1
-            t0_default = int(run.histograms[0].t0_bin)
-        else:
+        if not run.histograms:
             source_time, source_asymmetry, source_error = self._grouping_source_arrays(dataset)
-            max_bin = max(0, len(source_time) - 1)
-            t0_default = int(existing_grouping.get("t0_bin", 0))
-
-        try:
-            t0_bin = int(grouping_result.get("t0_bin", existing_grouping.get("t0_bin", t0_default)))
-        except (TypeError, ValueError):
-            t0_bin = t0_default
-        t0_bin = max(0, min(max_bin, t0_bin))
-
-        raw_t_good_offset = grouping_result.get("t_good_offset")
-        if raw_t_good_offset is None:
-            try:
-                raw_first_good = int(
-                    grouping_result.get(
-                        "first_good_bin",
-                        existing_grouping.get("first_good_bin", t0_bin),
-                    )
-                )
-                raw_t_good_offset = raw_first_good - t0_bin
-            except (TypeError, ValueError):
-                raw_t_good_offset = 0
-        try:
-            t_good_offset = int(raw_t_good_offset)
-        except (TypeError, ValueError):
-            t_good_offset = 0
-        first_good = t0_bin + t_good_offset
+            t0_bin, first_good, last_good = grouping_bin_bounds(
+                grouping_result, existing_grouping, max(0, len(source_time) - 1)
+            )
+            t_good_offset = first_good - t0_bin
 
         try:
             bin_index_base = (
@@ -5046,12 +5022,6 @@ class MainWindow(QMainWindow):
             )
         except (TypeError, ValueError):
             bin_index_base = 0
-
-        try:
-            last_good_raw = int(grouping_result.get("last_good_bin", max_bin))
-        except (TypeError, ValueError):
-            last_good_raw = max_bin
-        last_good = last_good_raw
 
         if axis_pairs and vector_axis in vector_alphas:
             alpha = float(vector_alphas[vector_axis])
@@ -5171,13 +5141,7 @@ class MainWindow(QMainWindow):
 
         grouping = merge_grouping_request(existing_grouping, grouping_result)
         _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
-        grouping.update(
-            groups=groups,
-            forward_group=forward_gid,
-            backward_group=backward_gid,
-            excluded_detectors=selection.excluded,
-            period_mode=period_mode,
-        )
+        grouping.update(selection.request_fields, period_mode=period_mode)
         fallback_search = partial(search_t0_with_progress, parent=self)
         timing_search = fallback_search if timing_searches is None else timing_searches.for_period
         constituent_search = (
@@ -5188,7 +5152,6 @@ class MainWindow(QMainWindow):
             grouping,
             grouping_result,
             (forward_idx, backward_idx),
-            (t0_bin, first_good, last_good),
             search_provider=timing_search,
         )
         t_good_offset = first_good - t0_bin
@@ -5280,6 +5243,9 @@ class MainWindow(QMainWindow):
             timing_search=timing_search,
             constituent_timing_search=constituent_search,
         )
+        if "period_inputs" in grouping and "t0_policy" in grouping_result:
+            t0_bin, first_good, last_good = reduced.native_good_bins()
+            t_good_offset = first_good - t0_bin
         outcomes = reduced.corrections
         for key in ("background_method", "background_values", "background_details"):
             grouping.pop(key, None)

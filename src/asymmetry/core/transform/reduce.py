@@ -586,6 +586,24 @@ class PeriodAsymmetryReduction:
     effective_recipe: EffectiveReductionRecipe | None = None
     computation_revision: str | None = None
 
+    def native_good_bins(self) -> tuple[int, int, int]:
+        """Return the native t0 and inclusive good window before output binning."""
+        from asymmetry.core.utils.constants import PeriodMode
+
+        if self.effective_recipe is None:
+            raise ValueError("Native good bins require a resolved period reduction recipe.")
+        recipe = self.effective_recipe.to_dict()
+        mode = recipe["operation"]
+        # A difference puts both periods on the same native support.
+        period = recipe["periods"][PeriodMode.RED if mode == PeriodMode.GREEN_MINUS_RED else mode]
+        alignment, window = period["alignment"], period["good_window"]
+        origin = alignment["first_bin"]
+        return (
+            origin + alignment["common_t0_bin"],
+            origin + window["first"],
+            origin + window["last"],
+        )
+
     def metadata_with_alignment(self, metadata: dict) -> dict:
         """Replace inherited alignment with the actual selected period resolutions."""
         result = {}

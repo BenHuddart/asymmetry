@@ -621,7 +621,15 @@ def test_prepared_held_period_timing_uses_its_acquired_grid(
     assert red.time[0] == pytest.approx(offset * red.run.histograms[0].bin_width)
 
 
-def test_mapped_timing_uses_prepared_originals(qapp):
+@pytest.mark.parametrize(
+    ("policy", "t0", "offset"),
+    [
+        ({"mode": "from_file"}, 128, 6),
+        ({"mode": "auto_detect"}, 130, 5),
+        ({"mode": "manual", "offset_bins": 2}, 130, 4),
+    ],
+)
+def test_mapped_timing_uses_prepared_originals(qapp, policy, t0, offset):
     from asymmetry.core.io.periods import combine_mapped_periods
     from asymmetry.core.transform.t0 import find_t0_for_run
     from asymmetry.gui.windows.grouping.apply_timing import prepare_mapped_grouping_timing
@@ -632,7 +640,8 @@ def test_mapped_timing_uses_prepared_originals(qapp):
         "groups": originals[0].run.grouping["groups"],
         "forward_group": 3,
         "backward_group": 4,
-        "t0_policy": {"mode": "auto_detect"},
+        "t0_policy": policy,
+        "bunching_factor": 3,
         "good_window_policy": {"mode": "from_file"},
     }
     calls = []
@@ -642,21 +651,63 @@ def test_mapped_timing_uses_prepared_originals(qapp):
         return find_t0_for_run(histograms, metadata)
 
     timing = prepare_mapped_grouping_timing(originals, mapping, request, search)
-    assert calls == [(4700, 132), (4701, 136)]
+    assert calls == ([(4700, 132), (4701, 136)] if policy["mode"] == "auto_detect" else [])
     dataset = combine_mapped_periods(originals, mapping)
     assert MainWindow()._apply_grouping_settings_to_dataset(
         dataset, request, timing_searches=timing
     )[0]
-    assert dataset.time[0] == pytest.approx(0.080)
+    grouping = dataset.run.grouping
+    assert grouping["t0_policy"] == request["t0_policy"]
+    assert grouping["good_window_policy"] == request["good_window_policy"]
+    assert grouping["t0_bin"] == t0
+    assert grouping["t_good_offset"] == offset
+    assert grouping["first_good_bin"] == t0 + offset
+    assert grouping["last_good_bin"] == 212
+    assert dataset.time[0] == pytest.approx((1 + offset) * dataset.run.histograms[0].bin_width)
+    saved = MainWindow()
+    payload = saved._extract_grouping_overrides(dataset)
+    recipe = dataset.effective_recipe
+    replayed = combine_mapped_periods(originals, mapping)
+    assert saved._apply_grouping_settings_to_dataset(
+        replayed, PreparedGrouping(payload), timing_searches=timing
+    )[0]
+    assert replayed.effective_recipe == recipe
+    for actual, original in zip(
+        (replayed.time, replayed.asymmetry, replayed.error),
+        (dataset.time, dataset.asymmetry, dataset.error),
+        strict=True,
+    ):
+        np.testing.assert_array_equal(actual, original)
 
 
-@pytest.mark.parametrize("mode", ["auto_detect", "from_file"])
-def test_grouping_checks_only_selected_timing_before_publishing(qapp, monkeypatch, mode):
+@pytest.mark.parametrize(
+    ("mode", "failure"),
+    [
+        ("auto_detect", "search"),
+        ("auto_detect", "support"),
+        ("auto_detect", "held_support"),
+        ("from_file", None),
+    ],
+)
+def test_grouping_checks_only_selected_timing_before_publishing(qapp, monkeypatch, mode, failure):
     import asymmetry.gui.mainwindow as mainwindow_module
 
     first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
-    if mode == "auto_detect":
+    if failure == "search":
         second.run.histograms[2].counts[:] = 0
+    elif failure == "support":
+        for key in ("detector_first_good_bins", "detector_last_good_bins"):
+            second.run.grouping[key][2:4] = [130, 130]
+    elif failure == "held_support":
+        for dataset in (first, second):
+            green = gps_pair_timing_dataset()
+            if dataset is second:
+                for hist in green.run.histograms[2:4]:
+                    hist.good_bin_start = hist.good_bin_end = 130
+            dataset.run.grouping["period_histograms"] = [
+                dataset.run.histograms,
+                green.run.histograms,
+            ]
     else:
         second.run.grouping["detector_t0_sources"] = ["file"] * 4 + ["missing", "file"]
     window = MainWindow()
@@ -672,6 +723,7 @@ def test_grouping_checks_only_selected_timing_before_publishing(qapp, monkeypatc
         "forward_group": 3,
         "backward_group": 4,
         "t0_policy": {"mode": mode},
+        "period_mode": "green_plus_red" if failure == "held_support" else "red",
         "good_window_policy": {"mode": "from_file"},
     }
 
@@ -689,7 +741,8 @@ def test_grouping_checks_only_selected_timing_before_publishing(qapp, monkeypatc
             return request
 
         def get_profile_result(self):
-            return {"profile": deepcopy(profile), "assignments": {4700: "GPS", 4701: "GPS"}}
+            edited = profile_from_payload(request, profile.name, profile.fingerprint, active=True)
+            return {"profile": edited, "assignments": {4700: "GPS", 4701: "GPS"}}
 
     monkeypatch.setattr(mainwindow_module, "GroupingDialog", AcceptedDialog)
     if mode == "from_file":
@@ -699,19 +752,27 @@ def test_grouping_checks_only_selected_timing_before_publishing(qapp, monkeypatc
 
         monkeypatch.setattr(mainwindow_module, "search_t0_with_progress", unexpected_search)
     before = [
-        (deepcopy(ds.metadata), deepcopy(ds.run.grouping), ds.time.copy()) for ds in (first, second)
+        (
+            deepcopy(ds.metadata),
+            ds.run.grouping,
+            tuple(map(np.copy, (ds.time, ds.asymmetry, ds.error))),
+        )
+        for ds in (first, second)
     ]
     window._open_shared_grouping_dialog(selected_run_number=4700)
-    if mode == "auto_detect":
+    if failure:
         assert window._grouping_profiles[0] is profile
-        assert (
-            "Automatic t0 unavailable for selected channels 3"
-            in window.statusBar().currentMessage()
-        )
-        for ds, (metadata, grouping, time) in zip((first, second), before, strict=True):
+        message = {
+            "search": "Automatic t0 unavailable for selected channels 3",
+            "support": "Selected channels have empty good-bin support",
+            "held_support": "Selected channels have empty good-bin support",
+        }
+        assert message[failure] in window.statusBar().currentMessage()
+        for ds, (metadata, grouping, arrays) in zip((first, second), before, strict=True):
             assert ds.metadata == metadata
-            assert ds.run.grouping == grouping
-            np.testing.assert_array_equal(ds.time, time)
+            assert ds.run.grouping is grouping
+            for actual, original in zip((ds.time, ds.asymmetry, ds.error), arrays, strict=True):
+                np.testing.assert_array_equal(actual, original)
     else:
         assert second.run.grouping["t0_bin"] == 124
         assert second.time[0] == pytest.approx(0.096)

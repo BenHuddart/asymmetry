@@ -33,6 +33,7 @@ from asymmetry.core.transform.constituent_counts import (
 )
 from asymmetry.core.transform.corrections import reference_observation_metadata
 from asymmetry.core.transform.grouping import common_t0_for_groups, effective_group_indices
+from asymmetry.core.transform.period_reduction import prepare_period_observations
 from asymmetry.core.transform.t0 import (
     EFFECTIVE_DETECTOR_T0_KEY,
     RunT0Search,
@@ -69,6 +70,15 @@ class GroupingSelection:
     pair: tuple[int, int]
     indices: tuple[list[int], list[int]]
     excluded: list
+
+    @property
+    def request_fields(self):
+        return {
+            "groups": self.groups,
+            "forward_group": self.pair[0],
+            "backward_group": self.pair[1],
+            "excluded_detectors": self.excluded,
+        }
 
 
 def grouping_selection(
@@ -197,24 +207,46 @@ class GroupingTimingSearches:
                         selected,
                         search,
                     )
-            return
-        period = selected_period_index(grouping, mode)
-        indices = (0, 1) if combined and "period_histograms" in grouping else (period,)
-        explicit_period = request.get("effective_t0_period", indices[0])
-        for index in indices:
-            if index == explicit_period and EFFECTIVE_DETECTOR_T0_KEY in request:
-                continue
-            histograms, metadata = _acquired_timing(run, grouping, index)
-            facts = select_period_grouping(grouping, index) if index is not None else dict(grouping)
-            resolve_selected_timing(
-                histograms,
-                facts,
-                metadata,
-                mode=policy.mode,
-                offset_bins=policy.offset_bins or 0,
-                selected_indices=selected,
-                search_provider=partial(self._record, self.held, index, search),
+        else:
+            period = selected_period_index(grouping, mode)
+            indices = (0, 1) if combined and "period_histograms" in grouping else (period,)
+            explicit_period = request.get("effective_t0_period", indices[0])
+            for index in indices:
+                if index == explicit_period and EFFECTIVE_DETECTOR_T0_KEY in request:
+                    continue
+                histograms, metadata = _acquired_timing(run, grouping, index)
+                facts = (
+                    select_period_grouping(grouping, index) if index is not None else dict(grouping)
+                )
+                resolve_selected_timing(
+                    histograms,
+                    facts,
+                    metadata,
+                    mode=policy.mode,
+                    offset_bins=policy.offset_bins or 0,
+                    selected_indices=selected,
+                    search_provider=partial(self._record, self.held, index, search),
+                )
+
+        grouping.update(scope.request_fields)
+        t0, first, last = apply_grouping_timing(
+            run, grouping, request, scope.indices, search_provider=self.for_period
+        )
+        if "period_histograms" in grouping or "period_inputs" in grouping:
+            grouping.update(t0_bin=t0, first_good_bin=first, last_good_bin=last)
+            _, observations, layouts = prepare_period_observations(
+                run.histograms,
+                grouping,
+                mode,
+                tuple(tuple(leg) for leg in scope.indices),
+                metadata=reference_observation_metadata(run),
+                timing_search=self.for_period,
+                constituent_timing_search=self.for_original,
+                copy_counts=False,
             )
+            for label, observation in observations.items():
+                if label not in layouts:
+                    _ = observation.layout
 
     @staticmethod
     def _record(prepared, key, search, histograms, metadata, **_options):
@@ -379,17 +411,56 @@ def profile_broadcast_request(payload):
     }
 
 
+def grouping_bin_bounds(
+    request: dict, existing: dict, max_bin: int, t0_default: int | None = None
+) -> tuple[int, int, int]:
+    """Read legacy scalar bins before a timing or window policy resolves them."""
+    if t0_default is None:
+        t0_default = int(existing.get("t0_bin", 0))
+    try:
+        t0_bin = int(request.get("t0_bin", existing.get("t0_bin", t0_default)))
+    except (TypeError, ValueError):
+        t0_bin = t0_default
+    t0_bin = max(0, min(max_bin, t0_bin))
+
+    raw_t_good_offset = request.get("t_good_offset")
+    if raw_t_good_offset is None:
+        try:
+            raw_first_good = int(
+                request.get(
+                    "first_good_bin",
+                    existing.get("first_good_bin", t0_bin),
+                )
+            )
+            raw_t_good_offset = raw_first_good - t0_bin
+        except (TypeError, ValueError):
+            raw_t_good_offset = 0
+    try:
+        t_good_offset = int(raw_t_good_offset)
+    except (TypeError, ValueError):
+        t_good_offset = 0
+    first_good = t0_bin + t_good_offset
+
+    try:
+        last_good = int(request.get("last_good_bin", max_bin))
+    except (TypeError, ValueError):
+        last_good = max_bin
+
+    return t0_bin, first_good, last_good
+
+
 def apply_grouping_timing(
     run: Run,
     grouping: dict,
     request: dict,
     pair: tuple[list[int], list[int]],
-    bounds: tuple[int, int, int],
     *,
     search_provider: Callable[..., RunT0Search],
 ) -> tuple[int, int, int]:
     """Stage the selected clock and its good window on the requested acquisition grid."""
-    t0_bin, first_good, last_good = bounds
+    t0_bin, first_good, last_good = grouping_bin_bounds(
+        request, run.grouping, len(run.histograms[0].counts) - 1, int(run.histograms[0].t0_bin)
+    )
     period = selected_period_index(grouping)
     if period is None and "period_histograms" in grouping:
         period = 0
