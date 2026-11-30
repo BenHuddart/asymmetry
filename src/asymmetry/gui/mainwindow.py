@@ -274,11 +274,7 @@ from asymmetry.core.utils.constants import (
 from asymmetry.core.utils.perf import set_perf_logging
 from asymmetry.gui.crash_log import open_log_folder
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
-from asymmetry.gui.fit_settings import (
-    autosave_interval_minutes,
-    fit_quality_confidence,
-    set_fit_quality_confidence,
-)
+from asymmetry.gui.fit_settings import fit_quality_confidence, set_fit_quality_confidence
 from asymmetry.gui.gle_settings import GleSetupDialog
 from asymmetry.gui.moment_tasks import MomentBatch, MomentInput, MomentReadout, MomentRecipe
 from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView, IntegralScanPanel
@@ -322,12 +318,16 @@ from asymmetry.gui.ui_manager import (
     UI_SCALE_SETTINGS_KEY,
     UIManager,
 )
-from asymmetry.gui.utils import app_data
 from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.joint_publication import joint_source_publication
 from asymmetry.gui.utils.memory import settle_memory
 from asymmetry.gui.utils.phase_colors import phase_color
 from asymmetry.gui.utils.profile_colors import next_profile_color, used_profile_colors
+from asymmetry.gui.utils.project_autosave import (
+    ProjectAutosave,
+    saved_autosave_path,
+    validate_named_project_path,
+)
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
 from asymmetry.gui.utils.project_sources import (
     apply_project_application,
@@ -346,6 +346,7 @@ from asymmetry.gui.utils.reference_timing import (
 from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
 from asymmetry.gui.utils.scientific_input import map_period_inputs, search_t0_with_progress
+from asymmetry.gui.utils.untitled_autosave import UntitledAutosave
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
@@ -888,14 +889,7 @@ class MainWindow(QMainWindow):
         self._dirty_generation = 0
         self._restoring_project = False
         self._project_save_active = False  # True while a background save is writing
-        #: Crash-recovery snapshot (D9). Single-shot: armed by _mark_dirty and
-        #: re-armed after it fires (while the session is still dirty) or when
-        #: a real save was in flight when it fired; stopped by _clear_dirty.
-        #: Shares _project_save_active with the real save so the two writes
-        #: never overlap.
-        self._autosave_timer = QTimer(self)
-        self._autosave_timer.setSingleShot(True)
-        self._autosave_timer.timeout.connect(self._on_autosave_timeout)
+        self._autosave = ProjectAutosave(self)
         self._bulk_load_active = False  # True while a bulk load's nested loop runs
         self._bulk_load_cancel: Callable[[], None] | None = None
         self._fourier_compute_active = False  # True while a background FFT runs
@@ -15191,8 +15185,13 @@ class MainWindow(QMainWindow):
         if self._bulk_load_active:
             self._bulk_load_cancel()
             return
-        if not self._maybe_save("starting a new project"):
+        if self._defer_project_change_while_saving() or not self._maybe_save(
+            "starting a new project"
+        ):
             return
+        if self._defer_project_change_while_saving():
+            return
+        self._autosave.reset()
         self._clear_all_state()
         self._current_project_path = None
         self._clear_dirty()
@@ -15306,10 +15305,7 @@ class MainWindow(QMainWindow):
     def _write_project(self, path: str) -> None:
         """Collect state on the GUI thread, then write *path* off-thread.
 
-        ``collect_project_state`` reads widgets, so it must run here; the file
-        write (the only blocking part) is handed to the shared TaskRunner so the
-        GUI stays live. Recent-projects/title bookkeeping runs in the GUI-thread
-        completion callback.
+        Capture widgets here and refuse autosave destinations before dispatching.
         """
         if not self._confirm_save_with_unsaved_synthetic_runs():
             return
@@ -15319,6 +15315,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("A project save is already in progress…")
             return
         try:
+            validate_named_project_path(path)
             state = self.collect_project_state()
         except Exception as e:
             QMessageBox.critical(self, "Save Failed", f"Could not save project:\n{e}")
@@ -15352,7 +15349,10 @@ class MainWindow(QMainWindow):
             return False
         if not self._confirm_save_with_incomplete_load():
             return False
+        if self._defer_project_change_while_saving():
+            return False
         try:
+            validate_named_project_path(path)
             state = self.collect_project_state()
             generation = self._dirty_generation
             save_project(state, path)
@@ -15376,22 +15376,17 @@ class MainWindow(QMainWindow):
         either would drop the only record of it — and the autosave timer is
         re-armed to snapshot it.
         """
-        # The autosave this session wrote sits beside the *old* path (or under
-        # the app-data directory, for a session that had none): resolve it
-        # before the new path takes over, so Save As deletes the right file.
-        previous_autosave = Path(self._autosave_path())
+        previous_path = self._current_project_path
         self._current_project_path = path
         self._add_recent_project(path)
         self._update_window_title()
         self._log_panel.log(f"Project saved: {path}")
         self.statusBar().showMessage(f"Saved: {Path(path).name}")
         if generation != self._dirty_generation:
-            self._arm_autosave_timer()
+            self._autosave.arm()
             return
         self._clear_dirty()
-        # Both autosaves this project's file supersedes are stale (D9).
-        previous_autosave.unlink(missing_ok=True)
-        self._delete_autosave_file()
+        self._autosave.saved(previous_path, path)
 
     def _on_project_save_finished(self, path: str, generation: int) -> None:
         """Record a completed background save (GUI thread)."""
@@ -15403,84 +15398,10 @@ class MainWindow(QMainWindow):
         """Report a failed background save (GUI thread)."""
         self._project_save_active = False
         self._clear_status_state_if_idle()
+        if self._dirty:
+            self._autosave.arm()
         QMessageBox.critical(self, "Save Failed", f"Could not save project:\n{message}")
         self._log_panel.log(f"ERROR saving project: {message}")
-
-    # ── autosave (D9) ───────────────────────────────────────────────────
-
-    def _arm_autosave_timer(self) -> None:
-        """Start the autosave timer if it is not already running.
-
-        A configured interval of ``0`` (autosave disabled) leaves the timer
-        stopped rather than arming it.
-        """
-        if self._autosave_timer.isActive():
-            return
-        minutes = autosave_interval_minutes()
-        if minutes <= 0:
-            return
-        self._autosave_timer.start(minutes * 60_000)
-
-    def _autosave_path(self) -> str:
-        """Locate the snapshot beside a saved project or in app data for an untitled one."""
-        if self._current_project_path:
-            current = Path(self._current_project_path)
-            return str(current.with_name(current.stem + ".autosave.asymp"))
-        return str(app_data.app_data_dir() / "autosave" / "untitled.autosave.asymp")
-
-    def _delete_autosave_file(self) -> None:
-        """Remove this session's autosave file, if one exists (D9)."""
-        try:
-            Path(self._autosave_path()).unlink(missing_ok=True)
-        except OSError as exc:
-            self._log_panel.log(f"Could not remove autosave: {exc}")
-
-    def _on_autosave_timeout(self) -> None:
-        """Collect state on the GUI thread and write the snapshot through the task runner.
-
-        Only a real save changes the project path, title, or dirty state.
-        """
-        if not self._dirty:
-            return
-        if self._project_save_active:
-            # A real save (or a previous autosave) is writing right now;
-            # retry once it clears rather than racing it for the same file.
-            self._autosave_timer.start(self._autosave_timer.interval() or 1)
-            return
-        try:
-            state = self.collect_project_state()
-        except Exception as e:
-            self._log_panel.log(f"Autosave skipped: {e}")
-            self._arm_autosave_timer()
-            return
-        path = self._autosave_path()
-        self._project_save_active = True
-
-        def write_autosave(worker):
-            if worker.is_cancelled():
-                return
-            Path(path).parent.mkdir(parents=True, exist_ok=True)
-            save_project(state, path, backup=False)
-
-        self._tasks.start(
-            write_autosave,
-            on_finished=lambda _result, path=path: self._on_autosave_finished(path),
-            on_error=self._on_autosave_error,
-        )
-
-    def _on_autosave_finished(self, path: str) -> None:
-        """Record a completed autosave write (GUI thread) and re-arm while dirty."""
-        self._project_save_active = False
-        self._log_panel.log(f"Autosaved to {Path(path).name}")
-        if self._dirty:
-            self._arm_autosave_timer()
-
-    def _on_autosave_error(self, message: str) -> None:
-        """Log a failed autosave write (GUI thread) and re-arm while dirty."""
-        self._project_save_active = False
-        self._log_panel.log(f"Autosave failed: {message}")
-        if self._dirty:
-            self._arm_autosave_timer()
 
     def _open_recent_project(self, path: str) -> None:
         """Open a recent project, routed exactly like File ▸ Open Project…."""
@@ -15523,7 +15444,7 @@ class MainWindow(QMainWindow):
         is no newer autosave to offer.
         """
         target = Path(path)
-        autosave = target.with_name(target.stem + ".autosave.asymp")
+        autosave = saved_autosave_path(path)
         if not (target.exists() and autosave.exists()):
             return path, False
         if autosave.stat().st_mtime <= target.stat().st_mtime:
@@ -15549,10 +15470,12 @@ class MainWindow(QMainWindow):
         assert clicked is cancel_btn
         return None, False
 
-    def _open_project_file(self, path: str) -> None:
-        """Prepare a project before replacing active state."""
+    def _open_project_file(self, project: str | UntitledAutosave) -> bool:
+        """Prepare a named project or a claimed untitled snapshot before applying it."""
         global _bulk_load_owner
 
+        if self._defer_project_change_while_saving():
+            return False
         if self._bulk_load_active or _bulk_load_owner is not None:
             # Restoring clears all state first, then prefetches data files via
             # _load_paths_with_progress — which the in-progress bulk load's
@@ -15562,11 +15485,16 @@ class MainWindow(QMainWindow):
                 "Finish or cancel the current file load before opening a project."
             )
             self._log_panel.log("Project open ignored: a file load is in progress.")
-            return
+            return False
         self._scan_fits.stop()
-        source_path, leave_dirty = self._resolve_open_source(path)
+        snapshot = project if isinstance(project, UntitledAutosave) else None
+        if snapshot is not None:
+            source_path = str(snapshot.path)
+            leave_dirty = True
+        else:
+            source_path, leave_dirty = self._resolve_open_source(project)
         if source_path is None:
-            return
+            return False
         try:
             prepared = self._prepare_project_application(source_path)
             if prepared is None:
@@ -15574,39 +15502,41 @@ class MainWindow(QMainWindow):
                 self._log_panel.log(
                     f"Project opening cancelled: {source_path}; existing work retained."
                 )
-                return
+                return False
         except UnsupportedSchemaVersion as e:
             QMessageBox.critical(self, "Unsupported Project File", str(e))
             self._log_panel.log(f"ERROR opening project: {e}")
-            return
+            return False
         except Exception as e:
             QMessageBox.critical(
                 self, "Could Not Open Project", f"Failed to read project file:\n{e}"
             )
             self._log_panel.log(f"ERROR opening project: {e}")
-            return
+            return False
 
-        self._clear_all_state()
-        # Restore replays the same dataset/grouping/fit mutations the dirty
-        # guard listens for; suppress marking so a freshly-opened project is
-        # clean. A cancelled (incomplete) load is also "clean" — the user made
-        # no edits — and the existing incomplete-save hard-confirm still guards
-        # an accidental overwrite. Recovering from an autosave is the
-        # exception: the content just restored is not what is on disk at
-        # *path*, so the session is marked dirty once restore finishes instead.
+        if self._defer_project_change_while_saving():
+            return False
+        if snapshot is None:
+            self._autosave.reset()
         self._restoring_project = True
         try:
-            self._apply_prepared_project(prepared, path)
+            self._clear_all_state()
+            self._apply_prepared_project(prepared, source_path if snapshot is not None else project)
         finally:
             self._restoring_project = False
-        self._current_project_path = path
-        self._add_recent_project(path)
+        if snapshot is None:
+            self._current_project_path = project
+            self._add_recent_project(project)
+        else:
+            self._current_project_path = None
+            self._autosave.adopt(snapshot, prepared)
         if leave_dirty:
             self._mark_dirty()
         else:
             self._clear_dirty()
         self._update_window_title()
         self._schedule_memory_settle()
+        return True
 
     def collect_project_state(self) -> dict:
         """Snapshot current application state with live reference timing requests."""
@@ -16667,21 +16597,7 @@ class MainWindow(QMainWindow):
             self.setWindowTitle("Asymmetry \u2014 \u03bcSR Data Analysis[*]")
 
     def _mark_dirty(self, *_args) -> None:
-        """Flag the session as holding unsaved work and arm autosave (D9).
-
-        Connected to dataset/grouping/fit signals, so it accepts and ignores
-        any signal payload. The ``_restoring_project`` guard keeps a project
-        load \u2014 which replays the very mutations we listen for \u2014 from marking
-        the freshly-opened project dirty or arming autosave for it. The
-        autosave timer is (re-)armed on every call, not only the clean\u2192dirty
-        transition, so it keeps cycling across a working session \u2014 see
-        :meth:`_arm_autosave_timer` (a no-op while it is already running) and
-        :meth:`_on_autosave_timeout` (which re-arms itself after firing).
-
-        ``_dirty_generation`` advances on every call, dirty already or not, so
-        a save in flight can tell that the session has moved past the state it
-        captured (see :meth:`_apply_saved_project`).
-        """
+        """Advance the edit generation and arm autosave for unsaved work."""
         if self._restoring_project:
             return
         self._dirty_generation += 1
@@ -16689,14 +16605,20 @@ class MainWindow(QMainWindow):
             self._dirty = True
             self.setWindowModified(True)
             self.dirty_changed.emit(True)
-        self._arm_autosave_timer()
+        self._autosave.arm()
 
     def _clear_dirty(self) -> None:
         """Mark the session as saved/clean (after save, open, or new)."""
         self._dirty = False
         self.setWindowModified(False)
-        self._autosave_timer.stop()
+        self._autosave.timer.stop()
         self.dirty_changed.emit(False)
+
+    def _defer_project_change_while_saving(self) -> bool:
+        if not self._project_save_active:
+            return False
+        self.statusBar().showMessage("Saving project — try again in a moment.")
+        return True
 
     def _maybe_save(self, action_label: str) -> bool:
         """Prompt to save when work is unsaved; return True to proceed.
@@ -16800,23 +16722,13 @@ class MainWindow(QMainWindow):
             return
         # Unsaved-changes guard (P0-2): prompt before the irreversible worker
         # shutdown below drops the session.
-        if not self._maybe_save("closing"):
+        if self._defer_project_change_while_saving() or not self._maybe_save("closing"):
             event.ignore()
             return
-        # The guard's own Save is synchronous, but a background write (an
-        # autosave, or a File ▸ Save the user started moments ago) may still be
-        # in flight, and the _tasks.shutdown() below would cancel it mid-write.
-        # Defer the close until it finishes, so the next close attempt proceeds
-        # — the same try-again pattern the bulk-load guard above uses.
-        if self._project_save_active:
-            self.statusBar().showMessage("Saving project — try closing again in a moment.")
+        if self._defer_project_change_while_saving():
             event.ignore()
             return
-        # A clean close means there is no unsaved work left to recover (D9);
-        # a dirty close (the user chose Discard above) leaves the autosave in
-        # place as a safety net.
-        if not self._dirty:
-            self._delete_autosave_file()
+        self._autosave.close(remove_saved=True)
         self._shutdown_workers()
         super().closeEvent(event)
 

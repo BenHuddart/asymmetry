@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Build the integral scan from the runs selected in the Data Browser, even
   while a Batch series is open.
 
+- Offer to recover unsaved untitled projects after a crash, keep a separate
+  autosave for each project tab, and write the first autosave sooner.
+
 - Report fitted frequency spacings descriptively and require a separate
   model comparison to assess spectral line multiplicity.
 - Use fitted frequency covariance for CLI line-spacing uncertainties and

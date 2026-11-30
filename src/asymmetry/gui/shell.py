@@ -9,14 +9,18 @@ and the quit sequence.
 
 from __future__ import annotations
 
+from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QAbstractEventDispatcher, QObject, Qt, QThread, QTimer, Slot
 from PySide6.QtWidgets import (
+    QApplication,
     QDockWidget,
     QHBoxLayout,
     QMenuBar,
+    QMessageBox,
     QSizePolicy,
     QStackedWidget,
     QTabBar,
@@ -27,10 +31,21 @@ from PySide6.QtWidgets import (
 from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
+from asymmetry.gui.utils.project_preparation import ProjectPreparation
 from asymmetry.gui.utils.reduction_cache import ReductionCache
+from asymmetry.gui.utils.untitled_autosave import (
+    AutosaveBatch,
+    RecoverableAutosave,
+    act_on_autosaves,
+    recoverable_autosaves,
+    untitled_autosave_directory,
+)
 
 if TYPE_CHECKING:
     from asymmetry.gui.ui_manager import UIManager
+
+_AutosaveScan = tuple[list[RecoverableAutosave], list[str]]
 
 # The row draws the single separator under the menu bar and tab strip, so the
 # menu bar's own bottom border is suppressed rather than doubled up.
@@ -63,6 +78,32 @@ QTabBar::tab:hover:!selected {{
 """
 
 
+class _DeferredAutosaveOffer(QObject):
+    """Wait for the shell's startup loop to regain control of the window."""
+
+    def __init__(self, shell: ProjectShell, scanned: _AutosaveScan, startup_level: int) -> None:
+        super().__init__(shell)
+        self._shell = shell
+        self._scanned = scanned
+        self._startup_level = startup_level
+        self._dispatcher = QAbstractEventDispatcher.instance()
+        self._dispatcher.aboutToBlock.connect(self._resume_when_idle)
+
+    @Slot()
+    def _resume_when_idle(self) -> None:
+        visible = self._shell.isVisible()
+        if visible and self._shell._autosave_offer_blocked(self._startup_level):
+            return
+        self._dispatcher.aboutToBlock.disconnect(self._resume_when_idle)
+        self.deleteLater()
+        if visible:
+            QTimer.singleShot(
+                0,
+                self._shell,
+                partial(self._shell._offer_untitled_autosaves, self._scanned, self._startup_level),
+            )
+
+
 class ProjectShell(QWidget):
     """Hosts one :class:`MainWindow` per open project, switched by a tab bar."""
 
@@ -80,6 +121,7 @@ class ProjectShell(QWidget):
         # nothing crosses projects; sharing one cache shares its memory budget
         # rather than handing every tab a budget of its own.
         self._reduction_cache = ReductionCache()
+        self._startup_tasks = TaskRunner(self)
         # A floating dock is a child *window*: hiding its page does not hide
         # it, so the outgoing page's floating docks are hidden by hand and
         # restored when that page comes back.
@@ -162,6 +204,114 @@ class ProjectShell(QWidget):
             page = self.add_project()
         page._open_project_file(path)
 
+    def recover_untitled_autosaves(self) -> None:
+        """Discover unclaimed snapshots without holding a project open."""
+        directory = untitled_autosave_directory()
+        startup_level = QThread.currentThread().loopLevel()
+
+        def scan(worker):
+            errors = []
+            candidates = recoverable_autosaves(
+                directory, checkpoint=partial(check_task_cancelled, worker), on_error=errors.append
+            )
+            check_task_cancelled(worker)
+            return candidates, errors
+
+        self._startup_tasks.start(
+            scan,
+            on_finished=partial(self._offer_untitled_autosaves, startup_level=startup_level),
+            on_error=self._log_autosave_scan_error,
+        )
+
+    def _log_autosave_scan_error(self, message: str) -> None:
+        if self.isVisible():
+            self.current_page()._log_panel.log(f"Could not check untitled autosaves: {message}")
+
+    def _autosave_offer_blocked(self, startup_level: int) -> bool:
+        # A project preparation loop can run before its progress dialog is shown.
+        return (
+            QThread.currentThread().loopLevel() > startup_level
+            or QApplication.activeModalWidget() is not None
+            or any(page._bulk_load_active for page in self.pages())
+        )
+
+    def _offer_untitled_autosaves(self, scanned: _AutosaveScan, startup_level: int) -> None:
+        if not self.isVisible():
+            return
+        if self._autosave_offer_blocked(startup_level):
+            _DeferredAutosaveOffer(self, scanned, startup_level)
+            return
+        candidates, errors = scanned
+        log = self.current_page()._log_panel.log
+        for message in errors:
+            log(message)
+        if not candidates:
+            return
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Recover Untitled Projects")
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setText("Asymmetry found autosaves for untitled projects.")
+        dialog.setInformativeText(
+            "\n".join(
+                datetime.fromtimestamp(candidate.modified_ns / 1_000_000_000).strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+                for candidate in candidates
+            )
+        )
+        recover = dialog.addButton("Recover", QMessageBox.ButtonRole.AcceptRole)
+        discard = dialog.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        later = dialog.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(later)
+        dialog.setEscapeButton(later)
+        dialog.exec()
+        choice = dialog.clickedButton()
+        if choice not in (recover, discard):
+            return
+
+        batch = self._run_autosave_task(
+            "Discarding untitled autosaves…"
+            if choice is discard
+            else "Claiming untitled autosaves…",
+            partial(act_on_autosaves, candidates=candidates, discard=choice is discard),
+            on_abandoned=AutosaveBatch.release,
+        )
+        if batch is None:
+            return
+        try:
+            for message in batch.errors:
+                log(message)
+            while batch.claims:
+                page = self.add_project()
+                snapshot = batch.claims.popleft()
+                opened = False
+                try:
+                    opened = page._open_project_file(snapshot)
+                except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
+                    log(f"Could not restore untitled autosave {snapshot.path.name}: {exc}")
+                finally:
+                    if not opened:
+                        snapshot.release()
+                        self.close_page(page)
+        finally:
+            batch.release()
+
+    def _run_autosave_task(self, label, operation, *, on_abandoned=None):
+        page = self.current_page()
+        dialog = ProjectPreparation(self, on_abandoned=on_abandoned)
+        dialog.setWindowTitle("Untitled Project Autosaves")
+        dialog.setLabelText(label)
+        page._bulk_load_active = True
+        page._bulk_load_cancel = dialog.cancel_preparation
+        try:
+            return dialog.run(page._tasks, operation=operation)
+        except (OSError, ValueError) as exc:
+            page._log_panel.log(f"{label} {exc}")
+            return None
+        finally:
+            page._bulk_load_active = False
+            page._bulk_load_cancel = None
+
     def close_page(self, page: MainWindow) -> None:
         """Close one project's tab, after its own unsaved-work guard agrees."""
         # A child widget's close() still delivers a QCloseEvent, so this runs
@@ -231,10 +381,11 @@ class ProjectShell(QWidget):
                 event.ignore()
                 return
         for page in pages:
-            if page._project_save_active:
-                page.statusBar().showMessage("Saving project — try closing again in a moment.")
+            if page._defer_project_change_while_saving():
                 event.ignore()
                 return
+        self._startup_tasks.shutdown()
         for page in pages:
+            page._autosave.close()
             page._shutdown_workers()
         super().closeEvent(event)
