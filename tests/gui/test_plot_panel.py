@@ -3069,9 +3069,8 @@ class TestPlotPanel:
         ax_py = _FakeAxis()
         # Stacked subplots look fits up under each clone's own projection.
         for ax, ds, axis in ((ax_px, ds_px, "P_x"), (ax_py, ds_py, "P_y")):
-            panel._plot_datasets_on_axis(
-                ax, panel._display_entries([ds]), axis, None, color_slots=[(0, 0)]
-            )
+            entries = panel._display_entries([ds], [panel.get_analysis_dataset(ds)])
+            panel._plot_datasets_on_axis(ax, entries, axis, None, color_slots=[(0, 0)])
 
         assert ax_px.plot_calls
         assert ax_py.plot_calls
