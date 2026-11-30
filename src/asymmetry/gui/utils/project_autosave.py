@@ -198,7 +198,12 @@ class ProjectAutosave:
         self._release_snapshot(self._recovery_original, discard=False)
         self._recovery_original = None
         current = self._window._current_project_path
-        if remove_saved and not self._window._dirty and current is not None:
+        if (
+            remove_saved
+            and not self._window._dirty
+            and not self._window._project_load_incomplete
+            and current is not None
+        ):
             self._remove_saved_snapshot(current)
 
     def reset(self) -> None:
