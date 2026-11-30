@@ -1,8 +1,11 @@
 """Reconstruct detached acquisitions for a verified project application."""
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
+from time import perf_counter
 from typing import Literal
 
 from asymmetry.core.data.acquisition import restore_constituent_expectations
@@ -34,6 +37,7 @@ from asymmetry.core.transform.grouping import InvalidGroupingError
 from asymmetry.core.transform.reference_scale import ReferenceExposure
 from asymmetry.core.transform.reference_timing import prepare_reference_timing
 from asymmetry.core.transform.t0 import find_t0_for_run
+from asymmetry.core.utils.perf import perf_logging_enabled
 
 
 @dataclass(frozen=True)
@@ -60,16 +64,24 @@ class ProjectAcquisitions:
 
 def _read_samples(requests, load_file, checkpoint, progress):
     results = {}
+    timings = []
     for index, request in enumerate(requests, start=1):
         checkpoint()
         progress(index, len(requests), "Reading project data…")
         _, path, replay = request
+        started = perf_counter()
         try:
             results[request] = load_file(path, replay=replay, checkpoint=checkpoint)
         except Exception as exc:  # The acquisition decoder is the file boundary.
             checkpoint()
             results[request] = exc
-    return results
+        else:
+            if perf_logging_enabled():
+                elapsed_ms = (perf_counter() - started) * 1000.0
+                timings.append(
+                    RestoreNotice(f"PERF load_file: {elapsed_ms:.1f} ms (file={Path(path).name})")
+                )
+    return results, timings
 
 
 def prepare_project_acquisitions(
@@ -88,18 +100,17 @@ def prepare_project_acquisitions(
         and fact.source.role == "sample"
         and application.available(index)
     }
-    loaded = application.checked_samples(
-        _read_samples(requests.values(), load_file, checkpoint, progress)
-    )
+    loaded, timings = _read_samples(requests.values(), load_file, checkpoint, progress)
+    loaded = application.checked_samples(loaded)
     run_facts = {}
     for output in loaded.values():
         for dataset in output if isinstance(output, list) else (output,):
             if isinstance(dataset, MuonDataset) and dataset.run is not None:
                 run_facts.setdefault(int(dataset.run_number), dataset.run)
-    notices = tuple(
-        RestoreNotice(message, "grouping")
-        for message in heal_t0_policies(prepared.profiles, run_facts)
-    )
+    healed = heal_t0_policies(prepared.profiles, run_facts)
+    for message in healed:
+        logging.getLogger(__name__).info(message)
+    notices = (*timings, *(RestoreNotice(message, "grouping") for message in healed))
     datasets = {}
     ref_cache = {}
     reference_resolver = partial(
@@ -162,6 +173,24 @@ def project_reference(
     return prepare_reference_timing(reference, grouping, cancel_check=checkpoint)
 
 
+def _search_project_t0(histograms, metadata, *, checkpoint, pulsed=None, **_options):
+    return find_t0_for_run(histograms, metadata, pulsed=pulsed, cancel_check=checkpoint)
+
+
+def prepare_workspace_grouping(dataset, request, reference_resolver, *, cancel_check):
+    """Apply a view-derived projection to a detached copy of the visible acquisition."""
+    search = partial(_search_project_t0, checkpoint=cancel_check)
+    applied, outcomes = apply_grouping_to_dataset(
+        dataset,
+        request,
+        reference_resolver=reference_resolver,
+        timing_search=search,
+        constituent_timing_search=search,
+        cancel_check=cancel_check,
+    )
+    return dataset, applied, outcomes
+
+
 def restore_grouping_request(dataset, entry, prepared, *, reference_resolver, checkpoint):
     """Restore the requested profile, coefficients and any incomplete-correction diagnostic."""
     run = dataset.run
@@ -179,8 +208,7 @@ def restore_grouping_request(dataset, entry, prepared, *, reference_resolver, ch
     else:
         dataset.metadata.pop("grouping_overrides", None)
 
-    def search(histograms, metadata, *, pulsed=None, **_options):
-        return find_t0_for_run(histograms, metadata, pulsed=pulsed, cancel_check=checkpoint)
+    search = partial(_search_project_t0, checkpoint=checkpoint)
 
     apply = partial(
         apply_grouping_to_dataset,
@@ -290,6 +318,12 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
                 ),
             ),
         )
+    if dataset.run is None:
+        return RestoredAcquisition(
+            None,
+            (RestoreNotice(f"ERROR loading {source_file}: Run {number} has no acquisition."),),
+            "sample",
+        )
     try:
         source_index = application.input_for(("datasets", index))
         application.check_capture(source_index, dataset.run.source_binding.observed)
@@ -363,8 +397,15 @@ def _restore_combination(
             for key in ("temperature", "field"):
                 run.metadata[key] = dataset_condition_value(source, key)
         number = entry["combined_run_number"]
+        # The combined reduction inherits the first acquisition's reference request.
+        owner_request = sources[0].run.grouping.get("background_run")
         dataset = combine_dataset_runs(
-            runs, numbers, run_number=number, operation=operation, cancel_check=checkpoint
+            runs,
+            numbers,
+            run_number=number,
+            operation=operation,
+            reference_resolver=partial(reference_resolver, source_request=owner_request),
+            cancel_check=checkpoint,
         )
         restore_constituent_expectations(dataset, entry.get("constituent_sources"))
         overrides = entry.get("metadata_overrides")

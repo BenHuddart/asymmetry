@@ -1,7 +1,6 @@
 """Cancellable project preparation, before any active session is replaced."""
 
 from enum import Enum, auto
-from typing import override
 
 from PySide6.QtCore import QEventLoop, Qt, QTimer, Slot
 from PySide6.QtWidgets import QProgressDialog
@@ -43,6 +42,10 @@ class ProjectPreparation(QProgressDialog):
 
     def run(self, tasks, path=None, *, operation=None, keep_open=False):
         """Await one detached phase, optionally keeping progress for the next phase."""
+        if self.wasCanceled():
+            return None
+        if self._worker is not None:
+            raise RuntimeError("Project preparation already owns a worker")
         self.setValue(0)
         if keep_open:
             self.show()
@@ -52,7 +55,7 @@ class ProjectPreparation(QProgressDialog):
             lambda worker: _read_project(worker, path) if operation is None else operation(worker),
             on_finished=self._finished,
             on_error=self._error,
-            on_cancelled=self._loop.quit,
+            on_cancelled=self._cancelled,
             on_progress=self._progress,
         )
         self._loop.exec()
@@ -71,8 +74,6 @@ class ProjectPreparation(QProgressDialog):
 
     @Slot()
     def cancel_preparation(self):
-        if self._phase is RestorePhase.FINALIZING:
-            return
         if self._worker is not None:
             self._worker.cancel()
             self._loop.quit()
@@ -84,18 +85,24 @@ class ProjectPreparation(QProgressDialog):
 
     def apply_phases(self, phases):
         """Apply one GUI phase per turn through the same progress dialog."""
+        application_loop = QEventLoop(self)
         error = None
+        completed = False
 
         def advance():
-            nonlocal error
+            nonlocal error, completed
+            if self._phase is RestorePhase.FINALIZING and self.wasCanceled():
+                application_loop.quit()
+                return
             try:
                 label = next(phases)
             except StopIteration:
-                self._loop.quit()
+                completed = True
+                application_loop.quit()
                 return
             except BaseException as exc:  # Re-raise to the synchronous application caller.
                 error = exc
-                self._loop.quit()
+                application_loop.quit()
                 return
             self.setLabelText(label)
             QTimer.singleShot(0, self, advance)
@@ -103,29 +110,24 @@ class ProjectPreparation(QProgressDialog):
         self._phase = RestorePhase.APPLYING
         self.prepare_phase("Restoring project…")
         QTimer.singleShot(0, self, advance)
-        self._loop.exec()
+        application_loop.exec()
         if error is not None:
             raise error
+        return completed
 
-    def finalize_publication(self):
-        """Finish view publication for the surviving runs after an application cancel."""
+    def resume_after_item_cancel(self):
+        """Keep progress on the surviving run set after stopping item application."""
+        self.reset()
+        self.show()
+
+    def begin_workspace_publication(self):
+        """Permit cancellation once the browser and model own the applied runs."""
         self._phase = RestorePhase.FINALIZING
-        if self.wasCanceled():
-            self.reset()
-            self.show()
-        self.setCancelButton(None)
 
-    @override
-    def closeEvent(self, event):
-        if self._phase is RestorePhase.FINALIZING:
-            event.ignore()
-            return
-        super().closeEvent(event)
-
-    @override
-    def reject(self):
-        if self._phase is not RestorePhase.FINALIZING:
-            super().reject()
+    @Slot()
+    def _cancelled(self):
+        if self._worker is not None and self._loop.isRunning():
+            self._loop.quit()
 
     @Slot(object)
     def _finished(self, result):

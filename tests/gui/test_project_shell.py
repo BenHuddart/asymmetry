@@ -338,17 +338,8 @@ def test_bulk_load_gate_blocks_other_tab(
 
     assert page2._load_paths_with_progress(["x.dat"]) == {}
     assert page2.statusBar().currentMessage() == mw_module._BULK_LOAD_BUSY_MESSAGE
-    assert page2._apply_items_with_progress("t", [("a", lambda: None)]) is False
-
-
-def test_apply_items_marks_page_busy_for_the_close_guards(shell: ProjectShell) -> None:
-    page = shell.add_project()
-    seen: list[bool] = []
-
-    page._apply_items_with_progress("t", [("a", lambda: seen.append(page._bulk_load_active))])
-
-    assert seen == [True]
-    assert page._bulk_load_active is False
+    assert not page2._open_project_file("other.asymp")
+    assert len(shell.pages()) == 2
 
 
 # ── window() resolves the shell's UI manager for an embedded page ────────

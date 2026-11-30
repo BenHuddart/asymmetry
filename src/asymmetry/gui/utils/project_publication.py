@@ -19,9 +19,14 @@ def publish_project(window, application, acquisitions, project_path, dialog):
     previous = window._restoring_project
     window._restoring_project = True
     try:
-        dialog.apply_phases(
+        completed = dialog.apply_phases(
             _project_phases(window, application.prepared, acquisitions, dialog, project_path)
         )
+        if not completed:
+            window._project_load_incomplete = True
+            message = "Project workspace restoration cancelled — applied runs retained."
+            window._log_panel.log(message)
+            window.statusBar().showMessage(message)
     finally:
         window._restoring_project = previous
 
@@ -72,7 +77,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
                 f"re-applied ({len(loaded_run_numbers)} of {len(datasets_info)} runs). "
                 "The project is PARTIALLY loaded — saving it now would drop the missing runs."
             )
-        dialog.finalize_publication()
+            dialog.resume_after_item_cancel()
         yield "Restoring Data Browser…"
 
     for entry in datasets_info:
@@ -85,6 +90,9 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     lost_combined_runs = {int(ci["combined_run_number"]) for ci in combined_datasets_info} - set(
         window._data_browser._combined_datasets
     )
+    window._restore_frequency_spectra_state(state.get("fourier_spectra_state"))
+    window._restore_frequency_representations(prepared.model, lost_combined_runs)
+    dialog.begin_workspace_publication()
     window._data_browser.restore_state(dict(state.get("browser_state", {})))
     window._sync_temperature_log_option_action()
     window._sync_field_log_option_action()
@@ -115,8 +123,6 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
         window._render_current_selection_plot()
     yield "Restoring frequency results…"
 
-    window._restore_frequency_spectra_state(state.get("fourier_spectra_state"))
-    window._restore_frequency_representations(prepared.model, lost_combined_runs)
     if window._plot_workspace.active_domain() == "frequency":
         window._sync_frequency_plot_for_current_dataset()
     if (

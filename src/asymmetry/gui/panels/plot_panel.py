@@ -322,7 +322,9 @@ class PlotPanel(QWidget):
         self._domain = "frequency" if str(domain).strip().lower() == "frequency" else "time"
         #: Host-injected counts-first re-reduction hook for display bunching
         #: Histogram-backed bunching requires this provider; curve-only panels do not.
-        self._counts_rebunch_provider: Callable[[MuonDataset, int], MuonDataset] | None = None
+        self._counts_rebunch_provider: Callable[[MuonDataset, int], MuonDataset | None] | None = (
+            None
+        )
         self._render_context: Callable[[], object] | None = None
         self._current_time_view_mode = "fb_asymmetry"
         self._connect_points = False
@@ -2738,7 +2740,7 @@ class PlotPanel(QWidget):
 
     def set_counts_rebunch_provider(
         self,
-        provider: Callable[[MuonDataset, int], MuonDataset] | None,
+        provider: Callable[[MuonDataset, int], MuonDataset | None] | None,
         *,
         render_context: Callable[[], object] | None = None,
     ) -> None:

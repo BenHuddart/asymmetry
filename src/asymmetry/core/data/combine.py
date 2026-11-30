@@ -278,7 +278,9 @@ def _retain_acquisitions(grouping, runs, coefficients, *, cancel_check=None):
         grouping["period_reference_exposure"] = exposures
 
 
-def reduce_combined_run(run: Run, *, reference=None, cancel_check=None) -> MuonDataset:
+def reduce_combined_run(
+    run: Run, *, reference=None, reference_resolver=None, cancel_check=None
+) -> MuonDataset:
     """Reduce canonical counts and retained variance through the normal owner."""
     from asymmetry.core.io import resolve_background_reference
     from asymmetry.core.transform.background import resolve_background_mode
@@ -294,9 +296,13 @@ def reduce_combined_run(run: Run, *, reference=None, cancel_check=None) -> MuonD
         and correction_flags_from_grouping(run.grouping).use_background
         and resolve_background_mode(run.grouping) == "reference_run"
     ):
-        reference = resolve_background_reference(
-            run.grouping.get("background_run"),
-            sample_exposure=ReferenceExposure.from_grouping(run.grouping),
+        reference = (
+            reference_resolver(run.grouping)
+            if reference_resolver is not None
+            else resolve_background_reference(
+                run.grouping.get("background_run"),
+                sample_exposure=ReferenceExposure.from_grouping(run.grouping),
+            )
         )
     reduced = prepare_histogram_asymmetry(
         run, merge=1, facility=None, reference=reference, cancel_check=cancel_check
@@ -322,6 +328,7 @@ def combine_dataset_runs(
     *,
     run_number: int,
     operation: str,
+    reference_resolver=None,
     cancel_check=None,
 ) -> MuonDataset:
     """Prepare the common reduction for an interactive or restored combination."""
@@ -343,7 +350,9 @@ def combine_dataset_runs(
         cancel_check=cancel_check,
         label=(" + " if operation == "coadd" else " − ").join(map(str, run_numbers)),
     )
-    reduced = reduce_combined_run(combined, cancel_check=cancel_check)
+    reduced = reduce_combined_run(
+        combined, reference_resolver=reference_resolver, cancel_check=cancel_check
+    )
     if scaling is not None:
         reduced.metadata["reference_scaling"] = scaling.provenance()
         reduced.metadata["reference_scale_summary"] = scaling.summary()

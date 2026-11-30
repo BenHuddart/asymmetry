@@ -584,3 +584,77 @@ def test_computed_scan_uses_direct_captured_recipe_for_source_status(
     fresh = reduce_run(load(str(sources[0])).run, ReductionSettings(alpha=1.0, alpha_source="user"))
     window._data_browser.add_dataset(fresh)
     assert "Historical source contents" in window._series_stale_reason(series, None)
+
+
+@pytest.mark.parametrize("number_only", [True, False], ids=["loaded-number", "changed-external"])
+def test_legacy_combination_uses_checked_shared_reference(
+    number_only, qapp, tmp_path, monkeypatch, window
+):
+    from asymmetry.core.io.nexus_writer import write_nexus_v1
+    from asymmetry.core.project import restore
+    from asymmetry.core.project.grouping_request import persistent_grouping_for_run
+    from tests.core.test_workflow_reduction import _continuous_run
+
+    def write(number, extra_counts=0):
+        run = _continuous_run(0)
+        run.run_number = number
+        run.histograms[0].counts[:] += extra_counts
+        path = tmp_path / f"run{number}.nxs"
+        write_nexus_v1(run, path)
+        return path
+
+    def dataset_entry(path):
+        dataset = load(str(path))
+        return {
+            "run_number": dataset.run_number,
+            "source_file": str(path),
+            "source_binding": dataset.run.source_binding.to_dict(),
+            "grouping_overrides": persistent_grouping_for_run(dataset.run),
+        }
+
+    reference = write(90)
+    samples = [dataset_entry(write(number, 100)) for number in (11, 12)]
+    for sample in samples:
+        request = {
+            "run_number": 90,
+            "scale_request": {"mode": "manual", "coefficient": 0.1},
+        }
+        if not number_only:
+            request["source_file"] = str(reference)
+        sample["grouping_overrides"].update(
+            background_mode="reference_run", background_correction=True, background_run=request
+        )
+
+    project = tmp_path / "combined-reference.asymp"
+    save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": [dataset_entry(reference), *samples] if number_only else samples,
+            "combined_datasets": [{"combined_run_number": -1, "source_run_numbers": [11, 12]}],
+        },
+        project,
+    )
+
+    if not number_only:
+        combine = restore.combine_dataset_runs
+
+        def changed_before_combining(*args, **kwargs):
+            write(90, 5)
+            return combine(*args, **kwargs)
+
+        monkeypatch.setattr(restore, "combine_dataset_runs", changed_before_combining)
+
+    assert window._open_project_file(str(project))
+    row = window._data_browser.get_dataset(-1)
+    if number_only:
+        assert row.run is not None
+        assert row.histogram_observation.reference.run_number == 90
+        assert (
+            row.histogram_observation.reference.content_identity
+            == window._data_browser.get_dataset(90).run.source_binding.observed
+        )
+    else:
+        assert row.run is None
+        assert "after verification" in row.metadata["correction_error"]
+        assert window._data_browser.get_dataset(11) is not None
+        assert window._data_browser.get_dataset(12) is not None

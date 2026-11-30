@@ -195,6 +195,11 @@ class ProjectShell(QWidget):
     def open_project(self, path: str) -> None:
         """Open the project at *path*, in the current tab if it is still untouched."""
         page = self.current_page()
+        if page._queue_project_replacement(path):
+            return
+        if any(project._bulk_load_active for project in self.pages()):
+            page._open_project_file(path)
+            return
         if (
             page._dirty
             or page._current_project_path is not None

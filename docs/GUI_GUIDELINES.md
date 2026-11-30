@@ -279,15 +279,14 @@ revisions. Only the active publication is retained, including its full-resolutio
 readout arrays. Connector geometry is selected again for the final axes width
 and output resolution, independently of the marker/error-bar budget.
 
-**Loops that must touch widgets get the chunked runner.** Work that mutates
-widgets or window state cannot go to a worker; if it is a bounded-item loop
-(project restore's per-dataset grouping re-application), run it through
-`MainWindow._apply_items_with_progress` — one item per event-loop turn behind
-a cancellable window-modal progress dialog, cancel stopping at an item
-boundary. `QApplication.processEvents()` inside a loop is banned (the harness
-enforces it): it invites re-entrancy while still freezing between calls. A loop
-adding datasets to the browser runs inside `DataBrowserPanel.batch_updates()`,
-because per-add table rebuilds are O(n²).
+**Publish project state in bounded GUI phases.** Project open prepares
+acquisitions with `TaskRunner`. The same `ProjectPreparation` dialog owns
+publication: `apply_phases()` installs browser rows and restores workspace
+panels on separate event-loop turns. Cancellation during preparation leaves
+the outgoing project intact. Once application begins, cancellation keeps the
+installed runs and marks the project incomplete. Additions to the browser
+use `DataBrowserPanel.batch_updates()` to avoid per-row table rebuilds.
+`QApplication.processEvents()` inside a loop is banned by the harness.
 
 **Session state snapshots hold analysis results by reference.** A panel's
 `get_state()`/`restore_state()` pair is usually *both* the project-persistence

@@ -624,6 +624,7 @@ def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypa
     from asymmetry.gui.utils import project_sources
 
     path, window, dataset = unprofiled_run
+    window._data_browser.select_runs({42})
     tab = _tab(window)
     tab._set_composite_model(_EXP)
     window._plot_panel.set_fit_range(np.nextafter(dataset.time[0], np.inf), dataset.time[-1])
@@ -641,11 +642,14 @@ def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypa
     save_project(state, project)
 
     reopened = MainWindow()
-    reopened._open_project_file(str(project))
+    assert reopened._open_project_file(str(project))
+    assert [item.run_number for item in reopened._data_browser.get_all_datasets()] == [42]
+    assert [item.run_number for item in reopened._data_browser.get_selected_datasets()] == [42]
     reopened._on_dataset_selected(42)
     reopened._plot_workspace.set_active_view("fb_asymmetry")
     restored = reopened._data_browser.get_dataset(42)
     assert restored.effective_recipe == dataset.effective_recipe
+    assert restored.histogram_observation.identity == dataset.histogram_observation.identity
     for expected, actual in (
         (dataset.time, restored.time),
         (dataset.asymmetry, restored.asymmetry),

@@ -80,8 +80,11 @@ preparation step keeps the outgoing session.
 
 Once Asymmetry starts applying **Restoring runs…** and **Restoring combined runs…**,
 **Cancel** keeps the items already applied and finishes restoring the workspace for
-that partial session. The log states **The project is PARTIALLY loaded — saving it now
-would drop the missing runs.** Saving requires the incomplete-project confirmation.
+that partial session. **Cancel** during workspace restoration keeps the installed
+runs and stops the remaining view updates. The log reports **Project workspace
+restoration cancelled — applied runs retained.** For a partial run restore, the
+log states **The project is PARTIALLY loaded — saving it now would drop the
+missing runs.** Saving either kind of incomplete project requires confirmation.
 
 .. image:: /_generated/screenshots/project_rejection.png
    :alt: A contextual malformed-project error in the log with retained unsaved synthetic Gaussian-field data.

@@ -188,7 +188,11 @@ from asymmetry.core.project.profiles import (
     profile_fingerprint_for_run,
     resolve_effective_grouping,
 )
-from asymmetry.core.project.restore import prepare_project_acquisitions
+from asymmetry.core.project.restore import (
+    prepare_project_acquisitions,
+    prepare_workspace_grouping,
+    project_reference,
+)
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
 from asymmetry.core.representation import (
     FitSeries,
@@ -788,6 +792,8 @@ class MainWindow(QMainWindow):
         self._autosave = ProjectAutosave(self)
         self._bulk_load_active = False  # True while a bulk load's nested loop runs
         self._bulk_load_cancel: Callable[[], None] | None = None
+        self._project_restore: ProjectPreparation | None = None
+        self._replacement_project_path: str | None = None
         self._fourier_compute_active = False  # True while a background FFT runs
         self._fourier_phase_estimate_active = False  # True while auto-phase runs
         self._fourier_apodisation_suggest_active = False  # True while apodisation suggestion runs
@@ -2507,6 +2513,11 @@ class MainWindow(QMainWindow):
         if not axis or axis == "ALL":
             return 0
 
+        apply = (
+            self._restore_workspace_grouping
+            if self._restoring_project and self._project_restore is not None
+            else self._apply_grouping_settings_to_dataset
+        )
         updated = 0
         for dataset in targets:
             if dataset is None:
@@ -2536,7 +2547,7 @@ class MainWindow(QMainWindow):
             payload["backward_group"] = bwd_gid
             payload["vector_axis"] = axis
 
-            applied, _ = self._apply_grouping_settings_to_dataset(dataset, payload)
+            applied, _ = apply(dataset, payload)
             if applied:
                 updated += 1
 
@@ -3557,77 +3568,6 @@ class MainWindow(QMainWindow):
                 f"File loading cancelled after {len(results)} of {len(paths)} file(s)."
             )
         return results
-
-    def _apply_items_with_progress(
-        self,
-        title: str,
-        items: list[tuple[str, Callable[[], None]]],
-    ) -> bool:
-        """Apply bounded GUI work in order, one item per event-loop turn.
-
-        Window-modal progress permits cancellation between items, retaining
-        completed work and returning False; item exceptions propagate unchanged."""
-        global _bulk_load_owner
-
-        if not items:
-            return True
-        if _bulk_load_owner is not None and _bulk_load_owner is not self:
-            self.statusBar().showMessage(_BULK_LOAD_BUSY_MESSAGE)
-            self._log_panel.log(_BULK_LOAD_BUSY_MESSAGE)
-            return False
-
-        dialog = QProgressDialog(title, "Cancel", 0, len(items), self)
-        dialog.setWindowTitle(title)
-        dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        # Don't flash a dialog for loops that finish quickly.
-        dialog.setMinimumDuration(400)
-        dialog.setAutoClose(False)
-        dialog.setAutoReset(False)
-
-        loop = QEventLoop()
-        state: dict[str, object] = {"index": 0, "cancelled": False, "error": None}
-
-        def step() -> None:
-            if dialog.wasCanceled():
-                state["cancelled"] = True
-                loop.quit()
-                return
-            index = int(state["index"])  # type: ignore[arg-type]
-            if index >= len(items):
-                loop.quit()
-                return
-            label, fn = items[index]
-            dialog.setValue(index)
-            dialog.setLabelText(f"{label} ({index + 1}/{len(items)})…")
-            try:
-                fn()
-            except BaseException as exc:  # noqa: BLE001 — re-raised below unchanged
-                state["error"] = exc
-                loop.quit()
-                return
-            state["index"] = index + 1
-            QTimer.singleShot(0, step)
-
-        _bulk_load_owner = self
-        # Same busy state as the file load, so a close attempt mid-loop defers
-        # (and cancels at the next item boundary) instead of tearing down the
-        # window under the queued steps.
-        self._bulk_load_active = True
-        self._bulk_load_cancel = dialog.cancel
-        QTimer.singleShot(0, step)
-        try:
-            loop.exec()
-        finally:
-            self._bulk_load_active = False
-            self._bulk_load_cancel = None
-            _bulk_load_owner = None
-        dialog.close()
-        dialog.deleteLater()
-
-        error = state["error"]
-        if error is not None:
-            raise error  # type: ignore[misc]  # the item's own exception, unchanged
-        return not bool(state["cancelled"])
 
     def _load_files(self, paths: list[str]) -> None:
         """Load multiple data files."""
@@ -4752,27 +4692,76 @@ class MainWindow(QMainWindow):
                 self._capture_time_results([dataset])
         return applied, outcomes
 
+    def _restore_workspace_grouping(self, dataset, request):
+        """Preserve run identity when installing a projection prepared for a saved view."""
+        run = dataset.run
+        detached = replace(
+            dataset,
+            run=replace(run, grouping=dict(run.grouping)),
+            metadata=dict(dataset.metadata),
+        )
+        if request.get("background_run") is not None:
+            request = dict(request, background_run=copy.deepcopy(request["background_run"]))
+        resolve_reference = partial(
+            project_reference,
+            self._project_source_application,
+            datasets=tuple(self._data_browser.get_all_datasets()),
+            cache=dict(self._background_run_cache),
+            source_request=run.grouping.get("background_run"),
+        )
+
+        def prepare(cancel_check):
+            return prepare_workspace_grouping(
+                detached,
+                request,
+                partial(resolve_reference, checkpoint=cancel_check),
+                cancel_check=cancel_check,
+            )
+
+        result = self._prepare_workspace_reduction(prepare, label="Preparing saved projection…")
+        if result is None:
+            return False, {}
+        updated, applied, outcomes = result
+        if applied:
+            self._reduction_cache.invalidate_run(run)
+            run.grouping = updated.run.grouping
+            run.instrument_choice = updated.run.instrument_choice
+            updated.run = run
+            vars(dataset).update(vars(updated))
+        return applied, outcomes
+
+    def _prepare_workspace_reduction(self, prepare, *, label):
+        """Use the current restore's worker and progress for a view-derived request."""
+        dialog = self._project_restore
+        dialog.prepare_phase(label)
+
+        def run(worker):
+            try:
+                return prepare(cancel_check=partial(check_task_cancelled, worker))
+            except (ValueError, OSError) as exc:
+                return exc
+
+        return dialog.run(self._tasks, keep_open=True, operation=run)
+
     def _counts_first_rebunched_dataset(
         self, dataset: MuonDataset, extra_bunch_factor: int
-    ) -> MuonDataset:
+    ) -> MuonDataset | None:
         observation = dataset.histogram_observation
         if observation is None:
             raise ValueError("Counts-first bunching requires a resolved histogram observation.")
-        refresh_reference_timing_requests(self._data_browser.get_all_datasets())
-        grouping = observation.source.grouping
-        flags = correction_flags_from_grouping(grouping)
-        reference = (
-            self._resolve_background_reference(
-                grouping | {"background_run": copy.deepcopy(grouping.get("background_run"))},
-                **(
-                    {"source_request": grouping.get("background_run")}
-                    if self._restoring_project
-                    else {}
-                ),
+        restoring = self._restoring_project and self._project_restore is not None
+        reference = None
+        if not restoring:
+            refresh_reference_timing_requests(self._data_browser.get_all_datasets())
+            grouping = observation.source.grouping
+            flags = correction_flags_from_grouping(grouping)
+            reference = (
+                self._resolve_background_reference(
+                    grouping | {"background_run": copy.deepcopy(grouping.get("background_run"))},
+                )
+                if flags.use_background and resolve_background_mode(grouping) == "reference_run"
+                else None
             )
-            if flags.use_background and resolve_background_mode(grouping) == "reference_run"
-            else None
-        )
         if reference is not None:
             content = histogram_content_key(reference.histograms, self)
             if content is None:
@@ -4796,7 +4785,14 @@ class MainWindow(QMainWindow):
         key = (observation.identity, observation.binning, extra_bunch_factor)
 
         def compute():
-            result = prepare_wizard_dataset(selected, extra_bunch_factor)
+            prepare = partial(prepare_wizard_dataset, selected, extra_bunch_factor)
+            result = (
+                self._prepare_workspace_reduction(prepare, label="Preparing saved binning…")
+                if restoring
+                else prepare()
+            )
+            if result is None:
+                return None
             return replace(
                 result,
                 run=None,
@@ -4811,6 +4807,8 @@ class MainWindow(QMainWindow):
             compute,
             lambda result: result.time.nbytes + result.asymmetry.nbytes + result.error.nbytes,
         )
+        if prepared is None:
+            return None
         return replace(
             prepared,
             metadata=asymmetry_reduction_metadata(dataset.metadata, prepared.metadata),
@@ -10371,6 +10369,11 @@ class MainWindow(QMainWindow):
                             self._reduction_cache,
                             self._resolve_background_reference,
                             self,
+                            prepare_project=(
+                                self._prepare_workspace_reduction
+                                if self._restoring_project and self._project_restore is not None
+                                else None
+                            ),
                         )
                     except InvalidGroupingError as exc:
                         unavailable[int(source.run_number)] = str(exc)
@@ -14401,6 +14404,8 @@ class MainWindow(QMainWindow):
             source.metadata = dict(dataset.metadata) | rotated_tags
         if analysis_dataset is None or snapshot is not None:
             analysis_dataset = self._plot_panel.get_analysis_dataset(source)
+        if analysis_dataset is None:
+            return None
         crop = self._plot_panel.get_fit_dataset(analysis_dataset, requested)
         if entry is None:
             try:
@@ -14598,6 +14603,7 @@ class MainWindow(QMainWindow):
             return
         if self._defer_project_change_while_saving():
             return
+        self._replacement_project_path = None
         self._autosave.reset()
         self._clear_all_state()
         self._current_project_path = None
@@ -14627,9 +14633,30 @@ class MainWindow(QMainWindow):
         if self._shell is not None:
             self._shell.open_project(path)
             return
+        if self._queue_project_replacement(path):
+            return
         if not self._maybe_save("opening another project"):
             return
         self._open_project_file(path)
+
+    def _queue_project_replacement(self, path: str) -> bool:
+        """Replace this tab's active restore after its guarded event loop unwinds."""
+        if self._project_restore is None and self._replacement_project_path is None:
+            return False
+        self._replacement_project_path = path
+        if self._project_restore is not None:
+            self._bulk_load_cancel()
+        return True
+
+    def _open_project_replacement(self) -> None:
+        """Start the latest queued path on the page that owned the abandoned restore."""
+        path, self._replacement_project_path = self._replacement_project_path, None
+        if path is None:
+            return
+        if self._shell is None:
+            self._open_project_request(path)
+        else:
+            self._open_project_file(path)
 
     def _on_save_project(self) -> None:
         """Save the current project to its existing path, or prompt if new."""
@@ -14884,10 +14911,6 @@ class MainWindow(QMainWindow):
         if self._defer_project_change_while_saving():
             return False
         if self._bulk_load_active or _bulk_load_owner is not None:
-            # Restoring clears all state first, then prefetches data files via
-            # _load_paths_with_progress — which the in-progress bulk load's
-            # re-entrancy guard would refuse, leaving a wiped, run-less session
-            # labelled as the project. Refuse the open up front instead.
             self.statusBar().showMessage(
                 "Finish or cancel the current file load before opening a project."
             )
@@ -15409,6 +15432,7 @@ class MainWindow(QMainWindow):
         """Own this physical window until its prepared project has been published."""
         global _bulk_load_owner
         dialog = ProjectPreparation(self)
+        self._project_restore = dialog
         _bulk_load_owner = self
         self._bulk_load_active = True
         self._bulk_load_cancel = dialog.cancel_preparation
@@ -15418,8 +15442,11 @@ class MainWindow(QMainWindow):
             self._bulk_load_cancel = None
             self._bulk_load_active = False
             _bulk_load_owner = None
+            self._project_restore = None
             dialog.hide()
             dialog.deleteLater()
+            if self._replacement_project_path is not None:
+                QTimer.singleShot(0, self, self._open_project_replacement)
 
     def _prepare_project_application(self, dialog, path, state=None):
         prepared = (
@@ -15439,6 +15466,7 @@ class MainWindow(QMainWindow):
         if application is None:
             return None
         dialog.prepare_phase("Reading project data…")
+        self._perf_logging_is_enabled()
         load_file = self._load_file
 
         def prepare_acquisitions(worker):
@@ -15732,6 +15760,7 @@ class MainWindow(QMainWindow):
         if self._defer_project_change_while_saving():
             event.ignore()
             return
+        self._replacement_project_path = None
         self._autosave.close(remove_saved=True)
         self._shutdown_workers()
         super().closeEvent(event)
