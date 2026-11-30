@@ -837,7 +837,12 @@ def test_project_reopens_single_rotating_projection_on_its_worker(monkeypatch, q
     monkeypatch.setattr(mainwindow.MainWindow, "_load_file", sample_method(make_run))
     first = mainwindow.MainWindow()
     first._project_model.rotating_frames[number] = _frame(rf_phase_deg=35.0)
-    panel = _show(first, make_run(str(source)))
+    dataset = make_run(str(source))
+    applied, _ = first._apply_grouping_settings_to_dataset(
+        dataset, first._extract_grouping_overrides(dataset)
+    )
+    assert applied
+    panel = _show(first, dataset)
     _rotate(panel)
     bar = panel._projection_bar
     bar.set_selected(["P_x"])

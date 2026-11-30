@@ -166,10 +166,12 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     window._update_selected_datasets()
 
     restored_axis = window._normalize_vector_axis(plot_state.get("polarization_axis"))
-    if restored_axis == "ALL":
-        # restore_state redraws via plot_dataset(dataset), which is a single
-        # axis path. Force a selection-aware rerender so ALL mode shows
-        # stacked vector subplots immediately after project load.
+    rotating = (
+        window._plot_workspace.active_view() == "fb_asymmetry"
+        and window._plot_panel.frame_rotating()
+    )
+    if restored_axis == "ALL" or rotating:
+        # The ordinary plot restore cannot render a vector cohort before its chips are bound.
         window._render_current_selection_plot()
         window._refresh_vector_axis_selector()
 
