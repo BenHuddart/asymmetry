@@ -65,6 +65,7 @@ class TestProjectRestore:
         )
         assert combined_id is not None
         state = window1.collect_project_state()
+        window1._clear_dirty()
         window1.close()
 
         runs_by_path = {str(path): rn for rn, path in source_files.items()}

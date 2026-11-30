@@ -8159,9 +8159,8 @@ class PlotPanel(QWidget):
 
         self._active_label_group_id = None
         self._current_polarization_axis = self._axis_canonical_key(state.get("polarization_axis"))
-        # Seed the selected subset so a restored stacked-subplot view reopens
-        # with the exact projections it was saved with (the chip bar is rebuilt
-        # later by _refresh_vector_axis_selector, which reads this).
+        # Saved chips take precedence over any provisional selection from Browser restore.
+        self._projection_bar.set_projections([])
         raw_selection = state.get("projection_selection")
         self._selected_projection_labels = (
             [str(label) for label in raw_selection if label]
