@@ -179,6 +179,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Diagnostic…** is available after the first fit of a freshly loaded run.
 - The inspector keeps its width when you switch views, and View → Reset layout
   now re-docks the Data Browser and Log and restores the inspector width.
+- Load Run Range rescans a typed folder and limits the suggested range to the
+  shown prefix.
 
 ### Documentation
 
