@@ -5877,18 +5877,15 @@ class MainWindow(QMainWindow):
 
         Qt can leave the tabs hidden after a programmatic show/hide cycle.
         """
-        docks = self._inspector_deck_docks()
-        visible = [dock for dock in docks if dock.isVisible()]
-        if len(visible) < 2:
-            return
-        # Inactive tabs can report stale widths while Qt parks them outside the window.
-        width = max(
-            (dock.width() for dock in visible if dock.geometry().intersects(self.rect())),
-            default=0,
-        )
-        if width:
-            self.resizeDocks(docks, [width] * len(docks), Qt.Orientation.Horizontal)
-        dock_titles = {dock.windowTitle() for dock in visible}
+        dock_titles = set()
+        for dock in self._inspector_deck_docks():
+            if not dock.isVisible() or not self.tabifiedDockWidgets(dock):
+                continue
+            dock_titles.add(dock.windowTitle())
+            # Qt resizes a tab group through one member. Only the presented pane
+            # has the real width; inactive panes are parked outside the window.
+            if dock.geometry().intersects(self.rect()):
+                self.resizeDocks([dock], [dock.width()], Qt.Orientation.Horizontal)
         direct_only = Qt.FindChildOption.FindDirectChildrenOnly
         for tab_bar in self.findChildren(QTabBar, options=direct_only):
             tab_texts = {tab_bar.tabText(i) for i in range(tab_bar.count())}

@@ -160,6 +160,28 @@ def test_inspector_view_switch_keeps_width_after_narrowing_a_different_tab(shown
     assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
 
 
+def test_view_switch_preserves_independently_docked_inspector_widths(shown_window) -> None:
+    window, app = shown_window
+    fit, spectrum = window._dock_fit, window._dock_fourier
+    parameters = window._dock_fit_parameters
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, parameters)
+    window.resizeDocks([parameters, fit, spectrum], [600, 290, 290], Qt.Orientation.Horizontal)
+    _settle(app)
+    assert spectrum in window.tabifiedDockWidgets(fit)
+    assert not window.tabifiedDockWidgets(parameters)
+    assert (parameters.width(), spectrum.width()) == pytest.approx((600, 290), abs=2)
+    browser_width = window._dock_data_browser.width()
+
+    for view, presented in (("fb_asymmetry", fit), ("frequency", spectrum)):
+        window._plot_workspace.set_active_view(view)
+        _settle(app)
+        assert window._plot_workspace.active_view() == view
+        assert (parameters.width(), presented.width()) == pytest.approx((600, 290), abs=2)
+        assert window._dock_data_browser.width() == browser_width
+
+
 def test_reset_layout_menu_restores_inspector_width_in_fft_view(shown_window) -> None:
     window, app = shown_window
     group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
