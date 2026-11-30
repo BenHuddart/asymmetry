@@ -85,6 +85,9 @@ The main window has four main areas:
 3. **Analysis Panels** (right): Fit and Fourier controls
 4. **Log Panel** (bottom): Status messages and command history
 
+**View → Reset layout** re-docks every panel and restores the default sizes;
+a panel's **↗** button floats it or docks it again.
+
 Analysis workflows
 ------------------
 

@@ -163,6 +163,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   centre by floating-point rounding. Saved Single fit overlays cover the
   verified fitted centres.
 - **Diagnostic…** is available after the first fit of a freshly loaded run.
+- The inspector keeps its width when you switch views, and View → Reset layout
+  now re-docks the Data Browser and Log and restores the inspector width.
 
 ## [0.29.0] - 2026-11-25
 

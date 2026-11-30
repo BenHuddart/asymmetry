@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication,
@@ -219,12 +219,15 @@ class UIManager(QObject):
         on top of this via _apply_inspector_for_domain.
         """
         window = self._window
-        window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, window._dock_data_browser)
-        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, window._dock_fourier)
-        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, window._dock_fit)
-        window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, window._dock_fit_parameters)
-        window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, window._dock_log)
-        for dock in (window._dock_fourier, window._dock_fit, window._dock_fit_parameters):
+        default_areas = (
+            (window._dock_data_browser, Qt.DockWidgetArea.LeftDockWidgetArea),
+            (window._dock_fourier, Qt.DockWidgetArea.RightDockWidgetArea),
+            (window._dock_fit, Qt.DockWidgetArea.RightDockWidgetArea),
+            (window._dock_fit_parameters, Qt.DockWidgetArea.RightDockWidgetArea),
+            (window._dock_log, Qt.DockWidgetArea.BottomDockWidgetArea),
+        )
+        for dock, area in default_areas:
+            window.addDockWidget(area, dock)
             dock.setFloating(False)
         window.tabifyDockWidget(window._dock_fourier, window._dock_fit)
         window.tabifyDockWidget(window._dock_fit, window._dock_fit_parameters)
@@ -237,15 +240,6 @@ class UIManager(QObject):
         window._dock_log.setVisible(defaults["log"])
         window.resizeDocks([window._dock_data_browser], [330], Qt.Orientation.Horizontal)
         window.resizeDocks([window._dock_log], [112], Qt.Orientation.Vertical)
-        # Restore the inspector deck to its controls-fitting default width via
-        # the same helper the launch path uses — the deck panes are tabified into
-        # one region and must be resized as a group (the stale single-dock resize
-        # this replaced left Reset Layout inconsistent with the launch default).
-        # Mirror __init__ + showEvent: a synchronous pass seeds the layout, and a
-        # deferred pass makes the width stick once the relayout from the re-add/
-        # tabify above has settled.
-        window._apply_default_dock_widths()
-        QTimer.singleShot(0, window, window._apply_default_dock_widths)
 
     def build_stylesheet(self, scale: float) -> str:
         """Return the global stylesheet block for the requested scale.
