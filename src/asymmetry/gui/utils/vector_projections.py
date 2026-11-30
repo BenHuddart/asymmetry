@@ -141,6 +141,9 @@ def _prepare_vector(dataset, reference_resolver, parent, operation, *, prepare_p
             reference = dataset.histogram_observation.reference
         if reference is None:
             raise CorrectionUnavailableError("The selected projection has no captured reference.")
+        if prepare_project is not None:
+            # The captured t0 table belongs to the original F/B detector pair.
+            reference = replace(reference, resolved_timing=None)
     prepare = partial(
         operation,
         run,
