@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import math
 import os
+import sys
+from dataclasses import replace
 from types import SimpleNamespace
 
+import h5py
 import numpy as np
 import pytest
 
@@ -28,10 +31,16 @@ from asymmetry.core.fitting.engine import FitResult  # noqa: E402
 from asymmetry.core.fitting.input_attribution import fit_input_attribution  # noqa: E402
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations  # noqa: E402
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E402
+from asymmetry.core.fitting.time_response import TimeResponse  # noqa: E402
+from asymmetry.core.project import GroupingProfile, save_project  # noqa: E402
+from asymmetry.core.project.profiles import profile_fingerprint_for_run  # noqa: E402
 from asymmetry.core.representation import FitSlot, RepresentationType  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
 from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY  # noqa: E402
+from tests._qt_helpers import wait_for  # noqa: E402
+from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset  # noqa: E402
+from tests.io.test_nexus_grouping_declarations import grouping_file  # noqa: E402
 
 _RUN = 500
 _EXP = CompositeModel(["Exponential", "Constant"], operators=["+"])
@@ -195,6 +204,166 @@ def test_opening_a_saved_fit_restores_its_form_and_swaps_the_curves(mw) -> None:
     assert _hint(mw) == ""
 
 
+@pytest.mark.parametrize(
+    ("response", "history_matches"),
+    [(TimeResponse(), True), (TimeResponse("double_delta", 0.4), True), (TimeResponse(), False)],
+)
+def test_saved_single_overlay_includes_only_verified_centres_beyond_rounded_bound(
+    mw, response, history_matches
+):
+    panel = mw._plot_panel
+    lower, upper = 0.2, 0.3
+    centre = np.nextafter(lower, -np.inf)
+    dataset = mw._data_browser.get_dataset(_RUN)
+    dataset.time[2] = centre
+    mw._on_dataset_selected(_RUN)
+    panel.set_fit_range(lower, upper)
+    _fit(mw, _EXP.with_time_response(response))
+    if not history_matches:
+        dataset.asymmetry = dataset.asymmetry.copy()
+        dataset.asymmetry[2] += 0.5
+        mw._on_dataset_selected(_RUN)
+    panel.set_fit_range(0.1, upper)
+    _fit(mw, _GAUSS)
+    _, fit_set = _fit_set(mw)
+    saved = fit_set.fits[0]
+
+    assert CompositeModel.from_dict(saved.model).time_response == response
+    assert saved.fit_range == {"min": lower, "max": upper}
+    assert saved.result["input_attribution"]["min"] == centre
+    overlay = panel._fit_curves_by_key[(_RUN, None, SAVED_FIT_ID_PREFIX + saved.fit_id)]
+    assert overlay[0][0] == (centre if history_matches else lower)
+
+    _tab(mw).saved_fit_open_requested.emit(saved.fit_id)
+    reopened = panel._fit_curves_by_key[(_RUN, None, SINGLE_FIT_ID)]
+    np.testing.assert_array_equal(reopened[0], overlay[0])
+    np.testing.assert_array_equal(reopened[1], overlay[1])
+    assert panel.get_fit_range() == (lower, upper)
+
+
+def test_saved_alternate_overlay_refreshes_when_its_projection_is_bound(mw, _isolated_gui_state):
+    dataset = _make_two_period_vector_dataset(7454)
+    browser, panel = mw._data_browser, mw._plot_panel
+    browser.add_dataset(dataset)
+    browser.select_runs({dataset.run_number})
+    panel._on_projection_selection_changed(["P_x"])
+    _fit(mw, _EXP)
+    _fit(mw, _GAUSS)
+    rep = mw._project_model.representation(dataset.run_number, RepresentationType.TIME_FB_ASYMMETRY)
+    px_saved = rep.fit_set("P_x").fits[0]
+    px_key = (dataset.run_number, "P_x", SAVED_FIT_ID_PREFIX + px_saved.fit_id)
+    px_curve = panel._fit_curves_by_key[px_key]
+
+    panel._on_projection_selection_changed(["P_y"])
+    centre = dataset.time[1]
+    lower, upper = np.nextafter(centre, np.inf), dataset.time[-1]
+    panel.set_fit_range(lower, upper)
+    _fit(mw, _EXP)
+    _fit(mw, _GAUSS)
+    py_saved, py_open = rep.fit_set("P_y").fits
+    py_overlay = SAVED_FIT_ID_PREFIX + py_saved.fit_id
+    py_key = (dataset.run_number, "P_y", py_overlay)
+    # The project can carry more digits than the Single tab's range control.
+    py_saved.fit_range["min"] = lower
+    assert py_saved.fit_range == {"min": lower, "max": upper}
+    assert py_saved.result["input_attribution"]["min"] == centre
+
+    panel._on_projection_selection_changed(["P_x"])
+    panel.clear_run_fit(dataset.run_number, py_overlay)
+    mw._sync_saved_fit_overlays()
+    assert panel._fit_curves_by_key[py_key][0][0] == lower
+
+    panel._on_projection_selection_changed(["P_y"])
+    assert all(not entry.stale_reason for entry in mw._saved_fit_catalogue().entries)
+    assert panel._fit_curves_by_key[py_key][0][0] == centre
+    assert panel._fit_curves_by_key[px_key] is px_curve
+    assert rep.fit_set("P_y").open_id == py_open.fit_id
+
+    _tab(mw).saved_fit_compare_requested.emit()
+    compare = mw._saved_fit_compare_window
+    compare.panel.set_b(py_saved.fit_id)
+    _wait_for_curves(compare, py_saved.fit_id)
+    current = compare._curves[py_saved.fit_id][1]
+    assert current.fit[0][0] == current.residuals[0][0] == centre
+    assert not compare._status.text()
+
+    record = mw._bound_record()
+    record.asymmetry = record.asymmetry + 0.5
+    mw._rebind_single_fit_to_active_projection()
+    assert panel._fit_curves_by_key[py_key][0][0] == lower
+    assert panel._fit_curves_by_key[px_key] is px_curve
+    assert rep.fit_set("P_y").open_id == py_open.fit_id
+    assert py_saved.fit_range == {"min": lower, "max": upper}
+    assert all(
+        entry.stale_reason.startswith("Historical fit:")
+        for entry in mw._saved_fit_catalogue().entries
+    )
+
+    compare.panel.set_b(None)
+    compare.panel.set_b(py_saved.fit_id)
+    _wait_for_curves(compare, py_saved.fit_id)
+    historical = compare._curves[py_saved.fit_id][1]
+    assert historical.fit[0][0] == lower
+    assert historical.residuals[0].size == 0
+    assert not compare._status.text()
+    compare.close()
+
+
+def test_opening_historical_fit_with_prearrival_window_restores_form_without_overlay(
+    mw, qapp, monkeypatch
+):
+    panel = mw._plot_panel
+    dataset = mw._data_browser.get_dataset(_RUN)
+    birth = -0.1626
+    dataset.time = np.array([birth, -0.1625756, -0.1625512, 0.3])
+    mw._on_dataset_selected(_RUN)
+    panel.set_fit_range(birth, dataset.time[2])
+    response = TimeResponse("double_delta", -2 * birth)
+    _fit(mw, _EXP.with_time_response(response))
+    panel.set_fit_range(birth, dataset.time[-1])
+    _fit(mw, _GAUSS)
+
+    _, fit_set = _fit_set(mw)
+    historical, current = fit_set.fits
+    historical.fit_range = {"min": -0.163, "max": -0.163}
+    historical.result["computation_revision"] = "21"
+    overlay_id = SAVED_FIT_ID_PREFIX + historical.fit_id
+    panel.clear_run_fit(_RUN, overlay_id)
+
+    mw._sync_saved_fit_overlays()
+    assert overlay_id not in panel.stored_fit_ids(_RUN)
+    mw._on_saved_fit_open_requested(historical.fit_id)
+    assert fit_set.open_id == historical.fit_id
+    assert SINGLE_FIT_ID not in panel.stored_fit_ids(_RUN)
+    assert panel.get_fit_range() == (-0.163, -0.163)
+    assert _tab(mw)._composite_model.time_response == response
+    assert _tab(mw)._composite_model.component_names == _EXP.component_names
+
+    _tab(mw).saved_fit_compare_requested.emit()
+    compare = mw._saved_fit_compare_window
+    wait_for(lambda: bool(compare._status.text()), qapp)
+    assert compare._status.text() == "The saved fit window is outside the model's supported range."
+    assert compare.panel.a_key() == historical.fit_id
+
+    compare.panel.set_a(current.fit_id)
+    current_status = compare._status.text()
+    compare.panel.set_b(historical.fit_id)
+    assert compare._status.text() == "The saved fit window is outside the model's supported range."
+    compare.panel.set_b(None)
+    unpinned_status = compare._status.text()
+    compare.panel.set_b(historical.fit_id)
+
+    exceptions = []
+    monkeypatch.setattr(
+        sys, "excepthook", lambda _type, value, _traceback: exceptions.append(value)
+    )
+    _tab(mw).saved_fit_delete_requested.emit(historical.fit_id)
+    assert not exceptions
+    assert compare.panel.a_key() == current.fit_id
+    assert compare.panel.b_key() is None
+    assert (current_status, unpinned_status, compare._status.text()) == ("", "", "")
+
+
 def test_rename_then_delete_down_to_no_fit(mw) -> None:
     _fit(mw, _EXP)
     _fit(mw, _GAUSS)
@@ -251,6 +420,57 @@ def test_compare_ranks_the_runs_fits_and_opens_a(mw) -> None:
     assert fit_set.open_id == exp.fit_id
     assert _tab(mw)._composite_model.component_names == ["Exponential", "Constant"]
     window.close()
+
+
+def test_failed_projection_clears_single_catalogue_and_compare_without_deleting_fits(
+    mw, monkeypatch
+):
+    good = _make_two_period_vector_dataset(7454)
+    invalid = _make_two_period_vector_dataset(7455)
+    invalid.run.grouping["groups"][5] = [7]
+    invalid.time, invalid.asymmetry, invalid.error = (np.empty(0) for _ in range(3))
+
+    browser, panel = mw._data_browser, mw._plot_panel
+    browser.add_dataset(good)
+    browser.add_dataset(invalid)
+    browser.select_runs({7454})
+    panel._on_projection_selection_changed(["P_x"])
+    _fit(mw, _EXP)
+    _fit(mw, _GAUSS)
+    good_rep = mw._project_model.representation(7454, RepresentationType.TIME_FB_ASYMMETRY)
+    invalid_rep = mw._project_model.ensure_dataset(7455).ensure(
+        RepresentationType.TIME_FB_ASYMMETRY
+    )
+    good_slots = good_rep.fit_set("P_x").fits
+    retained = [
+        invalid_rep.record_single_fit(
+            "P_x", replace(slot, fit_id="", fit_range=None), detached=True
+        )
+        for slot in good_slots
+    ]
+    _tab(mw)._compare_fits_btn.click()
+    assert mw._saved_fit_compare_window.isVisible()
+
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _trace: errors.append(error))
+    browser.select_runs({7455})
+
+    assert not errors
+    assert mw._fit_panel.single_dataset() is None
+    assert not mw._saved_fit_catalogue().entries
+    assert not _tab(mw)._compare_fits_btn.isEnabled()
+    compare = mw._saved_fit_compare_window
+    assert compare is None or not compare.isVisible()
+    assert not panel.stored_fit_ids(7455)
+    assert invalid_rep.fit_set("P_x").fits == retained
+
+    browser.select_runs({7454})
+    assert mw._fit_panel.single_dataset().run_number == 7454
+    assert [entry.fit_id for entry in mw._saved_fit_catalogue().entries] == [
+        slot.fit_id for slot in good_slots
+    ]
+    assert _tab(mw)._compare_fits_btn.isEnabled()
+    assert not errors
 
 
 def test_compare_follows_a_new_fit_on_the_run(mw) -> None:
@@ -374,3 +594,263 @@ def test_open_compare_drops_cached_residuals_when_same_dataset_changes(mw, qapp)
     np.testing.assert_array_equal(old_snapshot.asymmetry, np.full(4, 0.1))
     for slot in fit_set.fits:
         assert saved_fit_curves(slot, compare._dataset).residuals[0].size == 0
+
+
+@pytest.fixture
+def unprofiled_run(qapp, tmp_path):
+    return _load_unprofiled_run(tmp_path)
+
+
+def _load_unprofiled_run(tmp_path):
+    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
+    path = tmp_path / "run.nxs"
+    grouping_file(path, "v1", instrument="Unknown", count=4, table=[1, 1, 2, 2])
+    with h5py.File(path, "r+") as handle:
+        bins = np.arange(24)
+        handle["run/histogram_data_1/counts"][...] = [
+            3000 + np.rint(420 * np.exp(-bins / 7)),
+            4000 + 8 * bins,
+            3000 + bins,
+            4000 - bins,
+        ]
+    window = MainWindow()
+    window._load_files([str(path)])
+    window._on_dataset_selected(42)
+    window._plot_workspace.set_active_view("fb_asymmetry")
+    return path, window, window._data_browser.get_dataset(42)
+
+
+def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypatch):
+    from asymmetry.gui.utils import project_sources
+
+    path, window, dataset = unprofiled_run
+    tab = _tab(window)
+    tab._set_composite_model(_EXP)
+    window._plot_panel.set_fit_range(np.nextafter(dataset.time[0], np.inf), dataset.time[-1])
+    tab._run_fit()
+    assert tab.wait_for_fit()
+    kind = RepresentationType.TIME_FB_ASYMMETRY
+    original = window._project_model.representation(42, kind).fit
+    assert original.result["success"]
+    assert not window._saved_fit_catalogue().entries[0].stale_reason
+
+    state = window.collect_project_state()
+    assert "grouping_overrides" in state["datasets"][0]
+    assert "profile" not in state["datasets"][0]
+    project = tmp_path / "fit.asymp"
+    save_project(state, project)
+
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    reopened._on_dataset_selected(42)
+    reopened._plot_workspace.set_active_view("fb_asymmetry")
+    restored = reopened._data_browser.get_dataset(42)
+    assert restored.effective_recipe == dataset.effective_recipe
+    for expected, actual in (
+        (dataset.time, restored.time),
+        (dataset.asymmetry, restored.asymmetry),
+        (dataset.error, restored.error),
+        (dataset.ratio_validity.reasons, restored.ratio_validity.reasons),
+    ):
+        np.testing.assert_array_equal(actual, expected)
+    assert not restored.metadata.get("grouping_overrides")
+    assert "Custom grouping" not in reopened._data_browser._table.item(0, 0).toolTip()
+    assert (
+        reopened.collect_project_state()["datasets"][0]["grouping_overrides"]
+        == (state["datasets"][0]["grouping_overrides"])
+    )
+    assert not reopened._saved_fit_catalogue().entries[0].stale_reason
+    assert SINGLE_FIT_ID in reopened._plot_panel.shown_fit_ids(42)
+    saved = reopened._project_model.representation(42, kind).fit
+    assert saved.result["input_attribution"] == original.result["input_attribution"]
+
+    _tab(reopened)._run_fit()
+    assert _tab(reopened).wait_for_fit()
+    repeated = reopened._project_model.representation(42, kind).fit
+    assert repeated.fit_id == original.fit_id
+    assert repeated.result["ndof"] == original.result["ndof"]
+
+    # An unrelated NeXus field changes file identity without changing any sampled bin.
+    with h5py.File(path, "r+") as handle:
+        handle.create_dataset("unused", data=1)
+    monkeypatch.setattr(
+        project_sources,
+        "select_replacements",
+        lambda parent, facts: tuple(
+            i
+            for i, fact in enumerate(facts)
+            if fact.source.owner.active and fact.status == "changed"
+        ),
+    )
+    replaced = MainWindow()
+    replaced._open_project_file(str(project))
+    replaced._on_dataset_selected(42)
+    replaced._plot_workspace.set_active_view("fb_asymmetry")
+    replacement = replaced._data_browser.get_dataset(42)
+    assert replacement.run.source_binding.observed != dataset.run.source_binding.observed
+    assert replacement.effective_recipe.identity == dataset.effective_recipe.identity
+    np.testing.assert_array_equal(replacement.time, dataset.time)
+    np.testing.assert_array_equal(replacement.asymmetry, dataset.asymmetry)
+    (entry,) = replaced._saved_fit_catalogue().entries
+    assert entry.fit_id == original.fit_id
+    assert entry.stale_reason.startswith("Historical fit:")
+
+
+def test_reapplying_acquired_grouping_keeps_the_quick_reduction(unprofiled_run):
+    _, window, dataset = unprofiled_run
+    payload = window.collect_project_state()["datasets"][0]["grouping_overrides"]
+    recipe = dataset.effective_recipe
+    assert recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    time = dataset.time.copy()
+    assert window._apply_grouping_settings_to_dataset(dataset, payload)[0]
+    assert dataset.effective_recipe == recipe
+    np.testing.assert_array_equal(dataset.time, time)
+
+    # A request copied from mutable grouping can differ from the acquired observation.
+    request = dict(
+        payload,
+        groups={1: [1, 3], 2: [2, 4]},
+        first_good_bin=payload["first_good_bin"] + 1,
+        t_good_offset=payload["t_good_offset"] + 1,
+        alpha=1.1,
+    )
+    dataset.run.grouping.update(request)
+    assert window._apply_grouping_settings_to_dataset(dataset, payload)[0]
+    assert dataset.run.grouping["groups"] == payload["groups"]
+    assert dataset.effective_recipe == recipe
+    dataset.run.grouping.update(request)
+    assert window._apply_grouping_settings_to_dataset(dataset, request)[0]
+    assert dataset.effective_recipe.to_dict()["operation"] == "red"
+    assert dataset.time.size == time.size - 1
+
+
+def test_reopened_released_run_can_reattach_to_its_profile(unprofiled_run, tmp_path):
+    _, window, dataset = unprofiled_run
+    profile = GroupingProfile(
+        "Base", profile_fingerprint_for_run(dataset.run), groups=dataset.run.grouping["groups"]
+    )
+    window._store_grouping_profile(profile)
+    window._on_assign_profile_requested([42], profile.name)
+    window._reconcile_grouping_overrides([dataset], {"profile": profile, "newly_released": {42}})
+    state = window.collect_project_state()
+    assert state["datasets"][0]["profile"] == profile.name
+    assert "grouping_overrides" in state["datasets"][0]
+    project = tmp_path / "released.asymp"
+    save_project(state, project)
+
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    restored = reopened._data_browser.get_dataset(42)
+    assert restored.metadata["grouping_overrides"]
+    assert "Custom grouping" in reopened._data_browser._table.item(0, 0).toolTip()
+    reopened._reconcile_grouping_overrides(
+        [restored], {"profile": profile, "newly_reattached": {42}}
+    )
+    assert not restored.metadata.get("grouping_overrides")
+    entry = reopened.collect_project_state()["datasets"][0]
+    assert "grouping_overrides" not in entry
+    assert entry["profile"] == profile.name
+
+
+def test_failed_unprofiled_grouping_restore_keeps_the_request_without_a_release(unprofiled_run):
+    from asymmetry.core.project.preparation import prepare_project
+
+    _, window, dataset = unprofiled_run
+    state = window.collect_project_state()
+    entry = state["datasets"][0]
+    request = entry["grouping_overrides"]
+    request["groups"] = {1: [1, 2], 2: [1, 3]}
+    dataset.metadata["grouping_overrides"] = True
+    window._restore_grouping_request(dataset, entry, prepare_project(state))
+    assert dataset.metadata["correction_error"]
+    assert not dataset.metadata.get("grouping_overrides")
+    assert dataset.run.grouping["groups"] == request["groups"]
+
+
+def test_unprofiled_hal_quick_reduction_reopens(qapp, tmp_path):
+    from tests.io.test_psi_hal_grouping import _HAL_FORWARD_LABELS
+    from tests.io.test_psi_loader import _write_psi_mdu
+
+    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
+    path = tmp_path / "tdc_hifi_00686.mdu"
+    _write_psi_mdu(path, run_number=686, labels=_HAL_FORWARD_LABELS)
+    window = MainWindow()
+    window._load_files([str(path)])
+    dataset = window._data_browser.get_dataset(686)
+    assert dataset.effective_recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+
+    project = tmp_path / "hal.asymp"
+    save_project(window.collect_project_state(), project)
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    restored = reopened._data_browser.get_dataset(686)
+    assert restored.effective_recipe == dataset.effective_recipe
+    np.testing.assert_array_equal(restored.time, dataset.time)
+    np.testing.assert_array_equal(restored.asymmetry, dataset.asymmetry)
+
+
+def test_unprofiled_two_period_quick_reduction_reopens(qapp, tmp_path):
+    from tests.io.test_nexus_loader import _write_v2_file
+
+    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
+    path = tmp_path / "periods.nxs"
+    _write_v2_file(path, multiperiod=True, time_zero_us=0.04)
+    window = MainWindow()
+    window._load_files([str(path)])
+    original = window._data_browser.get_dataset(12345)
+    assert original.effective_recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    state = window.collect_project_state()
+    project = tmp_path / "periods.asymp"
+    save_project(state, project)
+
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    restored = reopened._data_browser.get_dataset(12345)
+    assert restored.effective_recipe == original.effective_recipe
+    np.testing.assert_array_equal(restored.time, original.time)
+    np.testing.assert_array_equal(restored.asymmetry, original.asymmetry)
+    np.testing.assert_array_equal(restored.error, original.error)
+    assert len(restored.run.grouping["period_reduced"]) == 2
+    request = state["datasets"][0]["grouping_overrides"]
+    assert reopened.collect_project_state()["datasets"][0]["grouping_overrides"] == request
+    request = dict(request, good_window_policy={"mode": "from_file"})
+    assert reopened._apply_grouping_settings_to_dataset(restored, request)[0]
+    assert restored.effective_recipe == original.effective_recipe
+    assert reopened._apply_grouping_settings_to_dataset(restored, dict(request, beta=1.1))[0]
+    assert restored.effective_recipe.to_dict()["operation"] == "red"
+
+
+def test_fit_reopens_historical_without_verified_file_capture(qapp, tmp_path, monkeypatch):
+    from asymmetry.core.io import acquisition
+
+    def unavailable(_path):
+        raise OSError("stable acquisition stamp unavailable")
+
+    monkeypatch.setattr(acquisition, "_acquisition_stamp", unavailable)
+    path, window, dataset = _load_unprofiled_run(tmp_path)
+    assert dataset.run.source_binding.observed is None
+    _tab(window)._set_composite_model(_EXP)
+    _tab(window)._run_fit()
+    assert _tab(window).wait_for_fit()
+    original = window._project_model.representation(42, RepresentationType.TIME_FB_ASYMMETRY).fit
+    assert original.result["success"]
+    assert not window._saved_fit_catalogue().entries[0].stale_reason
+    project = tmp_path / "unverified.asymp"
+    save_project(window.collect_project_state(), project)
+    previous = path.read_bytes()
+    with h5py.File(path, "r+") as handle:
+        handle.create_dataset("unused", data=1)
+    assert path.read_bytes() != previous
+
+    reopened = MainWindow()
+    reopened._open_project_file(str(project))
+    reopened._on_dataset_selected(42)
+    reopened._plot_workspace.set_active_view("fb_asymmetry")
+    assert "legacy_unknown" in reopened._log_panel.to_plain_text()
+    restored = reopened._data_browser.get_dataset(42)
+    assert restored.run.source_binding.observed is None
+    assert restored.effective_recipe.to_dict()["operation"] == "red"
+    np.testing.assert_array_equal(restored.asymmetry, dataset.asymmetry)
+    (entry,) = reopened._saved_fit_catalogue().entries
+    assert entry.fit_id == original.fit_id
+    assert entry.stale_reason.startswith("Historical fit:")

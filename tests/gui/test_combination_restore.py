@@ -14,9 +14,12 @@ from tests.gui.test_data_browser_combine import _dataset
 pytestmark = [pytest.mark.gui]
 
 
-@pytest.mark.parametrize("conflict", [False, True])
+@pytest.mark.parametrize(
+    ("conflict", "explicit_exclusions"),
+    [(False, False), (True, False), (False, True)],
+)
 def test_project_restores_target_override_or_unavailable_definition_with_history(
-    qapp, tmp_path, monkeypatch, conflict
+    qapp, tmp_path, monkeypatch, conflict, explicit_exclusions
 ):
     window = MainWindow()
     for number in (401, 402):
@@ -28,6 +31,8 @@ def test_project_restores_target_override_or_unavailable_definition_with_history
         window._data_browser.add_dataset(dataset)
     browser = window._data_browser
     browser.add_combined_dataset([401, 402], combined_run_number=-1)
+    if explicit_exclusions:
+        browser.get_dataset(-1).run.grouping["excluded_detectors"] = []
     browser._table.item(0, 3).setText("42")
     window._project_model.add_batch(
         FitSeries(

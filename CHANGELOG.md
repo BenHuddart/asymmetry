@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Reopen saved runs without a grouping profile with the same grouping and data,
+  so their saved fits stay current.
+
+- Build the integral scan from the runs selected in the Data Browser, even
+  while a Batch series is open.
+
 - Report fitted frequency spacings descriptively and require a separate
   model comparison to assess spectral line multiplicity.
 - Use fitted frequency covariance for CLI line-spacing uncertainties and
@@ -125,16 +131,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Write unexpected errors and crash tracebacks to a log file, show unexpected
   errors in the window, and add Help → Open Log Folder.
-
-### Fixed
-
-- Open **Grouping** on runs with missing detectors in the authored grouping,
-  show the preview diagnostic, and let users repair the membership.
+- Open HAL-9500 files with the nine-channel forward-ring readout using
+  **Transverse (opposed pairs)** and F1/F5 asymmetry.
+- Generate and fit a 12-angle two-site Knight shift scan from **File → Simulate Preset**.
 
 ### Changed
 
 - Show how to reproduce the silicon photo-μSR period fits, calibration, and
   carrier lifetime from the NeXus files or exported GUI fit results.
+
+### Fixed
+
+- Show and apply the new pair's file t0 after changing the Forward or Backward group,
+  keeping the reduced time axis aligned to the selected detectors.
+- Record the source file identity for runs fitted straight after loading so
+  reopening a project can verify those sources.
+- Refuse to load a different file with an occupied run number, keeping the
+  original data and fits and identifying both files in the log.
+- Keep a newly loaded run's own instrument and grouping when the project's grouping belongs to
+  another instrument, and show grouping errors in the plot instead of the previous run's data.
+- Open **Grouping** on runs with missing detectors in the authored grouping,
+  show the preview diagnostic, and let users repair the membership.
+- Returning from the FFT or MaxEnt view no longer replaces the time-domain fit
+  range with the frequency range.
+- Keep endpoint bins when a time-domain window bound differs from the bin
+  centre by floating-point rounding. Saved Single fit overlays cover the
+  verified fitted centres.
+- **Diagnostic…** is available after the first fit of a freshly loaded run.
 
 ## [0.29.0] - 2026-11-25
 

@@ -138,6 +138,27 @@ class EffectiveReductionRecipe:
         """
         return recipe_source_declarations(self.to_dict())
 
+    def with_acquired_identity(
+        self, source_file: str, identity: ContentIdentity
+    ) -> EffectiveReductionRecipe:
+        """Bind the freshly decoded sample and constituent terms to verified bytes."""
+        digest = identity.to_dict()
+
+        def bind(value):
+            if isinstance(value, dict):
+                if value.get("source_file") == source_file and "content_identity" in value:
+                    value["content_identity"] = digest
+                for key, child in value.items():
+                    if key not in {"reference", "calibration"}:
+                        bind(child)
+            elif isinstance(value, list):
+                for child in value:
+                    bind(child)
+
+        recipe = self.to_dict()
+        bind(recipe)
+        return self.from_dict(recipe)
+
     def with_facts(self, **facts: Any) -> EffectiveReductionRecipe:
         """Complete a captured operation with its actual output facts."""
         return self.from_dict(self.to_dict() | facts)
@@ -176,6 +197,18 @@ class EffectiveReductionRecipe:
         value = self.to_dict()
         value.setdefault("curve_operations", []).append({"operation": operation, **parameters})
         return self.from_dict(value)
+
+    def selected_time_windows(self) -> tuple[tuple[float | None, float | None], ...]:
+        """Literal windows selecting the current centres since their last transform."""
+        windows = []
+        for step in reversed(self.to_dict().get("curve_operations", ())):
+            operation = step["operation"]
+            if operation == "mean_curve_bins" and step["factor"] == 1:
+                continue
+            if operation != "select_time_centres":
+                break
+            windows.append((step["t_min"], step["t_max"]))
+        return tuple(reversed(windows))
 
 
 def source_reference(metadata: dict | None) -> dict:

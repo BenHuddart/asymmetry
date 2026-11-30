@@ -122,6 +122,11 @@ def run_t0_time_us(histograms: list[Histogram], common_t0_bin: int) -> float | N
     return float(np.mean(values)) if values else None
 
 
+def t0_reference_index(bins: Sequence[int], indices: Sequence[int]) -> int:
+    """Choose the maximum anchor, breaking ties by acquired detector ordinal."""
+    return min(indices, key=lambda i: (-bins[i], i))
+
+
 def selected_t0_reference(
     histograms: list[Histogram],
     grouping: dict | None,
@@ -146,7 +151,7 @@ def selected_t0_reference(
         else:
             selected_indices = list(range(len(histograms)))
     bins = effective_detector_t0_bins(histograms, grouping)
-    return min(selected_indices, key=lambda i: (-bins[i], i))
+    return t0_reference_index(bins, selected_indices)
 
 
 def common_t0_time_us(

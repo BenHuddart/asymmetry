@@ -380,37 +380,12 @@ class DeadtimePolicy:
 
 @dataclass
 class T0Policy:
-    """How a profile determines the analysis time-zero for a run.
+    """Request one acquired, shifted, or detected time-zero policy.
 
-    File-derived t0 is the **default**: every loader already reads t0 from the
-    file header verbatim (PSI per-detector ``nt0``, MusrRoot ``DetectorInfo``,
-    NeXus ``time_zero``), and the common t0 is the max over the analysis groups.
-    The two alternatives make the historical manual/search behaviour explicit.
-
-    This mirrors WiMDA's *FileValues* checkbox on the grouping panel: when it is
-    ticked the header t0/tgood are used and the user t0 controls are disabled
-    (our :attr:`mode` ``"from_file"`` analogue); unticked, the user's own values
-    apply (:attr:`mode` ``"manual"``). WiMDA's *SearchT0* button is the one-shot
-    fill our :attr:`mode` ``"auto_detect"`` automates per run.
-
-    * ``from_file`` (**default**) — the run's own file-derived t0. Per-detector
-      values are preserved and the common t0 is the max over the analysis groups,
-      exactly as today. Resolution stores nothing.
-    * ``manual`` — a signed *offset* in bins (:attr:`offset_bins`) from each
-      run's own file-derived common t0, so one profile shifts a whole set of
-      runs consistently however their headers differ (decision D3). Resolution
-      writes the resulting effective per-detector t0 bins into the payload
-      (``effective_detector_t0_bins``) so reduction aligns on them **without**
-      mutating ``Histogram.t0_bin`` — the run's histograms stay exactly as
-      loaded.
-    * ``auto_detect`` — runs :func:`~asymmetry.core.transform.t0.find_t0_for_run`
-      per run at resolution time; :attr:`strategy` and :attr:`spread_bins` carry
-      the last detection's provenance for display.
-
-    :attr:`legacy_value` holds the pre-v21 absolute-bin ``value`` a project file
-    may still carry. It is *not* resolvable — only the run's own file t0 turns it
-    into an offset (:meth:`from_legacy_value`), and the conversion happens on
-    project open, where the runs are known.
+    File mode preserves detector anchors. Manual stores a signed bin offset
+    from the selected run’s acquired common anchor. Auto-detect estimates the
+    selected detectors while preserving their stagger. Legacy absolute values
+    are converted on project open against the acquired anchor.
     """
 
     mode: str = "from_file"
@@ -635,18 +610,22 @@ def grouping_request_payload(grouping: dict) -> dict:
     )
 
 
-def profile_grouping_request(profile: GroupingProfile, run: Run) -> dict[str, Any]:
-    """Detach profile policies and acquired facts while retaining captured effective values."""
+def profile_grouping_request(
+    profile: GroupingProfile, run: Run, *, retain_acquired: bool = True
+) -> dict[str, Any]:
+    """Detach authored policies, optionally including the run’s captured values."""
     declaration = profile.to_dict()
     declaration.pop("name")
     declaration.pop("fingerprint")
     declaration.pop("active")
     declaration.pop("color", None)
     extra = declaration.pop("extra", {})
-    request = deepcopy(run.grouping | declaration | extra)
+    request = deepcopy((run.grouping if retain_acquired else {}) | declaration | extra)
     request["t0_policy"] = profile.t0_policy.to_dict()
     request["good_window_policy"] = profile.good_window_policy.to_dict()
     _apply_background_policy(request, profile.background_policy)
+    if not retain_acquired:
+        _apply_deadtime_policy(request, profile.deadtime_policy, run.grouping, len(run.histograms))
     if profile.alpha_policy.mode != "per_run_estimate":
         _apply_alpha_policy(request, profile.alpha_policy, run, len(run.histograms))
     _apply_beta_policy(request, profile.beta_policy)
@@ -1083,21 +1062,14 @@ def resolve_effective_grouping(
     *,
     reference_resolver: ReferenceResolver | None = None,
     timing_search: Callable | None = None,
+    period_timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
 ) -> dict[str, Any]:
-    """Merge *profile* with *run*'s file-derived facts into a grouping payload.
+    """Resolve a profile on one run’s acquired facts without modifying the run.
 
-    The returned reduction payload combines shareable settings with this run's
-    timing, window, exposure, detector tables and selected period. Computed
-    policies use these effective inputs without modifying the acquired run.
-
-    ``reference_resolver`` resolves the ``reference_run`` background mode's
-    reference histograms + good-frame scale (the caller supplies one backed by a
-    loaded-dataset registry). It is only consulted by a ``per_run_estimate`` alpha
-    policy paired with ``reference_run`` background, so the estimate balances the
-    same background-subtracted counts the reduction will; an unresolved
-    requested reference makes the estimate unavailable.
-
-    Authored membership is preserved; reduction rejects invalid or absent channels.
+    A reference resolver supplies background counts and their exposure for
+    per-run balance estimation. Timing providers may supply prepared searches
+    for the acquired run, its held periods, and its mapped constituents.
     """
     with perf_timer(
         "core.grouping.resolve_effective",
@@ -1188,7 +1160,13 @@ def resolve_effective_grouping(
                 )
             _apply_fixed_correction_policies(grouping, profile, run_grouping, n_hist)
             _apply_alpha_policy(
-                grouping, profile.alpha_policy, run, n_hist, reference_resolver=reference_resolver
+                grouping,
+                profile.alpha_policy,
+                run,
+                n_hist,
+                reference_resolver=reference_resolver,
+                period_timing_search=period_timing_search,
+                constituent_timing_search=constituent_timing_search,
             )
         except (ValueError, CorrectionUnavailableError) as exc:
             # An unavailable request retains authored coefficients for explicit repair.
@@ -1478,10 +1456,19 @@ def _apply_alpha_policy(
     n_hist: int,
     *,
     reference_resolver: ReferenceResolver | None = None,
+    period_timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
 ) -> None:
     """Write ``alpha`` (and provenance) into the grouping per the policy."""
     if policy.mode == "per_run_estimate":
-        alpha = _estimate_run_alpha(grouping, run, n_hist, reference_resolver=reference_resolver)
+        alpha = _estimate_run_alpha(
+            grouping,
+            run,
+            n_hist,
+            reference_resolver=reference_resolver,
+            period_timing_search=period_timing_search,
+            constituent_timing_search=constituent_timing_search,
+        )
         grouping["alpha"] = float(alpha)
         grouping["alpha_method"] = "per_run_estimate"
         return
@@ -1518,6 +1505,8 @@ def _estimate_run_alpha(
     n_hist: int,
     *,
     reference_resolver: ReferenceResolver | None = None,
+    period_timing_search: Callable | None = None,
+    constituent_timing_search: Callable | None = None,
 ) -> float:
     """Estimate native-window alpha from corrected contributing-period counts."""
     forward_gid = int(grouping.get("forward_group", 1))
@@ -1537,6 +1526,8 @@ def _estimate_run_alpha(
         use_background=flags.use_background,
         metadata=corrections.reference_observation_metadata(run),
         reference_resolver=reference_resolver,
+        timing_search=period_timing_search,
+        constituent_timing_search=constituent_timing_search,
     )
     from asymmetry.core.transform.reduce import estimate_prepared_alpha
 

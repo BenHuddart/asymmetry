@@ -99,7 +99,7 @@ def instrument_display_for_fingerprint(
 
 
 def payload_from_profile_for_preview(
-    profile: GroupingProfile, preview_run, *, timing_search=None
+    profile: GroupingProfile, preview_run, **timing_options
 ) -> dict[str, Any]:
     """Resolve *profile* against *preview_run* into a full grouping payload.
 
@@ -109,7 +109,7 @@ def payload_from_profile_for_preview(
     window, file deadtime, period tables). Changing the preview run therefore
     only changes the per-run facts, never the draft's shareable settings.
     """
-    return resolve_effective_grouping(profile, preview_run, timing_search=timing_search)
+    return resolve_effective_grouping(profile, preview_run, **timing_options)
 
 
 def profile_from_form_payload(

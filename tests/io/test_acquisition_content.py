@@ -14,6 +14,7 @@ from asymmetry.core.data.acquisition import (
     SourceDeclaration,
     verify_sources,
 )
+from asymmetry.core.data.reduction_recipe import EffectiveReductionRecipe
 from asymmetry.core.io import load
 from asymmetry.core.io.nexus import NexusLoader
 from asymmetry.core.io.nexus_writer import write_nexus_v1
@@ -61,6 +62,189 @@ def test_actual_loader_capture_and_reduction(tmp_path):
     assert verify_sources(declarations)[0].status == "changed"
     np.testing.assert_array_equal(ds.asymmetry, before)
     assert ds.run.source_binding.observed == identity
+
+
+@pytest.mark.parametrize("multiperiod", [False, True], ids=["nexus-v1", "nexus-v2-periods"])
+def test_loaded_recipe_captures_verified_acquisition(tmp_path, monkeypatch, multiperiod):
+    from asymmetry.core.io import select_period
+    from asymmetry.core.transform.preparation import prepare_wizard_dataset
+    from asymmetry.core.utils.content import ContentReadError
+    from tests.io.test_nexus_loader import _write_v2_file, h5py
+
+    if multiperiod:
+        path = tmp_path / "periods.nxs"
+        _write_v2_file(path, multiperiod=True)
+        with h5py.File(path, "a") as handle:
+            beam = handle["raw_data_1/instrument"].create_group("beam")
+            beam.create_dataset("period_type", data=[2, 1, 2, 1])
+    else:
+        path = acquisition(tmp_path)
+
+    identity = ContentIdentity(hashlib.sha256(path.read_bytes()).hexdigest())
+    direct = NexusLoader().load(str(path))
+    dataset = load(str(path))
+    assert dataset.effective_recipe == direct.effective_recipe
+    assert dataset.run.source_binding == SourceBinding(identity, identity)
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(term.expected == identity for term in terms)
+    assert all(term.source_file == str(path) for term in terms)
+    assert dataset.effective_recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    if multiperiod:
+        cached = dataset.histogram_observation.cached_recipes
+        assert len(cached) == 2
+        for period, slot in ((1, 2), (2, 4)):
+            selected = select_period(dataset, period)
+            assert selected.effective_recipe is cached[period - 1]
+            assert selected.run.source_binding.observed is dataset.run.source_binding.observed
+            terms = selected.effective_recipe.sources()
+            assert terms and all(term.expected == identity for term in terms)
+            assert {(term.period_number, term.dae_period_number) for term in terms} == {
+                (period, slot)
+            }
+        assert load(str(path), period=2).effective_recipe == cached[1]
+
+    def unavailable(*args, **kwargs):
+        raise ContentReadError("capture unavailable")
+
+    monkeypatch.setattr(ContentIdentity, "read", unavailable)
+    uncaptured = load(str(path))
+    views = [(dataset, uncaptured)]
+    if multiperiod:
+        views.extend((select_period(dataset, n), select_period(uncaptured, n)) for n in (1, 2))
+    for captured, unknown in views:
+        observation = captured.histogram_observation
+        assert observation.identity == unknown.histogram_observation.identity
+        fresh, control = (prepare_wizard_dataset(view, 2) for view in (captured, unknown))
+        assert fresh.n_points > 0
+        np.testing.assert_array_equal(fresh.time, control.time)
+        np.testing.assert_array_equal(fresh.asymmetry, control.asymmetry)
+        np.testing.assert_array_equal(fresh.error, control.error)
+        assert fresh.effective_recipe.identity == control.effective_recipe.identity
+        terms = fresh.effective_recipe.sources()
+        assert terms and all(term.expected == identity for term in terms)
+        assert all(term.expected is None for term in control.effective_recipe.sources())
+        assert observation.source.source_binding is captured.run.source_binding
+
+
+@pytest.mark.parametrize("suffix", [".bin", ".mdu", ".root"])
+def test_continuous_loader_recipe_captures_verified_acquisition(tmp_path, suffix):
+    from tests.io.test_psi_loader import _write_psi_bin, _write_psi_mdu
+
+    path = tmp_path / f"owned{suffix}"
+    if suffix == ".root":
+        from tests.io.test_root_loader import _write_musrroot_directory
+
+        _write_musrroot_directory(path)
+    else:
+        {".bin": _write_psi_bin, ".mdu": _write_psi_mdu}[suffix](path)
+
+    dataset = load(str(path))
+    identity = ContentIdentity(hashlib.sha256(path.read_bytes()).hexdigest())
+    assert dataset.run.source_binding == SourceBinding(identity, identity)
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(
+        term.expected == identity and term.source_file == str(path) for term in terms
+    )
+
+
+def test_recipe_capture_preserves_other_sources_and_period_facts():
+    acquired = ContentIdentity("a" * 64)
+    reference = ContentIdentity("b" * 64)
+    payload = {
+        "version": 1,
+        "operation": "quick_fb_asymmetry",
+        "bin_width_us": 0.01,
+        "t0_time_us": 0.025,
+        "constituents": [
+            {
+                "input_number": period,
+                "coefficient": coefficient,
+                "source": {
+                    "source_file": filename,
+                    "run_number": 7,
+                    "data_period_number": period,
+                    "dae_period_number": 2 * period,
+                    "content_identity": None,
+                },
+            }
+            for period, coefficient, filename in (
+                (1, 1.0, "acquired.nxs"),
+                (2, -2.0, "acquired.nxs"),
+                (3, 3.0, "unrelated.nxs"),
+            )
+        ],
+        "reference": {"source_file": "acquired.nxs", "content_identity": reference.to_dict()},
+        "calibration": {"source_file": "acquired.nxs", "content_identity": None},
+    }
+    recipe = EffectiveReductionRecipe.from_dict(payload)
+    bound = recipe.with_acquired_identity("acquired.nxs", acquired)
+    assert recipe.to_dict() == payload
+    for term in payload["constituents"][:2]:
+        term["source"]["content_identity"] = acquired.to_dict()
+    assert bound.to_dict() == payload
+    assert bound.identity == recipe.identity
+
+
+def test_stable_alias_keeps_caller_locator_recognition_and_sidecar(tmp_path, monkeypatch):
+    from tests.io.test_psi_loader import _write_psi_bin, _write_psi_mon
+
+    physical = tmp_path / "physical"
+    caller = tmp_path / "caller"
+    physical.mkdir()
+    caller.mkdir()
+    source = physical / "owned.bin"
+    _write_psi_bin(source)
+    (physical / "link.bin").symlink_to(source.name)
+    (caller / "access").symlink_to(physical, target_is_directory=True)
+    alias = caller / "deltat_pta_gpd_4321.bin"
+    alias.symlink_to("access/link.bin")
+    monitor = caller / "run_4321_templs0.mon"
+    _write_psi_mon(monitor)
+    monkeypatch.chdir(tmp_path)
+    locator = str(alias.relative_to(tmp_path))
+
+    dataset = load(locator)
+    identity = ContentIdentity.read(source)
+    assert dataset.run.source_file == locator
+    assert dataset.metadata["instrument"] == "GPD"
+    assert dataset.metadata["psi_temperature_log"]["source_file"] == str(
+        monitor.relative_to(tmp_path)
+    )
+    assert dataset.run.source_binding == SourceBinding(identity, identity)
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(
+        term.source_file == locator and term.expected == identity for term in terms
+    )
+
+
+@pytest.mark.parametrize("aliased_entry", ["file", "directory", "nested-target"])
+def test_alias_namespace_change_leaves_acquisition_unknown(tmp_path, monkeypatch, aliased_entry):
+    source = acquisition(tmp_path)
+    namespace = tmp_path / "alias"
+    namespace.mkdir()
+    if aliased_entry == "directory":
+        (namespace / "view").symlink_to(source.parent, target_is_directory=True)
+        alias = namespace / "view" / source.name
+    else:
+        alias = namespace / source.name
+        alias.symlink_to(source)
+        if aliased_entry == "nested-target":
+            first = tmp_path / "caller.nxs"
+            first.symlink_to(alias)
+            alias = first
+    ordinary_decode = NexusLoader._reduce_handle
+
+    def add_catalog_entry(self, handle, source_file, *, replay):
+        dataset = ordinary_decode(self, handle, source_file, replay=replay)
+        (namespace / "catalog.txt").write_text("run loaded\n", encoding="utf-8")
+        return dataset
+
+    monkeypatch.setattr(NexusLoader, "_reduce_handle", add_catalog_entry)
+    dataset = load(str(alias))
+    assert dataset.n_points > 0
+    assert dataset.run.source_binding == SourceBinding()
+    terms = dataset.effective_recipe.sources()
+    assert terms and all(term.expected is None for term in terms)
 
 
 def test_legacy_and_expected_observed_project_transport(tmp_path):
@@ -132,6 +316,11 @@ def test_decode_race_never_stamps_new_bytes_on_old_counts(tmp_path, monkeypatch)
     result = load(str(path))
     assert result.n_points > 0
     assert result.run.source_binding == SourceBinding()
+    recipe = result.effective_recipe
+    assert recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    assert recipe.to_dict()["n_points"] == result.n_points
+    terms = recipe.sources()
+    assert terms and all(term.expected is None and term.source_file == str(path) for term in terms)
 
 
 def test_hash_io_unavailable_does_not_reject_decodable_acquisition(tmp_path, monkeypatch):
@@ -375,8 +564,6 @@ def test_prepared_sources_keep_reference_calibration_and_combined_roles(tmp_path
 
 
 def test_result_recipe_inventory_retains_unknown_and_ordered_signed_terms():
-    from asymmetry.core.data.reduction_recipe import EffectiveReductionRecipe
-
     recipe = EffectiveReductionRecipe.from_dict(
         {
             "version": 1,

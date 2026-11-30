@@ -82,11 +82,13 @@ you save a project, because they cannot reload with it.
    :alt: The Data Browser context menu for an in-memory synthetic run includes Save as NeXus.
 
 The **Save as NeXus…** button in **Generate Synthetic Run** exports a separate
-file. Open that file through **Open Data File(s)…** before saving a project that
-uses it. Both routes write standard ISIS muon NeXus with explicit temperature,
-field, and timing units. The browser route requires a single-period run with
-non-negative integer raw counts and no supplied counting variance. A cancelled
-or failed operation leaves the live run without a new source capture.
+file. To analyse that file, choose **File → New Project** and open it with
+**File → Open Data File(s)…** in the new tab. To keep working with the live
+single-period run in the original tab, use **Save as NeXus…** in the Data
+Browser. Both routes write standard ISIS muon NeXus with explicit temperature,
+field, and timing units. The browser route requires non-negative integer raw
+counts and no supplied counting variance. A cancelled or failed operation
+leaves the live run without a new source capture.
 
 The same template, model, parameters, events, **seed**, and numerical environment
 reproduce the count draw; cross-version or cross-platform bitwise identity is
@@ -201,6 +203,12 @@ The presets and the physics they carry:
   between two fluorine neighbours at :math:`r \approx 1.17` Å.
 * **YBCO — transverse-field precession.** Knight-shifted Larmor precession in
   a 200 G transverse field.
+* **Generic — two-site Knight shift angle scan.** Twelve ideal continuous
+  transverse-field runs at 2000 G with angles from 0° to 165° in 15° steps.
+  The 1 ns bins and high event budget let two damped precessions be resolved
+  on either side of both magic-angle crossings. Use the run titles to fill
+  **Angle (°)** and follow :doc:`/workflows/knight_shift_angle` to recover
+  the contact and axial shifts from the fitted frequencies.
 
 Because each preset is a real synthetic run, you can refit it and recover the
 input physics. Fitting the generic ZF preset, for instance, returns
@@ -332,11 +340,12 @@ A nonzero generated flat background can therefore change the mean asymmetry;
 this is a simpler experiment, not replay of background-subtracted observations.
 Timing, alpha, detector membership/exclusions, and calibration are fixed.
 
-Captured count packing, centre-selected fit support, model,
-bounds, fixed/tied parameters, Gaussian objective, and optional MINOS are reused through the ordinary fitting
-engine. Replicas start at the fitted plug-in values; original execution starts
-and parameter history remain source context. Source frequency offsets are recorded; synthetic refits optimise
-laboratory parameters, omitting that numerical conditioning reparameterisation. Frequencies
+The ordinary fitting engine reuses the captured binning, fit support, model,
+bounds, fixed and tied parameters, Gaussian objective, and optional MINOS. For
+the loader's native-bin F/B curve, replicas reuse the selected aligned bin
+indices. Replicas start at the fitted plug-in values. The source record retains
+execution starts, parameter history, and frequency offsets. Synthetic refits
+optimise laboratory parameters directly. Frequencies
 and generating values remain in the laboratory frame; amplitudes and symmetric
 errors use percent. FFT error oversampling is recorded with the captured options,
 but transformed/FFT observations have no matching generator in this diagnostic.

@@ -753,7 +753,9 @@ Each dataset entry in the project JSON may contain a ``grouping_overrides``
 block that stores the full custom grouping of a run *released* from its
 profile (or of a run whose fingerprint has no profile). When present, it is
 re-applied to the dataset on project load so that the exact detector grouping
-is preserved without re-running the Grouping dialog.
+is preserved without re-running the Grouping dialog. When the recorded grouping
+matches the acquired grouping for a verified source, applying it reproduces the
+load-time reduction, including the time centres and uncertainties.
 
 ``grouping_overrides`` keys:
 
@@ -1182,7 +1184,8 @@ Expected and observed acquisition bytes
 
 Dataset entries retain optional ``source_binding`` facts with separate
 ``expected`` and ``observed`` whole-file SHA-256 identities. Fresh acquisition
-reads record both from that read. Restoration preserves the saved expectation,
+reads record both from that read. The reduction recipe captured at load records
+the identity of the same verified read. Restoration preserves the saved expectation,
 including a legacy unknown, alongside the identity observed with newly loaded
 counts; explicit replacement establishes a new expectation for the selected
 current owner. Saving does not hash files, promote a new observation to an old
