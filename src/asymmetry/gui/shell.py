@@ -14,8 +14,9 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QAbstractEventDispatcher, QObject, Qt, QThread, QTimer, Slot
 from PySide6.QtWidgets import (
+    QApplication,
     QDockWidget,
     QHBoxLayout,
     QMenuBar,
@@ -43,6 +44,8 @@ from asymmetry.gui.utils.untitled_autosave import (
 
 if TYPE_CHECKING:
     from asymmetry.gui.ui_manager import UIManager
+
+_AutosaveScan = tuple[list[RecoverableAutosave], list[str]]
 
 # The row draws the single separator under the menu bar and tab strip, so the
 # menu bar's own bottom border is suppressed rather than doubled up.
@@ -73,6 +76,32 @@ QTabBar::tab:hover:!selected {{
     color: {tokens.TEXT};
 }}
 """
+
+
+class _DeferredAutosaveOffer(QObject):
+    """Wait for the shell's startup loop to regain control of the window."""
+
+    def __init__(self, shell: ProjectShell, scanned: _AutosaveScan, startup_level: int) -> None:
+        super().__init__(shell)
+        self._shell = shell
+        self._scanned = scanned
+        self._startup_level = startup_level
+        self._dispatcher = QAbstractEventDispatcher.instance()
+        self._dispatcher.aboutToBlock.connect(self._resume_when_idle)
+
+    @Slot()
+    def _resume_when_idle(self) -> None:
+        visible = self._shell.isVisible()
+        if visible and self._shell._autosave_offer_blocked(self._startup_level):
+            return
+        self._dispatcher.aboutToBlock.disconnect(self._resume_when_idle)
+        self.deleteLater()
+        if visible:
+            QTimer.singleShot(
+                0,
+                self._shell,
+                partial(self._shell._offer_untitled_autosaves, self._scanned, self._startup_level),
+            )
 
 
 class ProjectShell(QWidget):
@@ -178,6 +207,7 @@ class ProjectShell(QWidget):
     def recover_untitled_autosaves(self) -> None:
         """Discover unclaimed snapshots without holding a project open."""
         directory = untitled_autosave_directory()
+        startup_level = QThread.currentThread().loopLevel()
 
         def scan(worker):
             errors = []
@@ -189,16 +219,27 @@ class ProjectShell(QWidget):
 
         self._startup_tasks.start(
             scan,
-            on_finished=self._offer_untitled_autosaves,
-            on_error=lambda message: self._offer_untitled_autosaves(
-                ([], [f"Could not check untitled autosaves: {message}"])
-            ),
+            on_finished=partial(self._offer_untitled_autosaves, startup_level=startup_level),
+            on_error=self._log_autosave_scan_error,
         )
 
-    def _offer_untitled_autosaves(
-        self, scanned: tuple[list[RecoverableAutosave], list[str]]
-    ) -> None:
+    def _log_autosave_scan_error(self, message: str) -> None:
+        if self.isVisible():
+            self.current_page()._log_panel.log(f"Could not check untitled autosaves: {message}")
+
+    def _autosave_offer_blocked(self, startup_level: int) -> bool:
+        # A project preparation loop can run before its progress dialog is shown.
+        return (
+            QThread.currentThread().loopLevel() > startup_level
+            or QApplication.activeModalWidget() is not None
+            or any(page._bulk_load_active for page in self.pages())
+        )
+
+    def _offer_untitled_autosaves(self, scanned: _AutosaveScan, startup_level: int) -> None:
         if not self.isVisible():
+            return
+        if self._autosave_offer_blocked(startup_level):
+            _DeferredAutosaveOffer(self, scanned, startup_level)
             return
         candidates, errors = scanned
         log = self.current_page()._log_panel.log
