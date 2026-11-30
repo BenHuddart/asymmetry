@@ -70,8 +70,10 @@ def test_lifecycle_probe(qapp, mode: str) -> None:
 
 
 @pytest.mark.slow
-def test_close_with_unremovable_autosave_still_closes(qapp, monkeypatch) -> None:
+def test_close_with_unremovable_autosave_still_closes(qapp, tmp_path, monkeypatch) -> None:
     window = MainWindow()
+    window._current_project_path = str(tmp_path / "named.asymp")
+    window._autosave.path().write_text("{}")
     window.show()
     messages: list[str] = []
     shutdowns: list[bool] = []
@@ -91,7 +93,7 @@ def test_close_with_unremovable_autosave_still_closes(qapp, monkeypatch) -> None
         assert window.close()
     assert not window.isVisible()
     assert shutdowns == [True]
-    assert not window._autosave_timer.isActive()
+    assert not window._autosave.timer.isActive()
     assert any(message.startswith("Could not remove autosave:") for message in messages)
 
 

@@ -61,10 +61,17 @@ def test_legacy_grouping_import_and_project_reopen(qapp, tmp_path, edit_grouping
             reopened.run.grouping["nexus_grouping_declaration"]
             == payload["nexus_grouping_declaration"]
         )
-        assert (
-            reopened.effective_recipe.to_dict()["periods"]["red"].get("grouping_provenance")
-            == provenance
-        )
+        recipe = reopened.effective_recipe.to_dict()
+        if edit_grouping:
+            assert recipe["operation"] == "red"
+            assert "grouping_provenance" not in recipe["periods"]["red"]
+        else:
+            assert recipe["operation"] == "quick_fb_asymmetry"
+            assert recipe["grouping_provenance"] == provenance
+            assert reopened.effective_recipe == dataset.effective_recipe
+            np.testing.assert_array_equal(reopened.time, dataset.time)
+            np.testing.assert_array_equal(reopened.asymmetry, dataset.asymmetry)
+            np.testing.assert_array_equal(reopened.error, dataset.error)
         np.testing.assert_array_equal([h.counts for h in reopened.run.histograms], raw)
     finally:
         window._clear_dirty()

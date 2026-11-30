@@ -5919,7 +5919,6 @@ class TestMainWindowBasic:
                 Accepted = 1
 
             def __init__(self, *_args, **_kwargs):
-                # Part of the dialog's result contract (D9): the caller logs it.
                 self.t0_apply_warnings: list[str] = []
 
             def exec(self):
@@ -5953,7 +5952,7 @@ class TestMainWindowBasic:
             mainwindow, "_reconcile_grouping_overrides", lambda _datasets, _result: None
         )
         monkeypatch.setattr(
-            mainwindow, "_apply_grouping_override_edits", lambda _datasets, _result: [8121]
+            mainwindow, "_apply_grouping_override_edits", lambda _datasets, _result, _timing: [8121]
         )
         monkeypatch.setattr(mainwindow._data_browser, "_rebuild_table", lambda: None)
         monkeypatch.setattr(mainwindow._data_browser, "get_selected_datasets", lambda: [ds1])

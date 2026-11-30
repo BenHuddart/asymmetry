@@ -1,6 +1,7 @@
-"""Replay the school silicon example from tab-separated Asymmetry fit results.
+"""Fit and replay the school silicon example.
 
-Usage: python silicon_lifetime.py school-rates.tsv
+Usage: python silicon_lifetime.py school-rates.tsv [--data-dir DATA] [--plots DIRECTORY]
+With --data-dir, fit the NeXus periods and write the rates TSV before replaying it.
 Columns: run, lambda_per_us, sigma_lambda_per_us (with a header).
 Method: Yokoyama et al., Phys. Rev. Lett. 119, 226601 (2017), Fig. 1(d,e).
 """
@@ -10,15 +11,24 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+from asymmetry.core.fitting import CompositeModel, FitEngine
 from asymmetry.core.fitting.parameter_models import (
     ParameterCompositeModel,
     ParameterModelFitResult,
     fit_parameter_model,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.io import load, select_period
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
+    from asymmetry.core.data.dataset import MuonDataset
+    from asymmetry.core.fitting.engine import FitResult
 
 # Run coordinates from the Rigi school Carrier Recombination in Silicon guide.
 CALIBRATION_RUNS = {
@@ -48,9 +58,12 @@ DELAY_RUNS = {
     103298: 70.0,
 }
 
-REFERENCE_DENSITY_CM3 = CALIBRATION_RUNS[103277]
+EXAMPLE_RUN = 103277
+REFERENCE_DENSITY_CM3 = CALIBRATION_RUNS[EXAMPLE_RUN]
 DENSITY_UNIT_CM3 = 1e13
+RATE_FIT_END_US = 1.0
 MAX_DELAY_US = 20.0
+RATE_MODEL = CompositeModel(["Exponential"])
 CALIBRATION_MODEL = ParameterCompositeModel(["PowerLaw"])
 DECAY_MODEL = ParameterCompositeModel(["ExponentialDecay"])
 
@@ -63,6 +76,46 @@ class CarrierDecay:
     error: np.ndarray
     fit: ParameterModelFitResult
     calibration_tau_error: float
+
+
+def load_periods(data_dir: Path, run: int) -> tuple[MuonDataset, MuonDataset]:
+    """Return the dark (Green) and illuminated (Red) file reductions."""
+    combined = load(str(data_dir / f"HIFI00{run}.nxs"))
+    return select_period(combined, "green"), select_period(combined, "red")
+
+
+def fit_exponential(dataset: MuonDataset, amplitude: float | None = None) -> FitResult:
+    """Fit the first microsecond, holding the amplitude fixed if supplied."""
+    params = ParameterSet(
+        [
+            Parameter(
+                "A_1",
+                15.0 if amplitude is None else amplitude,
+                min=0.0,
+                fixed=amplitude is not None,
+            ),
+            Parameter("Lambda", 0.3, min=0.0),
+        ]
+    )
+    result = FitEngine().fit(dataset, RATE_MODEL.function, params, t_min=0.0, t_max=RATE_FIT_END_US)
+    if not result.success:
+        raise RuntimeError(f"Run {dataset.run_number} exponential fit failed ({result.message})")
+    return result
+
+
+def fit_school_rates(data_dir: Path) -> dict[int, tuple[float, float]]:
+    """Return the illuminated rate and conditional standard error for each run."""
+    rates = {}
+    for run in CALIBRATION_RUNS.keys() | DELAY_RUNS.keys():
+        dark, light = load_periods(data_dir, run)
+        dark_fit = fit_exponential(dark)
+        light_fit = fit_exponential(light, amplitude=dark_fit.parameters["A_1"].value)
+        rate = light_fit.parameters["Lambda"].value
+        error = light_fit.uncertainties.get("Lambda", np.nan)
+        if not np.isfinite(error) or error <= 0:
+            raise RuntimeError(f"Run {run} illuminated rate standard error is unavailable")
+        rates[run] = (rate, error)
+    return rates
 
 
 def _require_rate_errors(rate_error: np.ndarray) -> None:
@@ -161,35 +214,142 @@ def fit_carrier_decay(
     return CarrierDecay(density, error, fit, float(np.linalg.norm(tau_shifts)))
 
 
+def analyze_rates(
+    by_run: dict[int, tuple[float, float]],
+) -> tuple[ParameterModelFitResult, CarrierDecay]:
+    """Fit the density calibration and carrier lifetime from run-keyed rates."""
+    cal_rate, cal_error = np.array([by_run[run] for run in CALIBRATION_RUNS]).T
+    delay_us = np.array(list(DELAY_RUNS.values()))
+    delay_rate, delay_error = np.array([by_run[run] for run in DELAY_RUNS]).T
+    calibration = fit_calibration(np.array(list(CALIBRATION_RUNS.values())), cal_rate, cal_error)
+    decay = fit_carrier_decay(calibration, delay_us, delay_rate, delay_error)
+    return calibration, decay
+
+
+def _new_figure() -> Figure:
+    from matplotlib.figure import Figure
+
+    return Figure(figsize=(8, 5), layout="constrained")
+
+
+def plot_period_overlay(dark: MuonDataset, light: MuonDataset) -> Figure:
+    """Show the independently reduced periods on the same time axis."""
+    figure = _new_figure()
+    ax = figure.subplots()
+    for dataset, colour, label in (
+        (dark, "tab:green", "Green · laser OFF"),
+        (light, "tab:red", "Red · laser ON"),
+    ):
+        visible = (dataset.time >= 0.0) & (dataset.time <= 6.0)
+        ax.errorbar(
+            dataset.time[visible],
+            dataset.asymmetry[visible],
+            yerr=dataset.error[visible],
+            fmt=".",
+            color=colour,
+            label=label,
+        )
+    ax.set(xlabel="Time (µs)", ylabel="Asymmetry (%)", xlim=(0, 6))
+    ax.legend()
+    return figure
+
+
+def plot_calibration(rates: dict[int, tuple[float, float]], fit: ParameterModelFitResult) -> Figure:
+    """Show the weighted calibration and the conditional rate errors."""
+    x = np.array(list(CALIBRATION_RUNS.values())) / REFERENCE_DENSITY_CM3
+    rate, error = np.array([rates[run] for run in CALIBRATION_RUNS]).T
+    figure = _new_figure()
+    ax = figure.subplots()
+    ax.errorbar(x, rate, yerr=error, fmt="o", label="Illuminated rate")
+    grid = np.geomspace(x.min(), x.max(), 200)
+    params = {parameter.name: parameter.value for parameter in fit.parameters}
+    ax.plot(
+        grid,
+        CALIBRATION_MODEL.function(grid, **params),
+        label=f"Power law · a = {params['a']:.3f} µs⁻¹, n = {params['n']:.3f}",
+    )
+    ax.set(xlabel="Injected density ratio Δn/Δn₀", ylabel="λ (µs⁻¹)", xscale="log", yscale="log")
+    ax.legend()
+    return figure
+
+
+def plot_decay(decay: CarrierDecay) -> Figure:
+    """Show all inferred densities, with the lifetime curve only over the fit range."""
+    delay = np.array(list(DELAY_RUNS.values()))
+    early = delay <= MAX_DELAY_US
+    figure = _new_figure()
+    ax = figure.subplots()
+    for mask, label in ((early, "Fit points"), (~early, "Late-delay extrapolations")):
+        ax.errorbar(delay[mask], decay.density[mask], yerr=decay.error[mask], fmt="o", label=label)
+    grid = np.linspace(delay.min(), MAX_DELAY_US, 200)
+    params = {parameter.name: parameter.value for parameter in decay.fit.parameters}
+    ax.plot(
+        grid,
+        DECAY_MODEL.function(grid, **params),
+        label=f"Exponential · τ = {params['tau']:.2f} µs",
+    )
+    ax.set(xlabel="Laser-to-muon delay ΔT (µs)", ylabel="Inferred Δn (10¹³ cm⁻³)")
+    ax.legend()
+    return figure
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rates_tsv", type=Path)
+    parser.add_argument("--data-dir", type=Path, help="NeXus input directory. Writes rates_tsv.")
+    parser.add_argument("--plots", type=Path, help="Directory for PNG figures.")
     args = parser.parse_args()
+    if args.data_dir is not None:
+        rates = fit_school_rates(args.data_dir)
+        np.savetxt(
+            args.rates_tsv,
+            [(run, *rates[run]) for run in sorted(rates)],
+            delimiter="\t",
+            fmt=("%d", "%.17g", "%.17g"),
+            header="run\tlambda_per_us\tsigma_lambda_per_us",
+            comments="",
+        )
     runs, rates, errors = np.loadtxt(
         args.rates_tsv, delimiter="\t", skiprows=1, unpack=True, ndmin=2
     )
     by_run = dict(zip(runs, zip(rates, errors, strict=True), strict=True))
     if len(by_run) != len(runs) or by_run.keys() != CALIBRATION_RUNS.keys() | DELAY_RUNS.keys():
         parser.error("supply one illuminated rate and standard error for each run 103277–103298")
-    cal_rate, cal_error = np.array([by_run[run] for run in CALIBRATION_RUNS]).T
-    delay_us = np.array(list(DELAY_RUNS.values()))
-    delay_rate, delay_error = np.array([by_run[run] for run in DELAY_RUNS]).T
-    calibration = fit_calibration(np.array(list(CALIBRATION_RUNS.values())), cal_rate, cal_error)
-    decay = fit_carrier_decay(calibration, delay_us, delay_rate, delay_error)
+    calibration, decay = analyze_rates(by_run)
     without_first = fit_carrier_decay(
-        calibration, delay_us, delay_rate, delay_error, min_delay_us=3.0
+        calibration,
+        np.array(list(DELAY_RUNS.values())),
+        *np.array([by_run[run] for run in DELAY_RUNS]).T,
+        min_delay_us=3.0,
     )
+    print(f"Run {EXAMPLE_RUN} illuminated rate and conditional standard error (µs⁻¹):")
+    print(*by_run[EXAMPLE_RUN])
     print("Calibration prefactor (µs⁻¹), exponent, offset (µs⁻¹):")
-    print(*(calibration.parameters[name].value for name in ("a", "n", "c")))
+    a, n, c = (calibration.parameters[name].value for name in ("a", "n", "c"))
+    print(a, n, c)
     print("Calibration covariance (names, matrix):", calibration.covariance)
+    scale = REFERENCE_DENSITY_CM3 / DENSITY_UNIT_CM3
+    print(f"Custom Y transform (density in 10¹³ cm⁻³): {scale}*((x-({c}))/{a})**(1/{n})")
     print("Delay (µs), density and rate-only standard error (10¹³ cm⁻³):")
-    print(np.column_stack((delay_us, decay.density, decay.error)))
+    print(np.column_stack((list(DELAY_RUNS.values()), decay.density, decay.error)))
     print("Delay at most", MAX_DELAY_US, "µs enters the lifetime fit.")
     print("Initial density (10¹³ cm⁻³):", decay.fit.parameters["a"].value)
     print("Lifetime (µs):", decay.fit.parameters["tau"].value)
     print("Rate-only lifetime standard error (µs):", decay.fit.uncertainties["tau"])
     print("Shared calibration lifetime sensitivity (µs):", decay.calibration_tau_error)
     print("Lifetime for delays of 3–20 µs (µs):", without_first.fit.parameters["tau"].value)
+
+    if args.plots is not None:
+        args.plots.mkdir(parents=True, exist_ok=True)
+        for name, plot, inputs in (
+            ("silicon-calibration", plot_calibration, (by_run, calibration)),
+            ("silicon-decay", plot_decay, (decay,)),
+        ):
+            figure = plot(*inputs)
+            figure.savefig(args.plots / f"{name}.png", dpi=150)
+        if args.data_dir is not None:
+            figure = plot_period_overlay(*load_periods(args.data_dir, EXAMPLE_RUN))
+            figure.savefig(args.plots / "silicon-periods.png", dpi=150)
 
 
 if __name__ == "__main__":

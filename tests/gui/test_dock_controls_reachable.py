@@ -37,7 +37,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QScrollArea, QStyle
 
 from asymmetry.gui.mainwindow import MainWindow
@@ -80,6 +79,14 @@ def _deck_region_width(window: MainWindow) -> int:
         if dock.isVisible() and not dock.isFloating() and window.rect().contains(dock.pos())
     ]
     return max(widths, default=0)
+
+
+def _reset_layout_from_menu(window: MainWindow) -> None:
+    view_action = next(action for action in window.menuBar().actions() if action.text() == "&View")
+    reset_action = next(
+        action for action in view_action.menu().actions() if action.text() == "Reset layout"
+    )
+    reset_action.trigger()
 
 
 def test_inspector_deck_opens_at_controls_fitting_width(shown_window) -> None:
@@ -164,34 +171,64 @@ def test_reset_layout_menu_restores_inspector_width_in_fft_view(shown_window) ->
     assert window._plot_workspace.active_view() == "frequency"
     assert _deck_region_width(window) < window._inspector_default_width() - 1
 
-    reset_action = next(
-        action for action in window.findChildren(QAction) if action.text() == "Reset layout"
-    )
-    reset_action.trigger()
+    _reset_layout_from_menu(window)
     _settle(app)
 
     assert _deck_region_width(window) >= window._inspector_default_width() - 1
 
 
-def test_reset_layout_redocks_floating_data_browser_and_log(shown_window) -> None:
+def test_reset_layout_menu_redocks_every_panel_in_its_default_area(shown_window) -> None:
     window, app = shown_window
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
     browser, log = window._dock_data_browser, window._dock_log
-    browser.setFloating(True)
-    log.setFloating(True)
+    areas = Qt.DockWidgetArea
+    defaults = {
+        browser: areas.LeftDockWidgetArea,
+        log: areas.BottomDockWidgetArea,
+        window._dock_fourier: areas.RightDockWidgetArea,
+        window._dock_fit: areas.RightDockWidgetArea,
+        window._dock_fit_parameters: areas.RightDockWidgetArea,
+    }
+    for dock in defaults:
+        window.addDockWidget(areas.TopDockWidgetArea, dock)
+        dock.setFloating(True)
     browser.resize(550, browser.height())
     log.resize(log.width(), 240)
     _settle(app)
-    assert browser.isFloating() and log.isFloating()
+    assert all(dock.isFloating() for dock in defaults)
 
-    window._reset_layout()
+    _reset_layout_from_menu(window)
     _settle(app)
 
-    assert (browser.isFloating(), log.isFloating()) == (False, False)
-    assert window.dockWidgetArea(browser) == Qt.DockWidgetArea.LeftDockWidgetArea
-    assert window.dockWidgetArea(log) == Qt.DockWidgetArea.BottomDockWidgetArea
-    assert browser.isVisible() and log.isVisible()
+    for dock, area in defaults.items():
+        assert not dock.isFloating()
+        assert window.dockWidgetArea(dock) == area
+        assert dock.isVisible()
     assert browser.width() == pytest.approx(330, abs=2)
     assert log.height() == pytest.approx(112, abs=2)
+    assert _deck_region_width(window) == pytest.approx(window._inspector_default_width(), abs=2)
+
+
+def test_view_switch_preserves_floating_spectrum_and_docked_deck_width(shown_window) -> None:
+    window, app = shown_window
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    spectrum = window._dock_fourier
+    spectrum.setFloating(True)
+    spectrum.resize(590, spectrum.height())
+    group = [window._dock_fit, window._dock_fit_parameters]
+    window.resizeDocks(group, [410] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(410, abs=2)
+
+    for view, spectrum_visible in (("fb_asymmetry", False), ("frequency", True)):
+        window._plot_workspace.set_active_view(view)
+        _settle(app)
+        assert spectrum.isFloating()
+        assert spectrum.isVisible() == spectrum_visible
+        assert spectrum.width() == pytest.approx(590, abs=2)
+        assert _deck_region_width(window) == pytest.approx(410, abs=2)
 
 
 @pytest.mark.parametrize(

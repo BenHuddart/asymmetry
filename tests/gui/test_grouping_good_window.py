@@ -294,3 +294,84 @@ def test_override_editing_hides_the_good_window_selector(qapp: QApplication) -> 
     assert dialog._t_good_offset_spin.isReadOnly() is False
     assert dialog._last_good_spin.isReadOnly() is False
     assert "good_window_policy" not in dialog._current_grouping_payload()
+
+
+def gps_pair_timing_dataset(run_number=4700, *, bin_shift=0):
+    """Two GPS pairs with distinct file anchors, prompt peaks and good-bin support."""
+    labels = ("Forw", "Back", "Up", "Down", "Righ", "Left")
+    t0s, peaks, starts, ends = (
+        tuple(bin_index + bin_shift for bin_index in bins)
+        for bins in (
+            (130, 130, 124, 124, 122, 122),
+            (132, 132, 125, 126, 123, 123),
+            (136, 136, 130, 130, 129, 129),
+            (210, 210, 208, 208, 206, 206),
+        )
+    )
+    histograms = []
+    for t0, peak, start, end in zip(t0s, peaks, starts, ends, strict=True):
+        counts = np.full(224, 10.0)
+        counts[peak] = 500.0
+        histograms.append(Histogram(counts, 0.016, t0, start, end))
+    metadata = {"run_number": run_number, "instrument": "GPS", "facility": "PSI"}
+    run = Run(
+        run_number=run_number,
+        histograms=histograms,
+        metadata=metadata.copy(),
+        grouping={
+            "groups": {i: [i] for i in range(1, 7)},
+            "group_names": dict(enumerate(labels, 1)),
+            "histogram_labels": list(labels),
+            "forward_group": 2,
+            "backward_group": 1,
+            "alpha": 1.0,
+            "t0_bin": t0s[0],
+            "first_good_bin": starts[0],
+            "last_good_bin": ends[0],
+            "detector_t0_bins": list(t0s),
+            "detector_first_good_bins": list(starts),
+            "detector_last_good_bins": list(ends),
+        },
+    )
+    return MuonDataset(
+        np.arange(224) * 0.016, np.zeros(224), np.ones(224), metadata=metadata, run=run
+    )
+
+
+@pytest.mark.parametrize(
+    ("t0_mode", "t0", "first_good", "last_good"),
+    [("from_file", 124, 130, 208), ("auto_detect", 126, 131, 208), ("manual", 134, 130, 208)],
+)
+def test_gps_pair_change_refreshes_timing(qapp, t0_mode, t0, first_good, last_good):
+    dialog = GroupingDialog([gps_pair_timing_dataset()])
+    _wait_for_t0_detection(dialog)
+    dialog._t0_mode_combo.setCurrentIndex(dialog._t0_mode_combo.findData(t0_mode))
+    if t0_mode == "manual":
+        dialog._t0_spin.setValue(134)
+    for combo, group in ((dialog._forward_combo, 3), (dialog._backward_combo, 4)):
+        combo.setCurrentIndex(combo.findData(group))
+
+    payload = dialog._current_grouping_payload()
+    assert dialog._t0_spin.value() == payload["t0_bin"] == t0
+    assert payload["first_good_bin"] == first_good
+    assert payload["t_good_offset"] == first_good - t0
+    assert payload["last_good_bin"] == last_good
+    if t0_mode == "manual":
+        assert payload["t0_policy"]["offset_bins"] == 10
+
+
+def test_gps_pair_change_preserves_manual_window_offsets(qapp):
+    dialog = GroupingDialog([gps_pair_timing_dataset()])
+    _set_good_window_mode(dialog, "manual")
+    dialog._t_good_offset_spin.setValue(7)
+    dialog._last_good_spin.setValue(190)
+    for combo, group in ((dialog._forward_combo, 3), (dialog._backward_combo, 4)):
+        combo.setCurrentIndex(combo.findData(group))
+
+    payload = dialog._current_grouping_payload()
+    assert payload["good_window_policy"] == {
+        "mode": "manual",
+        "first_offset_bins": 7,
+        "last_offset_bins": 60,
+    }
+    assert (payload["first_good_bin"], payload["last_good_bin"]) == (131, 184)

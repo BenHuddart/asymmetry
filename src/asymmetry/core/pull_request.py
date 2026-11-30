@@ -43,6 +43,17 @@ def pull_model_unavailable_reason(model: object) -> str | None:
     return None
 
 
+def pull_acquisition_unavailable_reason(source: Run) -> str | None:
+    """Explain when the source combines counts from multiple acquisitions."""
+    if (
+        source.grouping.get("period_histograms")
+        or source.grouping.get("period_inputs")
+        or source.metadata.get("combination")
+    ):
+        return "Pull Diagnostic requires one uncombined detector acquisition, not period/run arithmetic."
+    return None
+
+
 @dataclass(frozen=True)
 class PullRequest:
     """Canonical JSON experiment; executable model/refit are supplied separately.
@@ -156,15 +167,10 @@ def make_pull_request(
             lo is not None and hi is not None and lo > hi
         ):
             raise ValueError("Fit time window must be finite and ordered.")
+    reason = pull_acquisition_unavailable_reason(template)
+    if reason:
+        raise ValueError(reason)
     grouping = template.grouping
-    if (
-        grouping.get("period_histograms")
-        or grouping.get("period_inputs")
-        or template.metadata.get("combination")
-    ):
-        raise ValueError(
-            "Pull Diagnostic requires one uncombined detector acquisition, not period/run arithmetic."
-        )
     from asymmetry.core.transform.corrections import reference_observation_metadata
 
     metadata = reference_observation_metadata(template)

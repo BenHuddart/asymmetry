@@ -415,6 +415,8 @@ def select_period_histograms(
     histograms: list[Histogram],
     grouping: dict,
     period_index: int,
+    *,
+    copy_counts: bool = True,
 ) -> tuple[list[Histogram], dict]:
     """Select acquired histograms, exposure, and calibration for one period."""
     period_grouping = select_period_grouping(grouping, period_index)
@@ -423,7 +425,7 @@ def select_period_histograms(
     facts = histogram_grouping_facts(selected, period_grouping)
     if "effective_t0_sources" in facts:
         facts["effective_t0_period"] = period_index
-    return _clone_histograms(selected), facts
+    return (_clone_histograms(selected) if copy_counts else selected), facts
 
 
 def held_period_histograms(

@@ -77,9 +77,13 @@ class PullDiagnosticWindow(QDialog):
         hint.setWordWrap(True)
         layout.addWidget(hint)
         config = request.to_dict() if isinstance(request, PullRequest) else request.presentation()
+        window = config["time_range"]
+        source_fit = config.get("refit", {}).get("source_fit_input_attribution")
+        if window is None and source_fit is not None:
+            window = [source_fit["min"], source_fit["max"]]
         details = QLabel(
             f"Captured source run {config['source_context']['run_number']}; "
-            f"fit window {config['time_range']}; symmetric reported errors. "
+            f"fit window {window}; symmetric reported errors. "
             "Refits optimise laboratory parameters; source frequency offsets are omitted. "
             "Reference SEs assume independent N(0,1) pulls."
         )

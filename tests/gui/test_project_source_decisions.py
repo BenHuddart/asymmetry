@@ -21,6 +21,53 @@ def window(qapp, monkeypatch):
     instance.close()
 
 
+def test_load_fit_save_open_verifies_all_sources(qapp, tmp_path, monkeypatch, window):
+    import json
+
+    from asymmetry.core.fitting.composite import CompositeModel
+    from tests._qt_helpers import wait_for
+
+    path = acquisition(tmp_path)
+    project = tmp_path / "direct-fit.asymp"
+    window._load_files([str(path)])
+    wait_for(lambda: not window._bulk_load_active, qapp)
+    (dataset,) = window._data_browser.get_all_datasets()
+    assert dataset.effective_recipe.to_dict()["operation"] == "quick_fb_asymmetry"
+    window._data_browser.select_runs([dataset.run_number])
+    window._on_fit()
+    tab = window._fit_panel._single_tab
+    tab._set_composite_model(CompositeModel(["Exponential"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit(timeout_ms=10_000)
+    ((_, fit),) = window._collect_latest_fit_records()
+    assert fit["success"]
+    assert fit["input_attribution"]["effective_recipe"]["operation"] == "quick_fb_asymmetry"
+
+    monkeypatch.setattr(window, "_prompt_save_project_path", lambda: str(project))
+    window._on_save_project()
+    wait_for(lambda: not window._project_save_active, qapp)
+    state = json.loads(project.read_text(encoding="utf-8"))
+    source_lines = []
+    monkeypatch.setattr(window._log_panel, "log", source_lines.append)
+    window._open_project_file(str(project))
+    statuses = [line.rsplit(": ", 1)[-1] for line in source_lines if line.startswith("Source ")]
+    assert statuses == ["matched"] * 5
+
+    representation = state["datasets"][0]["representations"]["time_fb_asymmetry"]
+    legacy_fit = representation["single_fits"][""]["fits"][0]["result"]
+    legacy_recipe = legacy_fit["input_attribution"]["effective_recipe"]
+    legacy_recipe["source"]["content_identity"] = None
+    legacy_recipe["constituents"][0]["source"]["content_identity"] = None
+    legacy = tmp_path / "legacy-fit.asymp"
+    save_project(state, legacy)
+    source_lines.clear()
+    window._open_project_file(str(legacy))
+    statuses = [line.rsplit(": ", 1)[-1] for line in source_lines if line.startswith("Source ")]
+    assert sorted(statuses) == ["legacy_unknown"] * 2 + ["matched"] * 3
+    ((_, restored_fit),) = window._collect_latest_fit_records()
+    assert restored_fit["input_attribution"]["effective_recipe"] == legacy_recipe
+
+
 def test_changed_actual_open_cancel_keeps_unsaved_work(qapp, tmp_path, monkeypatch, window):
     path = acquisition(tmp_path)
     original = load(str(path))
@@ -329,10 +376,10 @@ def test_profile_reference_classification_uses_actual_fingerprint(
     assert window._data_browser.get_dataset(7).run.source_binding.expected == identity
 
 
-def test_retained_series_source_status_does_not_hash_or_block_fitting(qapp, tmp_path, window):
-    from dataclasses import replace
-
-    from asymmetry.core.data.acquisition import ContentIdentity, SourceBinding
+def test_retained_series_source_status_does_not_hash_or_block_fitting(
+    qapp, tmp_path, window, monkeypatch
+):
+    from asymmetry.core.data.acquisition import ContentIdentity
     from asymmetry.core.representation.series import FitSeries
     from tests.project.test_source_decisions import owned_project
 
@@ -351,10 +398,14 @@ def test_retained_series_source_status_does_not_hash_or_block_fitting(qapp, tmp_
         },
     )
     assert "source contents" not in window._series_stale_reason(series, None)
-    dataset.run = replace(
-        dataset.run,
-        source_binding=SourceBinding(ContentIdentity("e" * 64), ContentIdentity("e" * 64)),
-    )
+    with path.open("ab") as stream:
+        stream.write(b"owned source annotation")
+    window._data_browser.add_dataset(load(str(path)))
+
+    def unexpected_hash(*args, **kwargs):
+        pytest.fail("Source currentness must use captured acquisition facts")
+
+    monkeypatch.setattr(ContentIdentity, "read", unexpected_hash)
     assert "Historical source contents" in window._series_stale_reason(series, None)
     assert series.refit_block_reason() is None
 

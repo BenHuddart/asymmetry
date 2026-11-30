@@ -24,13 +24,16 @@ from asymmetry.core.instruments.catalog import profile_by_key
 from asymmetry.core.instruments.resolution import (
     assess_instrument,
     layout_key_for_selection,
-    resolve_instrument,
 )
 from asymmetry.core.io.acquisition import capture_acquisition
 from asymmetry.core.io.base import BaseLoader, comment_field_gauss, field_direction_from_text
 from asymmetry.core.io.psi_units import read_header_quantities
 from asymmetry.core.io.quick_asymmetry import quick_asymmetry
-from asymmetry.core.io.run_preparation import ReplayState, prepare_loaded_run
+from asymmetry.core.io.run_preparation import (
+    ReplayState,
+    deferred_grouping_context,
+    prepare_loaded_run,
+)
 from asymmetry.core.transform.corrections import reference_observation_metadata
 from asymmetry.core.transform.fb_counts import validated_count_arrays
 from asymmetry.core.transform.reference_scale import ReferenceExposure
@@ -1106,17 +1109,8 @@ class PsiLoader(BaseLoader):
             source_file=raw.source_file,
         )
         run = prepare_loaded_run(run, replay)
-        defer = (
-            replay is not None
-            and replay.defer_grouping
-            and replay.selects(run)
-            and selection is not None
-            and any(
-                config.key == selection.acquisition and config.previously_unmapped_revisions
-                for config in profile.detectors.acquisitions
-            )
-        )
-        if defer and resolve_instrument(run).has_new_acquisition_map:
+        deferred = deferred_grouping_context(run, replay)
+        if deferred is not None and deferred.has_new_acquisition_map:
             # An unmapped readout supplied raw bounds until the project
             # assigned detector legs and its good-bin window.
             common_t0 = max(t0_bins)
@@ -1159,7 +1153,7 @@ class PsiLoader(BaseLoader):
             grouping.update(
                 first_good_bin=0, last_good_bin=n_bins - 1, t_good_offset=-quick.common_t0
             )
-        if defer:
+        if deferred is not None:
             # The native pair supplies fallback clock bounds. The saved
             # detector membership owns the reduction.
             empty = np.empty(0, dtype=np.float64)

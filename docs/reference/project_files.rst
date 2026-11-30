@@ -89,9 +89,9 @@ to disk, so a crash or a full disk mid-write leaves the previous save
 untouched. The file it replaces is kept alongside it as ``<name>.asymp.bak``
 (one generation — a second save overwrites it). While a project has
 unsaved changes, a background timer also writes a crash-recovery
-snapshot to ``<name>.autosave.asymp`` (or, for a session that has never
-been saved, a file under the platform's application-data directory);
-see `Crash-safe save and autosave`_ below.
+snapshot to ``<name>.autosave.asymp`` or, for an untitled project,
+to a separate file for that tab under the platform's application-data directory.
+See `Crash-safe save and autosave`_ below.
 
 A missing current input opens **Data Files Not Found**, offering **Locate Data
 Directory**. The selected directory supplies basename candidates, including
@@ -753,7 +753,9 @@ Each dataset entry in the project JSON may contain a ``grouping_overrides``
 block that stores the full custom grouping of a run *released* from its
 profile (or of a run whose fingerprint has no profile). When present, it is
 re-applied to the dataset on project load so that the exact detector grouping
-is preserved without re-running the Grouping dialog.
+is preserved without re-running the Grouping dialog. When the recorded grouping
+matches the acquired grouping for a verified source, applying it reproduces the
+load-time reduction, including the time centres and uncertainties.
 
 ``grouping_overrides`` keys:
 
@@ -919,23 +921,37 @@ copied from the existing project file rather than the file being renamed to
 it, so the project file itself stays in place right up to the swap: there is
 no moment at which a crash could leave no project file at all.
 
-While a project has unsaved changes, a timer (default every 5 minutes,
-``0`` disables it — the ``QSettings`` key ``project/autosave_interval_minutes``)
-writes a crash-recovery snapshot to ``<name>.autosave.asymp`` beside a saved
-project, or to an ``untitled.autosave.asymp`` file under the platform's
-application-data directory for a session that has never been saved. Directory
-creation runs with the snapshot write in the background. If creation or writing
-fails, the snapshot is skipped and the log reports ``Autosave failed: …``.
+While a project has unsaved changes, a background timer writes a
+crash-recovery snapshot. A saved project uses ``<name>.autosave.asymp``
+beside its project file. Each untitled tab uses its own
+``autosave/untitled-<id>.autosave.asymp`` under the platform's application-data
+directory and schedules its first snapshot 60 seconds after the first unsaved
+change. The regular interval is 5 minutes by default. Set the
+``QSettings`` key ``project/autosave_interval_minutes`` to ``0`` to disable
+autosave. Directory creation runs with the snapshot write in the background.
+If the snapshot fails, the log reports ``Autosave failed: …``.
 Closing an untouched window does not create an application-data directory.
 An accepted application close releases the project windows before the application
 exits. Choosing **Cancel** in an unsaved-changes prompt keeps all projects open.
 If deleting a snapshot fails, closing continues and the log reports
 ``Could not remove autosave: …``. A successful save or a clean window close
-attempts to remove the snapshot — including the
-``untitled`` snapshot a session wrote before its first **Save As**. If you
+attempts to remove the tab's snapshot, including the
+untitled snapshot it wrote before its first **Save As**. If you
 keep working while a save is writing, that work is not in the saved file:
-the session stays marked as modified and its snapshot is kept. Opening a
-project whose autosave sibling is newer than the file itself asks "An autosave from
+the session stays marked as modified and its snapshot is kept.
+
+At startup, **Recover Untitled Projects** lists the times of untitled snapshots
+that are available for recovery. Snapshots held by a running instance stay with
+their tabs. **Recover** opens each available snapshot in its own untitled,
+modified tab, so **Save Project** asks for a file name. A snapshot that fails to
+open stays available for later recovery. **Discard** removes the listed
+snapshots that are still available, and **Later** leaves them for the next
+start. The dialog also recognises ``untitled.autosave.asymp``.
+If a project name would use an untitled snapshot path for the project or its
+autosave, **Save Failed** asks you to “Choose a project name outside the untitled
+autosave namespace.”
+
+Opening a project whose autosave sibling is newer than the file itself asks "An autosave from
 *<time>* is newer than this project. Load the autosave instead?", with
 **Load autosave** (reads the snapshot but still treats the session as
 unsaved against the original path), **Open saved file** (reads the project
@@ -1182,7 +1198,8 @@ Expected and observed acquisition bytes
 
 Dataset entries retain optional ``source_binding`` facts with separate
 ``expected`` and ``observed`` whole-file SHA-256 identities. Fresh acquisition
-reads record both from that read. Restoration preserves the saved expectation,
+reads record both from that read. The reduction recipe captured at load records
+the identity of the same verified read. Restoration preserves the saved expectation,
 including a legacy unknown, alongside the identity observed with newly loaded
 counts; explicit replacement establishes a new expectation for the selected
 current owner. Saving does not hash files, promote a new observation to an old

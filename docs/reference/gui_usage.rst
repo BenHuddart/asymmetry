@@ -129,9 +129,10 @@ Loading data
 Multiple file selection
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-1. Click **File → Open** (or toolbar "Open" button)
-2. Select one or multiple supported data files (use Ctrl+Click or Shift+Click)
-3. All selected files will be loaded into the data browser
+1. Choose **File → Open Data File(s)…** or use the toolbar's **Open** button.
+2. Select one or more supported data files using Ctrl+Click or Shift+Click.
+3. Check the **LOG** for files that could not be loaded, including
+   :ref:`run-number-conflicts`.
 
 The data browser shows:
 
@@ -1286,7 +1287,9 @@ matches another saved fit. The buttons below act on the run's fits:
 On the plot, the open fit is the run's single fit as before. Each other saved
 fit is listed in the toolbar's **Fits** menu as ``Single fit ·`` *name*, after
 any series covering the run (see `Batch fitting`_); tick it to overlay its
-curve in a trace colour with its name in the legend.
+curve in a trace colour with its name in the legend. When the fitted observations
+match the current data, the curve includes centres retained by time-bound rounding.
+Opening the fit still restores the recorded bounds.
 
 **Comparing saved fits.** **Compare…** opens the **Compare saved fits** window
 for the run. It uses the comparison panel the Fit Wizard uses for its
@@ -1307,8 +1310,11 @@ support, interpretation, and objective before pooling rankings. Equal dimensions
 run labels, or recipe identities alone do not establish that match. Δ and weights
 are calculated within each verified group, with the open fit's group first.
 Unknown historical inputs and fits without a matching partner remain listed
-with Δ "—" and no weight. Historical parameter values and model curves remain
-available; residuals are drawn only against verified matching current data.
+with Δ "—" and no weight. Historical parameter values remain available.
+Historical curves draw over the supported portion of the recorded window.
+When that window falls wholly before the first pulse arrival, the comparison
+shows "The saved fit window is outside the model's supported range."
+Residuals are drawn only against verified matching current data.
 The caption explains: "Fits with verified matching observations, objectives, and computation revisions
 are ranked together." A changed or unverified input also receives a historical-fit
 hint in the **Saved fits** row; re-fitting keeps the historical result separately.
