@@ -948,7 +948,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
                 ("wid1", 0.0, "Half width at half maximum of the first Lorentzian (G)."),
                 ("ampl2", None, "Second Lorentzian's height. Negative for a dip."),
                 ("wid2", 0.0, "Half width at half maximum of the second Lorentzian (G)."),
-                ("BG", None, "Signed baseline."),
+                ("BG", None, "Additive constant baseline in the fitted observable's units."),
             )
         },
         formula_template=(
