@@ -76,7 +76,6 @@ from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting import (
     FitLog,
     ScanBaselineResult,
-    build_grouped_time_domain_datasets,
     enrich_summary_provenance,
     fit_result_summary,
     grouped_time_domain_available,
@@ -224,7 +223,6 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform import (
     FieldScan,
     available_background_modes,
-    detector_t0_overrides,
     differentiate_scan,
     effective_detector_t0_bins,
     effective_group_indices,
@@ -319,6 +317,11 @@ from asymmetry.gui.ui_manager import (
     UIManager,
 )
 from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.grouped_display import (
+    GroupedDisplay,
+    grouped_count_overlay_curves,
+    grouped_display_datasets,
+)
 from asymmetry.gui.utils.joint_publication import joint_source_publication
 from asymmetry.gui.utils.memory import settle_memory
 from asymmetry.gui.utils.phase_colors import phase_color
@@ -647,20 +650,6 @@ def _mapped_instrument_identity(run: Run | None) -> tuple[str, str] | None:
     return selection.identity
 
 
-def _included_groups_key(grouping: dict) -> tuple:
-    """Key group visibility explicitly; the numerical grouping digest omits it."""
-    raw = grouping.get("included_groups")
-    if not isinstance(raw, dict):
-        return ()
-    items: list[tuple[int, bool]] = []
-    for gid, shown in raw.items():
-        try:
-            items.append((int(gid), bool(shown)))
-        except (TypeError, ValueError):
-            continue
-    return tuple(sorted(items))
-
-
 def _period_histograms_key(period_histograms: object) -> tuple:
     """Summarise held periods without materialising their count arrays.
 
@@ -670,30 +659,6 @@ def _period_histograms_key(period_histograms: object) -> tuple:
         return ()
     shape = tuple(len(p) if isinstance(p, (list, tuple)) else -1 for p in period_histograms)
     return (len(period_histograms),) + shape
-
-
-def _grouped_time_domain_nbytes(datasets: list[MuonDataset]) -> int:
-    """Approximate byte size of a cached list of grouped-count datasets."""
-    total = 0
-    for ds in datasets:
-        for arr in (ds.time, ds.asymmetry, ds.error):
-            total += int(getattr(arr, "nbytes", 0))
-    return total
-
-
-def _copy_grouped_dataset(dataset: MuonDataset) -> MuonDataset:
-    """Deep-enough copy of a cached grouped-count dataset for safe handout.
-
-    The cache stores canonical results; display/RRF consumers may transform the
-    arrays in place, so each handout gets fresh arrays and a fresh metadata dict.
-    """
-    return MuonDataset(
-        time=np.asarray(dataset.time, dtype=float).copy(),
-        asymmetry=np.asarray(dataset.asymmetry, dtype=float).copy(),
-        error=np.asarray(dataset.error, dtype=float).copy(),
-        metadata=dict(dataset.metadata),
-        run=dataset.run,
-    )
 
 
 def _run_number_gap_ranges(run_numbers: Iterable[int]) -> list[tuple[int, int]]:
@@ -809,7 +774,9 @@ class MainWindow(QMainWindow):
     #: marker on this project's tab.
     dirty_changed = Signal(bool)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, reduction_cache: ReductionCache | None = None
+    ) -> None:
         super().__init__(parent)
         self._background_run_cache: dict[str, object] = {}
         self._project_source_application = None
@@ -845,7 +812,7 @@ class MainWindow(QMainWindow):
         #: and the counts-first rebunch) so dataset switches / view toggles reuse
         #: results. GUI-thread only; keyed on run identity + grouping recipe (see
         #: the two call sites below and gui/utils/reduction_cache.py).
-        self._reduction_cache = ReductionCache()
+        self._reduction_cache = ReductionCache() if reduction_cache is None else reduction_cache
 
         self.compact_mode = False
 
@@ -1060,7 +1027,7 @@ class MainWindow(QMainWindow):
         self._ui_manager.apply_ui_scale()
         # Surface the inspector deck for the initial representation (the app
         # lands in the default F-B view without firing a view-change signal).
-        self._apply_inspector_for_domain(self._plot_workspace.active_view())
+        self._sync_workspace_view()
         # Seed availability from the (empty) startup state: the data-gated
         # buttons are constructed enabled and would otherwise look clickable
         # until the first selection event runs the sync.
@@ -1630,6 +1597,13 @@ class MainWindow(QMainWindow):
             frequency_panel=self._frequency_plot_panel,
             scan_panel=self._integral_scan_panel,
         )
+        self._grouped_display = GroupedDisplay(
+            self._plot_panel,
+            self._tasks,
+            self._reduction_cache,
+            self._view_render_context,
+            self._render_current_selection_plot,
+        )
         self._plot_workspace.active_domain_changed.connect(self._on_plot_workspace_domain_changed)
         PlotDisplayControl(self._plot_display_menu, self._plot_panel, self._plot_workspace)
         self._plot_panel.connect_points_changed.connect(self._mark_dirty)
@@ -1933,7 +1907,9 @@ class MainWindow(QMainWindow):
         # chokepoint (counts-then-ratio) whenever the run still has raw
         # histograms, rather than value-domain rebinning the reduced curve.
         if hasattr(self._plot_panel, "set_counts_rebunch_provider"):
-            self._plot_panel.set_counts_rebunch_provider(self._counts_first_rebunched_dataset)
+            self._plot_panel.set_counts_rebunch_provider(
+                self._counts_first_rebunched_dataset, render_context=self._view_render_context
+            )
         self._plot_panel.view_limits_edited.connect(self._on_plot_view_limits_edited)
         if hasattr(self._plot_panel, "overlay_toggled"):
             self._plot_panel.overlay_toggled.connect(self._on_overlay_toggled)
@@ -2653,15 +2629,13 @@ class MainWindow(QMainWindow):
         """Return one core counting-observation cohort per vector run."""
         from asymmetry.gui.utils.vector_projections import vector_axis_datasets
 
-        result = vector_axis_datasets(
+        return vector_axis_datasets(
             datasets,
             labels,
             self._projection_memberships(datasets),
             self._resolve_background_reference,
             self,
         )
-        self._capture_time_results([ds for cohort in result.values() for ds in cohort])
-        return result
 
     def _synchronize_targets_to_axis(
         self,
@@ -2783,9 +2757,25 @@ class MainWindow(QMainWindow):
             if hasattr(panel, "set_grouping_hint"):
                 panel.set_grouping_hint(None)
 
-    def _render_current_selection_plot(self) -> None:
+    def _view_render_context(self) -> tuple:
+        current = self._current_dataset
+        return (
+            id(self._project_model),
+            self._plot_workspace.active_view(),
+            self._plot_panel.get_bunch_factor(),
+            id(current),
+            id(current.run) if current is not None else None,
+            id(self._data_browser.get_dataset(current.run_number)) if current is not None else None,
+            tuple(id(dataset) for dataset in self._data_browser.get_selected_datasets()),
+            tuple(self._data_browser.get_selected_group_ids()),
+        )
+
+    def _render_current_selection_plot(
+        self, grouped_result: list[MuonDataset] | None = None
+    ) -> None:
         """Render current single/multi selection using active polarization settings."""
         started_at = time.perf_counter()
+        self._grouped_display.invalidate_stale()
         # The scan preview owns rendering while the time panel is hidden.
         if self._alc_mode:
             self._refresh_integral_time_strip()
@@ -2793,30 +2783,34 @@ class MainWindow(QMainWindow):
         targets: list[MuonDataset] = []
         rendered_targets: list[MuonDataset] = []
         render_mode = "empty"
+        time_view_mode = self._plot_workspace.active_view()
         try:
             targets = self._selected_or_current_datasets()
             rendered_targets = targets
             if not targets:
                 return
 
-            time_view_mode = self._plot_panel.current_time_view_mode()
             # Groups and raw counts use a representative run for a data-group header.
             group_target = self._single_group_view_target(targets)
-            if (
-                time_view_mode in ("groups", "raw_counts")
-                and self._plot_workspace.active_domain() == "time"
-                and (len(targets) == 1 or group_target is not None)
+            if time_view_mode in ("groups", "raw_counts") and (
+                len(targets) == 1 or group_target is not None
             ):
                 primary = targets[0] if len(targets) == 1 else group_target
-                grouped_targets = self._grouped_time_domain_display_datasets(
-                    primary,
-                    lifetime_corrected=time_view_mode != "raw_counts",
-                )
-                if grouped_targets:
-                    self._current_dataset = primary
+                self._current_dataset = primary
+                corrected = time_view_mode != "raw_counts"
+                if grouped_result is None:
+                    if self._grouped_display.start(
+                        primary, self._plot_panel.get_bunch_factor(), lifetime_corrected=corrected
+                    ):
+                        render_mode = "grouped_pending"
+                        return
+                    grouped_result = self._grouped_time_domain_display_datasets(
+                        primary, lifetime_corrected=corrected
+                    )
+                if grouped_result:
                     render_mode = "grouped_time"
-                    rendered_targets = grouped_targets
-                    self._plot_panel.plot_grouped_time_domain_subplots(grouped_targets)
+                    rendered_targets = grouped_result
+                    self._plot_panel.plot_grouped_time_domain_subplots(grouped_result)
                     return
 
             if not self._overlay_enabled() and len(targets) > 1:
@@ -2847,12 +2841,16 @@ class MainWindow(QMainWindow):
                     if hasattr(self._plot_panel, "selected_projection_labels")
                     else []
                 )
+                context = self._view_render_context()
                 axis_datasets = self._build_vector_axis_datasets(targets, labels)
+                if self._view_render_context() != context:
+                    return
                 if labels and all(axis_datasets.get(label) for label in labels):
                     render_mode = "vector_all"
                     rendered_targets = [
                         dataset for label in labels for dataset in axis_datasets.get(label, [])
                     ]
+                    self._capture_time_results(rendered_targets)
                     self._plot_panel.plot_vector_subplots(axis_datasets)
                     return
 
@@ -2886,7 +2884,8 @@ class MainWindow(QMainWindow):
         except (CorrectionUnavailableError, InvalidGroupingError) as exc:
             render_mode = "unavailable"
             rendered_targets = []
-            self._plot_panel.show_message(str(exc))
+            if self._plot_workspace.active_view() == time_view_mode:
+                self._plot_panel.show_message(str(exc))
         finally:
             self._update_grouping_hint()
             self._log_perf_event(
@@ -2992,15 +2991,7 @@ class MainWindow(QMainWindow):
             self._multi_group_fit_window.set_fit_blocked(blocked, reason)
 
     def _on_fit_target_projection_changed(self, label: str) -> None:
-        """Re-target the single fit when the user clicks a different subplot.
-
-        Critically, the fit must run on the *selected* projection's asymmetry,
-        not whatever axis the underlying dataset was last reduced to. The
-        stacked subplots are rendered from per-projection clones, so we re-reduce
-        the live target dataset(s) onto the selected projection's forward/backward
-        pair before rebinding the fit panel — otherwise a fit clicked on P_y would
-        minimise against P_x's curve yet be recorded under P_y.
-        """
+        """Bind the fit to the selected subplot's forward/backward pair."""
         projection = self._normalize_vector_axis(label)
         if projection and projection != "ALL":
             self._synchronize_targets_to_axis(self._selected_or_current_datasets(), projection)
@@ -3012,10 +3003,14 @@ class MainWindow(QMainWindow):
 
     def _render_rotating_frame(self, targets: list[MuonDataset]) -> list[MuonDataset]:
         """Draw available projections in the requested frame, retaining its safeguards."""
+        context = self._view_render_context()
         labels = self._plot_panel.selected_projection_labels()
         built = self._build_vector_axis_datasets(
             targets, [label for label in labels if label not in ROTATED_LABELS]
         )
+        if self._view_render_context() != context:
+            return []
+        self._capture_time_results([ds for cohort in built.values() for ds in cohort])
         pair_runs = [ds for ds in targets if self._has_transverse_pair(ds)]
         frames = {
             ds.run_number: self._project_model.rotating_frames.get(ds.run_number)
@@ -3028,27 +3023,31 @@ class MainWindow(QMainWindow):
             if current is not None and current.run_number in frames
             else next(iter(frames), None)
         )
-        self._plot_panel.frame_bar.show_frames(frames, selected, weights.get(selected, (1.0,)))
         rotated_shown = any(label in ROTATED_LABELS for label in labels)
-        if rotated_shown and (not pair_runs or None in frames.values()):
-            self._plot_panel.show_message(_FRAME_MISSING_MESSAGE)
-            return []
-        reason = next(
-            (
-                frame.rotation_unavailable(weights[n])
-                for n, frame in frames.items()
-                if frame is not None and frame.rotation_unavailable(weights[n])
-            ),
-            None,
-        )
-        if rotated_shown and reason:
+        reason = None
+        if rotated_shown:
+            reason = (
+                _FRAME_MISSING_MESSAGE
+                if not pair_runs or None in frames.values()
+                else next(
+                    (
+                        msg
+                        for n, frame in frames.items()
+                        if (msg := frame.rotation_unavailable(weights[n]))
+                    ),
+                    None,
+                )
+            )
+        rotated = []
+        if rotated_shown and not reason:
+            for ds in pair_runs:
+                rotated.append(self._rotated_curves(ds, self._frame_snapshot(ds)))
+                if self._view_render_context() != context:
+                    return []
+        self._plot_panel.frame_bar.show_frames(frames, selected, weights.get(selected, (1.0,)))
+        if reason:
             self._plot_panel.show_message(reason)
             return []
-        rotated = (
-            [self._rotated_curves(ds, self._frame_snapshot(ds)) for ds in pair_runs]
-            if rotated_shown
-            else []
-        )
         shown = {
             ROTATED_LABELS.get(label, label): (
                 [curves[ROTATED_LABELS[label]] for curves in rotated]
@@ -3093,10 +3092,12 @@ class MainWindow(QMainWindow):
         """*dataset*'s unbunched P′_x and P′_y in *snapshot*'s frame, each carrying it."""
         from asymmetry.gui.utils.vector_projections import rotated_vector_datasets
 
+        context = self._view_render_context()
         result = rotated_vector_datasets(
             dataset, snapshot, self._resolve_background_reference, self
         )
-        self._capture_time_results(list(result.values()))
+        if self._view_render_context() == context:
+            self._capture_time_results(list(result.values()))
         return result
 
     def _fitted_in_old_frame(self, run_number: int, snapshot: FrameSnapshot) -> bool:
@@ -6467,6 +6468,7 @@ class MainWindow(QMainWindow):
 
     def _restore_frequency_representations(self, model: ProjectModel, lost_runs: set[int]) -> None:
         """Adopt prepared owners, forgetting lost runs and computing spectra on first view."""
+        self._grouped_display.cancel()
         self._project_model = model
         self._project_model.forget_runs(lost_runs)
         # Browser groups follow the transferred ProjectModel authority.
@@ -6793,9 +6795,10 @@ class MainWindow(QMainWindow):
             # nothing): the prompt is a blank canvas, which leaves the panel's
             # held limits alone, so a later compute inherits the user's window.
             self._frequency_plot_panel.clear(message=self._frequency_empty_prompt(rep_type))
-            self._set_fourier_status(
-                f"No {self._frequency_status_name(rep_type)} computed for run {run_number}."
-            )
+            if self._frequency_domain_is_active():
+                self._set_fourier_status(
+                    f"No {self._frequency_status_name(rep_type)} computed for run {run_number}."
+                )
             self._refresh_spectral_moments()
             return
 
@@ -6855,8 +6858,9 @@ class MainWindow(QMainWindow):
         representation, run = target
         key = (run_number, rep_type)
         name = self._frequency_status_name(rep_type)
-        self._frequency_overlay.show_message(f"Computing {name} for run {run_number}…")
-        self._set_status_state(f"Computing {name}…")
+        if self._frequency_domain_is_active():
+            self._frequency_overlay.show_message(f"Computing {name} for run {run_number}…")
+            self._set_status_state(f"Computing {name}…")
         if key in self._frequency_recompute_inflight:
             return
         self._frequency_recompute_inflight.add(key)
@@ -6906,7 +6910,8 @@ class MainWindow(QMainWindow):
                 self._release_superseded_frequency_recompute(run_number, rep_type)
                 return
             self._notify_frequency_recompute_done(key)
-            self._set_fourier_status(f"{name} computation cancelled.")
+            if self._frequency_domain_is_active() and self._frequency_display_key == key:
+                self._set_fourier_status(f"{name} computation cancelled.")
 
         self._tasks.start(
             _worker,
@@ -6941,7 +6946,11 @@ class MainWindow(QMainWindow):
         key = (run_number, rep_type)
         awaited = any(key in pending for pending, _cb in self._frequency_recompute_waiters)
         self._notify_frequency_recompute_done(key)
-        if self._frequency_display_key == key and not awaited:
+        if (
+            self._frequency_domain_is_active()
+            and self._frequency_display_key == key
+            and not awaited
+        ):
             self._sync_frequency_plot_for_run(run_number)
 
     def _on_frequency_recompute_finished(
@@ -6988,7 +6997,7 @@ class MainWindow(QMainWindow):
                 )
         self._log_perf_event("lazy_spectrum_recompute", started_at, run=run_number)
         self._finish_frequency_recompute_ui()
-        if self._frequency_display_key == key:
+        if self._frequency_domain_is_active() and self._frequency_display_key == key:
             self._render_frequency_spectra(run_number, rep_type, resolved)
             if resolved:
                 self._set_fourier_status(
@@ -7042,9 +7051,25 @@ class MainWindow(QMainWindow):
             return
         spectra = self._frequency_recompute_failed(run_number, rep_type, representation, message)
         self._finish_frequency_recompute_ui()
-        if self._frequency_display_key == key:
+        if self._frequency_domain_is_active() and self._frequency_display_key == key:
             self._render_frequency_spectra(run_number, rep_type, spectra)
         self._notify_frequency_recompute_done(key)
+
+    def _frequency_presentation_context(self) -> tuple:
+        return (
+            self._plot_workspace.active_view(),
+            tuple(self._selected_frequency_run_numbers()),
+            self._frequency_overlay_enabled(),
+        )
+
+    def _refresh_prepared_frequency_view(self, rep_type, runs, refresh) -> None:
+        """Refresh the active frequency surface if it uses any of these spectra."""
+        if (
+            self._frequency_domain_is_active()
+            and self._active_frequency_rep_type() == rep_type
+            and not set(runs).isdisjoint(self._selected_frequency_run_numbers())
+        ):
+            refresh()
 
     def _ensure_frequency_spectra_for_runs_async(
         self,
@@ -7054,8 +7079,12 @@ class MainWindow(QMainWindow):
         *,
         busy_message: str | None = None,
         explicit: bool = False,
+        presentation: tuple | None = None,
     ) -> None:
-        """Recompute any uncached spectra for *run_numbers* off-thread, then ``on_ready()``."""
+        """Recompute uncached spectra, keeping automatic notices on their originating view."""
+        if presentation is not None and presentation != self._frequency_presentation_context():
+            on_ready()
+            return
         requested: list[int] = []
         for raw in run_numbers:
             try:
@@ -7071,7 +7100,12 @@ class MainWindow(QMainWindow):
             self._await_frequency_recomputes(
                 inflight,
                 lambda: self._ensure_frequency_spectra_for_runs_async(
-                    requested, rep_type, on_ready, busy_message=busy_message, explicit=explicit
+                    requested,
+                    rep_type,
+                    on_ready,
+                    busy_message=busy_message,
+                    explicit=explicit,
+                    presentation=presentation,
                 ),
             )
             return
@@ -7134,10 +7168,18 @@ class MainWindow(QMainWindow):
                 for key in keys:
                     self._notify_frequency_recompute_done(key)
                 self._ensure_frequency_spectra_for_runs_async(
-                    requested, rep_type, on_ready, busy_message=busy_message, explicit=explicit
+                    requested,
+                    rep_type,
+                    on_ready,
+                    busy_message=busy_message,
+                    explicit=explicit,
+                    presentation=presentation,
                 )
             if message is not None:
-                self._set_fourier_status(message)
+                if presentation is None or presentation == self._frequency_presentation_context():
+                    self._set_fourier_status(message)
+                else:
+                    self._log_panel.log(message)
 
         def _record_failure(number, rep):
             self._lazy_recompute_failures.add((number, rep_type))
@@ -7606,8 +7648,14 @@ class MainWindow(QMainWindow):
                 self._ensure_frequency_spectra_for_runs_async(
                     to_compute,
                     rep_type,
-                    self._sync_frequency_plot_for_current_dataset,
+                    partial(
+                        self._refresh_prepared_frequency_view,
+                        rep_type,
+                        to_compute,
+                        self._sync_frequency_plot_for_current_dataset,
+                    ),
                     busy_message=f"Computing FFT for {len(to_compute)} run(s)…",
+                    presentation=self._frequency_presentation_context(),
                 )
                 return
 
@@ -9485,6 +9533,7 @@ class MainWindow(QMainWindow):
             dataset = self._data_browser.get_dataset(run_number)
             if dataset:
                 self._current_dataset = dataset
+                self._grouped_display.invalidate_stale()
                 self._sync_fourier_panel_for_dataset(dataset)
                 # A new active run can change the compute target set (it is
                 # always unioned in), so keep the scope label current.
@@ -9545,28 +9594,10 @@ class MainWindow(QMainWindow):
         """Re-render the time-domain overlay when its waterfall setting changes."""
         self._render_current_selection_plot()
 
-    def _on_plot_time_view_changed(self, _mode: str) -> None:
-        """Re-render the main time-domain plot after an explicit view switch."""
+    def _on_plot_time_view_changed(self, mode: str) -> None:
+        """Route a time-panel view change through the workspace."""
         if self._plot_workspace.active_domain() == "time":
-            self._plot_workspace.set_active_view(_mode)
-        self._sync_fit_dock_mode()
-        if _mode == "fb_asymmetry":
-            self._refresh_vector_axis_selector(redraw=False)
-        self._render_current_selection_plot()
-        if _mode != "fb_asymmetry":
-            self._refresh_vector_axis_selector()
-        if self._current_dataset is not None:
-            if _mode == "groups":
-                self.statusBar().showMessage(
-                    f"Viewing individual groups for run {self._current_dataset.run_label}"
-                )
-            elif _mode == "raw_counts":
-                self.statusBar().showMessage(
-                    f"Viewing raw counts for run {self._current_dataset.run_label}"
-                )
-            else:
-                self.statusBar().showMessage(f"Viewing run {self._current_dataset.run_label}")
-        self._update_fit_block_state()
+            self._plot_workspace.set_active_view(mode)
 
     def _on_domain_button_clicked(self, view: str) -> None:
         """Switch the workspace to *view* and keep the Domain buttons in sync.
@@ -9577,8 +9608,10 @@ class MainWindow(QMainWindow):
         refreshed last — otherwise the click can silently bounce.
         """
         self._sync_available_views()
+        previous = self._plot_workspace.active_view()
         self._plot_workspace.set_active_view(view)
-        self._sync_domain_buttons(self._plot_workspace.active_view())
+        if self._plot_workspace.active_view() == previous:
+            self._sync_domain_buttons(previous)
 
     def _sync_domain_buttons(self, view: str) -> None:
         """Update toolbar Domain button checked state to match *view*.
@@ -9601,10 +9634,10 @@ class MainWindow(QMainWindow):
 
     def _on_raw_counts_action_triggered(self, checked: bool) -> None:
         """Enter/leave the raw-counts diagnostic view from View → Diagnostics."""
+        previous = self._plot_workspace.active_view()
         self._plot_workspace.set_active_view("raw_counts" if checked else "groups")
-        # set_active_view may have fallen back (e.g. the view became
-        # unavailable); reflect the actual outcome on the action.
-        self._sync_raw_counts_action(self._plot_workspace.active_view())
+        if self._plot_workspace.active_view() == previous:
+            self._sync_raw_counts_action(previous)
 
     def _sync_raw_counts_action(self, view: str) -> None:
         """Mirror the active view on the Diagnostics → Raw counts check state."""
@@ -9612,9 +9645,12 @@ class MainWindow(QMainWindow):
         if action is not None:
             action.setChecked(view == "raw_counts")
 
-    def _on_plot_workspace_view_changed(self, view: str) -> None:
-        """Map top-level workspace tab changes onto the shared time plot panel state."""
-        self._sync_saved_view_toolbar(view)
+    def _on_plot_workspace_view_changed(self, _view: str) -> None:
+        """Render the active workspace representation and settle its controls."""
+        self._grouped_display.cancel()
+        self._frequency_overlay.hide()
+        self.statusBar().clearMessage()
+        view = self._plot_workspace.active_view()
         restored_fb = view == "fb_asymmetry" and self._activate_saved_fb_view()
         self._moment_readout.invalidate()
         self._moment_batch.invalidate()
@@ -9637,14 +9673,19 @@ class MainWindow(QMainWindow):
         elif view not in {"frequency", "maxent"}:
             if hasattr(self._plot_panel, "set_current_time_view_mode"):
                 self._plot_panel.set_current_time_view_mode(view, emit_signal=False)
-            self._on_plot_time_view_changed(view)
+            if view == "fb_asymmetry":
+                self._refresh_vector_axis_selector(redraw=False)
+            self._render_current_selection_plot()
+            if view != self._plot_workspace.active_view():
+                return
+            if view != "fb_asymmetry":
+                self._refresh_vector_axis_selector()
+            self._update_fit_block_state()
             if restored_fb and self._fit_panel.domain() == "time":
                 self._rebind_single_fit_to_active_projection()
                 self._update_selected_datasets()
         else:
             self._sync_frequency_plot_for_current_dataset()
-        self._sync_domain_buttons(view)
-        self._sync_raw_counts_action(view)
         if view == "integral_scan":
             # Echo the current integration window into the scan-build panel
             # before the deck surfaces it.
@@ -9652,14 +9693,29 @@ class MainWindow(QMainWindow):
             if hasattr(self._plot_panel, "get_fit_range"):
                 t_min, t_max = self._plot_panel.get_fit_range()
             self._alc_fit_panel.set_fit_range_display(t_min, t_max)
-        self._apply_inspector_for_domain(view)
-        self._update_status_selection()
+        self._sync_workspace_view()
         # FFT <-> MaxEnt is a view change within the frequency domain (no
         # active_domain_changed), so re-evaluate the MaxEnt button here too or it
         # stays stale-disabled when the dataset actually supports MaxEnt.
         self._refresh_maxent_domain_enabled()
         # Refresh the trend panel for the newly-active representation.
         self._refresh_trend_panel()
+
+    def _sync_workspace_view(self) -> None:
+        """Derive view controls, inspector and status from the current workspace."""
+        view = self._plot_workspace.active_view()
+        self._sync_saved_view_toolbar(view)
+        self._sync_domain_buttons(view)
+        self._sync_raw_counts_action(view)
+        self._apply_inspector_for_domain(view)
+        self._update_status_selection()
+        time_views = {
+            "fb_asymmetry": "Viewing run",
+            "groups": "Viewing individual groups for run",
+            "raw_counts": "Viewing raw counts for run",
+        }
+        if self._current_dataset is not None and view in time_views:
+            self.statusBar().showMessage(f"{time_views[view]} {self._current_dataset.run_label}")
 
     def _sync_fit_range_from_active_plot(self) -> None:
         """Show the fit window owned by the plot in the active domain."""
@@ -12984,47 +13040,32 @@ class MainWindow(QMainWindow):
         self._plot_panel.set_global_fits(curves, grouped_bunch_factors=factors)
 
     def _on_count_fit_completed(self, dataset, payload) -> None:
-        """Overlay a finished count fit on the Individual-Groups plot.
-
-        ``payload`` is ``{"result": <fit result>, "overlays": {group_id: (time,
-        corrected_model)}}``; the overlays are on the displayed lifetime-corrected
-        scale. The Individual-Groups subplots are keyed by a synthetic run number
-        derived per group, so each overlay is routed to its group's subplot by
-        matching ``group_id``; a fitted group with no displayed subplot (e.g.
-        excluded from the grouping) is silently skipped.
-        """
+        """Overlay the lifetime-corrected fit on its matching detector groups."""
         overlays = payload.get("overlays") if isinstance(payload, dict) else None
-        if dataset is None or not isinstance(overlays, dict) or not overlays:
+        current = self._current_dataset
+        if (
+            dataset is None
+            or current is None
+            or dataset.run is not current.run
+            or not isinstance(overlays, dict)
+            or not overlays
+        ):
             return
+        context = self._view_render_context()
         grouped_datasets = self._grouped_time_domain_display_datasets(dataset)
-        if not grouped_datasets:
+        if not grouped_datasets or self._view_render_context() != context:
             return
-        run_number_by_group: dict[int, int] = {}
-        for grouped in grouped_datasets:
-            group_id = grouped.metadata.get("group_id")
-            if group_id is not None:
-                try:
-                    run_number_by_group[int(group_id)] = int(grouped.run_number)
-                except (TypeError, ValueError):
-                    continue
-
-        fit_curves = {}
-        for group_id, curve in overlays.items():
-            try:
-                run_number = run_number_by_group[int(group_id)]
-            except (KeyError, TypeError, ValueError):
-                continue
-            t_fit, y_fit = curve
-            fit_curves[run_number] = (t_fit, y_fit, "Count Fit", [], None, None, None)
+        fit_curves = grouped_count_overlay_curves(overlays, grouped_datasets)
         if not fit_curves:
             return
 
         self._plot_panel.set_global_fits(fit_curves)
-        if not self._grouped_display_lifetime_corrected():
-            # Overlays are on the corrected scale; the Raw counts display
-            # stays raw and shows them when the user switches to groups.
+        if self._view_render_context() != context:
+            return
+        view = self._plot_workspace.active_view()
+        if view == "raw_counts":
             self._render_current_selection_plot()
-        elif hasattr(self._plot_panel, "plot_grouped_time_domain_subplots"):
+        elif view == "groups":
             self._plot_panel.plot_grouped_time_domain_subplots(grouped_datasets)
         self._log_panel.log(f"Count-domain fit overlaid on {len(fit_curves)} group(s).")
 
@@ -14616,6 +14657,7 @@ class MainWindow(QMainWindow):
 
     def _update_selected_datasets(self, *_args, preserve_batch: bool = False) -> None:
         """Update the fit panel with currently selected datasets."""
+        self._grouped_display.invalidate_stale()
         self._moment_batch.invalidate()
         selected = self._data_browser.get_selected_datasets()
         updated = self._select_projection(selected, self._current_single_fit_projection())
@@ -15032,8 +15074,9 @@ class MainWindow(QMainWindow):
         rather than re-queued, which would loop.
         """
         datasets = self._frequency_fit_datasets_for_selected_runs()
-        self._fit_panel.set_datasets(datasets)
-        self._apply_frequency_missing_spectra_status(len(datasets))
+        if self._frequency_domain_is_active():
+            self._fit_panel.set_datasets(datasets)
+            self._apply_frequency_missing_spectra_status(len(datasets))
         return datasets
 
     def _kick_frequency_fit_recompute(self) -> None:
@@ -15047,10 +15090,17 @@ class MainWindow(QMainWindow):
         pending = list(getattr(self, "_pending_frequency_fit_recompute", ()) or ())
         if not pending:
             return
+        rep_type = self._active_frequency_rep_type()
         self._ensure_frequency_spectra_for_runs_async(
             pending,
-            self._active_frequency_rep_type(),
-            on_ready=self._refresh_frequency_fit_datasets,
+            rep_type,
+            partial(
+                self._refresh_prepared_frequency_view,
+                rep_type,
+                pending,
+                self._refresh_frequency_fit_datasets,
+            ),
+            presentation=self._frequency_presentation_context(),
         )
 
     def _set_frequency_fit_datasets_for_selection(self) -> list[MuonDataset]:
@@ -15079,58 +15129,12 @@ class MainWindow(QMainWindow):
         *,
         lifetime_corrected: bool = True,
     ) -> list[MuonDataset]:
-        """Return grouped displays; Raw counts omit lifetime scaling."""
-        source = self._current_dataset if dataset is None else dataset
-        if source is None:
-            return []
-        source_dataset = source
-        run = source.run
-        display_factor = self._plot_panel.get_bunch_factor()
-        if run is not None and run.histograms and display_factor > 1:
-            base_factor = binning_spec(run.grouping).factor
-            display_run = replace(
-                run, grouping=run.grouping | {"bunching_factor": base_factor * display_factor}
-            )
-            source_dataset = replace(source, run=display_run)
-        if run is None or not run.histograms:
-            return []
-
-        recipe = self._grouped_time_domain_cache_key(run, lifetime_corrected)
-        if recipe is None:
-            return []
-        key = (*recipe, display_factor)
-
-        def _compute() -> list[MuonDataset]:
-            return build_grouped_time_domain_datasets(
-                source_dataset, lifetime_corrected=lifetime_corrected
-            )
-
-        cached = self._reduction_cache.get_or_compute(
-            run,
-            "grouped_td",
-            key,
-            _compute,
-            _grouped_time_domain_nbytes,
-        )
-        if not cached:
-            return []
-        # Copy on the way out: the cache hands back the stored objects, and
-        # display/RRF consumers may transform arrays in place.
-        return [_copy_grouped_dataset(ds) for ds in cached]
-
-    def _grouped_time_domain_cache_key(self, run: Run, lifetime_corrected: bool) -> tuple | None:
-        """Key grouped counts by full source contents, recipe, timing and exposure."""
-        content = histogram_content_key(run.histograms, self)
-        if content is None:
-            return None
-        grouping = run.grouping
-        return (
-            fourier_grouping_digest(run),
-            content,
-            bool(lifetime_corrected),
-            _included_groups_key(grouping),
-            grouping.get("good_frames"),
-            tuple(detector_t0_overrides(grouping, len(run.histograms)) or ()),
+        return grouped_display_datasets(
+            self._current_dataset if dataset is None else dataset,
+            self._plot_panel.get_bunch_factor(),
+            lifetime_corrected=lifetime_corrected,
+            parent=self,
+            cache=self._reduction_cache,
         )
 
     def _grouped_time_domain_available(self, dataset: MuonDataset | None = None) -> bool:
@@ -15140,16 +15144,6 @@ class MainWindow(QMainWindow):
         """
         source = self._current_dataset if dataset is None else dataset
         return grouped_time_domain_available(source)
-
-    def _grouped_display_lifetime_corrected(self) -> bool:
-        """Whether the grouped display shows lifetime-corrected counts.
-
-        False only in the Raw counts view; grouped fits always run on the
-        corrected counts, so their overlays match only the corrected display.
-        """
-        if hasattr(self._plot_panel, "current_time_view_mode"):
-            return self._plot_panel.current_time_view_mode() != "raw_counts"
-        return True
 
     # ── project save / open ────────────────────────────────────────────
 
@@ -16428,6 +16422,7 @@ class MainWindow(QMainWindow):
 
     def _clear_all_state(self) -> None:
         """Reset every panel to its empty initial state."""
+        self._grouped_display.cancel()
         self._moments_drag_timer.stop()
         self._moment_readout.invalidate()
         self._moment_batch.invalidate()
@@ -16651,6 +16646,7 @@ class MainWindow(QMainWindow):
         Split out of :meth:`closeEvent` so a hosting ProjectShell can run it
         for each tab once the whole quit sequence has been approved.
         """
+        self._grouped_display.cancel()
         self._moments_drag_timer.stop()
         self._moment_readout.invalidate()
         self._moment_batch.invalidate()

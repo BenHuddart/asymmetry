@@ -3250,12 +3250,12 @@ class TestMainWindowBasic:
         assert mainwindow._fit_stack.currentWidget() is mainwindow._multi_group_fit_window
         assert not mainwindow._dock_fit.isHidden()
 
-    def test_count_fit_overlay_routes_to_group_subplots(
+    def test_count_fit_overlay_routes_to_group_keys_without_replacing_fb(
         self,
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A count-fit overlay is keyed onto each group's synthetic-run subplot."""
+        """Count-fit overlay keys address groups without redrawing the F-B plot."""
         # Two display groups whose synthetic run numbers differ from their group ids.
         grouped_datasets = [
             MuonDataset(
@@ -3276,28 +3276,23 @@ class TestMainWindowBasic:
             "_grouped_time_domain_display_datasets",
             lambda dataset=None, **_kwargs: grouped_datasets,
         )
-        captured: dict[str, object] = {}
-        mainwindow._plot_panel.set_global_fits = lambda payload: captured.update(
-            {"payload": payload}
-        )
-        mainwindow._plot_panel.plot_grouped_time_domain_subplots = lambda datasets: captured.update(
-            {"datasets": list(datasets)}
-        )
+        overlays_written = []
+        mainwindow._plot_panel.set_global_fits = overlays_written.append
 
         overlays = {
             1: (np.array([0.0, 1.0]), np.array([10.0, 11.0])),
             2: (np.array([0.0, 1.0]), np.array([20.0, 21.0])),
         }
-        source = MuonDataset(time=np.array([]), asymmetry=np.array([]), error=np.array([]))
+        mainwindow._current_dataset = source = _make_dataset(4301, with_grouping=True)
         mainwindow._on_count_fit_completed(source, {"result": None, "overlays": overlays})
 
-        payload = captured["payload"]
+        (payload,) = overlays_written
         # Each group's overlay lands on that group's synthetic run-number key.
         assert set(payload) == {-4301001, -4301002}
         assert payload[-4301001][2] == "Count Fit"
         np.testing.assert_allclose(payload[-4301001][1], [10.0, 11.0])
         np.testing.assert_allclose(payload[-4301002][1], [20.0, 21.0])
-        assert captured["datasets"] == grouped_datasets
+        assert not mainwindow._plot_panel._grouped_time_subplot_datasets
 
     def test_count_fit_overlay_skips_unmatched_group(
         self,
@@ -3327,7 +3322,7 @@ class TestMainWindowBasic:
         )
 
         # Group 7 is not among the displayed groups → no payload, no redraw.
-        source = MuonDataset(time=np.array([]), asymmetry=np.array([]), error=np.array([]))
+        mainwindow._current_dataset = source = _make_dataset(4302, with_grouping=True)
         mainwindow._on_count_fit_completed(
             source, {"result": None, "overlays": {7: (np.array([0.0]), np.array([1.0]))}}
         )
@@ -7321,8 +7316,8 @@ class TestLoadRunRange:
 
 
 def _grouped_view_dataset(run_number: int) -> MuonDataset:
-    """A run with two included detector groups so grouped time domain is available."""
-    counts = np.full(8, 100.0)
+    """Two included groups with detector arrays large enough for worker preparation."""
+    counts = np.full(4097, 100.0)
     run = Run(
         run_number=run_number,
         histograms=[Histogram(counts=counts, bin_width=0.01, t0_bin=0) for _ in range(2)],
@@ -7346,38 +7341,37 @@ def _grouped_view_dataset(run_number: int) -> MuonDataset:
     )
 
 
-def test_group_header_selection_keeps_individual_groups_view(mainwindow: MainWindow) -> None:
-    """Selecting a data-group header in 'groups' mode shows individual groups, not FB.
-
-    Regression: a group header expands to >1 dataset, so under overlay the groups
-    view was excluded and the plot fell back to the FB-asymmetry overlay.
-    """
+def test_group_header_selection_keeps_individual_groups_view(
+    mainwindow: MainWindow, qapp: QApplication
+) -> None:
+    """A group header in Individual Groups shows a representative member with Overlay on."""
     mw = mainwindow
-    for rn in (701, 702):
+    for rn in (701, 702, 703):
         mw._data_browser.add_dataset(_grouped_view_dataset(rn))
     gid = mw._data_browser.create_data_group([701, 702], name="grp", collapsed=True)
-    assert gid is not None
+    mw._plot_panel.set_overlay_enabled(True)
+    mw._data_browser.select_runs({703})
+    mw._domain_buttons_by_token["groups"].click()
+    assert mw._plot_workspace.active_view() == "groups"
 
-    mw._plot_workspace.set_active_view("groups")
-    mw._plot_panel.set_time_view_modes(
-        ["fb_asymmetry", "groups", "raw_counts", "integral_scan"], current_mode="groups"
+    mw._data_browser._table.selectRow(0)
+    assert mw._data_browser.get_selected_group_ids() == [gid]
+    assert {ds.run_number for ds in mw._data_browser.get_selected_datasets()} == {701, 702}
+    assert mw._plot_workspace.active_view() == "groups"
+    representative = mw._current_dataset.run_number
+    assert representative in (701, 702)
+    assert not mw._grouped_display._overlay.isHidden()
+    wait_for(
+        lambda: (
+            [
+                ds.metadata["source_run_number"]
+                for ds in mw._plot_panel._grouped_time_subplot_datasets
+            ]
+            == [representative, representative]
+        ),
+        qapp,
     )
-    mw._data_browser._restore_selection_by_keys([f"group:{gid}"])
-    assert mw._data_browser.is_single_group_selected()
-
-    # The groups view is offered for the group-header selection.
-    assert "groups" in mw._sync_available_views()
-
-    # The render path draws the grouped subplots for a representative member, not the
-    # FB-asymmetry overlay of every member.
-    captured: dict = {}
-    mw._plot_panel.plot_grouped_time_domain_subplots = lambda ds: captured.setdefault("grouped", ds)
-    mw._plot_panel.plot_datasets = lambda ds: captured.setdefault("overlay", ds)
-    mw._render_current_selection_plot()
-    assert "grouped" in captured
-    assert "overlay" not in captured
-    assert mw._current_dataset is not None
-    assert int(mw._current_dataset.run_number) in (701, 702)
+    assert [ds.run_label for ds in mw._plot_panel._grouped_time_subplot_datasets] == ["U", "D"]
 
 
 # ---------------------------------------------------------------------------

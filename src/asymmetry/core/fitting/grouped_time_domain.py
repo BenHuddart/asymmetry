@@ -22,6 +22,9 @@ from asymmetry.core.fitting.count_inputs import (
     _resolve_group_indices,
     build_count_groups,
 )
+from asymmetry.core.fitting.count_inputs import (
+    grouped_time_domain_available as grouped_time_domain_available,
+)
 from asymmetry.core.fitting.count_results import JointCountFit
 from asymmetry.core.fitting.engine import (
     COST_FACTORIES,
@@ -155,6 +158,7 @@ def build_grouped_time_domain_datasets(
     t_min: float | None = None,
     t_max: float | None = None,
     lifetime_corrected: bool = True,
+    cancel_check: Callable[[], None] | None = None,
 ) -> list[MuonDataset]:
     """Return raw or lifetime-corrected grouped-count datasets for one run."""
     with perf_timer(
@@ -162,11 +166,17 @@ def build_grouped_time_domain_datasets(
         lifetime_corrected=lifetime_corrected,
     ) as perf:
         groups = build_grouped_time_domain_groups(
-            dataset, t_min=t_min, t_max=t_max, lifetime_corrected=lifetime_corrected
+            dataset,
+            t_min=t_min,
+            t_max=t_max,
+            lifetime_corrected=lifetime_corrected,
+            cancel_check=cancel_check,
         )
         y_label = "Lifetime-corrected counts" if lifetime_corrected else "Counts"
         grouped_datasets: list[MuonDataset] = []
         for index, group in enumerate(groups, start=1):
+            if cancel_check is not None:
+                cancel_check()
             synthetic_run_number = _group_dataset_run_number(group.source_run_number, index)
             metadata = {
                 **dict(group.metadata),
@@ -186,25 +196,9 @@ def build_grouped_time_domain_datasets(
                     run=None,
                 )
             )
-        perf.detail(
-            n_groups=len(grouped_datasets),
-            bins=grouped_datasets[0].n_points if grouped_datasets else 0,
-        )
+        bins = grouped_datasets[0].n_points if grouped_datasets else 0
+        perf.detail(n_groups=len(grouped_datasets), bins=bins)
         return grouped_datasets
-
-
-def grouped_time_domain_available(dataset: MuonDataset | None) -> bool:
-    """Check for two included groups without aligning or binning histogram arrays."""
-    if dataset is None:
-        return False
-    try:
-        run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
-        return (
-            len(_resolve_group_indices(grouping, groups_raw, included_groups, len(run.histograms)))
-            >= 2
-        )
-    except ValueError:
-        return False
 
 
 def build_grouped_time_domain_groups(
@@ -214,6 +208,7 @@ def build_grouped_time_domain_groups(
     t_max: float | None = None,
     lifetime_corrected: bool = True,
     exclude: tuple[float, float] | None = None,
+    cancel_check: Callable[[], None] | None = None,
 ) -> list[GroupedTimeDomainGroup]:
     """Build grouped count domains from one dataset (all included groups)."""
     run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
@@ -222,7 +217,9 @@ def build_grouped_time_domain_groups(
         raise ValueError(
             "Grouped time-domain fitting requires at least two included detector groups"
         )
-    ctx = _count_group_context(grouping, run, specs, t_min, t_max, exclude)
+    ctx = _count_group_context(
+        grouping, run, specs, t_min, t_max, exclude, cancel_check=cancel_check
+    )
 
     if ctx is None:
         raise ValueError("Grouped time-domain fitting produced fewer than two usable groups")
@@ -236,6 +233,7 @@ def build_grouped_time_domain_groups(
             t_max=t_max,
             lifetime_corrected=lifetime_corrected,
             exclude=exclude,
+            cancel_check=cancel_check,
         )
         built_groups.append(group)
 

@@ -442,8 +442,8 @@ def test_mainwindow_smoke_paths(
             )
         ],
     )
-    window._plot_panel.set_current_time_view_mode("groups")
-    window._render_current_selection_plot()
+    window._sync_available_views()
+    window._plot_workspace.set_active_view("groups")
     assert window._plot_panel.last_grouped_datasets is not None
     window._on_fit()
     assert isinstance(window._multi_group_fit_window, _StubMultiGroupFitWindow)

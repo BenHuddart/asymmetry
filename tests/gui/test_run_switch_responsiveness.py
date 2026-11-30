@@ -11,13 +11,15 @@ driven through the real selection pipeline (``DataBrowserPanel.select_runs``
 
 from __future__ import annotations
 
+import sys
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QSettings, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
@@ -25,6 +27,8 @@ import asymmetry.gui.panels.fit.global_tab as global_tab_module  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
 from asymmetry.core.representation import RepresentationType  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
+from asymmetry.gui.tasks import TaskWorker  # noqa: E402
+from tests._qt_helpers import wait_for  # noqa: E402
 
 pytestmark = [pytest.mark.gui]
 
@@ -81,6 +85,319 @@ def _load_two_runs(mainwindow: MainWindow) -> tuple[MuonDataset, MuonDataset]:
     mainwindow._data_browser.select_runs({9101})
     QApplication.processEvents()
     return a, b
+
+
+def _worker_sized_dataset(run_number: int) -> MuonDataset:
+    dataset = _grouped_dataset(run_number, n_bins=256)
+    # The detector arrays cross the worker boundary even though only 256 bins are good.
+    for histogram in dataset.run.histograms:
+        histogram.counts = np.resize(histogram.counts, 4097)
+    return dataset
+
+
+def test_queued_view_switch_keeps_the_last_plot(
+    mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset = _worker_sized_dataset(9101)
+    mainwindow._data_browser.add_dataset(dataset)
+    mainwindow._data_browser.select_runs({9101})
+    mainwindow.show()
+    qapp.processEvents()
+
+    errors = []
+    returned = []
+
+    def click(view: str) -> None:
+        mainwindow._domain_buttons_by_token[view].click()
+        returned.append(view)
+
+    monkeypatch.setattr(sys, "excepthook", lambda *args: errors.append(args))
+    views = ("frequency", "groups", "fb_asymmetry")
+    for view in views:
+        QTimer.singleShot(0, mainwindow, lambda view=view: click(view))
+    wait_for(lambda: len(returned) == len(views) and not mainwindow._tasks.active_count, qapp)
+
+    workspace = mainwindow._plot_workspace
+    assert not errors
+    assert workspace.active_view() == "fb_asymmetry"
+    assert [
+        view for view, button in mainwindow._domain_buttons_by_token.items() if button.isChecked()
+    ] == ["fb_asymmetry"]
+    assert workspace._panel_stack.currentWidget() is mainwindow._plot_panel
+    assert len(mainwindow._plot_panel._current_datasets) == 1
+    assert mainwindow._plot_panel._current_datasets[0] is dataset
+    assert not mainwindow._plot_panel._grouped_time_subplot_datasets
+    assert mainwindow._fit_stack.currentWidget() is mainwindow._fit_panel
+    assert {
+        key for key, dock in mainwindow._inspector_dock_map().items() if dock.isVisible()
+    } == set(mainwindow._INSPECTOR_DOMAIN_CONFIG["fb_asymmetry"][0])
+    assert mainwindow._status_sel_label.text().endswith("F-B asymmetry view")
+    assert mainwindow.statusBar().currentMessage() == "Viewing run 9101"
+    assert returned == list(views)
+
+
+def test_reference_rebunch_does_not_replace_a_new_raw_counts_view(
+    mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.core.test_reference_timing import timing_runs
+    from tests.gui.test_reduction_cache import rebunch_current_operation
+
+    sample, reference = timing_runs()
+    reference.grouping["t0_policy"] = {"mode": "manual", "offset_bins": 2}
+    for histogram in reference.histograms:
+        histogram.counts = np.resize(histogram.counts.astype(float), 4097)
+    sample.grouping["background_run"] = {
+        "run_number": 2,
+        "source_file": reference.source_file,
+        "period_number": 1,
+    }
+    for run in (sample, reference):
+        mainwindow._data_browser.add_dataset(
+            MuonDataset(np.array([]), np.array([]), np.array([]), run=run)
+        )
+    dataset = mainwindow._data_browser.get_dataset(1)
+    rebunch_current_operation(mainwindow, dataset, 2)
+    mainwindow._data_browser.select_runs({1})
+    mainwindow._plot_panel.set_bunch_factor(2, emit_signal=False)
+    mainwindow.show()
+    mainwindow._plot_workspace.set_active_view("integral_scan")
+
+    errors, returned = [], []
+    monkeypatch.setattr(sys, "excepthook", lambda *args: errors.append(args))
+
+    def click(action) -> None:
+        action()
+        returned.append(action)
+
+    for action in (
+        mainwindow._domain_buttons_by_token["fb_asymmetry"].click,
+        mainwindow._raw_counts_action.trigger,
+    ):
+        QTimer.singleShot(0, mainwindow, lambda action=action: click(action))
+    wait_for(lambda: len(returned) == 2, qapp)
+
+    assert not errors
+    assert mainwindow._plot_workspace.active_view() == "raw_counts"
+    assert mainwindow._raw_counts_action.isChecked()
+    assert not mainwindow._plot_panel._current_datasets
+    assert any(
+        "reference-run subtraction is unsupported" in text.get_text()
+        for text in mainwindow._plot_panel._ax.texts
+    )
+    assert mainwindow._status_sel_label.text().endswith("raw counts view")
+
+
+@pytest.mark.parametrize("rotating", [False, True], ids=["lab", "rotating"])
+def test_vector_preparation_does_not_publish_after_raw_counts_click(
+    mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch, rotating: bool
+) -> None:
+    from tests.gui.test_rotating_frame_projection import _frame, _show, _vector
+
+    dataset = _vector(9101)
+    dataset.time = np.arange(8) * dataset.run.histograms[0].bin_width
+    dataset.asymmetry = np.zeros_like(dataset.time)
+    dataset.error = np.ones_like(dataset.time)
+    for histogram in dataset.run.histograms:
+        histogram.counts = np.resize(histogram.counts, 1500)
+    panel = _show(mainwindow, dataset)
+    if rotating:
+        mainwindow._project_model.rotating_frames[9101] = _frame()
+        panel._projection_bar._rotating_btn.click()
+    assert len(panel._subplot_axes_by_polarization) >= 2
+    mainwindow.show()
+    mainwindow._plot_workspace.set_active_view("integral_scan")
+
+    paints, publications, errors, returned = [], [], [], []
+    plot_vectors = panel.plot_vector_subplots
+    capture_time = mainwindow._capture_time_results
+
+    def plot(axes):
+        paints.append(mainwindow._plot_workspace.active_view())
+        plot_vectors(axes)
+
+    def capture(datasets):
+        publications.append(mainwindow._plot_workspace.active_view())
+        capture_time(datasets)
+
+    monkeypatch.setattr(panel, "plot_vector_subplots", plot)
+    monkeypatch.setattr(mainwindow, "_capture_time_results", capture)
+    monkeypatch.setattr(sys, "excepthook", lambda *args: errors.append(args))
+
+    def click(action):
+        action()
+        returned.append(action)
+
+    for action in (
+        mainwindow._domain_buttons_by_token["fb_asymmetry"].click,
+        mainwindow._raw_counts_action.trigger,
+    ):
+        QTimer.singleShot(0, mainwindow, lambda action=action: click(action))
+    wait_for(lambda: len(returned) == 2 and not mainwindow._tasks.active_count, qapp)
+
+    assert not errors
+    assert mainwindow._plot_workspace.active_view() == "raw_counts"
+    assert mainwindow._raw_counts_action.isChecked()
+    assert "raw_counts" not in paints
+    assert "raw_counts" not in publications
+    assert panel._grouped_time_subplot_datasets
+    assert mainwindow._status_sel_label.text().endswith("raw counts view")
+
+
+def _hold_task_outcomes(tasks, monkeypatch: pytest.MonkeyPatch):
+    jobs = []
+
+    def hold(work, *, on_finished, on_error, on_cancelled, **_options):
+        worker = TaskWorker(work)
+        jobs.append(
+            SimpleNamespace(
+                worker=worker, work=work, finish=on_finished, error=on_error, cancel=on_cancelled
+            )
+        )
+        return worker
+
+    monkeypatch.setattr(tasks, "start", hold)
+    return jobs
+
+
+@pytest.mark.parametrize(
+    ("change", "late_outcome"),
+    [
+        ("view", "success"),
+        ("selection", "error"),
+        ("run", "success"),
+        ("names", "success"),
+        ("project", "cancel"),
+    ],
+)
+def test_grouped_plot_rejects_late_results_after_input_changes(
+    mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch, change: str, late_outcome: str
+) -> None:
+    display = mainwindow._grouped_display
+    jobs = _hold_task_outcomes(display._tasks, monkeypatch)
+    source = _worker_sized_dataset(9101)
+    for dataset in (source, _worker_sized_dataset(9102)):
+        mainwindow._data_browser.add_dataset(dataset)
+    select = mainwindow._data_browser.select_runs
+    select({9101})
+    buttons = mainwindow._domain_buttons_by_token
+    buttons["groups"].click()
+    fingerprint = jobs[-1]
+    fingerprint.finish(fingerprint.work(fingerprint.worker))
+    old_plot = jobs[-1]
+    old_result = old_plot.work(old_plot.worker)
+
+    if change == "view":
+        buttons["fb_asymmetry"].click()
+        buttons["groups"].click()
+    elif change == "selection":
+        select({9102})
+        select({9101})
+    elif change == "run":
+        source.run = replace(source.run)
+        mainwindow._render_current_selection_plot()
+    elif change == "names":
+        source.run.grouping["group_names"][1] = "Renamed F"
+        mainwindow._render_current_selection_plot()
+    else:
+        mainwindow._clear_all_state()
+        mainwindow._data_browser.add_dataset(_worker_sized_dataset(9101))
+        select({9101})
+        buttons["groups"].click()
+
+    new_fingerprint = jobs[-1]
+    assert new_fingerprint is not fingerprint
+    assert old_plot.worker.is_cancelled()
+    assert not display._overlay.isHidden()
+    if late_outcome == "success":
+        old_plot.finish(old_result)
+    elif late_outcome == "error":
+        old_plot.error("Old grouped display failed")
+    else:
+        old_plot.cancel()
+    assert not display._overlay.isHidden()
+    assert not mainwindow._plot_panel._grouped_time_subplot_datasets
+    assert "Old grouped display failed" not in [
+        text.get_text() for text in mainwindow._plot_panel._ax.texts
+    ]
+
+    new_fingerprint.finish(new_fingerprint.work(new_fingerprint.worker))
+    new_plot = jobs[-1]
+    new_plot.finish(new_plot.work(new_plot.worker))
+    assert display._overlay.isHidden()
+    assert [ds.run_label for ds in mainwindow._plot_panel._grouped_time_subplot_datasets] == [
+        "Renamed F" if change == "names" else "F",
+        "B",
+    ]
+    assert all(
+        ds.metadata["source_run_number"] == 9101
+        for ds in mainwindow._plot_panel._grouped_time_subplot_datasets
+    )
+
+
+def test_grouped_plot_snapshots_acquired_counts_and_invalidates_the_cache(
+    mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jobs = _hold_task_outcomes(mainwindow._tasks, monkeypatch)
+    source = _grouped_dataset(9101, n_bins=256)
+    acquired = _worker_sized_dataset(9101).run
+    for histogram in acquired.histograms:
+        histogram.count_variance = histogram.counts.copy()
+    source.run.grouping.update(period_inputs=(acquired,), period_mapping={1: "red"})
+    mainwindow._data_browser.add_dataset(source)
+    mainwindow._data_browser.select_runs({9101})
+    buttons = mainwindow._domain_buttons_by_token
+    buttons["groups"].click()
+
+    first = jobs[-1]
+    captured = first.work(first.worker)
+    snapshot, _fingerprint = captured
+    original = acquired.histograms[0].counts
+    captured_counts = snapshot.run.grouping["period_inputs"][0].histograms[0].counts
+    assert not np.shares_memory(original, captured_counts)
+    assert not captured_counts.flags.writeable
+
+    original *= 2
+    first.finish(captured)
+    reduction = jobs[-1]
+    reduction.finish(reduction.work(reduction.worker))
+    old = mainwindow._plot_panel._grouped_time_subplot_datasets[0]
+
+    buttons["fb_asymmetry"].click()
+    buttons["groups"].click()
+    fingerprint = jobs[-1]
+    fingerprint.finish(fingerprint.work(fingerprint.worker))
+    updated = jobs[-1]
+    updated.finish(updated.work(updated.worker))
+    new = mainwindow._plot_panel._grouped_time_subplot_datasets[0]
+    np.testing.assert_allclose(new.asymmetry, 2 * old.asymmetry)
+
+
+@pytest.mark.parametrize(("view", "outcome"), [("fb_asymmetry", "error"), ("maxent", "cancel")])
+def test_late_automatic_fft_overlay_leaves_active_view_status(
+    mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch, view: str, outcome: str
+) -> None:
+    jobs = _hold_task_outcomes(mainwindow._tasks, monkeypatch)
+    for number in (9101, 9102):
+        mainwindow._data_browser.add_dataset(_grouped_dataset(number, n_bins=256))
+    mainwindow._data_browser.select_runs({9101, 9102})
+    mainwindow._frequency_plot_panel.set_overlay_enabled(True)
+    workspace = mainwindow._plot_workspace
+    workspace.set_active_view("frequency")
+    old_batch = jobs[0]
+
+    if view == "maxent":
+        monkeypatch.setattr(mainwindow, "_dataset_supports_maxent", lambda _dataset: True)
+        monkeypatch.setattr(mainwindow, "_current_selection_supports_maxent", lambda: True)
+        workspace.set_available_views(["maxent"])
+    workspace.set_active_view(view)
+    mainwindow.statusBar().showMessage("Current view message")
+    if outcome == "error":
+        old_batch.error("Older overlay failed")
+    else:
+        old_batch.cancel()
+    assert workspace.active_view() == view
+    assert mainwindow.statusBar().currentMessage() == "Current view message"
+    assert mainwindow._frequency_overlay.isHidden()
 
 
 # ── fit-range crop memo ────────────────────────────────────────────────────

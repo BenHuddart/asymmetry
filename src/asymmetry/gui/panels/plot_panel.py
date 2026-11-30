@@ -323,6 +323,7 @@ class PlotPanel(QWidget):
         #: Host-injected counts-first re-reduction hook for display bunching
         #: Histogram-backed bunching requires this provider; curve-only panels do not.
         self._counts_rebunch_provider: Callable[[MuonDataset, int], MuonDataset] | None = None
+        self._render_context: Callable[[], object] | None = None
         self._current_time_view_mode = "fb_asymmetry"
         self._connect_points = False
         self._time_view: TimePlotView | None = None
@@ -2738,14 +2739,18 @@ class PlotPanel(QWidget):
     def set_counts_rebunch_provider(
         self,
         provider: Callable[[MuonDataset, int], MuonDataset] | None,
+        *,
+        render_context: Callable[[], object] | None = None,
     ) -> None:
-        """Install the histogram-backed display reducer returning a resolved dataset.
-
-        The provider replays corrections and merges recorded output bins in
-        every binning and period mode. Curve-only and rotated inputs are
-        handled directly by the panel's independent curve-bin operation.
-        """
+        """Install the counts reducer and the render context it may interrupt."""
         self._counts_rebunch_provider = provider
+        self._render_context = render_context
+
+    def _display_context(self) -> object:
+        """Capture the view when the counts provider may wait for a live reference."""
+        if self._bunch_factor.value() > 1 and self._render_context is not None:
+            return self._render_context()
+        return None
 
     def get_analysis_dataset(self, dataset: MuonDataset | None) -> MuonDataset | None:
         """Hand out toolbar observations with their actual count-bin membership."""
@@ -2766,22 +2771,22 @@ class PlotPanel(QWidget):
             )
         return self._counts_rebunch_provider(dataset, bunch_factor)
 
-    def _raw_fit_seed_range(self, datasets: list[MuonDataset | None]) -> tuple[float, float] | None:
-        """Default fit-range seed from the *untransformed* analysis time axes.
+    def _prepare_plot_inputs(
+        self, datasets: list[MuonDataset], context: object
+    ) -> list[MuonDataset | None] | None:
+        """Collect analyses before painting, abandoning a request retired by a wait."""
+        analyses = []
+        for dataset in datasets:
+            analyses.append(self.get_analysis_dataset(dataset))
+            if self._display_context() != context:
+                return None
+        return analyses
 
-        The RRF display trims the filter-edge region off the drawn arrays;
-        seeding the fit range from those would silently exclude raw early-time
-        bins from fits that always consume raw data. The seed is returned in the
-        canonical storage unit (time µs, or canonical frequency MHz) — NOT the
-        display unit — because ``_fit_x_min``/``_fit_x_max`` are stored canonical
-        and the drawing helpers convert them to the display axis themselves.
-        Applying the display transform here would store a shift/field value as if
-        it were canonical MHz.
-        """
+    def _raw_fit_seed_range(self, datasets: list[MuonDataset | None]) -> tuple[float, float] | None:
+        """Seed the fit window before RRF filtering, in canonical µs or MHz."""
         lows: list[float] = []
         highs: list[float] = []
-        for dataset in datasets:
-            base = self.get_analysis_dataset(dataset)
+        for base in datasets:
             if base is None:
                 continue
             tt = np.asarray(base.time, dtype=float)
@@ -4300,6 +4305,14 @@ class PlotPanel(QWidget):
         order = self._projection_subplot_order(datasets_by_axis)
         if not order:
             return
+        context = self._display_context()
+        seed_needed = self._fit_x_min is None or self._fit_x_max is None
+        analyses_by_axis = {}
+        for axis in datasets_by_axis if seed_needed else order:
+            analyses = self._prepare_plot_inputs(datasets_by_axis[axis], context)
+            if analyses is None:
+                return
+            analyses_by_axis[axis] = analyses
         self._set_canvas_minimum_height_for_axes(len(order))
 
         self._set_alpha_label(None)
@@ -4313,11 +4326,9 @@ class PlotPanel(QWidget):
         self._update_plot_header()
         self._refresh_fits_button()
 
-        # Materialise every subplot's display arrays first: the shared x window
-        # is resolved from all of them together and must be known before any
-        # subplot is decimated and drawn.
+        # Decimation uses one shared x window resolved before the subplots draw.
         entries_by_axis = {
-            axis_key: self._display_entries(self._vector_subplot_datasets.get(axis_key, []))
+            axis_key: self._display_entries(datasets_by_axis[axis_key], analyses_by_axis[axis_key])
             for axis_key in order
         }
         arrays_by_axis = {
@@ -4413,9 +4424,9 @@ class PlotPanel(QWidget):
                 frame_badge_text(frames), loc="right", fontsize=8, color=tokens.PLOT_TICK_LABEL
             )
 
-        if vector_x_ranges and (self._fit_x_min is None or self._fit_x_max is None):
+        if vector_x_ranges and seed_needed:
             seed = self._raw_fit_seed_range(
-                [ds for axis_datasets in datasets_by_axis.values() for ds in axis_datasets]
+                [ds for axis in analyses_by_axis.values() for ds in axis]
             )
             if seed is None:
                 seed = (
@@ -4466,7 +4477,7 @@ class PlotPanel(QWidget):
             self._projection_bar.hide()
 
         entries_by_axis = {
-            axis_key: self._display_entries([dataset])
+            axis_key: self._display_entries([dataset], [self.get_analysis_dataset(dataset)])
             for axis_key, dataset in zip(ordered_keys, datasets)
         }
         arrays_by_axis = {
@@ -4955,32 +4966,12 @@ class PlotPanel(QWidget):
         self._waterfall_resolved_delta = delta
         return delta
 
-    def plot_datasets(self, datasets: list[MuonDataset]) -> None:
-        """Plot multiple datasets on the same axes with per-dataset colours.
-
-        Each dataset is assigned a colour from matplotlib's default cycle
-        (C0, C1, …). Any stored fit curve for a run is drawn in a matching
-        style, with high-contrast overrides for period-mode datasets.
-        Low-count (grey) points are still drawn at reduced opacity.
-        The axes limits are initialised from the combined data extent on the
-        first call, then held fixed on subsequent redraws.
-
-        Delegates to :meth:`plot_dataset` when *datasets* has exactly one
-        entry so that the single-dataset code path (limit initialisation,
-        fit-range handling, etc.) is exercised unchanged.
-        """
-        if not self._has_mpl or not datasets:
-            return
-        if len(datasets) == 1:
-            self.plot_dataset(datasets[0])
-            return
-
+    def _publish_standard_plot(self, datasets: list[MuonDataset]) -> None:
+        """Adopt the source traces and reset the single-axes display state."""
         self._set_canvas_minimum_height_for_axes(1)
-
         self._ensure_single_axis_mode()
         self._grouped_time_subplot_datasets = []
         self._maxent_reconstruction = None
-        self._set_alpha_label(None)
         self._reset_decimation_view_state()
         self._rrf_frame_drawn = None
         self._clear_waterfall_render_record()
@@ -4989,6 +4980,20 @@ class PlotPanel(QWidget):
         self._update_plot_header()
         self._set_frequency_reference_from_dataset(datasets[0])
         self._refresh_fits_button()
+
+    def plot_datasets(self, datasets: list[MuonDataset]) -> None:
+        """Overlay prepared datasets and stored fits with per-dataset colours."""
+        if not self._has_mpl or not datasets:
+            return
+        if len(datasets) == 1:
+            self.plot_dataset(datasets[0])
+            return
+
+        analysis_datasets = self._prepare_plot_inputs(datasets, self._display_context())
+        if analysis_datasets is None:
+            return
+        self._publish_standard_plot(datasets)
+        self._set_alpha_label(None)
         self._ax.clear()
         style_axes(self._ax)
         draw_zero_line(self._ax)
@@ -5000,13 +5005,10 @@ class PlotPanel(QWidget):
         all_sentinel: list[np.ndarray] = []
         period_color_counts: dict[str, int] = {}
 
-        # Materialize each dataset's display (analysis + RRF) form once: the
-        # waterfall Δ and the draw loop below consume this same list, so auto
-        # spacing is computed from exactly the traces drawn and the analysis
-        # pipeline runs once per dataset rather than twice.
+        # Waterfall spacing and the draw loop use the same filtered traces.
         display_entries: list[tuple[MuonDataset, MuonDataset]] = []
-        for dataset in datasets:
-            analysis_dataset = rrf_display_dataset(self, self.get_analysis_dataset(dataset))
+        for dataset, base in zip(datasets, analysis_datasets, strict=True):
+            analysis_dataset = rrf_display_dataset(self, base)
             if not self._has_plottable_samples(analysis_dataset):
                 continue
             display_entries.append((dataset, analysis_dataset))
@@ -5197,7 +5199,7 @@ class PlotPanel(QWidget):
 
             # Set fit range to span all datasets (raw axes — see _raw_fit_seed_range).
             if self._fit_x_min is None or self._fit_x_max is None:
-                seed = self._raw_fit_seed_range(list(datasets))
+                seed = self._raw_fit_seed_range(analysis_datasets)
                 if seed is None:
                     seed = float(self._last_plot_time.min()), float(self._last_plot_time.max())
                 self._fit_x_min, self._fit_x_max = seed
@@ -5312,34 +5314,26 @@ class PlotPanel(QWidget):
         """Draw the display reduction while retaining the original dataset."""
         if not self._has_mpl:
             return
-
-        self._set_canvas_minimum_height_for_axes(1)
-
-        self._ensure_single_axis_mode()
-        self._grouped_time_subplot_datasets = []
-        self._maxent_reconstruction = None
-        self._reset_decimation_view_state()
-        self._rrf_frame_drawn = None
-        self._clear_waterfall_render_record()
+        context = self._display_context()
         try:
-            analysis_dataset = rrf_display_dataset(self, self.get_analysis_dataset(dataset))
+            base = self.get_analysis_dataset(dataset)
+            if self._display_context() != context:
+                return
+            self._publish_standard_plot([dataset])
+            analysis_dataset = rrf_display_dataset(self, base)
             low_count_mask = (
                 self._low_count_mask_for_dataset(analysis_dataset, source_dataset=dataset)
                 if self._has_plottable_samples(analysis_dataset)
                 else None
             )
         except InvalidGroupingError as exc:
-            self.show_message(str(exc))
+            if self._display_context() == context:
+                self.show_message(str(exc))
             return
 
         if low_count_mask is None and (reason := dataset.metadata.get("correction_error")):
             self.show_message(str(reason))
             return
-        self._current_dataset = dataset
-        self._current_datasets = [dataset]
-        self._update_plot_header()
-        self._set_frequency_reference_from_dataset(dataset)
-        self._refresh_fits_button()
         if low_count_mask is None:
             self._render_empty_plot_state(alpha_text=self._single_dataset_alpha_label_text(dataset))
             return
@@ -5444,7 +5438,7 @@ class PlotPanel(QWidget):
         style_legend(self._ax.legend())
 
         if self._fit_x_min is None or self._fit_x_max is None:
-            seed = self._raw_fit_seed_range([dataset])
+            seed = self._raw_fit_seed_range([base])
             if seed is None:
                 # Fall back to the canonical (untransformed) analysis axis, not
                 # the display-converted ``time`` — the seed is stored canonical.
@@ -6066,16 +6060,13 @@ class PlotPanel(QWidget):
             return None
         return scale * _SIGNAL_FRAME_ERROR_CEILING_FACTOR
 
-    def _display_entries(self, datasets: list[MuonDataset]) -> list[_DisplayEntry]:
-        """Materialise each dataset's drawable display arrays exactly once.
-
-        The stacked render paths use one list per subplot for all three jobs —
-        the shared x bounds, that subplot's y bounds, and the draw itself — so
-        the analysis + RRF pipeline runs once per dataset per render.
-        """
+    def _display_entries(
+        self, datasets: list[MuonDataset], analyses: list[MuonDataset | None]
+    ) -> list[_DisplayEntry]:
+        """Use the same drawable arrays for the plot bounds and the traces."""
         entries: list[_DisplayEntry] = []
-        for dataset in datasets:
-            analysis_dataset = rrf_display_dataset(self, self.get_analysis_dataset(dataset))
+        for dataset, base in zip(datasets, analyses, strict=True):
+            analysis_dataset = rrf_display_dataset(self, base)
             if analysis_dataset is None:
                 continue
             time = self._convert_frequency_axis_for_display(analysis_dataset.time, dataset)

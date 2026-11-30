@@ -181,9 +181,8 @@ class ProjectShell(QWidget):
 
     def add_project(self) -> MainWindow:
         """Open an empty project in a new tab and make it current."""
-        page = MainWindow(self._pages)
+        page = MainWindow(self._pages, reduction_cache=self._reduction_cache)
         page._shell = self
-        page._reduction_cache = self._reduction_cache
         self._pages.addWidget(page)
         page.menuBar().hide()
         index = self._tabs.addTab("")

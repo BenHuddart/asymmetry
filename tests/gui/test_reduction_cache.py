@@ -123,6 +123,7 @@ from PySide6.QtCore import QSettings  # type: ignore  # noqa: E402
 from PySide6.QtWidgets import QApplication  # type: ignore  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
+import asymmetry.gui.utils.grouped_display as grouped_display  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 
@@ -203,14 +204,14 @@ def rebunch_current_operation(window, dataset, factor):
 
 def _count_builds(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     """Patch the grouped-count build to count invocations."""
-    original = mw_module.build_grouped_time_domain_datasets
+    original = grouped_display.build_grouped_time_domain_datasets
     calls = {"n": 0}
 
     def counting(*args, **kwargs):
         calls["n"] += 1
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(mw_module, "build_grouped_time_domain_datasets", counting)
+    monkeypatch.setattr(grouped_display, "build_grouped_time_domain_datasets", counting)
     return calls
 
 
@@ -564,7 +565,7 @@ def test_large_histogram_fingerprint_runs_off_thread_with_modal_wait(qapp):
     parent = QWidget()
     parent.show()
     histogram = Histogram(np.arange(20000, dtype=float), 0.1)
-    original = reduction_cache._histogram_array_fingerprints
+    original = reduction_cache.histogram_array_fingerprints
     threads, modal = [], []
     gui_thread = threading.get_ident()
 
@@ -577,7 +578,7 @@ def test_large_histogram_fingerprint_runs_off_thread_with_modal_wait(qapp):
 
     QTimer.singleShot(0, inspect_modal)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(reduction_cache, "_histogram_array_fingerprints", scan)
+        patch.setattr(reduction_cache, "histogram_array_fingerprints", scan)
         first = reduction_cache.histogram_content_key([histogram], parent)
     assert threads and all(thread != gui_thread for thread in threads)
     assert modal == [True]
@@ -618,7 +619,7 @@ def test_large_histogram_fingerprint_cancellation_does_not_return_a_key(qapp, mo
         assert dialog.isVisible()
         assert QApplication.activeModalWidget() is dialog
 
-    monkeypatch.setattr(reduction_cache, "_histogram_array_fingerprints", wait_for_cancel)
+    monkeypatch.setattr(reduction_cache, "histogram_array_fingerprints", wait_for_cancel)
     QTimer.singleShot(0, cancel)
     assert reduction_cache.histogram_content_key([Histogram(np.zeros(20000), 0.1)], parent) is None
     parent.close()

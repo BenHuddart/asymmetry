@@ -449,7 +449,10 @@ def test_superseded_batch_failure_preserves_new_result(
 
 
 @pytest.mark.parametrize("cancelled", [False, True])
-def test_superseded_single_failure_resyncs_displayed_run(window, qapp, monkeypatch, cancelled):
+@pytest.mark.parametrize("active_view", ["frequency", "fb_asymmetry"])
+def test_superseded_single_failure_resyncs_displayed_run(
+    window, qapp, monkeypatch, cancelled, active_view
+):
     entered, release = threading.Event(), threading.Event()
     rep = window._project_model.ensure_dataset(731).ensure(FFT)
     rep.recipe = {"fourier_config": {"display": "(Power)^1/2"}}
@@ -463,17 +466,21 @@ def test_superseded_single_failure_resyncs_displayed_run(window, qapp, monkeypat
         raise RuntimeError("obsolete worker failure")
 
     monkeypatch.setattr(FrequencyFFT, "compute", compute)
-    monkeypatch.setattr(window, "_sync_frequency_plot_for_run", synced.append)
-    window._start_async_frequency_recompute(731, FFT, (rep, window._current_dataset.run))
+    buttons = window._domain_buttons_by_token
+    buttons["frequency"].click()
     try:
         wait_for(entered.is_set, qapp)
-        window._frequency_display_key = (731, FFT)
+        assert window._frequency_display_key == (731, FFT)
+        buttons[active_view].click()
+        assert window._plot_workspace.active_view() == active_view
+        monkeypatch.setattr(window, "_sync_frequency_plot_for_run", synced.append)
         rep.recipe = {"fourier_config": {"display": "Cos"}}
+        window._set_fourier_status("Current view message")
     finally:
         release.set()
     wait_for(lambda: not window._frequency_recompute_inflight, qapp)
-    wait_for(lambda: bool(synced), qapp)
-    assert synced == [731]
+    assert synced == ([731] if active_view == "frequency" else [])
+    assert window.statusBar().currentMessage() == "Current view message"
     assert (731, FFT) not in window._lazy_recompute_failures
 
 

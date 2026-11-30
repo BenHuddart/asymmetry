@@ -100,6 +100,20 @@ def _resolve_group_indices(
     return groups
 
 
+def grouped_time_domain_available(dataset: MuonDataset | None) -> bool:
+    """Check for two included groups without aligning or binning histogram arrays."""
+    if dataset is None:
+        return False
+    try:
+        run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
+        return (
+            len(_resolve_group_indices(grouping, groups_raw, included_groups, len(run.histograms)))
+            >= 2
+        )
+    except ValueError:
+        return False
+
+
 def _count_group_context(
     grouping: dict,
     run: Any,
