@@ -1,5 +1,7 @@
 """Publish restored acquisitions and views on the GUI thread in saved order."""
 
+import logging
+
 from asymmetry.core.fitting.knight_analysis import (
     migrate_legacy_state as migrate_legacy_knight_state,
 )
@@ -16,6 +18,8 @@ def publish_project(window, application, acquisitions, project_path, dialog):
     for fact in application.report():
         window._log_panel.log(f"Source {fact['index']} ({fact['role']}): {fact['status']}")
     for notice in acquisitions.notices:
+        if notice.tag == "grouping":
+            logging.getLogger("asymmetry.gui.mainwindow").info(notice.text)
         window._log_panel.log(notice.text, tag=notice.tag)
     previous = window._restoring_project
     window._restoring_project = True

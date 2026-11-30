@@ -1,6 +1,5 @@
 """Reconstruct detached acquisitions for a verified project application."""
 
-import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
@@ -108,8 +107,6 @@ def prepare_project_acquisitions(
             if isinstance(dataset, MuonDataset) and dataset.run is not None:
                 run_facts.setdefault(int(dataset.run_number), dataset.run)
     healed = heal_t0_policies(prepared.profiles, run_facts)
-    for message in healed:
-        logging.getLogger(__name__).info(message)
     notices = (*timings, *(RestoreNotice(message, "grouping") for message in healed))
     datasets = {}
     ref_cache = {}
