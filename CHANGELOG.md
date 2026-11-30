@@ -137,6 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Show and apply the new pair's file t0 after changing the Forward or Backward group,
+  keeping the reduced time axis aligned to the selected detectors.
 - Record the source file identity for runs fitted straight after loading so
   reopening a project can verify those sources.
 - Refuse to load a different file with an occupied run number, keeping the
@@ -150,6 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep endpoint bins when a time-domain window bound differs from the bin
   centre by floating-point rounding. Saved Single fit overlays cover the
   verified fitted centres.
+- **Diagnostic…** is available after the first fit of a freshly loaded run.
 
 ## [0.29.0] - 2026-11-25
 

@@ -114,6 +114,7 @@ from asymmetry.gui.utils.profile_colors import (
     soft_profile_background,
     used_profile_colors,
 )
+from asymmetry.gui.utils.scientific_input import search_t0_with_progress
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.no_scroll_spin import (
     NoScrollComboBox,
@@ -126,6 +127,7 @@ from asymmetry.gui.windows.grouping.alpha_section import (
     AlphaSectionWidget,
     CalibrationReference,
 )
+from asymmetry.gui.windows.grouping.apply_timing import profile_broadcast_request
 from asymmetry.gui.windows.grouping.background_section import (
     BackgroundReferenceRunCandidate,
     BackgroundSectionWidget,
@@ -2200,17 +2202,10 @@ class GroupingDialog(TimingControls, QDialog):
         )
         if payload is None:
             return
-        needed_repair = self._file_timing_needs_membership_repair()
         if self._apply_preset_payload_to_form(payload) is False:
             self._refresh_preset_selection()
             return
-        self._mark_dirty()
-        self._refresh_timing_after_membership_edit(needed_repair)
-        # _apply_preset_payload_to_form repopulates the group table with its
-        # itemChanged signal blocked (see _populate_group_table), so the preview
-        # needs one explicit refresh here rather than relying on the old
-        # per-cell itemChanged storm.
-        self._refresh_preview()
+        self._on_pair_changed()
 
     def _apply_preset_payload_to_form(self, payload: dict[str, Any]) -> None:
         """Adopt a preset's groups/names/slots/projections into the form state."""
@@ -2816,7 +2811,7 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _on_t0_mode_changed(self, *args: object) -> None:
         """React to a t0 mode change: gate controls, then refresh the preview."""
-        self._apply_t0_mode_to_controls()
+        self._refresh_timing_after_membership_edit()
         self._refresh_preview()
 
     def _on_manual_t0_edited(self, *args: object) -> None:
@@ -3298,8 +3293,6 @@ class GroupingDialog(TimingControls, QDialog):
         """Mark the draft dirty whenever an editable form control changes."""
         self._alpha_spin.valueChanged.connect(self._mark_dirty)
         self._alpha_method_combo.currentIndexChanged.connect(self._mark_dirty)
-        self._forward_combo.currentIndexChanged.connect(self._mark_dirty)
-        self._backward_combo.currentIndexChanged.connect(self._mark_dirty)
         self._bunch_spin.valueChanged.connect(self._mark_dirty)
         self._binning_mode_combo.currentIndexChanged.connect(self._mark_dirty)
         self._bin0_spin.valueChanged.connect(self._mark_dirty)
@@ -3323,10 +3316,6 @@ class GroupingDialog(TimingControls, QDialog):
         self._group_table.itemChanged.connect(self._mark_dirty)
         for button in self._period_mode_buttons.values():
             button.toggled.connect(self._mark_dirty)
-        # Re-pairing forward/backward drifts the draft off its preset (the
-        # groups themselves change through the layout editor, which refreshes).
-        self._forward_combo.currentIndexChanged.connect(self._refresh_preset_selection)
-        self._backward_combo.currentIndexChanged.connect(self._refresh_preset_selection)
 
     # ------------------------------------------------------------------
     # Live preview pane
@@ -3342,8 +3331,8 @@ class GroupingDialog(TimingControls, QDialog):
         """
         self._alpha_spin.valueChanged.connect(self._refresh_preview)
         self._alpha_method_combo.currentIndexChanged.connect(self._refresh_preview)
-        self._forward_combo.currentIndexChanged.connect(self._refresh_preview)
-        self._backward_combo.currentIndexChanged.connect(self._refresh_preview)
+        self._forward_combo.currentIndexChanged.connect(self._on_pair_changed)
+        self._backward_combo.currentIndexChanged.connect(self._on_pair_changed)
         self._bunch_spin.valueChanged.connect(self._refresh_preview)
         self._binning_mode_combo.currentIndexChanged.connect(self._refresh_preview)
         self._bin0_spin.valueChanged.connect(self._refresh_preview)
@@ -4114,7 +4103,6 @@ class GroupingDialog(TimingControls, QDialog):
                 item.setData(Qt.ItemDataRole.BackgroundRole, None)
                 item.setToolTip(_DETECTORS_CELL_TIP)
                 item.setText(", ".join(str(d) for d in ids))
-            needed_repair = self._file_timing_needs_membership_repair()
             self._groups[gid] = [d - 1 for d in ids]
         else:
             return
@@ -4123,7 +4111,7 @@ class GroupingDialog(TimingControls, QDialog):
         self._update_vector_mode_controls()
         self._refresh_preset_selection()
         if item.column() == 3:
-            self._refresh_timing_after_membership_edit(needed_repair)
+            self._refresh_timing_after_membership_edit()
 
     def _current_included_groups(self) -> dict[int, bool]:
         """Return the include-checkbox state from the group table."""
@@ -5005,10 +4993,7 @@ class GroupingDialog(TimingControls, QDialog):
                 self._set_t0_spin_bin(self._timing_base_for_preview_run() + offset)
             return
         self._last_resolved_seed = None
-        if mode == "from_file":
-            self._seed_t0_spin_from_preview()
-        elif mode == "auto_detect" and self._t0_cache_key() in self._t0_search_cache:
-            self._seed_t0_spin_from_detection()
+        self._refresh_timing_after_membership_edit()
         self._on_background_changed()
 
     def _current_period_mode(self) -> str:
@@ -5214,29 +5199,31 @@ class GroupingDialog(TimingControls, QDialog):
         return {"excluded_detectors": [int(v) for v in ids]}
 
     def _profile_broadcast_payload(self) -> dict[str, Any]:
-        """Return profile settings for inheriting runs.
-
-        An override form cannot supply the profile's settings: resolve the draft
-        against a following run instead. The good-window policy travels with its
-        absolute preview coordinates so each follower resolves its own bounds.
-        """
+        """Read shared settings independently of an override editor’s acquired data."""
         if self._editing_target() == "profile":
             return self._current_grouping_payload()
-        followers = sorted(self._scope_panel.runs_following(self._draft_name)) or sorted(
-            self._scope_panel.inheriting_run_numbers()
+        followers = self._scope_panel.runs_following(self._draft_name)
+        reference = next(
+            (
+                ds.run
+                for ds in self._fingerprint_datasets()
+                if int(ds.run_number) in followers and ds.run is not None
+            ),
+            self._run,
         )
-        if not followers:
-            return profile_grouping_request(self._draft, self._run)
-        reference_run = self._run
-        for ds in self._fingerprint_datasets():
-            if int(ds.run_number) in followers and ds.run is not None:
-                reference_run = ds.run
-                break
-        # The resolved payload carries the reference run's absolute window; the
-        # policy rides alongside so every follower gets its own (D6).
-        return dict(payload_from_profile_for_preview(self._draft, reference_run)) | {
-            "good_window_policy": self._draft.good_window_policy.to_dict()
-        }
+        return self._broadcast_settings(self._draft, reference)
+
+    def _broadcast_settings(self, profile, reference):
+        if profile.alpha_policy.mode != "per_run_estimate":
+            return profile_grouping_request(profile, reference, retain_acquired=False)
+        search = partial(search_t0_with_progress, parent=self)
+        return payload_from_profile_for_preview(
+            profile,
+            reference,
+            timing_search=search,
+            period_timing_search=search,
+            constituent_timing_search=search,
+        )
 
     def get_grouping_result(self) -> dict[str, Any] | None:
         """Return the shared-profile request and its explicit following-run scope."""
@@ -5258,9 +5245,8 @@ class GroupingDialog(TimingControls, QDialog):
                     reference = next(
                         item.run for item in self._datasets if int(item.run_number) in followers
                     )
-                    payload = payload_from_profile_for_preview(
-                        self._instrument_edit.profile, reference
-                    )
+                    payload = self._broadcast_settings(self._instrument_edit.profile, reference)
+        payload = profile_broadcast_request(payload)
         payload["run_numbers"] = sorted(followers)
         return payload
 
