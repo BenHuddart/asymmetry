@@ -443,7 +443,7 @@ def precompute_group_fourier_inputs(
     return prepared, prepared.reference_t0_bin
 
 
-def reference_field_gauss(run: Run, dataset: MuonDataset | None) -> float | None:
+def reference_field_gauss(run: Run | None, dataset: MuonDataset | None) -> float | None:
     """Return the applied field in Gauss, or ``None`` if unavailable.
 
     Resolves ``field`` from the **dataset metadata first, then the run
@@ -456,7 +456,7 @@ def reference_field_gauss(run: Run, dataset: MuonDataset | None) -> float | None
     sources: list[dict] = []
     if dataset is not None and isinstance(dataset.metadata, dict):
         sources.append(dataset.metadata)
-    run_metadata = getattr(run, "metadata", None)
+    run_metadata = run.metadata if run is not None else None
     if isinstance(run_metadata, dict):
         sources.append(run_metadata)
     for metadata in sources:

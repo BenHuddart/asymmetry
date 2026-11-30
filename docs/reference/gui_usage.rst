@@ -1360,6 +1360,25 @@ when nothing has been fitted anywhere in the session yet does the form fall
 back to carrying forward whatever was last *displayed*, tagged **carried
 seeds** instead of naming a run.
 
+When the recorded applied fields differ, the tag shows the source and
+destination in gauss, for example **seeds from 5201 · 20 G → 0 G**. Its
+tooltip adds "Recorded applied field changed from 20 G to 0 G." Check the
+starting values before fitting at the new field. A recorded 0 G and an
+explicit **B (G)** edit in the Data Browser both count as readings.
+When you combine runs, Asymmetry takes the field from the master run,
+including a finite logged field selected for that run. Saving the project
+preserves that combined field. A fit keeps the field it started with even if
+you edit the run's field during or after fitting. Applying Wizard results
+uses the recorded fields at analysis time, including when applying phases.
+If either field is unavailable or the difference falls within the grouping
+tolerance (0.001 G absolute or 0.0001 relative), the ordinary tag
+**seeds from 5201** appears.
+
+.. figure:: /_generated/screenshots/single_fit_cross_field_carry.png
+   :alt: Single fit Results card with the tag seeds from 5201, 20 G to 0 G
+
+   A form fitted on a 20 G run supplies the starting values for a 0 G run.
+
 .. _batch-tab-groups:
 
 **Batch fitting**

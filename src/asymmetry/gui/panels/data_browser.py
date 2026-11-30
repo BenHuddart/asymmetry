@@ -66,7 +66,7 @@ from asymmetry.core.data.acquisition import (
     constituent_sources_for_project,
     restore_constituent_expectations,
 )
-from asymmetry.core.data.dataset import MuonDataset, Run
+from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, MuonDataset, Run
 from asymmetry.core.io.nexus import active_series_mean
 from asymmetry.core.io.periods import (
     period_count,
@@ -77,6 +77,10 @@ from asymmetry.core.io.periods import (
 from asymmetry.core.io.persist_run import needs_histogram_file
 from asymmetry.core.io.psi import PSI_HEADER_SAMPLE_SENSOR
 from asymmetry.core.project.profiles import profile_fingerprint_for_run
+from asymmetry.core.project.sources import (
+    apply_combined_condition_overrides,
+    saved_combination_conditions,
+)
 from asymmetry.core.representation.group import DataGroup
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.corrections import correction_warnings
@@ -94,13 +98,16 @@ from asymmetry.gui.utils.phase_colors import (
     resolve_phase_color,
 )
 from asymmetry.gui.utils.profile_colors import display_profile_color
+from asymmetry.gui.utils.run_metadata import (
+    fields_are_effectively_constant,
+    is_effectively_constant,
+)
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
 from asymmetry.gui.widgets.phase_info_popover import PhaseInfoPopover
 
 _GROUP_TEMP_ABS_TOL_K = 5e-3
 _GROUP_TEMP_REL_TOL = 2e-3
-_GROUP_FIELD_ABS_TOL_G = 1e-3
 _LOG_TEMPERATURE_FOREGROUND = QColor(tokens.LOGGED_VALUE_FG)
 #: Amber tint + glyph flagging a temperature whose Kelvin label is suspected to
 #: be a Celsius value (EMU furnace mislabel; see the loader's
@@ -109,7 +116,6 @@ _LOG_TEMPERATURE_FOREGROUND = QColor(tokens.LOGGED_VALUE_FG)
 #: when there is no logged sample thermometer to switch to).
 _SUSPECT_TEMPERATURE_FOREGROUND = QColor(tokens.WARN)
 _SUSPECT_TEMPERATURE_MARKER = " ⚠"
-_GROUP_FIELD_REL_TOL = 1e-4
 _GROUP_HEADER_BACKGROUND = QColor(tokens.GROUP_HEADER_BG)
 _GROUP_MEMBER_BACKGROUND = QColor(tokens.GROUP_MEMBER_BG)
 #: Auto-group header/member tints follow the group kind.
@@ -174,24 +180,6 @@ def _swatch_icon(color: str) -> QIcon:
     pixmap = QPixmap(_SWATCH_PX, _SWATCH_PX)
     pixmap.fill(QColor(color))
     return QIcon(pixmap)
-
-
-def _is_effectively_constant(values: list[float], *, abs_tol: float, rel_tol: float) -> bool:
-    """Return True when finite values vary only within tolerance.
-
-    Uses a combined absolute/relative tolerance so low-value groups (e.g.
-    0.1 K) and higher-value groups (e.g. 20 K with small drift) are both handled robustly.
-    """
-    if not values:
-        return False
-    arr = np.asarray(values, dtype=float)
-    if not np.all(np.isfinite(arr)):
-        return False
-
-    center = float(np.nanmedian(arr))
-    span = float(np.nanmax(arr) - np.nanmin(arr))
-    tolerance = max(float(abs_tol), float(rel_tol) * max(abs(center), 1.0))
-    return span <= tolerance
 
 
 class NumericTableWidgetItem(QTableWidgetItem):
@@ -1628,17 +1616,13 @@ class DataBrowserPanel(QWidget):
 
         temps = [self._temperature_for_display(ds) for ds in datasets]
         fields = [self._field_for_display(ds) for ds in datasets]
-        if _is_effectively_constant(
+        if is_effectively_constant(
             temps,
             abs_tol=_GROUP_TEMP_ABS_TOL_K,
             rel_tol=_GROUP_TEMP_REL_TOL,
         ):
             return f"T = {float(np.nanmedian(temps)):.6g} K"
-        if _is_effectively_constant(
-            fields,
-            abs_tol=_GROUP_FIELD_ABS_TOL_G,
-            rel_tol=_GROUP_FIELD_REL_TOL,
-        ):
+        if fields_are_effectively_constant(fields):
             return f"B = {float(np.nanmedian(fields)):.6g} G"
         return f"Group {group_count + 1}"
 
@@ -3668,11 +3652,15 @@ class DataBrowserPanel(QWidget):
             self._updating_table = False
             return
 
+        field = {
+            "field": field_value,
+            "field_source": "user" if field_value is not None else UNRECORDED_FIELD_SOURCE,
+        }
         if run_number in self._combined_datasets:
-            dataset.metadata.setdefault("condition_overrides", {})["field"] = field_value
-        dataset.metadata["field"] = field_value
+            dataset.metadata.setdefault("condition_overrides", {}).update(field)
+        dataset.metadata.update(field)
         if dataset.run is not None:
-            dataset.run.metadata["field"] = field_value
+            dataset.run.metadata.update(field)
 
         self._updating_table = True
         item.setText(f"{field_value:.1f}" if field_value is not None else "—")
@@ -5007,26 +4995,27 @@ class DataBrowserPanel(QWidget):
 
     def _runs_for_combine(self, datasets: list[MuonDataset]) -> list:
         """Capture displayed master conditions without copying original count buffers."""
-        from asymmetry.core.data.combine import runs_with_dataset_metadata
+        from asymmetry.core.data.combine import dataset_condition_value, runs_with_dataset_metadata
 
         backed = [dataset for dataset in datasets if dataset.run is not None]
         runs = runs_with_dataset_metadata(backed)
-        conditions = (
-            (
-                "temperature",
-                self.dataset_uses_temperature_from_log,
-                self._temperature_from_log_for_display,
-            ),
-            ("field", self.dataset_uses_field_from_log, self._field_from_log_for_display),
-        )
         for dataset, run in zip(backed, runs, strict=True):
-            for key, uses_log, resolve in conditions:
-                run.metadata[key] = self._displayed_axis_coordinate(
-                    dataset,
-                    key,
-                    uses_log=uses_log(int(dataset.run_number)),
-                    log_value_source=lambda ds=dataset, resolve=resolve: resolve(ds),
-                )
+            number = int(dataset.run_number)
+            run.metadata["temperature"] = self._displayed_axis_coordinate(
+                dataset,
+                "temperature",
+                uses_log=self.dataset_uses_temperature_from_log(number),
+                log_value_source=lambda ds=dataset: self._temperature_from_log_for_display(ds),
+            )
+            logged_field = (
+                self._field_from_log_for_display(dataset)
+                if self.dataset_uses_field_from_log(number)
+                else None
+            )
+            if logged_field is not None and np.isfinite(logged_field):
+                run.metadata.update(field=float(logged_field), field_source="log")
+            else:
+                run.metadata["field"] = dataset_condition_value(dataset, "field")
         return runs
 
     def _store_combined_reduction(
@@ -5162,7 +5151,7 @@ class DataBrowserPanel(QWidget):
         if len(datasets_to_combine) < 2:
             return None
 
-        from asymmetry.core.data.combine import CombineError
+        from asymmetry.core.data.combine import CombineError, combine_dataset_runs
 
         signed = sign == -1 and operation == "subtract_signed"
         if sign == 1:
@@ -5173,25 +5162,16 @@ class DataBrowserPanel(QWidget):
             # The reference subtraction is sample + one reference.
             return None
 
-        if sign != -1:
-            builder = self._coadd_datasets
-        elif signed:
-            builder = self._signed_subtract_datasets
-        else:
-            builder = self._subtract_datasets
-        combined_rn = combined_run_number
-        source_datasets = [self._datasets[rn] for rn in source_run_numbers if rn in self._datasets]
-        combined_dataset = builder(
-            source_datasets, source_run_numbers, combined_run_number=combined_rn
+        method = "subtract_signed" if signed else "subtract_reference" if sign == -1 else "coadd"
+        recorded, overrides = saved_combination_conditions(metadata_overrides)
+        runs = self._runs_for_combine(datasets_to_combine)
+        if recorded and runs:
+            runs[0].metadata.update(recorded)
+        combined_dataset = combine_dataset_runs(
+            runs, source_run_numbers, run_number=combined_run_number, operation=method
         )
         restore_constituent_expectations(combined_dataset, source_expectations)
-        if metadata_overrides:
-            combined_dataset.metadata.update(
-                metadata_overrides, condition_overrides=metadata_overrides
-            )
-            combined_dataset.run.metadata.update(
-                metadata_overrides, condition_overrides=metadata_overrides
-            )
+        apply_combined_condition_overrides(combined_dataset, overrides)
 
         return self.install_combined_dataset(combined_dataset, source_run_numbers, sign, operation)
 
@@ -5233,21 +5213,21 @@ class DataBrowserPanel(QWidget):
             self._combined_signs[number] = -1
             self._combined_methods[number] = operation
         self._next_combined_id = min(self._next_combined_id, number - 1)
-        self.add_dataset(
-            MuonDataset(
-                np.empty(0),
-                np.empty(0),
-                np.empty(0),
-                metadata={
-                    "run_number": number,
-                    "title": "Combination unavailable",
-                    "constituent_source_expectations": definition.get("constituent_sources", []),
-                    "correction_error": reason,
-                    "condition_overrides": dict(definition.get("metadata_overrides", {})),
-                    **definition.get("metadata_overrides", {}),
-                },
-            )
+        recorded, overrides = saved_combination_conditions(definition.get("metadata_overrides"))
+        dataset = MuonDataset(
+            np.empty(0),
+            np.empty(0),
+            np.empty(0),
+            metadata={
+                "run_number": number,
+                "title": "Combination unavailable",
+                "constituent_source_expectations": definition.get("constituent_sources", []),
+                "correction_error": reason,
+                **recorded,
+            },
         )
+        apply_combined_condition_overrides(dataset, overrides)
+        self.add_dataset(dataset)
 
     def get_state(self) -> dict:
         filters = {str(col): sorted(values) for col, values in self._column_filters.items()}

@@ -280,6 +280,7 @@ from asymmetry.gui.panels.fit import (
     SeriesMenuEntry,
 )
 from asymmetry.gui.panels.fit import panel as fit_panel_module
+from asymmetry.gui.panels.fit.carry_forward import CarrySource
 from asymmetry.gui.panels.fit.result_readout import fit_statistic_text
 from asymmetry.gui.panels.fit.tab_base import _fit_curve_time_bounds
 from asymmetry.gui.panels.fit.wizard_cache import (
@@ -338,6 +339,7 @@ from asymmetry.gui.utils.reference_timing import (
     load_reference_acquisition,
     prepare_reference_timing,
 )
+from asymmetry.gui.utils.run_metadata import recorded_field_gauss
 from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
 from asymmetry.gui.utils.scientific_input import map_period_inputs, search_t0_with_progress
@@ -386,28 +388,14 @@ _MEMBERSHIP_STALE = "Membership changed since last fit — re-run to refresh."
 
 @dataclass(frozen=True)
 class _GlobalFitLaunch:
-    """The workspace context a batch/global fit was launched from.
-
-    Results arrive on a later event-loop turn, by which time the user may have
-    switched view, domain or representation. Every decision the completion
-    handler makes belongs to the launch, not to whatever is on screen when the
-    results land: which representation the series is recorded under
-    (:attr:`rep_type`), which spectrum cache resolves its members
-    (:attr:`frequency_rep_type` — the representation the fit datasets were
-    actually collected from, which the selection path pins), which plot
-    panel draws its curves (:attr:`domain`), and — for members rotated into a
-    frame — the projection they are on and the frame each was rotated in
-    (:attr:`projection`, :attr:`member_frames`).
-
-    The class default is the pre-launch state: no fit has run, so there is no
-    representation to record under.
-    """
+    """Fit ownership, projection frames and member fields at Batch launch."""
 
     rep_type: RepresentationType | None = None
     frequency_rep_type: RepresentationType | None = None
     domain: str = "time"
     projection: str | None = None
     member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
+    member_fields_gauss: Mapping[int, float | None] = field(default_factory=dict)
 
     @property
     def is_frequency(self) -> bool:
@@ -1787,6 +1775,7 @@ class MainWindow(QMainWindow):
         if hasattr(self._data_browser, "datasets_changed"):
             self._data_browser.datasets_changed.connect(self._mark_dirty)
         self._data_browser.selection_changed.connect(self._update_selected_datasets)
+        self._data_browser.run_conditions_changed.connect(self._refresh_single_fit_conditions)
         self._data_browser.run_conditions_changed.connect(self._refresh_fb_batch_inputs)
         self._plot_panel.fit_range_changed.connect(self._on_fit_range_changed)
         if hasattr(self._frequency_plot_panel, "fit_range_changed"):
@@ -3038,6 +3027,14 @@ class MainWindow(QMainWindow):
                 projection,
             )
         )
+
+    def _refresh_single_fit_conditions(self) -> None:
+        """Refresh the bound time crop's metadata without rebinding its fit form."""
+        panel = self._fit_panel
+        if isinstance(panel, fit_panel_module.FitPanel) and panel.domain() == "time":
+            if (bound := panel.single_dataset()) is not None:
+                self._single_fit_dataset(self._data_browser.get_dataset(int(bound.run_number)))
+                panel.refresh_single_fit_carry_tag()
 
     def _refresh_fb_batch_inputs(self) -> None:
         """Refresh the open series' input or the current F–B draft."""
@@ -4914,65 +4911,47 @@ class MainWindow(QMainWindow):
 
         # Only prompt when a plausible candidate exists and header field is
         # missing or zero.
-        if candidate is None:
+        if candidate is None or not np.isfinite(candidate):
             return "none"
 
         header_value = 0.0 if header is None else float(header)
         if header_value != 0.0:
             return "none"
 
-        if apply_to_all:
-            meta["field"] = float(candidate)
-            if dataset.run is not None:
-                dataset.run.metadata["field"] = float(candidate)
-            self._log_panel.log(
-                f"Applied comment field {candidate:.1f} G to run {dataset.run_number}"
+        if not apply_to_all:
+            msg = QMessageBox(self)
+            msg.setIcon(QMessageBox.Icon.Question)
+            msg.setWindowTitle("Apply Field From Comment?")
+            msg.setText("Field in header is 0 G, but comment contains a field candidate.")
+            msg.setInformativeText(
+                f"File: {path}\n"
+                f"Run: {dataset.run_number}\n"
+                f"Comment field candidate: {candidate:.1f} G\n\n"
+                "Apply this value as B (G)?"
             )
-            return "yes_to_all"
+            yes_btn = msg.addButton("Yes", QMessageBox.ButtonRole.YesRole)
+            no_btn = msg.addButton("No", QMessageBox.ButtonRole.NoRole)
+            yes_all_btn = msg.addButton("Yes to All", QMessageBox.ButtonRole.AcceptRole)
+            cancel_btn = msg.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+            msg.setDefaultButton(yes_btn)
+            msg.exec()
+            clicked = msg.clickedButton()
+            if clicked == cancel_btn:
+                return "cancel"
+            if clicked == no_btn:
+                self._log_panel.log(
+                    f"Kept header field {header_value:.1f} G for run {dataset.run_number}"
+                )
+            if clicked not in (yes_btn, yes_all_btn):
+                return "none"
+            apply_to_all = clicked == yes_all_btn
 
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Question)
-        msg.setWindowTitle("Apply Field From Comment?")
-        msg.setText("Field in header is 0 G, but comment contains a field candidate.")
-        msg.setInformativeText(
-            f"File: {path}\n"
-            f"Run: {dataset.run_number}\n"
-            f"Comment field candidate: {candidate:.1f} G\n\n"
-            "Apply this value as B (G)?"
-        )
-        yes_btn = msg.addButton("Yes", QMessageBox.ButtonRole.YesRole)
-        no_btn = msg.addButton("No", QMessageBox.ButtonRole.NoRole)
-        yes_all_btn = msg.addButton("Yes to All", QMessageBox.ButtonRole.AcceptRole)
-        cancel_btn = msg.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-        msg.setDefaultButton(yes_btn)
-        msg.exec()
-
-        clicked = msg.clickedButton()
-        if clicked == yes_all_btn:
-            meta["field"] = float(candidate)
-            if dataset.run is not None:
-                dataset.run.metadata["field"] = float(candidate)
-            self._log_panel.log(
-                f"Applied comment field {candidate:.1f} G to run {dataset.run_number}"
-            )
-            return "yes_to_all"
-        if clicked == yes_btn:
-            meta["field"] = float(candidate)
-            if dataset.run is not None:
-                dataset.run.metadata["field"] = float(candidate)
-            self._log_panel.log(
-                f"Applied comment field {candidate:.1f} G to run {dataset.run_number}"
-            )
-            return "none"
-        if clicked == cancel_btn:
-            return "cancel"
-
-        # "No" keeps original header field value.
-        if clicked == no_btn:
-            self._log_panel.log(
-                f"Kept header field {header_value:.1f} G for run {dataset.run_number}"
-            )
-        return "none"
+        field = {"field": float(candidate), "field_source": "comment"}
+        meta.update(field)
+        if dataset.run is not None:
+            dataset.run.metadata.update(field)
+        self._log_panel.log(f"Applied comment field {candidate:.1f} G to run {dataset.run_number}")
+        return "yes_to_all" if apply_to_all else "none"
 
     def _on_fit(self) -> None:
         """Show the fit dock with the fit surface matching the current time view."""
@@ -9234,7 +9213,9 @@ class MainWindow(QMainWindow):
         else:
             active.set_fit_range_guide(None, None)
 
-    def _on_fit_completed(self, fit_result, fitted_curve, component_curves) -> None:
+    def _on_fit_completed(
+        self, fit_result, fitted_curve, component_curves, source: CarrySource | None = None
+    ) -> None:
         """Handle completed fit from fit panel."""
         t_fit, y_fit = fitted_curve
         fit_function = None
@@ -9245,7 +9226,7 @@ class MainWindow(QMainWindow):
             if self._plot_workspace.active_domain() == "frequency"
             else self._plot_panel
         )
-        run_number = self._single_fit_run_number()
+        run_number = source.run_number if source is not None else self._single_fit_run_number()
         panel.plot_fit(
             t_fit,
             y_fit,
@@ -9266,7 +9247,7 @@ class MainWindow(QMainWindow):
             self._last_fit_chi2 = float(fit_result.reduced_chi_squared)
             statistic = f"χ²ᵣ = {format_fit_statistic(self._last_fit_chi2, '.4f')}"
         self._set_status_chi2(self._last_fit_chi2)
-        self._record_single_fit_slot(fit_result)
+        self._record_single_fit_slot(fit_result, source)
         self._log_panel.log(f"Fit completed: {statistic}", tag="fit")
 
     def _active_representation_type(self) -> RepresentationType | None:
@@ -10592,6 +10573,8 @@ class MainWindow(QMainWindow):
             if ui_state:
                 restored = copy.deepcopy(ui_state)
                 result = slot.result or {}
+                if "producing_field_gauss" in result:
+                    restored["producing_field_gauss"] = result["producing_field_gauss"]
                 if "result_html" not in restored and "historical_reduced_chi_squared" in result:
                     restored["result_html"] = self._fit_panel._result_html_from_slot_result(
                         result, source="Saved fit"
@@ -10666,15 +10649,7 @@ class MainWindow(QMainWindow):
         return copy.deepcopy(ui_state) if ui_state else None
 
     def _single_fit_run_number(self) -> int | None:
-        """Run a single fit (and its plot overlay) is keyed under.
-
-        The selected dataset is the single source of truth for "which run this
-        single fit is for": the fit panel fits ``_current_dataset`` and the slot
-        is recorded against it. The plot panel's own ``_current_dataset`` can
-        point at a *different* overlaid run in a multi-run stacked view, so both
-        the overlay key (``plot_fit``) and the persisted slot
-        (``_record_single_fit_slot``) source the run from here to stay in sync.
-        """
+        """Return the selected Single run, which can differ from the displayed overlay."""
         if self._current_dataset is None:
             return None
         try:
@@ -10816,10 +10791,10 @@ class MainWindow(QMainWindow):
         distinct = disambiguate_series_label(default, displayed)
         return None if distinct == default else distinct
 
-    def _record_single_fit_slot(self, fit_result) -> None:
+    def _record_single_fit_slot(self, fit_result, source: CarrySource | None = None) -> None:
         """Record the completed fit on its representation and projection."""
         rep_type = self._active_representation_type()
-        run_number = self._single_fit_run_number()
+        run_number = source.run_number if source is not None else self._single_fit_run_number()
         if rep_type is None or run_number is None:
             return
         if not hasattr(self._fit_panel, "get_single_form_state"):
@@ -10845,6 +10820,9 @@ class MainWindow(QMainWindow):
                         timestamp=self._fit_record_timestamp(),
                     ),
                     "result_html": form_state.get("result_html"),
+                    "producing_field_gauss": source.field_gauss
+                    if source is not None
+                    else recorded_field_gauss(self._fit_panel.single_dataset()),
                 },
                 provenance="single",
                 ui_state=form_state,
@@ -11088,10 +11066,9 @@ class MainWindow(QMainWindow):
                 timestamp=timestamp,
                 extra_flags=member_flags.get(int(run), ()),
             )
-            # Persist each run's T/B with the series so the trend reads its real
-            # coordinate even after the dataset leaves the browser or the project
-            # is saved/reloaded (see _dataset_trend_coords).
+            # Trend coordinates are independent of the field that produced the fit.
             summary.update(self._dataset_trend_coords(int(run)))
+            summary["producing_field_gauss"] = launch.member_fields_gauss.get(run)
             results_by_run[int(run)] = summary
         batch_id = self._next_batch_id()
         # No baked-in label: the unified default (<model> · <fit range> [· <group>])
@@ -11664,24 +11641,8 @@ class MainWindow(QMainWindow):
 
     # ── Global Fit Wizard: transitions → phase groups (D3) ───────────────────
 
-    def _on_apply_wizard_phases(self, recommendation, partition_k: int) -> None:
-        """Turn the wizard's optimised partition into phase groups and their series.
-
-        The series group comes from the ordinary batch-group policy
-        (:meth:`_resolve_batch_group`: the bound group, else the group every run
-        already shares, else an auto-group), the phases nest under it
-        (:meth:`ProjectModel.create_phase_groups`), and each phase's global fit
-        is then applied through the Batch tab with that phase's group bound — so
-        the existing ``global_fit_completed`` seam records one
-        :class:`FitSeries` per phase with no phase concept of its own. Runs no
-        phase claimed stay members of the parent alone.
-
-        The Batch tab's dataset list is snapshotted first and restored after the
-        group work: minting an auto-group and re-rendering the browser both
-        rebuild its table, and a rebuilt table publishes an empty selection,
-        which would otherwise leave the per-phase applies with no datasets to
-        read the fitted values from.
-        """
+    def _on_apply_wizard_phases(self, recommendation, partition_k: int, signature=None) -> None:
+        """Keep the Batch pool through grouping so each phase can record its own series."""
         series_datasets = self._fit_panel.batch_datasets()
         solution = recommendation.partition_path.solutions[int(partition_k)]
         axis_key = recommendation.series_axis_key
@@ -11761,6 +11722,8 @@ class MainWindow(QMainWindow):
                 (group_id, spec.name, assessment)
                 for group_id, spec, assessment in zip(phase_ids, specs, assessments, strict=True)
             ],
+            partition_k,
+            signature,
         )
         self._mark_dirty()
         left_out = sorted(run for assessment in assessments for run in assessment.exempt_runs)
@@ -12223,12 +12186,10 @@ class MainWindow(QMainWindow):
             run_number=self._single_fit_run_number(),
         )
 
-    def _on_global_fit_started(self) -> None:
-        """Snapshot launch-time fit context before any UI refresh changes it.
-
-        A pool on a rotated projection is built for one projection, and each
-        member carries the frame it was rotated in (D7).
-        """
+    def _on_global_fit_started(
+        self, analyzed_fields: Mapping[int, float | None] | None = None
+    ) -> None:
+        """Capture Batch binding and any rotated frames at launch."""
         pool = self._fit_panel.batch_datasets()
         rotated = [dataset for dataset in pool if FRAME_METADATA_KEY in dataset.metadata]
         # A lab-frame vector pool is on one projection too: record it, so the
@@ -12244,6 +12205,9 @@ class MainWindow(QMainWindow):
             member_frames={
                 int(dataset.run_number): dataset.metadata[FRAME_METADATA_KEY] for dataset in rotated
             },
+            member_fields_gauss=dict(analyzed_fields)
+            if analyzed_fields is not None
+            else {int(dataset.run_number): recorded_field_gauss(dataset) for dataset in pool},
         )
 
     def _on_global_fit_completed(self, results_dict, global_params) -> None:
@@ -12315,7 +12279,7 @@ class MainWindow(QMainWindow):
                 axis_key,
             )
 
-        self._fit_panel.register_global_fit_results(normalized_payloads)
+        self._fit_panel.register_global_fit_results(normalized_payloads, launch.member_fields_gauss)
         # The Batch tab's form is frozen while its fit runs, so the roles and
         # model read back off it here are the ones the batch was launched with.
         previously_open = self._fit_panel.open_series_id()
@@ -15017,9 +14981,9 @@ class MainWindow(QMainWindow):
             if not source_file:
                 source_file = str(dataset.metadata.get("source_file", ""))
 
-            metadata_overrides = {
-                "field": dataset.metadata.get("field"),
-            }
+            metadata_overrides = {"field": dataset.metadata.get("field")}
+            if "field_source" in dataset.metadata:
+                metadata_overrides["field_source"] = dataset.metadata["field_source"]
             custom_fields = dataset.metadata.get("custom_fields")
             if isinstance(custom_fields, dict) and custom_fields:
                 metadata_overrides["custom_fields"] = {
@@ -15084,9 +15048,11 @@ class MainWindow(QMainWindow):
                 entry["operation"] = "subtract_signed"
             elif combined_signs.get(crn, 1) == -1:
                 entry["operation"] = "subtract_reference"
-            overrides = self._data_browser._datasets[crn].metadata.get("condition_overrides")
+            overrides = dict(combined.metadata.get("condition_overrides") or {})
+            if combined.metadata.get("field_source") == "log" and "field" not in overrides:
+                overrides.update(field=combined.field, field_source="log")
             if overrides:
-                entry["metadata_overrides"] = dict(overrides)
+                entry["metadata_overrides"] = overrides
             combined_datasets.append(entry)
 
         plot_state = self._plot_panel.get_state()

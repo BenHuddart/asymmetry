@@ -406,6 +406,26 @@ runs 17094, 17099, 17100, and 17104. The recorded
 ``sample/magnetic_field`` is 0 G in 17094, 17099, and 17100 and 20 G
 in 17104, consistent with the school run assignments above.
 
+Select run 17094 and open **Fit → Single**. If you fitted run 17104
+before selecting 17094, the Results card shows
+**seeds from 17104 · 20 G → 0 G**. Choose
+``Oscillatory * Exponential + Constant``, set **Fit range** to
+0.11–8 μs, and use the native bins. If the **Min** and **Max** columns
+are hidden, click **Bounds** above the parameter table. Set the following
+starting values and limits.
+
+* Set the amplitude :math:`A_1` to 4 % and its lower limit to 0 %.
+* Set the frequency :math:`\nu` to 1.6 MHz with limits 0.3–2.5 MHz.
+* Set the phase :math:`\phi` to 0 rad.
+* Set the relaxation rate :math:`\Lambda` to 0.2 μs⁻¹ and its lower
+  limit to 0 μs⁻¹.
+* Set the background :math:`A_{\rm bg}` to the median calibrated
+  asymmetry in percent for :math:`3\,\mu\mathrm{s} < t < t_{\max}`,
+  where :math:`t_{\max}` is the fit upper limit. Use the time and
+  asymmetry columns from **Export plotted data (text)…** with native bins.
+
+Click **Fit**.
+
 .. figure:: /_generated/corpus_screenshots/corpus_molafm_zf_fit.png
    :alt: Slow zero-field precession in a molecular antiferromagnet at 1.2 K
    :width: 100%

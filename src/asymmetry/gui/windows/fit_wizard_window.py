@@ -68,6 +68,7 @@ from asymmetry.gui.styles.widgets import build_primary_button_qss, make_warning_
 from asymmetry.gui.tasks import check_task_cancelled
 from asymmetry.gui.utils.fit_times import record_fit_times, shared_fit_time_store
 from asymmetry.gui.utils.information_criteria import criterion_item
+from asymmetry.gui.utils.run_metadata import recorded_field_gauss
 from asymmetry.gui.utils.scientific_input import ScientificInputDialog
 from asymmetry.gui.utils.wizard_spectrum import populate_fingerprint_plot
 from asymmetry.gui.widgets.decision_trail import DecisionTrail, TrailSeparator
@@ -163,8 +164,8 @@ class FitWizardWindow(WizardWindowBase):
     """Present a guided workflow for model recommendation and comparison."""
 
     apply_assessment_requested = Signal(
-        object, object
-    )  # CandidateAssessment, FitWizardRecommendation
+        object, object, object
+    )  # Assessment, recommendation, signature
     analysis_cached = Signal(object, str, object)
     #: ``(run numbers, FieldGeometry | None)`` — the user answered the field
     #: direction for a run whose file records none.
@@ -535,19 +536,7 @@ class FitWizardWindow(WizardWindowBase):
         full_dataset: MuonDataset | None = None,
         fit_range: tuple[float | None, float | None] | None = None,
     ) -> None:
-        """Prepare the wizard for a new dataset/model context (→ Welcome).
-
-        ``dataset`` is the record the single-fit tab is fitting — the plot
-        panel's fit-range crop. ``full_dataset``, when the caller can supply it,
-        is the same record *uncropped*, and is what the wizard analyses: a
-        heavily damped line lives in the first tens of nanoseconds and a
-        conventional line needs the late tail, so a detection run on the user's
-        fit range answers a different question from the one the user asked. The
-        fit itself is unaffected — Apply hands parameters to the fit panel,
-        which keeps fitting ``fit_range`` — but a range that would exclude a
-        detected line is worth saying out loud, which is what ``fit_range`` is
-        carried for. Callers that pass neither keep the previous behaviour.
-        """
+        """Analyze the full record and retain the Single fit range for comparison."""
         if self._preview_dialog is not None:
             self._preview_dialog.reject()
         self._dataset = full_dataset if full_dataset is not None else dataset
@@ -822,6 +811,7 @@ class FitWizardWindow(WizardWindowBase):
             if self._dataset is not None
             else None,
             "run_number": int(number) if number is not None else None,
+            "field_gauss": recorded_field_gauss(self._dataset),
             "model": self._current_model.to_dict() if self._current_model is not None else None,
             "scope": self._picker.scope().to_payload(),
             "user_peaks": [dict(peak) for peak in self._user_peaks],
@@ -1534,8 +1524,9 @@ class FitWizardWindow(WizardWindowBase):
         ):
             return
         assessment = self._recommendation.assessment_for_key(key)
-        self.apply_assessment_requested.emit(assessment, self._recommendation)
-        self.statusBar().showMessage(f"Applied fit: {assessment.template.title}")
+        self.apply_assessment_requested.emit(
+            assessment, self._recommendation, self._cached_signature or {}
+        )
 
     # ------------------------------------------------------------------
     # Info dialogs

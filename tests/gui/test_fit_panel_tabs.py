@@ -2790,11 +2790,11 @@ def test_fit_panel_batch_tab_auto_inherits_completed_single_fits(
 
     panel._single_tab.set_dataset(dataset)
     panel._single_tab.fit_completed.emit(
-        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=p1), None, []
+        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=p1), None, [], None
     )
     panel._single_tab.set_dataset(d2)
     panel._single_tab.fit_completed.emit(
-        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=p2), None, []
+        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=p2), None, [], None
     )
 
     _assert_inherits_averaged_seeds(panel._global_tab, model)
@@ -2807,25 +2807,23 @@ def test_fit_panel_refresh_carries_fitted_source_and_clears_result(
     """Refresh an unprotected run from the last fitted session state."""
     panel = FitPanel()
     panel.set_single_fit_restore_provider(lambda ds: None)
-    d1 = dataset
     d2 = MuonDataset(dataset.time, dataset.asymmetry, dataset.error, {"run_number": 102})
     d3 = MuonDataset(dataset.time, dataset.asymmetry, dataset.error, {"run_number": 103})
 
-    panel.set_dataset(d1)
+    panel.set_dataset(dataset)
     panel._single_tab._param_table.item(0, 1).setText("0.777")
-    panel._single_tab.fit_completed.emit(
-        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=ParameterSet()), None, []
-    )
+    result = FitResult(objective=Objective.GAUSSIAN, success=True, parameters=ParameterSet())
+    panel._single_tab.fit_completed.emit(result, None, [], None)
     assert panel._single_fit_provenance == "own_slot"
 
     panel.set_dataset(d2)
     assert panel._single_fit_provenance == "carried_from_run"
-    assert panel._single_fit_carry_source_run == 101
+    assert panel._single_fit_carry_source.run_number == 101
     assert float(panel._single_tab._param_table.item(0, 1).text()) == pytest.approx(0.777)
     assert panel._single_tab._results_card.content_html() == "No fit performed yet"
 
     panel.set_dataset(d3)
-    assert panel._single_fit_carry_source_run == 101
+    assert panel._single_fit_carry_source.run_number == 101
     assert float(panel._single_tab._param_table.item(0, 1).text()) == pytest.approx(0.777)
     assert panel._single_tab._results_card.content_html() == "No fit performed yet"
 
@@ -2874,9 +2872,8 @@ def test_fit_panel_refresh_reseeds_bl_from_target_field(
         item = panel._single_tab._param_table.item(row, 0)
         if item and item.data(Qt.ItemDataRole.UserRole) == "B_L":
             panel._single_tab._param_table.item(row, 1).setText("50.0")
-    panel._single_tab.fit_completed.emit(
-        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=ParameterSet()), None, []
-    )
+    result = FitResult(objective=Objective.GAUSSIAN, success=True, parameters=ParameterSet())
+    panel._single_tab.fit_completed.emit(result, None, [], None)
 
     # d2 has field=150 G — refreshing onto it reseeds B_L to 150, not 50.
     panel.set_dataset(d2)
@@ -4306,9 +4303,8 @@ def test_typed_amplitude_survives_a_run_switch_while_bl_follows_the_run(
     tab._set_composite_model(CompositeModel(["LongitudinalFieldKT", "Constant"], operators=["+"]))
     assert _table_value(tab._param_table, "B_L") == pytest.approx(50.0)
     _set_table_value(tab._param_table, "A_1", "0.31")
-    tab.fit_completed.emit(
-        FitResult(objective=Objective.GAUSSIAN, success=True, parameters=ParameterSet()), None, []
-    )
+    result = FitResult(objective=Objective.GAUSSIAN, success=True, parameters=ParameterSet())
+    tab.fit_completed.emit(result, None, [], None)
 
     panel.set_dataset(d2)
 

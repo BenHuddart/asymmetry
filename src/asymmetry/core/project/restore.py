@@ -31,7 +31,13 @@ from asymmetry.core.project.profiles import (
     profile_grouping_request,
     resolve_effective_grouping,
 )
-from asymmetry.core.project.sources import ProjectSourceApplication, sample_load_request
+from asymmetry.core.project.sources import (
+    ProjectSourceApplication,
+    apply_combined_condition_overrides,
+    restored_field_overrides,
+    sample_load_request,
+    saved_combination_conditions,
+)
 from asymmetry.core.transform.grouping import InvalidGroupingError
 from asymmetry.core.transform.reference_scale import ReferenceExposure
 from asymmetry.core.transform.reference_timing import prepare_reference_timing
@@ -328,6 +334,7 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
         overrides = dict(entry.get("metadata_overrides", {}))
         direction = overrides.pop("field_direction", None)
         overrides.pop("field_direction_source", None)
+        overrides = restored_field_overrides(dataset.metadata, overrides)
         dataset.metadata.update(overrides)
         dataset.run.metadata.update(overrides)
         if direction is not None:
@@ -393,6 +400,9 @@ def _restore_combination(
         for source, run in zip(sources, runs, strict=True):
             for key in ("temperature", "field"):
                 run.metadata[key] = dataset_condition_value(source, key)
+        recorded, overrides = saved_combination_conditions(entry.get("metadata_overrides"))
+        if recorded and runs:
+            runs[0].metadata.update(recorded)
         number = entry["combined_run_number"]
         # The combined reduction inherits the first acquisition's reference request.
         owner_request = sources[0].run.grouping.get("background_run")
@@ -405,10 +415,7 @@ def _restore_combination(
             cancel_check=checkpoint,
         )
         restore_constituent_expectations(dataset, entry.get("constituent_sources"))
-        overrides = entry.get("metadata_overrides")
-        if overrides:
-            dataset.metadata.update(overrides, condition_overrides=overrides)
-            dataset.run.metadata.update(overrides, condition_overrides=overrides)
+        apply_combined_condition_overrides(dataset, overrides)
     except (CombineError, ValueError) as exc:
         return RestoredAcquisition(
             None,

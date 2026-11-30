@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 
 from asymmetry.core import computation
-from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, Histogram, MuonDataset, Run
 from asymmetry.core.io.acquisition import capture_acquisition
 from asymmetry.core.io.base import BaseLoader, LoadResult
 from asymmetry.core.io.frame_exposure import NexusFrames, read_nexus_frames
@@ -133,7 +133,8 @@ def _add_main_field(metadata: dict[str, Any], time_series: dict[str, dict[str, A
     metadata["field_sweep_gauss"] = float(recorded)
     metadata["field_main_gauss"] = float(main)
     metadata["field"] = float(main) + float(recorded)
-    metadata["field_source"] = "main+sweep"
+    if metadata.get("field_source") != UNRECORDED_FIELD_SOURCE:
+        metadata["field_source"] = "main+sweep"
 
 
 def _add_period_hall_offset(
@@ -303,8 +304,6 @@ class NexusLoader(BaseLoader):
         sample = self._read_optional(entry, "sample")
         temperature = self._read_temperature_kelvin(sample)
         temperature_units = self._sample_temperature_units(sample)
-        magnetic_field_node = self._read_optional(sample, "magnetic_field")
-        magnetic_field = self._read_field_gauss(sample)
 
         orientation_raw = self._safe_str(
             self._read_optional(self._read_optional(entry, "instrument"), "detector/orientation")
@@ -323,7 +322,6 @@ class NexusLoader(BaseLoader):
             "started": self._safe_str(self._read_optional(entry, "start_time")),
             "stopped": self._safe_str(self._read_optional(entry, "stop_time")),
             "temperature": temperature,
-            "field": magnetic_field,
             "instrument": instrument_name,
             "field_direction": field_direction,
             "field_state": field_state,
@@ -334,11 +332,7 @@ class NexusLoader(BaseLoader):
         }
         if field_vector is not None:
             metadata_base["field_vector"] = field_vector
-        self._fill_field_from_sidecar_log(
-            metadata_base,
-            source_file=source_file,
-            field_present=magnetic_field_node is not None,
-        )
+        self._read_field_metadata(metadata_base, sample, source_file)
 
         nexus_fields = self._extract_tree(entry)
         time_series = self._extract_time_series(entry)
@@ -438,8 +432,6 @@ class NexusLoader(BaseLoader):
         sample = self._read_optional(entry, "sample")
         temperature = self._read_temperature_kelvin(sample)
         temperature_units = self._sample_temperature_units(sample)
-        magnetic_field_node = self._read_optional(sample, "magnetic_field")
-        magnetic_field = self._read_field_gauss(sample)
 
         orientation_raw = self._safe_str(self._read_optional(detector, "orientation"))
         detector_orientation = self._normalise_orientation(orientation_raw)
@@ -458,7 +450,6 @@ class NexusLoader(BaseLoader):
             "started": started,
             "stopped": stopped,
             "temperature": temperature,
-            "field": magnetic_field,
             "instrument": instrument_name,
             "field_direction": field_direction,
             "field_state": field_state,
@@ -469,11 +460,7 @@ class NexusLoader(BaseLoader):
         }
         if field_vector is not None:
             metadata_base["field_vector"] = field_vector
-        self._fill_field_from_sidecar_log(
-            metadata_base,
-            source_file=source_file,
-            field_present=magnetic_field_node is not None,
-        )
+        self._read_field_metadata(metadata_base, sample, source_file)
 
         periods_group = self._read_optional(entry, "periods")
         if periods_group is not None:
@@ -1038,27 +1025,17 @@ class NexusLoader(BaseLoader):
             "ZF": "Zero field",
         }.get(state, "")
 
-    def _fill_field_from_sidecar_log(
-        self, metadata: dict[str, Any], *, source_file: str, field_present: bool
-    ) -> None:
-        """Fill missing ``field``/``field_direction``/``field_state`` from a ``.log``.
-
-        Many ISIS NeXus files carry no ``sample/magnetic_field_state`` at all
-        (and, more rarely, no readable ``magnetic_field`` either), which sends
-        the fit wizard's Auto scope to the metadata-poor "screen everything"
-        fallback (see :mod:`asymmetry.core.fitting.wizard_scope`). The ICP
-        ``.log`` sidecar that ISIS writes beside every run
-        (:mod:`asymmetry.core.io.icp_log`) often has the same information from
-        the instrument control system's own record of the selected magnet.
-
-        This only ever *fills gaps* — a ``field_direction``/``field_state``
-        already read from the NeXus file is never overwritten, and neither is
-        a genuinely-present (even if zero) ``magnetic_field`` value. Best
-        effort throughout: a missing/malformed log leaves the metadata
-        unchanged (mutates *metadata* in place).
-        """
-        if field_present and metadata.get("field_direction"):
-            return  # nothing to fill
+    def _read_field_metadata(self, metadata: dict[str, Any], sample: Any, source_file: str) -> None:
+        """Read the field in gauss, using ICP magnitude only for an absent node."""
+        node = sample.get("magnetic_field") if hasattr(sample, "get") else None
+        raw = node[()] if hasattr(node, "dtype") else node
+        units = node.attrs.get("units", "") if hasattr(node, "attrs") else ""
+        field = _normalize_field_to_gauss(self._safe_float(raw, default=None), units)
+        metadata["field"] = field if field is not None else 0.0
+        if field is None or not np.isfinite(field):
+            metadata["field_source"] = UNRECORDED_FIELD_SOURCE
+        if node is not None and metadata.get("field_direction"):
+            return
 
         log_path = sibling_icp_log_path(source_file)
         if not log_path.is_file():
@@ -1068,9 +1045,10 @@ class NexusLoader(BaseLoader):
         if reading is None:
             return
 
-        if not field_present and reading.field_gauss is not None:
+        if node is None and reading.field_gauss is not None:
             metadata["field"] = reading.field_gauss
-            metadata["field_source"] = "icp_log"
+            if np.isfinite(reading.field_gauss):
+                metadata["field_source"] = "icp_log"
 
         if not metadata.get("field_direction") and reading.field_direction:
             metadata["field_direction"] = reading.field_direction
@@ -1111,31 +1089,6 @@ class NexusLoader(BaseLoader):
         if node is None or not hasattr(node, "attrs"):
             return ""
         return self._safe_str(node.attrs.get("units", ""))
-
-    def _read_field_gauss(self, sample: Any, default: float = 0.0) -> float:
-        """Read ``sample/magnetic_field`` as a field in gauss.
-
-        Reads both the value and its NeXus ``units`` attribute so a field
-        declared in tesla (``T`` / ``tesla``) or millitesla (``mT`` /
-        ``millitesla``) is normalized to gauss via
-        :func:`_normalize_field_to_gauss`. A gauss, missing, or unrecognized
-        unit passes the value through unchanged, matching the historical
-        behaviour and the gauss convention the rest of the app assumes.
-        """
-        if sample is None or not hasattr(sample, "get"):
-            return float(default)
-        # Cannot use _read_optional here: it returns the unwrapped value and
-        # drops the node, but we need node.attrs['units'] to decide the scale.
-        node = sample.get("magnetic_field")
-        if node is None:
-            return float(default)
-        raw = node[()] if hasattr(node, "dtype") else node
-        value = self._safe_float(raw, default=default)
-        units = ""
-        if hasattr(node, "attrs"):
-            units = node.attrs.get("units", "")
-        normalized = _normalize_field_to_gauss(value, units)
-        return float(default) if normalized is None else float(normalized)
 
     def _read_field_vector(self, sample: Any) -> list[float] | None:
         """Read ``sample/magnetic_field_vector`` when the file marks it usable.
