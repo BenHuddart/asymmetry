@@ -37,10 +37,10 @@ ISIS pulsed muon source. The muon is proposed to sit on the nitrogen of a cyano
 group, and the object of the experiment is its hyperfine coupling and how motion
 averages it.
 
-The folder holds **128 EMU** ``.nxs`` **runs** (``emu00019485``–``emu00019612``)
-organised as four field scans, each **31 runs stepped from 2000 to 5000 G in
-100 G steps**, repeated at setpoint temperatures **350 / 100 / 50 / 10 K**. The
-worked example below builds the 350 K scan first (runs ``19489``–``19519``), then
+The folder holds **128 EMU** ``.nxs`` **runs** (``emu00019485``–``emu00019612``).
+The walkthrough uses four field scans, each **31 runs stepped from 2000 to
+5000 G in 100 G steps**, at setpoint temperatures **350 / 100 / 50 / 10 K**. It
+builds the 350 K scan first (runs ``19489``–``19519``), then
 overlays all four. Each run's swept field is read from its metadata, so the Data
 Browser resolves a **B (G)** column automatically and the scan's field axis needs
 no hand entry.
@@ -325,18 +325,16 @@ each run's full good-bin interval, and the loader's calibration of
    :width: 100%
    :align: center
    :alt: The Integral scan view on the 158-run 40 K corannulene µLCR scan,
-      spanning 5000 to 30000 G. The integral asymmetry rises across a broad
-      repolarisation background, with a strong R3 resonance dip near 15000 G
-      (1.53 T) carved out of it.
+      spanning 5000 to 30000 G. Four resonance dips sit on a broad
+      repolarisation background that climbs towards high field.
 
    The 40 K corannulene scan in the Integral scan view: 158 HiFi runs
    (``118259``–``118416``) reduced to integral asymmetry against longitudinal
-   field over 0.5–3.0 T. Unlike the flat TCNQ baseline, here the integral
-   asymmetry **rises steadily** across the whole scan — the broad longitudinal-
-   field *repolarisation* envelope of muonium — with the strong **R3** resonance
-   dip carved out of it near 15000 G (1.53 T). Fitting on a background this
-   curved requires a model for the off-resonance signal. This example
-   uses a **Quartic** baseline.
+   field over 0.5–3.0 T. The broad longitudinal-field *repolarisation* envelope
+   of muonium climbs towards high field. Four resonance dips sit on this
+   envelope, with **R4** near 7000 G, the strong **R3** near 15300 G (1.53 T),
+   **R2** near 18000 G, and **R1** near 24400 G. This example uses a **Quartic**
+   baseline to model the curved off-resonance signal.
 
 Four resonances, four hyperfine couplings
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

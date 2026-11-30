@@ -172,6 +172,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The inspector keeps its width when you switch views, and View → Reset layout
   now re-docks the Data Browser and Log and restores the inspector width.
 
+### Documentation
+
+- Correct the file menu, MuSR field geometry, detector tooltip, and EMU cubic fit steps.
+  Describe the corannulene dips, EuO FFT settings and fit bounds, and the copper bunch reset.
+
 ## [0.29.0] - 2026-11-25
 
 - Derive the analytic RF comparison helper directly from spin perturbation theory,

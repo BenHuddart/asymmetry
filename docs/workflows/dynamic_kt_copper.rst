@@ -180,6 +180,9 @@ while the static width stayed fixed at :math:`\approx 0.39` µs⁻¹.
 The dynamic Kubo–Toyabe fit and the hop rate
 --------------------------------------------
 
+Set **Bunch:** in the main toolbar back to 1 before fitting. GUI fits use
+the plot's current bunch factor (:doc:`/reference/fitting`).
+
 Between the static 40 K limit and the fast-hopping high-temperature limit, the
 relaxation is described by the **dynamic Gaussian Kubo–Toyabe** function. It is
 the strong-collision generalisation of the static form: a muon samples one field

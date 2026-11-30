@@ -159,7 +159,11 @@ run 10% below the previous fitted value. Check that each fit resolves a
 finite-amplitude oscillation before adding it to the series.
 
 The frequency-domain view gives an independent check that only *one*
-precession frequency is present:
+precession frequency is resolved. Select the base-temperature run and open
+**FFT**. Set **Signal source:** to **F−B asymmetry**. Under **Apodisation**,
+select **Lorentzian**, set **Filter τ (µs):** to 0.5, and click **Compute FFT**.
+The default **Grouped average** of all five GPS groups is dominated by their
+slowly varying baselines and hides the 30 MHz line.
 
 .. figure:: /_generated/corpus_screenshots/corpus_euo_fft.png
    :alt: Fourier spectrum of the EuO 1.6 K run showing a single precession line near 30 MHz
@@ -206,8 +210,8 @@ from the logged sample sensor selected in Step 1.
 Step 5 — Fit the order parameter to a power law
 -----------------------------------------------
 
-Click **Fit…** on the ``f (MHz)`` card and select ``OrderParameter``.
-The function used by the curve is
+Click **Fit…** on the ``f (MHz)`` card. A new fit of frequency against
+temperature opens with **OrderParameter** as its model. The function is
 
 .. math::
 
@@ -216,13 +220,18 @@ The function used by the curve is
 
 with frequency zero at and above :math:`T_C`. Use the whole selected
 range, 1.604–68.691 K, and select **Column (propagated errors)**.
-Use seeds of 30 MHz, 70 K, 1.5, and 0.4 for :math:`\nu_0`, :math:`T_C`,
-:math:`\alpha`, and :math:`\beta`, respectively. The fit bounds keep
-:math:`\nu_0 \geq 0`, :math:`\alpha, \beta \geq 0.01`, and :math:`T_C` at or above the
-hottest selected temperature. The measured frequency errors span
-0.040–0.157 MHz. **Column (propagated errors)** weights each point by
-the inverse square of its supplied frequency error. The fit treats the
-measured temperatures as fixed coordinates.
+In the parameter table, set **Value** to 30 MHz for ``y0`` (:math:`\nu_0`),
+70 K for ``Tc`` (:math:`T_C`), 1.5 for ``alpha``, and 0.4 for ``beta``. Set
+**Min** to 0 for ``y0``, 0.01 for ``alpha`` and ``beta``, and 68.691 for
+``Tc [K]``, the hottest selected temperature in K. Click **Run Fit**. If the
+dialog reports “A data-aware start improved the fit — seeds were re-derived
+from the data.”, the reported fit comes from a start whose seeds were
+estimated from the series.
+
+The measured frequency errors span 0.040–0.157 MHz.
+**Column (propagated errors)** weights each point by the inverse square of
+its supplied frequency error. The fit treats the measured temperatures as
+fixed coordinates.
 
 The curve gives :math:`\nu_0 = 30.5\;\mathrm{MHz}`,
 :math:`T_C = 70.5\;\mathrm{K}`, :math:`\alpha = 1.63`, and
