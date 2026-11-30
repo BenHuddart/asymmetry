@@ -48,6 +48,12 @@ def untitled_shell(qapp):
     shell.close()
 
 
+def _run_startup_recovery(shell):
+    shell.show()
+    shell.recover_untitled_autosaves()
+    wait_for(lambda: shell._startup_tasks.active_count == 0, QApplication.instance())
+
+
 def _select_startup_recovery(monkeypatch, shell, choice="Recover", before_click=None):
     execute = QMessageBox.exec
 
@@ -66,7 +72,7 @@ def _select_startup_recovery(monkeypatch, shell, choice="Recover", before_click=
 
     with monkeypatch.context() as patch:
         patch.setattr(QMessageBox, "exec", run_dialog)
-        shell.recover_untitled_autosaves()
+        _run_startup_recovery(shell)
 
 
 @pytest.mark.parametrize("legacy", [False, True])
@@ -310,7 +316,7 @@ def test_history_only_recovery_keeps_original_bytes_until_a_real_save(
 
     monkeypatch.setattr(QMessageBox, "exec", choose)
     monkeypatch.setattr(QMessageBox, "clickedButton", lambda box: box._selected)
-    untitled_shell.recover_untitled_autosaves()
+    _run_startup_recovery(untitled_shell)
 
     recovered = untitled_shell.current_page()
     assert recovered._dirty and not recovered._data_browser.all_datasets()

@@ -30,11 +30,12 @@ from PySide6.QtWidgets import (
 from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.tasks import check_task_cancelled
+from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
 from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.utils.untitled_autosave import (
     AutosaveBatch,
+    RecoverableAutosave,
     act_on_autosaves,
     recoverable_autosaves,
     untitled_autosave_directory,
@@ -91,6 +92,7 @@ class ProjectShell(QWidget):
         # nothing crosses projects; sharing one cache shares its memory budget
         # rather than handing every tab a budget of its own.
         self._reduction_cache = ReductionCache()
+        self._startup_tasks = TaskRunner(self)
         # A floating dock is a child *window*: hiding its page does not hide
         # it, so the outgoing page's floating docks are hidden by hand and
         # restored when that page comes back.
@@ -174,21 +176,32 @@ class ProjectShell(QWidget):
         page._open_project_file(path)
 
     def recover_untitled_autosaves(self) -> None:
-        """Offer unclaimed untitled snapshots when the application starts."""
+        """Discover unclaimed snapshots without holding a project open."""
         directory = untitled_autosave_directory()
-        log = self.current_page()._log_panel.log
 
         def scan(worker):
             errors = []
             candidates = recoverable_autosaves(
                 directory, checkpoint=partial(check_task_cancelled, worker), on_error=errors.append
             )
+            check_task_cancelled(worker)
             return candidates, errors
 
-        scanned = self._run_autosave_task("Checking untitled autosaves…", scan)
-        if scanned is None:
+        self._startup_tasks.start(
+            scan,
+            on_finished=self._offer_untitled_autosaves,
+            on_error=lambda message: self._offer_untitled_autosaves(
+                ([], [f"Could not check untitled autosaves: {message}"])
+            ),
+        )
+
+    def _offer_untitled_autosaves(
+        self, scanned: tuple[list[RecoverableAutosave], list[str]]
+    ) -> None:
+        if not self.isVisible():
             return
         candidates, errors = scanned
+        log = self.current_page()._log_panel.log
         for message in errors:
             log(message)
         if not candidates:
@@ -330,6 +343,7 @@ class ProjectShell(QWidget):
             if page._defer_project_change_while_saving():
                 event.ignore()
                 return
+        self._startup_tasks.shutdown()
         for page in pages:
             page._autosave.close()
             page._shutdown_workers()

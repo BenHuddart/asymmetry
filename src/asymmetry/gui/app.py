@@ -145,15 +145,14 @@ def _create_splash_screen(app, logo=None):
             if event.type() in (QEvent.Type.Paint, QEvent.Type.Close):
                 window.removeEventFilter(self)
                 after_paint, self._after_paint = self._after_paint, None
+                QTimer.singleShot(0, self, self.close)
                 if event.type() == QEvent.Type.Paint and after_paint is not None:
 
-                    def finish():
-                        self.close()
-                        after_paint()
+                    def continue_startup():
+                        if window.isVisible():
+                            after_paint()
 
-                    QTimer.singleShot(0, window, finish)
-                else:
-                    QTimer.singleShot(0, self, self.close)
+                    QTimer.singleShot(0, window, continue_startup)
             return False
 
     # Literal px here are intentional: the splash paints before QSettings /
