@@ -408,7 +408,8 @@ To remove a dataset from the browser:
 2. Right-click and choose "Remove Entry" or "Remove Selected Entries"
 3. Alternatively, press the **Delete** key
 
-This removes the dataset(s) from the browser; they can be reloaded via **File → Open**.
+This removes the datasets from the browser. Reload them with
+**File → Open Data File(s)…**.
 
 Exporting the logbook
 ~~~~~~~~~~~~~~~~~~~~~

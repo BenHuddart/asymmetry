@@ -70,6 +70,11 @@ run assigned to the profile follows the settings you build below.
 Step 2 — Open the Grouping window
 -----------------------------------
 
+The file for ``MUSR00044989`` records a transverse field direction. With the
+longitudinal grouping shown below, the main plot's amber banner begins with
+“Transverse-field run: the current grouping washes out the precession.” Keep
+this grouping for the example.
+
 Click **Grouping** on the toolbar (or **Analysis → Grouping…**) and create
 a profile for the instrument (or pick an existing one). The window is the
 whole calibration surface for that profile:
@@ -89,9 +94,7 @@ whole calibration surface for that profile:
    1–32 backward). The **α (detector balance)** card shows the manual value
    ``1.000000`` for this grouping example. The file supplies **t0 Bin**
    = 30, **t_good Offset** = 6, and **Last Good Bin** = 2048. **Deadtime**
-   is **Off**. The preview redraws as you change the settings. The amber
-   banner suggests a transverse grouping for this zero-field run. Keep
-   the displayed grouping for the example.
+   is **Off**. The preview redraws as you change the settings.
 
 .. list-table::
    :header-rows: 1
@@ -242,8 +245,8 @@ rings of segments:
   Colours and names distinguish up to eight groups, each showing a live
   member count, and a detector may belong to more than one group — drawn
   as its own thin slice per membership.
-- Hover a detector for its id, physical label, group memberships, and
-  exclusion state.
+- Hover a detector to see its number, its physical label if the instrument
+  profile provides one, its groups, and **Excluded** if it is excluded.
 - The **preset grouping** dropdown offers instrument-aware layouts. For
   EMU these are **Longitudinal** (the standard two-group F/B split used
   here) and **Vector Polarization** (the multi-axis layout used for
@@ -335,9 +338,14 @@ the trend to plot is :math:`a_0` against steering current.
 The steering currents come from the school guide, ``Basics 2026.docx``.
 In the Data Browser, use **+ → Custom column…** to add a
 :ref:`logbook column <logbook-columns>` named ``Steering current (A)``.
-Enter the current on each corresponding run. Open **View → Show Fit Parameters**, select the fit series, and use
-that column on the **x** rail. Choose the amplitude on the **y** rail,
-then select **Fit…** on its card and choose ``Cubic``.
+Enter the current on each corresponding run. Open **View → Show Fit Parameters**,
+select the fit series, and use that column on the **x** rail. Choose the
+amplitude on the **y** rail and click **Fit…** on its card. Click **Edit Model**
+on the fit range. In **Build Parameter Model**, click **Delete** on the default
+**Linear** component. Search for **Cubic** in the component library and
+double-click its row.
+Click **OK**, then **Run Fit**. Click **OK** in the fit dialog to show the curve
+on the trend.
 
 .. figure:: /_generated/corpus_screenshots/corpus_basics_steering.png
    :width: 100%
