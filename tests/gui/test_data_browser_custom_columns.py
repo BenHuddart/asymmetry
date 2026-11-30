@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QInputDialog
+from PySide6.QtWidgets import QAbstractItemView, QInputDialog, QLineEdit
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.gui.panels.data_browser import (
@@ -117,6 +117,58 @@ def test_scroll_to_last_column_noop_without_extra_columns(qapp):
     # No extra column: must not raise and must leave the scrollbar untouched.
     panel._scroll_to_last_column()
     assert panel._table.horizontalScrollBar().value() == 0
+
+
+@pytest.mark.parametrize("partial", [False, True], ids=["fully-visible", "partly-visible"])
+def test_mouse_edits_custom_column_after_scrolling_right(qapp, partial):
+    panel = DataBrowserPanel()
+    panel.add_dataset(_dataset(1))
+    ds = _dataset(2)
+    panel.add_dataset(ds)
+    columns = [panel.add_custom_column("Anneal"), panel.add_custom_column("Pressure")]
+    panel.resize(240, 200)
+    panel.show()
+    qapp.processEvents()
+
+    table = panel._table
+    table.setCurrentCell(0, 0)
+    table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
+    viewport = table.viewport()
+    for col in range(table.columnCount()):
+        table.horizontalHeader().resizeSection(col, viewport.width() - 20)
+    qapp.processEvents()
+    bar = table.horizontalScrollBar()
+    col_idx = table.columnCount() - (2 if partial else 1)
+    scroll = col_idx - 1 if partial else bar.maximum()
+    assert 0 < scroll <= bar.maximum()
+    bar.setValue(0)
+    bar.setValue(scroll)
+    rect = table.visualItemRect(table.item(1, col_idx))
+    visible_rect = rect.intersected(viewport.rect())
+    assert not visible_rect.isEmpty()
+    assert (visible_rect.width() < rect.width()) == partial
+    pos = visible_rect.center()
+
+    QTest.mouseClick(viewport, Qt.MouseButton.LeftButton, pos=pos)
+    assert bar.value() == scroll
+    assert table.hasAutoScroll()
+    assert table.currentIndex().row() == 1
+    assert table.currentIndex().column() == col_idx
+    QTest.qWait(qapp.doubleClickInterval() + 150)
+    assert bar.value() == scroll
+    assert table.indexAt(pos) == table.currentIndex()
+    assert table.state() != QAbstractItemView.State.EditingState
+
+    QTest.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=pos)
+    assert table.state() == QAbstractItemView.State.EditingState
+    editor = viewport.findChild(QLineEdit)
+    assert editor is not None
+    QTest.keyClicks(editor, "annealed")
+    QTest.keyClick(editor, Qt.Key.Key_Return)
+    qapp.processEvents()
+    expected = ["annealed", ""] if partial else ["", "annealed"]
+    assert [panel.custom_column_value(ds, column.id) for column in columns] == expected
+    panel.close()
 
 
 def test_custom_value_edit_stored_in_dataset_metadata(qapp):
