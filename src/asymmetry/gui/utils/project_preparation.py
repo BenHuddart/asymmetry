@@ -17,7 +17,7 @@ def _read_project(worker, path):
 class ProjectPreparation(QProgressDialog):
     """One modal request; cancellation discards any late result."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, *, on_abandoned=None):
         super().__init__("Checking project…", "Cancel", 0, 0, parent)
         self.setWindowTitle("Opening Project")
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -27,6 +27,7 @@ class ProjectPreparation(QProgressDialog):
         self._loop = QEventLoop(self)
         self._result = None
         self._worker = None
+        self._on_abandoned = on_abandoned
 
     def run(self, tasks, path=None, *, operation=None):
         self._worker = tasks.start(
@@ -44,6 +45,7 @@ class ProjectPreparation(QProgressDialog):
         cancelled = self.wasCanceled()
         self.close()
         if cancelled:
+            self._abandon(result)
             return None
         if isinstance(result, (ValueError, OSError)):
             raise result
@@ -62,6 +64,12 @@ class ProjectPreparation(QProgressDialog):
         if self._loop.isRunning():
             self._result = result
             self._loop.quit()
+        else:
+            self._abandon(result)
+
+    def _abandon(self, result):
+        if self._on_abandoned is not None and result is not None:
+            self._on_abandoned(result)
 
     @Slot(str)
     def _error(self, message):
