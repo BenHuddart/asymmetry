@@ -72,18 +72,21 @@ def shown_window(app: QApplication):
 
 
 def _deck_region_width(window: MainWindow) -> int:
-    """Width of the tabified inspector region.
-
-    The panes share one region, but only the *raised* tab reports the true
-    region width — the others report a stale minimum. So the region width is the
-    max over the visible, docked panes, independent of which tab is raised.
-    """
+    """Measure the inspector pane presented within the main window."""
     widths = [
         dock.width()
         for dock in (window._dock_fit, window._dock_fourier, window._dock_fit_parameters)
-        if dock.isVisible() and not dock.isFloating()
+        if dock.isVisible() and not dock.isFloating() and window.rect().contains(dock.pos())
     ]
     return max(widths, default=0)
+
+
+def _reset_layout_from_menu(window: MainWindow) -> None:
+    view_action = next(action for action in window.menuBar().actions() if action.text() == "&View")
+    reset_action = next(
+        action for action in view_action.menu().actions() if action.text() == "Reset layout"
+    )
+    reset_action.trigger()
 
 
 def test_inspector_deck_opens_at_controls_fitting_width(shown_window) -> None:
@@ -113,20 +116,141 @@ def test_inspector_deck_is_widenable(shown_window) -> None:
     assert after >= 560  # reached most of the requested 620
 
 
-def test_reset_layout_restores_controls_fitting_width(shown_window) -> None:
-    """View > Reset Layout must restore the same controls-fitting deck width.
+def test_inspector_deck_keeps_its_width_across_views(
+    shown_window, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window, app = shown_window
+    # MaxEnt is gated on having grouped counts even when no transform runs.
+    monkeypatch.setattr(window, "_dataset_supports_maxent", lambda _dataset: True)
+    window._sync_available_views()
+    group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
+    window.resizeDocks(group, [500] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(500, abs=2)
 
-    Reset previously resized only ``_dock_fit`` to a stale 340 — a no-op against
-    its tabified siblings — leaving the deck inconsistent with the launch
-    default. It now routes through the same default-width helper.
-    """
+    widths = []
+    for view in ("frequency", "fb_asymmetry", "maxent", "fb_asymmetry"):
+        window._plot_workspace.set_active_view(view)
+        _settle(app)
+        assert window._plot_workspace.active_view() == view
+        widths.append(_deck_region_width(window))
+
+    assert widths == pytest.approx([500] * 4, abs=2)
+
+
+def test_inspector_view_switch_keeps_width_after_narrowing_a_different_tab(shown_window) -> None:
     window, app = shown_window
     group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
-    window.resizeDocks(group, [_CLIPPED_DOCK_WIDTH] * 3, Qt.Orientation.Horizontal)
-    _settle(app, 3)
-    window._ui_manager.reset_layout()
+    window._dock_fit.raise_()
+    window.resizeDocks(group, [500] * len(group), Qt.Orientation.Horizontal)
     _settle(app)
+    assert _deck_region_width(window) == pytest.approx(500, abs=2)
+
+    window._dock_fit_parameters.raise_()
+    _settle(app)
+    window.resizeDocks(group, [_CLIPPED_DOCK_WIDTH] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
+
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
+    window._plot_workspace.set_active_view("fb_asymmetry")
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(_CLIPPED_DOCK_WIDTH, abs=2)
+
+
+def test_view_switch_preserves_independently_docked_inspector_widths(shown_window) -> None:
+    window, app = shown_window
+    fit, spectrum = window._dock_fit, window._dock_fourier
+    parameters = window._dock_fit_parameters
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, parameters)
+    window.resizeDocks([parameters, fit, spectrum], [600, 290, 290], Qt.Orientation.Horizontal)
+    _settle(app)
+    assert spectrum in window.tabifiedDockWidgets(fit)
+    assert not window.tabifiedDockWidgets(parameters)
+    assert (parameters.width(), spectrum.width()) == pytest.approx((600, 290), abs=2)
+    browser_width = window._dock_data_browser.width()
+
+    for view, presented in (("fb_asymmetry", fit), ("frequency", spectrum)):
+        window._plot_workspace.set_active_view(view)
+        _settle(app)
+        assert window._plot_workspace.active_view() == view
+        assert (parameters.width(), presented.width()) == pytest.approx((600, 290), abs=2)
+        assert window._dock_data_browser.width() == browser_width
+
+
+def test_reset_layout_menu_restores_inspector_width_in_fft_view(shown_window) -> None:
+    window, app = shown_window
+    group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
+    window.resizeDocks(group, [_CLIPPED_DOCK_WIDTH] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) < window._inspector_default_width() - 1
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    assert window._plot_workspace.active_view() == "frequency"
+    assert _deck_region_width(window) < window._inspector_default_width() - 1
+
+    _reset_layout_from_menu(window)
+    _settle(app)
+
     assert _deck_region_width(window) >= window._inspector_default_width() - 1
+
+
+def test_reset_layout_menu_redocks_every_panel_in_its_default_area(shown_window) -> None:
+    window, app = shown_window
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    browser, log = window._dock_data_browser, window._dock_log
+    areas = Qt.DockWidgetArea
+    defaults = {
+        browser: areas.LeftDockWidgetArea,
+        log: areas.BottomDockWidgetArea,
+        window._dock_fourier: areas.RightDockWidgetArea,
+        window._dock_fit: areas.RightDockWidgetArea,
+        window._dock_fit_parameters: areas.RightDockWidgetArea,
+    }
+    for dock in defaults:
+        window.addDockWidget(areas.TopDockWidgetArea, dock)
+        dock.setFloating(True)
+    browser.resize(550, browser.height())
+    log.resize(log.width(), 240)
+    _settle(app)
+    assert all(dock.isFloating() for dock in defaults)
+
+    _reset_layout_from_menu(window)
+    _settle(app)
+
+    for dock, area in defaults.items():
+        assert not dock.isFloating()
+        assert window.dockWidgetArea(dock) == area
+        assert dock.isVisible()
+    assert browser.width() == pytest.approx(330, abs=2)
+    assert log.height() == pytest.approx(112, abs=2)
+    assert _deck_region_width(window) == pytest.approx(window._inspector_default_width(), abs=2)
+
+
+def test_view_switch_preserves_floating_spectrum_and_docked_deck_width(shown_window) -> None:
+    window, app = shown_window
+    window._plot_workspace.set_active_view("frequency")
+    _settle(app)
+    spectrum = window._dock_fourier
+    spectrum.setFloating(True)
+    spectrum.resize(590, spectrum.height())
+    group = [window._dock_fit, window._dock_fit_parameters]
+    window.resizeDocks(group, [410] * len(group), Qt.Orientation.Horizontal)
+    _settle(app)
+    assert _deck_region_width(window) == pytest.approx(410, abs=2)
+
+    for view, spectrum_visible in (("fb_asymmetry", False), ("frequency", True)):
+        window._plot_workspace.set_active_view(view)
+        _settle(app)
+        assert spectrum.isFloating()
+        assert spectrum.isVisible() == spectrum_visible
+        assert spectrum.width() == pytest.approx(590, abs=2)
+        assert _deck_region_width(window) == pytest.approx(410, abs=2)
 
 
 @pytest.mark.parametrize(
