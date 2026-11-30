@@ -38,31 +38,18 @@ from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QTableWidgetItem, QWidget
 
 from asymmetry.gui.styles import tokens
+from docs.workflows.alc_scan_examples import (
+    TCNQ_BASELINE_MODEL,
+    TCNQ_BASELINE_REGIONS,
+    TCNQ_RUNS,
+    build_example_scan,
+    fit_tcnq,
+)
 
-from ._corpus import CorpusScenario, load_corpus_datasets, register
+from ._corpus import CorpusScenario, corpus_root, load_corpus_datasets, register
 
 EXAMPLE = "Chemistry/ALC resonance in TCNQ"
-_DATA = "Chemistry/ALC resonance in TCNQ/Data/emu000%d.nxs"
-
-# Four longitudinal-field ALC scans, each 31 runs stepped 2000→5000 G / 100 G
-# (GROUND_TRUTH §3). Labelled by setpoint T (measured T drifts, GT §9).
-_SCANS: dict[int, range] = {
-    350: range(19489, 19520),  # 350 K scan start = 19489 (19488 excluded, GT §9)
-    100: range(19520, 19551),
-    50: range(19582, 19613),
-    10: range(19551, 19582),
-}
-
-# Baseline (non-resonant) field windows either side of the dip (~2700–3400 G);
-# a Cubic background is the WiMDA/Mantid-prescribed ALC baseline (GT §4C).
-_BASELINE_REGIONS = [(2000.0, 2600.0), (3400.0, 5000.0)]
-_BASELINE_MODEL = "Cubic"
-
-# Guide inversion constants (GROUND_TRUTH §6 / §4D):
-#   A_µ[MHz] = 2·B_res / (γ_µ⁻¹ − γ_e⁻¹) ≈ B_res[G] / 36.71
-#   D_µ[MHz] = FWHM[G] / 68
-_A_MU_PER_GAUSS = 1.0 / 36.71
-_D_MU_PER_GAUSS = 1.0 / 68.0
+_DATA = f"{EXAMPLE}/Data"
 
 # Okabe–Ito trace palette (tokens), warm→cool with temperature.
 _T_COLOURS: dict[int, str] = {
@@ -111,86 +98,7 @@ def _grab_canvas_agg(canvas, name: str, output_dir: Path) -> Path:
 
 
 def _scan_rels(runs: range) -> list[str]:
-    return [_DATA % r for r in runs]
-
-
-def _build_scan_pct(runs: range):
-    """Build one temperature's integral field scan in percent units.
-
-    Returns ``FieldScan`` (percent) — the same reduction the GUI's
-    ``_on_scan_requested`` runs (``build_field_scan`` with the WiMDA integral
-    method), ordered by field.
-    """
-    from asymmetry.core.transform.integral import FieldScan, build_field_scan
-
-    datasets = load_corpus_datasets(_scan_rels(runs))
-    scan = build_field_scan([d.run for d in datasets], method="integral", order_key="field")
-    return FieldScan(
-        x=np.asarray(scan.x, dtype=float),
-        value=np.asarray(scan.value, dtype=float) * 100.0,
-        error=np.asarray(scan.error, dtype=float) * 100.0,
-        run_numbers=list(scan.run_numbers),
-        order_key="field",
-        method="integral",
-        x_label="B (G)",
-    )
-
-
-def _fit_alc(scan_pct):
-    """Cubic baseline + single Lorentzian on a percent scan (GT §4C).
-
-    Returns a dict with the raw scan arrays, the fitted total curve, and the
-    read-off resonance field / FWHM / hyperfine numbers. Uses the same core
-    ``fit_scan_baseline`` / ``fit_scan_model`` the GUI's Baseline/Peaks buttons
-    drive. Raises on a failed fit so a broken capture never ships a bad number.
-    """
-    from asymmetry.core.fitting.field_scan import fit_scan_baseline, fit_scan_model
-
-    base = fit_scan_baseline(scan_pct, _BASELINE_REGIONS, model=_BASELINE_MODEL)
-    if not base.success:
-        raise RuntimeError("TCNQ ALC cubic-baseline fit did not converge")
-    fit = fit_scan_model(
-        base.corrected,
-        ["LorentzianLCR"],
-        initial={"f": -3.0, "B0": 3100.0, "Bwid": 120.0},
-    )
-    if not fit.success:
-        raise RuntimeError(f"TCNQ ALC Lorentzian fit did not converge: {fit.message}")
-    b0 = float(fit.parameters["B0"].value)
-    b0_err = float(fit.uncertainties.get("B0", 0.0))
-    bwid = abs(float(fit.parameters["Bwid"].value))
-    amp = float(fit.parameters["f"].value)
-    fwhm = 2.0 * bwid  # LorentzianLCR fwhm_factor = 2
-    # Total (baseline + peak) on the raw scan for overlay.
-    from asymmetry.core.fitting.field_scan import as_composite_model
-
-    model = as_composite_model(["LorentzianLCR"])
-    params = {n: fit.parameters[n].value for n in model.param_names}
-    x = np.asarray(scan_pct.x, dtype=float)
-    baseline = np.asarray(base.baseline, dtype=float)
-    total = baseline + np.asarray(model.function(x, **params), dtype=float)
-    # A dense curve for a smooth overlay: the cubic baseline is smooth, so
-    # linear-interpolating it onto a fine grid and adding the analytic
-    # Lorentzian avoids the angular V that a 100 G-spaced polyline draws.
-    x_fine = np.linspace(float(x.min()), float(x.max()), 600)
-    total_fine = np.interp(x_fine, x, baseline) + np.asarray(
-        model.function(x_fine, **params), dtype=float
-    )
-    return {
-        "x": x,
-        "value": np.asarray(scan_pct.value, dtype=float),
-        "error": np.asarray(scan_pct.error, dtype=float),
-        "total": total,
-        "x_fine": x_fine,
-        "total_fine": total_fine,
-        "baseline": baseline,
-        "B_res": b0,
-        "B_res_err": b0_err,
-        "FWHM": fwhm,
-        "amp": amp,
-        "A_mu": b0 * _A_MU_PER_GAUSS,
-        "D_mu": fwhm * _D_MU_PER_GAUSS,
-    }
+    return [f"{_DATA}/emu000{run}.nxs" for run in runs]
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -212,7 +120,7 @@ class TcnqIntegralScanScenario(CorpusScenario):
         window = MainWindow()
         window.resizeDocks([window._dock_data_browser], [340], Qt.Orientation.Horizontal)
 
-        datasets = load_corpus_datasets(_scan_rels(_SCANS[350]))
+        datasets = load_corpus_datasets(_scan_rels(TCNQ_RUNS[350]))
         with window._data_browser.batch_updates():
             for dataset in datasets:
                 window._data_browser.add_dataset(dataset)
@@ -250,7 +158,7 @@ class TcnqAlcFitScenario(CorpusScenario):
         window = MainWindow()
         window.resizeDocks([window._dock_data_browser], [320], Qt.Orientation.Horizontal)
 
-        datasets = load_corpus_datasets(_scan_rels(_SCANS[350]))
+        datasets = load_corpus_datasets(_scan_rels(TCNQ_RUNS[350]))
         with window._data_browser.batch_updates():
             for dataset in datasets:
                 window._data_browser.add_dataset(dataset)
@@ -270,10 +178,10 @@ class TcnqAlcFitScenario(CorpusScenario):
         # Baseline: Cubic over the two non-resonant edges (GT §4C). The dip lives
         # ~2700–3400 G, so the edge windows bracket it. Both ALC fits are
         # synchronous (core iminuit fit on the ~31-point scan).
-        view._baseline_model_combo.setCurrentText(_BASELINE_MODEL)
-        for lo, hi in _BASELINE_REGIONS:
+        view._baseline_model_combo.setCurrentText(TCNQ_BASELINE_MODEL)
+        for lo, hi in TCNQ_BASELINE_REGIONS:
             view._add_region()
-        for row, (lo, hi) in enumerate(_BASELINE_REGIONS):
+        for row, (lo, hi) in enumerate(TCNQ_BASELINE_REGIONS):
             view._regions_table.setItem(row, 0, QTableWidgetItem(f"{lo:.0f}"))
             view._regions_table.setItem(row, 1, QTableWidgetItem(f"{hi:.0f}"))
         _pump_events(120)
@@ -320,14 +228,14 @@ class TcnqTemperatureScenario(CorpusScenario):
         axes = figure.add_subplot(111)
         # Warm (350 K) → cool (10 K): fit each scan so the smooth Lorentzian+
         # cubic curve guides the eye through the raw points.
-        for temp in (350, 100, 50, 10):
-            scan = _build_scan_pct(_SCANS[temp])
-            fit = _fit_alc(scan)
+        data = corpus_root() / _DATA
+        for temp, runs in TCNQ_RUNS.items():
+            fit = fit_tcnq(build_example_scan(data, "emu000", runs))
             colour = _T_COLOURS[temp]
             axes.errorbar(
-                fit["x"],
-                fit["value"],
-                yerr=fit["error"],
+                fit.scan.x,
+                fit.scan.value,
+                yerr=fit.scan.error,
                 fmt="o",
                 ms=3.0,
                 lw=0.0,
@@ -336,11 +244,11 @@ class TcnqTemperatureScenario(CorpusScenario):
                 alpha=0.85,
             )
             axes.plot(
-                fit["x_fine"],
-                fit["total_fine"],
+                fit.field_grid,
+                fit.curve,
                 color=colour,
                 linewidth=1.6,
-                label=f"{temp} K  (FWHM {fit['FWHM']:.0f} G, depth {abs(fit['amp']):.1f}%)",
+                label=f"{temp} K  (FWHM {fit.fwhm:.0f} G, depth {abs(fit.amplitude):.1f}%)",
             )
         axes.set_xlabel("Longitudinal field B (G)")
         axes.set_ylabel("Integral asymmetry (%)")
@@ -389,11 +297,12 @@ class TcnqDMuTrendScenario(CorpusScenario):
         temps: list[int] = []
         a_mu: list[float] = []
         d_mu: list[float] = []
-        for temp in (10, 50, 100, 350):
-            fit = _fit_alc(_build_scan_pct(_SCANS[temp]))
+        data = corpus_root() / _DATA
+        for temp, runs in sorted(TCNQ_RUNS.items()):
+            fit = fit_tcnq(build_example_scan(data, "emu000", runs))
             temps.append(temp)
-            a_mu.append(fit["A_mu"])
-            d_mu.append(fit["D_mu"])
+            a_mu.append(fit.a_mu)
+            d_mu.append(fit.d_mu)
         t = np.array(temps, dtype=float)
 
         # Two stacked single-axis panels sharing the log-temperature x. A twin-y

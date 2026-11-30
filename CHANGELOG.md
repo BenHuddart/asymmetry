@@ -137,6 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Open HAL-9500 files with the nine-channel forward-ring readout using
   **Transverse (opposed pairs)** and F1/F5 asymmetry.
 - Generate and fit a 12-angle two-site Knight shift scan from **File → Simulate Preset**.
+- Add runnable ALC figure examples for the TCNQ temperature series and the
+  corannulene resonance, temperature, and half-recovery analyses.
 
 ### Changed
 

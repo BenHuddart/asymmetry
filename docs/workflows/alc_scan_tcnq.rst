@@ -74,7 +74,8 @@ Building the integral scan
    time window each run's asymmetry is integrated over. Set it to
    0.105–31.75 μs for the 350 K example by dragging the shaded window or
    typing the limits into the spinboxes. Click **Build Scan** to display
-   one point for each selected run.
+   one point for each selected run. Choose **B (G)** in the **x:** selector
+   to plot against the applied field.
 
 .. figure:: /_generated/corpus_screenshots/corpus_tcnq_integral_scan.png
    :width: 100%
@@ -214,9 +215,46 @@ cools (the 10 K scan gives 81.9 MHz).
 The temperature series: motional narrowing
 ------------------------------------------
 
-Repeating the build-and-fit at all four temperatures turns one number into a
-story about dynamics. Overlaying the scans shows the dip changing shape
-systematically with temperature.
+Fit one scan at each setpoint to see how the resonance changes with
+temperature. Each project tab holds one active **Integral scan**. Use
+**File → New Project** for each additional temperature, repeat **Build Scan**,
+**Fit baseline**, and **Fit peaks**, and record the fitted centre and FWHM from
+each **Peaks** read-out. The **Fit Parameters** panel plots per-run results.
+The resonance centres and widths here are fitted to whole scans and are
+plotted by the example script.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Setpoint (K)
+     - EMU runs, inclusive
+   * - 350
+     - 19489–19519
+   * - 100
+     - 19520–19550
+   * - 50
+     - 19582–19612
+   * - 10
+     - 19551–19581
+
+Download the :download:`ALC example script <alc_scan_examples.py>` and run it
+with the directory containing the TCNQ ``emu000*.nxs`` files. The examples
+use Asymmetry's NeXus loaders and Matplotlib. See
+:doc:`/getting_started/installation` for the GUI and file-format extras,
+including HDF4 for the older HiFi files.
+
+.. code-block:: bash
+
+   python alc_scan_examples.py tcnq path/to/tcnq/Data
+
+The script integrates each run over its full good-time interval using the
+loader's default grouping and calibration. It fits the **Cubic** baseline in
+2000–2600 G and 3400–5000 G and starts one **Lorentzian** at 3050 G, with a
+width of 140 G and an amplitude of −5 %. It uses the same baseline-first
+peak fitter as **Fit peaks**, then prints each setpoint's centre, FWHM, depth,
+and derived couplings. The two figures below correspond to
+``alc-figures/tcnq_temperature.png`` and ``alc-figures/tcnq_couplings.png``.
+Pass ``--output DIRECTORY`` to the example script to choose another folder.
 
 .. figure:: /_generated/corpus_screenshots/corpus_tcnq_temperature.png
    :width: 100%
@@ -226,11 +264,11 @@ systematically with temperature.
       narrows: the 350 K dip is deepest (depth 6.0 %, FWHM 325 G) and the cold
       scans are shallow and broad (10 K, depth 2.2 %, FWHM 431 G).
 
-   All four field scans overlaid, warm (350 K, vermillion) to cold (10 K, blue),
-   each drawn with its fitted Lorentzian-plus-cubic curve. As the sample warms
-   the D1 dip **deepens and narrows** — the legend carries each scan's FWHM and
-   depth (350 K: FWHM 325 G, depth 6.0 %; down to 10 K: FWHM 431 G, depth
-   2.2 %). A narrowing resonance with rising temperature is the signature of
+   Each field scan is overlaid with its fitted Lorentzian-plus-cubic curve.
+   This figure shows the 350 K scan in vermillion and the 10 K scan in blue.
+   The legend gives each fitted width and depth. The D1 dip **deepens and
+   narrows** from 2.2 % and 431 G at 10 K to 6.0 % and 325 G at 350 K.
+   A narrowing resonance with rising temperature is the signature of
    **motional averaging**: as molecular motion speeds up it averages the
    anisotropic (dipolar) part of the hyperfine tensor towards zero, so the line
    the muon sees narrows.
@@ -248,53 +286,15 @@ the whole experiment.
       just above a dashed 80 MHz target line. Bottom: the dipolar coupling
       D_µ = FWHM/68 falls from about 6.3 MHz at 10 K to 4.8 MHz at 350 K.
 
-   The hyperfine parameters versus temperature. The muon coupling
-   :math:`A_\mu(T)` (top) stays close to the ≈ 80 MHz target across the whole
-   range, edging up from 81.9 MHz at 10 K to 84.6 MHz at 350 K. The dipolar
-   coupling :math:`D_\mu(T)` (bottom) **falls as the sample warms**, from
+   The script plots the hyperfine parameters against the four setpoints.
+   The muon coupling :math:`A_\mu(T)` (top) stays close to the ≈ 80 MHz
+   target across the whole range, edging up from 81.9 MHz at 10 K to 84.6 MHz
+   at 350 K. The dipolar coupling :math:`D_\mu(T)` (bottom) **falls as the sample warms**, from
    ≈ 6.3 MHz cold to 4.8 MHz at 350 K — the dipolar tensor being motionally
    averaged as molecular motion grows, the answer to the guide's question about
    what dynamics the radical undergoes. The trend is cleanest above 50 K; the
    10 K point breaks strict monotonicity, consistent with its first runs still
    settling in temperature.
-
-Scripting the scan
-------------------
-
-The GUI build panel calls the same core builder your scripts can use.
-:func:`~asymmetry.core.transform.integral.build_field_scan` integrates every run
-over the window and returns the sorted scan; :func:`~asymmetry.core.fitting.field_scan.fit_scan_baseline`
-and :func:`~asymmetry.core.fitting.field_scan.fit_scan_model` reproduce the
-Baseline and Peaks buttons. Replace the file pattern with your single-temperature
-field scan. The baseline windows, starting values, and quoted outputs below
-refer to the TCNQ demonstration; choose them from your own scan:
-
-.. code-block:: python
-
-   from glob import glob
-
-   import numpy as np
-   from asymmetry.core.io import load
-   from asymmetry.core.transform.integral import build_field_scan
-   from asymmetry.core.fitting.field_scan import fit_scan_baseline, fit_scan_model
-
-   scan_files = sorted(glob("your_scan/*.nxs"))
-   runs = [load(p) for p in scan_files]  # one temperature, applied field varied
-   scan = build_field_scan(runs, method="integral", order_key="field")
-
-   b_dip = scan.x[int(np.argmin(scan.value))]
-   print(round(float(b_dip)))                  # demonstration: 3100 G
-
-   # Cubic baseline over the non-resonant edges, then a Lorentzian on the dip:
-   base = fit_scan_baseline(scan, [(2000.0, 2600.0), (3400.0, 5000.0)], model="Cubic")
-   fit = fit_scan_model(base.corrected, ["LorentzianLCR"],
-                        initial={"f": -3.0, "B0": 3100.0, "Bwid": 120.0})
-   b_res = float(fit.parameters["B0"].value)
-   print(round(b_res / 36.71, 1))              # demonstration: 84.6 MHz
-
-The raw minimum falls on the 3100 G point, and the fitted Lorentzian centre
-(3104 G) inverts to :math:`A_\mu \approx 84.6` MHz — the GUI result reproduced
-from a script.
 
 Advanced: a four-resonance µLCR spectrum
 ----------------------------------------
@@ -313,8 +313,13 @@ The wide corannulene field scan
 The measurement is a **µLCR** (muon level-crossing resonance) field scan on the
 HiFi spectrometer, run at two temperatures whose measured sample values are the
 paper's **40 K** (setpoint 50 K) and **410 K** (setpoint 420 K). The 40 K wide
-scan contains **158 runs stepped from 0.5 to 3.0 T**. Build it in the
-**Integral scan** view using the same steps as the TCNQ scan.
+scan contains **158 runs stepped from 0.5 to 3.0 T**. Select runs
+``118259``–``118416`` in the **Data Browser** and switch to **Integral scan**.
+Keep the default **Integration window** covering the full good-bin interval
+(displayed as approximately 0.096–32.736 μs). Click **Build Scan** and plot
+against **B (G)**. The corannulene script commands use period 1,
+each run's full good-bin interval, and the loader's calibration of
+:math:`\alpha = 1` for these files.
 
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_ulcr_scan.png
    :width: 100%
@@ -341,6 +346,62 @@ Subtracting the repolarisation background and fitting the four :math:`\Delta M =
 resonance field inverts through the same relation as before,
 :math:`A_\mu\,[\mathrm{MHz}] = B_\mathrm{r}\,[\mathrm{G}]/36.713`.
 
+On the full 40 K scan, choose **Quartic** under **Baseline**, use
+**+ region** four times, and enter 5000–6200, 9000–13500, 20200–22800,
+and 26500–30000 G. Click **Fit baseline**.
+
+The example script makes three fits to the baseline-subtracted scan for
+the figure. It fits the outer lines R4 and R1 in their own field windows.
+The overlapping R3 and R2 wings form a shoulder, so the script fits both
+Gaussians in one minimisation over 13000–20000 G. The table gives the starting
+values, with Gaussian width expressed as the standard deviation.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Line
+     - Fit window (G)
+     - **B0 (G)**
+     - **Width (G)**
+     - **Amp (%)**
+   * - R4
+     - 6000–9000
+     - 7000
+     - 500
+     - −0.5
+   * - R3
+     - 13000–20000 (joint)
+     - 15300
+     - 600
+     - −1.8
+   * - R2
+     - 13000–20000 (joint)
+     - 18000
+     - 800
+     - −0.8
+   * - R1
+     - 22800–26500
+     - 24400
+     - 1000
+     - −0.8
+
+To explore the doublet in the GUI, add two components with **+ Gaussian**
+under **Peaks**, enter the R3 and R2 starts, and click **Fit peaks**. This
+fits both peaks over the full active scan. To reproduce the three windowed
+fits in the figure, point the script at the directory containing the
+corannulene ``HIFI00*.nxs`` files from the
+Rigi school archive or the `ISIS data record <https://doi.org/10.5286/ISIS.E.86390140>`__.
+
+.. code-block:: bash
+
+   python alc_scan_examples.py corannulene-resonances path/to/corannulene/data
+
+The script treats the fitted quartic as fixed during the peak fits and
+weights the fits using the original counting errors. It prints the fitted
+fields and couplings and saves their summed Gaussian curve in
+``alc-figures/corannulene_resonances.png``.
+The comparison uses the uncertainties in the paper's Table 1.
+
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_resonance_fit.png
    :width: 100%
    :align: center
@@ -356,24 +417,24 @@ resonance field inverts through the same relation as before,
    192(11) / 419(10) / 484(20) / 665(15) MHz, **every one lands inside the
    published 1σ uncertainty**.
 
-.. tip::
-
-   **R2 and R3 overlap, and must be fitted jointly.** The two central lines
-   (≈ 1.53 T and ≈ 1.8 T) sit close enough that their wings merge into one
-   shoulder. Fitting them one at a time is unreliable — a single line dropped on
-   the R2 window collapses onto the stronger R3 — so they are fitted **together**
-   as a two-Gaussian doublet in one minimisation, which separates the shoulder
-   cleanly. The outer lines R4 and R1 are well isolated and fit singly.
-   To fit the pair together, add two components with **+ Gaussian** in
-   **Peaks**, seed their centres separately, then click **Fit peaks**.
-   See :doc:`/reference/alc_mode` for the multi-resonance API.
-
 Molecular dynamics: what warming does to the lines
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The whole point of the two temperatures is the contrast between them. Overlaying
-the 40 K and 410 K subtracted scans shows each resonance responding differently
-to the onset of molecular motion.
+Use runs ``118259``–``118416`` at 40 K and
+``118417``–``118515`` at 410 K for the wide-field comparison. Inspect
+each **Integral scan** in its own project tab. To overlay the two
+baseline-subtracted traces, run the script on the same HiFi files.
+
+.. code-block:: bash
+
+   python alc_scan_examples.py corannulene-overlay path/to/corannulene/data
+
+The script crops both scans to their common field range of 5000–24600 G
+before fitting. The 40 K quartic uses the first three of the four regions
+listed above. The 410 K quartic uses 5000–6200, 9000–13500, and
+20000–22600 G. It subtracts each baseline and offsets the 40 K curve up by
+2.4 percentage points for display. The output is
+``alc-figures/corannulene_overlay.png``.
 
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_temperature.png
    :width: 100%
@@ -395,18 +456,28 @@ to the onset of molecular motion.
 Half recovery in the low-field scans
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Build a separate **Integral scan** for each low-field block (runs
-``118242``–``118259`` at 40 K and ``118204``–``118221`` at 410 K), covering
-0–5000 G. Each point is the integral asymmetry :math:`A(B)` at longitudinal
-field :math:`B`. As the field decouples the muon and electron spins, more of
-the muon polarisation is recovered.
+To inspect the low-field points, open one project tab per temperature
+with **File → New Project**. In each tab, load and select the corresponding
+block in the **Data Browser** and switch to **Integral scan**. Keep the
+default **Integration window** covering the full HiFi good-bin interval
+(displayed as approximately 0.096–32.736 μs). Click **Build Scan** and plot
+against **B (G)**. Use runs
+``118242``–``118259`` at 40 K and ``118204``–``118221`` at
+410 K, both covering 0–5000 G. Click **Data table…** to inspect the run
+number, field, integral asymmetry, and counting error in **ALC scan data**.
 
-Click **Data table…** to inspect the run number, field, integral asymmetry,
-and counting error in **ALC scan data**. The table displays rounded values.
-The Python example below uses the full-precision values from the same
-count-integral reduction, with the default detector groups and each run's
-full good-bin interval. Point ``data`` at the HiFi NeXus files in the
-`ISIS data record <https://doi.org/10.5286/ISIS.E.86390140>`__.
+Compute half recovery from the full-precision count integrals by running
+the example script on the same HiFi files. It selects just the low-field
+blocks, uses the default grouping and calibration and each run's full
+good-bin interval, and writes ``alc-figures/corannulene_recovery.png``.
+
+.. code-block:: bash
+
+   python alc_scan_examples.py corannulene-recovery path/to/corannulene/data
+
+Each point is the integral asymmetry :math:`A(B)` at longitudinal field
+:math:`B`. As the field decouples the muon and electron spins, more of the
+muon polarisation is recovered.
 
 The figure script averages the integral asymmetry over 0–3 G for the low-field
 reference :math:`A_\mathrm{low}` and over 1000–2500 G for the high-field
@@ -429,46 +500,6 @@ NumPy random generator seeded with 777. Each replica adds independent Gaussian
 noise with the per-point counting errors as standard deviations and recomputes
 both reference means. The central 68 % interval has a half-width of about
 1 G at 40 K and 2 G at 410 K.
-
-.. code-block:: python
-
-   from pathlib import Path
-
-   import numpy as np
-   from asymmetry.core.io import load
-   from asymmetry.core.transform.integral import build_field_scan
-
-
-   def half_recovery_field(field, asymmetry):
-       low = np.flatnonzero((0 <= field) & (field <= 3))
-       high = np.flatnonzero((1000 <= field) & (field <= 2500))
-       low_mean = asymmetry[low].mean()
-       high_mean = asymmetry[high].mean()
-       recovery = (asymmetry - low_mean) / (high_mean - low_mean)
-       rise = recovery[low[-1] : high[0] + 1]
-       crossings = np.flatnonzero((rise[:-1] <= 0.5) & (rise[1:] > 0.5))
-       if crossings.size != 1:
-           raise ValueError("Half recovery requires one rising bracket between the references")
-       left = low[-1] + crossings[0]
-       pair = slice(left, left + 2)
-       return np.interp(0.5, recovery[pair], field[pair])
-
-
-   data = Path("data")
-   rng = np.random.default_rng(777)
-   for temperature, first, last in [(40, 118242, 118259), (410, 118204, 118221)]:
-       runs = [
-           load(str(data / f"HIFI00{run}.nxs")).run for run in range(first, last + 1)
-       ]
-       scan = build_field_scan(runs, method="integral", order_key="field")
-       if scan.n_points != len(runs):
-           raise ValueError(f"Excluded runs: {scan.excluded}")
-       midpoint = half_recovery_field(scan.x, scan.value)
-       replicas = rng.normal(scan.value, scan.error, size=(10_000, scan.x.size))
-       fields = [half_recovery_field(scan.x, replica) for replica in replicas]
-       low, high = np.percentile(fields, [16, 84])
-       print(f"{temperature} K: about {round(midpoint, -1):.0f} G")
-       print(f"Counting-only interval: {low:.1f}–{high:.1f} G")
 
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_repolarisation.png
    :width: 90%
