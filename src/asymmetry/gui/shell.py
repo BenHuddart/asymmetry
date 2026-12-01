@@ -393,25 +393,28 @@ class ProjectShell(QWidget):
     def _confirm_quit(self, pages: list[MainWindow]) -> bool:
         """Resolve unsaved work in tab order before tearing down any project."""
         buttons = QMessageBox.StandardButton
-        for index, page in enumerate(pages):
-            if not page._dirty:
-                continue
+        discarded_generations: dict[MainWindow, int] = {}
+        # A modal prompt can deliver a background result to any open project.
+        while pending := [
+            (index, page)
+            for index, page in enumerate(pages)
+            if page._dirty and discarded_generations.get(page) != page._dirty_generation
+        ]:
+            index, page = pending[0]
             self._tabs.setCurrentIndex(index)
             name = (
                 self._tabs.tabText(index).removesuffix("*")
                 if page._current_project_path is not None
                 else f"Untitled (tab {index + 1})"
             )
-            box, discard_all = quit_prompt(
-                page, name, several_pending=any(later._dirty for later in pages[index + 1 :])
-            )
+            box, discard_all = quit_prompt(page, name, several_pending=len(pending) > 1)
             box.exec()
             choice = box.clickedButton()
             if discard_all is not None and choice is discard_all:
-                break
+                return True
             if choice is box.button(buttons.Discard):
-                continue
-            if choice is not box.button(buttons.Save) or not page._save_before_project_change():
+                discarded_generations[page] = page._dirty_generation
+            elif choice is not box.button(buttons.Save) or not page._save_before_project_change():
                 return False
         return True
 

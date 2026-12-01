@@ -728,8 +728,17 @@ def test_startup_logo_falls_back_to_package_resources(monkeypatch, qapp):
         ("Beamtime", ("Cancel",), False),
         ("Beamtime", ("Discard", "Cancel"), False),
         ("Beamtime", ("Discard", "Save"), False),
+        ("Beamtime", ("Save", "Cancel"), False),
     ],
-    ids=["named", "two-untitled", "discard-all", "cancel-first", "cancel-late", "cancel-save-as"],
+    ids=[
+        "named",
+        "two-untitled",
+        "discard-all",
+        "cancel-first",
+        "cancel-late",
+        "cancel-save-as",
+        "save-then-cancel",
+    ],
 )
 def test_quit_unsaved_projects(qapp, monkeypatch, tmp_path, first_name, answers, quits):
     shell = ProjectShell()
@@ -807,7 +816,9 @@ def test_quit_unsaved_projects(qapp, monkeypatch, tmp_path, first_name, answers,
         ]
         assert prompts == expected[: len(answers)]
         assert shutdown == (pages if quits else [])
-        assert save_dialogs == ([(last, last, "Save Project As")] if "Save" in answers else [])
+        assert save_dialogs == ([(last, last, "Save Project As")] if answers[-1] == "Save" else [])
+        if first_name is not None:
+            assert (tmp_path / f"{first_name}.asymp").is_file() is (answers[0] == "Save")
     finally:
         if shell.isVisible():
             first._clear_dirty()
