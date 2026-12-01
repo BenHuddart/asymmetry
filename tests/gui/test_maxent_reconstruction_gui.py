@@ -430,6 +430,137 @@ def test_real_maxent_worker_reports_invalid_request_then_accepts_ignore(qapp):
     assert panel._pulse_half_width_edit.text() == "0"
 
 
+def test_resumed_maxent_worker_reports_neutral_plateau(qapp, monkeypatch):
+    from asymmetry.core.maxent import engine
+    from asymmetry.core.representation import RepresentationType
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui.mainwindow import MainWindow
+    from tests._qt_helpers import wait_for
+
+    window = MainWindow()
+    dataset = reduce_run_to_dataset(_tf_run())
+    window._data_browser.add_dataset(dataset)
+    window._on_dataset_selected(dataset.run_number)
+    window._on_domain_button_clicked("maxent")
+    panel = window._maxent_panel
+    panel._points_spin.setValue(64)
+    window._on_compute_maxent(6)
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+    previous, _ = window._maxent_result_by_run[dataset.run_number]
+    residual_payload = engine._residual_payload
+
+    def slight_rise(state, *args, **kwargs):
+        predictions, objective, n_obs = residual_payload(state, *args, **kwargs)
+        if state.cycle == 6:
+            return predictions, previous.diagnostics.chi2[-1] * 1.002, n_obs
+        return predictions, objective, n_obs
+
+    monkeypatch.setattr(engine, "_residual_payload", slight_rise)
+    window._on_compute_maxent(5)
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+
+    message = (
+        f"MaxEnt for run {dataset.run_number} stopped at the χ² plateau (cycle 7). "
+        "Retained cycle 6."
+    )
+    assert panel._action_footer._status_label.text() == message
+    assert panel._diagnostics_label.text().startswith("Cycle 6;")
+    assert window.statusBar().currentMessage() == message
+    spectrum = window._project_model.representation(
+        dataset.run_number, RepresentationType.FREQ_MAXENT
+    )
+    assert spectrum.result_metadata["cycles"] == 6
+    assert spectrum.result_metadata["stopping_cycle"] == 7
+    assert spectrum.result_metadata["stop_reason"] == "plateau"
+    assert spectrum.result_metadata["stop_evidence"] == {
+        "previous_chi2": previous.diagnostics.chi2[-1],
+        "attempted_chi2": previous.diagnostics.chi2[-1] * 1.002,
+    }
+    assert spectrum.maxent_config()["outer_cycles"] == 6
+    assert spectrum.maxent_config()["exact_cycles"] is True
+    reconstruction = window._project_model.representation(
+        dataset.run_number, RepresentationType.TIME_MAXENT_RECON
+    )
+    assert reconstruction.maxent_config()["outer_cycles"] == 6
+    assert reconstruction.maxent_config()["exact_cycles"] is True
+    assert reconstruction.result_metadata["maxent_chi2"] == previous.diagnostics.chi2[-1]
+    assert previous.stop_reason == "max_cycles"
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_new_maxent_result_replaces_only_reconstruction_payload(qapp, monkeypatch, fail):
+    from asymmetry.core import computation
+    from asymmetry.core.representation import RepresentationType
+    from asymmetry.core.representation.base import FitSlot
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui import mainwindow
+    from tests._qt_helpers import wait_for
+
+    window = mainwindow.MainWindow()
+    dataset = reduce_run_to_dataset(_tf_run())
+    number = int(dataset.run_number)
+    window._data_browser.add_dataset(dataset)
+    window._on_dataset_selected(number)
+    window._on_domain_button_clicked("maxent")
+    panel = window._maxent_panel
+    panel._points_spin.setValue(64)
+    window._on_compute_maxent(1)
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+    panel._show_reconstruction_check.setChecked(True)
+    assert window._plot_workspace.active_view() == "reconstruction"
+    previous_payload = window._maxent_reconstruction_datasets(number)
+    assert previous_payload
+    representation = window._project_model.representation(
+        number, RepresentationType.TIME_MAXENT_RECON
+    )
+    fit = FitSlot(result={"parameters": {"amplitude": 0.25}}, label="Saved fit")
+    representation.fit = fit
+    assert representation.fit is fit
+    representation.trend_state["user_setting"] = "saved trend"
+
+    def fail_overlay(*args, **kwargs):
+        raise RuntimeError("unavailable overlay")
+
+    if fail:
+        monkeypatch.setattr(mainwindow, "reconstruct_group_signals", fail_overlay)
+    window._on_compute_maxent(1)
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+    current, _ = window._maxent_result_by_run[number]
+    assert current.state.cycle == 2
+    assert (
+        window._project_model.representation(number, RepresentationType.TIME_MAXENT_RECON)
+        is representation
+    )
+    assert representation.fit is fit
+    assert representation.trend_state == {"user_setting": "saved trend"}
+
+    assert representation.maxent_config()["outer_cycles"] == 2
+    assert representation.maxent_config()["exact_cycles"] is True
+    if fail:
+        assert representation.result_metadata == {}
+        assert representation.datasets() == []
+        assert window._plot_workspace.active_view() == "maxent"
+        assert not window._plot_workspace.is_view_enabled("reconstruction")
+        assert not panel.show_reconstruction_enabled()
+        assert "Time-domain reconstruction unavailable." in window.statusBar().currentMessage()
+        monkeypatch.setattr(computation, "COMPUTATION_REVISION", "overlay-retry")
+        retry = representation.ensure_computed(dataset.run, replace_history=False)
+        assert retry and retry[0] is not previous_payload[0]
+        assert representation.result_metadata["computation_revision"] == "overlay-retry"
+        assert retry[0].computation_revision == "overlay-retry"
+        assert sum(curve.metadata["maxent_group_chi2"] for curve in retry) == pytest.approx(
+            current.metadata["maxent_chi2"]
+        )
+    else:
+        assert representation.datasets() and representation.primary is not previous_payload[0]
+        assert window._plot_workspace.active_view() == "reconstruction"
+        assert window._plot_workspace.is_view_enabled("reconstruction")
+        assert panel.show_reconstruction_enabled()
+
+    assert representation.result_metadata["cycles"] == 2
+    assert representation.result_metadata["maxent_chi2"] == current.metadata["maxent_chi2"]
+
+
 def test_phase_exchange_uses_the_active_run_reconstruction(qapp: QApplication) -> None:
     from asymmetry.core.simulate import reduce_run_to_dataset
     from asymmetry.gui.mainwindow import MainWindow

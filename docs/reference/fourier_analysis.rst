@@ -1332,13 +1332,26 @@ The panel groups its controls as follows:
 The run controls sit in a footer pinned to the bottom of the panel, so they
 stay reachable however far the settings above are scrolled:
 
-* Cycle buttons — **+1**, **+5**, **+25** step the calculation by that many
-  outer cycles; **Converge** runs a larger fixed batch in one go; **Restart**
-  discards the current state; **Cancel** stops a running calculation.
+* The **+1**, **+5**, and **+25** buttons set the maximum number of additional
+  outer cycles. **Converge** requests a larger cycle budget with the same stop
+  checks. **Restart** discards the current state. **Cancel** stops a running
+  calculation.
 * **Apply to selection** copies the current configuration to the other selected
   runs.
-* A **Progress** bar and a **Diagnostics** line report the latest ``Cycle``,
-  ``χ²``, ``TEST``, and ``entropy``.
+* A **Progress** bar shows the cycle in progress. The **Diagnostics** line
+  reports the retained ``Cycle``, with its ``χ²``, ``TEST``, and ``entropy``.
+
+After the first six cycles, a relative χ² change within 0.5% gives the status
+**MaxEnt for run R stopped at the χ² plateau (cycle N).** A larger rise after
+the warm-up, or a non-finite χ² at any cycle, gives
+**MaxEnt diverged for run R at cycle N.** At that stop, the software keeps
+the finite iterate with the smaller χ² from the attempted cycle and the
+immediately preceding state. If the attempted cycle is rejected, the message
+adds **Retained cycle K.** The spectrum, fitted group parameters, χ², and
+time-domain reconstruction all use the retained cycle. The saved result
+metadata records the stop reason, attempted cycle, and χ² values for the
+preceding state and the attempt. When the attempted χ² is non-finite, the record
+stores its name (such as ``inf`` or ``nan``).
 
 .. important::
 
@@ -1412,9 +1425,18 @@ Engine API
 
 * ``frequencies_mhz`` — the frequency grid (MHz)
 * ``spectrum`` — the reconstructed amplitudes on that grid
-* ``diagnostics`` — per-cycle convergence metrics (``chi2``, ``entropy``,
+* ``diagnostics`` — metrics for accepted cycles (``chi2``, ``entropy``,
   ``test``, ``sconv``, and the fitted phases/amplitudes/backgrounds)
-* ``state`` — a resumable state object
+* ``state`` — a resumable state object whose ``cycle`` is the retained cycle
+* ``stopping_cycle`` — the last attempted cycle
+* ``stop_reason`` — ``"max_cycles"``, ``"plateau"``, or ``"diverged"``
+
+A result with ``"plateau"`` has ``early_stopped=True`` and ``converged=False``.
+``result.metadata["maxent_chi2"]`` reports the retained iterate's χ². The
+exported spectrum and run log include the retained cycle, stopping cycle,
+and stop reason. When a stop condition is reached, both exports include the
+preceding and attempted χ². A signed relative change is reported when both
+values are finite and the preceding χ² is positive.
 
 ``cycles`` sets how many outer refinement cycles to run. When ``cycles=None``
 (the default) the engine runs ``config.outer_cycles`` cycles (``10`` by
@@ -1687,9 +1709,9 @@ Use the desktop controls to inspect these runs interactively.
 #. Start each run from a fresh state. Click **+25** once for the cold run.
    With both runs still selected and the cold run active, click **Apply to
    selection** to copy the computed run's settings. Activate the warm run and
-   click **+25** once. Read the final cycle count and stop reason in each
-   status message. Another cycle-button press can resume a state after an
-   early stop and give a different spectrum.
+   click **+25** once. Read the stop reason and retained cycle in each
+   status message. Another cycle-button press resumes from the retained
+   spectrum and group parameters.
 #. Tick **Show time-domain reconstruction** and inspect both groups. The
    residual strip shows :math:`(d-m)/\sigma`. Look for oscillations or
    excursions over several bins. In the figure, the early cold residuals
@@ -1748,10 +1770,14 @@ This is the strongest single check of fit quality:
   an instrumental artefact (deadtime at short times on a pulsed source; noise at
   long times) rather than at the spectrum itself.
 
-The reconstruction is recomputed from the converged spectrum each run and is not
-stored in the project file; re-open the spectrum and run a cycle to regenerate
-it. Untick the box (or click the **MaxEnt** domain button) to return to the
-spectrum.
+The reconstruction uses the retained spectrum and group parameters.
+The project stores the recipe for regenerating that iterate at its exact
+cycle count. Regeneration attaches the recorded stop to a matching retained
+spectrum. Other replays keep the recorded diagnostics separate from the
+regenerated spectrum's diagnostics. Reopen the spectrum and run a cycle to
+refresh the overlay in the desktop. If it cannot be generated, the status includes
+**Time-domain reconstruction unavailable.** Untick the box or click the
+**MaxEnt** domain button to return to the spectrum.
 
 Pulsed sources: the pulse-shape response
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2028,8 +2054,8 @@ transform's controls — the FFT phase mode, the* **Apodisation** *filter
 
 *The maximum-entropy reconstruction of the same run. Switch the frequency-domain
 workspace to* **MaxEnt** *and click* **Converge** *(or a* **+1** */* **+5** */*
-**+25** *cycle button) on the* **MaxEnt** *tab alongside; the spectrum appears
-once the iteration converges.*
+**+25** *cycle button) on the* **MaxEnt** *tab alongside. The retained spectrum
+appears when the calculation stops.*
 
 Read on the same precession-frequency axis, the two are complementary: the FFT is
 immediate and its areas map onto the apodisation settings, while the MaxEnt

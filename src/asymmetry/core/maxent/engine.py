@@ -7,6 +7,7 @@ implements the forward/adjoint contract and resumable state shape."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 from types import SimpleNamespace
@@ -31,6 +32,7 @@ from asymmetry.core.maxent.backend import (
     ProjectionBackend,
     resolve_backend,
 )
+from asymmetry.core.maxent.diagnostics import MaxEntDiagnostics
 from asymmetry.core.maxent.pulse import (
     PulseRequestError,
     pulse_amplitude_phase,
@@ -87,20 +89,8 @@ _AUTO_STEER_NYQUIST_MARGIN = 2.5
 _AUTO_STEER_MAX_TIME_POINTS = 8192
 _AUTO_STEER_MAX_SPECTRUM_POINTS = 1024
 
-# Early-stop guard for forced cycle counts.  Past the χ² optimum the projected
-# gradient keeps minimising χ² by collapsing spectral weight onto a grid edge
-# (DC at f=0 for field scans, the band edge otherwise) — the line is lost even
-# though χ² is flat or still falling.  So treat an explicit ``cycles`` count as a
-# maximum and stop at the χ² plateau: the first cycle whose relative χ²
-# improvement over the previous cycle drops below the tolerance.
-#
-# The minimum-cycle gate is a short warm-up so the guard does not trip on the
-# steep early descent.  Its value is tightly constrained: it must be small
-# enough to fire before the spectrum degrades (on the test synthetic the line is
-# intact through cycle 8 but flips to the band edge by cycle 9), yet ``> N`` so
-# an exact ``cycles=N`` run is unaffected.  Tests/scripts that need an exact
-# count regardless should pass ``early_stop=False`` rather than rely on staying
-# under this gate.
+# After six warm-up cycles, the relative χ² change decides whether refinement
+# continues. A near-flat χ² can accompany spectral weight moving to a band edge.
 _EARLY_STOP_MIN_CYCLES = 6
 _EARLY_STOP_CHI2_REL_TOL = 5.0e-3
 
@@ -230,6 +220,11 @@ class MaxEntConfig:
     # results agree to solver tolerance — so it is absent from
     # ``state_signature``: a resumed run must survive a backend switch.
     backend: str = "numpy"
+    exact_cycles: bool = False
+
+    def replay_recipe(self, cycle: int) -> dict[str, Any]:
+        """Serialise settings for regenerating the retained projection."""
+        return replace(self, outer_cycles=cycle, exact_cycles=True).to_dict()
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable recipe block."""
@@ -269,6 +264,7 @@ class MaxEntConfig:
             "specbg_lorentzian_fraction": float(self.specbg_lorentzian_fraction),
             "show_reconstruction": bool(self.show_reconstruction),
             "backend": str(self.backend),
+            "exact_cycles": bool(self.exact_cycles),
         }
 
     @classmethod
@@ -278,6 +274,8 @@ class MaxEntConfig:
         selected = data.get("selected_group_ids")
         phases = data.get("group_phase_degrees")
         n_points = data.get("n_spectrum_points")
+        exact_cycles = data.get("exact_cycles") is True
+        outer_cycles = data.get("outer_cycles", 10)
         try:
             parsed_points = None if n_points is None else max(8, int(n_points))
         except (TypeError, ValueError):
@@ -291,8 +289,8 @@ class MaxEntConfig:
             window_half_width_gauss=max(
                 0.0, _float_or_default(data.get("window_half_width_gauss"), 300.0)
             ),
-            outer_cycles=_parse_positive_int(data.get("outer_cycles", 10), 10),
-            inner_iterations=_parse_positive_int(data.get("inner_iterations", 12), 12),
+            outer_cycles=_parse_bounded_int(outer_cycles, 10, minimum=int(not exact_cycles)),
+            inner_iterations=_parse_bounded_int(data.get("inner_iterations", 12), 12),
             chi2_target_over_n=max(
                 _MIN_POSITIVE, _float_or_default(data.get("chi2_target_over_n"), 1.0)
             ),
@@ -306,7 +304,7 @@ class MaxEntConfig:
             group_phase_degrees=_parse_phase_table(phases),
             t_min_us=optional_float(data.get("t_min_us")),
             t_max_us=optional_float(data.get("t_max_us")),
-            time_binning_factor=_parse_positive_int(data.get("time_binning_factor", 1)),
+            time_binning_factor=_parse_bounded_int(data.get("time_binning_factor", 1)),
             auto_steer=bool(data.get("auto_steer", True)),
             pulse_mode=str(data.get("pulse_mode", "ignore")),
             pulse_half_width_us=pulse_input_float(data.get("pulse_half_width_us", 0.05)),
@@ -326,6 +324,7 @@ class MaxEntConfig:
             ),
             show_reconstruction=bool(data.get("show_reconstruction", False)),
             backend=_parse_choice(data.get("backend"), BACKEND_CHOICES, "numpy"),
+            exact_cycles=exact_cycles,
         )
 
 
@@ -395,82 +394,6 @@ class MaxEntWorkloadEstimate:
 
 
 @dataclass
-class MaxEntDiagnostics:
-    """Per-cycle convergence diagnostics."""
-
-    cycles: list[int] = field(default_factory=list)
-    chi2: list[float] = field(default_factory=list)
-    entropy: list[float] = field(default_factory=list)
-    test: list[float] = field(default_factory=list)
-    sconv: list[float] = field(default_factory=list)
-    phases: list[dict[int, float]] = field(default_factory=list)
-    amplitudes: list[dict[int, float]] = field(default_factory=list)
-    backgrounds: list[dict[int, float]] = field(default_factory=list)
-
-    def append(
-        self,
-        *,
-        cycle: int,
-        chi2: float,
-        entropy: float,
-        test: float,
-        sconv: float,
-        phases: dict[int, float],
-        amplitudes: dict[int, float],
-        backgrounds: dict[int, float],
-    ) -> None:
-        self.cycles.append(int(cycle))
-        self.chi2.append(float(chi2))
-        self.entropy.append(float(entropy))
-        self.test.append(float(test))
-        self.sconv.append(float(sconv))
-        self.phases.append({int(k): float(v) for k, v in phases.items()})
-        self.amplitudes.append({int(k): float(v) for k, v in amplitudes.items()})
-        self.backgrounds.append({int(k): float(v) for k, v in backgrounds.items()})
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a compact JSON-serialisable diagnostics payload."""
-        return {
-            "cycles": list(self.cycles),
-            "chi2": list(self.chi2),
-            "entropy": list(self.entropy),
-            "test": list(self.test),
-            "sconv": list(self.sconv),
-            "phases": [dict(row) for row in self.phases],
-            "amplitudes": [dict(row) for row in self.amplitudes],
-            "backgrounds": [dict(row) for row in self.backgrounds],
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict | None) -> MaxEntDiagnostics:
-        """Build diagnostics from a serialised payload."""
-        diag = cls()
-        if not isinstance(data, dict):
-            return diag
-        diag.cycles = [int(v) for v in data.get("cycles", [])]
-        diag.chi2 = [float(v) for v in data.get("chi2", [])]
-        diag.entropy = [float(v) for v in data.get("entropy", [])]
-        diag.test = [float(v) for v in data.get("test", [])]
-        diag.sconv = [float(v) for v in data.get("sconv", [])]
-        diag.phases = [
-            {int(k): float(v) for k, v in row.items()}
-            for row in data.get("phases", [])
-            if isinstance(row, dict)
-        ]
-        diag.amplitudes = [
-            {int(k): float(v) for k, v in row.items()}
-            for row in data.get("amplitudes", [])
-            if isinstance(row, dict)
-        ]
-        diag.backgrounds = [
-            {int(k): float(v) for k, v in row.items()}
-            for row in data.get("backgrounds", [])
-            if isinstance(row, dict)
-        ]
-        return diag
-
-
-@dataclass
 class MaxEntState:
     """Resumable MaxEnt iteration state."""
 
@@ -493,24 +416,20 @@ class MaxEntResult:
     state: MaxEntState
     diagnostics: MaxEntDiagnostics
     metadata: dict[str, Any]
-    # How the cycle loop ended: ``"max_cycles"`` ran the full requested count,
-    # ``"converged"`` stopped at the χ² plateau, ``"diverged"`` stopped because
-    # χ² had started rising past the optimum.  ``converged``/``diverged`` are
-    # convenience views; either implies ``early_stopped``.
     stop_reason: str = "max_cycles"
     converged: bool = False
     diverged: bool = False
-    # The prepared input the cycles iterated.  Carried so callers (the GUI
-    # reconstruction overlay) can reuse the exact grouped signals/kernel the
-    # engine fitted instead of rebuilding them — the reconstruction's χ² then
-    # equals the engine's by identity, not just by deterministic rebuild.  Not
-    # serialised (the project persists recipes, not prepared arrays).
     maxent_input: MaxEntInput | None = None
     computation_revision: str | None = None
 
     @property
+    def stopping_cycle(self) -> int:
+        """Cycle attempted when the loop ended, including a rejected iterate."""
+        return int(self.metadata.get("maxent_stopping_cycle", self.state.cycle))
+
+    @property
     def early_stopped(self) -> bool:
-        """Whether the run stopped before the requested cycle count."""
+        """Whether a stop condition was reached."""
         return self.stop_reason != "max_cycles"
 
     def as_dataset(self, run: Run | None = None, config: MaxEntConfig | None = None) -> MuonDataset:
@@ -535,16 +454,16 @@ class MaxEntResult:
         return dataset
 
 
-def _parse_positive_int(value: object, default: int = 1) -> int:
+def _parse_bounded_int(value: object, default: int = 1, *, minimum: int = 1) -> int:
     try:
-        return max(1, int(value))
+        return max(minimum, int(value))
     except (TypeError, ValueError):
-        return max(1, int(default))
+        return max(minimum, int(default))
 
 
 def _run_with_maxent_binning(run: Run, config: MaxEntConfig) -> Run:
     """Return a shallow run copy with MaxEnt-only bunching applied."""
-    factor = _parse_positive_int(config.time_binning_factor)
+    factor = _parse_bounded_int(config.time_binning_factor)
     if factor <= 1:
         return run
     grouping = dict(run.grouping)
@@ -760,7 +679,7 @@ def estimate_maxent_workload(
     time_us, _bin_width, base_bunch = axis
     mask = time_window_mask(time_us, resolved_config.t_min_us, resolved_config.t_max_us)
     usable = int(np.count_nonzero(mask))
-    maxent_bunch = _parse_positive_int(resolved_config.time_binning_factor)
+    maxent_bunch = _parse_bounded_int(resolved_config.time_binning_factor)
     effective_bunch = max(1, base_bunch * maxent_bunch)
     points = usable // effective_bunch if effective_bunch > 1 else usable
     time_points = tuple(int(points) for _group_id in selected)
@@ -1855,6 +1774,20 @@ def _normalize_spectrum(
     return np.maximum(f, _MIN_POSITIVE)
 
 
+def _record_cycle(state: MaxEntState, config: MaxEntConfig, chi2: float, n_obs: int) -> None:
+    target = max(float(n_obs) * config.chi2_target_over_n, _MIN_POSITIVE)
+    state.diagnostics.append(
+        cycle=state.cycle,
+        chi2=chi2,
+        entropy=_entropy(state.spectrum, config.default_level),
+        test=abs(chi2 - target) / target,
+        sconv=np.nanmax(state.spectrum) / np.nanmean(state.spectrum),
+        phases=state.phases,
+        amplitudes=state.amplitudes,
+        backgrounds=state.backgrounds,
+    )
+
+
 def run_cycles(
     maxent_input: MaxEntInput,
     config: MaxEntConfig | dict | None = None,
@@ -1867,34 +1800,37 @@ def run_cycles(
 ) -> MaxEntResult:
     """Run up to *cycles* outer MaxEnt cycles, returning the updated result.
 
-    With *early_stop* (the default) ``cycles`` is a maximum: the loop halts at
-    the χ² plateau instead of iterating into the post-optimum divergence that a
-    forced high cycle count (e.g. the GUI's 50-cycle Converge) otherwise drives.
-    Pass ``early_stop=False`` to run the exact count regardless.
+    With *early_stop*, keep the better finite iterate when χ² levels off or
+    rises. Pass ``early_stop=False`` to run the exact cycle count.
     """
     resolved_config = config if isinstance(config, MaxEntConfig) else MaxEntConfig.from_dict(config)
-    active_state = state or initialize_state(maxent_input, resolved_config)
+    retained = (
+        deepcopy(state) if state is not None else initialize_state(maxent_input, resolved_config)
+    )
     signature = state_signature(maxent_input, resolved_config)
-    if active_state.signature and active_state.signature != signature:
+    if retained.signature and retained.signature != signature:
         raise ValueError("MaxEnt state is incompatible with the current configuration; restart.")
-    active_state.signature = signature
+    retained.signature = signature
 
-    # Resolve the projection backend once for the whole run: the default numpy
-    # backend is the historical CPU path; "cuda"/"auto" offload the hot kernels.
     projection_backend = resolve_backend(resolved_config.backend)
 
+    early_stop = early_stop and not resolved_config.exact_cycles
     n_cycles = resolved_config.outer_cycles if cycles is None else max(0, int(cycles))
     frequencies = maxent_input.frequencies_mhz
     total_steps = max(1, n_cycles * (int(resolved_config.inner_iterations) + 1))
     completed_steps = 0
     predictions: dict[int, NDArray[np.float64]] | None = None
-    # Seed the plateau test from the resumed history so incremental cycle calls
-    # (the GUI's 1/5/25 buttons) share one continuous χ² trajectory.
-    prev_chi2 = active_state.diagnostics.chi2[-1] if active_state.diagnostics.chi2 else None
+    stopping_cycle = retained.cycle
     stop_reason = "max_cycles"
-    converged = False
-    diverged = False
     for _ in range(n_cycles):
+        prev_chi2 = retained.diagnostics.chi2[-1] if retained.diagnostics.chi2 else None
+        # Keep the previous spectrum and nuisance fit together until acceptance.
+        active_state = replace(
+            retained,
+            phases=retained.phases.copy(),
+            amplitudes=retained.amplitudes.copy(),
+            backgrounds=retained.backgrounds.copy(),
+        )
         _check_cancel(cancel_callback)
         if progress_callback is not None:
             progress_callback(
@@ -1936,8 +1872,8 @@ def run_cycles(
             if not np.isfinite(scale) or scale <= 0.0:
                 break
             step = 0.15 / scale
-            active_state.spectrum *= np.exp(np.clip(step * direction, -0.5, 0.5))
-            active_state.spectrum = _normalize_spectrum(active_state.spectrum, frequencies)
+            spectrum = active_state.spectrum * np.exp(np.clip(step * direction, -0.5, 0.5))
+            active_state.spectrum = _normalize_spectrum(spectrum, frequencies)
             completed_steps += 1
             if progress_callback is not None:
                 progress_callback(
@@ -1952,44 +1888,53 @@ def run_cycles(
         predictions, chi2, n_obs = _residual_payload(
             active_state, maxent_input, backend=projection_backend
         )
-        entropy = _entropy(active_state.spectrum, resolved_config.default_level)
-        target = max(float(n_obs) * resolved_config.chi2_target_over_n, _MIN_POSITIVE)
-        test = float(abs(chi2 - target) / target)
-        sconv = float(np.nanmax(active_state.spectrum) / np.nanmean(active_state.spectrum))
-        active_state.cycle += 1
-        active_state.diagnostics.append(
-            cycle=active_state.cycle,
-            chi2=chi2,
-            entropy=entropy,
-            test=test,
-            sconv=sconv,
-            phases=active_state.phases,
-            amplitudes=active_state.amplitudes,
-            backgrounds=active_state.backgrounds,
-        )
-
-        # Plateau guard: once χ² stops improving meaningfully, further cycles only
-        # degrade the spectrum (collapse onto DC / the band edge), so stop and
-        # keep this iterate.  The minimum-cycle gate keeps short exact-count runs
-        # on the legacy path; the test rides on the resumed history so it spans
-        # incremental cycle calls.
-        if (
+        stopping_cycle = active_state.cycle + 1
+        if early_stop and not np.isfinite(chi2):
+            stop_reason = "diverged"
+        elif (
             early_stop
-            and active_state.cycle > _EARLY_STOP_MIN_CYCLES
-            and prev_chi2 not in (None, 0)
+            and stopping_cycle > _EARLY_STOP_MIN_CYCLES
+            and prev_chi2 is not None
+            and np.isfinite(prev_chi2)
         ):
-            improvement = (prev_chi2 - chi2) / prev_chi2
-            # A non-finite improvement means χ² blew up (NaN/inf); treat that,
-            # like a rising χ², as divergence so the loop bails rather than
-            # spinning to the cycle cap (every NaN comparison is False).
-            if not np.isfinite(improvement) or improvement < _EARLY_STOP_CHI2_REL_TOL:
-                diverged = not np.isfinite(improvement) or improvement < 0.0
-                converged = not diverged
-                stop_reason = "diverged" if diverged else "converged"
-                break
-        prev_chi2 = chi2
+            change = chi2 - prev_chi2
+            tolerance = _EARLY_STOP_CHI2_REL_TOL * prev_chi2
+            if change > tolerance:
+                stop_reason = "diverged"
+            elif change >= -tolerance:
+                stop_reason = "plateau"
+
+        if stop_reason == "diverged" or (
+            stop_reason == "plateau" and prev_chi2 is not None and chi2 > prev_chi2
+        ):
+            if prev_chi2 is None:
+                _, initial_chi2, initial_n_obs = _residual_payload(
+                    retained, maxent_input, backend=projection_backend
+                )
+                if not np.isfinite(initial_chi2):
+                    raise ValueError("MaxEnt has no finite χ² iterate to retain.")
+                _record_cycle(retained, resolved_config, initial_chi2, initial_n_obs)
+                prev_chi2 = initial_chi2
+            elif not np.isfinite(prev_chi2):
+                raise ValueError("MaxEnt has no finite χ² iterate to retain.")
+            break
+
+        active_state.cycle = stopping_cycle
+        retained = active_state
+        _record_cycle(retained, resolved_config, chi2, n_obs)
+        if stop_reason != "max_cycles":
+            break
+
+    if n_cycles == 0 and resolved_config.exact_cycles and not retained.diagnostics.chi2:
+        _, chi2, n_obs = _residual_payload(retained, maxent_input, backend=projection_backend)
+        _record_cycle(retained, resolved_config, chi2, n_obs)
 
     metadata = dict(maxent_input.metadata)
+    if stop_reason != "max_cycles":
+        metadata["maxent_stop_evidence"] = {
+            "previous_chi2": float(prev_chi2),
+            "attempted_chi2": float(chi2) if np.isfinite(chi2) else str(float(chi2)),
+        }
     metadata.update(
         {
             "run_number": maxent_input.run_number,
@@ -1999,24 +1944,22 @@ def run_cycles(
             "y_label": "MaxEnt spectral density (a.u.)",
             "fourier_display": "MaxEnt",
             "frequency_representation": "maxent",
-            "maxent_cycles": int(active_state.cycle),
-            "maxent_chi2": (
-                float(active_state.diagnostics.chi2[-1]) if active_state.diagnostics.chi2 else None
-            ),
+            "maxent_cycles": int(retained.cycle),
+            "maxent_chi2": (retained.diagnostics.chi2[-1] if retained.diagnostics.chi2 else None),
+            "maxent_stopping_cycle": stopping_cycle,
             "maxent_stop_reason": stop_reason,
-            "maxent_converged": bool(converged),
-            "maxent_diverged": bool(diverged),
+            "maxent_converged": False,
+            "maxent_diverged": stop_reason == "diverged",
         }
     )
     return MaxEntResult(
         frequencies_mhz=np.asarray(frequencies, dtype=float),
-        spectrum=np.asarray(active_state.spectrum, dtype=float),
-        state=active_state,
-        diagnostics=active_state.diagnostics,
+        spectrum=np.asarray(retained.spectrum, dtype=float),
+        state=retained,
+        diagnostics=retained.diagnostics,
         metadata=metadata,
         stop_reason=stop_reason,
-        converged=converged,
-        diverged=diverged,
+        diverged=stop_reason == "diverged",
         maxent_input=maxent_input,
         computation_revision=computation.COMPUTATION_REVISION,
     )
@@ -2217,7 +2160,7 @@ def build_maxent_input_from_counts(
         if not np.isfinite(zf_lf_alpha) or zf_lf_alpha <= 0.0:
             zf_lf_alpha = 1.0
 
-    binning_factor = _parse_positive_int(resolved_config.time_binning_factor)
+    binning_factor = _parse_bounded_int(resolved_config.time_binning_factor)
     group_signals = [
         _count_group_signal(
             group_id,

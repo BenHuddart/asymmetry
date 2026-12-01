@@ -233,7 +233,11 @@ class TimeMaxEntReconstruction(Representation):
         )
         self.result_metadata = {
             "computation_revision": computation.COMPUTATION_REVISION,
-            "cycles": int(result.state.cycle),
+            "input_computation_revision": result.computation_revision,
+            "cycles": result.state.cycle,
+            "stop_reason": result.stop_reason,
+            "stopping_cycle": result.stopping_cycle,
+            "stop_evidence": result.metadata.get("maxent_stop_evidence"),
             "maxent_chi2": result.metadata.get("maxent_chi2"),
         }
         return build_maxent_reconstruction_datasets(

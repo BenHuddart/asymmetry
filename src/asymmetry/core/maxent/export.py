@@ -76,6 +76,15 @@ def _header_lines(result: MaxEntResult, config: MaxEntConfig) -> list[str]:
     )
     lines.append(f"# chi2: {_fmt(meta.get('maxent_chi2'), '.6g')}")
     lines.append(f"# stop reason: {result.stop_reason}")
+    lines.append(f"# stopping cycle: {result.stopping_cycle}")
+    if evidence := meta.get("maxent_stop_evidence"):
+        previous = evidence["previous_chi2"]
+        attempted = evidence["attempted_chi2"]
+        lines.append(f"# previous chi2: {previous:.6g}")
+        attempted_text = attempted if isinstance(attempted, str) else f"{attempted:.6g}"
+        lines.append(f"# attempted chi2: {attempted_text}")
+        if previous > 0 and not isinstance(attempted, str):
+            lines.append(f"# relative chi2 change: {(attempted - previous) / previous:+.6g}")
     lines.append(f"# spectrum points: {freqs.size}")
     return lines
 

@@ -15,6 +15,7 @@ per-group phases).
 from __future__ import annotations
 
 from collections.abc import Callable
+from math import isfinite
 from typing import Any
 
 from asymmetry.core import computation
@@ -138,10 +139,52 @@ class FrequencyMaxEnt(Representation):
             config.selected_group_ids = _resolve_selected_group_ids(run, config_dict)
         result = maxent(run, config)
         self.result_metadata = {
-            "computation_revision": computation.COMPUTATION_REVISION,
-            "cycles": int(result.state.cycle),
+            "computation_revision": result.computation_revision,
+            "cycles": result.state.cycle,
+            "stop_reason": result.stop_reason,
+            "stopping_cycle": result.stopping_cycle,
+            "stop_evidence": result.metadata.get("maxent_stop_evidence"),
             "diagnostics": result.diagnostics.to_dict(),
             "f_min_mhz": float(result.frequencies_mhz[0]) if result.frequencies_mhz.size else None,
             "f_max_mhz": float(result.frequencies_mhz[-1]) if result.frequencies_mhz.size else None,
         }
         return [result.as_dataset(run, config)]
+
+    def cache_datasets(self, datasets: list[MuonDataset], *, replace_history: bool = True) -> None:
+        """Recover saved stop evidence only when the retained result is reproduced."""
+        if not replace_history and self.result_metadata:
+            recorded = self.result_metadata
+            history = {
+                key: recorded[key]
+                for key in ("cycles", "stop_reason", "stopping_cycle", "stop_evidence")
+                if recorded.get(key) is not None
+            }
+            diagnostic = recorded.get("diagnostics")
+            values = diagnostic.get("chi2") if isinstance(diagnostic, dict) else None
+            chi2 = values[-1] if isinstance(values, list) and values else None
+            exact = self.maxent_config().get("exact_cycles") is True
+            for dataset in datasets:
+                meta = dataset.metadata
+                reason = history.get("stop_reason")
+                if (
+                    exact
+                    and reason
+                    and recorded.get("computation_revision") == dataset.computation_revision
+                    and computation.is_current(dataset.computation_revision)
+                    and history.get("cycles") == meta.get("maxent_cycles")
+                    and isinstance(chi2, (float, int))
+                    and isfinite(chi2)
+                    and chi2 == meta.get("maxent_chi2")
+                ):
+                    meta["maxent_stop_reason"] = reason
+                    meta["maxent_converged"] = reason == "converged"
+                    meta["maxent_diverged"] = reason == "diverged"
+                    for key in ("stopping_cycle", "stop_evidence"):
+                        if (value := history.get(key)) is None:
+                            meta.pop(f"maxent_{key}", None)
+                        else:
+                            meta[f"maxent_{key}"] = value
+                    meta.pop("maxent_recorded_stop", None)
+                elif history:
+                    meta["maxent_recorded_stop"] = {**history, "chi2": chi2}
+        super().cache_datasets(datasets, replace_history=replace_history)

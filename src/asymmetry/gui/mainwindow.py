@@ -152,6 +152,7 @@ from asymmetry.core.io.run_preparation import ReplayState
 from asymmetry.core.maxent import (
     MaxEntCancelledError,
     MaxEntConfig,
+    MaxEntResult,
     MaxEntState,
     build_maxent_input,
     estimate_maxent_workload,
@@ -5608,6 +5609,7 @@ class MainWindow(QMainWindow):
     def _normalise_maxent_panel_state(self, state: dict, group_names: dict[int, str]) -> dict:
         """Return a MaxEnt panel state compatible with the current run groups."""
         normalised = dict(state)
+        normalised.pop("exact_cycles", None)
         if "group_enabled_table" not in normalised and isinstance(
             normalised.get("selected_group_ids"), list
         ):
@@ -8063,42 +8065,37 @@ class MainWindow(QMainWindow):
         representation = self._project_model.ensure_dataset(int(run_number)).ensure(
             RepresentationType.FREQ_MAXENT
         )
-        config_dict = config.to_dict()
-        if total_cycles is not None:
-            # The button's config carries only the last increment ("+1" -> 1);
-            # the recipe must describe the cumulative resumed computation so a
-            # from-scratch recompute reproduces the displayed spectrum.
-            config_dict["outer_cycles"] = max(1, int(total_cycles))
+        config_dict = (
+            config.to_dict() if total_cycles is None else config.replay_recipe(total_cycles)
+        )
         representation.recipe = {"maxent_config": config_dict}
         representation.result_metadata = {
             "computation_revision": spectrum.computation_revision,
             "cycles": int(diagnostics.get("cycles", [0])[-1]) if diagnostics.get("cycles") else 0,
             "diagnostics": dict(diagnostics),
+            "stop_reason": spectrum.metadata.get("maxent_stop_reason"),
+            "stopping_cycle": spectrum.metadata.get("maxent_stopping_cycle"),
+            "stop_evidence": spectrum.metadata.get("maxent_stop_evidence"),
         }
         representation.cache_datasets([spectrum])
-        # No panel-state store write here: the recipe just recorded is served
-        # on demand by _sync_maxent_panel_for_dataset's fallback chain, and an
-        # unconditional write would clobber edits the user made (and stored
-        # via a dataset switch) while the worker was running.
+        # Preserve any panel edits made while the worker was running.
 
     def _record_maxent_reconstruction(
         self,
         run_number: int,
         config: MaxEntConfig,
-        result,
+        result: MaxEntResult,
     ) -> None:
-        """Cache a freshly evaluated reconstruction with its input execution attribution.
-
-        The worker's prepared signals/kernel make reconstruction χ² equal the
-        engine's by identity. Without that input, rebuild from run/config;
-        diagnostic reconstruction failure leaves the primary result available."""
-        run = self._maxent_active_run
-        if run is None:
+        """Reconstruct the time-domain signal from the retained iterate."""
+        owner = self._project_model.ensure_dataset(run_number)
+        representation = owner.ensure(RepresentationType.TIME_MAXENT_RECON)
+        representation.invalidate()
+        representation.recipe["maxent_config"] = config.replay_recipe(result.state.cycle)
+        representation.result_metadata = {}
+        if (run := self._maxent_active_run) is None:
             return
         try:
-            maxent_input = getattr(result, "maxent_input", None)
-            if maxent_input is None:
-                maxent_input = build_maxent_input(run, config)
+            maxent_input = result.maxent_input or build_maxent_input(run, config)
             reconstructions = reconstruct_group_signals(
                 maxent_input, result.state, backend=resolve_backend(config.backend)
             )
@@ -8110,16 +8107,14 @@ class MainWindow(QMainWindow):
             )
         except Exception:  # noqa: BLE001 — overlay is best-effort, never fatal
             return
-        representation = self._project_model.ensure_dataset(int(run_number)).ensure(
-            RepresentationType.TIME_MAXENT_RECON
-        )
-        representation.recipe = {"maxent_config": config.to_dict()}
-        total_chi2 = result.metadata.get("maxent_chi2")
         representation.result_metadata = {
             "computation_revision": computation.COMPUTATION_REVISION,
             "input_computation_revision": result.computation_revision,
-            "cycles": int(result.state.cycle),
-            "maxent_chi2": float(total_chi2) if total_chi2 is not None else None,
+            "cycles": result.state.cycle,
+            "stop_reason": result.stop_reason,
+            "stopping_cycle": result.stopping_cycle,
+            "stop_evidence": result.metadata.get("maxent_stop_evidence"),
+            "maxent_chi2": result.metadata.get("maxent_chi2"),
         }
         representation.cache_datasets(datasets)
 
@@ -8462,7 +8457,7 @@ class MainWindow(QMainWindow):
         state: MaxEntState | None,
         run_number: int,
     ) -> None:
-        """Launch MaxEnt with a worker-local copy of any completed state."""
+        """Launch refinement with a worker-local copy of the last retained state."""
         self._maxent_active = True
         self._maxent_active_run_number = int(run_number)
         self._maxent_active_run = run
@@ -8492,11 +8487,8 @@ class MainWindow(QMainWindow):
         """Request cancellation of the active MaxEnt worker (and any batch)."""
         was_batch = self._maxent_batch_active
         if was_batch:
-            # Abort the batch now (clears _maxent_batch_active), so that even if
-            # the in-flight run's cooperative cancel loses the race and it emits
-            # `finished` instead of `cancelled`, the terminal handler's
-            # `if self._maxent_batch_active` guard is already False — no further
-            # run launches and no moments send fires for a cancelled batch.
+            # Abort the queue first so a worker finishing during cancellation
+            # cannot launch another run or send moments.
             self._abort_maxent_batch()
         if self._maxent_worker is None:
             if not was_batch:
@@ -8510,7 +8502,7 @@ class MainWindow(QMainWindow):
         self._maxent_panel.set_progress(current, total, message)
         self.statusBar().showMessage(str(message))
 
-    def _on_maxent_worker_finished(self, result) -> None:
+    def _on_maxent_worker_finished(self, result: MaxEntResult) -> None:
         """Store and display a completed MaxEnt result."""
         run_number = self._maxent_active_run_number
         if run_number is None:
@@ -8534,20 +8526,10 @@ class MainWindow(QMainWindow):
         )
         self._maxent_panel.set_diagnostics(diagnostics)
         self._record_maxent_reconstruction(int(run_number), config, result)
-        if hasattr(self._plot_workspace, "set_available_views"):
-            enabled = set(self._plot_workspace.enabled_views())
-            enabled.add("maxent")
-            enabled.add("reconstruction")
-            self._plot_workspace.set_available_views(sorted(enabled))
-        # A switched-away run keeps its result cached without changing the view.
-        current_run = (
-            None if self._current_dataset is None else int(self._current_dataset.run_number)
-        )
-        if current_run == int(run_number):
-            # Refresh an already-active result view explicitly; activation is otherwise a no-op.
-            staying_on_recon = self._plot_workspace.active_view() == "reconstruction" and bool(
-                self._maxent_reconstruction_datasets(int(run_number))
-            )
+        reconstructed = bool(self._maxent_reconstruction_datasets(int(run_number)))
+        if self._current_dataset is not None and self._current_dataset.run_number == run_number:
+            self._sync_available_views()
+            staying_on_recon = self._plot_workspace.active_view() == "reconstruction"
             target_view = "reconstruction" if staying_on_recon else "maxent"
             already_active = self._plot_workspace.active_view() == target_view
             self._plot_workspace.set_active_view(target_view)
@@ -8556,34 +8538,29 @@ class MainWindow(QMainWindow):
             elif already_active and target_view == "reconstruction":
                 self._render_maxent_reconstruction_plot()
             self._show_panel("fourier")
-        # Cycle counts are cumulative across resumed requests.
-        ran = int(result.state.cycle)
-        if getattr(result, "diverged", False):
-            maxent_input = getattr(result, "maxent_input", None)
-            window_hint = ""
-            if maxent_input is not None:
-                window_hint = (
-                    f" The current frequency window is "
-                    f"{maxent_input.f_min_mhz:.3g}–{maxent_input.f_max_mhz:.3g} MHz "
-                    f"(Window section); signals outside it cannot be reconstructed."
-                )
-            message = (
-                f"MaxEnt diverged for run {run_number}: stopped early at cycle {ran} "
-                f"as χ² began rising past the optimum. Try fewer cycles or adjust the "
-                f"time/frequency window.{window_hint}"
-            )
-            self._maxent_panel.set_status(message, warning=True)
-            self.statusBar().showMessage(message)
-        elif getattr(result, "early_stopped", False):
-            message = f"MaxEnt converged for run {run_number} at cycle {ran}."
-            self._set_fourier_status(message, success=True)
+        kept, stopped = result.state.cycle, result.stopping_cycle
+        if result.diverged:
+            message = f"MaxEnt diverged for run {run_number} at cycle {stopped}."
+        elif result.early_stopped:
+            message = f"MaxEnt for run {run_number} stopped at the χ² plateau (cycle {stopped})."
         else:
-            message = f"Computed MaxEnt spectrum for run {run_number} through cycle {ran}."
-            self._set_fourier_status(message, success=True)
-        if messages := correction_warnings(result.metadata):
+            message = f"Computed MaxEnt spectrum for run {run_number} through cycle {kept}."
+        if kept != stopped:
+            message += f" Retained cycle {kept}."
+        if result.diverged:
+            message += " Try fewer cycles or adjust the time/frequency window."
+            if prepared := result.maxent_input:
+                window = f"{prepared.f_min_mhz:.3g}–{prepared.f_max_mhz:.3g} MHz"
+                message += f" The current frequency window is {window} (Window section)."
+        messages = correction_warnings(result.metadata)
+        if not reconstructed:
+            messages += ("Time-domain reconstruction unavailable.",)
+        if messages:
             message += " " + " ".join(messages)
-            self._maxent_panel.set_status(message, warning=True)
-            self.statusBar().showMessage(message)
+        self._maxent_panel.set_status(
+            message, success=not result.early_stopped, warning=result.diverged or bool(messages)
+        )
+        self.statusBar().showMessage(message)
         self._log_panel.log(message)
         self._log_maxent_perf()
         self._finish_maxent()
@@ -8819,6 +8796,7 @@ class MainWindow(QMainWindow):
         if not config_dict:
             self._set_fourier_status("Compute a MaxEnt spectrum first, then apply it.")
             return
+        config_dict.pop("exact_cycles", None)
         applied = 0
         for dataset in self._data_browser.get_selected_datasets():
             if dataset.run is None or not self._dataset_supports_maxent(dataset):
