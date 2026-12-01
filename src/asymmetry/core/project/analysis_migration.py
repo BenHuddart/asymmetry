@@ -26,6 +26,15 @@ from asymmetry.core.project.legacy_product_amplitudes import (
 WIZARD_PAYLOAD_VERSION = 1
 
 
+def migrate_batch_publication(data: dict) -> None:
+    """Historical fits have no launch-time setpoint record or publication identity."""
+    batches = data.get("batches")
+    if isinstance(batches, list):
+        for batch in batches:
+            if isinstance(batch, dict):
+                batch.setdefault("fit_publication_id", None)
+
+
 def analysis_changed_names(model: CompositeModel, names: list[str]) -> set[str]:
     """Identify changes evidenced by old names, never by unrelated auxiliaries."""
     present = set(names)

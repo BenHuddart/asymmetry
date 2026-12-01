@@ -43,6 +43,26 @@ uncertainties are discussed in `Uncertainties after a shared fit`_.
 *it and opens the full results. The σ(T) → λ(T) inversion that follows from*
 *this fit is discussed in* :doc:`sc_penetration_depth`.
 
+Collect a shared Batch parameter
+--------------------------------
+
+#. Fit at least two F–B **Batch** series with a common parameter classified
+   **Global**. Each fitted series needs one file temperature setpoint shared
+   by all of its fitted runs, and the selected series need distinct acquisitions.
+#. In **Fit Parameters**, open **+ → Trend shared Batch parameter…**. Check
+   the source series, choose their **Shared parameter**, and click
+   **Create trend**. The new series has one row per source fit, with its file
+   setpoint in kelvin, fitted value, and standard error.
+#. Inspect the rows in **Table** or click **Fit…** on the parameter card to
+   fit a model to the trend.
+
+This trend uses setpoints from NeXus headers with a recognised temperature
+unit. Fit Parameters reports unavailable or conflicting setpoints and names
+the source series. A saved project retains the rows and source fit
+publications. The trend becomes stale if a source fit is replaced or its
+inputs become unavailable. Collect the trend again to use the new fit
+results. Run an older Batch series again to capture file setpoints.
+
 .. _trend-panel-layout:
 
 Panel layout
@@ -78,10 +98,10 @@ below) and **⋯** (``Export TSV…``, ``Export GLE (PDF)…``,
 ``Knight shift window…``).
 
 The **y rail** carries one checkable chip per trendable parameter — checking
-one opens that parameter's card — the **+** menu (``Derived parameter…``;
-``Knight shift window…`` too, once the active series has a Knight-convertible
-component), and the **Subplots │ Overlay** toggle. The chip row wraps as it
-overflows.
+one opens that parameter's card — the **+** menu (``Derived parameter…``,
+``Trend shared Batch parameter…``, and ``Knight shift window…`` when the
+active series has a Knight-convertible component), and the
+**Subplots │ Overlay** toggle. The chip row wraps as it overflows.
 
 *Subplots* (the default) stacks one **card** per checked chip. A card's
 header carries a disclosure arrow, a colour swatch, the parameter's name, its

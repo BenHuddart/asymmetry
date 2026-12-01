@@ -11,6 +11,14 @@ from asymmetry.core.io.nexus import active_series_mean
 from asymmetry.core.io.physical_units import canonical
 
 
+def acquired_temperature_setpoint(dataset: MuonDataset) -> float | None:
+    """Return the original acquisition's recorded setpoint in kelvin, if available."""
+    metadata = dataset.run.metadata if dataset.run is not None else dataset.metadata
+    if "combined_from" in dataset.metadata or metadata.get("temperature_unit_suspect"):
+        return None
+    return metadata.get("file_temperature_setpoint_k")
+
+
 def select_logged_temperature(dataset: MuonDataset, channel: str) -> MuonDataset:
     """Return a copy labelled by the arithmetic mean of an exact log channel.
 
@@ -93,4 +101,4 @@ def _selected_temperature_metadata(
     return prepared
 
 
-__all__ = ["select_logged_temperature"]
+__all__ = ["acquired_temperature_setpoint", "select_logged_temperature"]

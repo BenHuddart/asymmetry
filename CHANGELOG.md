@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Collect a shared Batch-fit parameter and its standard error across series
+  at their file temperature setpoints, with saved source-fit provenance.
+
 - A `Linear` trend model can fit a negative slope. Trend bounds follow each
   component's own domain.
 

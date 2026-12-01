@@ -144,7 +144,9 @@ from asymmetry.gui.utils.parameter_export_data import (
     _x_custom_id,
     _x_param_name,
     execution_revision_comments,
+    infer_fit_trend_axis,
     recorded_warning_comments,
+    varying_fit_parameters,
 )
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.elided_label import ElidedLabel
@@ -387,6 +389,7 @@ class _GroupFitData:
 class FitParametersPanel(QWidget):
     """Table + plot view for parameter trends from global fits."""
 
+    shared_parameter_trend_requested = Signal()
     cross_group_fit_completed = Signal(object, object, object)
     #: Emitted when a single-series model fit completes (parameter_name, x_key,
     #: ParameterModelFit) so its per-range outputs become a trendable series.
@@ -624,16 +627,13 @@ class FitParametersPanel(QWidget):
         self._group_tabs_widget.setVisible(False)
         layout.addWidget(self._group_tabs_widget)
 
-        # ── Rail row 1: the abscissa, the table pop-out and the ⋯ menu ───────
         x_row = QHBoxLayout()
         x_row.setContentsMargins(0, 0, 0, 0)
         x_row.setSpacing(6)
         x_row.addWidget(QLabel("x"))
 
         self._x_combo = QComboBox()
-        # Sized to a fixed character count, not to its entries: fitted-parameter
-        # names join this list, and the panel's minimum width (hence the dock's
-        # default) must not follow the longest of them.
+        # Fitted-parameter labels must not set the dock's minimum width.
         self._x_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -701,7 +701,6 @@ class FitParametersPanel(QWidget):
         x_row.addWidget(self._more_button)
         layout.addLayout(x_row)
 
-        # ── Rail row 2: the parameter chips, + menu and the mode toggle ──────
         y_row = QHBoxLayout()
         y_row.setContentsMargins(0, 0, 0, 0)
         y_row.setSpacing(6)
@@ -710,7 +709,6 @@ class FitParametersPanel(QWidget):
         self._y_chip_strip = QWidget()
         self._y_chip_layout = FlowLayout(self._y_chip_strip)
         self._y_chip_layout.setContentsMargins(0, 0, 0, 0)
-        # The strip wraps, so its height depends on the width the row gives it.
         chip_policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         chip_policy.setHeightForWidth(True)
         self._y_chip_strip.setSizePolicy(chip_policy)
@@ -719,6 +717,10 @@ class FitParametersPanel(QWidget):
         self._add_menu = QMenu(self)
         self._derived_action = self._add_menu.addAction("Derived parameter…")
         self._derived_action.triggered.connect(self._open_composite_parameter_dialog)
+        self._shared_batch_action = self._add_menu.addAction(
+            "Trend shared Batch parameter…", self.shared_parameter_trend_requested.emit
+        )
+        self._shared_batch_action.setVisible(False)
         self._add_knight_action = self._add_menu.addAction("Knight shift window…")
         self._add_knight_action.setToolTip(
             "Open the Knight shift analysis window: convert, inspect branches and "
@@ -728,7 +730,7 @@ class FitParametersPanel(QWidget):
 
         self._add_button = QToolButton()
         self._add_button.setText("+")
-        self._add_button.setToolTip("Add a derived parameter")
+        self._add_button.setToolTip("Add a derived parameter or trend")
         self._add_button.setMenu(self._add_menu)
         self._add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._add_button.setStyleSheet(_MENU_BUTTON_QSS)
@@ -746,7 +748,6 @@ class FitParametersPanel(QWidget):
         self._subplots_button.toggled.connect(self._on_plot_mode_changed)
         layout.addLayout(y_row)
 
-        # ── Plot area: the card stack, or the single Overlay canvas ──────────
         self._plot_pages = _PlotPages()
         self._card_stack = ParameterCardStack()
         self._card_stack.order_changed.connect(self._on_card_order_changed)
@@ -974,6 +975,7 @@ class FitParametersPanel(QWidget):
         rows = [
             {
                 "run_number": int(row.run_number),
+                **({"is_acquisition": False} if not row.is_acquisition else {}),
                 "computation_revision": row.computation_revision,
                 "parameter_sources": dict(row.parameter_sources),
                 "warnings": list(row.warnings),
@@ -1174,6 +1176,7 @@ class FitParametersPanel(QWidget):
                     restored_rows.append(
                         _FitRow(
                             run_number=int(entry.get("run_number", 0)),
+                            is_acquisition=bool(entry.get("is_acquisition", True)),
                             computation_revision=entry.get("computation_revision"),
                             parameter_sources=dict(entry.get("parameter_sources", {})),
                             fixed_parameters=frozenset(entry.get("fixed_parameters") or ()),
@@ -1546,6 +1549,7 @@ class FitParametersPanel(QWidget):
                     rows.append(
                         _FitRow(
                             run_number=int(rd["run_number"]),
+                            is_acquisition=bool(rd.get("is_acquisition", True)),
                             computation_revision=rd.get("computation_revision"),
                             parameter_sources=dict(rd.get("parameter_sources", {})),
                             fixed_parameters=frozenset(rd.get("fixed_parameters") or ()),
@@ -1728,9 +1732,10 @@ class FitParametersPanel(QWidget):
         valid = [gid for gid in group_ids if gid in self._group_fit_results]
         if not valid:
             return
+        self._sync_active_group_state()
         self._active_group_id = valid[0]
         self._set_selected_group_ids(valid, emit=False)
-        self._apply_group_selection_to_view()
+        self._apply_group_selection_to_view(sync_active=False)
 
     def _resolved_sections(self) -> list[tuple[str, str | None, list[str], str | None]]:
         """The chip-rail section layout to render right now.
@@ -1807,11 +1812,9 @@ class FitParametersPanel(QWidget):
                 gid, b, pos
             )
         )
-        # Double-click = "Open in Batch tab" (the chip menu's first action);
-        # the eventFilter below tells a chip's second click from any other
-        # watched widget's by this property, set only on chip buttons.
-        button.setProperty("_series_chip_id", group.group_id)
-        button.installEventFilter(self)
+        if not group.rows or group.rows[0].is_acquisition:
+            button.setProperty("_series_chip_id", group.group_id)
+            button.installEventFilter(self)
         return button
 
     def _rebuild_group_buttons(self) -> None:
@@ -1873,6 +1876,8 @@ class FitParametersPanel(QWidget):
         menu.addSeparator()
         select_action = menu.addAction("Select members in browser")
         overlay_action = menu.addAction("Show fit overlay")
+        for acquisition_action in (open_action, duplicate_action, select_action, overlay_action):
+            acquisition_action.setVisible(not group.rows or group.rows[0].is_acquisition)
         overlay_action.setCheckable(True)
         is_active = group_id == self._active_group_id
         overlay_action.setChecked(is_active)
@@ -2233,6 +2238,7 @@ class FitParametersPanel(QWidget):
                 "rows": [
                     {
                         "run_number": int(row.run_number),
+                        **({"is_acquisition": False} if not row.is_acquisition else {}),
                         "computation_revision": row.computation_revision,
                         "parameter_sources": dict(row.parameter_sources),
                         "warnings": list(row.warnings),
@@ -2294,6 +2300,7 @@ class FitParametersPanel(QWidget):
                     rows.append(
                         _FitRow(
                             run_number=int(row_entry.get("run_number", 0)),
+                            is_acquisition=bool(row_entry.get("is_acquisition", True)),
                             computation_revision=row_entry.get("computation_revision"),
                             parameter_sources=dict(row_entry.get("parameter_sources", {})),
                             fixed_parameters=frozenset(row_entry.get("fixed_parameters") or ()),
@@ -2758,6 +2765,9 @@ class FitParametersPanel(QWidget):
             unregister_derived_param_info(kname)
         self._registered_knight_labels = set()
 
+    def set_shared_parameter_trend_available(self, available: bool) -> None:
+        self._shared_batch_action.setVisible(available)
+
     def _detect_varying_parameters(self, rows: list[_FitRow]) -> list[str]:
         if not rows:
             return []
@@ -2771,47 +2781,14 @@ class FitParametersPanel(QWidget):
             for name in rows[0].values.keys()
             if name not in composite_names and not self._is_knight_shift_name(name)
         )
-        varying: list[str] = []
-        for name in all_names:
-            vals = [r.values.get(name, np.nan) for r in rows]
-            vals = [v for v in vals if np.isfinite(v)]
-            if len(vals) < 2:
-                continue
-            span = max(vals) - min(vals)
-            scale = max(1.0, max(abs(v) for v in vals))
-            if span > 1e-9 * scale:
-                varying.append(name)
-        return varying
+        return varying_fit_parameters(rows, all_names)
 
     def _infer_x_key(self, rows: list[_FitRow]) -> str:
-        if len(rows) < 2:
-            return "run"
-        fields = np.array([r.field for r in rows], dtype=float)
-        temps = np.array([r.temperature for r in rows], dtype=float)
-        # Count distinct values over finite coordinates only: a computed series
-        # can mix real-axis rows with off-axis ones (NaN — e.g. the cross-group
-        # 'globals' row or the Global summary series), and a phantom NaN bucket
-        # would otherwise inflate the unique count and mis-infer the axis.
-        field_unique = len(np.unique(np.round(fields[np.isfinite(fields)], 9)))
-        temp_unique = len(np.unique(np.round(temps[np.isfinite(temps)], 9)))
-
-        def _finite_span(arr: np.ndarray) -> float:
-            # A computed series can sit entirely off an axis (every coordinate
-            # NaN — e.g. the cross-fit Global summary). Span over finite values
-            # only, defaulting to 0.0, so np.nanmax/min never warn on an all-NaN
-            # slice.
-            finite = arr[np.isfinite(arr)]
-            return float(np.max(finite) - np.min(finite)) if finite.size else 0.0
-
-        field_span = _finite_span(fields)
-        temp_span = _finite_span(temps)
-        if field_unique > 1 and (field_span > temp_span or temp_unique <= 1):
-            return "field"
-        if temp_unique > 1:
-            return "temperature"
-        return "run"
+        return infer_fit_trend_axis(rows)
 
     def _effective_x_key(self) -> str:
+        if self._rows and not self._rows[0].is_acquisition:
+            return "temperature"
         data = self._x_combo.currentData()
         # The parameter-vs-parameter (param:<name>), data-browser custom-column
         # (custom:<id>), and first-class Angle axes all carry their key as item
@@ -3398,6 +3375,11 @@ class FitParametersPanel(QWidget):
         self._update_angle_fold_visibility()
 
     def _update_x_axis_auto_hint(self) -> None:
+        collected = bool(self._rows and not self._rows[0].is_acquisition)
+        self._x_combo.setVisible(not collected)
+        if collected:
+            self._x_auto_hint.setText("𝑇 (K)")
+            return
         if self._x_combo.currentText() != "Auto":
             self._x_auto_hint.setText("")
             return
@@ -3518,7 +3500,7 @@ class FitParametersPanel(QWidget):
             return
         changed = False
         for row in self._iter_all_fit_rows():
-            live = values_by_run.get(row.run_number)
+            live = values_by_run.get(row.run_number) if row.is_acquisition else None
             if live is None:
                 continue
             if row.custom_values != live:
@@ -4950,7 +4932,8 @@ class FitParametersPanel(QWidget):
         # named like a metadata field (e.g. a field parameter "B") is never
         # confused with the "𝐵 (G)" metadata column (F14 — previously the two
         # were distinguishable only by a mathematical-italic glyph).
-        columns = ["Run", "𝐵 (G)", "𝑇 (K)"]
+        identity_column = "Run" if rows[0].is_acquisition else "Batch series"
+        columns = [identity_column, "𝐵 (G)", "𝑇 (K)"]
         for name in display_params:
             label = format_param_label(name)
             columns.extend([f"{label} (fit)", f"err {label}"])
@@ -6229,7 +6212,15 @@ class FitParametersPanel(QWidget):
         transformed_y = self._transformed_y_params()
 
         headers: list[str] = ["Series"] if multi else []
-        headers += ["Run", "B (G)", "T (K)"]
+        acquisition_rows = {row.is_acquisition for group in series for row in group.rows}
+        identity_header = (
+            "Run or Batch series"
+            if len(acquisition_rows) > 1
+            else "Run"
+            if True in acquisition_rows
+            else "Batch series"
+        )
+        headers += [identity_header, "B (G)", "T (K)"]
         for name in y_params:
             unit = get_param_info(name).unit
             if unit:
@@ -6285,7 +6276,8 @@ class FitParametersPanel(QWidget):
                 y_transformed = {name: self._series_y_arrays(rows, name) for name in transformed_y}
                 for i, src in enumerate(rows):
                     record: list[str] = [plot_series.name] if multi else []
-                    record += [str(int(src.run_number)), fmt(src.field), fmt(src.temperature)]
+                    identity = str(src.run_number) if src.is_acquisition else src.run_label
+                    record += [identity, fmt(src.field), fmt(src.temperature)]
                     for name in y_params:
                         record += [fmt(src.values.get(name)), fmt(src.errors.get(name))]
                     if abscissa_key is not None:

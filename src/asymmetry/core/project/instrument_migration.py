@@ -196,3 +196,28 @@ def migrate_instrument_identities(data: dict) -> dict:
             entries.append(updated)
         result[field] = entries
     return result
+
+
+def migrate_channel_membership(data: dict) -> dict:
+    """Decode historical detector/t0 pairs once; retain invalid authored IDs."""
+
+    def visit(value):
+        if isinstance(value, list):
+            return [visit(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        result = {key: visit(v) for key, v in value.items()}
+        groups = result.get("groups")
+        if isinstance(groups, dict):
+            result["groups"] = {
+                gid: [
+                    entry[0] if isinstance(entry, (list, tuple)) and len(entry) == 2 else entry
+                    for entry in entries
+                ]
+                if isinstance(entries, list)
+                else entries
+                for gid, entries in groups.items()
+            }
+        return result
+
+    return visit(data)

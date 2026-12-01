@@ -20,6 +20,7 @@ from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 import numpy as np
 from PySide6.QtCore import (
@@ -84,7 +85,11 @@ from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.cross_group import CrossGroupFitRun, run_cross_group_fit_from_config
 from asymmetry.core.fitting.fit_curves import fit_curve_sample_count
 from asymmetry.core.fitting.fit_quality import recorded_statistic
-from asymmetry.core.fitting.input_attribution import saved_fit_matches
+from asymmetry.core.fitting.input_attribution import (
+    saved_fit_matches,
+    source_context_key,
+    source_context_status,
+)
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ParameterGroupData,
@@ -262,6 +267,12 @@ from asymmetry.core.utils.constants import (
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
 )
 from asymmetry.core.utils.perf import set_perf_logging
+from asymmetry.core.workflow.global_fit import (
+    shared_batch_parameters,
+    shared_batch_result_verified,
+    shared_parameter_series,
+)
+from asymmetry.core.workflow.temperature import acquired_temperature_setpoint
 from asymmetry.gui.crash_log import open_log_folder
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.fit_settings import fit_quality_confidence, set_fit_quality_confidence
@@ -293,6 +304,7 @@ from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.panels.maxent_panel import MaxEntPanel
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID, PlotPanel
 from asymmetry.gui.panels.plot_workspace_panel import PlotWorkspacePanel
+from asymmetry.gui.panels.shared_parameter_trend_dialog import SharedParameterTrendDialog
 from asymmetry.gui.recent_projects import recent_projects_broadcast
 from asymmetry.gui.scan.construction import ScanController
 from asymmetry.gui.screen_guard import place_window_on_screen
@@ -343,6 +355,12 @@ from asymmetry.gui.utils.run_metadata import recorded_field_gauss
 from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
 from asymmetry.gui.utils.scientific_input import map_period_inputs, search_t0_with_progress
+from asymmetry.gui.utils.series_trends import (
+    batch_parameter_roles,
+    fraction_weights_for_series,
+    matches_batch_editor,
+    shared_parameter_trend_stale_reason,
+)
 from asymmetry.gui.utils.untitled_autosave import UntitledAutosave
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
@@ -396,6 +414,17 @@ class _GlobalFitLaunch:
     projection: str | None = None
     member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
     member_fields_gauss: Mapping[int, float | None] = field(default_factory=dict)
+    member_setpoints_k: Mapping[int, float | None] = field(default_factory=dict)
+    members: frozenset[int] = frozenset()
+    member_sources: Mapping[int, tuple] = field(default_factory=dict)
+    model: dict | None = None
+    roles: dict[str, str] = field(default_factory=dict)
+    recipe: dict = field(default_factory=dict)
+    range_label: str = ""
+    formula: str | None = None
+    bound_group: str | None = None
+    group_members: frozenset[int] = frozenset()
+    prior_series: tuple[str | None, str | None] = (None, None)
 
     @property
     def is_frequency(self) -> bool:
@@ -1963,6 +1992,9 @@ class MainWindow(QMainWindow):
             )
         # Chip menu: "Open in Batch tab" / "Duplicate…" (item 2).
         self._fit_parameters_panel.series_open_requested.connect(self._on_series_open_requested)
+        self._fit_parameters_panel.shared_parameter_trend_requested.connect(
+            self._on_shared_parameter_trend_requested
+        )
         self._fit_parameters_panel.series_duplicate_requested.connect(
             self._on_series_duplicate_requested
         )
@@ -9434,68 +9466,6 @@ class MainWindow(QMainWindow):
         """
         return composite.knight_observable_params() if composite is not None else {}
 
-    @staticmethod
-    def _fraction_weights_for_series(
-        series: FitSeries, composite: CompositeModel | None
-    ) -> dict[str, float]:
-        """Physical fraction weights per group for a series (each sums to 1).
-
-        Under the n-1 free-fraction scheme a group's fitted free fractions ARE its
-        weights (each clamped to [0, 1]); the last term is the derived remainder
-        ``1 − Σ free``. This returns that partition (via
-        ``CompositeModel.fraction_weights`` — free names plus the derived remainder
-        label), but ONLY where it is a single series-wide partition: a group whose
-        free fractions differ across the successful members (a per-run/local
-        fraction) is omitted rather than presenting one member's split as the whole
-        series'. Returns ``{}`` for a model-less series or one without fraction
-        groups.
-        """
-        if composite is None:
-            return {}
-        members = [
-            {str(k): float(v) for k, v in summary["parameters"].items()}
-            for summary in series.results_by_run.values()
-            if summary and summary.get("success") and isinstance(summary.get("parameters"), dict)
-        ]
-        if not members:
-            return {}
-        weights = composite.fraction_weights(members[0])
-        # A weight is series-wide only when every free fraction it depends on is
-        # identical across all members. The derived remainder name is not a fitted
-        # key, so its stability is judged by the whole group being stable.
-        derived_group = dict(composite.derived_fraction_terms())
-        free_by_group = {
-            tuple(group): names
-            for names, (_derived, group) in zip(
-                composite.fraction_parameter_groups(),
-                composite.derived_fraction_terms(),
-                strict=True,
-            )
-        }
-
-        def _stable(free_names: list[str]) -> bool:
-            return all(
-                name in member
-                and bool(np.isclose(member[name], members[0][name], rtol=1e-9, atol=1e-12))
-                for name in free_names
-                for member in members
-            )
-
-        stable: dict[str, float] = {}
-        for name, weight in weights.items():
-            group = derived_group.get(name)
-            if group is not None:
-                # Derived remainder: keep iff its whole group's free fractions are stable.
-                if _stable(free_by_group.get(tuple(group), [])):
-                    stable[name] = weight
-            elif all(
-                name in member
-                and bool(np.isclose(member[name], members[0][name], rtol=1e-9, atol=1e-12))
-                for member in members
-            ):
-                stable[name] = weight
-        return stable
-
     def _build_series_rows(self, series: FitSeries) -> list[dict]:
         """Build successful member rows for the trend panel, retaining execution stamps.
 
@@ -9548,7 +9518,7 @@ class MainWindow(QMainWindow):
                 else:
                     group_idx = abs(member_key) % 1000
                     run_label = f"R{source_run}/G{group_idx}"
-            else:
+            elif series.member_kind == "runs":
                 # Frequency-domain spectra may carry richer / more-accurate
                 # metadata than the time-domain entry in the data browser.
                 dataset = None
@@ -9560,6 +9530,9 @@ class MainWindow(QMainWindow):
                 if not is_frequency:
                     browser_run = member_key
                 run_label = None
+            else:
+                dataset = None
+                run_label = summary["run_label"]
 
             meta = getattr(dataset, "metadata", {}) or {}
             if run_label is None:
@@ -9641,6 +9614,7 @@ class MainWindow(QMainWindow):
                     "reduced_chi_squared": summary.get("reduced_chi_squared"),
                     "batch_id": series.batch_id,
                     "trend_member_key": trend_member_key,
+                    **({"is_acquisition": False} if series.member_kind == "trend" else {}),
                     "include_in_trend": include_in_trend,
                     "quality_flags": quality_flags,
                 }
@@ -9683,6 +9657,9 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "_fit_parameters_panel"):
             return False
         rep_type = self._active_representation_type()
+        self._fit_parameters_panel.set_shared_parameter_trend_available(
+            self._plot_workspace.active_view() == "fb_asymmetry"
+        )
         if rep_type is None:
             return False
         if select_batch_id is None:
@@ -9781,18 +9758,14 @@ class MainWindow(QMainWindow):
             observables = self._knight_observables_for_model(composite)
             if observables:
                 knight_observables_by_id[batch_id] = observables
-            weights = self._fraction_weights_for_series(series, composite)
+            weights = fraction_weights_for_series(series, composite)
             if weights:
                 fraction_weights_by_id[batch_id] = weights
             joint = self._project_model.joint_fit_for_series(batch_id)
             if joint is not None:
                 joint_fit_by_id[batch_id] = (joint.joint_id, self._joint_fit_display_name(joint))
                 shared_params_by_id[batch_id] = dict(series.shared_params)
-            # Runs to highlight: source runs for group series, member keys for run series.
-            if series.member_kind == "groups":
-                highlight_map[batch_id] = sorted(set(series.member_source_run.values()))
-            else:
-                highlight_map[batch_id] = list(series.member_run_numbers)
+            highlight_map[batch_id] = series.source_runs()
 
         # Short pill names. A series pill carrying the full default label
         # ("StretchedExponential + Constant · 394–397 · high") is ~330 px wide, so
@@ -10018,12 +9991,8 @@ class MainWindow(QMainWindow):
             if hasattr(self._data_browser, "set_highlighted_runs"):
                 self._data_browser.set_highlighted_runs(set())
             return
-        if series.member_kind == "groups":
-            runs = set(series.member_source_run.values())
-        else:
-            runs = set(series.member_run_numbers)
         if hasattr(self._data_browser, "set_highlighted_runs"):
-            self._data_browser.set_highlighted_runs(runs)
+            self._data_browser.set_highlighted_runs(set(series.source_runs()))
         self._set_active_series(series.rep_type, series.batch_id)
 
     def _plot_panel_for_rep(self, rep_type: RepresentationType):
@@ -10137,11 +10106,7 @@ class MainWindow(QMainWindow):
             if active_id:
                 series = self._project_model.batch(active_id)
                 if series is not None:
-                    if series.member_kind == "groups":
-                        runs = set(series.member_source_run.values())
-                    else:
-                        runs = set(series.member_run_numbers)
-                    self._data_browser.set_highlighted_runs(runs)
+                    self._data_browser.set_highlighted_runs(set(series.source_runs()))
         else:
             self._data_browser.set_highlighted_runs(set())
 
@@ -10157,14 +10122,10 @@ class MainWindow(QMainWindow):
     def _on_series_select_members_requested(self, batch_id: str) -> None:
         """Perform a true browser selection of a FitSeries' member datasets."""
         series = self._project_model.batch(batch_id)
-        if series is None:
+        if series is None or series.member_kind == "trend":
             return
-        if series.member_kind == "groups":
-            runs = set(series.member_source_run.values())
-        else:
-            runs = set(series.member_run_numbers)
         if hasattr(self._data_browser, "select_runs"):
-            self._data_browser.select_runs(runs)
+            self._data_browser.select_runs(set(series.source_runs()))
 
     def _on_series_delete_requested(self, batch_id: str) -> None:
         """Remove a FitSeries from the project and clear its own overlays (D6).
@@ -10271,7 +10232,17 @@ class MainWindow(QMainWindow):
         Membership (series D1) and the members' rotating frames (D7) are
         separate facts, each read from its own record.
         """
-        reasons = [reason for reason in (series_source_reason(self, series),) if reason]
+        source_reason = (
+            shared_parameter_trend_stale_reason(
+                series,
+                self._project_model.batches,
+                self._series_label_for,
+                self._source_batch_stale_reason,
+            )
+            if series.shared_trend_sources
+            else series_source_reason(self, series)
+        )
+        reasons = [source_reason] if source_reason else []
         if series.results_by_run and any(
             not computation.is_current(result.get("computation_revision"))
             for result in series.results_by_run.values()
@@ -10285,6 +10256,10 @@ class MainWindow(QMainWindow):
         ):
             reasons.append(_FRAME_STALE)
         return "\n".join(reasons)
+
+    def _source_batch_stale_reason(self, series: FitSeries) -> str:
+        group = self._project_model.data_group(series.group_id) if series.group_id else None
+        return self._series_stale_reason(series, group)
 
     @staticmethod
     def _series_run_status(series: FitSeries) -> str:
@@ -10397,7 +10372,7 @@ class MainWindow(QMainWindow):
     def _open_series_in_batch_tab(self, batch_id: str) -> None:
         """Restore the series recipe and resolve its current member observations."""
         series = self._project_model.batch(str(batch_id))
-        if series is None:
+        if series is None or series.member_kind == "trend":
             return
         window = self._recipe_window(series.recipe)
         pool = self._group_member_pool(series.group_id, series.member_run_numbers)
@@ -10689,25 +10664,19 @@ class MainWindow(QMainWindow):
                 runs_by_number[run] = dataset.run
         return runs_by_number
 
-    def _record_fit_series(self, series: FitSeries, *, source_runs: list[int]) -> str:
-        """Record *series*, replacing the open series in place when identical (D3).
-
-        The shared core for every batch recording path. The candidate's members
-        are ordered against the loaded runs, then its identity
-        (:meth:`FitSeries.recipe_identity`) is compared with the representation's
-        *open* series: identical means the user re-ran the same analysis, so its
-        results are replaced under the same ``batch_id`` and label; anything else
-        — a different window, model, classification or member set — records a new
-        series and leaves the old one untouched. Either way the recorded series
-        becomes the active one (D5).
-
-        No member ``FitSlot`` is written: per-run state is the Single tab's fit
-        alone (D4), and the results already live on the series.
-
-        Returns the recorded series' ``batch_id``.
-        """
+    def _record_fit_series(
+        self, series: FitSeries, *, source_runs: list[int], prior_series=None, editor_recipe=None
+    ) -> str:
+        """Replace an identical fit's results or register a new active series."""
         series.sort_members(self._runs_by_number_for(source_runs))
-        open_series = self._open_series_for(series)
+        if prior_series is None:
+            prior_series = (
+                self._fit_panel.open_series_id(),
+                self._project_model.active_series_id(series.rep_type),
+            )
+        open_series = self._open_series_for(series, prior_series)
+        if editor_recipe is not None:
+            series.recipe = editor_recipe
         if open_series is not None:
             recorded = self._replace_series_results(open_series, series)
         else:
@@ -10719,39 +10688,19 @@ class MainWindow(QMainWindow):
         self._refresh_joint_fit_window_state()
         return recorded.batch_id
 
-    def _open_series_for(self, candidate: FitSeries) -> FitSeries | None:
-        """The recorded series *candidate* is a re-run of, or ``None`` for a new one.
-
-        Matching model structure and known member observations are both required.
-        Unknown historical results remain separate when a new fit completes.
-        """
+    def _open_series_for(self, candidate: FitSeries, prior_series) -> FitSeries | None:
+        """Find the identical analysis of verified matching observations."""
         identity = candidate.recipe_identity()
-        open_id = self._fit_panel.open_series_id()
-        open_series = self._project_model.batch(open_id) if open_id else None
-        if (
-            open_series is not None
-            and open_series.recipe_identity() == identity
-            and open_series.same_observations(candidate)
-        ):
-            return open_series
-        active_id = self._project_model.active_series_id(candidate.rep_type)
-        active = self._project_model.batch(active_id) if active_id else None
-        if (
-            active is not None
-            and active.recipe_identity() == identity
-            and active.same_observations(candidate)
-        ):
-            return active
-        matches = [
-            series
-            for series in self._project_model.batches.values()
-            if series.rep_type == candidate.rep_type
-            and series.batch_id != candidate.batch_id
-            and series.recipe_identity() == identity
-            and series.same_observations(candidate)
-        ]
-        # ``batches`` preserves recording order, so the last match is the newest.
-        return matches[-1] if matches else None
+        keys = dict.fromkeys((*prior_series, *reversed(self._project_model.batches)))
+        for key in keys:
+            series = self._project_model.batch(key)
+            if (
+                series is not None
+                and series.recipe_identity() == identity
+                and series.same_observations(candidate)
+            ):
+                return series
+        return None
 
     @staticmethod
     def _replace_series_results(open_series: FitSeries, candidate: FitSeries) -> FitSeries:
@@ -10762,6 +10711,8 @@ class MainWindow(QMainWindow):
         open_series.member_run_numbers = list(candidate.member_run_numbers)
         open_series.member_source_run = dict(candidate.member_source_run)
         open_series.results_by_run = dict(candidate.results_by_run)
+        open_series.recipe = candidate.recipe
+        open_series.fit_publication_id = candidate.fit_publication_id
         open_series.member_frames = dict(candidate.member_frames)
         open_series.last_fitted_members = list(candidate.last_fitted_members)
         open_series.nuisance_params = list(candidate.nuisance_params)
@@ -11011,42 +10962,16 @@ class MainWindow(QMainWindow):
         normalized_payloads: dict,
         global_params,
         launch: _GlobalFitLaunch,
+        editor_recipe: dict | None = None,
     ) -> str | None:
-        """Persist a completed batch/global fit as a :class:`FitSeries`.
-
-        A batch fit (all parameters local/fixed) and a global fit (>=1 parameter
-        classified ``global``) are the same operation; the parameter classifier
-        decides which. The series carries the Batch tab's recipe (D2) and the
-        run-by-run results for trending; the members' own fit slots are left to
-        their Single-tab fits (D4).
-
-        *launch* is the context the fit was started from: the series belongs to
-        the representation the user launched it against, even if they have
-        since switched view.
-        """
+        """Publish results against the representation and setpoints captured at launch."""
         rep_type = launch.rep_type
         if rep_type is None or not normalized_payloads:
             return
-        if not hasattr(self._fit_panel, "get_global_state"):
-            return
-        state = self._fit_panel.get_global_state()
-        if not isinstance(state, dict):
-            return
-
-        param_roles: dict[str, str] = {}
-        for entry in state.get("parameters", []):
-            if not isinstance(entry, dict) or "name" not in entry:
-                continue
-            role = str(entry.get("type", "local")).strip().lower()
-            if role not in ("global", "local", "fixed"):
-                role = "local"
-            param_roles[str(entry["name"])] = role
+        param_roles = launch.roles
         provenance = "global" if any(r == "global" for r in param_roles.values()) else "batch"
-
         member_runs = sorted(int(r) for r in normalized_payloads)
-        canonical_model = state.get("composite_model")
-        model_label = self._composite_model_label(canonical_model)
-        fit_range = self._fit_panel.batch_fit_range_text()
+        model_label = self._composite_model_label(launch.model)
         timestamp = self._fit_record_timestamp()
         # Engine-derived per-run flags (carries ``spurious_reseeded``, which the
         # core summary cannot recompute without the scan trend). Empty for the
@@ -11062,31 +10987,45 @@ class MainWindow(QMainWindow):
                 payload[0],
                 provenance=provenance,
                 model_name=model_label,
-                fit_range=fit_range,
+                fit_range=launch.range_label,
                 timestamp=timestamp,
                 extra_flags=member_flags.get(int(run), ()),
             )
             # Trend coordinates are independent of the field that produced the fit.
             summary.update(self._dataset_trend_coords(int(run)))
             summary["producing_field_gauss"] = launch.member_fields_gauss.get(run)
+            if provenance == "global" and run in launch.member_setpoints_k:
+                summary["temperature_setpoint_k"] = launch.member_setpoints_k[run]
             results_by_run[int(run)] = summary
+        is_shared_publication = (
+            rep_type == RepresentationType.TIME_FB_ASYMMETRY
+            and global_params is not None
+            and shared_batch_result_verified(
+                global_params,
+                {name for name, role in launch.roles.items() if role == "global"},
+                results_by_run,
+                launch.member_sources,
+            )
+            and all(
+                source_context_status(row["input_attribution"], self._data_browser.get_dataset(run))
+                == "matched"
+                for run, row in results_by_run.items()
+            )
+        )
         batch_id = self._next_batch_id()
-        # No baked-in label: the unified default (<model> · <fit range> [· <group>])
-        # is rendered on demand by _series_fallback_name, so ``label`` holds only a
-        # user rename — or the `` (2)`` suffix a colliding default needs (D10).
-        # Every run-membered batch has an explicit owning group (D1/D3): the bound
-        # group, a shared existing group, or a freshly-minted auto-group. Exclusions
-        # are derived here as "group members that were not fit" (e.g. runs the user
-        # unticked in the Batch tab, or a fit over a subset of a larger group).
-        group_id = self._resolve_batch_group(member_runs)
-        excluded_runs = self._series_exclusions_for_group(group_id, member_runs)
+        group_id = self._resolve_batch_group(member_runs, launch.bound_group)
+        excluded_runs = (
+            sorted(launch.group_members.difference(member_runs))
+            if group_id == launch.bound_group
+            else self._series_exclusions_for_group(group_id, member_runs)
+        )
         batch = FitSeries(
             batch_id,
             rep_type,
             label=None,
             member_run_numbers=member_runs,
             order_key="field",
-            canonical_model=canonical_model,
+            canonical_model=launch.model,
             param_roles=param_roles,
             results_by_run=results_by_run,
             # Structural ownership (D1) plus the legacy provenance pointer kept in
@@ -11098,11 +11037,51 @@ class MainWindow(QMainWindow):
             last_fitted_members=list(member_runs),
             # The Batch tab's setup *is* the series' recipe (D2), and its
             # identity is what decides replace-or-new on the next run (D3).
-            recipe=self._fit_panel.batch_recipe(),
+            recipe=launch.recipe,
             projection=launch.projection,
             member_frames=dict(launch.member_frames),
+            fit_publication_id=uuid4().hex if is_shared_publication else None,
         )
-        return self._record_fit_series(batch, source_runs=member_runs)
+        return self._record_fit_series(
+            batch,
+            source_runs=member_runs,
+            prior_series=launch.prior_series,
+            editor_recipe=editor_recipe,
+        )
+
+    def _on_shared_parameter_trend_requested(self) -> None:
+        if self._plot_workspace.active_view() != "fb_asymmetry":
+            return
+        sources = {
+            key: (self._series_label_for(key), params)
+            for key, series in self._project_model.batches.items()
+            if (params := shared_batch_parameters(series))
+        }
+        title = "Trend shared Batch parameter"
+        if len(sources) < 2:
+            QMessageBox.warning(self, title, "Fit a shared parameter in at least two Batch series.")
+            return
+        dialog = SharedParameterTrendDialog(sources, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        selected = dialog.series_ids()
+        for key in selected:
+            source = self._project_model.batches[key]
+            if reason := self._source_batch_stale_reason(source):
+                QMessageBox.warning(self, title, f"{sources[key][0]}: {reason}")
+                return
+        trend = shared_parameter_series(
+            self._next_batch_id(),
+            [self._project_model.batches[key] for key in selected],
+            {key: sources[key][0] for key in selected},
+            dialog.parameter(),
+        )
+        if isinstance(trend, str):
+            QMessageBox.warning(self, title, trend)
+            return
+        self._project_model.add_batch(trend)
+        self._refresh_trend_panel(select_batch_id=trend.batch_id)
+        self._mark_dirty()
 
     #: Display quantity name for the integral-asymmetry scan (percent units).
     _SCAN_QUANTITY = "Integral asymmetry (%)"
@@ -11545,6 +11524,7 @@ class MainWindow(QMainWindow):
             summary = dict(representation.fit.result)
             summary.pop("result_html", None)
             series.results_by_run[run_number] = summary
+            series.fit_publication_id = None
 
         series.sort_members(self._runs_by_number_for(series.member_run_numbers))
         return True
@@ -11575,27 +11555,11 @@ class MainWindow(QMainWindow):
                 return gid
         return next(iter(common))
 
-    def _resolve_batch_group(self, member_runs) -> str | None:
-        """Resolve (or mint) the DataGroup that owns a run-membered batch series (D1/D3).
-
-        Decision order:
-
-        1. If the Batch tab is bound to a live group ("Fit this group…"), use it.
-        2. Else if every fitted run shares one existing group, use that group (the
-           fit is a subset of the group; the difference becomes the series'
-           exclusions at record time).
-        3. Else reuse an existing ``kind="auto"`` group with the identical member
-           set (D3), or mint a fresh red auto-group named from the run range —
-           created *through the browser* so its view updates. When fewer than two
-           runs are fittable the browser refuses and the series stays frozen
-           (``group_id=None``).
-        """
+    def _resolve_batch_group(self, member_runs, bound: str | None) -> str | None:
+        """Prefer the bound group, a common group, or an ad-hoc group for the fit."""
         runs = sorted({int(r) for r in (member_runs or [])})
         if not runs:
             return None
-        bound = (
-            self._fit_panel.bound_group_id() if hasattr(self._fit_panel, "bound_group_id") else None
-        )
         if bound and self._project_model.data_group(bound) is not None:
             return bound
         common = self._common_group_id_for_runs(runs)
@@ -11620,7 +11584,9 @@ class MainWindow(QMainWindow):
         group's members that were not fitted, so the group must hold them
         before the fit is recorded (the Global Fit Wizard's exempt runs).
         """
-        group = self._project_model.data_group(self._resolve_batch_group(run_numbers))
+        group = self._project_model.data_group(
+            self._resolve_batch_group(run_numbers, self._fit_panel.bound_group_id())
+        )
         self._fit_panel.set_bound_group(group.group_id, group.name)
 
     def _save_field_direction_answer(
@@ -11749,7 +11715,7 @@ class MainWindow(QMainWindow):
         bound = self._project_model.data_group(bound_id) if bound_id else None
         if bound is not None and bound.is_phase:
             return bound.parent_group_id
-        return self._resolve_batch_group(series_runs)
+        return self._resolve_batch_group(series_runs, bound_id)
 
     def _series_axis_position(self, run_number: int, axis_key: str) -> float | None:
         """A run's position on the wizard's sweep axis, or ``None`` when unknown.
@@ -12189,8 +12155,11 @@ class MainWindow(QMainWindow):
     def _on_global_fit_started(
         self, analyzed_fields: Mapping[int, float | None] | None = None
     ) -> None:
-        """Capture Batch binding and any rotated frames at launch."""
+        """Snapshot the Batch recipe and actual fitted acquisitions before the worker starts."""
         pool = self._fit_panel.batch_datasets()
+        state = self._fit_panel.get_global_state()
+        rep_type = self._active_representation_type()
+        group = self._fit_panel.bound_group_id()
         rotated = [dataset for dataset in pool if FRAME_METADATA_KEY in dataset.metadata]
         # A lab-frame vector pool is on one projection too: record it, so the
         # same recipe on another subplot is another series (its identity).
@@ -12198,7 +12167,7 @@ class MainWindow(QMainWindow):
             rotated[0].metadata["projection"] if rotated else self._fit_overlay_axis_key(pool[0])
         )
         self._global_fit_launch = _GlobalFitLaunch(
-            rep_type=self._active_representation_type(),
+            rep_type=rep_type,
             frequency_rep_type=self._last_frequency_fit_rep_type,
             domain=self._fit_panel.domain(),
             projection=projection,
@@ -12208,19 +12177,34 @@ class MainWindow(QMainWindow):
             member_fields_gauss=dict(analyzed_fields)
             if analyzed_fields is not None
             else {int(dataset.run_number): recorded_field_gauss(dataset) for dataset in pool},
+            members=frozenset(int(dataset.run_number) for dataset in pool),
+            member_setpoints_k={
+                int(dataset.run_number): acquired_temperature_setpoint(dataset) for dataset in pool
+            }
+            if analyzed_fields is None
+            else {},
+            member_sources={
+                int(dataset.run_number): source_context_key(
+                    {"effective_recipe": dataset.effective_recipe.to_dict()}
+                )
+                for dataset in pool
+                if analyzed_fields is None and dataset.effective_recipe is not None
+            },
+            model=copy.deepcopy(state.get("composite_model")),
+            roles=batch_parameter_roles(state),
+            recipe=self._fit_panel.batch_recipe(),
+            range_label=self._fit_panel.batch_fit_range_text(),
+            formula=self._fit_panel.global_fit_formula_string(),
+            bound_group=group,
+            group_members=frozenset(self._group_member_pool(group, [])),
+            prior_series=(
+                self._fit_panel.open_series_id(),
+                self._project_model.active_series_id(rep_type) if rep_type is not None else None,
+            ),
         )
 
     def _on_global_fit_completed(self, results_dict, global_params) -> None:
-        """Handle completed global fit.
-
-        Parameters
-        ----------
-        results_dict : dict
-            Dictionary mapping run_number -> (FitResult, fitted_curve_tuple,
-            component_curves).
-        global_params : ParameterSet
-            The fitted global parameters.
-        """
+        """Publish the completed member curves and shared estimates."""
         # Normalize run-number keys first (Qt signal transport can coerce key types).
         normalized_results = {}
         for run_key, payload in results_dict.items():
@@ -12249,9 +12233,6 @@ class MainWindow(QMainWindow):
         # representation while the fit ran.
         launch = self._global_fit_launch
         is_frequency_fit = launch.is_frequency
-        global_fit_function = None
-        if hasattr(self._fit_panel, "global_fit_formula_string"):
-            global_fit_function = self._fit_panel.global_fit_formula_string()
         fit_curves = {}
         for run_number, (result, fitted_curve, component_curves) in normalized_payloads.items():
             t_fit, y_fit = fitted_curve
@@ -12275,16 +12256,18 @@ class MainWindow(QMainWindow):
                 "Batch Fit",
                 component_curves,
                 result,
-                global_fit_function,
+                launch.formula,
                 axis_key,
             )
 
+        same_editor = matches_batch_editor(self._fit_panel, launch)
         self._fit_panel.register_global_fit_results(normalized_payloads, launch.member_fields_gauss)
-        # The Batch tab's form is frozen while its fit runs, so the roles and
-        # model read back off it here are the ones the batch was launched with.
-        previously_open = self._fit_panel.open_series_id()
-        new_batch_id = self._record_global_fit_batch(normalized_payloads, global_params, launch)
-        self._adopt_recorded_series(new_batch_id, previously_open)
+        editor_recipe = self._fit_panel.batch_recipe() if same_editor else None
+        new_batch_id = self._record_global_fit_batch(
+            normalized_payloads, global_params, launch, editor_recipe
+        )
+        if same_editor:
+            self._adopt_recorded_series(new_batch_id, launch.prior_series[0])
         self._remember_trends_batch("batch", new_batch_id, self._fit_panel)
 
         # Set all fit curves in plot panel, keyed under the series they belong
@@ -13379,6 +13362,7 @@ class MainWindow(QMainWindow):
             if result.success:
                 series.analysis_history = published_analysis_history(series.analysis_history)
             series.results_by_run = results_by_run
+            series.fit_publication_id = None
             series.last_fitted_members = sorted(results_by_run)
             series.joint_fit_id = joint_id
             series.shared_params = shared_by_series[batch_id]
