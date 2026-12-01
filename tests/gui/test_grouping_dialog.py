@@ -12,7 +12,7 @@ pytestmark = [pytest.mark.gui]
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QEventLoop, QSize, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHeaderView, QLabel
 
@@ -23,6 +23,7 @@ from asymmetry.core.instruments.resolution import accept_instrument_choice, choi
 from asymmetry.core.transform.t0 import T0Assessment
 from asymmetry.core.utils.constants import MUON_LIFETIME_US, PeriodMode
 from asymmetry.gui.styles import metrics, tokens
+from asymmetry.gui.styles.fonts import set_ui_font_scale
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
 
@@ -338,42 +339,46 @@ def test_estimate_alpha_updates_spinbox(
     assert dialog._alpha_spin.value() == pytest.approx(2.0)
 
 
-def test_right_pane_is_tabless_two_columns_with_preview_pinned(qapp: QApplication) -> None:
-    """The right pane is tabless: two side-by-side columns, preview pinned below.
+@pytest.mark.parametrize("scale", [1.0, 1.5])
+@pytest.mark.parametrize("opener", ["header", "pipeline"])
+def test_expanding_alpha_card_reveals_calibration_controls(
+    qapp: QApplication, scale: float, opener: str
+) -> None:
+    set_ui_font_scale(scale)
+    scaled_font = qapp.font()
+    scaled_font.setPointSizeF(scaled_font.pointSizeF() * scale)
+    qapp.setFont(scaled_font)
 
-    A "Grouping and timing" column and a "Corrections" column, each its own
-    scroll area, with the full-width pipeline strip above BOTH (inside neither
-    scroll) and the single shared preview pinned below BOTH. There is no tab
-    widget any more.
-    """
-    from PySide6.QtWidgets import QScrollArea
+    dataset = _dataset_with_histograms()
+    assert dataset.run is not None
+    if opener == "pipeline":
+        dataset.run.grouping["alpha"] = 1.2
+    dialog = GroupingDialog([dataset])
+    dialog._preview_view_buttons["counts"].click()
+    dialog.show()
+    card = dialog._alpha_card
+    card.set_expanded(False)
+    qapp.processEvents()
+    opener_widget = card._header if opener == "header" else dialog._pipeline_chips["alpha"]
+    assert opener_widget.isEnabled()
+    QTest.mouseClick(opener_widget, Qt.MouseButton.LeftButton)
+    assert card.is_expanded()
+    QTest.qWait(50)
+    _assert_alpha_calibration_visible(dialog)
+    dialog.close()
 
-    dialog = GroupingDialog([_dataset_with_histograms()])
-    # No tab widget survives the tabless redesign.
-    assert not hasattr(dialog, "_tabs")
-    assert not hasattr(dialog, "_corrections_tab_index")
 
-    assert isinstance(dialog._grouping_scroll, QScrollArea)
-    assert isinstance(dialog._corrections_scroll, QScrollArea)
-    assert dialog._grouping_scroll.widgetResizable()
-    assert dialog._corrections_scroll.widgetResizable()
-
-    # The deadtime/background/α sections live in the Corrections column; t0 lives
-    # in the Grouping column. Each is in exactly one scroll.
-    assert dialog._corrections_scroll.isAncestorOf(dialog._deadtime_section)
-    assert dialog._corrections_scroll.isAncestorOf(dialog._alpha_section)
-    assert dialog._corrections_scroll.isAncestorOf(dialog._alpha_area)
-    assert dialog._grouping_scroll.isAncestorOf(dialog._t0_row_widget)
-    assert not dialog._grouping_scroll.isAncestorOf(dialog._alpha_section)
-
-    # The pipeline strip spans above both columns — inside neither scroll.
-    strip = dialog._pipeline_chips["deadtime"]
-    assert not dialog._grouping_scroll.isAncestorOf(strip)
-    assert not dialog._corrections_scroll.isAncestorOf(strip)
-
-    # The preview is pinned below both columns — inside neither scroll.
-    assert not dialog._grouping_scroll.isAncestorOf(dialog._preview_pane)
-    assert not dialog._corrections_scroll.isAncestorOf(dialog._preview_pane)
+def _assert_alpha_calibration_visible(dialog: GroupingDialog) -> None:
+    viewports = [dialog._corrections_scroll.viewport()]
+    if dialog._narrow_content_scroll is not None:
+        viewports.append(dialog._narrow_content_scroll.viewport())
+    alpha = dialog._alpha_section
+    for control in (alpha._method_combo, alpha._estimate_btn, alpha._stop_btn):
+        assert control.isVisible() and control.rect().isValid()
+        for viewport in viewports:
+            rect = QRect(control.mapTo(viewport, QPoint()), control.size())
+            assert viewport.rect().contains(rect), (rect, viewport.rect())
+        assert dialog.childAt(control.mapTo(dialog, control.rect().center())) is control
 
 
 def test_both_columns_fit_without_scroll_at_default_size(qapp: QApplication) -> None:
@@ -524,25 +529,6 @@ def test_default_width_fits_the_t0_line_on_a_fifteen_detector_run(
     assert dialog._grouping_scroll.horizontalScrollBar().maximum() == 0, diagnostic
     assert not dialog._corrections_scroll.horizontalScrollBar().isVisible(), diagnostic
     assert dialog._corrections_scroll.horizontalScrollBar().maximum() == 0, diagnostic
-    dialog.close()
-
-
-def test_the_window_never_opens_wider_than_the_available_screen(
-    qapp: QApplication,
-) -> None:
-    """The preferred size is a wish; the work area is the limit.
-
-    The one thing the clamp cannot undercut is the dialog's own layout
-    minimum (every pane at its measured content minimum): a window narrower
-    than that would have to scroll one of its columns, which the column
-    budget forbids. On the 800-px-wide offscreen screen that minimum is the
-    binding limit, so the bound is the larger of the two.
-    """
-    available = QApplication.primaryScreen().availableGeometry()
-    dialog = GroupingDialog([_dataset_with_histograms()])
-
-    assert dialog.size().width() <= max(available.width(), dialog.minimumSizeHint().width())
-    assert dialog.size().height() <= available.height()
     dialog.close()
 
 
@@ -1724,11 +1710,19 @@ def test_one_based_bin_index_base_displays_file_facing_t0(qapp: QApplication) ->
     assert payload["bin_index_base"] == 1
 
 
-def test_period_mode_row_visible_for_two_period_reference(qapp: QApplication) -> None:
-    dialog = GroupingDialog([_two_period_dataset()])
+@pytest.mark.parametrize("period", [PeriodMode.RED, PeriodMode.GREEN])
+def test_period_mode_row_visible_for_two_period_reference(
+    qapp: QApplication, period: PeriodMode
+) -> None:
+    dataset = _two_period_dataset()
+    assert dataset.run is not None
+    if period is PeriodMode.RED:
+        dataset.run.grouping.pop("period_mode")
+
+    dialog = GroupingDialog([dataset])
     assert not dialog._period_mode_label.isHidden()
     assert not dialog._period_mode_widget.isHidden()
-    assert dialog._current_period_mode() == str(PeriodMode.GREEN)
+    assert dialog._current_period_mode() == str(period)
 
 
 # ---------------------------------------------------------------------------

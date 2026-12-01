@@ -1,4 +1,4 @@
-"""A viewport-overlay pill that names the scroll sections hidden below the fold.
+"""A shortcut that names the scroll sections hidden below the fold.
 
 A tall stack of labelled sections inside a :class:`QScrollArea` can push the
 sections users most need to discover (background subtraction, α calibration)
@@ -49,6 +49,7 @@ class SectionOverflowIndicator(QPushButton):
         sections: Callable[[], list[tuple[str, QWidget]]],
         parent: QWidget | None = None,
     ) -> None:
+        """Overlay the viewport unless a separate parent lays out the shortcut."""
         super().__init__(scroll_area if parent is None else parent)
         self._scroll = scroll_area
         self._sections = sections
@@ -61,7 +62,8 @@ class SectionOverflowIndicator(QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAutoDefault(False)
         self.setDefault(False)
-        self.setToolTip("Scroll the first hidden section into view")
+        if self.parentWidget() is not self._scroll:
+            self.setMinimumWidth(1)
         self.setStyleSheet(
             "SectionOverflowIndicator {"
             f"  background-color: {tokens.SURFACE_ALT};"
@@ -134,13 +136,14 @@ class SectionOverflowIndicator(QPushButton):
         # (the pill is a child, destroyed alongside it); bail if it is gone.
         if not shiboken6.isValid(self._scroll):
             return
-        hidden = self._hidden_sections()
+        hidden = self._hidden_sections() if self._scroll.isVisible() else []
         if not hidden:
             self._first_hidden = None
             self.setVisible(False)
             return
         self._first_hidden = hidden[0][1]
         self.setText("↓ " + " · ".join(label for label, _ in hidden))
+        self.setToolTip(f"Scroll the first hidden section into view\n{self.text()}")
         self.adjustSize()
         self.setVisible(True)
         self._reposition()
@@ -148,6 +151,8 @@ class SectionOverflowIndicator(QPushButton):
 
     def _reposition(self) -> None:
         """Anchor the pill to the bottom-right of the viewport (inside any scrollbar)."""
+        if self.parentWidget() is not self._scroll:
+            return
         geo = self._viewport.geometry()
         x = max(geo.left(), geo.right() - self.width() - _MARGIN)
         y = max(geo.top(), geo.bottom() - self.height() - _MARGIN)
@@ -163,6 +168,6 @@ class SectionOverflowIndicator(QPushButton):
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
         # Identity check against the stored wrapper — never a method call on the
         # (possibly torn-down) scroll area.
-        if obj is self._viewport and event.type() == QEvent.Type.Resize:
+        if obj is self._viewport and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
             self._recompute_and_settle()
         return super().eventFilter(obj, event)

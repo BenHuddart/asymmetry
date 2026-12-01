@@ -10,9 +10,31 @@ the screen-aware sizing the main window already uses.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+from PySide6.QtCore import (
+    QDeadlineTimer,
+    QEvent,
+    QMargins,
+    QObject,
+    QPoint,
+    QRect,
+    QSettings,
+    QSize,
+    Qt,
+    QTimer,
+    Slot,
+)
+from PySide6.QtGui import QGuiApplication, QWindowStateChangeEvent
 from PySide6.QtWidgets import QWidget
 
 from asymmetry.gui.screen_guard import screen_for
+
+_NON_NORMAL = (
+    Qt.WindowState.WindowMinimized
+    | Qt.WindowState.WindowMaximized
+    | Qt.WindowState.WindowFullScreen
+)
 
 
 def resize_to_available(
@@ -53,3 +75,138 @@ def resize_to_available(
         frame = window.frameGeometry()
         frame.moveCenter(available.center())
         window.move(frame.topLeft())
+
+
+class WindowGeometry(QObject):
+    """Remember a top-level window's last settled normal client rectangle."""
+
+    def __init__(self, window: QWidget, settings_key: str) -> None:
+        super().__init__(window)
+        self._window = window
+        self._settings_key = settings_key
+        self._normal = window.geometry()
+        self._non_normal: QRect | None = None
+        self._record_timer = QTimer(self)
+        self._record_timer.setSingleShot(True)
+        self._record_timer.timeout.connect(self._record_geometry)
+        window.installEventFilter(self)
+
+    def restore(self, adapt_layout: Callable[[QSize], None]) -> bool:
+        """Restore the saved client rectangle in the screen's logical pixels."""
+        saved = QSettings().value(self._settings_key)
+        normal = saved.get("normal") if isinstance(saved, dict) else None
+        if not isinstance(normal, QRect) or not normal.isValid():
+            return False
+
+        window = self._window
+        _clamp_client_geometry(window, normal, QMargins(), adapt_layout)
+        self._normal = window.geometry()
+        if saved.get("maximised") is True:
+            window.setWindowState(window.windowState() | Qt.WindowState.WindowMaximized)
+        _ClampDecoratedWindow(window, adapt_layout)
+        return True
+
+    def save(self) -> None:
+        """Store normal geometry and the maximise state under one key."""
+        window = self._window
+        self._record_geometry()
+        QSettings().setValue(
+            self._settings_key, {"normal": self._normal, "maximised": window.isMaximized()}
+        )
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() in (
+            QEvent.Type.Move,
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+            QEvent.Type.WindowStateChange,
+        ):
+            if self._window.windowState() & _NON_NORMAL:
+                self._record_geometry()
+            else:
+                # A native maximise can resize the widget before its state changes.
+                self._record_timer.start()
+        return False
+
+    @Slot()
+    def _record_geometry(self) -> None:
+        rectangle = self._window.geometry()
+        if self._window.windowState() & _NON_NORMAL:
+            self._non_normal = rectangle
+        elif rectangle != self._non_normal:
+            # Until the native configure arrives, showNormal still returns the maximised rect.
+            self._normal = rectangle
+            self._non_normal = None
+
+
+def _clamp_client_geometry(
+    window: QWidget,
+    normal: QRect,
+    margins: QMargins,
+    adapt_layout: Callable[[QSize], None],
+) -> None:
+    screen = screen_for(window, position=normal.center())
+    if screen is None:
+        window.setGeometry(normal)
+        return
+    available = screen.availableGeometry().marginsRemoved(margins)
+    adapt_layout(available.size())
+    size = normal.size().boundedTo(available.size()).expandedTo(window.minimumSize())
+    position = QPoint(
+        max(available.left(), min(normal.left(), available.right() - size.width() + 1)),
+        max(available.top(), min(normal.top(), available.bottom() - size.height() + 1)),
+    )
+    window.setGeometry(QRect(position, size))
+
+
+class _ClampDecoratedWindow(QObject):
+    """Recheck the restore when the normal window has its native frame."""
+
+    def __init__(self, window: QWidget, adapt_layout: Callable[[QSize], None]) -> None:
+        super().__init__(window)
+        self._window = window
+        self._adapt_layout = adapt_layout
+        self._previous_margins = QMargins()
+        self._frame_deadline = QDeadlineTimer()
+        self._timer = QTimer(self)
+        self._timer.setInterval(16)
+        self._timer.timeout.connect(self._finish_placement)
+        window.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        window = self._window
+        if event.type() == QEvent.Type.Show:
+            if window.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
+                window.removeEventFilter(self)
+                self.deleteLater()
+                return False
+        elif isinstance(event, QWindowStateChangeEvent) and event.oldState() & _NON_NORMAL:
+            handle = window.windowHandle()
+            if handle is not None:
+                self._previous_margins = handle.frameMargins()
+        else:
+            return False
+        if not window.windowState() & _NON_NORMAL:
+            self._frame_deadline.setRemainingTime(250)
+            self._timer.start()
+        return False
+
+    @Slot()
+    def _finish_placement(self) -> None:
+        window = self._window
+        if not window.isVisible() or window.windowState() & _NON_NORMAL:
+            self._timer.stop()
+            return
+        margins = window.windowHandle().frameMargins()
+        # X11's window manager may publish frame extents after the first event pass.
+        # A display with no window manager may legitimately stay undecorated.
+        if (
+            QGuiApplication.platformName() == "xcb"
+            and (margins.isNull() or margins == self._previous_margins)
+            and not self._frame_deadline.hasExpired()
+        ):
+            return
+        self._timer.stop()
+        window.removeEventFilter(self)
+        _clamp_client_geometry(window, window.geometry(), margins, self._adapt_layout)
+        self.deleteLater()

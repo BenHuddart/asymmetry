@@ -50,6 +50,7 @@ class CorrectionCard(QFrame):
 
     #: Emitted with the new expanded state whenever the card toggles.
     toggled = Signal(bool)
+    opened_by_user = Signal()
 
     def __init__(
         self,
@@ -195,6 +196,8 @@ class CorrectionCard(QFrame):
 
     def _on_header_clicked(self) -> None:
         self.set_expanded(not self._expanded)
+        if self._expanded:
+            self.opened_by_user.emit()
 
     # ── Visual sync ─────────────────────────────────────────────────────────
 

@@ -340,10 +340,9 @@ The Grouping window
    and "Sample B", with one run following each.
 
 Open it with the **Grouping** button on the main toolbar (or
-**Analysis → Grouping…**). Where the old dialog operated on a reference run
-and broadcast settings to whichever datasets were checked, the window is now
-a **profile editor**: it edits one profile's settings in a draft, and that
-draft is what gets applied to every run following the profile.
+**Analysis → Grouping…**). The window can be maximised and reopens at its
+last size. Use it to edit a profile's settings in a draft and apply those
+settings to every run following the profile.
 
 * **Profile selector** — switches which saved profile is being edited, and
   offers **New…** and **Duplicate…** to start a fresh profile or branch one
@@ -454,10 +453,11 @@ draft is what gets applied to every run following the profile.
   one-line provenance summary (e.g. "α = 1.2345 · Diamagnetic · run
   2923"); deadtime and background carry their own mode controls and one-line
   status (see `Alpha calibration`_, `Deadtime Correction`_, and `Background
-  Correction`_ below). On a window too short to show every card at once, a
-  small pill at the bottom of each column names the cards hidden below the fold
-  (e.g. ``↓ Background · α (detector balance)``); clicking it scrolls the first
-  one into view.
+  Correction`_ below). When sections are below view, a shortcut names them at
+  the top of **Corrections** or the bottom of **Grouping and timing**.
+  Click it to scroll to the first hidden section. Opening a correction card
+  scrolls to that card and reveals **Estimate calibration** when you open
+  **α (detector balance)**.
 
 Editing never touches a saved profile or run until you press **Apply**.
 **Apply commits everything you have changed in one pass** — the profile to

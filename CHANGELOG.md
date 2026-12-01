@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The Grouping window can be maximised and reopens at its last size.
+
 - Report small MaxEnt χ² changes as a plateau and retain the better finite
   spectrum and its diagnostics when a cycle is rejected.
 

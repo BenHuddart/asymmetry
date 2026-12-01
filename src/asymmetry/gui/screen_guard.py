@@ -82,23 +82,26 @@ def _on_pinned_screen_destroyed(*_args: object) -> None:
     traceback.print_stack(file=sys.stderr)
 
 
-def screen_for(widget: QWidget) -> QScreen | None:
+def screen_for(widget: QWidget, *, position: QPoint | None = None) -> QScreen | None:
     """Resolve ``widget``'s screen without ``QWidget.screen()``.
 
     ``QWidget.screen()`` / ``QWindow.screen()`` parent the shared ``QScreen``
     wrapper to the receiver's wrapper (shiboken return-value heuristic), tying
     the screen's lifetime to whatever transient widget asked — the root of the
     FB↔FFT crash (module docstring). ``screenAt`` / ``primaryScreen`` create no
-    such link, and mirror Qt's own fallback for a not-yet-shown widget
-    (``screenAt(topLevel geometry centre)``, then the primary screen).
+    such link. Pass a saved geometry's centre as ``position`` before laying
+    out the widget. Otherwise use the current frame's centre, then the primary
+    screen if the point is off-screen.
     """
     app = QGuiApplication.instance()
     if app is None:
         return None
-    top = widget.window()
-    if top is not None:
-        center = top.frameGeometry().center()
-        screen = QGuiApplication.screenAt(QPoint(center.x(), center.y()))
+    if position is None:
+        top = widget.window()
+        if top is not None:
+            position = top.frameGeometry().center()
+    if position is not None:
+        screen = QGuiApplication.screenAt(position)
         if screen is not None:
             return screen
     return QGuiApplication.primaryScreen()

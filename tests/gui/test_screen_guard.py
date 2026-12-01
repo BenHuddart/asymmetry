@@ -9,6 +9,7 @@ session ``QApplication`` is inert and error-free.
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import QPoint
 
 from asymmetry.gui import screen_guard
 
@@ -95,14 +96,37 @@ def test_noop_without_application_or_primary(monkeypatch) -> None:
     screen_guard.reanchor_stale_windows()  # no primary screen → returns quietly
 
 
-def test_install_and_run_against_real_qapp_is_inert(qapp) -> None:
+def test_install_and_run_against_real_qapp_is_inert(qapp, monkeypatch) -> None:
     if qapp is None:
         pytest.skip("PySide6 unavailable")
     # Installing the guard connects the display-change signals without error, and
     # running the handler against the real (single-screen, offscreen) app is a
     # no-op: every window is already on a live screen.
+    monkeypatch.setattr(screen_guard, "_PINNED_SCREENS", [])
+    monkeypatch.setattr(screen_guard, "_TRIPWIRED", set())
     screen_guard.install_screen_change_guard(qapp)
-    screen_guard.reanchor_stale_windows()
+    try:
+        screen_guard.reanchor_stale_windows()
+    finally:
+        for screen in screen_guard._PINNED_SCREENS:
+            screen.destroyed.disconnect(screen_guard._on_pinned_screen_destroyed)
+
+
+def test_saved_position_selects_screen_before_widget_layout(monkeypatch) -> None:
+    primary = object()
+    secondary = object()
+    saved_center = QPoint(-640, 400)
+    _patch_app(monkeypatch, _FakeApp(primary, [primary, secondary], []))
+    monkeypatch.setattr(
+        screen_guard.QGuiApplication, "primaryScreen", staticmethod(lambda: primary)
+    )
+    monkeypatch.setattr(
+        screen_guard.QGuiApplication,
+        "screenAt",
+        staticmethod(lambda point: secondary if point == saved_center else None),
+    )
+    assert screen_guard.screen_for(object(), position=saved_center) is secondary
+    assert screen_guard.screen_for(object(), position=QPoint(-2000, 400)) is primary
 
 
 def test_tripwire_logs_mid_session_destruction(monkeypatch, capsys) -> None:
