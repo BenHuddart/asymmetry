@@ -443,3 +443,53 @@ def test_pool_cancel_is_checked_before_a_slow_worker_returns(monkeypatch):
             timer.cancel()
             if timer.ident is not None:
                 timer.join()
+
+
+@pytest.mark.parametrize("source", ["progress", "worker", "cancel predicate"])
+def test_pool_error_kills_and_reaps_the_remaining_worker(monkeypatch, source):
+    failure = ValueError(source)
+    running = Future()
+    teardown = []
+
+    class Process:
+        def kill(self):
+            assert running.running()
+            teardown.append("kill")
+
+        def join(self, timeout=None):
+            teardown.append("join")
+
+    class Pool(_EagerPool):
+        _processes = {1: Process()}
+
+        def submit(self, fn, payload):
+            if payload == 2:
+                running.set_running_or_notify_cancel()
+                return running
+            if source == "worker":
+                failed = Future()
+                failed.set_exception(failure)
+                return failed
+            return super().submit(fn, payload)
+
+        def shutdown(self, wait=True, cancel_futures=False):
+            teardown.append((wait, cancel_futures))
+
+    def progress(done, total):
+        if source == "progress" and done == 2:
+            raise failure
+
+    def cancelled():
+        if source == "cancel predicate" and running.running():
+            raise failure
+        return False
+
+    monkeypatch.setattr(process_pool, "_startup_estimate_s", 0.0)
+    monkeypatch.setattr(process_pool, "open_spawn_pool", lambda workers: Pool())
+    with pytest.raises(ValueError) as caught:
+        map_when_a_pool_pays(
+            _square, range(3), workers=2, cancel_callback=cancelled, progress_callback=progress
+        )
+
+    assert caught.value is failure
+    assert teardown == [(False, True), "kill", "join"]
