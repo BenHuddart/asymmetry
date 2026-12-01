@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import subprocess
 import sys
 from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic, sleep
+from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
+
+from asymmetry.gui import single_instance
 
 pytestmark = pytest.mark.gui
 
@@ -21,11 +28,13 @@ from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QMessageBox
 
-from asymmetry.gui import app
+from asymmetry.gui import app, single_instance
 from asymmetry.gui.utils import app_data
 
 root = Path(sys.argv[1])
 launch = sys.argv[2]
+runtime = Path(sys.argv[3])
+single_instance._runtime_directory = lambda: runtime
 check_tabs = launch == "two-projects"
 app_data.app_data_dir = lambda: root / "data"
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
@@ -61,6 +70,12 @@ def connect(client, *args):
     (root / f"{launch}.contact").touch()
     return original_connect(client, *args)
 
+def next_connection(server):
+    connection = original_next_connection(server)
+    if connection is not None:
+        QTimer.singleShot(0, server, (root / f"{launch}.accepted").touch)
+    return connection
+
 def prepare(worker):
     if launch == "startup":
         wait_for_file("prepare")
@@ -86,6 +101,11 @@ def prepare(worker):
                 self.showMinimized()
             record("ready")
 
+        def activate_existing(self, *args):
+            if launch == "token-primary":
+                assert args == (b"synthetic-wayland-token",)
+            super().activate_existing(*args)
+
         def raise_(self):
             super().raise_()
             if check_tabs:
@@ -106,6 +126,8 @@ def prepare(worker):
 QMessageBox.exec = prompt
 original_listen, QLocalServer.listen = QLocalServer.listen, listen
 original_connect, QLocalSocket.connectToServer = QLocalSocket.connectToServer, connect
+original_next_connection = QLocalServer.nextPendingConnection
+QLocalServer.nextPendingConnection = next_connection
 original_splash = app._create_splash_screen
 app._create_splash_screen = show_splash
 original_prepare = app._prepare_startup
@@ -122,6 +144,8 @@ except SystemExit as error:
 except OSError as error:
     record(str(error))
     raise
+if launch == "early":
+    assert "raised" in (root / "startup").read_text().splitlines()
 record("returned")
 """
 
@@ -131,15 +155,21 @@ def launches(tmp_path):
     script = tmp_path / "launch.py"
     script.write_text(_LAUNCH, encoding="utf-8")
     with ExitStack() as stack:
+        runtime = Path(stack.enter_context(TemporaryDirectory(prefix="asym870-")))
         processes = {}
 
-        def launch(name):
+        def launch(name, **environment):
             log = stack.enter_context((tmp_path / f"{name}.log").open("wb"))
             process = subprocess.Popen(
-                [sys.executable, str(script), str(tmp_path), name],
+                [sys.executable, str(script), str(tmp_path), name, str(runtime)],
                 stdout=log,
                 stderr=subprocess.STDOUT,
-                env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+                env={
+                    **os.environ,
+                    "QT_QPA_PLATFORM": "offscreen",
+                    "XDG_ACTIVATION_TOKEN": "",
+                    **environment,
+                },
             )
             stack.callback(process.wait, 5)
             stack.callback(process.kill)
@@ -167,11 +197,11 @@ def launches(tmp_path):
             ]
             pytest.fail(str(evidence))
 
-        yield launch, events, wait_for
+        yield launch, events, wait_for, runtime
 
 
 def test_relaunch_restores_the_existing_project_window(tmp_path, launches):
-    launch, events, wait_for = launches
+    launch, events, wait_for, _ = launches
     (tmp_path / "start").touch()
     primary = launch("two-projects")
     wait_for(lambda: "ready" in events("two-projects"))
@@ -187,7 +217,7 @@ def test_relaunch_restores_the_existing_project_window(tmp_path, launches):
 
 
 def test_simultaneous_launches_elect_one_primary(tmp_path, launches):
-    launch, events, wait_for = launches
+    launch, events, wait_for, _ = launches
     names = ("left", "right")
     for name in names:
         launch(name)
@@ -208,14 +238,14 @@ def test_simultaneous_launches_elect_one_primary(tmp_path, launches):
 
 
 def test_relaunch_recovers_after_primary_crash(tmp_path, launches):
-    launch, events, wait_for = launches
+    launch, events, wait_for, runtime = launches
     (tmp_path / "start").touch()
     first = launch("crashed")
     wait_for(lambda: "ready" in events("crashed"))
     first.kill()
     assert first.wait(5) != 0
-    lock = tmp_path / "data" / "gui-instance.lock"
-    assert lock.is_file()
+    (lock,) = runtime.glob("*.lock")
+    assert not list((tmp_path / "data").glob("*.lock"))
 
     second = launch("replacement")
     wait_for(lambda: "ready" in events("replacement"))
@@ -227,18 +257,18 @@ def test_relaunch_recovers_after_primary_crash(tmp_path, launches):
 
 
 def test_activation_waits_for_listen_and_survives_startup(tmp_path, launches):
-    launch, events, wait_for = launches
+    launch, events, wait_for, _ = launches
     (tmp_path / "start").touch()
     primary = launch("startup")
     wait_for(lambda: "elected" in events("startup"))
     secondary = launch("early")
     wait_for(lambda: (tmp_path / "early.contact").exists())
     (tmp_path / "listen").touch()
-    wait_for(lambda: "returned" in events("early"))
-    assert secondary.wait(5) == 0
-    assert events("early") == ["waiting", "returned"]
+    wait_for(lambda: (tmp_path / "startup.accepted").exists())
     assert "ready" not in events("startup")
     (tmp_path / "prepare").touch()
+    assert secondary.wait(10) == 0
+    assert events("early") == ["waiting", "returned"]
     wait_for(lambda: {"ready", "raised"} <= set(events("startup")))
     (tmp_path / "startup.close").touch()
     assert primary.wait(5) == 0
@@ -246,16 +276,92 @@ def test_activation_waits_for_listen_and_survives_startup(tmp_path, launches):
 
 
 def test_listen_failure_releases_the_instance_lock(tmp_path, launches):
-    launch, events, wait_for = launches
+    launch, events, wait_for, runtime = launches
     (tmp_path / "start").touch()
     first = launch("listen-failure")
     assert first.wait(5) != 0
     waiting, error = events("listen-failure")
     assert waiting == "waiting"
     assert error.startswith("Could not listen for Asymmetry launches:")
-    assert not (tmp_path / "data" / "gui-instance.lock").exists()
+    assert not list(runtime.glob("*.lock"))
 
     second = launch("after-listen-failure")
     wait_for(lambda: "ready" in events("after-listen-failure"))
     (tmp_path / "after-listen-failure.close").touch()
     assert second.wait(5) == 0
+
+
+def test_waiting_relaunch_becomes_primary_if_startup_crashes(tmp_path, launches):
+    launch, events, wait_for, runtime = launches
+    (tmp_path / "start").touch()
+    (tmp_path / "listen").touch()
+    primary = launch("startup")
+    wait_for(lambda: "splash" in events("startup"))
+    replacement = launch("waiting-relaunch")
+    wait_for(lambda: (tmp_path / "startup.accepted").exists())
+    primary.kill()
+    assert primary.wait(5) != 0
+
+    wait_for(lambda: {"ready", "returned"} & set(events("waiting-relaunch")))
+    assert events("waiting-relaunch") == ["waiting", "splash", "ready"]
+    (tmp_path / "waiting-relaunch.close").touch()
+    assert replacement.wait(5) == 0
+    assert not list(runtime.glob("*.lock"))
+
+
+def test_relaunch_delivers_only_the_optional_wayland_token(tmp_path, launches):
+    launch, events, wait_for, _ = launches
+    (tmp_path / "start").touch()
+    primary = launch("token-primary")
+    wait_for(lambda: "ready" in events("token-primary"))
+    secondary = launch("token-launch", XDG_ACTIVATION_TOKEN="synthetic-wayland-token")
+    assert secondary.wait(10) == 0
+    assert events("token-launch") == ["waiting", "returned"]
+    assert events("token-primary").count("raised") == 1
+    (tmp_path / "token-primary.close").touch()
+    assert primary.wait(5) == 0
+
+
+@pytest.mark.parametrize("old_qt", [False, True])
+@pytest.mark.parametrize("peer_pid", [321, 456, None])
+def test_windows_requires_the_pipe_owner_to_match_the_lock(monkeypatch, old_qt, peer_pid):
+    owner = (321, "localhost", "Asymmetry")
+    lock = SimpleNamespace(getLockInfo=lambda: (True, *owner) if old_qt else owner)
+    socket = SimpleNamespace(socketDescriptor=lambda: 0x100000001)
+
+    def read_pid(descriptor, pid):
+        assert descriptor == socket.socketDescriptor()
+        if peer_pid is None:
+            return False
+        pid._obj.value = peer_pid
+        return True
+
+    allow_focus = Mock(return_value=False)
+    win_dlls = SimpleNamespace(
+        kernel32=SimpleNamespace(GetNamedPipeServerProcessId=Mock(side_effect=read_pid)),
+        user32=SimpleNamespace(AllowSetForegroundWindow=allow_focus),
+    )
+    monkeypatch.setattr(ctypes, "windll", win_dlls, raising=False)
+
+    assert single_instance._authorize_windows_pipe(socket, lock) is (peer_pid == owner[0])
+    assert allow_focus.call_args_list == ([call(owner[0])] if peer_pid == owner[0] else [])
+
+
+def test_wayland_token_is_present_only_during_the_activation_request(qapp, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from asymmetry.gui.shell import ProjectShell
+
+    key = "XDG_ACTIVATION_TOKEN"
+    monkeypatch.setenv(key, "existing-token")
+    monkeypatch.setattr(QApplication, "platformName", lambda: "wayland")
+    shell = ProjectShell()
+    try:
+        shell.show()
+        observed = []
+        monkeypatch.setattr(shell, "activateWindow", lambda: observed.append(os.environ[key]))
+        shell.activate_existing(b"forwarded-token")
+        assert observed == ["forwarded-token"]
+        assert os.environ[key] == "existing-token"
+    finally:
+        shell.close()
