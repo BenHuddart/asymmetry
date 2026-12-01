@@ -197,6 +197,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Default seeds and model-comparison plots use observations with defined ratios
+  and nonzero variance. Those observations also frame the Grouping preview.
+- Run surveys report precession as unavailable when a reduction has no usable
+  observations.
 - Warn about missing run numbers only when at least three distinct runs load successfully.
 - Use project File shortcuts from modeless windows such as **Fitted parameters**.
   Project-specific shortcuts select and act on the window's owning tab.

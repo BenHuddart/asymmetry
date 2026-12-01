@@ -1341,9 +1341,10 @@ with a bar for its difference Δ from the best fit, its evidence weight
 from each fit's stored χ², counting :math:`k` as its free parameters and
 :math:`n` as the points it fitted, with the definitions given in
 :ref:`the Fit Wizard's ranking metrics <fit-wizard-ranking-metrics>`. Click a row to make it **A** and **Pin as
-B** on another to set it beside A: the run's data are drawn with A solid and B
-dashed above their normalised residuals, and a table sets A's parameter values
-beside B's. **Open A in the Single tab** opens A as the run's open fit.
+B** on another to set it beside A. The overlay draws the run's
+:ref:`usable observations <asymmetry-error-fallback>` with A solid and B dashed
+above their normalised residuals. The table shows A's parameter values alongside
+B's. **Open A in the Single tab** opens A as the run's open fit.
 
 An information criterion compares descriptions of *the same data*. Asymmetry
 also checks captured sampled coordinates, values, retained errors, usable

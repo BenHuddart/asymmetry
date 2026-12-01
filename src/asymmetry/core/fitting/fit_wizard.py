@@ -38,7 +38,12 @@ from asymmetry.core.fitting.information_criteria import (
     ranking_is_available,
     ranking_value,
 )
-from asymmetry.core.fitting.likelihood import Objective, dataset_observations, gaussian_selection
+from asymmetry.core.fitting.likelihood import (
+    FitInputError,
+    Objective,
+    dataset_observations,
+    gaussian_selection,
+)
 from asymmetry.core.fitting.model_comparison import bound_side
 from asymmetry.core.fitting.models import field_decoupling_threshold_gauss
 from asymmetry.core.fitting.parameters import (
@@ -75,6 +80,7 @@ from asymmetry.core.fitting.result_payload import (
 from asymmetry.core.fitting.seeding import (
     phase_seed_from_sign,
     record_scale_estimate,
+    record_scale_samples,
     record_scale_window_counts,
 )
 from asymmetry.core.fitting.spectral import field_gauss_to_frequency_mhz
@@ -552,29 +558,27 @@ def fingerprint_spectrum(
 ) -> SpectrumFingerprint:
     """Extract deterministic features used to shortlist candidate models.
 
-    ``peak_analysis`` lets a caller that has already run
-    :func:`~asymmetry.core.fitting.peak_detection.analyze_dataset_peaks` hand
-    the result in.  That is not (only) about saving a transform: without it the
-    damped-line candidate carried here and the ``early_fft`` peaks that seed the
-    candidates are two independent computations of the same thing, free to
-    disagree once the merge policy drops one of them.  Passed in, they are the
-    same peaks by construction.
+    Pass a precomputed ``peak_analysis`` to share the merged peaks between
+    the damped-line fingerprint and the candidate seeds. The scale estimate
+    uses the same observations as the record-scale seeding layer.
     """
     if cancel_check is not None:
         cancel_check()
+    usable_time, usable_y = record_scale_samples(dataset)
+    if not usable_time.size:
+        raise FitInputError(
+            f"run {dataset.run_number}: no usable observations for the record scale"
+        )
+    initial_amplitude_estimate, tail_estimate = record_scale_estimate(usable_time, usable_y)
     view = (
         diagnostic
         if diagnostic is not None
         else prepare_diagnostic_observation(dataset, cancel_check=cancel_check)
     )
-    n_points = max(int(dataset.n_points), 1)
-    early_count, late_count = record_scale_window_counts(n_points)
+    n_points = dataset.n_points
 
     y = np.asarray(dataset.asymmetry, dtype=float)
     t = np.asarray(dataset.time, dtype=float)
-    # The same (amplitude, tail) reading the parameter-seeding layers use, so a
-    # wizard candidate and a hand-built model start from one estimate.
-    initial_amplitude_estimate, tail_estimate = record_scale_estimate(t, y)
 
     centered = y - tail_estimate
     zero_crossings = _count_zero_crossings(centered)
@@ -582,15 +586,9 @@ def fingerprint_spectrum(
     smoothed_zero_crossings = _count_zero_crossings(smoothed_centered)
     smoothed_turning_points = _count_turning_points(smoothed_centered)
 
-    # Fingerprint the same SNR-truncated window the peak detector uses.  Real
-    # μSR error bars grow exponentially with time (capped at 100 %); over the
-    # full record the pure-noise late tail both whitens the FFT and — because
-    # the smoothed decay/slope features are then computed over noise — reads as
-    # a monotonic non-oscillatory envelope, so clean TF precession is mislabelled
-    # as KT/multi-rate.  Truncating to the informative early window fixes both.
-    # Flat-error records (constant σ) truncate to the full length, so this is a
-    # no-op there.  Purely early-time features (curvature, early mean) are
-    # unaffected; the effective window only ever discards the noisy tail.
+    # Use the peak detector's SNR window for decay and slope. In μSR, σ grows
+    # as the counts decay, so the late noise can mimic a monotonic envelope
+    # and obscure TF precession. A flat-error record keeps its full window.
     error_full = np.asarray(dataset.error, dtype=float)
     fft_end = effective_analysis_window(t, error_full)
     t_win = t[:fft_end]
@@ -654,13 +652,11 @@ def fingerprint_spectrum(
         initial_amplitude_estimate,
     )
 
-    mid_start = early_count
-    mid_stop = max(mid_start + 1, n_points - late_count)
-    if mid_stop > mid_start:
-        dip_minimum = float(np.min(y[mid_start:mid_stop]))
-    else:
-        dip_minimum = float(np.min(y))
-    signal_scale = max(abs(initial_amplitude_estimate), np.ptp(y), _EPS)
+    early_count, late_count = record_scale_window_counts(usable_y.size)
+    mid_stop = max(early_count + 1, usable_y.size - late_count)
+    middle = usable_y[early_count:mid_stop]
+    dip_minimum = float(np.min(middle if middle.size else usable_y))
+    signal_scale = max(abs(initial_amplitude_estimate), np.ptp(usable_y), _EPS)
     late_time_dip_recovery_score = max(0.0, tail_estimate - dip_minimum) / signal_scale
 
     # A genuine damped precession seen in a tight early-time window (e.g. an

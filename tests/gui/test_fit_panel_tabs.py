@@ -3684,7 +3684,6 @@ def test_restore_preserves_out_of_range_link_group(qapp: QApplication) -> None:
     tab.restore_state(state)
     combo = _row_link_combo(tab, "Lambda")
     assert _link_group_combo_value_for(combo) == 7
-    # And it round-trips back out.
     restored = {p["name"]: p for p in tab.get_state()["parameters"]}
     assert restored["Lambda"]["link_group"] == 7
 
@@ -3721,7 +3720,7 @@ def test_rebinding_equivalent_fit_members_keeps_the_grouped_context(
     _prepared_grouped_context(tab)
     assert calls == [700]
 
-    tab.set_current_dataset(replace(dataset, time=dataset.time[1:]))
+    tab.set_current_dataset(dataset.time_range(float(dataset.time[1])))
     _prepared_grouped_context(tab)
     assert calls == [700, 700]
 

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.data.ratio_validity import RatioReason, RatioValidity
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.fit_wizard import fingerprint_spectrum
+from asymmetry.core.fitting.likelihood import FitInputError
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
 from asymmetry.core.fitting.seeding import (
     Seed,
@@ -46,6 +49,20 @@ def _decaying_record(*, amplitude: float = 20.0, tail: float = 3.0, n: int = 400
         asymmetry=asymmetry,
         error=np.full_like(time, 0.1),
         metadata={"run_number": 1},
+    )
+
+
+def _record_with_invalid_tail() -> MuonDataset:
+    time = 0.1 * np.arange(200)
+    usable = np.arange(time.size) < 160
+    reasons = np.where(usable, RatioReason.USABLE, RatioReason.ZERO_VARIANCE)
+    reasons[160] = RatioReason.UNDEFINED
+    return MuonDataset(
+        time=time,
+        asymmetry=np.where(usable, 5.0 + 20.0 * np.exp(-0.3 * time), -100.0),
+        error=np.where(usable, 0.1, 100.0),
+        metadata={"run_number": 1},
+        ratio_validity=RatioValidity(reasons),
     )
 
 
@@ -197,6 +214,71 @@ def test_record_scale_estimate_matches_the_wizard_fingerprint() -> None:
 
     assert amplitude == fingerprint.initial_amplitude_estimate
     assert tail == fingerprint.tail_estimate
+
+
+def test_record_scale_ignores_invalid_ratio_bins_in_seeds_and_wizard() -> None:
+    dataset = _record_with_invalid_tail()
+    usable = dataset.ratio_validity.reasons == RatioReason.USABLE
+    amplitude, tail = record_scale_estimate(dataset.time[usable], dataset.asymmetry[usable])
+
+    seeds = seed_parameters(_exponential_model(), SeedContext(dataset=dataset))
+    fingerprint = fingerprint_spectrum(dataset)
+
+    assert seeds["A_bg"].value == pytest.approx(5.0, abs=1.0)
+    assert 0.0 < seeds["A_1"].value < 25.0
+    assert (seeds["A_1"].value, seeds["A_bg"].value) == (amplitude, tail)
+    assert (fingerprint.initial_amplitude_estimate, fingerprint.tail_estimate) == (amplitude, tail)
+
+
+def test_unusable_bin_does_not_create_a_wizard_dip() -> None:
+    dataset = _decaying_record(tail=5.0, n=200)
+    asymmetry = dataset.asymmetry.copy()
+    asymmetry[100] = -100.0
+    reasons = np.full(dataset.n_points, RatioReason.USABLE)
+    reasons[100] = RatioReason.ZERO_VARIANCE
+    fingerprint = fingerprint_spectrum(
+        replace(dataset, asymmetry=asymmetry, ratio_validity=RatioValidity(reasons))
+    )
+
+    assert fingerprint.late_time_dip_recovery_score == 0.0
+    assert not fingerprint.kt_like_hint
+
+
+def test_line_amplitude_phase_uses_only_usable_observations() -> None:
+    model = _damped_oscillation_model()
+    dataset = _record_with_invalid_tail()
+    usable = dataset.ratio_validity.reasons == RatioReason.USABLE
+    cropped = MuonDataset(
+        time=dataset.time[usable],
+        asymmetry=dataset.asymmetry[usable],
+        error=dataset.error[usable],
+        metadata=dataset.metadata,
+    )
+    values = model.param_defaults | {"frequency": 0.25, "Lambda": 0.3}
+
+    expected = line_amplitude_phase_values(model, cropped, values)
+    assert expected.keys() == {"A_1", "phase", "A_bg"}
+    assert line_amplitude_phase_values(model, dataset, values) == expected
+
+
+@pytest.mark.parametrize("count", [0, 200])
+def test_empty_usable_record_contributes_no_scale_or_line_seed(count: int) -> None:
+    record = _record_with_invalid_tail()
+    dataset = replace(
+        record,
+        time=record.time[:count],
+        asymmetry=record.asymmetry[:count],
+        error=record.error[:count],
+        ratio_validity=RatioValidity(np.full(count, RatioReason.ZERO_VARIANCE)),
+    )
+    model = _damped_oscillation_model()
+
+    assert seed_parameters(model, SeedContext(dataset=dataset)) == seed_parameters(
+        model, SeedContext()
+    )
+    assert line_amplitude_phase_values(model, dataset, model.param_defaults) == {}
+    with pytest.raises(FitInputError, match="no usable observations for the record scale"):
+        fingerprint_spectrum(dataset)
 
 
 # ── layer 3: applied field ──────────────────────────────────────────────────

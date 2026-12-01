@@ -1,6 +1,6 @@
 """One figure overlaying a series' data with up to two candidates' fits.
 
-The top axes draw every run's asymmetry as small translucent markers with
+The top axes draw usable asymmetry observations as small translucent markers with
 candidate A's curve solid and B's dashed, one colour per run along the series
 axis. Below, one strip per run shows the normalised residuals (y − f)/σ, A in
 the run colour over B in grey, clipped to ±4σ. A candidate whose dense curves
@@ -17,6 +17,7 @@ import numpy as np
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from asymmetry.core.fitting.likelihood import gaussian_selection
 from asymmetry.core.fitting.model_comparison import CandidateSummary, RunCurves, RunFit
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.plots import draw_zero_line, style_axes, style_figure
@@ -190,21 +191,23 @@ class SeriesFitCanvas(QWidget):
         overlay.set_ylabel("Asymmetry")
         a_curves = _curves_by_number(self._a)
         b_curves = _curves_by_number(self._b)
-        label_targets: list[float] = []
-        for dataset, colour in zip(self._datasets, self._colours, strict=True):
-            time = np.asarray(dataset.time, dtype=float)
-            asymmetry = np.asarray(dataset.asymmetry, dtype=float)
-            step = preview_stride(time.size, DISPLAY_POINTS_PER_RUN)
-            overlay.plot(
-                time[::step],
-                asymmetry[::step],
-                linestyle="none",
-                marker="o",
-                markersize=2.4,
-                markeredgewidth=0,
-                alpha=0.35,
-                color=colour,
-            )
+        label_targets: list[tuple[str, str, float]] = []
+        for dataset, label, colour in zip(self._datasets, self._labels, self._colours, strict=True):
+            mask = gaussian_selection(dataset).mask
+            time = np.asarray(dataset.time, dtype=float)[mask]
+            asymmetry = dataset.asymmetry_percent[mask]
+            if time.size:
+                step = preview_stride(time.size, DISPLAY_POINTS_PER_RUN)
+                overlay.plot(
+                    time[::step],
+                    asymmetry[::step],
+                    linestyle="none",
+                    marker="o",
+                    markersize=2.4,
+                    markeredgewidth=0,
+                    alpha=0.35,
+                    color=colour,
+                )
             run_number = int(dataset.run_number)
             if run_number in b_curves:
                 overlay.plot(
@@ -213,20 +216,23 @@ class SeriesFitCanvas(QWidget):
             if run_number in a_curves:
                 a_time, a_value = a_curves[run_number].fit
                 overlay.plot(a_time, a_value, color=colour, linewidth=1.7)
-                label_targets.append(float(a_value[-1]))
-            else:
+                label_targets.append((label, colour, float(a_value[-1])))
+            elif asymmetry.size:
                 tail = asymmetry[-max(1, asymmetry.size // 10) :]
-                label_targets.append(float(np.mean(tail)))
-        if self._datasets:
+                label_targets.append((label, colour, float(np.mean(tail))))
+            elif run_number in b_curves:
+                label_targets.append((label, colour, float(b_curves[run_number].fit[1][-1])))
+        time_grids = [d.time for d in self._datasets if d.n_points]
+        if time_grids:
             overlay.set_xlim(
-                min(float(np.min(d.time)) for d in self._datasets),
-                max(float(np.max(d.time)) for d in self._datasets),
+                min(float(np.min(time)) for time in time_grids),
+                max(float(np.max(time)) for time in time_grids),
             )
+        if label_targets:
             y_low, y_high = overlay.get_ylim()
-            fractions = [(target - y_low) / (y_high - y_low) for target in label_targets]
-            for label, colour, fraction in zip(
-                self._labels,
-                self._colours,
+            fractions = [(target - y_low) / (y_high - y_low) for _, _, target in label_targets]
+            for (label, colour, _), fraction in zip(
+                label_targets,
                 spread_labels(fractions, _LABEL_PX / overlay_height, 0.0, 1.0),
                 strict=True,
             ):

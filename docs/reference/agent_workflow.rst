@@ -432,9 +432,10 @@ dominant line is compared with the Larmor frequency of the recorded field,
        claim is evidence for neither. Compare the scan response and context
        before choosing a physical geometry.
    * - ``-``
-     - Not measured: no field is recorded, or its Larmor frequency is above
-       the record's Nyquist frequency. ``precession_note`` in the JSON says
-       which.
+     - The survey reports precession as unavailable when the file records no
+       field, the Larmor frequency exceeds Nyquist, or the reduction contains
+       no usable Gaussian observations. ``precession_note`` in the JSON gives the
+       reason.
 
 A run with no measurable precession (``prec`` ``none`` or ``-``) can still
 have its geometry named from the run's own logged field-coil readbacks — HiFi

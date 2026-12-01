@@ -257,6 +257,24 @@ def test_workflow_precession_uses_the_native_diagnostic_band(mode):
     assert evidence.frequency_mhz == pytest.approx(1.3, abs=1 / (4 * 200 * 0.1))
 
 
+@pytest.mark.parametrize("field", [0.0, 100.0])
+def test_workflow_precession_is_unavailable_for_zero_variance_observations(field):
+    from asymmetry.core.data.ratio_validity import RatioReason
+    from asymmetry.core.fitting.spectral import field_gauss_to_frequency_mhz
+    from asymmetry.core.workflow.reduction import ReductionSettings, reduce_run
+    from asymmetry.core.workflow.survey import precession_evidence
+
+    dataset = reduce_run(_run(np.zeros(200), np.full(200, 10000.0)), ReductionSettings())
+    assert dataset.n_points > 0
+    assert np.all(dataset.ratio_validity.reasons == RatioReason.ZERO_VARIANCE)
+
+    evidence = precession_evidence(dataset, field)
+
+    assert (evidence.state, evidence.frequency_mhz, evidence.snr) == (None, None, None)
+    assert evidence.larmor_mhz == field_gauss_to_frequency_mhz(field)
+    assert "no usable Gaussian observations" in evidence.note
+
+
 def test_native_diagnostic_does_not_fill_invalid_ratios_or_ignore_cancel():
     from asymmetry.core.fitting.engine import FitCancelledError
 
