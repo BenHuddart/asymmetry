@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtWidgets import QApplication, QProgressDialog, QPushButton
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset
@@ -343,6 +343,10 @@ def test_cancel_during_workspace_publication_retains_applied_workspace_owners(
     window.show()
     path = tmp_path / "saved.asymp"
     save_project(state, path)
+    previous = tmp_path / "projects"
+    previous.mkdir()
+    settings = QSettings()
+    settings.setValue("io/last_project_dir", str(previous))
     paint_beats = []
     plot_restore = window._plot_panel.restore_state
 
@@ -366,6 +370,7 @@ def test_cancel_during_workspace_publication_retains_applied_workspace_owners(
         assert paint_beats == [("Opening Project", True)]
         assert window._project_load_incomplete
         assert window._current_project_path == str(path)
+        assert settings.value("io/last_project_dir", "", str) == str(previous)
         assert -1 in window._project_model.datasets
         assert window._data_browser.get_dataset(-1) is not None
         assert "Project workspace restoration cancelled" in window.statusBar().currentMessage()

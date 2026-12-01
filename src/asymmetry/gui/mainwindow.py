@@ -276,7 +276,12 @@ from asymmetry.core.workflow.global_fit import (
 )
 from asymmetry.core.workflow.temperature import acquired_temperature_setpoint
 from asymmetry.gui.crash_log import open_log_folder
-from asymmetry.gui.export_paths import default_export_path, remember_export_path
+from asymmetry.gui.export_paths import (
+    default_export_path,
+    default_project_path,
+    remember_export_path,
+    remember_project_path,
+)
 from asymmetry.gui.fit_settings import fit_quality_confidence, set_fit_quality_confidence
 from asymmetry.gui.gle_settings import GleSetupDialog
 from asymmetry.gui.moment_tasks import MomentBatch, MomentInput, MomentReadout, MomentRecipe
@@ -5048,54 +5053,7 @@ class MainWindow(QMainWindow):
         return list(fit_report.entries(self._project_model, self._series_fallback_name))
 
     def _on_export_fit_report(self) -> None:
-        """Write the saved fit records to a human-readable text report."""
-        errors = [
-            f"Run {dataset.run_number}: {dataset.metadata['correction_error']}"
-            for dataset in self._data_browser.get_all_datasets()
-            if dataset.metadata.get("correction_error")
-        ]
-        if errors:
-            QMessageBox.warning(self, "Corrections incomplete", "\n".join(errors))
-            return
-        records = self._collect_latest_fit_records()
-        if not records:
-            self._log_panel.log("No fits to export.")
-            return
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export fit report", "fit_report.txt", "Text files (*.txt);;All files (*)"
-        )
-        if not path:
-            return
-        runs = tuple(
-            dataset.run
-            for dataset in self._data_browser.get_all_datasets()
-            if dataset.run is not None
-        )
-        verification = fit_report.ReportVerification(partial(array_content_key, parent=self))
-        report = fit_report.format_report(
-            records,
-            partial(
-                fit_report.saved_fit_observations,
-                self,
-                active=self._bound_saved_fits(),
-                runs=runs,
-                verification=verification,
-            ),
-            self._saved_fit_stale_reason,
-            self._cached_frequency_spectra,
-            self._project_model.data_group,
-            self._data_browser.get_dataset,
-            verification,
-        )
-        if report is None:
-            self._log_panel.log("Fit report export cancelled.", tag="fit")
-            return
-        try:
-            Path(path).write_text(report, encoding="utf-8")
-        except OSError as exc:
-            self._log_panel.log(f"ERROR writing fit report: {exc}")
-            return
-        self._log_panel.log(f"Exported fit report ({len(records)} fits) to {path}", tag="fit")
+        fit_report.export_report(self)
 
     def _should_launch_multi_group_fit_window(self) -> bool:
         """Return True when Fit should open the multi-group fit window."""
@@ -8339,41 +8297,39 @@ class MainWindow(QMainWindow):
         self._mark_dirty()
         self._log_panel.log(f"Applied MaxEnt-fitted deadtime to run {run_number}.")
 
-    def _maxent_export_result(self, run_number: int):
-        """Return the (result, config) stored for *run_number*, or None."""
-        return self._maxent_result_by_run.get(int(run_number))
-
     def _on_maxent_export_spectrum(self) -> None:
-        """Export the active run's MaxEnt spectrum as text."""
-        run_number = self._maxent_active_run_number_or_none()
-        stored = None if run_number is None else self._maxent_export_result(run_number)
-        if stored is None:
-            self._set_fourier_status("Run MaxEnt for this run before exporting the spectrum.")
-            return
-        result, config = stored
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export MaxEnt spectrum", f"maxent_{run_number}.txt", "Text files (*.txt)"
-        )
-        if not path:
-            return
-        Path(path).write_text(spectrum_to_text(result, config), encoding="utf-8")
-        self._set_fourier_status(f"Exported MaxEnt spectrum to {path}.", success=True)
+        self._export_maxent_result("spectrum", "txt", "Text files (*.txt)", spectrum_to_text)
 
     def _on_maxent_export_log(self) -> None:
-        """Export the active run's MaxEnt run log as text."""
+        self._export_maxent_result("log", "log", "Log files (*.log *.txt)", run_log_text)
+
+    def _export_maxent_result(
+        self,
+        kind: str,
+        extension: str,
+        file_filter: str,
+        format_text: Callable[[MaxEntResult, MaxEntConfig], str],
+    ) -> None:
         run_number = self._maxent_active_run_number_or_none()
-        stored = None if run_number is None else self._maxent_export_result(run_number)
-        if stored is None:
-            self._set_fourier_status("Run MaxEnt for this run before exporting the log.")
+        if run_number is None or (stored := self._maxent_result_by_run.get(run_number)) is None:
+            self._set_fourier_status(f"Run MaxEnt for this run before exporting the {kind}.")
             return
-        result, config = stored
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export MaxEnt log", f"maxent_{run_number}.log", "Log files (*.log *.txt)"
+            self,
+            f"Export MaxEnt {kind}",
+            default_export_path(f"maxent_{run_number}.{extension}"),
+            file_filter,
         )
         if not path:
             return
-        Path(path).write_text(run_log_text(result, config), encoding="utf-8")
-        self._set_fourier_status(f"Exported MaxEnt log to {path}.", success=True)
+        text = format_text(*stored)
+        try:
+            Path(path).write_text(text, encoding="utf-8")
+        except OSError as exc:
+            self._set_fourier_status(f"Could not export MaxEnt {kind}: {exc}")
+            return
+        remember_export_path(path)
+        self._set_fourier_status(f"Exported MaxEnt {kind} to {path}.", success=True)
 
     def _on_restart_maxent(self) -> None:
         """Drop resumable MaxEnt state for the active run."""
@@ -14545,7 +14501,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Open Project",
-            self._last_open_dir,
+            default_project_path(),
             _PROJECT_FILE_FILTER,
         )
         if path:
@@ -14601,11 +14557,13 @@ class MainWindow(QMainWindow):
 
     def _prompt_save_project_path(self) -> str | None:
         """Ask where to save; ``None`` when the user cancels the dialog."""
-        default = self._current_project_path or os.path.join(self._last_open_dir, "project.asymp")
+        filename = (
+            Path(self._current_project_path).name if self._current_project_path else "project.asymp"
+        )
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Save Project As",
-            default,
+            default_project_path(filename),
             _PROJECT_FILE_FILTER,
         )
         if not path:
@@ -14739,6 +14697,7 @@ class MainWindow(QMainWindow):
         self._project_load_incomplete = False
         previous_path = self._current_project_path
         self._current_project_path = path
+        remember_project_path(path)
         self._add_recent_project(path)
         self._update_window_title()
         self._log_panel.log(f"Project saved: {path}")
@@ -14895,6 +14854,8 @@ class MainWindow(QMainWindow):
                 self._restoring_project = False
             if snapshot is None:
                 self._current_project_path = project
+                if not self._project_load_incomplete:
+                    remember_project_path(project)
                 self._add_recent_project(project)
             else:
                 self._current_project_path = None

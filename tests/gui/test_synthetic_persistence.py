@@ -6,7 +6,7 @@ from copy import deepcopy
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QThread, QTimer
+from PySide6.QtCore import QSettings, QThread, QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 import asymmetry.core.io.persist_run as persistence
@@ -42,6 +42,29 @@ def save_action(browser):
 def test_preset_has_save_route(window, qapp):
     _add_synthetic(window)
     assert save_action(window._data_browser) is not None
+
+
+def test_save_as_nexus_remembers_the_verified_export_folder(window, tmp_path, monkeypatch):
+    _add_synthetic(window)
+    browser = window._data_browser
+    previous = tmp_path / "exports"
+    previous.mkdir()
+    settings = QSettings()
+    settings.setValue("io/last_export_dir", str(previous))
+    selected = tmp_path / "preset"
+    suggestions = []
+
+    def select_destination(parent, title, suggested, file_filter):
+        suggestions.append(suggested)
+        return str(selected), file_filter
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", select_destination)
+    save_action(browser).trigger()
+
+    assert suggestions == [str(previous / "SIM90001.nxs")]
+    assert browser.get_dataset(90001).run.source_file == str(selected.with_suffix(".nxs"))
+    assert selected.with_suffix(".nxs").is_file()
+    assert settings.value("io/last_export_dir", "", str) == str(selected.parent)
 
 
 def test_path_without_capture_stays_unsaved(window, qapp, tmp_path):
@@ -107,13 +130,17 @@ def test_verified_save_preserves_settings_history_and_actual_project_reopen(
     restored.close()
 
 
-def test_file_dialog_cancel_keeps_memory_owner(window, qapp, monkeypatch):
+def test_file_dialog_cancel_keeps_memory_owner(window, qapp, tmp_path, monkeypatch):
     _add_synthetic(window)
     ds = window._data_browser.get_dataset(90001)
+    previous = tmp_path / "exports"
+    settings = QSettings()
+    settings.setValue("io/last_export_dir", str(previous))
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: ("", ""))
     save_action(window._data_browser).trigger()
     assert ds.run.source_file == ""
     assert ds.run.source_binding.observed is None
+    assert settings.value("io/last_export_dir", "", str) == str(previous)
 
 
 @pytest.mark.parametrize("failure", ["write", "verification"])
@@ -122,6 +149,9 @@ def test_failure_leaves_owner_and_existing_destination_intact(
 ):
     _add_synthetic(window)
     ds = window._data_browser.get_dataset(90001)
+    previous = tmp_path / "exports"
+    settings = QSettings()
+    settings.setValue("io/last_export_dir", str(previous))
     path = tmp_path / "existing.nxs"
     path.write_bytes(b"old destination")
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(path), ""))
@@ -144,6 +174,7 @@ def test_failure_leaves_owner_and_existing_destination_intact(
         monkeypatch.setattr(persistence, "load", corrupt)
     save_action(window._data_browser).trigger()
     assert messages
+    assert settings.value("io/last_export_dir", "", str) == str(previous)
     assert ds.run.source_file == ""
     assert ds.run.source_binding.observed is None
     assert all(hist.counts.flags.writeable for hist in ds.run.histograms)
@@ -162,6 +193,9 @@ def test_worker_io_keeps_heartbeat_and_discards_obsolete_completion(
     browser = window._data_browser
     ds = browser.get_dataset(90001)
     path = tmp_path / "captured.nxs"
+    previous = tmp_path / "exports"
+    settings = QSettings()
+    settings.setValue("io/last_export_dir", str(previous))
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(path), ""))
     entered = threading.Event()
     release = threading.Event()
@@ -209,6 +243,7 @@ def test_worker_io_keeps_heartbeat_and_discards_obsolete_completion(
     assert threads and all(thread != qapp.thread() for thread in threads)
     assert ds.run.source_file == ("different.nxs" if change == "source" else "")
     assert ds.run.source_binding.observed is None
+    assert settings.value("io/last_export_dir", "", str) == str(previous)
     if change == "cancel":
         assert not path.exists()
     assert not list(tmp_path.glob(".*.nxs"))

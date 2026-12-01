@@ -418,6 +418,8 @@ closes its previews and cancels their tasks through `close_gle_previews`.
 - **No `QApplication.processEvents(`** in `gui/` outside the `app.py` startup
   allowlist — use `TaskRunner`, the chunked progress runner, or a nested
   `QEventLoop` (see "Keeping the GUI responsive").
+- **No nonempty string or f-string literal as the save dialog's default path**
+  in `gui/` — use `default_export_path` or `default_project_path`.
 - **Test files** live under a sanctioned `tests/<subpackage>/`.
 
 When a review comment exposes a new rule, encode it here and in

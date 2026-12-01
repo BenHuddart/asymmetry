@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,
+  and project dialogs remember their own folder.
+
 - Exported fit reports give parameter units, the data file and its reduction
   settings, and mark fits that no longer match their data as historical.
 

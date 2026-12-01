@@ -67,6 +67,7 @@ from asymmetry.core.simulate import (
     simulate_two_period_run,
     total_events_of,
 )
+from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.panels.fit_function_builder import FitFunctionBuilderDialog
 from asymmetry.gui.tasks import TaskRunner
 
@@ -187,7 +188,7 @@ class _SimulateDialogBase(QDialog):
         path, _selected = QFileDialog.getSaveFileName(
             self,
             "Save Synthetic Run as NeXus",
-            f"SIM{self._last_run.run_number}.nxs",
+            default_export_path(f"SIM{self._last_run.run_number}.nxs"),
             "NeXus files (*.nxs)",
         )
         if not path:
@@ -197,6 +198,7 @@ class _SimulateDialogBase(QDialog):
         except (OSError, ValueError, ImportError) as exc:
             QMessageBox.warning(self, error_title, str(exc))
             return
+        remember_export_path(path)
         self._status_label.setText(f"Saved SIM {self._last_run.run_number} to {path}.")
 
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.io.persist_run import persist_histogram_run
 from asymmetry.core.transform.preparation import histogram_observation, prepare_histogram_asymmetry
+from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.tasks import check_task_cancelled
 from asymmetry.gui.utils.scientific_input import ScientificInputDialog
 
@@ -29,7 +30,7 @@ def save_histogram_run(browser: DataBrowserPanel, run_number: int) -> None:
     observation = dataset.histogram_observation
     recipe = dataset.effective_recipe
     path, _ = QFileDialog.getSaveFileName(
-        browser, "Save as NeXus", f"SIM{run_number}.nxs", "NeXus files (*.nxs)"
+        browser, "Save as NeXus", default_export_path(f"SIM{run_number}.nxs"), "NeXus files (*.nxs)"
     )
     if not path:
         return
@@ -128,6 +129,7 @@ def save_histogram_run(browser: DataBrowserPanel, run_number: int) -> None:
     if result is None:
         return
     saved, dataset.histogram_observation, dataset.effective_recipe = result
+    remember_export_path(saved.source_file)
     run.source_file = saved.source_file
     run.source_binding = saved.source_binding
     dataset.metadata["grouping_overrides"] = True

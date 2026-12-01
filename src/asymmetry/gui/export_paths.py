@@ -1,4 +1,4 @@
-"""Shared helpers for remembering export locations across GUI dialogs."""
+"""Remembered export and project locations for GUI file dialogs."""
 
 from __future__ import annotations
 
@@ -8,30 +8,42 @@ from PySide6.QtCore import QSettings
 
 _EXPORT_DIR_KEY = "io/last_export_dir"
 _OPEN_DIR_KEY = "io/last_open_dir"
+_PROJECT_DIR_KEY = "io/last_project_dir"
+
+
+def _default_path(directory_key: str, default_name: str) -> str:
+    settings = QSettings()
+    base_dir = settings.value(directory_key, "", str) or settings.value(_OPEN_DIR_KEY, "", str)
+    return str((Path(base_dir) if base_dir else Path.home()) / default_name)
+
+
+def _remember_path(directory_key: str, selected_path: str) -> None:
+    path = Path(selected_path).expanduser()
+    try:
+        parent = path.resolve().parent
+    except (OSError, RuntimeError):
+        parent = path.absolute().parent
+    QSettings().setValue(directory_key, str(parent))
 
 
 def default_export_path(default_name: str) -> str:
-    """Return a save-path suggestion rooted at the remembered export directory."""
-    settings = QSettings()
-    base_dir = settings.value(_EXPORT_DIR_KEY, "", str)
-    if not base_dir:
-        base_dir = settings.value(_OPEN_DIR_KEY, "", str)
-
-    if base_dir:
-        return str(Path(base_dir) / default_name)
-    return str(Path.home() / default_name)
+    """Suggest a filename in the export folder, then the data folder or home."""
+    return _default_path(_EXPORT_DIR_KEY, default_name)
 
 
 def remember_export_path(selected_path: str) -> None:
-    """Persist parent directory for future export dialogs."""
-    try:
-        parent = str(Path(selected_path).expanduser().resolve().parent)
-    except Exception:
-        parent = str(Path(selected_path).expanduser().parent)
+    """Remember the parent directory of a completed export."""
+    _remember_path(_EXPORT_DIR_KEY, selected_path)
 
-    if parent:
-        settings = QSettings()
-        settings.setValue(_EXPORT_DIR_KEY, parent)
+
+def default_project_path(default_name: str = "") -> str:
+    """Suggest a project directory or filename, falling back to data or home."""
+    return _default_path(_PROJECT_DIR_KEY, default_name)
+
+
+def remember_project_path(selected_path: str) -> None:
+    """Remember the parent directory of a successfully opened or saved project."""
+    _remember_path(_PROJECT_DIR_KEY, selected_path)
 
 
 def resolve_gle_export_paths(

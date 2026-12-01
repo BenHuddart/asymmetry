@@ -9,6 +9,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QFileDialog  # noqa: E402
 
 from asymmetry.core import computation  # noqa: E402
@@ -182,6 +183,10 @@ def test_cancelling_fit_report_verification_keeps_the_existing_file(mw, monkeypa
     assert len(mw._collect_latest_fit_records()) == 2
     report = tmp_path / "report.txt"
     report.write_bytes(b"existing report\n")
+    settings = QSettings()
+    previous = tmp_path / "exports"
+    previous.mkdir()
+    settings.setValue("io/last_export_dir", str(previous))
     checks = []
 
     def cancel(dialog, *_args, **_kwargs):
@@ -194,6 +199,7 @@ def test_cancelling_fit_report_verification_keeps_the_existing_file(mw, monkeypa
     mw._on_export_fit_report()
     assert len(checks) == 1
     assert report.read_bytes() == b"existing report\n"
+    assert settings.value("io/last_export_dir", "", str) == str(previous)
 
 
 def _show_lab_fit_targets(mw, bunch):

@@ -3,6 +3,9 @@
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
+from pathlib import Path
+
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting.fit_log import FitLog
@@ -13,7 +16,9 @@ from asymmetry.core.fitting.input_attribution import (
 from asymmetry.core.representation import FitSeries, FitSlot, Representation, RepresentationType
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.rotating_frame import ROTATED_PROJECTIONS
+from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.utils import fit_inputs
+from asymmetry.gui.utils.reduction_cache import array_content_key
 
 FitReportBinding = tuple[int, Representation, str | None]
 FitObservation = Callable[[], tuple[MuonDataset, ...]]
@@ -196,3 +201,58 @@ def format_report(
         titles=(title for title, _, _ in entries),
         historical=historical,
     )
+
+
+def export_report(window) -> None:
+    """Write the saved fit records to a human-readable text report."""
+    errors = [
+        f"Run {dataset.run_number}: {dataset.metadata['correction_error']}"
+        for dataset in window._data_browser.get_all_datasets()
+        if dataset.metadata.get("correction_error")
+    ]
+    if errors:
+        QMessageBox.warning(window, "Corrections incomplete", "\n".join(errors))
+        return
+    records = window._collect_latest_fit_records()
+    if not records:
+        window._log_panel.log("No fits to export.")
+        return
+    path, _ = QFileDialog.getSaveFileName(
+        window,
+        "Export fit report",
+        default_export_path("fit_report.txt"),
+        "Text files (*.txt);;All files (*)",
+    )
+    if not path:
+        return
+    runs = tuple(
+        dataset.run
+        for dataset in window._data_browser.get_all_datasets()
+        if dataset.run is not None
+    )
+    verification = ReportVerification(partial(array_content_key, parent=window))
+    report = format_report(
+        records,
+        partial(
+            saved_fit_observations,
+            window,
+            active=window._bound_saved_fits(),
+            runs=runs,
+            verification=verification,
+        ),
+        window._saved_fit_stale_reason,
+        window._cached_frequency_spectra,
+        window._project_model.data_group,
+        window._data_browser.get_dataset,
+        verification,
+    )
+    if report is None:
+        window._log_panel.log("Fit report export cancelled.", tag="fit")
+        return
+    try:
+        Path(path).write_text(report, encoding="utf-8")
+    except OSError as exc:
+        window._log_panel.log(f"ERROR writing fit report: {exc}")
+        return
+    remember_export_path(path)
+    window._log_panel.log(f"Exported fit report ({len(records)} fits) to {path}", tag="fit")

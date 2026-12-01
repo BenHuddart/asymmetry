@@ -1,4 +1,4 @@
-"""Immutable CI event-base selection and actual workflow integration."""
+"""CI structural check configuration and save-dialog path enforcement."""
 
 import json
 from pathlib import Path
@@ -114,3 +114,25 @@ def test_workflow_base_fetch_uses_the_validated_selector(tmp_path, monkeypatch):
 def test_empty_explicit_base_cannot_be_combined_with_another_mode(ci, snapshot):
     with pytest.raises(ValueError):
         _load_harness()._maintenance.requested_base("", ci, snapshot)
+
+
+@pytest.mark.parametrize(
+    "call,expected",
+    [
+        ('QFileDialog.getSaveFileName(self, "T", "x.txt", "Text files (*.txt)")', 1),
+        ('QFileDialog.getSaveFileName(\n    self, "T", f"run_{run}.txt"\n)', 1),
+        ('getSaveFileName(parent=self, caption="T", dir="x.txt")', 1),
+        ('QFileDialog.getSaveFileName(self, "T", default_export_path("x.txt"))', 0),
+        ('QFileDialog.getSaveFileName(self, "T", "", "Text files (*.txt)")', 0),
+        ('QFileDialog.getSaveFileName(parent=self, caption="T", dir="")', 0),
+        ('QFileDialog.getSaveFileName(self, "T")', 0),
+        ('QFileDialog.getOpenFileName(self, "T", "x.txt")', 0),
+    ],
+)
+def test_save_dialog_path_literal_ratchet(tmp_path, call, expected):
+    source = tmp_path / "dialog.py"
+    source.write_text(f"# Save dialog\n{call}\n", encoding="utf-8")
+
+    failures = _load_harness().find_literal_save_dialog_paths(tmp_path)
+
+    assert [(failure.path, failure.line) for failure in failures] == [(source, 2)] * expected
