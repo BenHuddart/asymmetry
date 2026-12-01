@@ -374,8 +374,6 @@ def _render(
     ]
     from asymmetry.core.workflow.series import envelope_summary
 
-    # What the trend itself shows is printed whether or not a law is fitted
-    # to it: a law answers one question, these name the others.
     change = envelope_summary(trend)
     readings = [
         *([change] if change is not None else []),
@@ -952,8 +950,6 @@ def _doublet_hint(series: dict[str, Any], trend) -> list[str]:
     ]
 
 
-#: The share of the relaxing amplitude one term must gain or lose between the
-#: scan's two ends before the relaxation is called a different shape.
 _WEIGHT_SHIFT = 0.5
 
 
@@ -966,8 +962,6 @@ def _weight_shift(series: dict[str, Any], trend) -> list[str]:
     if series["kind"] in DERIVED_SERIES_KINDS or any("*" in term for term in terms):
         return []
     model = CompositeModel.from_expression(series["expression"])
-    # (shape, amplitude, rate) per relaxing term: a term whose rate is zero
-    # within its error relaxes nothing, whatever amplitude it carries.
     shaped = [
         (
             component.name,
@@ -1144,11 +1138,7 @@ _LAW_AXES: dict[str, frozenset[str]] = {
 def _render_fit(
     fit: dict[str, Any], free_params: list[str], law_steps: Sequence[str] = ()
 ) -> list[str]:
-    """The fit block: model, range, parameters with errors, verdict and what was left out.
-
-    *law_steps* — what this law asks next — follow the verdict and replace the generic
-    advice to hold an undetermined parameter.
-    """
+    """Render the fitted law, its quantified results, verdict and exclusions."""
     lo, hi = fit["x_fitted"]
     lines = [
         f"Fit of {fit['expression']} to {fit['param']} against {fit['order_key']}, over the "
@@ -1271,6 +1261,13 @@ def _render_fit(
             f"NOTE: {law} is a law in {' or '.join(sorted(_LAW_AXES[law]))}, and this trend is "
             f"against {fit['order_key']}: its parameters have no physical meaning here. Describe "
             f"the trend in plain words, or fit it against the axis the law is written in."
+        )
+    axis = fit["order_key"]
+    units = {"temperature": " K", "sample_temperature_logged": " K", "field": " G", "run": " run"}
+    for point in fit.get("extrema", ()):
+        uncertainty = f" ± {point['x_err']:.2g}" if point["x_err"] is not None else ""
+        lines.append(
+            f"Fitted {point['kind']} at {axis} = {point['x']:.8g}{uncertainty}{units.get(axis, '')}"
         )
     if fit["turning_point"] is not None:
         lines.append(

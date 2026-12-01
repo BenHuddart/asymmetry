@@ -51,6 +51,7 @@ from asymmetry.core.fitting.sc import models as sc_models
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
 from asymmetry.core.fitting.trend_result import (
     ColumnErrorSource,
+    TrendFitSupport,
     column_error_source,
     effective_variance_residual,
     no_trend_points_message,
@@ -3778,13 +3779,7 @@ def fit_parameter_model(
     width_context: TrendWidthContext | None = None,
     yerr_estimated: NDArray[np.bool_] | None = None,
 ) -> ParameterModelFitResult:
-    """Fit parameter-vs-x observations with optional captured width context.
-
-    Windows select a union of intervals; otherwise x_min/x_max bound the fit.
-    Supplied x-errors use effective variance with physical y-errors, and are
-    ignored for unit/scatter weights. Extra starts use the recorded seed.
-    Known Gaussian widths require explicit conversion at Brandt consumers;
-    generic observations with unknown provenance retain their existing meaning."""
+    """Fit parameter-vs-x observations with the selected weights and windows."""
     if cancel_check is not None:
         cancel_check()
     error_mode = ErrorMode(error_mode)
@@ -3900,6 +3895,10 @@ def fit_parameter_model(
             computation_revision=computation.COMPUTATION_REVISION,
         )
 
+    if best_result.success:
+        best_result.fitted_support = TrendFitSupport(
+            tuple(x_fit.tolist()), tuple((float(lo), float(hi)) for lo, hi in windows or ())
+        )
     best_result.error_mode = error_mode.value
     best_result.error_value = error_value
     if error_mode.uses_column:

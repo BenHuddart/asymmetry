@@ -1,17 +1,4 @@
-"""Trend model-fit dialog fitting an EuO order parameter ν(T).
-
-Drives the real :class:`~asymmetry.gui.panels.model_fit_dialog.ModelFitDialog`
-on a synthetic EuO spontaneous-precession-frequency trend ν(T) crossing the
-Curie point (Tc = 69 K), the same archetype the parameter-trending page uses.
-The dialog defaults to the ``OrderParameter`` component (an order-parameter
-observable versus temperature), so we drive its live ``_run_fit`` to
-convergence and grab the split view: controls and range cards on the left, the
-live preview with the converged curve on the right.
-
-Companion screenshot to the "Fitting a trend model" section of
-:doc:`/reference/parameter_trending`. Marked ``requires_fit = True`` because it
-runs a real iminuit fit at capture time.
-"""
+"""Trend model-fit dialog with a fitted cubic minimum and error-mode variants."""
 
 from __future__ import annotations
 
@@ -26,42 +13,50 @@ from ._base import CaptureContext, Scenario, register
 
 class TrendModelFitDialogScenario(Scenario):
     name = "trend_model_fit_dialog"
-    description = (
-        "Trend model-fit dialog: OrderParameter fit of an EuO ν(T) trend, "
-        "with range cards, parameter table, and the live preview curve."
-    )
-    # Keep the width comfortably above the dialog's 900px preview-collapse
-    # threshold so the split view (controls + preview) is captured intact.
+    description = "Trend model-fit dialog showing a cubic steering minimum and its uncertainty"
     size = (1180, 720)
     requires_fit = True
     include_y_errors = True
     stabilise_errors = False
+    show_extremum = True
 
-    def capture(self, ctx: CaptureContext) -> Path:  # noqa: D401
+    def build_dialog(self):
         import numpy as np
 
-        from asymmetry.core.fitting.trend_result import ErrorMode
+        from asymmetry.core.fitting.parameter_models import (
+            ModelFitRange,
+            ParameterCompositeModel,
+            ParameterModelFit,
+        )
+        from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+        from asymmetry.core.fitting.seeding import seed_trend_parameters
         from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 
-        # Synthetic ν(T) from the EuO order parameter, one point per scan run
-        # (deterministic: fixed seed). ν(T) = ν0 (1 − T/Tc)^β below Tc, 0 above.
-        nu_0_mhz = 28.0
-        beta = 0.40
-        temperature = np.array([30.0, 40.0, 50.0, 58.0, 63.0, 66.0, 68.0])
-        order = np.clip(1.0 - temperature / TC_EUO_K, 0.0, None) ** beta
-        rng = np.random.default_rng(31)
-        nu = nu_0_mhz * order + rng.normal(0.0, 0.25, temperature.shape)
-        nu_err = np.full_like(temperature, 0.4) if self.include_y_errors else None
-        if self.stabilise_errors:
-            nu_err[0] = 0.08
-
-        dialog = ModelFitDialog(
-            parameter_name="frequency",
-            x_key="temperature",
-            x_values=temperature,
-            y_values=nu,
-            y_errors=nu_err,
+        current = np.linspace(-1.0, 1.0, 13)
+        displaced = current + 0.06  # Steering current relative to the −0.06 A minimum.
+        y = 0.04 + 0.03 * displaced**2 + 0.009 * displaced**3
+        rng = np.random.default_rng(862)
+        y += rng.normal(0.0, 0.0004, current.shape)
+        model = ParameterCompositeModel(["Cubic"])
+        seeds = seed_trend_parameters(model, current, y)
+        parameters = ParameterSet([Parameter(name, seed.value) for name, seed in seeds.items()])
+        fit = ParameterModelFit(
+            "A", "custom:current", ranges=[ModelFitRange(-1.0, 1.0, model, parameters)]
         )
+        return ModelFitDialog(
+            "A",
+            "custom:current",
+            current,
+            y,
+            np.full_like(current, 0.0004),
+            existing_fit=fit,
+            x_label="Steering current (A)",
+        )
+
+    def capture(self, ctx: CaptureContext) -> Path:
+        from asymmetry.core.fitting.trend_result import ErrorMode
+
+        dialog = self.build_dialog()
         dialog.resize(*self.size)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         if self.stabilise_errors:
@@ -71,10 +66,6 @@ class TrendModelFitDialogScenario(Scenario):
         dialog.show()
         _pump_events(200)
 
-        # Drive the live fit on the (single) default OrderParameter range, then
-        # poll to completion rather than sleeping — the fit and the preview
-        # sample both run off the GUI thread. A 7-point fit is milliseconds; the
-        # correctness of the wait is what keeps placeholder junk out of the shot.
         dialog._run_fit(0)
         _wait_until(
             lambda: (
@@ -94,7 +85,14 @@ class TrendModelFitDialogScenario(Scenario):
 
         result = dialog._fit.ranges[0].result
         if result is None or not result.success:
-            raise RuntimeError("EuO order-parameter fit did not converge for the screenshot")
+            raise RuntimeError(f"{self.name} requires a converged trend fit")
+        if self.show_extremum and (
+            "Fitted minimum at Steering current" not in dialog._quality_label.text()
+            or "±" not in dialog._quality_label.text()
+        ):
+            raise RuntimeError(
+                "The cubic trend screenshot requires the fitted minimum and its error"
+            )
         if self.stabilise_errors and not result.column_error_floor_applied:
             raise RuntimeError("The stabilised trend screenshot requires an active error floor")
         if (
@@ -143,7 +141,26 @@ def _wait_until(predicate, *, timeout_ms: int, poll_ms: int = 30) -> None:
 register(TrendModelFitDialogScenario())
 
 
-class TrendModelFitUnitWeightsScenario(TrendModelFitDialogScenario):
+class TrendModelFitErrorModesScenario(TrendModelFitDialogScenario):
+    show_extremum = False
+
+    def build_dialog(self):
+        import numpy as np
+
+        from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
+
+        # Synthetic spontaneous precession below the EuO Curie point.
+        temperature = np.array([30.0, 40.0, 50.0, 58.0, 63.0, 66.0, 68.0])
+        rng = np.random.default_rng(31)
+        order = np.clip(1.0 - temperature / TC_EUO_K, 0.0, None) ** 0.40
+        frequency = 28.0 * order + rng.normal(0.0, 0.25, temperature.shape)
+        errors = np.full_like(temperature, 0.4) if self.include_y_errors else None
+        if self.stabilise_errors:
+            errors[0] = 0.08
+        return ModelFitDialog("frequency", "temperature", temperature, frequency, errors)
+
+
+class TrendModelFitUnitWeightsScenario(TrendModelFitErrorModesScenario):
     name = "trend_model_fit_unit_weights"
     description = "Column trend fit with assumed unit y errors and its quality explanation"
     include_y_errors = False
@@ -152,7 +169,7 @@ class TrendModelFitUnitWeightsScenario(TrendModelFitDialogScenario):
 register(TrendModelFitUnitWeightsScenario())
 
 
-class TrendModelFitStabilisedScenario(TrendModelFitDialogScenario):
+class TrendModelFitStabilisedScenario(TrendModelFitErrorModesScenario):
     name = "trend_model_fit_stabilised"
     description = "Trend fit with the column error floor and weighted residuals"
     stabilise_errors = True

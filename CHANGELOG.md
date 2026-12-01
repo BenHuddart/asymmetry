@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when switching series or reopening a project.
 - Include fitted trend models, ranges, coefficients, uncertainties, units and
   fit statistics in the **Export TSV…** comments above the per-run observations.
+- Report fitted polynomial minima and maxima with available location errors
+  in the trend dialog and CLI.
 
 - A `Linear` trend model can fit a negative slope. Trend bounds follow each
   component's own domain.

@@ -198,6 +198,14 @@ def no_trend_points_message(
     return "No valid points in selected range"
 
 
+@dataclass(frozen=True)
+class TrendFitSupport:
+    """Retained observations and included windows of an in-session solve."""
+
+    x: tuple[float, ...]
+    windows: tuple[tuple[float, float], ...]
+
+
 @dataclass
 class ParameterModelFitResult:
     """Result of fitting a parameter-vs-x model."""
@@ -234,6 +242,8 @@ class ParameterModelFitResult:
     error_value: float | None = None
     column_error_floor_applied: bool | None = None
     shares_joint_parameters: bool = False
+    #: Runtime evidence only. Archived results do not record the fitted observations.
+    fitted_support: TrendFitSupport | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         dof = self.dof
