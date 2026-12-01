@@ -308,6 +308,23 @@ TSV and GLE data comments record ``Computation revision`` separately for each
 series and run. ``unknown`` identifies errors with no captured execution
 revision; exporting never upgrades historical errors to current marginals.
 
+**Fitted trends in TSV.** The ``# Trend fit`` comments in ``Export TSV…``
+describe each successful fit range on the exported x-axis for the active series.
+They give the recorded model expression, the fitted x and y coordinates,
+the included x intervals, and the fitted coefficients with available units
+and uncertainties. A single-component model also gives its formula.
+The comments also record the effective weighting mode and the available
+fit statistics. These can be χ², an effective-variance objective when x
+errors enter the weights, or residual sums and mean squares for unit
+weights. An older fit with unknown weighting reports a fit objective. For
+fits with shared parameters, a series reports its contribution to the
+joint objective.
+Stored transforms determine the reported coordinates even if the display
+transforms have changed. If a saved fit lacks coordinate information, its
+coordinate labels read ``unknown``. Angle fit comments use degrees as the
+base unit and mark the fold used for fitting as ``unknown``. The table
+beneath the comments holds the per-run observations or shared Batch summaries.
+
 .. _trend-series-overlay:
 
 Overlaying several series

@@ -367,7 +367,10 @@ on the trend.
    WiMDA per-run fit results. Fit the public EMU runs to obtain your own
    per-run asymmetries and locate the minimum in Asymmetry.
 
-Export the fitted trend with **⋯ → Export TSV…** or **⋯ → Export GLE (PDF)…**.
+Use **⋯ → Export TSV…** to save the per-run asymmetries and errors with a
+``# Trend fit`` comment block giving the **Cubic** formula, its current range
+in amperes, fitted coefficients with available uncertainties, and χ².
+Use **⋯ → Export GLE (PDF)…** to save the plot with its fitted curve.
 
 Reusing the calibration
 --------------------------

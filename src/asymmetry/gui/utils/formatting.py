@@ -3,13 +3,81 @@
 from __future__ import annotations
 
 import math
+import re
+from typing import TYPE_CHECKING
 
-from asymmetry.core.fitting.parameters import get_param_info
+from asymmetry.core.fitting.parameters import get_param_info, split_parameter_name
+
+if TYPE_CHECKING:
+    from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
+
+
+_Y_UNIT_COMPONENTS = {
+    "A1": {"FermiStep"},
+    "A2": {"FermiStep"},
+    "a": {"Arrhenius", "ExponentialDecay", "Lorentzian"},
+    "b": {"Linear"},
+    "c": {"Constant", "CriticalDivergence", "ExponentialDecay", "Lorentzian", "PowerLaw"},
+    "y0": {"OrderParameter"},
+}
+_POLYNOMIAL_COMPONENTS = {"Quadratic", "Cubic", "Quartic", "Quintic", "Sextic", "Polynomial"}
 
 
 def format_param_label(name: str, *, include_unit: bool = True) -> str:
     """Return a display label with Greek symbols, and units where applicable."""
     return get_param_info(name).unicode_label(include_unit=include_unit)
+
+
+def split_axis_label(label: str) -> tuple[str, str]:
+    """Split a plain axis label such as ``λ (µs⁻¹)`` into a symbol and unit."""
+    text = label.strip()
+    match = re.match(r"^(.*?)\s*\(([^()]*)\)\s*$", text)
+    if match:
+        return (match.group(1).strip() or text), match.group(2).strip()
+    return text, ""
+
+
+def trend_coefficient_axis_unit(
+    model: ParameterCompositeModel,
+    name: str,
+    x_unit: str | None,
+    y_unit: str | None,
+    *,
+    show_placeholders: bool = False,
+) -> str | None:
+    """Resolve a coefficient unit that depends on the fitted axes."""
+    base, _ = split_parameter_name(name)
+    if base == "tau":
+        return x_unit or ("(x units)" if show_placeholders else None)
+    if any(operator in {"*", "/"} for operator in model.operators):
+        return None
+    component = next(
+        (
+            item.name
+            for index, item in enumerate(model.components)
+            if base in item.param_names and model.component_param_name(index, base) == name
+        ),
+        "",
+    )
+    if component == "Linear" and base == "m":
+        if x_unit and y_unit:
+            return f"{y_unit} / {x_unit}"
+        if show_placeholders:
+            return f"{y_unit} / x" if y_unit else "(y units / x unit)"
+    if component in _Y_UNIT_COMPONENTS.get(base, ()):
+        return y_unit or ("(y units)" if show_placeholders else None)
+    if component in _POLYNOMIAL_COMPONENTS and y_unit:
+        # Each c_k x^k term has the same unit as the fitted ordinate.
+        degree = int(base[1:])
+        if degree == 0:
+            return y_unit
+        if x_unit:
+            if degree == 1:
+                return f"{y_unit} / {x_unit}"
+            power = "⁰¹²³⁴⁵⁶"[degree]
+            denominator = x_unit if x_unit.isalpha() else f"({x_unit})"
+            return f"{y_unit} / {denominator}{power}"
+    return None
 
 
 def format_value_error(value: float, error: float, *, sig_error_digits: int = 2) -> str:
