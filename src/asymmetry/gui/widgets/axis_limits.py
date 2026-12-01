@@ -481,9 +481,9 @@ class AxisLimitPolicy:
         nothing held yet (the first frame), or when its *quantity* changed —
         a new view mode or domain refits a held axis exactly once. Otherwise
         it keeps its held value. ``None`` bounds mean "no data": a held axis
-        stays where it is, and an axis that has never framed is left out of
-        the result. Every value returned becomes the new held value, so the
-        fields and the axes always agree with the policy.
+        keeps its range and defers any quantity change until bounds arrive.
+        An axis with no range is left out of the result. Every value returned
+        becomes the new held value, so the fields and axes agree with the policy.
 
         Bounds may be zero-argument callables. They are evaluated synchronously,
         once per axis, only when that axis needs bounds; held axes skip preparation.
@@ -495,15 +495,14 @@ class AxisLimitPolicy:
             quantity_changed = (
                 quantity is not None and state.quantity is not None and quantity != state.quantity
             )
-            if quantity is not None:
-                state.quantity = quantity
-
             take_bounds = state.auto or state.held is None or quantity_changed
             if take_bounds:
                 if callable(limits):
                     limits = limits()
                 if limits is not None:
                     state.held = _ordered(*limits)
+            if quantity is not None and (not quantity_changed or limits is not None):
+                state.quantity = quantity
             if state.held is not None:
                 resolved[axis_id] = state.held
         return resolved

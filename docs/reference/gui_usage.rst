@@ -451,10 +451,9 @@ Axis limits
 
 Each axis — X and Y — is independently either **Auto** (it follows the data
 on every redraw: a run switch, a recomputed spectrum, a view-mode change) or
-**Held** (it keeps its value across all of that). Browsing holds the window
-by default, so paging through a run series to compare the same window needs
-no extra step; **Auto X** / **Auto Y** are the way to tell an axis to follow
-the data instead.
+**Held** (it keeps its value while the displayed quantity stays the same).
+Browsing holds the window by default, so you can compare the same window
+across a run series. Use **Auto X** or **Auto Y** to follow the data.
 
 * **X min/max**: Time axis range (μs)
 * **Y min/max**: Asymmetry axis range
@@ -478,7 +477,8 @@ nothing held simply takes the data's frame, no toggle needed.
 Held Y limits also avoid recalculating the statistical Y bounds when browsing
 or redrawing dense spectra, including overlays and subplots. Bounds are
 prepared when **Auto Y** is enabled, an axis first receives data, or the
-displayed quantity changes, such as switching from asymmetry to raw counts.
+displayed quantity changes, such as switching from asymmetry to raw counts,
+or from a **MaxEnt** to an **FFT** spectrum.
 
 A **Zoom** or **Pan** gesture holds only the axis (or axes) it actually
 moved: a horizontal-only zoom leaves **Auto Y** exactly as it was, and a
@@ -488,12 +488,12 @@ time to release that axis back to following the data.
 Default limits automatically adjust to fit the data including error bars,
 with 5% padding.
 
-A blank canvas — browsing onto a run with no spectrum computed yet, for
-example — never touches a held value, so the window you left an axis in is
-exactly what you see once data reappears. Closing a project or starting a new
-one is the only thing that forgets held limits; project files otherwise
-remember each axis's Auto/Held state (and its held value), so reopening a
-saved project restores the same view.
+A blank canvas preserves the held ranges. When data returns, a held axis
+keeps its range for the same quantity and reframes when the quantity changes.
+Closing a project or starting a new one resets held limits. Reopening a
+project restores each axis's Auto/Held state, held range, and quantity. The
+first spectrum reframes a held Y axis when its saved ordinate or density
+scale differs, including when the project records only the density factor.
 
 .. _gui-usage-saved-views:
 

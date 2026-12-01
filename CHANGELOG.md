@@ -168,6 +168,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Switching between the MaxEnt and FFT views no longer keeps the other view's Y
+  range and clips the spectrum.
 - MaxEnt **Send phases to fit** sends the reconstruction's phases instead of the
   Groups table's fallback seeds.
 - Show and apply the new pair's file t0 after changing the Forward or Backward group,

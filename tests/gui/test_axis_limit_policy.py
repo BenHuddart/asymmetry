@@ -149,6 +149,11 @@ def test_quantity_change_refits_a_held_axis_exactly_once() -> None:
     policy.resolve({"y": (-30.0, 30.0)}, {"y": "asymmetry"})
     policy.set_manual("y", -10.0, 10.0)
 
+    prepare = Mock(return_value=None)
+    assert policy.resolve({"y": prepare}, {"y": "counts"}) == {"y": (-10.0, 10.0)}
+    prepare.assert_called_once_with()
+    assert policy.axis("y").quantity == "asymmetry"
+
     # A new view mode is a new quantity: the held value no longer means
     # anything on this axis, so it refits from the bounds.
     assert policy.resolve({"y": (0.0, 4000.0)}, {"y": "counts"}) == {"y": (0.0, 4000.0)}

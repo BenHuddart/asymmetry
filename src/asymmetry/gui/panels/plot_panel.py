@@ -1487,17 +1487,6 @@ class PlotPanel(QWidget):
             return arr
         return arr * factor
 
-    def _density_display_ylabel(self, dataset: MuonDataset | None, y_label: str) -> str:
-        """Return *y_label* adjusted to the displayed unit for unit-area spectra."""
-        if (
-            not self._is_unit_area_dataset(dataset)
-            or not self._is_frequency_plot_panel()
-            or self._frequency_axis_is_correlation
-        ):
-            return y_label
-        field_unit = _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
-        return _DENSITY_YLABELS.get(field_unit, y_label)
-
     def _convert_frequency_axis_limit_to_control_value(self, value: float) -> float:
         """Convert one plotted axis x-limit into the toolbar control value.
 
@@ -1789,24 +1778,20 @@ class PlotPanel(QWidget):
             self._frequency_limit_mode_key(unit=new_unit, mode=new_mode),
         )
 
-        # A displayed unit-area density is rescaled by the dν/dB Jacobian when
-        # the x unit changes; the held y windows track it so the view stays on
-        # the same physical slice of the distribution. For calibrated spectra
-        # both factors are 1 and the ratio is an identity.
-        density_dataset = (
-            self._current_datasets[0] if self._current_datasets else self._current_dataset
-        )
-        factor_old = self._density_factor_for_unit(density_dataset, old_unit)
-        factor_new = self._density_factor_for_unit(density_dataset, new_unit)
-        ratio = factor_new / factor_old if factor_old > 0.0 else 1.0
-        new_density_key = self._density_quantity_key(density_dataset, new_unit)
-        for axis_id in (self._y_axis_id(key) for key in self._displayed_y_axes()):
-            self._limits.convert(axis_id, lambda value: value * ratio, new_density_key)
-
         self._current_frequency_x_unit = new_unit
         self._frequency_axis_mode = new_mode
 
         if self.has_plot_content():
+            # Held density limits scale with dν/dB when their ordinate matches.
+            dataset = self.current_frequency_dataset()
+            factor_old = self._density_factor_for_unit(dataset, old_unit)
+            factor_new = self._density_factor_for_unit(dataset, new_unit)
+            ratio = factor_new / factor_old if factor_old > 0.0 else 1.0
+            old_y_quantity = self._frequency_y_quantity(dataset, old_unit)
+            new_y_quantity = self._frequency_y_quantity(dataset, new_unit)
+            for axis_id in (self._y_axis_id(key) for key in self._displayed_y_axes()):
+                if self._limits.axis(axis_id).quantity == old_y_quantity:
+                    self._limits.convert(axis_id, lambda value: value * ratio, new_y_quantity)
             self._redraw_current_view()
         else:
             self._apply_axis_labels(*self._default_axis_labels())
@@ -2054,23 +2039,17 @@ class PlotPanel(QWidget):
         return "time"
 
     def _y_quantity(self) -> str:
-        """What the y axis currently measures.
-
-        The frequency panel keys on the displayed density Jacobian (a unit-area
-        spectrum is rescaled when the x unit changes); the time panel keys on
-        the view mode plus the waterfall stack, whose ``i·Δ`` pedestals rescale
-        the natural y extent just as a different view mode would.
-        """
+        """What the y axis currently measures (a change refits a held axis once)."""
         if self._is_frequency_plot_panel():
             dataset = self._current_datasets[0] if self._current_datasets else self._current_dataset
-            return self._density_quantity_key(dataset, self._current_frequency_x_unit)
+            return self._frequency_y_quantity(dataset, self._current_frequency_x_unit)
         return (
             f"{self._current_time_view_mode}|{self.is_waterfall_enabled()}|{self._waterfall_offset}"
         )
 
-    def _density_quantity_key(self, dataset: MuonDataset | None, x_unit: str) -> str:
-        """Stable y-quantity key for *dataset* drawn against x-unit *x_unit*."""
-        return f"density:{self._density_factor_for_unit(dataset, x_unit):.12g}"
+    def _frequency_y_quantity(self, dataset: MuonDataset | None, x_unit: str) -> str:
+        factor = self._density_factor_for_unit(dataset, x_unit)
+        return f"{self._frequency_y_label(dataset)}|density:{factor:.12g}"
 
     def _sync_auto_from_buttons(self, y_ids: list[str]) -> None:
         """Push the Auto X/Y buttons into the policy before resolving.
@@ -2806,6 +2785,15 @@ class PlotPanel(QWidget):
             return False
         return str(dataset.metadata.get("plot_domain", "")).strip().lower() == "frequency"
 
+    @staticmethod
+    def _frequency_y_label(dataset: MuonDataset | None) -> str:
+        """Canonical ordinate shared by display labels and held limits."""
+        if dataset is not None and isinstance(dataset.metadata, dict):
+            label = dataset.metadata.get("y_label")
+            if isinstance(label, str) and label.strip():
+                return label
+        return r"$|F|$ (arb.)"
+
     def _axis_labels_for_dataset(
         self,
         dataset: MuonDataset | None,
@@ -2813,14 +2801,10 @@ class PlotPanel(QWidget):
     ) -> tuple[str, str]:
         """Return axis labels, preferring explicit metadata for special plots."""
         if self._is_frequency_plot_panel():
-            y_label = r"$|F|$ (arb.)"
-            if dataset is not None and isinstance(dataset.metadata, dict):
-                raw_y_label = dataset.metadata.get("y_label")
-                if isinstance(raw_y_label, str) and raw_y_label.strip():
-                    y_label = raw_y_label
-            # The metadata label stays canonical (1/MHz); a unit-area density is
-            # relabelled per the displayed x unit at display time only.
-            y_label = self._density_display_ylabel(dataset, y_label)
+            y_label = self._frequency_y_label(dataset)
+            if self._is_unit_area_dataset(dataset) and not self._frequency_axis_is_correlation:
+                field_unit = _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
+                y_label = _DENSITY_YLABELS.get(field_unit, y_label)
             return self._display_x_label(), y_label
         if dataset is not None and isinstance(dataset.metadata, dict):
             x_label = dataset.metadata.get("x_label")
