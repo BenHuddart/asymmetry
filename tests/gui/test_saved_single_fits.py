@@ -30,7 +30,7 @@ from asymmetry.core.fitting.composite import CompositeModel  # noqa: E402
 from asymmetry.core.fitting.engine import FitResult  # noqa: E402
 from asymmetry.core.fitting.input_attribution import fit_input_attribution  # noqa: E402
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations  # noqa: E402
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E402
+from asymmetry.core.fitting.parameters import AffineTie, ParameterSet  # noqa: E402
 from asymmetry.core.fitting.result_payload import _serialize_fit_result  # noqa: E402
 from asymmetry.core.fitting.time_response import TimeResponse  # noqa: E402
 from asymmetry.core.project import GroupingProfile, save_project  # noqa: E402
@@ -109,7 +109,7 @@ def _fit(mw, model: CompositeModel | None = None, chi_squared: float = 60.0) -> 
             reduced_chi_squared=chi_squared / 60.0,
             dof=60,
             parameters=ParameterSet(
-                [Parameter(name=name, value=float(i + 1)) for i, name in enumerate(names)]
+                [replace(parameters[name], value=float(i + 1)) for i, name in enumerate(names)]
             ),
             uncertainties=dict.fromkeys(names, 0.01),
             computation_revision=computation.COMPUTATION_REVISION,
@@ -173,11 +173,17 @@ def test_reselecting_runs_restores_only_their_recorded_verdict(mw):
         histogram_run_dataset(np.full(24, 200.0), np.full(24, 150.0), run_number=other)
     )
     browser.select_runs({_RUN})
-    _fit(mw, _EXP, chi_squared=60.0)
-    first = _tab(mw)._last_fit_snapshot.ranges[0]
+    tab = _tab(mw)
+    tab._set_composite_model(_EXP)
+    rows = {row["name"]: row for row in tab._param_table.parameters_state()}
+    main, *_, follower = rows
+    rows[follower]["tie"] = AffineTie(main, scale=len(rows)).to_dict()
+    tab._param_table.restore_parameters(rows)
+    _fit(mw, chi_squared=60.0)
+    first = tab._last_fit_snapshot.ranges[0]
+    assert [row.name for row in first.parameters if row.fixed] == [follower]
     browser.select_runs({other})
     _fit(mw, _GAUSS, chi_squared=120.0)
-    tab = _tab(mw)
     second = tab._last_fit_snapshot.ranges[0]
     other_slot = mw._project_model.representation(other, RepresentationType.TIME_FB_ASYMMETRY).fit
     summary = other_slot.result.copy()
@@ -673,8 +679,14 @@ def _load_unprofiled_run(tmp_path):
     return path, window, window._data_browser.get_dataset(42)
 
 
-@pytest.mark.parametrize("factor", [1, 4], ids=["matching", "historical"])
-def test_saved_verdict_tracks_bunch_and_project_reopen(unprofiled_run, tmp_path, factor):
+@pytest.mark.parametrize(
+    ("factor", "full_patch"),
+    [(1, None), (4, None), (1, {}), (1, {"chi_squared": None}), (1, {"dof": "unknown"})],
+    ids=["matching", "historical", "complete", "unknown-raw", "unknown-dof"],
+)
+def test_saved_verdict_tracks_bunch_and_project_reopen(
+    unprofiled_run, tmp_path, factor, full_patch
+):
     _, window, dataset = unprofiled_run
     window._data_browser.select_runs({dataset.run_number})
     bunch = window._view_bunch_spin
@@ -685,6 +697,8 @@ def test_saved_verdict_tracks_bunch_and_project_reopen(unprofiled_run, tmp_path,
     assert tab.wait_for_fit()
     assert not tab._chi2_chip.isHidden()
     expected = tab._chi2_chip.text()
+    fresh = tab._last_fit_snapshot.ranges[0]
+    full_payload = _serialize_fit_result(tab._last_fit_result, include_residuals=False)
     original = window._project_model.representation(42, RepresentationType.TIME_FB_ASYMMETRY).fit
 
     bunch.setValue(4)
@@ -698,6 +712,9 @@ def test_saved_verdict_tracks_bunch_and_project_reopen(unprofiled_run, tmp_path,
         assert tab._chi2_chip.text() == expected
         _assert_no_restored_execution(tab)
 
+    if full_patch is not None:
+        original.result.update(full_payload | full_patch)
+        original.ui_state.clear()
     project = tmp_path / "verdict.asymp"
     save_project(window.collect_project_state(), project)
     reopened = MainWindow()
@@ -709,6 +726,7 @@ def test_saved_verdict_tracks_bunch_and_project_reopen(unprofiled_run, tmp_path,
     assert restored._chi2_chip.isHidden() == (factor == 4)
     if factor == 1:
         assert restored._chi2_chip.text() == expected
+        assert restored._last_fit_snapshot.ranges[0].parameters == fresh.parameters
     _assert_no_restored_execution(restored)
 
 
