@@ -173,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Summarise the captured reduction settings in plotted text exports and GLE data sidecars.
 - Hover a flagged trend point to see its quality flags.
 - Batch series fits show run-by-run progress
 

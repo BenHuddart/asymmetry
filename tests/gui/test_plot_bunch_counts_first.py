@@ -6,6 +6,7 @@ without raw histograms and rotated projections use independent curve means.
 
 from __future__ import annotations
 
+import json
 import re
 
 import numpy as np
@@ -487,15 +488,20 @@ def test_grouped_export_captures_only_fits_drawable_in_the_subplot(
     panel.deleteLater()
 
 
-def test_fb_toolbar_bunch_plot_and_text_export(mainwindow, tmp_path, monkeypatch):
+@pytest.mark.parametrize(("base_bunch", "extra_bunch"), [(1, 2), (2, 3)])
+def test_fb_toolbar_bunch_plot_and_text_export(
+    mainwindow, tmp_path, monkeypatch, base_bunch, extra_bunch
+):
     forward = np.arange(1.0, 257.0)
     backward = 2 * forward + 11
-    dataset = histogram_run_dataset(forward, backward)
+    dataset = histogram_run_dataset(forward, backward, base_bunch=base_bunch)
     mainwindow._data_browser.add_dataset(dataset)
     mainwindow._data_browser.select_runs({dataset.run_number})
-    mainwindow._view_bunch_spin.setValue(2)
-    time = (np.arange(0, forward.size, 2) + 0.5) * BIN_WIDTH_US
-    _, _, values, errors = _packed_reference(forward, backward, 2)
+    mainwindow._view_bunch_spin.setValue(extra_bunch)
+    factor = base_bunch * extra_bunch
+    usable = forward.size // factor * factor
+    time = (np.arange(0, usable, factor) + (factor - 1) / 2) * BIN_WIDTH_US
+    _, _, values, errors = _packed_reference(forward, backward, factor)
 
     panel = mainwindow._plot_panel
     (markers,) = [line for line in panel._ax.lines if isinstance(line, errorbar_dots_line_class())]
@@ -513,7 +519,20 @@ def test_fb_toolbar_bunch_plot_and_text_export(mainwindow, tmp_path, monkeypatch
     np.testing.assert_allclose(
         np.loadtxt(target, comments="!"), np.column_stack((time, values, errors))
     )
-    assert dataset.run.grouping["bunching_factor"] == 1
+    assert dataset.run.grouping["bunching_factor"] == base_bunch
+    recipe = json.loads(
+        next(
+            line.removeprefix("! effective_recipe: ")
+            for line in header.splitlines()
+            if line.startswith("! effective_recipe: ")
+        )
+    )
+    binning = recipe["periods"]["red"]["binning"]
+    assert binning["factor"] == base_bunch
+    assert binning["selections"] == [[0, dataset.n_points, extra_bunch]]
+    summary = next(line for line in header.splitlines() if line.startswith("! Effective reduction"))
+    assert f"selection 1 bunch ×{extra_bunch} on input bins [0, {dataset.n_points})" in summary
+    assert f"base bunch ×{base_bunch}" in summary
 
 
 @pytest.mark.parametrize("view", ["groups", "raw_counts"])
