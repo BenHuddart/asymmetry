@@ -265,7 +265,6 @@ class ParameterExportData:
     _model_fits: Any
     _x_transform: Any
     _y_transforms: Any
-    _model_fit_transform_sig: Any
     _global_params: Any
     _global_param_uncertainties: Any
     _angle_x_field: Any
@@ -762,11 +761,11 @@ class ParameterExportData:
 
     def _overlay_suppressed_for_transform(self, param_name: str) -> bool:
         """Suppress a stored fit's overlay when this parameter's axes are
-        transformed but the fit was computed under a *different* transform (its
-        ranges live in the old coordinate). No-op when both the abscissa and this
-        parameter's lens are identity, so the common path is unchanged — and
-        another parameter's lens never touches it; the fit's pill/table stay
-        usable, only the curve waits for a re-fit under the current transform."""
+        displayed in a different coordinate from the recorded fit ranges.
+
+        Fits without recorded transforms can be drawn on raw axes, subject to
+        any recorded width-convention transform.
+        """
         fit = self._model_fits.get(param_name)
         for fit_range in fit.ranges if fit is not None else ():
             context = TrendWidthContext.from_dict(
@@ -774,19 +773,11 @@ class ParameterExportData:
             )
             if context is not None and context.transform != self._y_transform_for(param_name):
                 return True
-        if self._x_transform.is_identity and self._y_transform_for(param_name).is_identity:
-            return False
-        return self._model_fit_transform_sig.get(param_name) != self._transform_signature(
-            param_name
-        )
+        transforms = self._transform_signature(param_name)
+        if fit is not None and fit.axis_transforms is not None:
+            return fit.axis_transforms != transforms
+        return any(not transform.is_identity for transform in transforms)
 
-    def _transform_signature(self, name: str) -> tuple:
-        """Identity of the transforms one parameter is plotted under, for
-        cache/overlay invalidation."""
-        y_transform = self._y_transform_for(name)
-        return (
-            self._x_transform.kind,
-            self._x_transform.expression,
-            y_transform.kind,
-            y_transform.expression,
-        )
+    def _transform_signature(self, name: str) -> tuple[AxisTransform, AxisTransform]:
+        """The transforms one parameter is plotted under."""
+        return self._x_transform, self._y_transform_for(name)

@@ -250,10 +250,11 @@ read straight from the :ref:`model-fit dialog <trend-model-fit-dialog>`. A point
 whose transform is undefined (``1/0``, ``ln`` of a non-positive value) is dropped,
 and the count surfaces on the trend-provenance line beneath the plot
 ("⚠ 1 dropped by transform"). Changing a transform strands an existing trend fit
-in the previous coordinate: its curve is hidden and its card's **Fit** button
-changes to **Fit ⚠** until you re-fit under the new axes. Only the fits
-actually affected are stranded — a new lens on :math:`\lambda` leaves
-:math:`\beta`'s fit alone, while a change of x axis reaches every parameter.
+in the fitted coordinates. The curve is hidden and its card shows **Fit ⚠**
+until you restore those transforms or fit under the new axes. Each fit keeps
+its coordinates when you switch series or reopen a project. An ordinate
+transform on :math:`\lambda` leaves :math:`\beta`'s fit alone, while an
+abscissa transform affects every parameter.
 In *Overlay* mode with three or more parameters on one axis, the axis reads
 ``Parameter value`` and each legend entry names that parameter's lens
 (``1/λ (µs)`` beside a raw ``β``), in the plot and in the GLE export alike.

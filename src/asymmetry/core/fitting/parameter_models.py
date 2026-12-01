@@ -15,6 +15,7 @@ from numpy.typing import NDArray
 from scipy.special import expit
 
 from asymmetry.core import computation
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.ballistic import lambda_total as ballistic_lambda_total
 from asymmetry.core.fitting.composite import (
     QUADRATURE_OPERATOR,
@@ -3071,15 +3072,14 @@ def set_included_intervals(
 
 @dataclass
 class ParameterModelFit:
-    """Model fits attached to a single parameter trace."""
+    """Model fits and their fitted (x, y) coordinates for one parameter trace."""
 
     parameter_name: str
     x_key: str
     ranges: list[ModelFitRange] = field(default_factory=list)
     active: bool = True
-    #: When the x-axis is a fitted parameter (``x_key == "param:<name>"``),
-    #: account for its per-point uncertainty via effective-variance weighting.
-    use_x_errors: bool = False
+    use_x_errors: bool = False  #: Effective-variance weighting for ``param:<name>`` axes.
+    axis_transforms: tuple[AxisTransform, AxisTransform] | None = None
 
 
 @dataclass

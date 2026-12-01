@@ -289,6 +289,9 @@ class LlzNuArrheniusScenario(CorpusScenario):
             raise RuntimeError("The mean of the five low-temperature rates must match the plateau")
         y_transform = AxisTransform.custom(f"log(x - {baseline:g})")
         panel = window._fit_parameters_panel
+        panel._subplots_button.setChecked(True)
+        panel._y_chips["nu"].setChecked(True)
+        panel._card_stack.card("nu").set_expanded(True)
         panel._set_y_transform("nu", y_transform)
         panel._set_x_transform(AxisTransform.preset("reciprocal"))
         for member, row in rows.items():
@@ -305,9 +308,31 @@ class LlzNuArrheniusScenario(CorpusScenario):
         return window
 
     def settle(self, widget: QWidget) -> None:
+        import numpy as np
+
         panel = widget._fit_parameters_panel
-        panel._refresh_plot()
-        _wait_until(lambda: panel._precomputed_trend_curves is not None, "Arrhenius trend curve")
+        card = panel._card_stack.card("nu")
+        fit_range = panel._model_fits["nu"].ranges[0]
+        result = fit_range.result
+        if result is None or not result.success or not card.canvas.isVisible():
+            raise RuntimeError("The visible ν plot must contain the accepted Arrhenius fit")
+
+        def fitted_lines():
+            return [
+                line
+                for ax in card.figure.axes
+                for line in ax.get_lines()
+                if line.get_visible() and line.get_linestyle() == "-" and len(line.get_xdata()) > 2
+            ]
+
+        _wait_until(fitted_lines, "fitted ν curve on the Arrhenius plot")
+        (line,) = fitted_lines()
+        xs = line.get_xdata()
+        np.testing.assert_allclose(xs[[0, -1]], (fit_range.x_min, fit_range.x_max), rtol=1e-11)
+        np.testing.assert_allclose(
+            line.get_ydata(), result.parameters["m"].value * xs + result.parameters["b"].value
+        )
+        card.canvas.draw()
 
 
 def _configure_triplet_batch(tab, seeds) -> None:

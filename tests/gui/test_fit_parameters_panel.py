@@ -564,7 +564,7 @@ def test_card_fit_button_labels_track_the_fit_state(panel: FitParametersPanel) -
     assert card(panel, "A0").fit_button.text() == "Fit…"
 
     panel._model_fits["A0"] = _active_linear_fit("A0")
-    panel._model_fit_transform_sig["A0"] = panel._transform_signature("A0")
+    panel._model_fits["A0"].axis_transforms = panel._transform_signature("A0")
     panel._refresh_model_fit_button_labels()
     assert card(panel, "A0").fit_button.text() == "Fit ✓"
     assert card(panel, "A0").fit_button.toolTip() == "Model fit active"
