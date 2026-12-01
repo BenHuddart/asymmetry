@@ -255,6 +255,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Correct the file menu, MuSR field geometry, detector tooltip, and EMU cubic fit steps.
   Describe the corannulene dips, EuO FFT settings and fit bounds, and the copper bunch reset.
+- Workflow pages now name the GUI controls for batch fits, run-range loading, the
+  LiFeAs Up/Down reduction, the automatic background seed and multi-run MaxEnt.
 
 ## [0.29.0] - 2026-11-25
 

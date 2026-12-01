@@ -76,9 +76,12 @@ correction, or background correction.
 Open **Analysis → Fit** and choose **Single**. Under **Edit… → Edit as
 text**, enter ``Oscillatory * Gaussian + Constant`` and click **OK**.
 For run 1277, start the amplitude at 8%, frequency at 5.3 MHz, phase
-at zero, ``sigma`` at 1.1 μs⁻¹, and the constant near the asymmetry
-median. Leave the parameters free. Enable **Bounds** and set the
-minimum of the amplitude and ``sigma`` to zero.
+at zero, and ``sigma`` at 1.1 μs⁻¹. Leave the constant at its automatic
+starting value. Asymmetry seeds it from the mean of the final tenth of the
+asymmetry observations with a defined ratio and nonzero variance, using at
+least five when available.
+Leave the parameters free. Enable **Bounds** and set the minimum of the
+amplitude and ``sigma`` to zero.
 
 Click **Fit** and read the width and its standard error from the
 **χ²ᵣ** indicator. The Gaussian envelope is
@@ -113,6 +116,25 @@ To match the framing below, zoom the frequency axis to 3.5–7.5 MHz.
    than the 125 K line, and its peak lies slightly below the normal-state
    peak. Keep **Seed phases from data** checked to initialise the four
    MuSR quadrant phases.
+
+Select run 1277 in the **Data Browser** and click **Converge** in **MaxEnt**
+to reconstruct the active run. Sort by run number if 1276 and 1277 are apart.
+Once the reconstruction finishes, leave the time-domain **Overlay** off.
+Click 1276, then Shift-click 1277 to select both with 1277 active. Click
+**Apply to selection** to copy its settings. Select 1276 on its own and click
+**Converge**. To obtain spectral moments for both runs in one trend, select
+both and click **Reconstruct & send** under **Spectral moments**. This computes
+any missing spectra and sends the moments to the trend.
+
+To reproduce the spectra in the figure, start a fresh reconstruction for each
+run. Use **Restart** if the run already has a spectrum. Set **Spectrum points:**
+to 1024 and click **+5** twice, waiting for the first five cycles to finish
+before clicking again. The figure allows up to 12 cycles. These two
+**+5** actions reach the figure's stopping points. Run 1277 reaches the
+:math:`\chi^2` plateau at cycle eight and retains that cycle. Run 1276
+diverges on the seventh attempt and retains cycle six. A change in
+:math:`\chi^2` within the stopping tolerance indicates a plateau. A rise
+beyond that tolerance or a non-finite :math:`\chi^2` signals divergence.
 
 Finite observation times and FFT processing affect the FFT line shape.
 MaxEnt regularises the reconstructed line shape. Use the time-domain
@@ -306,9 +328,17 @@ zero and intersect their aligned file good-bin ranges. In this scan ``Up`` and
 asymmetry and propagating its Poisson counting error. The reduction uses
 :math:`\alpha=\beta=1`, with deadtime correction and count-background
 subtraction turned off. The 0.05–6 µs window selects 476 merged bin centres
-from 0.050625 to 5.988125 µs for each fit and spectrum. To reproduce the
-``Up/Down`` reduction, point the CLI at the LiFeAs data directory and keep
-the file-derived timing.
+from 0.050625 to 5.988125 µs for each fit and spectrum.
+
+Select runs 3366–3373 and open **Grouping**. Set **Forward Group** to
+``3: Up`` and **Backward Group** to ``4: Down``. Keep **From file** for
+**t0 Bin** and **t_good Offset**. Under **Binning**, choose **Fixed** and
+enter 10. Leave the toolbar **Bunch:** at 1 so the counts are merged once.
+Set **Deadtime** to **Off** and **Background** to **None**, keep
+:math:`\alpha=\beta=1`, and click **Apply**. In **F-B asymmetry**, set the
+**Fit range** to 0.05–6 µs for each fit below.
+
+For the scripted reduction, point the CLI at the LiFeAs data directory.
 
 .. code-block:: bash
 
@@ -335,15 +365,18 @@ The cold span includes a low-frequency shoulder separated from the central
 peak by a dip below half height near 5.26 MHz. The warm span is consistent
 with the finite-record response.
 
-The example uses a setpoint rule to select the models. For the seven runs
-with nominal setpoints up to and including 16 K, the published transition
-temperature, fit two ``Oscillatory * Gaussian`` terms and a ``Constant``
-offset. The second damped oscillation models the weakly relaxing contribution
-of muons stopping in the silver support. Fit the two frequencies and phases
-independently, seeding the sample width above the silver width. For the run at
-the 18 K setpoint, fit one ``Oscillatory * Gaussian`` term and a ``Constant``.
-This gives a candidate reference width that includes any signal from the
-silver support.
+Use the nominal setpoint to choose the model. Select runs 3366–3372, the
+seven runs up to and including the published transition temperature of 16 K.
+Open **Fit → Batch**. If it is editing a series with different members,
+click **New series from selection**. Set the series' **Fit range** to
+0.05–6 µs and use ``Oscillatory * Gaussian + Oscillatory * Gaussian + Constant``.
+Set the free parameters to **Local** for separate values in each run and click
+**Run series**. The second damped oscillation models the weakly relaxing
+contribution of muons stopping in the silver support. Fit the two frequencies
+and phases independently, seeding the sample width above the silver width.
+Select run 3373 at the 18 K setpoint and fit ``Oscillatory * Gaussian + Constant``
+in **Fit → Single**. This gives a candidate reference width that includes any
+signal from the silver support.
 
 For an adequate pair of fits, the vortex contribution adds in quadrature to
 the nuclear width. In Asymmetry's :ref:`Gaussian width convention

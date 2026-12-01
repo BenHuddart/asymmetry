@@ -369,6 +369,13 @@ fit dialog to show the curve on the trend.
    WiMDA per-run fit results. Fit the public EMU runs to obtain your own
    per-run asymmetries and locate the minimum in Asymmetry.
 
+Fit one run in **Fit → Single**, then click **Send to Batch →** in the results
+card. Select runs 44989–44997 in the **Data Browser**. If **Batch** is already
+editing a series with different members, click **New series from selection**.
+**Send to Batch →** copies the model, starting values, and bounds. **Batch**
+keeps a separate **Fit range** for its series. Set this range in **Fit → Batch**
+and click **Run series**. See :ref:`batch-tab-groups` for the series controls.
+
 Use **⋯ → Export TSV…** to save the per-run asymmetries and errors with a
 ``# Trend fit`` comment block giving the **Cubic** formula, its current range
 in amperes, fitted coefficients with available uncertainties, and χ².

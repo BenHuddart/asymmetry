@@ -1139,6 +1139,9 @@ silently truncated and the load has to be split into batches. The run-range
 path resolves the files itself and never passes them through that field, so a
 whole scan loads at once.
 
+If the Open dialog reports "File not found" for a long selection, use
+**File → Load Run Range…**.
+
 **In the GUI.** Choose **File → Load Run Range…**. Use **Browse…** or enter
 a path in **Folder:**. The dialog scans the folder after you select it
 or finish editing the field. It suggests the most common named prefix in

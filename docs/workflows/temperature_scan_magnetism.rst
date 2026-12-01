@@ -60,8 +60,9 @@ because they repeat the 10 K point. Runs 2944–2959 sample the transition
 or the high-temperature phase outside this selected oscillatory branch.
 Runs 2961–2973 use a 60 G transverse field and form a separate scan.
 
-Asymmetry reads the PSI ``.bin`` histograms natively. Open the series and
-enable **Options → Use temperature from log** to use the sample sensor
+Asymmetry reads the PSI ``.bin`` histograms natively. Load runs 2923–2960
+with **File → Load Run Range…** (:ref:`loading-a-run-range`) and enable
+**Options → Use temperature from log** to use the sample sensor
 for **T (K)**. This recorded sensor agrees with the school logbook for
 the selected runs. For run 2960 it reads 1.604 K, with a header setpoint of
 1.5 K. The captions round the logged temperature to 1.6 K.
