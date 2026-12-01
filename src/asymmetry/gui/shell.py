@@ -410,11 +410,14 @@ class ProjectShell(QWidget):
             box, discard_all = quit_prompt(page, name, several_pending=len(pending) > 1)
             box.exec()
             choice = box.clickedButton()
-            if discard_all is not None and choice is discard_all:
+            discard_remaining = discard_all is not None and choice is discard_all
+            reply = box.standardButton(choice) if choice is not None else buttons.NoButton
+            box.deleteLater()
+            if discard_remaining:
                 return True
-            if choice is box.button(buttons.Discard):
+            if reply == buttons.Discard:
                 discarded_generations[page] = page._dirty_generation
-            elif choice is not box.button(buttons.Save) or not page._save_before_project_change():
+            elif reply != buttons.Save or not page._save_before_project_change():
                 return False
         return True
 
