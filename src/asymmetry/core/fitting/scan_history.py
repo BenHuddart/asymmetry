@@ -109,6 +109,7 @@ class ScanFitRecord:
     def capture(cls, kind, scan, settings, model, fit, prediction, **kwargs):
         """Freeze the completed result using the shared parameter codec."""
         result = asdict(fit)
+        del result["fitted_support"]
         result["parameters"] = _serialize_parameter_set(fit.parameters)
         return cls(
             kind,

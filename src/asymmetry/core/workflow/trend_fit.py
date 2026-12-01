@@ -22,7 +22,7 @@ Arrhenius law through them.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
@@ -31,6 +31,7 @@ from asymmetry.core import computation
 from asymmetry.core.fitting.axis_transforms import AxisTransform, validate_axis_expression
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel, fit_parameter_model
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.polynomial_extrema import PolynomialExtremum, fitted_polynomial_extrema
 from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     fitted_width_sources,
@@ -79,6 +80,7 @@ class TrendFitOutcome:
     computation_revision: str | None = None
     input_width_context: dict | None = None
     parameter_sources: dict | None = None
+    extrema: tuple[PolynomialExtremum, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a plain, JSON-safe dict."""
@@ -106,6 +108,7 @@ class TrendFitOutcome:
             "x_fitted": list(self.x_fitted),
             "units": dict(self.units),
             "turning_point": self.turning_point,
+            "extrema": [asdict(point) for point in self.extrema],
         }
 
 
@@ -231,6 +234,7 @@ def fit_trend(
         x_fitted=(float(np.min(x)), float(np.max(x))),
         units={name: model.param_info[name].unit for name in model.param_names},
         turning_point=turning_point(x, y, y_err),
+        extrema=fitted_polynomial_extrema(model, result, x, y, y_err),
         computation_revision=computation.COMPUTATION_REVISION,
         input_width_context=result.input_width_context,
         parameter_sources=fitted_width_sources(model, result.input_width_context),

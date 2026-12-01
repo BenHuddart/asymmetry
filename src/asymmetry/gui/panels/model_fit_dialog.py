@@ -7,6 +7,7 @@ import re
 import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from html import escape
 
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
@@ -63,6 +64,7 @@ from asymmetry.core.fitting.parameter_models import (
     windows_mask,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet, ParamInfo, get_param_info
+from asymmetry.core.fitting.polynomial_extrema import fitted_polynomial_extrema
 from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConventionError
 from asymmetry.core.fitting.seeding import seed_trend_parameters
@@ -86,7 +88,11 @@ from asymmetry.gui.styles.widgets import (
     warning_html,
 )
 from asymmetry.gui.tasks import TaskRunner
-from asymmetry.gui.utils.formatting import format_fit_statistic, trend_coefficient_axis_unit
+from asymmetry.gui.utils.formatting import (
+    format_fit_statistic,
+    split_axis_label,
+    trend_coefficient_axis_unit,
+)
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
 from asymmetry.gui.widgets.function_builder.dialog import (
     FunctionBuilderDialog,
@@ -463,25 +469,34 @@ class ModelFitDialog(QDialog):
         log_x: bool = False,
         log_y: bool = False,
         observable_info: ParamInfo | None = None,
+        x_unit: str | None = None,
+        x_note: str = "",
     ) -> None:
         super().__init__(parent)
 
         # Initialise model memory before creating the default range.
         self._model_memory: dict[str, str] = model_memory if model_memory is not None else {}
 
-        # Persistence uses the axis key; the title uses its display label.
         x_display = x_label or x_key
-        self.setWindowTitle(f"Model Fit: {parameter_name} vs {x_display}")
-        # Keep the controls and preview within the available screen.
+        self.setWindowTitle(f"Model Fit: {parameter_name} vs {x_display}{x_note}")
         resize_to_available(self, 1280, 700, min_width=560, min_height=420)
 
         self._parameter_name = parameter_name
         self._x_key = x_key
-        self._x_display = x_display
+        self._x_display = x_display + x_note
+        self._x_note = x_note
         x_transform, y_transform = axis_transforms
-        self._x_unit = x_transform.transformed_unit(
-            {"field": "G", "temperature": "K", "run": "run"}.get(x_key)
+        label, label_unit = (
+            split_axis_label(x_display) if x_transform.is_identity else (x_display, "")
         )
+        self._x_symbol = label
+        if x_unit is None:
+            x_unit = (
+                label_unit
+                if x_label
+                else {"field": "G", "temperature": "K", "run": "run"}.get(x_key)
+            )
+        self._x_unit = x_transform.transformed_unit(x_unit)
         observable = observable_info or get_param_info(_base_param_name(parameter_name))
         self._y_unit = y_transform.transformed_unit(observable.unit)
         self._component_pool = _component_pool_for_context(x_key, parameter_name)
@@ -1390,10 +1405,7 @@ class ModelFitDialog(QDialog):
         return f"Range {idx + 1}"
 
     def _range_bounds_text(self, fit_range: ModelFitRange) -> str:
-        """Compact bounds string for a card, e.g. "[12–40] ∪ [55–88] K".
-
-        Bounds are in the fitted coordinate.
-        """
+        """Show the fit bounds and unit in the fitted coordinate."""
         suffix = f" {self._x_unit}" if self._x_unit else ""
         if fit_range.windows:
             union = " ∪ ".join(f"[{lo:.6g}–{hi:.6g}]" for lo, hi in fit_range.windows)
@@ -3136,37 +3148,20 @@ class ModelFitDialog(QDialog):
         return {"fixed": fixed}
 
     def _result_for_range(self, idx: int) -> ParameterModelFitResult | CrossGroupFitResult | None:
-        """The fitted result to display for range *idx*, or None if not run.
-
-        Base reads the per-range ``fit_range.result``. Subclasses that cache
-        results elsewhere (e.g. the cross-group dialog's ``_range_results`` map)
-        override this so the shared status/error flow reads the right source.
-        """
+        """Return the selected fitted result, or None when it has no result."""
         return self._fit.ranges[idx].result
 
     def _error_cell_for_param(
         self, param_name: str, row_control: QWidget, result: object | None
     ) -> QTableWidgetItem:
-        """The Error-column cell for one parameter row.
-
-        Base shows the single fitted uncertainty from ``result.uncertainties``.
-        Subclasses whose result carries per-group uncertainties (cross-group)
-        override this to summarise them. ``row_control`` is the column-4 widget
-        for rows whose error presentation depends on the role/type.
-        """
+        """Report the single-fit error for this row when available."""
         err = np.nan
         if result is not None:
             err = result.uncertainties.get(param_name, np.nan)
         return QTableWidgetItem(f"{err:.4g}" if np.isfinite(err) else "")
 
     def _set_formula_display(self, fit_range: ModelFitRange) -> None:
-        """Render the selected range's formula through the shared pan/zoom box.
-
-        Uses ``FormulaBox.set_formula`` so the expression picks up
-        ``insert_formula_break_points`` + a height re-measure. Both this dialog
-        and the cross-group subclass inherit this — the subclass no longer writes
-        into the bare label, so long global expressions wrap/scroll like the rest.
-        """
+        """Render the active range's formula in the shared preview box."""
         self._formula_box.set_formula(f"y(x) = {fit_range.model.formula_string()}")
 
     def _range_hint_text(self, idx: int) -> str:
@@ -3189,17 +3184,30 @@ class ModelFitDialog(QDialog):
         return error_html(f"Fit failed: {result.message or 'No convergence'}")
 
     def _quality_status_text(self, fit_range: ModelFitRange, result: object | None) -> str:
-        """χ² quality-verdict line for the selected range (empty when none).
-
-        Also appends the item-3.4 bad-minimum signals (parameters pinned at a
-        bound; a data-aware start beating the user's start) INLINE beneath the
-        χ² verdict. Both are guarded on ``getattr`` of fields that only the
-        single-fit ``ParameterModelFitResult`` carries, so the cross-group path
-        (whose ``CrossGroupFitResult`` lacks them, and which overrides this hook
-        anyway) is unaffected.
-        """
+        """Report the quality verdict, fit diagnostics and fitted extrema."""
         lines = [self._quality_text_for_range(fit_range)]
         lines.extend(self._bad_minimum_status_lines(result))
+        if isinstance(result, ParameterModelFitResult) and result.success:
+            suffix = f" {self._x_unit}" if self._x_unit else ""
+            for point in fitted_polynomial_extrema(
+                fit_range.model,
+                result,
+                self._x,
+                self._y,
+                self._yerr,
+                x_min=fit_range.x_min,
+                x_max=fit_range.x_max,
+                windows=fit_range.windows,
+            ):
+                uncertainty = f" ± {point.x_err:.2g}" if point.x_err is not None else ""
+                lines.append(
+                    info_html(
+                        escape(
+                            f"Fitted {point.kind} at {self._x_symbol} = {point.x:.8g}"
+                            f"{uncertainty}{suffix}{self._x_note}"
+                        )
+                    )
+                )
         return "<br>".join(line for line in lines if line)
 
     def _bad_minimum_status_lines(self, result: object | None) -> list[str]:
@@ -3229,11 +3237,7 @@ class ModelFitDialog(QDialog):
         return lines
 
     def _apply_result_box_style(self, result: object | None) -> None:
-        """Tint the result box green on a successful result, neutral otherwise.
-
-        Replaces the per-fit "Fit complete" modal (item 4.3): a converged fit
-        reads inline via the same green success surface the rest of the app uses.
-        """
+        """Show the selected result's status in the result box style."""
         box = getattr(self, "_result_box", None)
         if box is None:
             return
@@ -3245,18 +3249,7 @@ class ModelFitDialog(QDialog):
         return self._active_range_idx
 
     def _set_active_range(self, idx: int | None, *, from_plot: bool = False) -> None:
-        """The single source of truth for the active range (contract C-ACTIVE).
-
-        The ONLY writer of ``self._active_range_idx``. Idempotent; bounds-guards
-        ``idx``; fans out to every mirror — each card's ``set_active(idx == i)``,
-        the details pane (formula/result box/Guess/param table + the C-BOUNDS
-        bounds pair + window sub-block), and the canvas ``set_active_range(idx)``
-        (via ``_request_preview_update``). No mirror is ever the source.
-
-        ``from_plot`` is reserved for Step 3 (plot-driven selection); both paths
-        currently perform the same fan-out, but the parameter freezes the
-        signature now.
-        """
+        """Select a range and refresh the cards, editor, result and preview."""
         if idx is None or idx < 0 or idx >= len(self._fit.ranges):
             return
         changed = idx != self._active_range_idx
@@ -3327,11 +3320,6 @@ class ModelFitDialog(QDialog):
         self._request_preview_update()
 
     def _select_range(self, idx: int) -> None:
-        """Thin alias for :meth:`_set_active_range` (contract C-ACTIVE).
-
-        Kept so existing callers/tests keep the ``_select_range`` name; all
-        active-range writes funnel through the single source of truth.
-        """
         self._set_active_range(idx)
 
     def _post_select_range(self, idx: int) -> None:

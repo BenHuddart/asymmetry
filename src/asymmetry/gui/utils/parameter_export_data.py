@@ -350,7 +350,7 @@ class ParameterExportData:
     ) -> Iterator[str]:
         """Describe successful ranges in their recorded fitting coordinates."""
         angle_x = x_key == self._angle_x_key()
-        x_symbol, x_unit = ("Angle", "°") if angle_x else split_axis_label(x_label)
+        x_symbol, x_unit = ParameterExportData._trend_x_axis_terms(self, x_key, x_label)
         series = f", series {series_name!r}" if series_name else ""
         for name, index, fit_range in ParameterExportData._iter_active_fit_ranges(
             self, x_key, y_params, visible_only=False
@@ -717,6 +717,10 @@ class ParameterExportData:
         if x_key == "temperature":
             return row.temperature
         return float(row.run_number) if row.is_acquisition else float("nan")
+
+    def _trend_x_axis_terms(self, x_key: str, label: str) -> tuple[str, str]:
+        """Return quantity and base unit without the Angle fold annotation."""
+        return ("Angle", "°") if x_key == self._angle_x_key() else split_axis_label(label)
 
     def _angle_x_key(self) -> str | None:
         """Return the key identifying the first-class Angle x-axis, or None."""

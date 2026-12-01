@@ -3495,12 +3495,7 @@ class FitParametersPanel(QWidget):
                 yield row
 
     def set_angle_x_field(self, field: tuple[str, str] | None) -> None:
-        """Set (or clear) the special Angle field offered as a first-class x-axis.
-
-        ``field`` is a ``(display_label, key)`` pair or None. Rebuilds the combo
-        (selection preserved); if Angle is the active x-axis, the plot is refreshed
-        so a value change or the field's removal is reflected.
-        """
+        """Update the first-class Angle axis while preserving the selection."""
         normalized = (str(field[0]), str(field[1])) if field else None
         if normalized == self._angle_x_field:
             return
@@ -3523,11 +3518,7 @@ class FitParametersPanel(QWidget):
         return f" (folded {self._angle_wrap_period:g}°)"
 
     def _custom_x_labels(self) -> dict[str, str]:
-        """Map each free-text x-axis key to its display label (custom + Angle).
-
-        The Angle label carries the fold note so every consumer (GLE export,
-        export column headers) stays consistent with the on-screen plot.
-        """
+        """Label free-text axes and include the displayed Angle fold."""
         labels = {key: label for label, key in self._custom_x_fields}
         if self._angle_x_field is not None:
             labels[self._angle_x_field[1]] = self._angle_x_field[0] + self._angle_fold_suffix()
@@ -4129,7 +4120,6 @@ class FitParametersPanel(QWidget):
         if not rows:
             return
 
-        # Transforms change the fit coordinates; axis scales only change their display.
         axes_parameters = self._selected_y_parameters()
         if self._plot_mode() == "Subplots" or len(axes_parameters) <= 2:
             axes_parameters = [param_name]
@@ -4139,8 +4129,7 @@ class FitParametersPanel(QWidget):
         )
         y_vals, y_err = self._series_y_arrays(rows, param_name)
         transforms = self._transform_signature(param_name)
-        source_fits = self._model_fits
-        source_fit = source_fits.get(param_name)
+        source_fits, source_fit = self._model_fits, self._model_fits.get(param_name)
         existing_fit = deepcopy(source_fit)
         changed_x = source_fit is not None and (
             source_fit.x_key != x_key
@@ -4156,6 +4145,7 @@ class FitParametersPanel(QWidget):
                 if changed_x:
                     set_included_intervals(fit_range, [bounds])
 
+        x_label, x_unit, x_note = self._model_fit_x_labels(x_key)
         dialog = ModelFitDialog(
             parameter_name=param_name,
             x_key=x_key,
@@ -4165,7 +4155,9 @@ class FitParametersPanel(QWidget):
             existing_fit=existing_fit,
             parent=self,
             x_errors=x_err,
-            x_label=self._transformed_x_display_label(x_key),
+            x_label=x_label,
+            x_unit=x_unit,
+            x_note=x_note,
             axis_transforms=transforms,
             model_memory=self._trend_model_memory,
             width_context=self._trend_width_context(rows, param_name),
@@ -5925,12 +5917,16 @@ class FitParametersPanel(QWidget):
         symbol, unit = self._axis_symbol_and_unit(format_param_label(y_name))
         return transform.describe_with_unit(symbol, unit)
 
-    def _transformed_x_display_label(self, x_key: str) -> str:
-        """Plain-text x label for the Model Fit dialog title."""
+    def _model_fit_x_labels(self, x_key: str) -> tuple[str, str, str]:
         base = self._x_axis_display_label(x_key)
-        if self._x_transform.is_identity:
-            return base
-        return self._x_transform.describe(split_axis_label(base)[0])
+        symbol, unit = ParameterExportData._trend_x_axis_terms(self, x_key, base)
+        note = self._angle_fold_suffix() if x_key == self._angle_x_key() else ""
+        label = (
+            base.removesuffix(note)
+            if self._x_transform.is_identity
+            else self._x_transform.describe(symbol)
+        )
+        return label, "run" if x_key == "run" else unit, note
 
     def _x_axis_display_label(self, x_key: str) -> str:
         """Plain-text quantity and unit for a trend abscissa."""
@@ -5940,7 +5936,6 @@ class FitParametersPanel(QWidget):
         labels = self._custom_x_labels()
         if x_key in labels:
             return labels[x_key]
-        # Loaders store magnetic field in gauss.
         return {"field": "B (G)", "temperature": "T (K)", "run": "Run"}.get(x_key, "Run")
 
     def _x_axis_label_mpl(self, x_key: str) -> str:

@@ -1307,7 +1307,14 @@ and judges the law on the √χ²\ :sub:`r`-scaled errors of its physical
 parameters (a prefactor or offset — ``a``, ``b``, ``c`` — that the data leave
 open does not by itself sink a determined T\ :sub:`c`); it notes when the fitted
 points turn through an extremum, across which a monotonic law averages two
-regimes. A law fitted against an axis it is not written in — ``Redfield``
+regimes. A supported single-component polynomial also reports each interior
+turn of the fitted curve as **Fitted minimum at** or **Fitted maximum at**,
+in increasing x order. The optional ± term is the
+:ref:`covariance-based standard error <trend-polynomial-extrema>` in the fitted
+x coordinates, from the fit's coefficient covariance before the report's
+χ² scaling. With ``--json``, ``fit.extrema`` contains entries with ``kind``
+(``minimum`` or ``maximum``), ``x``, and ``x_err`` (``null`` when unavailable).
+A law fitted against an axis it is not written in — ``Redfield``
 against anything but field, ``OrderParameter``, ``Arrhenius`` or
 ``CriticalDivergence`` against anything but temperature — carries a note that
 its parameters have no physical meaning there. A law not established ends with

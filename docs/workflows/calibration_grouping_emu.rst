@@ -346,8 +346,10 @@ amplitude on the **y** rail and click **Fit…** on its card. Click **Edit Model
 on the fit range. In **Build Parameter Model**, click **Delete** on the default
 **Linear** component. Search for **Cubic** in the component library and
 double-click its row.
-Click **OK**, then **Run Fit**. Click **OK** in the fit dialog to show the curve
-on the trend.
+Click **OK**, then **Run Fit**. Read **Fitted minimum at Steering current**
+in the fit result. The fitted current is in amperes and the optional ± term
+is its :ref:`standard error <trend-polynomial-extrema>`. Click **OK** in the
+fit dialog to show the curve on the trend.
 
 .. figure:: /_generated/corpus_screenshots/corpus_basics_steering.png
    :width: 100%

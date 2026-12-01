@@ -500,15 +500,50 @@ reciprocal temperature. Axis-derived coefficient units follow the fitted
 coordinates where the units are known and use generic labels otherwise.
 
 .. image:: /_generated/screenshots/trend_model_fit_dialog.png
-   :alt: The trend model-fit dialog fitting an OrderParameter form to an EuO ν(T) trend
+   :alt: The trend model-fit dialog reporting the fitted minimum of a cubic steering scan
    :width: 100%
 
-*The model-fit dialog fitting the* ``OrderParameter`` *form to a synthetic EuO*
-*spontaneous-precession-frequency trend* :math:`\nu(T)` *through the Curie point.*
-*The left pane carries the controls — error mode, the range card, the fit-region*
-*editor, the seed table and the fit result; the right pane is the live preview,*
-*with the candidate curve tracing the in-range points. The converged fit returns*
-:math:`T_c = 69.2(6)` *K and* :math:`\beta = 0.41(8)`, *with a* good *χ² verdict.*
+*The model-fit dialog fitting a* ``Cubic`` *model to synthetic steering data.
+The fit result gives the minimum in amperes with its standard error. The
+live preview shows the fitted curve alongside the retained observations.*
+
+.. _trend-polynomial-extrema:
+
+Fitted polynomial extrema
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+After **Run Fit**, the result shows **Fitted minimum at** or **Fitted maximum
+at** for each interior extremum of a successful single-component
+``Quadratic``, ``Cubic``, ``Quartic``, ``Quintic``, ``Sextic`` or ``Polynomial``
+model. The derivative of the fitted curve must change sign there. Locations
+are ordered by increasing x and lie strictly between the first and last
+usable observations in an included interval. Excluded gaps, endpoints and
+stationary inflections do not appear. The fit uses the stored transformed x
+coordinate and its unit, when known. Angle fits name their fold separately
+from the degree unit. Display-only log scales do not change the location.
+Use **Run Fit** again after editing fitted coordinates or reopening a project.
+An archived fit retains its coefficients, with the extrema readout available
+after a solve captures the observations that support it.
+
+The optional :math:`\pm` term is a first-order standard error for x in the
+same units. At a simple root :math:`x_*` of the derivative, implicit
+differentiation gives
+:math:`g_k = -k x_*^{k-1} / p''(x_*)` for coefficient :math:`c_k` with
+:math:`k > 0`, and :math:`g_0=0`. The delta method gives
+:math:`\sigma_x = \sqrt{g^\mathsf{T} \Sigma g}`, where :math:`\Sigma` is
+the fit's named coefficient covariance with its original weighting and
+off-diagonal terms. Fixed coefficients contribute zero variance.
+See Gary W. Oehlert, *A Note on the Delta Method*, The American Statistician
+46(1), 27–29 (1992), `doi:10.1080/00031305.1992.10475842
+<https://doi.org/10.1080/00031305.1992.10475842>`_.
+
+The approximation assumes small coefficient perturbations around an isolated
+root with appreciable curvature. A flat extremum, a coefficient contributing
+to the derivative pinned at a bound, assumed or unknown weights, or unavailable
+covariance leaves the location without a standard error. An independent
+closed-form cubic check resolves the synthetic −0.06 A minimum within
+:math:`10^{-9}` A. Seeded sampling of the full coefficient covariance checks
+the standard error within 5% for that well-conditioned case.
 
 The model catalogue
 ~~~~~~~~~~~~~~~~~~~~

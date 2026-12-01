@@ -7,6 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 from asymmetry.core.fitting.parameters import get_param_info, split_parameter_name
+from asymmetry.core.fitting.polynomial_extrema import POLYNOMIAL_TREND_COMPONENTS
 
 if TYPE_CHECKING:
     from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
@@ -20,7 +21,6 @@ _Y_UNIT_COMPONENTS = {
     "c": {"Constant", "CriticalDivergence", "ExponentialDecay", "Lorentzian", "PowerLaw"},
     "y0": {"OrderParameter"},
 }
-_POLYNOMIAL_COMPONENTS = {"Quadratic", "Cubic", "Quartic", "Quintic", "Sextic", "Polynomial"}
 
 
 def format_param_label(name: str, *, include_unit: bool = True) -> str:
@@ -66,7 +66,7 @@ def trend_coefficient_axis_unit(
             return f"{y_unit} / x" if y_unit else "(y units / x unit)"
     if component in _Y_UNIT_COMPONENTS.get(base, ()):
         return y_unit or ("(y units)" if show_placeholders else None)
-    if component in _POLYNOMIAL_COMPONENTS and y_unit:
+    if component in POLYNOMIAL_TREND_COMPONENTS and y_unit:
         # Each c_k x^k term has the same unit as the fitted ordinate.
         degree = int(base[1:])
         if degree == 0:

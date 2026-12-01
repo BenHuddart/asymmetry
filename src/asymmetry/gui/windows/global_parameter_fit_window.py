@@ -1057,13 +1057,8 @@ class GlobalParameterFitWindow(QMainWindow):
             QMessageBox.information(self, "Model Fit", "Need at least two points for a model fit.")
             return
 
-        x_arr = np.asarray(xs, dtype=float)
-        y_arr = np.asarray(ys, dtype=float)
-        e_arr = np.asarray(es, dtype=float)
-        order = np.argsort(x_arr)
-        x_arr = x_arr[order]
-        y_arr = y_arr[order]
-        e_arr = e_arr[order]
+        order = np.argsort(xs)
+        x_arr, y_arr, e_arr = (np.asarray(values, dtype=float)[order] for values in (xs, ys, es))
 
         dialog = ModelFitDialog(
             parameter_name=param_name,
@@ -1071,6 +1066,7 @@ class GlobalParameterFitWindow(QMainWindow):
             x_values=x_arr,
             y_values=y_arr,
             y_errors=e_arr,
+            x_label=self._group_variable_label_override or self._local_group_axis_label_plain(),
             existing_fit=self._local_model_fits.get(param_name),
             parent=self,
             model_memory=self._local_trend_model_memory,
