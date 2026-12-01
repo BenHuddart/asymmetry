@@ -1486,7 +1486,7 @@ Counts view
    The Counts view with the background compare focused: the corrected F/B
    spectra (F solid, B lighter and dashed) in the background stage's colour, the grey
    without-background ghost on top, and t0, the good window's edges, and the
-   subtracted background level ruled.
+   subtracted background level ruled. This example uses one-based bin numbers.
 
 The asymmetry view only ever shows the good window, which is where the count-domain
 settings' effects disappear rather than where they are visible: t0 is a
@@ -1518,12 +1518,15 @@ File coefficient withholds correction from the complete result. Inspection keeps
 borrowed raw views. See :doc:`data_reduction/period_mapping`.
 
 
+Absolute bin labels follow the :ref:`file's numbering <bin-number-conventions>`,
+just like **t0 Bin** and **Last Good Bin**.
+
 Four markers show what the asymmetry never does:
 
 * The pre-t0 region and the bins outside the good window are shaded — the
   pre-t0 shading solid, the outside-window shading lighter — so the two
   exclusions read apart where they overlap.
-* A dashed rule at t0 is labelled "t0 · bin 100 (from file)", or "(manual)" /
+* A dashed rule at t0 is labelled "t0 · bin 101 (from file)", or "(manual)" /
   "(detected)" for the other two t0 modes.
 * A solid rule at the good window's first bin is labelled "good window:
   t_good offset N bins".

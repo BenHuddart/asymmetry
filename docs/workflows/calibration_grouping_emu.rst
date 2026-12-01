@@ -309,11 +309,13 @@ helps to see what they mark.
 
    The summed detector counts of the silver run ``EMU00018850`` through the
    muon pulse. The prompt rises over roughly 0.1 µs; the stored
-   :math:`t_0 = 0.224\ \mu\text{s}` (bin 14) sits at the mid-pulse and the
-   stored :math:`t_\text{good} = 0.336\ \mu\text{s}` (bin 21) sits after the
+   :math:`t_0 = 0.224\ \mu\text{s}` (bin 15) sits at the mid-pulse and the
+   stored :math:`t_\text{good} = 0.336\ \mu\text{s}` (bin 22) sits after the
    whole pulse has passed, leaving a good-data offset of ≈ 112 ns — the
    finite pulse width of a pulsed source. On a continuous (DC) source, with
-   no pulse broadening, that offset is very small.
+   no pulse broadening, that offset is very small. The bin numbers follow
+   the :ref:`one-based ISIS NeXus convention <bin-number-conventions>`
+   shown in **Grouping**.
 
 If you ever need to *determine* :math:`t_0` rather than read it, the
 muon-school method is field-independence of the TF phase: fit a damped TF

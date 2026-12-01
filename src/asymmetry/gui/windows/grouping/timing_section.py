@@ -8,6 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import QSignalBlocker
 
+from asymmetry.core.data.bin_numbers import display_bin_number, internal_bin_index
 from asymmetry.core.data.dataset import Run
 from asymmetry.core.instruments.source import source_for_run
 from asymmetry.core.io.periods import (
@@ -106,8 +107,7 @@ class TimingControls:
                 grouping,
                 reference_observation_metadata(run),
                 mode=self._current_t0_mode(),
-                offset_bins=int(self._t0_spin.value())
-                - self._bin_index_base()
+                offset_bins=internal_bin_index(self._t0_spin.value(), self._bin_index_base())
                 - self._timing_base_for_preview_run()
                 if self._current_t0_mode() == "manual"
                 else 0,
@@ -157,9 +157,8 @@ class TimingControls:
         elif self._current_good_window_mode() == "manual":
             first, last = window.bounds
             t0_bin = self._effective_t0_for_preview_run()
-            parts.append(
-                f"File: offset {first - t0_bin} · last bin {last + self._bin_index_base()}"
-            )
+            last_number = display_bin_number(last, self._bin_index_base())
+            parts.append(f"File: offset {first - t0_bin} · last bin {last_number}")
         text = " · ".join(parts)
         self._good_window_label.setText(text)
         self._good_window_label.set_hover_text(text)
@@ -284,7 +283,7 @@ class TimingControls:
         """Display a zero-based t0 in the file's bin-number convention."""
         blocked = self._t0_spin.blockSignals(True)
         try:
-            self._t0_spin.setValue(consensus_t0 + self._bin_index_base())
+            self._t0_spin.setValue(display_bin_number(consensus_t0, self._bin_index_base()))
         finally:
             self._t0_spin.blockSignals(blocked)
         with QSignalBlocker(self._last_good_spin), QSignalBlocker(self._t_good_offset_spin):
@@ -512,7 +511,7 @@ class TimingControls:
         if source in ("detected", "missing"):
             file_part = "File: none"
         else:
-            file_part = f"File: bin {file_common + base}"
+            file_part = f"File: bin {display_bin_number(file_common, base)}"
         if search is None:
             detected_part = "Detected: …"
         elif not search.ok:
@@ -527,7 +526,8 @@ class TimingControls:
                 spread = selected_t0_diagnostics(
                     self._t0_preview_run().histograms, grouping, search
                 )[1]
-                detected_part = f"Detected: bin {detected + base} ({strategy}, spread {spread})"
+                number = display_bin_number(detected, base)
+                detected_part = f"Detected: bin {number} ({strategy}, spread {spread})"
         parts = [file_part, detected_part]
         if verdict.delta_bins is not None:
             parts.append(f"Δ {verdict.delta_bins:+d}")
