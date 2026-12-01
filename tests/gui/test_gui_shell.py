@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplashScreen, QWidget
 
@@ -849,3 +849,24 @@ def test_quit_rechecks_projects_edited_during_prompts(qapp, monkeypatch, already
     monkeypatch.setattr(QMessageBox, "exec", finish_fit_and_discard)
     assert shell.close()
     assert prompts == ([first, last, first] if already_discarded else [last, first])
+
+
+@pytest.mark.real_save_guard
+def test_cancelled_quit_releases_each_dialog(qapp, monkeypatch):
+    shell = ProjectShell()
+    page = shell.add_project()
+    page._mark_dirty()
+    shell.show()
+
+    def cancel(box):
+        box.button(QMessageBox.StandardButton.Cancel).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", cancel)
+    try:
+        for _ in range(3):
+            assert not shell.close()
+            qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+        assert not page.findChildren(QMessageBox)
+    finally:
+        page._clear_dirty()
+        shell.close()
