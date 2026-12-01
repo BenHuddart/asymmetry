@@ -546,6 +546,26 @@ def test_file_shortcuts_follow_active_tab_without_ambiguity(qapp, shell, monkeyp
     assert "ambiguous shortcut" not in capfd.readouterr().err.lower()
 
 
+def test_file_menu_action_uses_current_project_without_an_active_window(shell, monkeypatch):
+    shell.add_project()
+    current = shell.add_project()
+    calls = []
+
+    def cancel_save(page, *_args):
+        calls.append(page)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", cancel_save)
+    monkeypatch.setattr(QApplication, "activeWindow", lambda: None)
+
+    file_action = shell._menu_bar.actions()[0]
+    file_menu = file_action.menu()
+    save_action = next(action for action in file_menu.actions() if action.text() == "&Save Project")
+    save_action.trigger()
+
+    assert calls == [current]
+
+
 def test_file_shortcuts_respect_modal_dialog(qapp, shell, monkeypatch):
     page = shell.add_project()
     calls = []
