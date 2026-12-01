@@ -532,20 +532,27 @@ and vice versa. The registry (grouped by the context that offers them) is:
 
 Any of these can be combined into a composite via **Edit Model**, which opens the
 same two-panel builder used for time-domain functions (see `Build a Parameter
-Composite Model`_ and the quadrature combinator ``⊕``). The dialog picks a
-sensible default for a fresh range — ``Linear`` in general, but
-``OrderParameter`` automatically when the trended quantity is a magnetic
-order-parameter observable (a precession frequency or internal field) versus
-temperature, so the common critical-behaviour fit converges out of the box.
+Composite Model`_ and the quadrature combinator ``⊕``). A fresh range normally
+starts with ``Linear``, including for rates such as the dynamic Kubo–Toyabe hop
+rate :math:`\nu`. For a precession frequency or internal field versus temperature,
+it starts with ``OrderParameter``. The linear slope and intercept use the fitted
+axis units when known. On an untransformed y axis, a local parameter from a
+global fit uses its source component's unit when available. Other observables
+use the parameter registry. Power-law prefactors depend on the exponent and
+the x unit. For products and ratios, the overall y unit does not determine
+the units of individual factors.
 
 The live preview
 ~~~~~~~~~~~~~~~~
 
 The right-hand pane redraws as you edit: the data points with their propagated
 error bars, the in-fit points against the greyed-out excluded
-ones, and the candidate model curve. The curve is sampled off the GUI thread —
-debounced, with stale results discarded — so dragging an edge or retyping a seed
-never freezes the dialog. The **Show residuals** toggle adds a
+ones, and the candidate model curve. The preview follows the trend plot's **log**
+axis settings. The preview displays positive coordinates on each log axis
+and breaks the candidate curve at samples outside that domain. Changing a
+display scale preserves the fit observations and their values.
+Curve sampling runs off the GUI thread, with debounced requests and stale
+results discarded. The **Show residuals** toggle adds a
 :math:`(\text{data} - \text{model})/\sigma` strip with a :math:`\pm 1\sigma` guide
 band beneath the plot. Residuals use the same points and uncertainties as the
 objective, including effective variance when you account for x uncertainty.
