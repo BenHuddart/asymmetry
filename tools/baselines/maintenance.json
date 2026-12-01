@@ -664,7 +664,7 @@
     "src/asymmetry/core/project/schema.py": 1698,
     "src/asymmetry/core/simulate.py": 2058,
     "src/asymmetry/core/workflow/survey.py": 1625,
-    "src/asymmetry/gui/mainwindow.py": 15700,
+    "src/asymmetry/gui/mainwindow.py": 15661,
     "src/asymmetry/gui/panels/alc_panel.py": 1494,
     "src/asymmetry/gui/panels/data_browser.py": 5402,
     "src/asymmetry/gui/panels/fit/global_tab.py": 6119,
@@ -720,6 +720,6 @@
     "tests/io/test_simulate.py": 1384,
     "tests/tools/test_harness.py": 1015,
     "tools/global_wizard_harness.py": 1465,
-    "tools/harness.py": 1363
+    "tools/harness.py": 1326
   }
 }

@@ -20,13 +20,15 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 pytest.importorskip("h5py")
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, QSettings, QTimer
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.io import load
 from asymmetry.core.simulate import reduce_run_to_dataset, simulate_run
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
+from asymmetry.gui.windows import simulate_dialog
 from asymmetry.gui.windows.simulate_dialog import (
     DegradeStatisticsDialog,
     MultiGroupSimulateDialog,
@@ -217,20 +219,56 @@ class TestSimulateDialog:
         dialog._events_spin.setValue(1.0)
         _generate_and_wait(dialog)
 
+        previous = tmp_path / "exports"
+        previous.mkdir()
+        settings = QSettings()
+        settings.setValue("io/last_export_dir", str(previous))
         target = tmp_path / "sim.nxs"
-        monkeypatch.setattr(
-            "asymmetry.gui.windows.simulate_dialog.QFileDialog.getSaveFileName",
-            staticmethod(lambda *args, **kwargs: (str(target), "NeXus files (*.nxs)")),
-        )
-        dialog._on_save_nexus()
+        suggestions = []
 
+        def select_destination(parent, title, suggested, file_filter):
+            suggestions.append(suggested)
+            return str(target), file_filter
+
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", select_destination)
+        dialog._save_button.click()
+
+        assert suggestions == [str(previous / f"SIM{dialog._last_run.run_number}.nxs")]
         assert target.exists()
+        assert settings.value("io/last_export_dir", "", str) == str(target.parent)
         reloaded = load(target)
         assert reloaded.run is not None
         for original, again in zip(
             dialog._last_run.histograms, reloaded.run.histograms, strict=True
         ):
             assert np.array_equal(again.counts, original.counts)
+
+    @pytest.mark.parametrize("failed_write", [False, True], ids=["cancel", "failed-write"])
+    def test_unsaved_simulation_keeps_export_folder(
+        self, qapp, tmp_path, monkeypatch, failed_write
+    ):
+        dialog = SimulateDialog([_template_dataset()], preselected_run=1234)
+        dialog._last_run = _template_run(90001)
+        previous = tmp_path / "exports"
+        previous.mkdir()
+        settings = QSettings()
+        settings.setValue("io/last_export_dir", str(previous))
+        selected = str(tmp_path / "sim.nxs") if failed_write else ""
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (selected, ""))
+        writes = []
+        warnings = []
+
+        def fail(run, path):
+            writes.append(path)
+            raise OSError("disk full")
+
+        monkeypatch.setattr(simulate_dialog, "write_nexus_v1", fail)
+        monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[2]))
+        dialog._on_save_nexus()
+
+        assert writes == ([selected] if failed_write else [])
+        assert warnings == (["disk full"] if failed_write else [])
+        assert settings.value("io/last_export_dir", "", str) == str(previous)
 
 
 class TestBuiltinTemplateDialog:

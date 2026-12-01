@@ -107,8 +107,6 @@ GLE_EXPORT_UTILS = frozenset(
         GUI_ROOT / "utils" / "export.py",
     }
 )
-GLEPLOT_IMPORT_RE = re.compile(r"""import_module\(\s*["']gleplot["']\s*\)""")
-GLE_PREVIEW_DEF_RE = re.compile(r"^\s*def\s+_show_gle_preview\b")
 
 # ── Titled-section primitive ──────────────────────────────────────────────────
 # Canonical home for the one titled/collapsible section primitive. A bespoke
@@ -242,6 +240,7 @@ def _load_rule_module(name: str):
 
 _numeric_checks = _load_rule_module("harness_checks")
 _owned_probes = _load_rule_module("owned_probes")
+_gui_exports = _load_rule_module("harness_gui_exports")
 find_retired_doc_violations = _load_rule_module("harness_retired_docs").find_retired_doc_violations
 _maintenance = _load_rule_module("harness_maintenance")
 find_maintenance_violations = _maintenance.find_maintenance_violations
@@ -521,49 +520,12 @@ def find_widget_screen_call_violations(gui_root: Path = GUI_ROOT) -> list[Harnes
 
 
 def find_bespoke_gle_export_violations(gui_root: Path = GUI_ROOT) -> list[HarnessFailure]:
-    """Return GLE export sequences outside the shared export helper."""
+    paths = (path for path in _iter_python_files(gui_root) if path not in GLE_EXPORT_UTILS)
+    return _gui_exports.find_bespoke_gle_export_violations(paths)
 
-    failures: list[HarnessFailure] = []
-    for path in _iter_python_files(gui_root):
-        if path in GLE_EXPORT_UTILS:
-            continue
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if "compile_gle(" in line:
-                failures.append(
-                    HarnessFailure(
-                        path,
-                        lineno,
-                        (
-                            "Direct `compile_gle(` call (synchronous subprocess on the "
-                            "GUI thread). Export via "
-                            "`asymmetry.gui.utils.gle_export.run_gle_export`."
-                        ),
-                    )
-                )
-            if GLEPLOT_IMPORT_RE.search(line):
-                failures.append(
-                    HarnessFailure(
-                        path,
-                        lineno,
-                        (
-                            "Bespoke dynamic gleplot import. "
-                            "`run_gle_export` owns the import and its failure dialog."
-                        ),
-                    )
-                )
-            if GLE_PREVIEW_DEF_RE.match(line):
-                failures.append(
-                    HarnessFailure(
-                        path,
-                        lineno,
-                        (
-                            "Bespoke `_show_gle_preview` implementation. Use "
-                            "`asymmetry.gui.utils.gle_export.post_export_view` "
-                            "(editor with static-preview fallback)."
-                        ),
-                    )
-                )
-    return failures
+
+def find_literal_save_dialog_paths(gui_root: Path = GUI_ROOT) -> list[HarnessFailure]:
+    return _gui_exports.find_literal_save_dialog_paths(_iter_python_files(gui_root))
 
 
 def find_bespoke_section_violations(gui_root: Path = GUI_ROOT) -> list[HarnessFailure]:
@@ -975,6 +937,7 @@ def run_structural_checks(
         *find_widget_screen_call_violations(),
         *find_process_events_violations(),
         *find_bespoke_gle_export_violations(),
+        *find_literal_save_dialog_paths(),
         *find_bespoke_section_violations(),
         *find_raw_hex_colour_violations(),
         *find_literal_pixel_geometry_violations(),

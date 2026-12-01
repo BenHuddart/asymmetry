@@ -1844,6 +1844,9 @@ Both open the project into the current tab when that tab is an untouched,
 empty project — no datasets loaded, no unsaved changes, never saved — and
 otherwise open it in a new tab, leaving the current tab exactly as it was.
 
+Export save dialogs start in the last export folder, and **Open Project…** and
+**Save Project As…** start in the last folder where you opened or saved a project.
+
 Keep the acquisition files and any reference-background files with the project.
 The :doc:`project-file reference <project_files>` explains the source search,
 content-verification, and missing-input rules. It explains **Locate Data
