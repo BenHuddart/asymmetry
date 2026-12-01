@@ -227,7 +227,7 @@ class LlzNuArrheniusScenario(CorpusScenario):
         try:
             window.resize(*self.size)
             card = window._fit_parameters_panel._card_stack.card("nu")
-            card.canvas.setMinimumHeight(self.size[1] // 3)
+            card.setMinimumHeight(self.size[1] // 3)
             window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
             window.show()
             self.settle(window)
