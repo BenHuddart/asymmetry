@@ -407,3 +407,37 @@ def test_a_cancel_during_the_last_in_process_item_starts_no_pool(
         map_when_a_pool_pays(
             _cancel_after_first, range(5), workers=8, cancel_callback=lambda: bool(cancelled)
         )
+
+
+def test_pool_cancel_is_checked_before_a_slow_worker_returns(monkeypatch):
+    from threading import Event, Timer
+
+    futures = []
+
+    class SlowPool(_EagerPool):
+        def submit(self, fn, payload):
+            future = Future()
+            futures.append((future, payload))
+            return future
+
+    def release_workers():
+        for future, payload in futures:
+            future.set_result((payload, payload * payload))
+
+    monkeypatch.setattr(process_pool, "_startup_estimate_s", 0.0)
+    monkeypatch.setattr(process_pool, "open_spawn_pool", lambda workers: SlowPool())
+    cancelled = Event()
+    stop = Timer(0.1, cancelled.set)
+    rescue = Timer(2.0, release_workers)
+    stop.start()
+    rescue.start()
+    try:
+        with pytest.raises(FitCancelledError):
+            map_when_a_pool_pays(_square, range(3), workers=2, cancel_callback=cancelled.is_set)
+        assert len(futures) == 2
+        assert not any(future.done() for future, _ in futures)
+    finally:
+        stop.cancel()
+        rescue.cancel()
+        stop.join()
+        rescue.join()

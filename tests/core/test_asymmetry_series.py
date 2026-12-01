@@ -12,6 +12,8 @@ amplitude solution — so chain vs. reseed behaviour is exercised without iminui
 from __future__ import annotations
 
 import math
+from concurrent.futures import Future
+from concurrent.futures.process import BrokenProcessPool
 
 import numpy as np
 import pytest
@@ -95,7 +97,7 @@ class _BistableEngine:
         )
 
 
-def _run(seeding: str, engine=None):
+def _run(seeding: str, engine=None, **kwargs):
     engine = engine or _BistableEngine()
     result = fit_asymmetry_series(
         _datasets(),
@@ -108,12 +110,61 @@ def _run(seeding: str, engine=None):
         order_key=_ORDER,
         amplitude_param="A_1",
         frequency_param="frequency",
+        **kwargs,
     )
     return result, engine
 
 
 def _fitted_freq(result, run: int) -> float:
     return float(result.results[run].parameters["frequency"].value)
+
+
+def test_chain_progress_counts_each_run_after_its_reseed_decision():
+    class FailingLastRun(_BistableEngine):
+        def fit(self, dataset, model, parameters, **kwargs):
+            result = super().fit(dataset, model, parameters, **kwargs)
+            if dataset.run_number == 2940:
+                return FitResult(objective=Objective.GAUSSIAN, success=False, message="call limit")
+            return result
+
+    engine = FailingLastRun()
+    progress = []
+    attempts = []
+
+    def completed(done, total):
+        progress.append((done, total))
+        run = tuple(_ORDER)[done - 1]
+        attempts.append(len(engine.seed_freqs[run]))
+
+    result, _ = _run("chain", engine, progress_callback=completed)
+
+    assert progress == [(n, 5) for n in range(1, 6)]
+    assert result.reseeded_runs
+    assert all(attempts[result.order.index(run)] == 2 for run in result.reseeded_runs)
+    assert not result.results[2940].success
+
+
+def test_chain_progress_stops_when_cancelled():
+    class CancelDuringSecondRun(_BistableEngine):
+        cancelled = False
+
+        def fit(self, dataset, model, parameters, **kwargs):
+            result = super().fit(dataset, model, parameters, **kwargs)
+            if dataset.run_number == 2955:
+                self.cancelled = True
+            return result
+
+    engine = CancelDuringSecondRun()
+    progress = []
+    with pytest.raises(FitCancelledError):
+        _run(
+            "chain",
+            engine,
+            cancel_callback=lambda: engine.cancelled,
+            progress_callback=lambda done, total: progress.append((done, total)),
+        )
+    assert progress == [(1, 5)]
+    assert list(engine.seed_freqs) == [2960, 2955]
 
 
 def test_independent_seeds_strand_runs_on_the_spurious_branch():
@@ -253,6 +304,64 @@ def test_parallel_as_provided_matches_sequential(monkeypatch):
     assert serial.reseeded_runs == parallel.reseeded_runs == ()
 
 
+@pytest.mark.parametrize("broken", [False, True], ids=["out-of-order", "broken-pool"])
+def test_parallel_progress_counts_warmup_pool_and_fallback(monkeypatch, broken):
+    from asymmetry.core.fitting import series as series_module
+
+    original = series_module._series_run_worker
+    in_process = []
+    progress = []
+    pending = Future()
+    submitted = {}
+    finished = []
+
+    def worker(payload, **kwargs):
+        run, result = original(payload, **kwargs)
+        if "cancel_callback" in kwargs:
+            in_process.append(run)
+        if run == 103:
+            result = FitResult(objective=Objective.GAUSSIAN, success=False, message="call limit")
+        finished.append(run)
+        return run, result
+
+    class OutOfOrderPool:
+        def submit(self, fn, payload):
+            run = payload[0]
+            submitted[run] = (fn, payload)
+            if run == 102:
+                return pending
+            future = Future()
+            future.set_result(fn(payload))
+            return future
+
+        def shutdown(self, wait=True, cancel_futures=False):
+            pass
+
+    def completed(done, total):
+        progress.append((done, total))
+        if done == 2:
+            if broken:
+                pending.set_exception(BrokenProcessPool("worker died"))
+            else:
+                fn, payload = submitted[102]
+                pending.set_result(fn(payload))
+
+    monkeypatch.setattr(process_pool, "_startup_estimate_s", 0.0)
+    monkeypatch.setattr(process_pool, "open_spawn_pool", lambda workers: OutOfOrderPool())
+    monkeypatch.setattr(series_module, "_series_run_worker", worker)
+    result = _fit_real_batch(4, progress_callback=completed)
+
+    assert list(submitted) == [102, 103]
+    assert finished == [101, 103, 102]
+    assert in_process == ([101, 102] if broken else [101])
+    assert progress == [(1, 3), (2, 3), (3, 3)]
+    assert list(result.results) == list(result.order) == [101, 102, 103]
+    assert result.results[101].parameters["Lambda"].value == pytest.approx(0.30, abs=0.002)
+    assert result.results[102].parameters["Lambda"].value == pytest.approx(0.55, abs=0.002)
+    assert not result.results[103].success
+    assert result.results[103].message == "call limit"
+
+
 def test_parallel_falls_back_when_pool_unavailable(monkeypatch):
     # A constrained environment where no spawn pool can start must still complete
     # in-process with identical results.
@@ -339,16 +448,13 @@ class _EagerFakePool:
     """
 
     def __init__(self) -> None:
-        from concurrent.futures import Future
-
-        self._future_cls = Future
         self._processes = {1: _FakeProc(), 2: _FakeProc()}
         self.shutdown_calls: list[tuple[bool, bool]] = []
         self.submitted = 0
 
     def submit(self, fn, payload):
         self.submitted += 1
-        future = self._future_cls()
+        future = Future()
         future.set_result(fn(payload))
         return future
 
@@ -363,8 +469,14 @@ def test_parallel_cancellation_tears_down_pool_and_raises(monkeypatch):
 
     # The first run fits in-process; cancel fires once the rest are on the pool, between
     # completions, tearing it down before they are all collected.
+    progress = []
     with pytest.raises(FitCancelledError):
-        _fit_real_batch(4, cancel_callback=lambda: bool(pool.submitted))
+        _fit_real_batch(
+            4,
+            cancel_callback=lambda: bool(pool.submitted),
+            progress_callback=lambda done, total: progress.append((done, total)),
+        )
+    assert progress == [(1, 3)]
 
     # terminate_spawn_pool killed and reaped every worker (no orphans, no zombies) and
     # tore the pool down without waiting on in-flight fits.

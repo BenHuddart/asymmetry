@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from threading import Event
 
 import pytest
 
@@ -16,12 +17,13 @@ from PySide6.QtCore import QSettings
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.composite import CompositeModel
-from asymmetry.core.fitting.engine import FitResult
+from asymmetry.core.fitting.engine import FitCancelledError, FitResult
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.fit.global_tab import FitLaunch
+from asymmetry.gui.panels.fit import global_tab
 from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
+from tests._qt_helpers import wait_for
 
 
 @pytest.fixture
@@ -56,6 +58,25 @@ def _dataset(run_number: int) -> MuonDataset:
     )
 
 
+def _batch_ready(mw, qapp):
+    mw.show()
+    qapp.processEvents()
+    datasets = [_dataset(run) for run in (10, 11, 12)]
+    for dataset in datasets:
+        mw._data_browser.add_dataset(dataset)
+    mw._plot_workspace.set_active_view("fb_asymmetry")
+    mw._data_browser.select_runs([10])
+    mw._fit_panel.set_datasets(datasets)
+    qapp.processEvents()
+    panel = mw._fit_panel._global_tab
+    model = CompositeModel(["Exponential"])
+    panel._set_composite_model(model)
+    for row in range(panel._param_table.rowCount()):
+        panel._param_table.cellWidget(row, 2).setCurrentText("Local")
+    panel.set_batch_seeding_mode("chain")
+    return panel, model
+
+
 @pytest.mark.parametrize(
     ("failures", "successful", "completion"),
     [
@@ -75,26 +96,9 @@ def _dataset(run_number: int) -> MuonDataset:
     ],
 )
 def test_batch_completion_names_failures_and_stores_converged_members(
-    mw, qapp, failures, successful, completion
+    mw, qapp, monkeypatch, failures, successful, completion
 ):
-    mw.show()
-    qapp.processEvents()
-    datasets = [_dataset(run) for run in (10, 11, 12)]
-    for dataset in datasets:
-        mw._data_browser.add_dataset(dataset)
-    mw._plot_workspace.set_active_view("fb_asymmetry")
-    mw._data_browser.select_runs([10])
-    mw._fit_panel.set_datasets(datasets)
-    qapp.processEvents()
-    panel = mw._fit_panel._global_tab
-    model = CompositeModel(["Exponential"])
-    panel._set_composite_model(model)
-    launch = FitLaunch(
-        model=model,
-        global_params=(),
-        datasets=tuple(panel.batch_datasets()),
-    )
-    panel.global_fit_started.emit(None)
+    panel, model = _batch_ready(mw, qapp)
     mw._last_fit_chi2 = 1.25
     mw._set_status_chi2(1.25)
     mw._clear_dirty()
@@ -114,11 +118,42 @@ def test_batch_completion_names_failures_and_stores_converged_members(
         )
         for run in (10, 11, 12)
     }
-    panel._on_fit_finished(launch, results_dict, ParameterSet())
+    release = [Event() for _ in results_dict]
+    series = global_tab.fit_asymmetry_series
+
+    def fit(dataset, *_args, **_kwargs):
+        run = dataset.run_number
+        if run > 10:
+            assert release[run - 11].wait(15)
+        return results_dict[run]
+
+    def hold_finished_series(*args, **kwargs):
+        result = series(*args, **kwargs)
+        assert release[-1].wait(15)
+        return result
+
+    monkeypatch.setattr(panel._fit_engine, "fit", fit)
+    monkeypatch.setattr(global_tab, "fit_asymmetry_series", hold_finished_series)
+    assert panel._fit_btn.isEnabled()
+    panel._fit_btn.click()
+    try:
+        for done, gate in enumerate(release, start=1):
+            message = f"Fitting run {done} of 3"
+            wait_for(lambda: panel._results_card.content_html() == message, qapp)
+            assert panel._fit_worker is not None
+            assert not mw._project_model.batches
+            gate.set()
+    finally:
+        for gate in release:
+            gate.set()
+    wait_for(lambda: panel._fit_worker is None, qapp)
 
     if successful:
         (recorded,) = mw._project_model.batches.values()
         assert recorded.member_run_numbers == successful
+        assert {
+            run: result["producing_field_gauss"] for run, result in recorded.results_by_run.items()
+        } == dict.fromkeys(successful, 110.0)
         assert set(recorded.results_by_run) == set(successful)
         assert panel._member_results == results_dict
         assert mw._last_fit_chi2 == 0.5
@@ -150,3 +185,55 @@ def test_batch_completion_names_failures_and_stores_converged_members(
     qapp.processEvents()
     assert status.text() == "Run 12 · F-B asymmetry view"
     assert status.toolTip() != completion
+
+
+def test_batch_queued_progress_does_not_override_stop(mw, qapp, monkeypatch):
+    panel, _model = _batch_ready(mw, qapp)
+    entered = Event()
+    release = Event()
+
+    def fit(*_args, cancel_callback, **_kwargs):
+        entered.set()
+        assert release.wait(15)
+        assert cancel_callback()
+        raise FitCancelledError("Fit cancelled.")
+
+    monkeypatch.setattr(panel._fit_engine, "fit", fit)
+    panel._fit_btn.click()
+    try:
+        wait_for(entered.is_set, qapp)
+        panel._fit_worker.progress.emit(1, 3, "Fitting run 1 of 3")
+        panel._stop_btn.click()
+        qapp.processEvents()
+        assert panel._results_card.content_html() == "Cancelling fit…"
+    finally:
+        release.set()
+    wait_for(lambda: panel._fit_worker is None, qapp)
+    assert panel._results_card.content_html() == "Fit cancelled — no result recorded."
+    assert not mw._project_model.batches
+
+
+def test_shared_parameter_batch_keeps_indeterminate_card(mw, qapp, monkeypatch):
+    panel, _model = _batch_ready(mw, qapp)
+    panel._param_table.cellWidget(0, 2).setCurrentText("Global")
+    entered = Event()
+    release = Event()
+
+    def global_fit(*_args, cancel_callback, **kwargs):
+        assert "progress_callback" not in kwargs
+        entered.set()
+        assert release.wait(15)
+        assert cancel_callback()
+        raise FitCancelledError("Fit cancelled.")
+
+    monkeypatch.setattr(panel._fit_engine, "global_fit", global_fit)
+    panel._fit_btn.click()
+    try:
+        wait_for(entered.is_set, qapp)
+        assert panel._results_card.content_html() == (
+            "Fitting… This may take a moment for many datasets."
+        )
+        panel._stop_btn.click()
+    finally:
+        release.set()
+    wait_for(lambda: panel._fit_worker is None, qapp)
