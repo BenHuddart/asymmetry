@@ -9618,11 +9618,8 @@ class MainWindow(QMainWindow):
         # the whole loaded set before it can tell which short names collide.
         named_series: list[tuple[str, FitSeries, str]] = []
         highlight_map: dict[str, list[int]] = {}
-        # The fitted cross-run-shared (role "global") parameters per series, so the
-        # trend panel can show the "Global fitting parameters" header. The model owns
-        # this (FitSeries.shared_parameters reads its own recorded results); without it
-        # a reloaded global/grouped series shows "None".
         global_params_by_id: dict[str, dict[str, dict[str, float]]] = {}
+        file_params_by_id: dict[str, frozenset[str]] = {}
         # Per-series map of fitted parameter → Knight-shift kind, derived from the
         # series' model so the conversion only offers genuine local-field/frequency
         # components (excludes e.g. muonium's applied field). Absent for computed /
@@ -9678,9 +9675,10 @@ class MainWindow(QMainWindow):
             name = series.label or self._series_fallback_name(series)
             entries.append((batch_id, name, row_dicts))
             named_series.append((batch_id, series, name))
-            shared = series.shared_parameters()
-            if shared:
-                global_params_by_id[batch_id] = shared
+            global_params_by_id[batch_id] = series.shared_parameters()
+            file_params_by_id[batch_id] = frozenset(
+                row["name"] for row in series.recipe["parameters"] if row["type"] == "File"
+            )
             composite = self._composite_model_for_series(series)
             observables = self._knight_observables_for_model(composite)
             if observables:
@@ -9694,14 +9692,7 @@ class MainWindow(QMainWindow):
                 shared_params_by_id[batch_id] = dict(series.shared_params)
             highlight_map[batch_id] = series.source_runs()
 
-        # Short pill names. A series pill carrying the full default label
-        # ("StretchedExponential + Constant · 394–397 · high") is ~330 px wide, so
-        # two of them push the dock past a 13-inch display. A grouped chip sits
-        # under a section header that already names the group (item 1), so its
-        # own text need only say the model and its fit window — the D10 scheme
-        # minus the group suffix; a group-less chip has no header to lean on, so
-        # its member run range still rides along, as it always has. A user
-        # rename is the name the user chose, so it is never shortened further.
+        # Standalone pills supply their member run range; grouped pills use the section header.
         short_names_by_id: dict[str, str] = {}
         for batch_id, series, _name in named_series:
             if series.label:
@@ -9756,6 +9747,7 @@ class MainWindow(QMainWindow):
                 short_names_by_id=short_names_by_id,
                 select_id=select_batch_id,
                 global_params_by_id=global_params_by_id,
+                file_params_by_id=file_params_by_id,
                 knight_observables_by_id=knight_observables_by_id,
                 fraction_weights_by_id=fraction_weights_by_id,
                 stale_reasons=stale_reasons,

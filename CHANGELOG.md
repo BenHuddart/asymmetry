@@ -211,6 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Synthetic runs from built-in templates are selected and logged by template name.
 - MaxEnt **Send phases to fit** sends the reconstruction's phases instead of the
   Groups table's fallback seeds.
+- Label File-role columns as file values in the trend table and TSV.
 - Show and apply the new pair's file t0 after changing the Forward or Backward group,
   keeping the reduced time axis aligned to the selected detectors.
 - Record the source file identity for runs fitted straight after loading so

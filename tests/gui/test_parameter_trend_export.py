@@ -1,6 +1,9 @@
 """Fitted trend metadata and unchanged observations in the Fit Parameters export."""
 
+import csv
+
 import pytest
+from PySide6.QtWidgets import QFileDialog
 
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.parameter_models import (
@@ -11,6 +14,8 @@ from asymmetry.core.fitting.parameter_models import (
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.trend_result import ColumnErrorSource
+from asymmetry.core.representation import FitSeries, RepresentationType
+from asymmetry.gui.mainwindow import MainWindow
 
 pytestmark = pytest.mark.gui
 
@@ -29,6 +34,113 @@ def _linear_fit_range(**statistics):
         parameters=parameters,
         result=ParameterModelFitResult(success=True, parameters=parameters, **statistics),
     )
+
+
+@pytest.mark.parametrize("series_kind", ["file", "legacy", "legacy-lowercase", "overlay"])
+def test_file_role_trend_columns_follow_recorded_batch_roles(
+    qapp, tmp_path, monkeypatch, series_kind
+) -> None:
+    record_file_role = series_kind in {"file", "overlay"}
+    window = MainWindow()
+    window._plot_workspace.set_active_view("fb_asymmetry")
+    panel = window._fit_parameters_panel
+    results = {
+        run: {
+            "success": True,
+            "field": field,
+            "temperature": 100.0,
+            "parameters": {"B_L": field, "A_1": asymmetry},
+            "uncertainties": {"B_L": 0.0, "A_1": 0.2},
+        }
+        for run, field, asymmetry in [(11, 0.0, 17.0), (12, 5.0, 18.0), (13, 10.0, 19.0)]
+    }
+    file_role = "file" if series_kind == "legacy-lowercase" else "File"
+    window._project_model.add_batch(
+        FitSeries(
+            "batch-1",
+            RepresentationType.TIME_FB_ASYMMETRY,
+            label="Three fields",
+            member_run_numbers=list(results),
+            param_roles={"A_1": "local"},
+            recipe=(
+                {
+                    "parameters": [
+                        {"name": "B_L", "type": file_role},
+                        {"name": "A_1", "type": "Local"},
+                    ]
+                }
+                if series_kind != "legacy"
+                else None
+            ),
+            results_by_run=results,
+        )
+    )
+    if series_kind == "overlay":
+        window._project_model.add_batch(
+            FitSeries(
+                "batch-2",
+                RepresentationType.TIME_FB_ASYMMETRY,
+                label="Fitted fields",
+                member_run_numbers=list(results),
+                param_roles={"B_L": "local", "A_1": "local"},
+                results_by_run=results,
+            )
+        )
+    assert window._refresh_trend_panel(select_batch_id="batch-1", surface=False)
+    if series_kind == "overlay":
+        panel.select_series(["batch-1", "batch-2"])
+    panel._model_fits["A_1"] = ParameterModelFit(
+        "A_1", "field", ranges=[_linear_fit_range(chi_squared=1, n_points=3)]
+    )
+    panel._refresh_table()
+
+    table = panel._table
+    table_headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
+    assert "A_1 (%) (fit)" in table_headers
+    assert "err A_1 (%)" in table_headers
+    field_header = "B_L (G) (file)" if record_file_role else "B_L (G) (fit)"
+    assert field_header in table_headers
+    assert ("err B_L (G)" in table_headers) is not record_file_role
+    assert [table.item(i, table_headers.index(field_header)).text() for i in range(3)] == [
+        "0",
+        "5",
+        "10",
+    ]
+    assert [table.item(i, table_headers.index("err A_1 (%)")).text() for i in range(3)] == [
+        "0.2",
+        "0.2",
+        "0.2",
+    ]
+
+    out = tmp_path / "fit.tsv"
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *_a, **_kw: (str(out), ""),
+    )
+    panel._export_tsv()
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert "# Trend fit [A_1, range 1, series 'Three fields']" in lines
+    headers, *rows = csv.reader(
+        (line for line in lines if not line.startswith("#")), delimiter="\t"
+    )
+    assert all(len(row) == len(headers) for row in rows)
+    field_column = field_header if record_file_role else "B_L (G)"
+    assert ("err_B_L (G)" in headers) == (series_kind != "file")
+    if series_kind == "overlay":
+        by_series = {
+            name: [dict(zip(headers, row, strict=True)) for row in rows if row[0] == name]
+            for name in ("Three fields", "Fitted fields")
+        }
+        for row in by_series["Three fields"]:
+            assert row["B_L (G)"] == row["err_B_L (G)"] == ""
+        for row in by_series["Fitted fields"]:
+            assert row[field_column] == ""
+        assert [row["B_L (G)"] for row in by_series["Fitted fields"]] == ["0", "5", "10"]
+        rows = [row for row in rows if row[0] == "Three fields"]
+    assert [row[headers.index(field_column)] for row in rows] == ["0", "5", "10"]
+    assert [row[headers.index("A_1 (%)")] for row in rows] == ["17", "18", "19"]
+    assert [row[headers.index("err_A_1 (%)")] for row in rows] == ["0.2"] * 3
 
 
 @pytest.fixture

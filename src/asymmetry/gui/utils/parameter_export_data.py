@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,7 @@ from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
+    format_param_label,
     split_axis_label,
     trend_coefficient_axis_unit,
 )
@@ -291,6 +292,48 @@ class PhaseDecoration:
     range: tuple[float, float]
     lower: tuple[float, float] | None
     upper: tuple[float, float] | None
+
+
+@dataclass(frozen=True)
+class FitParameterColumn:
+    name: str
+    from_file: bool
+    uncertainty: bool = False
+
+    def header(self, *, tsv: bool = False, transformed_label: str | None = None) -> str:
+        if self.from_file:
+            return f"{transformed_label or format_param_label(self.name)} (file)"
+        if not tsv:
+            label = format_param_label(self.name)
+            return f"err {label}" if self.uncertainty else f"{label} (fit)"
+        name = f"err_{self.name}" if self.uncertainty else self.name
+        if transformed_label is not None:
+            return f"err_{transformed_label}" if self.uncertainty else transformed_label
+        unit = get_param_info(self.name).unit
+        return f"{name} ({unit})" if unit else name
+
+    def applies_to(self, file_names: frozenset[str]) -> bool:
+        return self.from_file == (self.name in file_names)
+
+    def value(self, row: _FitRow) -> float | None:
+        return (row.errors if self.uncertainty else row.values).get(self.name)
+
+
+def fit_parameter_columns(
+    parameters: Sequence[str], sources: Sequence[tuple[frozenset[str], list[_FitRow]]]
+) -> list[FitParameterColumn]:
+    """Give a parameter separate columns when overlaid series use different roles."""
+    present = [({name for row in rows for name in row.values}, files) for files, rows in sources]
+    columns = []
+    for name in parameters:
+        roles = {name in files for names, files in present if name in names}
+        if True in roles:
+            columns.append(FitParameterColumn(name, from_file=True))
+        if not roles or False in roles:
+            columns.extend(
+                [FitParameterColumn(name, False), FitParameterColumn(name, False, uncertainty=True)]
+            )
+    return columns
 
 
 @dataclass(frozen=True)
