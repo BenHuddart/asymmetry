@@ -44,14 +44,8 @@ def test_range_parameter_name_displays_units(qapp: QApplication) -> None:
     y = np.linspace(0.1, 0.2, 10)
     yerr = np.full_like(x, 0.01)
 
-    model = ParameterCompositeModel(["Redfield"], [])
-    params = ParameterSet(
-        [
-            Parameter("D", 10.0),
-            Parameter("nu", 8.0),
-            Parameter("m", 2.0),
-        ]
-    )
+    model = ParameterCompositeModel(["Redfield", "DiffusionLF_2D"])
+    params = ParameterSet([Parameter(name, value) for name, value in model.param_defaults.items()])
     fit = ParameterModelFit(
         parameter_name="Lambda",
         x_key="field",
@@ -70,6 +64,7 @@ def test_range_parameter_name_displays_units(qapp: QApplication) -> None:
     labels = [dlg._param_table.item(row, 0).text() for row in range(dlg._param_table.rowCount())]
     assert any("D [MHz]" in text for text in labels)
     assert any("nu [MHz]" in text for text in labels)
+    assert any("A [MHz]" in text for text in labels)
     assert "m" in labels
 
 
@@ -156,58 +151,69 @@ def test_linear_model_slope_uses_x_and_y_units(qapp: QApplication) -> None:
     assert any("b [us^-1]" in text for text in labels)
 
 
-def test_commit_parameter_table_normalizes_domain_limits(qapp: QApplication) -> None:
-    x = np.linspace(10.0, 100.0, 12)
-    y = np.linspace(0.2, 0.4, 12)
-    yerr = np.full_like(x, 0.02)
-
-    model = ParameterCompositeModel(
-        ["Redfield", "DiffusionLF_2D", "Lambda_bg"], operators=["+", "+"]
-    )
-    params = ParameterSet(
-        [
-            Parameter("D", 1.0, min=-10.0, max=10.0),
-            Parameter("nu", 0.0, min=-5.0, max=-1.0),
-            Parameter("m", 2.0, min=-3.0, max=-2.0),
-            Parameter("A", 1.0, min=-10.0, max=10.0),
-            Parameter("D_2D", -3.0, min=-2.0, max=-1.0),
-            Parameter("D_perp", -4.0, min=-2.0, max=-1.0),
-            Parameter("lambda_BG", -2.0, min=-1.0, max=-0.5),
-        ]
-    )
-    fit = ParameterModelFit(
-        parameter_name="Lambda",
-        x_key="field",
-        ranges=[ModelFitRange(x_min=10.0, x_max=100.0, model=model, parameters=params)],
-    )
-
-    dlg = ModelFitDialog(
-        parameter_name="Lambda",
-        x_key="field",
-        x_values=x,
-        y_values=y,
-        y_errors=yerr,
-        existing_fit=fit,
+@pytest.mark.parametrize(
+    "expression", ["Linear", "Redfield", "Linear + Redfield", "CriticalDivergence"]
+)
+def test_commit_parameter_table_uses_component_domains(qapp, monkeypatch, expression) -> None:
+    x = np.linspace(1.0, 5.0, 12)
+    model = ParameterCompositeModel.from_expression(expression)
+    is_critical = expression == "CriticalDivergence"
+    local_name = "nu" if is_critical else "m"
+    x_key = "temperature" if is_critical else "field"
+    params = ParameterSet([Parameter(name, value) for name, value in model.param_defaults.items()])
+    signed_parameters = {
+        model.component_param_name(i, local_name): component.name == "Linear"
+        for i, component in enumerate(model.components)
+    }
+    assert len(signed_parameters) == len(model.components)
+    for name, signed in signed_parameters.items():
+        params[name].min, params[name].max = (1e-12, 4.0) if signed else (-1.0, -0.5)
+    fit_range = ModelFitRange(x_min=1.0, x_max=5.0, model=model, parameters=params)
+    fit = ParameterModelFit(parameter_name="Lambda", x_key=x_key, ranges=[fit_range])
+    notices: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "asymmetry.gui.panels.model_fit_dialog._show_info",
+        lambda _parent, title, message: notices.append((title, message)),
     )
 
-    labels = [dlg._param_table.item(row, 0).text() for row in range(dlg._param_table.rowCount())]
-    assert any("A [MHz]" in text for text in labels)
+    dlg = ModelFitDialog("Lambda", x_key, x, 10.0 - 2.0 * x, np.full_like(x, 0.1), fit)
+    table = dlg._param_table
+    rows = {
+        table.item(row, 0).data(Qt.ItemDataRole.UserRole): row for row in range(table.rowCount())
+    }
+    table.blockSignals(True)
+    for name, signed in signed_parameters.items():
+        row = rows[name]
+        lower, upper = (1e-12, 4.0) if signed else (-1.0, -0.5)
+        assert float(table.item(row, 2).text()) == fit_range.parameters[name].min == lower
+        assert float(table.item(row, 3).text()) == fit_range.parameters[name].max == upper
+        if signed:
+            table.item(row, 1).setText("-2")
+            table.item(row, 2).setText("-inf")
+    table.blockSignals(False)
+    assert notices == []
 
-    dlg._commit_param_table()
-    normalized = {p.name: p for p in dlg.get_model_fit().ranges[0].parameters}
+    if expression == "Linear":
+        dlg._range_cards[0]._run_button.click()
+        _wait_for_fit(dlg)
+        assert notices == []
+        assert fit_range.result.success
+    else:
+        dlg._commit_param_table(notify_adjustments=True)
+        [(title, message)] = notices
+        assert title == "Parameter limits adjusted"
+        for name, signed in signed_parameters.items():
+            if not signed:
+                assert f"{name}: min clamped" in message
+                parameter = fit_range.parameters[name]
+                assert parameter.min == 1e-12
+                assert parameter.min <= parameter.value <= parameter.max
 
-    assert normalized["nu"].min > 0.0
-    assert normalized["nu"].max >= normalized["nu"].min
-    assert normalized["nu"].value >= normalized["nu"].min
-
-    assert normalized["m"].min > 0.0
-
-    assert normalized["D_2D"].min >= 0.0
-    assert normalized["D_2D"].max >= normalized["D_2D"].min
-    assert normalized["D_2D"].value >= normalized["D_2D"].min
-
-    assert normalized["D_perp"].min >= 0.0
-    assert normalized["lambda_BG"].min >= 0.0
+    for name, signed in signed_parameters.items():
+        if signed:
+            assert fit_range.parameters[name].min == -np.inf
+            assert fit_range.parameters[name].value == pytest.approx(-2.0)
+    dlg.close()
 
 
 def test_run_fit_sets_in_progress_state_immediately(qapp: QApplication, monkeypatch) -> None:
@@ -242,17 +248,7 @@ def test_run_fit_sets_in_progress_state_immediately(qapp: QApplication, monkeypa
     finally:
         gate.set()
 
-    # Wait for the worker→main-thread signal chain to complete by running a
-    # proper nested event loop.  A manual processEvents() poll is not reliable
-    # after a long test suite run because inter-thread queued signals require
-    # the event loop to be *entered*, not just poked.
-    _loop = QEventLoop()
-    _check = QTimer()
-    _check.timeout.connect(lambda: _loop.quit() if not dlg._fit_in_progress else None)
-    _check.start(20)
-    QTimer.singleShot(30000, _loop.quit)
-    _loop.exec()
-    _check.stop()
+    _wait_for_fit(dlg)
 
     assert dlg._fit_in_progress is False
 

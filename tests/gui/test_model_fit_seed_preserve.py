@@ -26,12 +26,12 @@ from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 pytestmark = [pytest.mark.gui]
 
 
-def _ea_row(dlg: ModelFitDialog) -> int:
+def _parameter_row(dlg: ModelFitDialog, name: str) -> int:
     for r in range(dlg._param_table.rowCount()):
         item = dlg._param_table.item(r, 0)
-        if item is not None and item.data(Qt.ItemDataRole.UserRole) == "Ea":
+        if item is not None and item.data(Qt.ItemDataRole.UserRole) == name:
             return r
-    raise AssertionError("Ea parameter row not found")
+    raise AssertionError(f"Parameter row not found: {name}")
 
 
 def test_unparseable_seed_edit_preserves_previous_value(qapp: QApplication) -> None:
@@ -55,7 +55,7 @@ def test_unparseable_seed_edit_preserves_previous_value(qapp: QApplication) -> N
         existing_fit=fit,
     )
     dlg._select_range(0)
-    row = _ea_row(dlg)
+    row = _parameter_row(dlg, "Ea")
 
     # A mangled / non-numeric entry (what the live input layer produced).
     dlg._param_table.item(row, 1).setText("--0")
@@ -67,3 +67,36 @@ def test_unparseable_seed_edit_preserves_previous_value(qapp: QApplication) -> N
         f"unparseable seed edit silently reset Ea to {committed} instead of "
         "preserving the previous -12"
     )
+
+
+@pytest.mark.parametrize(
+    ("component", "name", "lower_bound"),
+    [
+        ("GaussianLCR", "f", -1.0),
+        ("LorentzianLCR", "f", -1.0),
+        ("LorentzianLCRPair", "f", -1.0),
+        ("LorentzianLCRPair", "dB", -1.0),
+        ("RFResonanceMuP", "A_mu", -1.0),
+        ("RFResonanceMuP", "A_p", -1.0),
+        ("RFResonanceMuP", "BG", -1.0),
+        ("MuRepolarisation", "A_hf", 0.0),
+        ("PowerLawQuadBG", "BG", 0.0),
+    ],
+)
+def test_trend_seed_edit_uses_component_domain(qapp, component, name, lower_bound) -> None:
+    x = np.linspace(100.0, 400.0, 12)
+    model = ParameterCompositeModel([component])
+    params = ParameterSet(
+        [Parameter(parameter, value) for parameter, value in model.param_defaults.items()]
+    )
+    params[name].min = -1.0
+    fit_range = ModelFitRange(x_min=x[0], x_max=x[-1], model=model, parameters=params)
+    fit = ParameterModelFit(parameter_name="Lambda", x_key="field", ranges=[fit_range])
+    dlg = ModelFitDialog("Lambda", "field", x, 1.0 / x, np.full_like(x, 0.01), fit)
+
+    row = _parameter_row(dlg, name)
+    dlg._param_table.item(row, 1).setText("-0.5")
+
+    assert fit_range.parameters[name].min == lower_bound
+    assert fit_range.parameters[name].value == max(-0.5, lower_bound)
+    dlg.close()

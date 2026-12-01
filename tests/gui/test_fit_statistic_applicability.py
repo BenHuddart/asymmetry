@@ -57,16 +57,16 @@ def test_use_cross_group_fit_projects_its_disjoint_windows_and_group_statistic(q
         groups.append(group)
     panel._group_fit_results = {group.group_id: group for group in groups}
 
+    config_key = panel._cross_group_config_key("Lambda", "field", groups)
+    panel._cross_group_fit_configs[config_key] = {
+        "model": ParameterCompositeModel(["Constant"]).to_dict(),
+        "parameter_rows": [{"name": "c", "type": "Global", "initial": 0.0}],
+        "error_mode": ErrorMode.COLUMN_STABILIZED.value,
+        "windows": [list(window) for window in windows],
+    }
+
     def use_fit(dialog):
-        dialog._apply_existing_config(
-            {
-                "model": ParameterCompositeModel(["Constant"]).to_dict(),
-                "parameter_rows": [{"name": "c", "type": "Global", "initial": 0.0}],
-                "error_mode": ErrorMode.COLUMN_STABILIZED.value,
-                "windows": [list(window) for window in windows],
-            }
-        )
-        dialog._run_fit(0)
+        dialog._range_cards[0]._run_button.click()
         _wait_for_fit(dialog)
         assert dialog._result.success
         dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
