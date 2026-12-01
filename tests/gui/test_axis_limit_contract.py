@@ -2,15 +2,16 @@
 
 Each representation is wrapped in a small adapter exposing the same surface
 (render/buttons/fields/type_x/type_y/gesture/blank/teardown); one scenario
-table is run against every representation the scenario applies to. Two
-scenarios do not generalise across representations (a time-view-mode change;
-a frequency unit switch) and are tested standalone at the bottom of the file.
+table is run against every representation the scenario applies to.
+Scenarios specific to one representation are tested standalone
+at the bottom of the file.
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -25,6 +26,13 @@ pyside6 = pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # type: ignore  # noqa: E402
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
+from asymmetry.core.fourier.spectrum import fourier_display_ylabel  # noqa: E402
+from asymmetry.core.fourier.units import mhz_to_gauss  # noqa: E402
+from asymmetry.core.project.schema import (  # noqa: E402
+    CURRENT_SCHEMA_VERSION,
+    load_project,
+    save_project,
+)
 from asymmetry.gui.panels.alc_panel import ALCScanView  # noqa: E402
 from asymmetry.gui.panels.plot_panel import PlotPanel  # noqa: E402
 
@@ -77,6 +85,23 @@ def _frequency_dataset(seed: int, amplitude: float, run_number: int) -> MuonData
             "x_label": "Frequency (MHz)",
         },
     )
+
+
+def _ordinate_spectrum(run_number: int, y_label: str, peak: float) -> MuonDataset:
+    frequencies = np.linspace(4.0, 7.0, 301)
+    distance = (frequencies - 5.4) / 0.05
+    values = peak * np.exp(-(distance**2))
+    return MuonDataset(
+        time=frequencies,
+        asymmetry=values,
+        error=np.zeros_like(values),
+        metadata={"run_number": run_number, "plot_domain": "frequency", "y_label": y_label},
+    )
+
+
+def _empty_spectrum(dataset: MuonDataset) -> MuonDataset:
+    empty = np.empty(0)
+    return replace(dataset, time=empty, asymmetry=empty, error=empty)
 
 
 # ── adapters ─────────────────────────────────────────────────────────────────
@@ -538,3 +563,131 @@ def test_frequency_unit_switch_converts_held_x(qapp: QApplication) -> None:
     got = sorted((panel._x_min.value(), panel._x_max.value()))
     assert got == pytest.approx(expected, rel=1e-4)
     assert sorted(panel._ax.get_xlim()) == pytest.approx(got, abs=2e-3)
+
+
+@pytest.mark.parametrize("empty_overlay", [False, True], ids=["direct", "after-empty-overlay"])
+def test_frequency_ordinate_change_refits_held_y_and_keeps_x(
+    qapp: QApplication, empty_overlay: bool
+) -> None:
+    window = (4.89, 5.94)
+    wide_y = (0.0, 1000.0)
+    narrow_y = (0.0, 6.0)
+    fft_label = fourier_display_ylabel("magnitude")
+    maxent = _ordinate_spectrum(1, "MaxEnt spectral density (a.u.)", 900.0)
+    fft = _ordinate_spectrum(1, fft_label, 5.0)
+    next_fft = _ordinate_spectrum(2, fft_label, 9.0)
+    held = _FrequencyAdapter.fresh()
+    auto = _FrequencyAdapter.fresh()
+    auto.type_x(*window)
+    _set_checked(auto.auto_y_btn, True)
+
+    held.panel.plot_dataset(maxent)
+    held.panel.set_view_limits(*window, *wide_y)
+    if empty_overlay:
+        held.panel.plot_datasets([_empty_spectrum(fft), _empty_spectrum(next_fft)])
+        assert held.active_y_limits().axis == pytest.approx(wide_y)
+    auto.panel.plot_dataset(fft)
+    held.panel.plot_dataset(fft)
+
+    fft_y = held.active_y_limits()
+    assert fft_y.axis == pytest.approx(auto.active_y_limits().axis, abs=2e-3)
+    assert fft_y.axis != pytest.approx(wide_y)
+    _assert_consistent(fft_y)
+    assert held.x_limits().axis == pytest.approx(window)
+    assert held.auto_x_btn.isChecked() is False
+    assert held.auto_y_btn.isChecked() is False
+
+    held.type_y(*narrow_y)
+    held.panel.plot_dataset(next_fft)
+    assert held.active_y_limits().axis == pytest.approx(narrow_y)
+
+    auto.panel.plot_dataset(maxent)
+    held.panel.plot_dataset(maxent)
+    maxent_y = held.active_y_limits()
+    assert maxent_y.axis == pytest.approx(auto.active_y_limits().axis, abs=2e-3)
+    assert maxent_y.axis[1] > maxent.asymmetry.max()
+    _assert_consistent(maxent_y)
+    assert held.x_limits().axis == pytest.approx(window)
+    assert held.auto_y_btn.isChecked() is False
+
+
+def test_blank_frequency_unit_switch_preserves_held_y(qapp: QApplication) -> None:
+    adapter = _FrequencyAdapter.fresh()
+    fft_label = fourier_display_ylabel("magnitude")
+    adapter.panel.plot_dataset(_ordinate_spectrum(1, fft_label, 5.0))
+    window = (-2.0, 19.0)
+    adapter.type_y(*window)
+    adapter.blank()
+
+    adapter.panel._frequency_x_unit_combo.setCurrentText("Field (G)")
+    assert adapter.panel._frequency_x_unit_combo.currentData() == "field_gauss"
+    adapter.panel.plot_dataset(_ordinate_spectrum(2, fft_label, 9.0))
+
+    limits = adapter.active_y_limits()
+    assert limits.axis == pytest.approx(window)
+    _assert_consistent(limits)
+    assert adapter.auto_y_btn.isChecked() is False
+
+
+def test_frequency_unit_switch_with_empty_fft_refits_y_on_first_data(qapp: QApplication) -> None:
+    x_mhz = (4.89, 5.94)
+    x_gauss = tuple(float(mhz_to_gauss(value)) for value in x_mhz)
+    fft_label = fourier_display_ylabel("magnitude")
+    maxent = _ordinate_spectrum(1, "MaxEnt spectral density (a.u.)", 900.0)
+    fft = _ordinate_spectrum(1, fft_label, 5.0)
+
+    auto = _FrequencyAdapter.fresh()
+    auto.panel._frequency_x_unit_combo.setCurrentText("Field (G)")
+    auto.type_x(*x_gauss)
+    _set_checked(auto.auto_y_btn, True)
+    auto.panel.plot_dataset(fft)
+
+    held = _FrequencyAdapter.fresh()
+    held.panel.plot_dataset(maxent)
+    held.panel.set_view_limits(*x_mhz, 500.0, 1000.0)
+    held.panel.plot_dataset(_empty_spectrum(fft))
+    held.panel._frequency_x_unit_combo.setCurrentText("Field (G)")
+    held.panel.plot_dataset(fft)
+
+    assert held.active_y_limits().axis == pytest.approx(auto.active_y_limits().axis, abs=2e-3)
+    assert held.x_limits().axis == pytest.approx(x_gauss, abs=2e-3)
+    _assert_consistent(held.active_y_limits())
+    _assert_consistent(held.x_limits())
+    assert held.auto_x_btn.isChecked() is False
+    assert held.auto_y_btn.isChecked() is False
+
+
+def test_loaded_frequency_density_key_refits_held_y_on_first_render(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    fft_label = fourier_display_ylabel("magnitude")
+    fft = _ordinate_spectrum(1, fft_label, 5.0)
+    next_fft = _ordinate_spectrum(2, fft_label, 9.0)
+    saved = _FrequencyAdapter.fresh()
+    saved.panel.plot_dataset(fft)
+    expected_y = saved.active_y_limits().axis
+    saved.type_y(0.0, 1000.0)
+    state = saved.panel.get_state()
+    state["axis_limits"]["axes"]["y"]["quantity"] = "density:1"
+    project = tmp_path / "legacy-axis-limits.asymp"
+    save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": [],
+            "plot_state": {"frequency_plot_state": state},
+        },
+        project,
+    )
+    loaded = load_project(project)["plot_state"]["frequency_plot_state"]
+
+    restored = _FrequencyAdapter.fresh()
+    restored.panel.restore_state(loaded)
+    assert restored.active_y_limits().axis == pytest.approx((0.0, 1000.0))
+    restored.panel.plot_datasets([_empty_spectrum(fft), _empty_spectrum(next_fft)])
+    assert restored.active_y_limits().axis == pytest.approx((0.0, 1000.0))
+    restored.panel.plot_dataset(fft)
+    assert restored.active_y_limits().axis == pytest.approx(expected_y, abs=2e-3)
+    assert restored.auto_y_btn.isChecked() is False
+
+    restored.panel.plot_dataset(next_fft)
+    assert restored.active_y_limits().axis == pytest.approx(expected_y, abs=2e-3)
