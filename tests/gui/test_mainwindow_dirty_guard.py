@@ -14,6 +14,7 @@ shortcuts at all. These tests pin the new behaviour:
 from __future__ import annotations
 
 import os
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -23,8 +24,9 @@ pytestmark = [pytest.mark.gui, pytest.mark.real_save_guard]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
@@ -32,6 +34,7 @@ from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E40
 from asymmetry.core.fitting.component_tags import FieldGeometry  # noqa: E402
 from asymmetry.core.fitting.wizard_scope import user_field_direction_overrides  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
+from asymmetry.gui.panels.fit.single_tab import SingleFitTab  # noqa: E402
 
 
 @pytest.fixture
@@ -323,3 +326,30 @@ def test_fit_and_quit_shortcuts_present(win: MainWindow) -> None:
     keys = _shortcut_keys(win)
     assert "Ctrl+Return" in keys, "Fit shortcut missing"
     assert "Ctrl+Q" in keys, "Quit shortcut missing"
+
+
+def test_fit_shortcut_opens_hidden_panel(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start_fit = Mock()
+
+    def run_fit(tab: SingleFitTab) -> None:
+        start_fit(tab)
+
+    monkeypatch.setattr(SingleFitTab, "_run_fit", run_fit)
+    window = MainWindow()
+    window.show()
+    window.activateWindow()
+    window._dock_fit.hide()
+    qapp.processEvents()
+    assert window._dock_fit.isHidden()
+
+    try:
+        QTest.keyClick(window, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    finally:
+        # QTest's synthetic chord can leave the application modifier active.
+        QTest.keyRelease(window, Qt.Key.Key_Control)
+        qapp.processEvents()
+
+    assert window._dock_fit.isVisible()
+    start_fit.assert_not_called()

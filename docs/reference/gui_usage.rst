@@ -1809,7 +1809,7 @@ Keyboard shortcuts
 * **Ctrl+O** runs **Open Project…**.
 * **Ctrl+S** runs **Save Project**.
 * **Ctrl+Shift+S** runs **Save Project As…**.
-* **Ctrl+Return** runs the fit.
+* **Ctrl+Return** opens the **Fit** panel, like choosing **Analysis → Fit**.
 * **Ctrl+W** runs **Close Project**. Windows also supports **Ctrl+F4**, and
   macOS also supports **Command+F4**.
 * **Ctrl+Q** quits Asymmetry.
