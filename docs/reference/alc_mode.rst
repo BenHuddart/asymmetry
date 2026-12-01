@@ -329,9 +329,11 @@ The **Peaks** section fits one or more centred peaks to the baseline-corrected
 scan:
 
 * press **+ Gaussian** or **+ Lorentzian** to add a peak. Each peak row carries
-  an initial **B0** (centre), **Width**, and **Amp** (amplitude) guess; edit them
-  in the table, or **drag the peak-centre marker** (the dashed line) on the plot
-  to position :math:`B_0`. **− peak** removes the selected peak;
+  initial values for **B0 (G)** (centre), **B_wid (G)** and **Amp (%)** (amplitude).
+  **B_wid (G)** is the Lorentzian half width at half maximum (HWHM) or the
+  Gaussian standard deviation (σ). Edit the seeds in the table or **drag the
+  peak-centre marker** (the dashed line) on the plot to position :math:`B_0`.
+  **− peak** removes the selected peak;
 * press **Fit peaks**.
 
 The two shapes share the same parameters,

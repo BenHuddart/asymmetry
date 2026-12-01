@@ -81,6 +81,7 @@ class AlcFieldScanScenario(Scenario):
         assert window._alc_baseline is not None
 
         # Peak: a Gaussian seeded a little off the resonance so the fit moves.
+        assert view._peaks_table.horizontalHeaderItem(2).text() == "B_wid (G)"
         view._add_peak("Gaussian")
         view._peaks_table.setItem(0, 1, QTableWidgetItem("3000"))
         view._peaks_table.setItem(0, 2, QTableWidgetItem("300"))
@@ -90,6 +91,10 @@ class AlcFieldScanScenario(Scenario):
         pump_until(lambda: window._scan_fits.idle)
         assert "peaks" in view.fit_history.active
         summary = view._peaks_results.text()
+        fwhm = float(summary.split("FWHM = ")[1].split(" ±")[0])
+        assert np.isclose(
+            fwhm, 2 * np.sqrt(2 * np.log(2)) * view.peak_specs()[0]["Bwid"], rtol=0.001
+        )
         assert summary.count("±") == 3
         assert "Uncertainties include the fitted baseline." in summary
         return window

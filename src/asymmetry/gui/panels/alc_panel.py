@@ -580,7 +580,11 @@ class ALCScanView(QWidget):
         outer.addLayout(remove_row)
 
         self._peaks_table = QTableWidget(0, 4)
-        self._peaks_table.setHorizontalHeaderLabels(["Type", "B0 (G)", "Width (G)", "Amp (%)"])
+        self._peaks_table.setHorizontalHeaderLabels(["Type", "B0 (G)", "B_wid (G)", "Amp (%)"])
+        self._peaks_table.horizontalHeaderItem(2).setToolTip(
+            "Lorentzian HWHM (half width at half maximum) or Gaussian σ (standard deviation). "
+            "The fit readout reports FWHM (full width at half maximum)."
+        )
         self._peaks_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self._peaks_table.setMaximumHeight(110)
         self._peaks_table.itemChanged.connect(self._invalidate_peaks)
@@ -979,14 +983,7 @@ class ALCScanView(QWidget):
             self._invalidate_peaks()
 
     def peak_specs(self) -> list[dict]:
-        """Return the peaks as ``{component, label, f, B0, Bwid}`` initial guesses.
-
-        Every peak row must be valid: a row with an unknown type or an
-        unparseable B0/Width/Amp raises ``ValueError`` (naming the row) rather
-        than being silently skipped, so the returned specs stay aligned 1:1 with
-        the table rows (the fitted values are written straight back by row).
-        ``label`` is the row's display type (e.g. ``"Gaussian"``).
-        """
+        """Return one fit seed per row so fitted values map back to the same row."""
         specs: list[dict] = []
         for row in range(self._peaks_table.rowCount()):
             type_item = self._peaks_table.item(row, 0)
@@ -998,7 +995,7 @@ class ALCScanView(QWidget):
             bwid = self._cell_float(self._peaks_table, row, 2)
             amp = self._cell_float(self._peaks_table, row, 3)
             if b0 is None or bwid is None or amp is None:
-                raise ValueError(f"Peak {row + 1}: B0, Width and Amp must be numbers.")
+                raise ValueError(f"Peak {row + 1}: B0, B_wid and Amp must be numbers.")
             specs.append({"component": component, "label": label, "f": amp, "B0": b0, "Bwid": bwid})
         return specs
 

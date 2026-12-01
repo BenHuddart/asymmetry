@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -408,39 +409,41 @@ def test_alc_peak_specs_and_add_remove(qapp: QApplication):
     assert len(view.peak_specs()) == 1
 
 
-def test_alc_peak_fit_recovers_resonance(mainwindow: MainWindow, monkeypatch):
+@pytest.mark.parametrize(
+    ("shape", "model", "fwhm_factor"),
+    [
+        ("Gaussian", lambda x: _gauss(x, -0.05, 3000.0, 150.0), 2 * np.sqrt(2 * np.log(2))),
+        ("Lorentzian", lambda x: -0.05 / (1 + ((x - 3000.0) / 150.0) ** 2), 2),
+    ],
+)
+def test_alc_peak_fit_recovers_resonance(mainwindow, monkeypatch, shape, model, fwhm_factor):
     mw = mainwindow
     _enter_alc(mw, monkeypatch)
-    fields = np.linspace(0.0, 300.0, 31)
-    # A corrected scan = a single Gaussian dip at B0 = 150 G (-5 %, width 20 G).
     mw._alc_scan_points = [
-        {
-            "run": 100 + i,
-            "value": float(_gauss(f, -0.05, 150.0, 20.0)),
-            "error": 1e-4,
-            "field": float(f),
-            "temperature": 10.0,
-        }
-        for i, f in enumerate(fields)
+        {"run": 100 + i, "value": float(model(f)), "error": 1e-4, "field": float(f)}
+        for i, f in enumerate(np.linspace(1500.0, 4500.0, 61))
     ]
-    mw._render_alc_scan()  # populate the view's plot state
-    _set_regions(mw._alc_scan_view, [(0.0, 70.0), (230.0, 300.0)])
+    view = mw._alc_scan_view
+    mw._render_alc_scan()
+    _set_regions(view, [(1500.0, 1800.0), (4200.0, 4500.0)])
     mw._on_fit_baseline()
     wait_for_fit(mw)
-
-    view = mw._alc_scan_view
-    view._add_peak("Gaussian")  # default guess B0 = mid-range = 150
-    view._peaks_table.item(0, 1).setText("140")  # offset so it's a real fit
-
+    view._add_peak(shape)
+    for column, value in enumerate(("2950", "140", "-5"), 1):
+        view._peaks_table.item(0, column).setText(value)
+    assert view.peak_specs()[0]["Bwid"] == 140.0
     mw._on_fit_peaks()
     wait_for_fit(mw)
 
-    fitted_b0 = float(view._peaks_table.item(0, 1).text())
-    assert abs(fitted_b0 - 150.0) < 5.0
+    fitted = view.peak_specs()[0]
+    assert fitted["B0"] == pytest.approx(3000.0, abs=5.0)
+    assert fitted["Bwid"] == pytest.approx(150.0, rel=0.05)
     summary = view._peaks_results.text()
+    fwhm = float(summary.split("FWHM = ")[1].split(" ±")[0])
+    assert fwhm == pytest.approx(fwhm_factor * fitted["Bwid"], rel=0.001)
     assert summary.count("±") == 3
     assert "Uncertainties include the fitted baseline." in summary
-    assert view._fit_curve is not None  # overlay drawn
+    assert view._fit_curve is not None
 
 
 def test_alc_region_edit_invalidates_corrected_scan(mainwindow: MainWindow, monkeypatch):
@@ -527,19 +530,17 @@ def test_alc_scan_view_analysis_state_round_trip(qapp: QApplication):
     _seed_view_scan(view)
     _set_regions(view, [(10.0, 50.0), (80.0, 120.0)])
     view._add_peak("Lorentzian")
-    view._peaks_table.item(0, 1).setText("123")
-    state = view.analysis_state()
-    assert state["regions"] == [[10.0, 50.0], [80.0, 120.0]]
-    assert state["peaks"][0][0] == "Lorentzian"
-
-    view2 = ALCScanView()
-    view2.restore_analysis_state(state)
-    assert view2.baseline_regions() == [(10.0, 50.0), (80.0, 120.0)]
-    specs = view2.peak_specs()
-    assert specs[0]["component"] == "LorentzianLCR"
-    assert specs[0]["B0"] == pytest.approx(123.0)
-    assert view2.baseline_model() == view.baseline_model()
-    assert view2.x_key() == view.x_key()
+    view._peaks_table.item(0, 2).setText("140")
+    state = json.loads(json.dumps(view.analysis_state()))
+    restored = ALCScanView()
+    restored.restore_analysis_state(state)
+    assert restored.analysis_state() == state
+    assert restored.peak_specs() == view.peak_specs()
+    assert restored.peak_specs()[0]["Bwid"] == 140.0
+    width = restored._peaks_table.horizontalHeaderItem(2)
+    assert width.text() == "B_wid (G)"
+    for phrase in ("Lorentzian HWHM", "Gaussian σ", "fit readout reports FWHM"):
+        assert phrase in width.toolTip()
 
 
 def test_alc_persistence_round_trip(mainwindow: MainWindow, monkeypatch):
@@ -590,16 +591,6 @@ def test_alc_persistence_round_trip(mainwindow: MainWindow, monkeypatch):
     assert mw2._alc_scan_view._fit_curve is not None  # captured peak overlay
     assert mw2._alc_mode is True  # integral-scan view resumed
     assert mw2._plot_workspace.active_view() == "integral_scan"
-
-
-def test_alc_analysis_state_is_json_serialisable(qapp: QApplication):
-    import json
-
-    view = ALCScanView()
-    _seed_view_scan(view)
-    _set_regions(view, [(10.0, 50.0)])
-    view._add_peak("Gaussian")
-    json.dumps(view.analysis_state())  # must not raise (e.g. no numpy scalars)
 
 
 def test_alc_analysis_state_persists_valid_regions_only(qapp: QApplication):
