@@ -54,7 +54,7 @@ def test_project_restore_summarises_source_checks(qapp, monkeypatch, tmp_path, s
     window.restore_project_state(state, str(tmp_path / "source.asymp"))
 
     actual_lines = [
-        line.split("  ", maxsplit=1)[1] for line in window._log_panel.to_plain_text().splitlines()
+        line.partition("  ")[2] for line in window._log_panel.to_plain_text().splitlines()
     ]
     source_lines = [
         line for line in actual_lines if line.startswith(("Project sources:", "Source "))

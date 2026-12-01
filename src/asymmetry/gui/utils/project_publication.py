@@ -1,12 +1,15 @@
 """Publish restored acquisitions and views on the GUI thread in saved order."""
 
 import logging
+from collections import Counter
 
+from asymmetry.core.data.acquisition import SourceVerification
 from asymmetry.core.fitting.knight_analysis import (
     migrate_legacy_state as migrate_legacy_knight_state,
 )
 from asymmetry.core.project.restore import combination_operation
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
+from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 
 
@@ -15,8 +18,7 @@ def publish_project(window, application, acquisitions, project_path, dialog):
     window._project_source_application = application
     window._background_run_cache = acquisitions.reference_cache
     window._grouping_profiles = application.prepared.profiles
-    for fact in application.report():
-        window._log_panel.log(f"Source {fact['index']} ({fact['role']}): {fact['status']}")
+    _log_source_checks(window._log_panel, application.verification)
     for notice in acquisitions.notices:
         if notice.tag == "grouping":
             logging.getLogger("asymmetry.gui.mainwindow").info(notice.text)
@@ -34,6 +36,28 @@ def publish_project(window, application, acquisitions, project_path, dialog):
             window.statusBar().showMessage(message)
     finally:
         window._restoring_project = previous
+
+
+def _log_source_checks(log_panel: LogPanel, facts: tuple[SourceVerification, ...]) -> None:
+    """Summarise verification facts from the project restore."""
+    counts = Counter(fact.status for fact in facts)
+    summary = ", ".join(
+        f"{counts[status]} {label}"
+        for status, label in (
+            ("matched", "matched"),
+            ("legacy_unknown", "unverified"),
+            ("changed", "changed"),
+            ("missing", "missing"),
+            ("unreadable", "unreadable"),
+        )
+        if counts[status]
+    )
+    log_panel.log(f"Project sources: {summary or 'none to check'}.")
+    for index, fact in enumerate(facts):
+        if fact.status in {"changed", "missing", "unreadable"}:
+            source = fact.source
+            name = f"for run {source.run_number}" if source.run_number is not None else str(index)
+            log_panel.log(f"Source {name} ({source.role}): {fact.status}")
 
 
 def _project_phases(window, prepared, acquisitions, dialog, project_path):

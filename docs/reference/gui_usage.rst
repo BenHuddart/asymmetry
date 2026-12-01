@@ -83,10 +83,19 @@ The main window has four main areas:
 1. **Data Browser** (left): Table of loaded datasets
 2. **Plot Panel** (centre): Interactive plot display
 3. **Analysis Panels** (right): Fit and Fourier controls
-4. **Log Panel** (bottom): Status messages and command history
+4. **Log Panel** (bottom) shows status messages and command history, with room
+   for six lines by default. The log follows new messages while it is at the
+   bottom. While reading an earlier entry, click **↓ Latest** to resume
+   following. With focus in the log, use **Ctrl+Home** or **Ctrl+End** to go to
+   either end, and hold **Shift** while navigating to select text.
+   Opening a project logs one source-check summary, for example
+   ``Project sources: 4 matched, 1 missing.`` Changed, missing, and unreadable
+   sources also get an individual message with their role and any known run
+   number.
 
-**View → Reset layout** re-docks every panel and restores the default sizes;
-a panel's **↗** button floats it or docks it again.
+**View → Reset layout** re-docks every panel and restores the default sizes.
+A panel's **↗** button floats it or docks it again. Drag the divider above
+the **Log Panel** to adjust its height.
 
 Analysis workflows
 ------------------

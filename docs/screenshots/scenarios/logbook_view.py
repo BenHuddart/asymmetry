@@ -57,7 +57,7 @@ class LogbookViewScenario(Scenario):
     def settle(self, widget: QWidget) -> None:
         # MainWindow re-applies its own default dock widths from a
         # QTimer.singleShot(0, ...) queued on its first showEvent (see
-        # MainWindow._apply_default_dock_widths / showEvent) — a resize
+        # MainWindow._apply_default_dock_sizes / showEvent) — a resize
         # issued in build(), before the window is shown, or even here before
         # that deferred call has run, is silently clobbered once it fires.
         # Pump the event loop first so MainWindow's own pass completes, then

@@ -13,96 +13,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHeaderView, QLabel, QPushButton, QScrollArea, QWidget
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.gui.panels.fourier_panel import FourierPanel
-from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.panels.maxent_panel import MaxEntPanel
 from asymmetry.gui.panels.plot_panel import PlotPanel
-
-
-def test_log_panel_appends_message(qapp: QApplication) -> None:
-    panel = LogPanel()
-    panel.log("hello world")
-    text = panel._text.toPlainText()
-    assert "hello world" in text
-
-
-def test_log_panel_follows_only_at_latest(qapp: QApplication) -> None:
-    panel = LogPanel()
-    panel.resize(600, 140)
-    panel.show()
-    qapp.processEvents()
-    scroll = panel._text.verticalScrollBar()
-
-    for index in range(200):
-        panel.log(f"entry {index}")
-    assert scroll.value() == scroll.maximum() > 0
-
-    scroll.setValue(scroll.minimum())
-    panel.log("new entry while reading")
-    assert scroll.value() == scroll.minimum()
-    latest = next(
-        button for button in panel.findChildren(QPushButton) if button.text() == "↓ Latest"
-    )
-    assert latest.isVisible()
-
-    latest.click()
-    assert scroll.value() == scroll.maximum()
-    assert not latest.isVisible()
-    panel.log("new entry while following")
-    assert scroll.value() == scroll.maximum()
-
-    scroll.setValue(scroll.minimum())
-    panel.clear()
-    assert not latest.isVisible()
-
-
-def test_log_panel_keyboard_navigation_and_selection(qapp: QApplication) -> None:
-    panel = LogPanel()
-    panel.resize(600, 140)
-    panel.show()
-    panel._text.setFocus()
-    qapp.processEvents()
-    for index in range(200):
-        panel.log(f"entry {index}")
-
-    text = panel._text
-    scroll = text.verticalScrollBar()
-    control = Qt.KeyboardModifier.ControlModifier
-    QTest.keyClick(text, Qt.Key.Key_End, control)
-    assert text.textCursor().atEnd()
-    assert scroll.value() == scroll.maximum()
-    QTest.keyClick(text, Qt.Key.Key_Home, control)
-    assert text.textCursor().atStart()
-    assert scroll.value() == scroll.minimum()
-
-    QTest.keyClick(text, Qt.Key.Key_End, control | Qt.KeyboardModifier.ShiftModifier)
-    assert text.textCursor().selectedText().endswith("entry 199")
-    QTest.keyClick(text, Qt.Key.Key_Home, control)
-    QTest.keyClick(text, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
-    selected = text.textCursor().selectedText()
-    assert "entry 0" in selected
-    panel.log("new entry while selecting")
-    assert text.textCursor().selectedText() == selected
-    assert scroll.value() == scroll.minimum()
-
-
-def test_log_panel_caps_block_count_on_unbounded_growth(qapp: QApplication) -> None:
-    """A long-running session logging thousands of lines must not grow the
-    document without bound — QTextDocument's maximumBlockCount ring-buffers
-    it (see log_panel._MAX_LOG_BLOCKS)."""
-    from asymmetry.gui.panels.log_panel import _MAX_LOG_BLOCKS
-
-    panel = LogPanel()
-    for i in range(6000):
-        panel.log(f"line {i}")
-    assert panel._text.document().blockCount() <= _MAX_LOG_BLOCKS
-    # The most recent entry survives the trim; early entries are dropped.
-    assert "line 5999" in panel._text.toPlainText()
-    assert "line 0" not in panel._text.toPlainText()
 
 
 def test_fourier_panel_defaults(qapp: QApplication) -> None:

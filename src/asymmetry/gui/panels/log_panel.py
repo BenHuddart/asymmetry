@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import html as _html
 from datetime import datetime
+from math import ceil
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QKeyEvent, QKeySequence
+from PySide6.QtWidgets import QPushButton, QTextEdit, QVBoxLayout, QWidget
 
 from asymmetry.gui.crash_log import session_log
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.styles.fonts import mono_font
+from asymmetry.gui.styles.typography import status_font
 
 # Tag → text colour mapping (from BENCH tokens)
 _TAG_COLOURS: dict[str, str] = {
@@ -30,6 +32,19 @@ _TAG_COLOURS: dict[str, str] = {
 #: copy-from-panel feature) only ever sees the most recent
 #: ``_MAX_LOG_BLOCKS`` entries — earlier history is gone, not just hidden.
 _MAX_LOG_BLOCKS = 5000
+_DEFAULT_VISIBLE_LINES = 6
+
+
+class _LogText(QTextEdit):
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 — Qt override
+        super().keyPressEvent(event)
+        key = QKeySequence.StandardKey
+        scroll = self.verticalScrollBar()
+        # Qt moves to the caret and leaves the document margin outside the viewport.
+        if event.matches(key.MoveToStartOfDocument) or event.matches(key.SelectStartOfDocument):
+            scroll.setValue(scroll.minimum())
+        elif event.matches(key.MoveToEndOfDocument) or event.matches(key.SelectEndOfDocument):
+            scroll.setValue(scroll.maximum())
 
 
 class LogPanel(QWidget):
@@ -49,11 +64,39 @@ class LogPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self._text = QTextEdit()
+        self._text = _LogText()
+        self._text.setObjectName("logText")
         self._text.setReadOnly(True)
-        self._text.setFont(mono_font(10.5))
+        self._text.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
+        self._text.setFont(status_font())
         self._text.document().setMaximumBlockCount(_MAX_LOG_BLOCKS)
         layout.addWidget(self._text)
+
+        viewport = self._text.viewport()
+        self._latest = QPushButton("↓ Latest", viewport)
+        self._latest.hide()
+        self._latest.clicked.connect(self._jump_to_latest)
+        overlay = QVBoxLayout(viewport)
+        overlay.setContentsMargins(0, 4, 4, 0)
+        overlay.addWidget(self._latest, alignment=Qt.AlignmentFlag.AlignRight)
+        overlay.addStretch()
+        scroll = self._text.verticalScrollBar()
+        scroll.valueChanged.connect(self._update_latest_visibility)
+        scroll.rangeChanged.connect(self._update_latest_visibility)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 — Qt override
+        hint = super().sizeHint()
+        frame = self._text.contentsMargins()
+        hint.setHeight(
+            _DEFAULT_VISIBLE_LINES * self._text.fontMetrics().lineSpacing()
+            + ceil(2 * self._text.document().documentMargin())
+            + frame.top()
+            + frame.bottom()
+        )
+        return hint
 
     def log(self, message: str, *, tag: str = "") -> None:
         """Append a timestamped entry, optionally categorised by *tag*."""
@@ -63,9 +106,28 @@ class LogPanel(QWidget):
         ts_html = f'<span style="color:{tokens.TEXT_MUTED};">{timestamp}</span>'
         tag_html = self._tag_span(tag)
         msg_html = _html.escape(message)
+        scroll = self._text.verticalScrollBar()
+        following = scroll.value() == scroll.maximum()
+        if not following:
+            # Track the visible text when the bounded document drops an old block.
+            anchor = self._text.cursorForPosition(QPoint())
+            top = self._text.cursorRect(anchor).top()
         self._text.append(f"{ts_html}&nbsp;&nbsp;{tag_html}{msg_html}")
+        if following:
+            scroll.setValue(scroll.maximum())
+        else:
+            scroll.setValue(scroll.value() + self._text.cursorRect(anchor).top() - top)
         self._entry_count += 1
         self.entry_count_changed.emit(self._entry_count)
+
+    def _update_latest_visibility(self) -> None:
+        scroll = self._text.verticalScrollBar()
+        self._latest.setVisible(scroll.value() < scroll.maximum())
+
+    def _jump_to_latest(self) -> None:
+        self._text.setFocus()
+        scroll = self._text.verticalScrollBar()
+        scroll.setValue(scroll.maximum())
 
     def entry_count(self) -> int:
         """Return the number of entries logged since the last clear."""
