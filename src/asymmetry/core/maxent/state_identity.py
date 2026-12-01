@@ -32,6 +32,8 @@ def state_signature(maxent_input: MaxEntInput, config: MaxEntConfig) -> tuple[An
         round(float(maxent_input.f_min_mhz), 12),
         round(float(maxent_input.f_max_mhz), 12),
         round(float(config.default_level), 12),
+        int(config.inner_iterations),
+        float(config.chi2_target_over_n),
         bool(config.fit_phases),
         bool(config.fit_amplitudes),
         bool(config.fit_backgrounds),

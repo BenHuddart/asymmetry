@@ -5,9 +5,8 @@ vortex-state dataset reconstructed with the maximum-entropy method instead of
 the FFT, for the side-by-side comparison in ``reference/fourier_analysis.rst``.
 
 The scenario loads the YBCO vortex-lattice run, switches to the **MaxEnt**
-domain, runs the reconstruction to convergence, and waits for the background
-worker to finish (pumping the event loop until the result is stored) so the
-screenshot shows the converged spectrum rather than the transient state. It
+domain, and waits for the worker to finish so the screenshot shows the
+retained spectrum and its cycle diagnostics. It
 then frames the reconstructed line (excluding the spectral-leakage spikes at
 the transform boundary) and raises the **MaxEnt** inspector tab — the
 reconstruction's own cycle/convergence controls, which are what the
@@ -50,8 +49,7 @@ class MaxEntYbcoScenario(Scenario):
         window._on_domain_button_clicked("maxent")
         _process_events_for(milliseconds=120)
 
-        # Run MaxEnt to convergence, then wait for the background worker to
-        # store its result before the grab.
+        # Capture the retained iterate and its stop status after refinement.
         run_number = int(dataset.run_number)
         window._maxent_panel._pulse_section.setExpanded(True)
         window._on_compute_maxent(50)
@@ -94,10 +92,10 @@ class MaxEntYbcoScenario(Scenario):
 
     def _wait_for_maxent(self, window, run_number: int, timeout_s: int = 120) -> None:
         deadline = time.monotonic() + timeout_s
-        while time.monotonic() < deadline:
+        while window._maxent_active and time.monotonic() < deadline:
             _process_events_for(milliseconds=100)
-            if run_number in window._maxent_result_by_run:
-                break
+        if window._maxent_active or run_number not in window._maxent_result_by_run:
+            raise RuntimeError("MaxEnt reconstruction did not finish before capture.")
 
 
 register(MaxEntYbcoScenario())

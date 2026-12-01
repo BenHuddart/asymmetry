@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 
 import numpy as np
@@ -11,6 +12,7 @@ from asymmetry.core.maxent import (
     MaxEntCancelledError,
     MaxEntConfig,
     build_maxent_input,
+    engine,
     estimate_maxent_workload,
     initialize_state,
     maxent,
@@ -18,6 +20,8 @@ from asymmetry.core.maxent import (
     reconstruct_group_signals,
     resolve_maxent_auto_steering,
     run_cycles,
+    run_log_text,
+    spectrum_to_text,
     tropus,
 )
 from asymmetry.core.maxent.engine import _good_bin_time_axis
@@ -119,12 +123,15 @@ def test_maxent_cycles_are_resumable() -> None:
     assert second.diagnostics.cycles == [1, 2, 3]
 
 
-def test_maxent_state_rejects_restart_required_changes() -> None:
+@pytest.mark.parametrize(
+    "change", [{"n_spectrum_points": 128}, {"inner_iterations": 1}, {"chi2_target_over_n": 0.5}]
+)
+def test_maxent_state_rejects_restart_required_changes(change) -> None:
     run = _synthetic_run()
     config = MaxEntConfig(n_spectrum_points=64, f_min_mhz=0.2, f_max_mhz=3.0, auto_window=False)
     prepared = build_maxent_input(run, config)
     state = initialize_state(prepared, config)
-    changed = MaxEntConfig(n_spectrum_points=128, f_min_mhz=0.2, f_max_mhz=3.0, auto_window=False)
+    changed = replace(config, **change)
     changed_input = build_maxent_input(run, changed)
 
     with pytest.raises(ValueError, match="restart"):
@@ -289,29 +296,105 @@ def test_maxent_stop_reason_flags_behave() -> None:
     assert short.converged is False
     assert short.diverged is False
 
-    # Slow convergence (optimum past the gate): stops on the plateau, converged.
-    converged = maxent(run, MaxEntConfig(inner_iterations=4, **base), cycles=60)
-    assert converged.early_stopped is True
-    assert converged.converged is True
-    assert converged.diverged is False
-    assert converged.converged is not converged.diverged
-    assert converged.metadata["maxent_stop_reason"] == "converged"
+    plateau = maxent(run, MaxEntConfig(inner_iterations=4, **base), cycles=60)
+    assert plateau.early_stopped is True
+    assert plateau.converged is False
+    assert plateau.diverged is False
+    assert plateau.metadata["maxent_stop_reason"] == "plateau"
 
-    # Divergence: the healthy engine no longer reaches a genuinely rising-χ²
-    # regime on this synthetic (the amplitude-floor defect that drove it is
-    # fixed), so emulate a post-optimum resume: rewrite the resumed history's
-    # last χ² well below anything the spectrum can actually achieve.  The next
-    # cycle's "improvement" is then robustly negative and the guard must stop
-    # immediately and flag divergence for the GUI to warn on.
-    config = MaxEntConfig(inner_iterations=4, **base)
-    prepared = build_maxent_input(run, config)
-    past_optimum = run_cycles(prepared, config, cycles=8, early_stop=False)
-    past_optimum.state.diagnostics.chi2[-1] *= 0.5
-    diverged = run_cycles(prepared, config, state=past_optimum.state, cycles=3)
-    assert diverged.early_stopped is True
-    assert diverged.diverged is True
-    assert diverged.stop_reason == "diverged"
-    assert diverged.metadata["maxent_diverged"] is True
+
+@pytest.mark.parametrize(
+    ("rise", "reason"),
+    [(0.002, "plateau"), (0.02, "diverged"), (np.inf, "diverged"), (np.nan, "diverged")],
+)
+@pytest.mark.parametrize("resume", [False, True])
+def test_maxent_stop_retains_matching_iterate(monkeypatch, rise, reason, resume) -> None:
+    run = _synthetic_run()
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.2,
+        f_max_mhz=3.0,
+        auto_window=False,
+        inner_iterations=2,
+        fit_backgrounds=True,
+    )
+    accepted = maxent(run, config, cycles=6)
+    expected = maxent(run, config, cycles=6)
+    chi2 = expected.diagnostics.chi2[-1]
+    residual_payload = engine._residual_payload
+
+    def rise_at_next_cycle(state, *args, **kwargs):
+        predictions, objective, n_obs = residual_payload(state, *args, **kwargs)
+        if state.cycle == 6:
+            return predictions, chi2 * (1.0 + rise), n_obs
+        return predictions, objective, n_obs
+
+    monkeypatch.setattr(engine, "_residual_payload", rise_at_next_cycle)
+    result = maxent(
+        run, config, cycles=3 if resume else 9, state=accepted.state if resume else None
+    )
+
+    assert result.stop_reason == reason
+    assert result.diverged is (reason == "diverged")
+    np.testing.assert_array_equal(result.spectrum, expected.spectrum)
+    assert result.state.cycle == 6
+    assert result.stopping_cycle == 7
+    assert result.diagnostics.cycles == list(range(1, 7))
+    assert result.state.phases == result.diagnostics.phases[-1] == expected.state.phases
+    assert result.state.amplitudes == result.diagnostics.amplitudes[-1] == expected.state.amplitudes
+    assert (
+        result.state.backgrounds == result.diagnostics.backgrounds[-1] == expected.state.backgrounds
+    )
+    reconstructed = reconstruct_group_signals(result.maxent_input, result.state)
+    assert result.metadata["maxent_chi2"] == result.diagnostics.chi2[-1] == chi2
+    assert sum(group.chi2 for group in reconstructed.values()) == pytest.approx(chi2, rel=1e-12)
+    assert accepted.state.cycle == 6
+    np.testing.assert_array_equal(accepted.spectrum, expected.spectrum)
+    assert accepted.diagnostics.to_dict() == expected.diagnostics.to_dict()
+    evidence = result.metadata["maxent_stop_evidence"]
+    assert evidence["previous_chi2"] == chi2
+    if np.isfinite(rise):
+        assert evidence["attempted_chi2"] == chi2 * (1.0 + rise)
+    else:
+        assert evidence["attempted_chi2"] == str(float(rise))
+    assert json.loads(json.dumps(evidence, allow_nan=False)) == evidence
+    for exported in (spectrum_to_text(result, config), run_log_text(result, config)):
+        assert f"# stop reason: {reason}\n" in exported
+        assert "# stopping cycle: 7\n" in exported
+        if np.isfinite(rise):
+            assert f"# relative chi2 change: {rise:+.6g}\n" in exported
+        else:
+            assert f"# attempted chi2: {rise}\n" in exported
+            assert "# relative chi2 change:" not in exported
+
+
+def test_nonfinite_first_cycle_keeps_initial_iterate(monkeypatch) -> None:
+    run = _synthetic_run()
+    config = MaxEntConfig(
+        n_spectrum_points=64, auto_window=False, f_min_mhz=0.2, f_max_mhz=3.0, inner_iterations=2
+    )
+    initial = maxent(run, config, cycles=0)
+    residual_payload = engine._residual_payload
+    objectives = iter([np.inf])
+
+    def nonfinite_first_candidate(state, *args, **kwargs):
+        predictions, objective, n_obs = residual_payload(state, *args, **kwargs)
+        return predictions, next(objectives, objective), n_obs
+
+    monkeypatch.setattr(engine, "_residual_payload", nonfinite_first_candidate)
+    result = maxent(run, config, cycles=4)
+    np.testing.assert_array_equal(result.spectrum, initial.spectrum)
+    assert result.state.cycle == 0
+    assert result.stop_reason == "diverged"
+    assert result.stopping_cycle == 1
+    assert result.diagnostics.cycles == [0]
+    reconstructed = reconstruct_group_signals(result.maxent_input, result.state)
+    expected_chi2 = sum(group.chi2 for group in reconstructed.values())
+    assert result.metadata["maxent_chi2"] == pytest.approx(expected_chi2, rel=1e-12)
+    replay = maxent(run, config.replay_recipe(0))
+    assert replay.state.cycle == 0
+    assert replay.diagnostics.to_dict() == result.diagnostics.to_dict()
+    np.testing.assert_array_equal(replay.spectrum, result.spectrum)
 
 
 def test_maxent_auto_window_takes_precedence_over_stale_explicit_bounds() -> None:
