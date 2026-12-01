@@ -16,12 +16,22 @@ from asymmetry.core.transform.t0 import (
     RunT0Search,
     T0Estimate,
     assess_t0,
+    find_t0_for_run,
     tolerance_bins,
 )
+from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
 
-def _histograms(t0_bins: list[int], n_bins: int = 64) -> list[Histogram]:
-    return [Histogram(counts=np.full(n_bins, 10.0), bin_width=0.016, t0_bin=t0) for t0 in t0_bins]
+def _histograms(
+    t0_bins: list[int], n_bins: int = 64, *, peaks: list[int] | None = None
+) -> list[Histogram]:
+    histograms = []
+    for i, t0 in enumerate(t0_bins):
+        counts = np.full(n_bins, 10.0)
+        if peaks is not None:
+            counts[peaks[i]] = 100.0
+        histograms.append(Histogram(counts=counts, bin_width=0.016, t0_bin=t0))
+    return histograms
 
 
 def _grouping(n_hist: int, **extra: object) -> dict:
@@ -365,9 +375,17 @@ def test_a_good_window_after_the_detected_t0_says_nothing() -> None:
     assert verdict.messages == ()
 
 
+def test_a_precomputed_pulse_peak_cannot_warn_for_a_prompt_search() -> None:
+    verdict = assess_t0(
+        _histograms([10, 10]), _grouping(2, first_good_bin=12), _search([10, 10]), pulse_peak_bin=16
+    )
+
+    assert verdict.messages == ()
+
+
 def test_a_pulsed_window_inside_the_muon_pulse_warns() -> None:
     """At a pulsed source the window must clear the pulse, not just its midpoint."""
-    histograms = _histograms([10, 10])
+    histograms = _histograms([10, 10], peaks=[16, 16])
     # Edge midpoint at bin 12, pulse peak four bins later.
     search = _search([12, 12], strategy="pulse_edge", peaks=[16, 16])
 
@@ -378,7 +396,7 @@ def test_a_pulsed_window_inside_the_muon_pulse_warns() -> None:
 
 
 def test_a_pulsed_window_clear_of_the_pulse_says_nothing() -> None:
-    histograms = _histograms([10, 10])
+    histograms = _histograms([10, 10], peaks=[16, 16])
     search = _search([12, 12], strategy="pulse_edge", peaks=[16, 16])
 
     verdict = assess_t0(histograms, _grouping(2, first_good_bin=17), search)
@@ -389,14 +407,53 @@ def test_a_pulsed_window_clear_of_the_pulse_says_nothing() -> None:
 
 def test_the_pulse_check_reads_peaks_on_the_common_bin_not_each_detector_axis() -> None:
     """A detector aligned 10 bins forward carries its peak 10 bins forward too."""
-    histograms = _histograms([10, 20])
-    # Common t0 is 20 (the group max). Detector 1's peak at bin 16 lands on
-    # 16 + (20 − 10) = 26; detector 2's peak at 26 lands on 26.
-    search = _search([12, 22], strategy="pulse_edge", peaks=[16, 26])
+    histograms = _histograms([10, 20, 20], peaks=[16, 23, 23])
+    histograms[0].counts[16] = 300
+    # Common t0 is 20. The stronger peak moves to 16 + (20 − 10) = 26;
+    # the maxima of the other two detectors stay at bin 23.
+    search = _search([12, 22, 22], strategy="pulse_edge", peaks=[16, 23, 23])
 
-    verdict = assess_t0(histograms, _grouping(2, first_good_bin=26), search)
+    verdict = assess_t0(histograms, _grouping(3, first_good_bin=26), search)
 
     assert "First good bin 26 is inside the muon pulse (peak at bin 26)" in verdict.messages
+
+
+@pytest.mark.parametrize(
+    ("first_good_offset", "expected"),
+    [(7, ()), (1, ("First good bin 18 is inside the muon pulse (peak at bin 21)",))],
+)
+def test_pulsed_window_uses_the_aligned_peak_of_selected_counts(
+    first_good_offset: int, expected: tuple[str, ...]
+) -> None:
+    # A 7-bin rise at 16 ns per bin and an early decay sampled across 96 detectors.
+    n_selected = 96
+    bin_width_us = 0.016
+    t0_bins = [13 + i % 5 for i in range(n_selected)] + [15]
+    histograms = []
+    for i, t0 in enumerate(t0_bins):
+        relative_bin = np.arange(192) - t0
+        rise = np.interp(relative_bin, np.arange(-3, 5), [0, 0.1, 0.25, 0.5, 0.65, 0.82, 0.95, 1])
+        scale = 500 + 115 * (i % 23) if i < n_selected else 100_000
+        decay = np.exp(-np.maximum(relative_bin - 4, 0) * bin_width_us / MUON_LIFETIME_US)
+        counts = np.rint(scale * rise * decay)
+        if i == 0:
+            counts[t0 + 44] = scale + 5
+        if i == n_selected:
+            counts[t0 + 35] = scale * 2
+        histograms.append(Histogram(counts=counts, bin_width=bin_width_us, t0_bin=t0))
+
+    grouping = _grouping(
+        n_selected + 1, excluded_detectors=[n_selected + 1], first_good_bin=17 + first_good_offset
+    )
+    search = find_t0_for_run(histograms, pulsed=True)
+    assert search.estimates[0].peak_bin == t0_bins[0] + 44
+
+    verdict = assess_t0(histograms, grouping, search)
+
+    assert (
+        tuple(message for message in verdict.messages if "inside the muon pulse" in message)
+        == expected
+    )
 
 
 def test_warnings_accumulate_in_check_order() -> None:

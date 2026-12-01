@@ -6,6 +6,7 @@ groups by summing their counts.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from numbers import Integral
 
@@ -170,11 +171,14 @@ def sum_aligned_counts(
     alignment: AlignmentCrop,
     *,
     variance: bool = False,
+    cancel_check: Callable[[], None] | None = None,
 ) -> NDArray[np.float64]:
     """Sum acquired slices only, with identical mapping for counts and variance."""
     offsets = dict(alignment.detector_offsets)
     total = np.zeros(alignment.length, dtype=np.float64)
     for i in group_indices:
+        if cancel_check is not None:
+            cancel_check()
         hist = histograms[i]
         values = (
             hist.count_variance if variance and hist.count_variance is not None else hist.counts

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from numbers import Integral
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -633,58 +633,41 @@ class T0Assessment:
     outlier_detectors: tuple[int, ...]
 
 
-def _good_window_messages(
+def selected_pulse_peak(
     histograms: list[Histogram],
     grouping: dict,
-    search: RunT0Search,
+    search: RunT0Search | None,
     *,
-    detected_common: int,
-    file_common: int,
-    base: int,
-) -> list[str]:
-    """Report overlap with a detected count feature, without certifying arrival time."""
-    first_good = grouping.get("first_good_bin")
-    if first_good is None:
-        return []
-    first_good = int(first_good)
-    messages: list[str] = []
-    if first_good <= detected_common:
-        messages.append(
-            f"First good bin {first_good + base} is at or before the detected t0 "
-            f"(bin {detected_common + base})"
-        )
-    if search.strategy != "pulse_edge":
-        return messages
-    # Each detector's peak lives on its own bin axis; alignment moves it by
-    # ``file_common − t0_i``, so compare on the common axis the window uses.
-    from asymmetry.core.transform.grouping import effective_group_indices
-
-    selected = set(
-        effective_group_indices(
-            grouping, grouping.get("forward_group", 1), n_histograms=len(histograms)
-        )
-    ) | set(
-        effective_group_indices(
-            grouping, grouping.get("backward_group", 2), n_histograms=len(histograms)
-        )
+    cancel_check: Callable[[], None] | None = None,
+) -> int | None:
+    """Find the selected raw pulse maximum on the acquired common bin axis."""
+    from asymmetry.core.transform.grouping import (
+        acquired_pair_indices,
+        resolve_alignment,
+        sum_aligned_counts,
     )
-    peaks = [
-        int(estimate.peak_bin) + file_common - int(hist.t0_bin)
-        for i, (hist, estimate) in enumerate(zip(histograms, search.estimates, strict=True))
-        if i in selected and estimate.ok
-    ]
-    if peaks and first_good <= max(peaks):
-        messages.append(
-            f"First good bin {first_good + base} is inside the muon pulse "
-            f"(peak at bin {max(peaks) + base})"
-        )
-    return messages
+
+    if search is None or not search.ok or search.strategy != "pulse_edge":
+        return None
+    forward, backward = acquired_pair_indices(grouping, n_histograms=len(histograms))
+    selected = sorted(set(forward) | set(backward))
+    if not any(search.estimates[i].ok for i in selected):
+        return None
+    alignment = resolve_alignment(
+        histograms, selected, detector_t0_bins=effective_detector_t0_bins(histograms, grouping)
+    )
+    counts = sum_aligned_counts(histograms, selected, alignment, cancel_check=cancel_check)
+    # The sum starts at the first commonly observed bin on the good-window axis.
+    peak_index = int(np.argmax(counts))
+    return alignment.first_bin + peak_index if counts[peak_index] > 0 else None
 
 
 def assess_t0(
     histograms: list[Histogram],
     grouping: dict | None,
     search: RunT0Search | None,
+    *,
+    pulse_peak_bin: int | None | Literal["detect"] = "detect",
 ) -> T0Assessment:
     """Compare a run's file t0 with the detected one and return the verdict (D8).
 
@@ -692,6 +675,9 @@ def assess_t0(
     accumulate. ``search`` is the detection for this run
     (:func:`find_t0_for_run`) or ``None`` while one is still pending, in which
     case only the file-side checks can fire.
+
+    Pass a precomputed ``pulse_peak_bin`` to avoid scanning raw counts, or
+    ``None`` while that result is unavailable.
 
     Every bin number inside a message is written in the run's own display base
     (``grouping["bin_index_base"]``, 1 for ISIS), because the messages are shown
@@ -773,16 +759,22 @@ def assess_t0(
             )
         if spread > 4 * tol:
             messages.append(f"Detector spread {spread} bins — check the source type")
-        messages.extend(
-            _good_window_messages(
-                histograms,
-                grouping,
-                search,
-                detected_common=detected_common,
-                file_common=file_common,
-                base=base,
-            )
-        )
+        first_good = grouping.get("first_good_bin")
+        if first_good is not None:
+            first_good = int(first_good)
+            if first_good <= detected_common:
+                messages.append(
+                    f"First good bin {first_good + base} is at or before the detected t0 "
+                    f"(bin {detected_common + base})"
+                )
+            if search.strategy == "pulse_edge":
+                if pulse_peak_bin == "detect":
+                    pulse_peak_bin = selected_pulse_peak(histograms, grouping, search)
+                if pulse_peak_bin is not None and first_good <= pulse_peak_bin:
+                    messages.append(
+                        f"First good bin {first_good + base} is inside the muon pulse "
+                        f"(peak at bin {pulse_peak_bin + base})"
+                    )
 
     return T0Assessment(
         level="warn" if messages else "ok",

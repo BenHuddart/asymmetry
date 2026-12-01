@@ -9,6 +9,7 @@ from typing import Any
 from PySide6.QtCore import QSignalBlocker
 
 from asymmetry.core.data.dataset import Run
+from asymmetry.core.instruments.source import source_for_run
 from asymmetry.core.io.periods import (
     acquired_period_histograms,
     held_period_histograms,
@@ -18,6 +19,7 @@ from asymmetry.core.io.periods import (
     selected_period_index,
 )
 from asymmetry.core.project.profiles import run_file_good_window
+from asymmetry.core.transform.constituent_counts import active_acquisitions
 from asymmetry.core.transform.corrections import reference_observation_metadata
 from asymmetry.core.transform.grouping import InvalidGroupingError, common_t0_for_groups
 from asymmetry.core.transform.t0 import (
@@ -32,6 +34,7 @@ from asymmetry.core.transform.t0 import (
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.tasks import check_task_cancelled
 from asymmetry.gui.windows.grouping.channel_entries import shift_channel_entries
+from asymmetry.gui.windows.grouping.preview_data import PreviewPulseCheck
 
 _T0_STRATEGY_LABELS = {"prompt_peak": "prompt peak", "pulse_edge": "pulse-edge midpoint"}
 
@@ -167,6 +170,17 @@ class TimingControls:
         self._mark_dirty()
         self._refresh_preset_selection()
         self._refresh_preview()
+
+    def _on_exclusions_edited(self) -> None:
+        """Keep the shared draft's last parsed membership as the timing baseline."""
+        if self._suppress_dirty:
+            return
+        if self._editing_target() == "profile":
+            excluded = self._current_excluded_detectors(show_warning=False)
+            if excluded is None:
+                return
+            self._draft.excluded_detectors = excluded
+        self._mark_dirty()
 
     def _refresh_timing_after_membership_edit(self) -> None:
         """Resolve selected anchors and window support, retaining authored edits."""
@@ -306,6 +320,51 @@ class TimingControls:
         mode = self._current_period_mode()
         return ("red", "green") if mode in ("green_minus_red", "green_plus_red") else (mode,)
 
+    def _has_single_pulse_acquisition(self) -> bool:
+        """A pulse peak requires the raw counts and bin axis of one acquisition."""
+        mode = self._current_period_mode()
+        if mode not in ("red", "green"):
+            return False
+        run = self._t0_preview_run()
+        if (
+            run.metadata.get("raw_period_histograms_available") is False
+            or "combination" in run.metadata
+        ):
+            return False
+        grouping = run.grouping
+        target = grouping.get("period_mode", mode)
+        if target != mode:
+            return False
+        if "period_inputs" in grouping:
+            selected = active_acquisitions(dict(grouping, period_mode=target))
+            return len(selected) == 1 and selected[0][2] == 1
+        mapping = grouping.get("period_mapping")
+        return mapping is None or list(mapping.values()).count(target) == 1
+
+    def _preview_timing_searches(self, *, automatic: bool) -> dict[int, RunT0Search] | None:
+        """Return available searches, or wait for timing required by this preview."""
+        runs = {mode: self._t0_preview_run(mode) for mode in self._timing_period_modes()}
+        searches = {
+            int(mode == "green"): self._t0_search_cache.get(
+                self._raw_timing_key(run.histograms, reference_observation_metadata(run))
+            )
+            for mode, run in runs.items()
+        }
+        if any(search is None for search in searches.values()) and (
+            automatic
+            or any(
+                run.grouping.get("t0_source") == "missing"
+                or "missing" in run.grouping.get("detector_t0_sources", [])
+                for run in runs.values()
+            )
+            or (
+                self._has_single_pulse_acquisition()
+                and source_for_run(runs[self._current_period_mode()]).pulsed is True
+            )
+        ):
+            return None
+        return {index: search for index, search in searches.items() if search is not None}
+
     def _start_t0_detection(self) -> None:
         """Scan each required raw acquisition once through the existing task owner."""
         if self._t0_detection_key is not None:
@@ -365,7 +424,7 @@ class TimingControls:
         else:
             self._refresh_t0_line()
 
-    def _t0_assessment_grouping(self) -> dict[str, Any]:
+    def _t0_assessment_grouping(self, *, excluded: list[Any] | None = None) -> dict[str, Any]:
         """Compare live groups with the selected period's acquired t0.
 
         Effective policy overrides cannot move the file baseline. Display-base
@@ -380,18 +439,42 @@ class TimingControls:
             "backward_group": int(self._backward_combo.currentData() or 2),
             "bin_index_base": self._bin_index_base(),
             "first_good_bin": self._resolve_good_bin_limits_from_controls()[2],
-        } | self._exclusion_payload()
+            "excluded_detectors": self._parse_excluded_detectors()
+            if excluded is None
+            else excluded,
+        }
         if run_grouping.get("t0_source") is not None:
             grouping["t0_source"] = run_grouping["t0_source"]
         return grouping
 
-    def _current_t0_verdict(self) -> T0Assessment:
-        """The live t0 verdict for the preview run (D8), from the cached detection."""
+    def _current_t0_verdict(self, *, grouping: dict[str, Any] | None = None) -> T0Assessment:
+        """Assess current timing with the preview generation's pulse peak."""
         return assess_t0(
             self._t0_preview_run().histograms,
-            self._t0_assessment_grouping(),
+            self._t0_assessment_grouping() if grouping is None else grouping,
             self._t0_search_cache.get(self._t0_cache_key()),
+            pulse_peak_bin=self._preview_pane.pulse_peak_bin,
         )
+
+    def _preview_pulse_check(self) -> PreviewPulseCheck | None:
+        """Snapshot raw counts on the selected acquisition's effective anchor grid."""
+        if not self._has_single_pulse_acquisition():
+            return None
+        search = self._t0_search_cache.get(self._t0_cache_key())
+        if search is None or not search.ok or search.strategy != "pulse_edge":
+            return None
+        run = self._t0_preview_run()
+        if run.grouping.get("t0_source") == "missing":
+            return None
+        grouping = self._good_window_grouping()
+        if "t0_bin" not in grouping:
+            return None
+        return PreviewPulseCheck(list(run.histograms), grouping, search)
+
+    def _on_preview_changed(self) -> None:
+        """Refresh the verdict and Apply gate from the same current preview."""
+        self._refresh_t0_line()
+        self._update_apply_enabled()
 
     def _refresh_t0_line(self) -> None:
         """Repaint the file / detected / Δ line and its verdict button (D8, D11).
@@ -413,7 +496,15 @@ class TimingControls:
         self._schedule_t0_detection()
         search = self._t0_search_cache.get(self._t0_cache_key())
         self._find_t0_btn.setEnabled(self._current_t0_mode() == "manual" and search is not None)
-        verdict = self._current_t0_verdict()
+        try:
+            excluded = self._parse_excluded_detectors()
+        except ValueError:
+            self._t0_detected_label.setText("")
+            self._t0_verdict_menu.clear()
+            self._t0_verdict_button.hide()
+            return
+        grouping = self._t0_assessment_grouping(excluded=excluded)
+        verdict = self._current_t0_verdict(grouping=grouping)
 
         base = self._bin_index_base()
         file_common = self._file_common_t0_for_preview_run()
@@ -434,7 +525,7 @@ class TimingControls:
             else:
                 strategy = _T0_STRATEGY_LABELS[search.strategy]
                 spread = selected_t0_diagnostics(
-                    self._t0_preview_run().histograms, self._t0_assessment_grouping(), search
+                    self._t0_preview_run().histograms, grouping, search
                 )[1]
                 detected_part = f"Detected: bin {detected + base} ({strategy}, spread {spread})"
         parts = [file_part, detected_part]
