@@ -982,7 +982,6 @@ class GlobalFitTab(FitTabBase):
         tag_prefix: str,
         detail_html: str,
     ) -> None:
-        """Count converged members and mark member-quality flags on their chips."""
         self._member_results = dict(results_by_member)
         member_flags = self.last_batch_member_flags()
         chips: list[MemberChip] = []
@@ -997,20 +996,20 @@ class GlobalFitTab(FitTabBase):
             n_clean += clean
             summary = _fit_summary(result)
             summaries.append(summary)
-            _, colours = fit_quality_chip_appearance(summary["quality"])
+            quality = summary["quality"]
+            _, colours = fit_quality_chip_appearance(quality)
             statistic = format_fit_statistic(summary["reduced_chi_squared"], ".3g")
-            tooltip = spectral_weighting_detail(summary.get("input_attribution"))
-            tooltip = (
-                result.message if not converged else tooltip or ", ".join(flags) or "converged"
-            )
+            detail = spectral_weighting_detail(summary.get("input_attribution"))
+            tooltip = (detail or ", ".join(flags) or "converged") if converged else result.message
+            quality_note = summary["quality_reason"]
+            if quality and quality.get("marginal"):
+                quality_note = fit_quality_tooltip(quality)
             chips.append(
                 MemberChip(
                     run=int(member),
                     text=f"{member} {'✓' if clean else '⚠'} {statistic}".rstrip(),
                     colours=colours,
-                    tooltip="\n".join(
-                        part for part in (tooltip, summary["quality_reason"]) if part
-                    ),
+                    tooltip="\n".join(filter(None, (tooltip, quality_note))),
                 )
             )
 

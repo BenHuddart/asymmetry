@@ -71,6 +71,7 @@ def test_trend_verdict_matches_inline_quality(
         confidence=0.999,
     )["quality"]
     assert result.dof == dof
+    label = "poor (near 1 at high ν)" if marginal else verdict
     if verdict is None:
         assert result.assess_quality(0.999) is None
         inline = ""
@@ -103,8 +104,10 @@ def test_trend_verdict_matches_inline_quality(
             assert result.quality_reason in details
         else:
             assert f"color:{colour};" in details
-            assert f"<b>{verdict}</b>" in details
+            assert f"<b>{label}</b>" in details
             assert "99.9 % confidence" in details
+            if marginal:
+                assert "narrows as ν increases" in dialog._quality_label.toolTip()
     else:
         panel = FitParametersPanel()
         panel.load_representation_series(
@@ -133,8 +136,10 @@ def test_trend_verdict_matches_inline_quality(
         if verdict is None:
             assert result.quality_reason in chip.toolTip()
         else:
-            assert f"{verdict} fit" in chip.toolTip()
+            assert label in chip.toolTip()
             assert "at 99.9 %" in chip.toolTip()
+            if marginal:
+                assert "narrows as ν increases" in chip.toolTip()
 
 
 def test_use_cross_group_fit_projects_its_disjoint_windows_and_group_statistic(qapp, monkeypatch):

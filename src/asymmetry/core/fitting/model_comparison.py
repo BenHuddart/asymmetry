@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Literal, TypeVar
 
@@ -257,6 +257,7 @@ class CandidateSummary:
     runs: tuple[RunFit, ...]
     parameters: tuple[ParameterRow, ...]
     prescreen: bool
+    disqualification_reasons: tuple[str, ...] = field(default=(), kw_only=True)
 
     def names(self, role: ParameterRole) -> tuple[str, ...]:
         """The parameters playing ``role``, in row order."""
@@ -294,12 +295,31 @@ def summarise_candidates(
     )
 
 
+def single_candidate_comparison_order(
+    recommendation: FitWizardRecommendation, metric: SelectionMetric
+) -> list[CandidateAssessment]:
+    """Place disqualified candidates after the rest, preserving score order within each group."""
+    return sorted(
+        recommendation.sorted_assessments(metric), key=lambda assessment: assessment.is_disqualified
+    )
+
+
+def single_candidate_title(assessment: CandidateAssessment) -> str:
+    """Label reference baselines and disqualified fits in the Wizard comparison views."""
+    title = assessment.template.title
+    if assessment.is_disqualified:
+        return f"{title} (disqualified)"
+    if assessment.is_null_baseline:
+        return f"{title} (baseline)"
+    return title
+
+
 def summarise_single_candidates(
     recommendation: FitWizardRecommendation,
     dataset: MuonDataset,
     metric: SelectionMetric,
 ) -> tuple[CandidateSummary, ...]:
-    """One single-run summary per candidate row, ranked on ``metric``, with Δ and weight across all.
+    """One summary per single-run candidate, with Δ and weight across the raw scores.
 
     ``dataset`` is the record the recommendation was built from. A row the
     build left without dense curves gets a :class:`RunFit` whose ``curves`` is
@@ -309,7 +329,7 @@ def summarise_single_candidates(
     return tuple(
         _single_candidate_summary(assessment, dataset, score, delta, weight)
         for assessment, score, delta, weight in _scored(
-            recommendation.sorted_assessments(metric), metric
+            single_candidate_comparison_order(recommendation, metric), metric
         )
     )
 
@@ -346,14 +366,9 @@ def _single_candidate_summary(
         )
         for name in names
     )
-    title = assessment.template.title
-    if assessment.is_null_baseline:
-        title = f"{title} (baseline)"
-    elif assessment.is_disqualified:
-        title = f"{title} (disqualified)"
     return CandidateSummary(
         key=assessment.template.key,
-        title=title,
+        title=single_candidate_title(assessment),
         metric_value=score,
         delta=delta,
         weight=weight,
@@ -365,6 +380,7 @@ def _single_candidate_summary(
         runs=(run,),
         parameters=parameters,
         prescreen=False,
+        disqualification_reasons=assessment.disqualification_reasons,
     )
 
 

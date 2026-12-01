@@ -6,6 +6,7 @@ formula code-boxes, result-group success states, button QSS, or HTML snippets.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Literal
 
 from PySide6.QtCore import Qt
@@ -642,12 +643,12 @@ FIT_VERDICT_CHIP_COLOURS = {
 NEUTRAL_CHIP_COLOURS = (tokens.SURFACE_ALT, tokens.BORDER, tokens.TEXT_MUTED)
 
 
-def fit_quality_chip_appearance(quality: dict | None) -> tuple[str | None, tuple[str, str, str]]:
+def fit_quality_chip_appearance(quality: Mapping | None) -> tuple[str | None, tuple[str, str, str]]:
     """Return the fit-quality label and (background, border, text) colours."""
     if not quality or not quality.get("verdict"):
         return None, NEUTRAL_CHIP_COLOURS
     if quality.get("marginal"):
-        return "near-ideal (band-tight)", (tokens.WARN_SOFT, tokens.WARN, tokens.WARN)
+        return "poor (near 1 at high ν)", (tokens.WARN_SOFT, tokens.WARN, tokens.WARN)
     verdict = str(quality["verdict"])
     return verdict, FIT_VERDICT_CHIP_COLOURS.get(verdict, NEUTRAL_CHIP_COLOURS)
 
@@ -672,7 +673,7 @@ def verdict_chip_qss(colours: tuple[str, str, str], *, widget: str = "QPushButto
     )
 
 
-def fit_quality_chip_html(quality: dict | None, params_at_bound: list[str] | None = None) -> str:
+def fit_quality_chip_html(quality: Mapping | None, params_at_bound: list[str] | None = None) -> str:
     """Return inline coloured verdict chip(s) for a fit summary.
 
     ``quality`` is the additive ``"quality"`` key from
@@ -692,46 +693,37 @@ def fit_quality_chip_html(quality: dict | None, params_at_bound: list[str] | Non
 
 
 def fit_quality_tooltip(
-    quality: dict | None,
+    quality: Mapping | None,
     params_at_bound: list[str] | None = None,
     *,
     quality_reason: str | None = None,
 ) -> str:
     """Return a teaching tooltip explaining the χ² verdict and any at-bound params."""
     lines: list[str] = []
-    if quality and quality.get("verdict"):
-        verdict = str(quality["verdict"])
+    label, _ = fit_quality_chip_appearance(quality)
+    if quality and label is not None:
+        lines.append(f"Fit quality: {label}.")
+        if quality.get("marginal"):
+            lines.append(
+                "The reduced statistic is near 1 and above the upper limit of the selected "
+                "confidence band. The band narrows as ν increases. Inspect the residuals "
+                "for systematic deviations and check the error estimates."
+            )
         low = quality.get("band_low")
         high = quality.get("band_high")
         confidence = quality.get("confidence")
         dof = quality.get("dof")
-        lines.append(f"Fit quality: {verdict}.")
-        if quality.get("marginal"):
-            # The cuprate χ²ᵣ=1.10/ν=1927 case: numerically near-ideal, flagged only
-            # by the tight high-ν band. Reassure rather than alarm.
-            lines.append(
-                f"χ²ᵣ is within ~0.2 of 1, so this is numerically a good fit — it reads "
-                f"“{verdict}” only because the band is tight at this ν."
-            )
         if low is not None and high is not None and confidence is not None:
             percentage = format_fit_confidence(float(confidence))
             band = f"{float(low):.3f}–{float(high):.3f}"
             nu = f" (ν = {int(dof)})" if dof is not None else ""
-            lines.append(f"A good fit's reduced statistic falls in [{band}] at {percentage}{nu}.")
-            # Defuse the "poor at χ²ᵣ≈1.08" alarm for high-statistics muon data: the
-            # band is a confidence interval that tightens with ν, so a near-unity χ²ᵣ
-            # can read "poor" yet be a good fit. Clarity only — the band math is unchanged.
             lines.append(
-                "The band is a confidence interval (WiMDA Rgoodfit), not a fixed cut-off, "
-                "and tightens as ν grows — so at high statistics a χ²ᵣ near 1 can read "
-                "“poor” yet still be a good fit. Rebinning shrinks the errors, so a bunched "
-                "fit can read a high χ²ᵣ from small systematics — inspect the residuals. "
-                "Tune the band in Options ▸ Fit quality confidence."
+                f"The reduced statistic's reference band is [{band}] at {percentage}{nu}. "
+                "Set its confidence level (WiMDA Rgoodfit) in Options ▸ Fit quality confidence."
             )
         lines.append(
-            "“overdone” reproduces the data better than the errors allow — usually "
-            "overestimated errors or an over-flexible model; “poor” is worse than the "
-            "errors allow."
+            "“overdone” may reflect overestimated errors or excess model flexibility. "
+            "“poor” may reflect model mismatch or underestimated errors."
         )
     if quality:
         lines.append(

@@ -632,14 +632,15 @@ def test_single_summaries_rank_every_row_with_delta_and_weight_across_all() -> N
         ),
     )
     summaries = summarise_single_candidates(recommendation, _dataset(701), SelectionMetric.AICC)
-    assert [s.key for s in summaries] == ["osc", "exp", "flat"]
-    assert [s.delta for s in summaries] == pytest.approx([0.0, 2.0, 42.0])
-    assert [s.weight for s in summaries] == pytest.approx(information_weights([98.0, 100.0, 140.0]))
+    assert [s.key for s in summaries] == ["exp", "flat", "osc"]
+    assert [s.delta for s in summaries] == pytest.approx([2.0, 42.0, 0.0])
+    assert [s.weight for s in summaries] == pytest.approx(information_weights([100.0, 140.0, 98.0]))
     assert [s.title for s in summaries] == [
-        "Title osc (disqualified)",
         "Title exp",
         "Title flat (baseline)",
+        "Title osc (disqualified)",
     ]
+    assert summaries[-1].disqualification_reasons == ("oscillation amplitude consistent with zero",)
 
 
 def test_single_summaries_rank_on_the_requested_metric() -> None:

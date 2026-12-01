@@ -171,27 +171,33 @@ def test_fit_quality_tooltip_explains_high_ndof_band(
     assert "Fit quality confidence" in tip  # points to the configurable setting
 
 
-def test_fit_quality_chip_softens_marginal_high_ndof(qapp: QApplication) -> None:
-    """A near-unity χ²ᵣ that only reads "poor" at high ν leads with a neutral
-    "near-ideal (band-tight)" amber chip rather than an alarming red "poor"
-    (the cuprate case); the verdict itself stays in the tooltip (P3-1)."""
+def test_fit_quality_chip_explains_marginal_poor_verdict(qapp: QApplication) -> None:
     from asymmetry.gui.styles import tokens
     from asymmetry.gui.styles.widgets import fit_quality_chip_html, fit_quality_tooltip
 
-    marginal = {"verdict": "poor", "chi2_reduced": 1.10, "marginal": True}
+    marginal = {
+        "verdict": "poor",
+        "chi2_reduced": 1.11,
+        "marginal": True,
+        "band_low": 0.898,
+        "band_high": 1.107,
+        "confidence": 0.99,
+        "dof": 1200,
+    }
     plain = {"verdict": "poor", "chi2_reduced": 8.0, "marginal": False}
 
     chip_marginal = fit_quality_chip_html(marginal)
-    assert "near-ideal (band-tight)" in chip_marginal
-    assert "poor" not in chip_marginal  # the alarming word is not in the at-a-glance chip
-    assert tokens.WARN in chip_marginal  # amber, not the alarming error red
-    assert tokens.ERROR not in chip_marginal
-    # The verdict is still explained on hover.
-    assert "poor" in fit_quality_tooltip(marginal)
+    assert f'color:{tokens.WARN};font-weight:600;">poor (near 1 at high ν)</span>' in chip_marginal
+    tip = fit_quality_tooltip(marginal)
+    assert "above the upper limit" in tip
+    assert "narrows as ν increases" in tip
+    assert "Inspect the residuals" in tip
+    assert "[0.898–1.107]" in tip
+    assert "99 %" in tip and "ν = 1200" in tip
+    assert "numerically a good fit" not in tip
 
     chip_plain = fit_quality_chip_html(plain)
-    assert "near-ideal" not in chip_plain
-    assert tokens.ERROR in chip_plain  # genuine poor stays red
+    assert f'color:{tokens.ERROR};font-weight:600;">poor</span>' in chip_plain
 
 
 def test_fit_quality_chip_and_tooltip_flag_params_at_bound(qapp: QApplication) -> None:

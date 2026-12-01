@@ -225,7 +225,7 @@ def test_chi2_chip_appears_on_a_recorded_fit_and_opens_the_results_window(qapp, 
 @pytest.mark.parametrize(
     ("reduced", "dof", "verdict", "label", "colour", "statistic"),
     [
-        (1.09, 8000, "poor", "near-ideal (band-tight)", tokens.WARN, "1.09"),
+        (1.09, 8000, "poor", "poor (near 1 at high ν)", tokens.WARN, "1.09"),
         (1.09, 2000, "good", "good", tokens.OK, "1.09"),
         (1.4, 8000, "poor", "poor", tokens.ERROR, "1.4"),
         (1.0, 0, None, None, tokens.TEXT_MUTED, "unavailable"),
@@ -242,11 +242,11 @@ def test_verdict_chip_matches_inline_quality(
     html = single._results_card.content_html()
     if verdict is None:
         assert quality is None
-        assert "near-ideal (band-tight)" not in html
+        assert "poor (near 1 at high ν)" not in html
     else:
         assert quality["verdict"] == verdict
         assert quality["confidence"] == 0.999
-        assert quality["marginal"] is (label == "near-ideal (band-tight)")
+        assert quality["marginal"] is (label == "poor (near 1 at high ν)")
         assert quality["chi2_reduced"] == reduced
         assert f'color:{colour};font-weight:600;">{label}</span>' in html
 
@@ -254,12 +254,16 @@ def test_verdict_chip_matches_inline_quality(
         chip = single._chi2_chip
         assert chip.text() == f"χ²ᵣ {statistic}"
         if verdict is not None:
-            assert chip.toolTip().startswith(f"{verdict} fit")
+            assert label in chip.toolTip()
     else:
         batch = GlobalFitTab(member_kind="runs", settings=settings)
         batch._render_fit_summary({3001: result}, tag_prefix="Batch", detail_html="")
         (chip,) = batch._results_card._members.findChildren(QPushButton)
         assert chip.text().split()[-1] == statistic
+    if label == "poor (near 1 at high ν)":
+        assert label in chip.toolTip()
+        assert "narrows as ν increases" in chip.toolTip()
+        assert "99.9 %" in chip.toolTip()
     assert f" color: {colour};" in chip.styleSheet()
 
 

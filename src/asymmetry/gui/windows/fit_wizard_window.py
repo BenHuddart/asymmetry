@@ -13,13 +13,14 @@ from functools import partial
 
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication
+from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -48,6 +49,8 @@ from asymmetry.core.fitting.fit_wizard import (
 )
 from asymmetry.core.fitting.model_comparison import (
     CandidateSummary,
+    single_candidate_comparison_order,
+    single_candidate_title,
     summarise_single_candidates,
 )
 from asymmetry.core.fitting.wizard_narrative import (
@@ -477,12 +480,21 @@ class FitWizardWindow(WizardWindowBase):
 
         self._compare_table = QTableWidget(0, 8)
         self._compare_table.setHorizontalHeaderLabels(
-            ["Candidate", "Score", "AIC", "AICc", "BIC", "Gate", "χ²ᵣ", "Params"]
+            ["Candidate", "Score", "AIC", "AICc", "BIC", "Residual gate", "χ²ᵣ", "Params"]
         )
         self._compare_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._compare_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._compare_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._compare_table.setSortingEnabled(True)
+        self._compare_table.setTextElideMode(Qt.TextElideMode.ElideNone)
+        header = self._compare_table.horizontalHeader()
+        header.setSectionsClickable(True)
+        header.setSortIndicatorShown(True)
+        header.sortIndicatorChanged.connect(self._populate_compare_table)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self._compare_table.verticalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
+        )
         self._compare_table.itemSelectionChanged.connect(self._on_compare_selection_changed)
         layout.addWidget(self._compare_table)
 
@@ -885,7 +897,6 @@ class FitWizardWindow(WizardWindowBase):
         self._populate_fingerprint_plot()
         self._populate_peaks_table()
         self._populate_compare_table()
-        self._follow_a(self._model_compare.a_key())
 
         # Rebuild the trail from the recommendation (single source of truth), then
         # inject the re-parented deep panels for the steps that have one.
@@ -1331,66 +1342,61 @@ class FitWizardWindow(WizardWindowBase):
         del self._user_peaks[best_idx]
         return True
 
-    # ------------------------------------------------------------------
-    # Compare table (deep panel)
-    # ------------------------------------------------------------------
-
-    def _populate_compare_table(self) -> None:
-        if self._recommendation is None:
+    def _populate_compare_table(
+        self, column: int = 1, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder
+    ) -> None:
+        recommendation = self._recommendation
+        if recommendation is None:
             return
-        assessments = self._recommendation.sorted_assessments()
-        # Repopulating and re-sorting must not reach _on_compare_selection_changed,
-        # which would make whatever row the selection lands on candidate A.
-        blocker = QSignalBlocker(self._compare_table)
-        self._compare_table.setSortingEnabled(False)
-        self._compare_table.setRowCount(len(assessments))
-        for row, assessment in enumerate(assessments):
-            title_text = assessment.template.title
-            if assessment.is_null_baseline:
-                title_text = f"{title_text} (baseline)"
-            elif assessment.is_disqualified:
-                title_text = f"{title_text} (disqualified)"
-            title_item = QTableWidgetItem(title_text)
-            title_item.setData(Qt.ItemDataRole.UserRole, assessment.template.key)
-            if assessment.template.key == self._recommendation.recommended_key:
-                title_item.setFont(_bold_font(title_item.font()))
+        table = self._compare_table
+        header = table.horizontalHeader()
+        with QSignalBlocker(header):
+            header.setSortIndicator(column, order)
+        metrics = (
+            recommendation.metric,
+            SelectionMetric.AIC,
+            SelectionMetric.AICC,
+            SelectionMetric.BIC,
+        )
+        rows = []
+        for assessment in single_candidate_comparison_order(recommendation, recommendation.metric):
+            title = single_candidate_title(assessment)
+            model = QTableWidgetItem("\n".join((title, *assessment.disqualification_reasons)))
+            model.setData(Qt.ItemDataRole.UserRole, assessment.template.key)
+            font = model.font()
+            font.setBold(assessment.template.key == recommendation.recommended_key)
+            model.setFont(font)
             if not assessment.residual_gate_passed:
-                title_item.setForeground(QBrush(QColor(tokens.ACCENT_RED)))
-            if assessment.disqualification_reasons:
-                title_item.setToolTip(
-                    "Disqualified: " + "; ".join(assessment.disqualification_reasons)
-                )
-            self._compare_table.setItem(row, 0, title_item)
-            for column, metric in enumerate(
-                (
-                    self._recommendation.metric,
-                    SelectionMetric.AIC,
-                    SelectionMetric.AICC,
-                    SelectionMetric.BIC,
-                ),
-                start=1,
-            ):
-                self._compare_table.setItem(
-                    row,
-                    column,
+                model.setForeground(QBrush(QColor(tokens.ACCENT_RED)))
+            cells = (
+                model,
+                *(
                     criterion_item(
                         assessment.criteria,
                         metric,
                         unavailable_reason=assessment.unavailable_reason(metric),
-                    ),
-                )
-            gate_text = "Pass" if assessment.residual_gate_passed else "Warn"
-            self._compare_table.setItem(row, 5, QTableWidgetItem(gate_text))
-            self._compare_table.setItem(
-                row, 6, _numeric_item(assessment.fit_result.reduced_chi_squared)
+                    )
+                    for metric in metrics
+                ),
+                QTableWidgetItem("Pass" if assessment.residual_gate_passed else "Warn"),
+                _numeric_item(assessment.fit_result.reduced_chi_squared),
+                _numeric_item(assessment.parameter_count),
             )
-            self._compare_table.setItem(row, 7, QTableWidgetItem(str(assessment.parameter_count)))
-        self._compare_table.setSortingEnabled(True)
-        self._compare_table.sortItems(1, Qt.SortOrder.AscendingOrder)
-        blocker.unblock()
+            rows.append((assessment.is_disqualified, cells))
+        rows.sort(key=lambda row: row[1][column], reverse=order == Qt.SortOrder.DescendingOrder)
+        rows.sort(key=lambda row: row[0])
+        with QSignalBlocker(table):
+            table.clearSelection()
+            table.setRowCount(len(rows))
+            for row, (disqualified, cells) in enumerate(rows):
+                for col, item in enumerate(cells):
+                    if disqualified:
+                        item.setForeground(QBrush(QColor(tokens.TEXT_MUTED)))
+                    table.setItem(row, col, item)
+        if (key := self._model_compare.a_key()) is not None:
+            self._follow_a(key)
 
     def _candidate_summaries(self) -> tuple[CandidateSummary, ...]:
-        """The Compare panel's rows: every candidate of the recommendation, on its metric."""
         return summarise_single_candidates(
             self._recommendation, self._dataset, self._recommendation.metric
         )
@@ -1424,14 +1430,12 @@ class FitWizardWindow(WizardWindowBase):
         )
         self._invalidate_pending_curves()
         self._status_label.setText(self._recommendation.summary)
-        # A re-rank keeps A (D4); the panel first, since the card draws its A.
         self._model_compare.set_candidates(
             self._candidate_summaries(), _metric_label(self._recommendation), a_key=a_key
         )
         self._answer_card.set_recommendation(self._recommendation)
         self._fingerprint_banner.setText(self._fingerprint_banner_text())
         self._populate_compare_table()
-        self._follow_a(a_key)
         # The trail derives from the recommendation, so re-derive it after a re-rank.
         self._result_trail.set_steps(build_wizard_trail(self._recommendation))
         self._reparent_into_trail_slot("conditions", self._picker)
@@ -1650,9 +1654,3 @@ def _numeric_item(value: float | None) -> QTableWidgetItem:
         return item
     item.setData(Qt.ItemDataRole.DisplayRole, float(value))
     return item
-
-
-def _bold_font(font: QFont) -> QFont:
-    out = QFont(font)
-    out.setBold(True)
-    return out

@@ -1,18 +1,8 @@
-"""The wizards' comparison workspace: pick candidate A, pin B, read them side by side.
+"""The wizards' comparison workspace.
 
-Left, the candidates grouped by title in rank order, each with its Global/Local
-chips, a Δ(metric) bar, its evidence weight, a gate badge and flag lines. Right,
-the series overlay (A solid, B dashed) over residual strips, the A-vs-B
-parameter table, and one local parameter's trend along the series. Every
-judgement shown comes from ``core/fitting/model_comparison.py``. The global
-wizard's series has N runs; the single-run wizard's has one, with no role chips
-and no trend.
-
-Under the Global Fit Wizard's trend objective the candidates are rungs of
-sharing ladders (:meth:`ModelComparePanel.set_ladders`): each row shows its cost
-and trend quality in place of Δ and weight, each model folds to its
-pre-selected rung, and the trend plot becomes a strip of every local
-parameter's trace.
+Candidate rows show scores and checks on the left. The right side overlays
+A and B with residuals and compares their parameters. For a global sharing
+ladder, rows show fit cost and trend quality and expand to reveal each rung.
 """
 
 from __future__ import annotations
@@ -207,12 +197,13 @@ class _TagDisc(QWidget):
 
 
 class _DeltaBar(QWidget):
-    """The leaderboard's Δ bar, as a widget."""
-
-    def __init__(self, delta: float, metric_label: str, parent: QWidget) -> None:
+    def __init__(
+        self, delta: float, metric_label: str, parent: QWidget, *, disqualified: bool
+    ) -> None:
         super().__init__(parent)
         self._delta = delta
-        self.setToolTip(f"{metric_label}: {format_delta(delta)}")
+        self._zero_label = "0.0" if disqualified else "best"
+        self.setToolTip(f"{metric_label}: {format_delta(delta, zero_label=self._zero_label)}")
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
         return QSize(char_width(18), row_height())
@@ -222,7 +213,13 @@ class _DeltaBar(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt override
         painter = QPainter(self)
-        paint_delta_bar(painter, QRectF(self.rect()), self._delta, self.fontMetrics())
+        paint_delta_bar(
+            painter,
+            QRectF(self.rect()),
+            self._delta,
+            self.fontMetrics(),
+            zero_label=self._zero_label,
+        )
 
 
 class Meter(QWidget):
@@ -271,12 +268,7 @@ class Meter(QWidget):
 
 
 class CompareRow(QFrame):
-    """One candidate: its slot disc, role chips and pin. A click, Enter or Space picks it as A.
-
-    A subclass adds its scores with :meth:`_add_scores` and its warnings with
-    :meth:`_add_flag_lines`. ``slots=False`` is a row outside an A/B comparison:
-    it has no disc and no pin, and :meth:`set_slot` only frames it as picked.
-    """
+    """A pickable row with role chips and optional A/B controls."""
 
     picked = Signal(str)
 
@@ -398,8 +390,8 @@ class CandidateRow(CompareRow):
         parent: QWidget,
     ) -> None:
         super().__init__(summary, parent)
-        self.delta_bar = _DeltaBar(summary.delta, metric_label, self)
-        # An unranked candidate (Δ "—") has no share of the evidence to show.
+        disqualified = bool(summary.disqualification_reasons)
+        self.delta_bar = _DeltaBar(summary.delta, metric_label, self, disqualified=disqualified)
         self.weight = QLabel(
             format_weight(summary.weight) if math.isfinite(summary.delta) else "—", self
         )
@@ -413,17 +405,26 @@ class CandidateRow(CompareRow):
             self.gate.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
         else:
             text, background, foreground = _GATE_BADGES[summary.gate_passed]
+            if disqualified:
+                text, background, foreground = (
+                    f"Residuals: {text}",
+                    tokens.SURFACE_ALT,
+                    tokens.TEXT_MUTED,
+                )
             self.gate = _chip(text, background, foreground)
             self.gate.setToolTip(summary.gate_summary or "Every run passes the residual gate")
         self._add_scores([(self.delta_bar, 1), (self.weight, 0), (self.gate, 0)])
+        if disqualified:
+            reasons = QLabel("\n".join(summary.disqualification_reasons), self)
+            reasons.setTextFormat(Qt.TextFormat.PlainText)
+            reasons.setWordWrap(True)
+            reasons.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
+            self._body.addWidget(reasons)
         self._add_flag_lines(_warning_lines(summary, run_labels))
 
 
 class RungRow(CompareRow):
-    """A rung of a sharing ladder: what it costs, how what it leaves local trends, what was found.
-
-    A rung that costs too much says so and stays pickable (plan D9).
-    """
+    """A sharing rung with its fit cost and local parameter trends."""
 
     def __init__(
         self,
@@ -753,15 +754,7 @@ class ModelComparePanel(QWidget):
         recommended_key: str | None,
         a_key: str | None = None,
     ) -> None:
-        """Show sharing-ladder rungs model by model, without emitting a signal.
-
-        Each model leads with its first rung (its pre-selected one, in the
-        wizard's order) and folds the others behind a toggle, so the default
-        view is one answer per model and a ladder is read only when it is
-        opened. ``recommended_key`` marks the rung the wizard recommends, or
-        ``None`` when it recommends none. A and B are as for
-        :meth:`set_candidates`.
-        """
+        """Show each model's leading rung and fold its other rungs under a toggle."""
         self._ladders = True
         self._recommended = recommended_key
         self._list(summaries, a_key)
@@ -854,9 +847,12 @@ class ModelComparePanel(QWidget):
             empty = QLabel(EMPTY_BOARD)
             empty.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
             self._board.addWidget(empty)
-        for title, group in groupby(self._summaries.values(), key=lambda s: s.title):
+        for (title, disqualified), group in groupby(
+            self._summaries.values(), key=lambda s: (s.title, bool(s.disqualification_reasons))
+        ):
             heading = QLabel(title)
-            heading.setStyleSheet(f"color: {tokens.TEXT}; font-weight: 600; padding-top: 4px;")
+            colour = tokens.TEXT_MUTED if disqualified else tokens.TEXT
+            heading.setStyleSheet(f"color: {colour}; font-weight: 600; padding-top: 4px;")
             self._board.addWidget(heading)
             parent = self._board.parentWidget()
             rows: list[CompareRow] = [
