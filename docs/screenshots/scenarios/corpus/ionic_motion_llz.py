@@ -226,10 +226,11 @@ class LlzNuArrheniusScenario(CorpusScenario):
         window = self.build()
         try:
             window.resize(*self.size)
+            card = window._fit_parameters_panel._card_stack.card("nu")
+            card.canvas.setMinimumHeight(self.size[1] // 3)
             window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
             window.show()
             self.settle(window)
-            card = window._fit_parameters_panel._card_stack.card("nu")
             pixmap = _grab_at_dpr(card, ctx.device_pixel_ratio)
             path = ctx.output_dir / f"{self.name}.png"
             path.parent.mkdir(parents=True, exist_ok=True)
