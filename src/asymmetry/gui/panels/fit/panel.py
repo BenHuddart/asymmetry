@@ -44,7 +44,7 @@ from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
 from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
 from .global_tab import NO_UNAVAILABLE, GlobalFitTab
-from .result_readout import fit_readout_html
+from .result_readout import fit_readout_html, recorded_fit_parameter_values
 from .single_tab import SavedFitCatalogue, SingleFitTab
 from .wizard_cache import (
     WizardCacheEntry,
@@ -968,8 +968,7 @@ class FitPanel(QWidget):
             for entry in template_parameters
             if isinstance(entry, dict)
         }
-        fitted_values = result.get("parameters")
-        fitted_values = fitted_values if isinstance(fitted_values, dict) else {}
+        fitted_values = recorded_fit_parameter_values(result)
 
         params: list[dict[str, object]] = []
         for pname in list(model.param_names) + [
@@ -1003,7 +1002,9 @@ class FitPanel(QWidget):
             "model_name": "Composite",
             "composite_model": model.to_dict(),
             "parameters": params,
-            "result_html": self._result_html_from_slot_result(result),
+            "result_html": self._result_html_from_slot_result(
+                result | {"parameters": fitted_values}
+            ),
             "result_tag": _result_tag(bool(result.get("success", False))),
         }
         if "producing_field_gauss" in result:
