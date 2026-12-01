@@ -113,13 +113,19 @@ def saved_fit_matches(slot, dataset):
 
 def saved_fit_observations(slot, dataset) -> GaussianObservations | None:
     """Restore exactly the verified observations used for the saved Gaussian fit."""
-    recorded = (slot.result or {}).get("input_attribution")
+    return recorded_fit_observations(slot.result or {}, dataset)
+
+
+def recorded_fit_observations(summary, dataset) -> GaussianObservations | None:
+    """Verify the prepared observation captured by a single fit or series member."""
+    recorded = summary.get("input_attribution")
     if (
         dataset is None
-        or recorded is None
+        or not recorded
+        or not {"identity", "min", "max"} <= recorded.keys()
         or spectral_weight_policy(recorded) is SpectralWeightPolicy.UNKNOWN
-        or not computation.is_current((slot.result or {}).get("computation_revision"))
-        or (slot.result or {}).get("objective") != "gaussian"
+        or not computation.is_current(summary.get("computation_revision"))
+        or summary.get("objective") != "gaussian"
     ):
         return None
     selection = gaussian_selection(dataset, recorded["min"], recorded["max"], exact=True)

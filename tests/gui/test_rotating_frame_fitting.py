@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pytest
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
@@ -157,6 +157,39 @@ def test_editing_the_frame_makes_the_fit_stale_and_refitting_refreshes_it(mainwi
     assert _fitted(mainwindow, 922, "P′_y").frame_snapshot == snapshot
     assert mainwindow._saved_fit_catalogue().open_entry().stale_reason == ""
     assert tab._saved_fit_hint.isHidden()
+
+
+@pytest.mark.parametrize("bunch", [1, 2])
+def test_fit_report_reads_the_prepared_rotation_after_switching_projection(
+    mainwindow, monkeypatch, tmp_path, bunch
+):
+    panel = _rotated_target(mainwindow, 923)
+    panel._bunch_factor.setValue(bunch)
+    _fit_single(mainwindow)
+    assert not mainwindow._saved_fit_catalogue().open_entry().stale_reason
+    rep = mainwindow._project_model.representation(923, _FB)
+    report = tmp_path / "report.txt"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(report), ""))
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Export must only read prepared observations")
+
+    for selected in ("P′_y", "P′_x"):
+        panel.set_fit_target_projection(selected)
+        state = rep.to_dict()
+        with monkeypatch.context() as patch:
+            patch.setattr(mainwindow, "_rotated_curves", unexpected)
+            patch.setattr(mainwindow, "_capture_time_results", unexpected)
+            patch.setattr(panel, "get_analysis_dataset", unexpected)
+            mainwindow._on_export_fit_report()
+        text = report.read_text(encoding="utf-8")
+        assert " · P′_y · " in text
+        assert "Status: historical" not in text
+        assert rep.to_dict() == state
+    source = mainwindow._data_browser.get_dataset(923)
+    source.run.histograms[0].counts[10] += 100
+    mainwindow._on_export_fit_report()
+    assert "Status: historical" in report.read_text(encoding="utf-8")
 
 
 def test_a_new_reduction_of_the_pair_makes_the_fit_stale(mainwindow):

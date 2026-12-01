@@ -4283,14 +4283,12 @@ class PlotPanel(QWidget):
             left.set_color(tint)
             left.set_linewidth(2.0)
 
-    def plot_vector_subplots(self, datasets_by_axis: dict[str, list[MuonDataset]]) -> None:
-        """Render the selected projections as stacked subplots."""
-        if not self._has_mpl:
-            return
-
-        order = self._projection_subplot_order(datasets_by_axis)
-        if not order:
-            return
+    def plot_vector_subplots(
+        self, datasets_by_axis: dict[str, list[MuonDataset]]
+    ) -> dict[str, list[MuonDataset | None]] | None:
+        """Render stacked projections and return their prepared observations."""
+        if not self._has_mpl or not (order := self._projection_subplot_order(datasets_by_axis)):
+            return None
         context = self._display_context()
         seed_needed = self._fit_x_min is None or self._fit_x_max is None
         analyses_by_axis = {}
@@ -4430,6 +4428,7 @@ class PlotPanel(QWidget):
             self.set_fit_target_projection(self._default_fit_target())
         else:
             self._refresh_fit_target_decoration()
+        return analyses_by_axis
 
     def _prepare_subplot_limits(self, keys: list[str]) -> None:
         y_ids = [diagnostic_axis_id(f"y:{key}") for key in keys]

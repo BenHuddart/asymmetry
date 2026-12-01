@@ -583,7 +583,7 @@ def test_single_fit_reopens_and_exports_applicable_statistics(
             window._fit_panel.set_dataset(dataset)
             window._fit_panel._single_tab._set_composite_model(model)
             window._record_single_fit_slot(result)
-            [(_, live)] = window._collect_latest_fit_records()
+            [(_, live, _)] = window._collect_latest_fit_records()
             assert live["ndof"] == 0
             if historical:
                 stale_html = "<b>poor fit; target band</b>"
@@ -611,7 +611,7 @@ def test_single_fit_reopens_and_exports_applicable_statistics(
             windows.append(restored)
             restored.restore_project_state(load_project(project), str(project))
             wait_for(lambda: bool(restored._collect_latest_fit_records()), qapp)
-            [(_, record)] = restored._collect_latest_fit_records()
+            [(_, record, _)] = restored._collect_latest_fit_records()
             assert record["ndof"] == (None if historical else 0)
             assert record["chi_squared"] == pytest.approx(1600.0, abs=1e-3)
             assert record["reduced_chi_squared"] is None

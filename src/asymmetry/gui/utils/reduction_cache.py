@@ -268,10 +268,21 @@ def prepare_histogram_operation(
 
 def histogram_content_key(histograms, parent):
     """Fingerprint mutable source contents; keep large scans off the GUI thread."""
-    arrays = histogram_arrays(histograms)
+    return array_content_key(
+        histogram_arrays(histograms),
+        parent,
+        message="Checking histogram data…",
+        title="Histogram content check",
+    )
+
+
+def array_content_key(
+    arrays, parent, *, message="Checking input data…", title="Input content check"
+):
+    """Fingerprint prepared input buffers with the shared cancellable worker."""
     if not histogram_scan_needs_worker(arrays):
         return histogram_array_fingerprints(arrays)
-    dialog = ScientificInputDialog(parent, "Checking histogram data…", "Histogram content check")
+    dialog = ScientificInputDialog(parent, message, title)
     try:
         return dialog.run(partial(histogram_array_fingerprints, arrays))
     finally:
@@ -287,23 +298,25 @@ def histogram_scan_needs_worker(arrays) -> bool:
     return sum(array.nbytes for array in arrays if array is not None) > _INLINE_INPUT_BYTES
 
 
-def histogram_array_fingerprints(arrays, worker=None):
+def histogram_array_fingerprints(arrays, worker=None, *, cancel_check=None):
     """Fingerprint every source byte along with its shape and dtype."""
+    if worker is not None:
+        cancel_check = partial(check_task_cancelled, worker)
     records = []
     for array in arrays:
         if array is None:
             records.append(None)
             continue
-        if worker is not None:
-            check_task_cancelled(worker)
+        if cancel_check is not None:
+            cancel_check()
         contiguous = np.ascontiguousarray(array)
         data = memoryview(contiguous).cast("B")
         digest = hashlib.sha256()
         for first in range(0, data.nbytes, 1024 * 1024):
-            if worker is not None:
-                check_task_cancelled(worker)
+            if cancel_check is not None:
+                cancel_check()
             digest.update(data[first : first + 1024 * 1024])
         records.append((array.shape, array.dtype.str, digest.digest()))
-    if worker is not None:
-        check_task_cancelled(worker)
+    if cancel_check is not None:
+        cancel_check()
     return tuple(records)

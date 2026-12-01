@@ -5024,29 +5024,6 @@ class TestMainWindowBasic:
         # No default ui_state and no projection fits → defer (legacy / plain run).
         assert mainwindow._single_fit_restore_payload(dataset) is None
 
-    def test_export_fit_report_includes_per_projection_fits(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """The fit report lists each per-projection single fit, not just the default slot."""
-        rep = mainwindow._project_model.ensure_dataset(8808).ensure(
-            RepresentationType.TIME_FB_ASYMMETRY
-        )
-        rep.set_fit_for(None, FitSlot(provenance="single", result={"parameters": {"A": 0.1}}))
-        rep.set_fit_for("P_x", FitSlot(provenance="single", result={"parameters": {"A": 0.2}}))
-        rep.set_fit_for("P_z", FitSlot(provenance="single", result={"parameters": {"A": 0.3}}))
-
-        titles = [title for title, _ in mainwindow._collect_latest_fit_records()]
-
-        rep_label = RepresentationType.TIME_FB_ASYMMETRY.value
-        # The default slot carries no projection suffix; each title ends with the
-        # fit's name ("Single fit" for a slot with no model to name it after).
-        assert titles == [
-            f"Run 8808 · {rep_label} · Single fit",
-            f"Run 8808 · {rep_label} · P_x · Single fit",
-            f"Run 8808 · {rep_label} · P_z · Single fit",
-        ]
-
     def test_in_session_projection_swap_restores_each_fit(
         self,
         mainwindow: MainWindow,

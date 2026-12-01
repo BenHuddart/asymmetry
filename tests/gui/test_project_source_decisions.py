@@ -39,7 +39,7 @@ def test_load_fit_save_open_verifies_all_sources(qapp, tmp_path, monkeypatch, wi
     tab._set_composite_model(CompositeModel(["Exponential"]))
     tab._fit_btn.click()
     assert tab.wait_for_fit(timeout_ms=10_000)
-    ((_, fit),) = window._collect_latest_fit_records()
+    ((_, fit, _),) = window._collect_latest_fit_records()
     assert fit["success"]
     assert fit["input_attribution"]["effective_recipe"]["operation"] == "quick_fb_asymmetry"
 
@@ -64,7 +64,7 @@ def test_load_fit_save_open_verifies_all_sources(qapp, tmp_path, monkeypatch, wi
     window._open_project_file(str(legacy))
     statuses = [line.rsplit(": ", 1)[-1] for line in source_lines if line.startswith("Source ")]
     assert sorted(statuses) == ["legacy_unknown"] * 2 + ["matched"] * 3
-    ((_, restored_fit),) = window._collect_latest_fit_records()
+    ((_, restored_fit, _),) = window._collect_latest_fit_records()
     assert restored_fit["input_attribution"]["effective_recipe"] == legacy_recipe
 
 

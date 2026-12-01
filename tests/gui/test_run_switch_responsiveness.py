@@ -784,8 +784,8 @@ class TestFitDatasetMemo:
         assert mainwindow._plot_panel.get_fit_range() == (None, None)
         source = _grouped_dataset(9198)
         assert mainwindow._get_fit_dataset(source) is source
-        _key, cached = mainwindow._fit_dataset_memo[id(source)]
-        assert cached is None
+        prepared = mainwindow._fit_dataset_memo[id(source)].views[None]
+        assert prepared.analysis is None and prepared.crop is None
 
     def test_dead_source_drops_its_entry(self, mainwindow: MainWindow) -> None:
         import gc

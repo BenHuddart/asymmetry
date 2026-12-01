@@ -16,6 +16,7 @@ from asymmetry.core.transform.reduce import (
     asymmetry_reduction_metadata,
     correction_flags_from_grouping,
 )
+from asymmetry.gui.utils.fit_inputs import INPUT_WITNESS_KEY, InputWitness, reference_selector
 from asymmetry.gui.utils.reduction_cache import prepare_histogram_operation
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
 
@@ -132,6 +133,7 @@ def _projection_metadata(dataset, curve):
 def _prepare_vector(dataset, reference_resolver, parent, operation, *, prepare_project=None):
     run = dataset.run
     grouping = run.grouping
+    selector = reference_selector(grouping)
     flags = correction_flags_from_grouping(grouping)
     reference = None
     if flags.use_background and resolve_background_mode(grouping) == "reference_run":
@@ -144,14 +146,16 @@ def _prepare_vector(dataset, reference_resolver, parent, operation, *, prepare_p
         if prepare_project is not None:
             # The captured t0 table belongs to the original F/B detector pair.
             reference = replace(reference, resolved_timing=None)
-    prepare = partial(
-        operation,
-        run,
-        facility=resolve_facility(
-            metadata=run.metadata, grouping=grouping, instrument_choice=run.instrument_choice
-        ),
-        reference=reference,
+    facility = resolve_facility(
+        metadata=run.metadata, grouping=grouping, instrument_choice=run.instrument_choice
     )
+
+    def prepare(cancel_check=None):
+        witness = InputWitness.projection(run, reference, selector, cancel_check)
+        return operation(
+            run, facility=facility, reference=reference, cancel_check=cancel_check
+        ), witness
+
     label = "Preparing vector projections…"
     result = (
         prepare_project(prepare, label=label)
@@ -167,9 +171,10 @@ def _prepare_vector(dataset, reference_resolver, parent, operation, *, prepare_p
     )
     if result is None:
         return None
-    for curve in result.values():
-        curve.metadata = _projection_metadata(dataset, curve)
-    return result
+    curves, witness = result
+    for curve in curves.values():
+        curve.metadata = _projection_metadata(dataset, curve) | {INPUT_WITNESS_KEY: witness}
+    return curves
 
 
 def rotated_vector_datasets(dataset, snapshot, reference_resolver, parent, *, prepare_project=None):
