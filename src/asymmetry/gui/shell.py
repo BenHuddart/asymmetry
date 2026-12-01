@@ -15,7 +15,15 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QAbstractEventDispatcher, QObject, Qt, QThread, QTimer, Slot
+from PySide6.QtCore import (
+    QAbstractEventDispatcher,
+    QObject,
+    QProcessEnvironment,
+    Qt,
+    QThread,
+    QTimer,
+    Slot,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -223,8 +231,13 @@ class ProjectShell(QWidget):
             self.activateWindow()
             return
 
-        # Qt's Wayland backend reads and consumes this token inside requestActivate().
-        previous = os.environ.get(WAYLAND_ACTIVATION_TOKEN)
+        # Qt consumes the token in the native environment inside requestActivate().
+        environment = QProcessEnvironment.systemEnvironment()
+        previous = (
+            environment.value(WAYLAND_ACTIVATION_TOKEN)
+            if environment.contains(WAYLAND_ACTIVATION_TOKEN)
+            else None
+        )
         os.environ[WAYLAND_ACTIVATION_TOKEN] = os.fsdecode(token)
         try:
             self.activateWindow()
