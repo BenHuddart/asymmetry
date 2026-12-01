@@ -61,7 +61,7 @@ from asymmetry.core.fitting.parameter_models import (
     validate_fit_windows,
     windows_mask,
 )
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet, ParamInfo, get_param_info
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConventionError
 from asymmetry.core.fitting.seeding import seed_trend_parameters
 from asymmetry.core.fitting.trend_result import resolve_trend_weights
@@ -152,18 +152,6 @@ _QUALITY_TOOLTIP = (
     "make the verdict unavailable."
 )
 
-_Y_PARAM_UNITS = {
-    "A": "%",
-    "A0": "%",
-    "A_bg": "%",
-    "baseline": "%",
-    "Lambda": "us^-1",
-    "sigma": "us^-1",
-    "Delta": "us^-1",
-    "frequency": "MHz",
-    "phase": "rad",
-}
-
 _PARAM_UNITS = {
     "f": "us^-1",
     "A": "MHz",
@@ -179,6 +167,13 @@ _PARAM_UNITS = {
     "D_perp": "us^-1",
     "lambda_BG": "us^-1",
     "lambda_0D": "us^-1",
+}
+
+# These coefficients multiply dimensionless factors or enter as offsets.
+_Y_UNIT_COMPONENTS = {
+    "a": {"Arrhenius", "ExponentialDecay", "Lorentzian"},
+    "b": {"Linear"},
+    "c": {"Constant", "CriticalDivergence", "ExponentialDecay", "Lorentzian", "PowerLaw"},
 }
 
 # The fixed-degree polynomial family reads as one group in *degree* order
@@ -210,15 +205,23 @@ def _format_model_param_label(
     base = _base_param_name(name)
     if base == "tau":
         unit = x_unit or "(x units)"
-    elif base == "m":
-        if any(
-            component.name == "Redfield" and name in mapping.values()
-            for mapping, component in zip(model._param_mappings, model.components, strict=True)
-        ):
+    elif base in {"a", "b", "c", "m"}:
+        if any(operator in {"*", "/"} for operator in model.operators):
             return name
-        unit = f"{y_unit} / {x_unit or 'x'}" if y_unit else "(y units / x unit)"
-    elif base in {"a", "b", "c"}:
-        unit = y_unit or "(y units)"
+        component_name = next(
+            (
+                component.name
+                for index, component in enumerate(model.components)
+                if base in component.param_names and model.component_param_name(index, base) == name
+            ),
+            "",
+        )
+        if component_name == "Linear" and base == "m":
+            unit = f"{y_unit} / {x_unit or 'x'}" if y_unit else "(y units / x unit)"
+        elif component_name in _Y_UNIT_COMPONENTS.get(base, ()):
+            unit = y_unit or "(y units)"
+        else:
+            unit = None
     else:
         unit = _PARAM_UNITS.get(base)
     return f"{name} [{unit}]" if unit else name
@@ -239,16 +242,7 @@ def _component_pool_for_context(x_key: str, parameter_name: str) -> list[str]:
 
 
 def _default_component_for_context(x_key: str, parameter_name: str, available: list[str]) -> str:
-    """Choose the default trend component for a fresh range (F4).
-
-    Linear is the safe default in every ordinary context. When the trend is a
-    magnetic order-parameter observable (precession frequency / internal field)
-    versus temperature, default to ``OrderParameter`` instead — its data-aware
-    ``T_c``/amplitude seeds (see :func:`seed_trend_parameters`) then make the fit
-    converge out of the box, so the user need not type the component by name.
-    The "is this an order-parameter observable" judgement lives in core
-    (:func:`is_order_parameter_observable`), beside the seed logic.
-    """
+    """Choose an order-parameter model only for magnetic observables versus temperature."""
     if (
         x_key == "temperature"
         and is_order_parameter_observable(parameter_name)
@@ -500,6 +494,10 @@ class ModelFitDialog(QDialog):
             AxisTransform.identity(),
             AxisTransform.identity(),
         ),
+        *,
+        log_x: bool = False,
+        log_y: bool = False,
+        observable_info: ParamInfo | None = None,
     ) -> None:
         super().__init__(parent)
 
@@ -519,9 +517,8 @@ class ModelFitDialog(QDialog):
         self._x_unit = x_transform.transformed_unit(
             {"field": "G", "temperature": "K", "run": "run"}.get(x_key)
         )
-        self._y_unit = y_transform.transformed_unit(
-            _Y_PARAM_UNITS.get(_base_param_name(parameter_name))
-        )
+        observable = observable_info or get_param_info(_base_param_name(parameter_name))
+        self._y_unit = y_transform.transformed_unit(observable.unit)
         self._component_pool = _component_pool_for_context(x_key, parameter_name)
         self._x = np.asarray(x_values, dtype=float)
         self._y = np.asarray(y_values, dtype=float)
@@ -580,13 +577,6 @@ class ModelFitDialog(QDialog):
             self._fit = ParameterModelFit(parameter_name=parameter_name, x_key=x_key, ranges=[])
             self._fit.ranges.append(self._create_default_range())
 
-        # The dialog body is a horizontal splitter: the LEFT pane carries every
-        # existing control (unchanged order) while the RIGHT pane is a preview
-        # host that a later work item fills with a plot canvas. Full-width
-        # footer-slot + button box stay directly on the dialog's top layout,
-        # beneath the splitter, so both span the whole dialog and remain direct
-        # items of self.layout() (contract C6 / the cross-group footer test).
-        #
         # The left pane's content (in particular each non-wrapping range row —
         # see _rebuild_ranges_ui) can force a minimum width well past 1000px.
         # Wrapping it in a QScrollArea decouples that content minimum from the
@@ -621,7 +611,7 @@ class ModelFitDialog(QDialog):
         # Live, off-thread candidate-curve preview (work item 1.3). Drag is
         # wired here (work item 2.2): dragging a range/window edge or right-drag
         # excluding a region routes back through the handlers below.
-        self._preview = TrendPreviewCanvas()
+        self._preview = TrendPreviewCanvas(log_x=log_x, log_y=log_y)
         self._preview.enable_drag(True)
         self._preview.range_edge_dragged.connect(self._on_preview_range_edge_dragged)
         self._preview.window_edge_dragged.connect(self._on_preview_window_edge_dragged)

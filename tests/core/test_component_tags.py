@@ -30,6 +30,7 @@ from asymmetry.core.fitting.composite import (
     placeholder_component_definition,
 )
 from asymmetry.core.fitting.parameter_carry import GroupAmplitude
+from asymmetry.core.fitting.parameter_models import is_order_parameter_observable
 
 # ── registry-wide tagging invariants ────────────────────────────────────────
 
@@ -115,6 +116,16 @@ def test_every_built_in_parameter_declares_its_kind() -> None:
         assert definition.param_kinds == {
             pname: _BUILT_IN_KINDS[pname] for pname in definition.param_names
         }, name
+
+
+def test_registered_rates_are_not_order_parameter_observables() -> None:
+    collisions = {
+        (component.name, name)
+        for component in COMPONENTS.values()
+        for name, kind in component.param_kinds.items()
+        if kind is ParameterKind.RATE and is_order_parameter_observable(name)
+    }
+    assert not collisions
 
 
 def test_component_missing_a_parameter_kind_cannot_be_defined() -> None:

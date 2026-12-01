@@ -124,8 +124,8 @@ def test_format_model_param_label_redfield_m_is_unitless() -> None:
 @pytest.mark.parametrize(
     ("x_kind", "y_kind", "bounds", "slope", "intercept"),
     [
-        (IDENTITY, IDENTITY, "[0.002–0.004] K", "m [us^-1 / K]", "b [us^-1]"),
-        (RECIPROCAL, RECIPROCAL, "[0.002–0.004] K⁻¹", "m [us / K⁻¹]", "b [us]"),
+        (IDENTITY, IDENTITY, "[0.002–0.004] K", "m [µs⁻¹ / K]", "b [µs⁻¹]"),
+        (RECIPROCAL, RECIPROCAL, "[0.002–0.004] K⁻¹", "m [µs / K⁻¹]", "b [µs]"),
         (RECIPROCAL, LOG, "[0.002–0.004] K⁻¹", "m [(y units / x unit)]", "b [(y units)]"),
     ],
 )
@@ -1106,10 +1106,9 @@ def test_quality_verdict_explains_unknown_point_count(qapp: QApplication) -> Non
 
 
 def test_is_order_parameter_observable_matches_frequency_and_internal_field():
-    for name in ("frequency", "freq", "nu", "nu0", "frequency_2", "B_loc", "Bint"):
+    for name in ("frequency", "freq", "nu0", "frequency_2", "B_loc", "Bint"):
         assert is_order_parameter_observable(name), name
-    # Applied/longitudinal fields and RF drives are NOT order-parameter observables.
-    for name in ("B_L", "B_ext", "nu_RF", "Lambda", "sigma", "A0", "b", "m"):
+    for name in ("B_L", "B_ext", "nu", "nu_2", "nu_RF", "Lambda", "sigma", "A0", "b", "m"):
         assert not is_order_parameter_observable(name), name
 
 

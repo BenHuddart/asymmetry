@@ -158,6 +158,7 @@ from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.widgets.parameter_card import ParameterCard, ParameterCardStack
 from asymmetry.gui.widgets.screen_sizing import resize_to_available
 from asymmetry.gui.widgets.series_dialogs import SERIES, confirm_delete, prompt_rename
+from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_mask
 from asymmetry.gui.windows.fit_results_window import (
     FitParameterRow,
     FitRangeResults,
@@ -4138,7 +4139,10 @@ class FitParametersPanel(QWidget):
         if not rows:
             return
 
-        # Fit the displayed coordinates, including propagated errors.
+        # Transforms change the fit coordinates; axis scales only change their display.
+        axes_parameters = self._selected_y_parameters()
+        if self._plot_mode() == "Subplots" or len(axes_parameters) <= 2:
+            axes_parameters = [param_name]
         x_vals, x_err = self._apply_x_transform(
             np.array([self._x_value(r, x_key) for r in rows], dtype=float),
             self._x_error_array(rows, x_key),
@@ -4175,6 +4179,8 @@ class FitParametersPanel(QWidget):
             axis_transforms=transforms,
             model_memory=self._trend_model_memory,
             width_context=self._trend_width_context(rows, param_name),
+            log_x=self._log_x_check.isChecked(),
+            log_y=self._trend_log_y(axes_parameters),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -5119,8 +5125,10 @@ class FitParametersPanel(QWidget):
         """``"Subplots"`` (the card stack) or ``"Overlay"`` (the single canvas)."""
         return "Subplots" if self._subplots_button.isChecked() else "Overlay"
 
-    def _is_log_y_for(self, name: str) -> bool:
-        return name in self._log_y_params
+    def _trend_log_y(self, names: list[str]) -> bool:
+        return not self._show_components_action.isChecked() and any(
+            name in self._log_y_params for name in names
+        )
 
     def _overlay_suppressed_for_transform(self, param_name: str) -> bool:
         return ParameterExportData._overlay_suppressed_for_transform(self, param_name)
@@ -5523,6 +5531,7 @@ class FitParametersPanel(QWidget):
         active series' phase colour); several are overlaid by colour with the
         series legend carried by the first expanded card only.
         """
+        set_trend_scales(ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y([y_name]))
         if len(series) > 1:
             for plot_series in series:
                 self._plot_series_param(
@@ -5547,32 +5556,16 @@ class FitParametersPanel(QWidget):
             y_vals, y_err = self._series_y_arrays(rows, y_name)
             self._draw_model_overlay_mpl(ax, y_name)
             series_color = self._single_series_color()
-            ax.scatter(x_vals, y_vals, s=16, zorder=6, color=series_color)
-            self._overlay_member_markers(ax, x_vals, y_vals, rows)
-            ye = y_err if np.any(np.isfinite(y_err) & (y_err > 0)) else None
-            if ye is not None or x_err is not None:
-                ax.errorbar(
-                    x_vals,
-                    y_vals,
-                    yerr=ye,
-                    xerr=x_err,
-                    fmt="none",
-                    ecolor="gray",
-                    capsize=2,
-                    elinewidth=1,
-                    zorder=5,
-                )
+            self._draw_trend_points(
+                ax, rows, x_vals, y_vals, x_err, y_err, color=series_color, error_color="gray"
+            )
             phase = self._active_phase_decoration_for_axis(x_key)
 
         if x_label is not None:
             ax.set_xlabel(x_label)
         ax.set_ylabel(self._transformed_y_axis_label(y_name))
-        ax.set_xscale("log" if self._log_x_check.isChecked() else "linear")
         if self._show_components_action.isChecked():
-            ax.set_yscale("linear")
             ax.set_ylim(bottom=0.0)
-        else:
-            ax.set_yscale("log" if self._is_log_y_for(y_name) else "linear")
         ax.grid(True, alpha=0.3)
         if phase is not None:
             self._draw_phase_band(ax, phase)
@@ -5732,107 +5725,49 @@ class FitParametersPanel(QWidget):
             left_color = "C0"
             right_color = "C1"
 
-            self._draw_model_overlay_mpl(ax, left_name, color=left_color)
-            self._draw_model_overlay_mpl(ax2, right_name, color=right_color)
-
-            ax.scatter(x_vals, left_vals, s=16, zorder=6, color=left_color)
-            self._overlay_member_markers(ax, x_vals, left_vals, rows)
-            ye_left = left_err if np.any(np.isfinite(left_err) & (left_err > 0)) else None
-            if ye_left is not None or x_err is not None:
-                ax.errorbar(
-                    x_vals,
-                    left_vals,
-                    yerr=ye_left,
-                    xerr=x_err,
-                    fmt="none",
-                    ecolor=left_color,
-                    capsize=2,
-                    elinewidth=1,
-                    zorder=5,
-                )
-
-            ax2.scatter(x_vals, right_vals, s=16, zorder=6, color=right_color)
-            self._overlay_member_markers(ax2, x_vals, right_vals, rows)
-            ye_right = right_err if np.any(np.isfinite(right_err) & (right_err > 0)) else None
-            if ye_right is not None or x_err is not None:
-                ax2.errorbar(
-                    x_vals,
-                    right_vals,
-                    yerr=ye_right,
-                    xerr=x_err,
-                    fmt="none",
-                    ecolor=right_color,
-                    capsize=2,
-                    elinewidth=1,
-                    zorder=5,
-                )
+            set_trend_scales(
+                ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y([left_name])
+            )
+            set_trend_scales(ax2, log_x=False, log_y=self._trend_log_y([right_name]))
+            for target, name, values, errors, color in (
+                (ax, left_name, left_vals, left_err, left_color),
+                (ax2, right_name, right_vals, right_err, right_color),
+            ):
+                self._draw_model_overlay_mpl(target, name, color=color)
+                self._draw_trend_points(target, rows, x_vals, values, x_err, errors, color=color)
 
             ax.set_ylabel(self._transformed_y_axis_label(left_name), color=left_color)
             ax2.set_ylabel(self._transformed_y_axis_label(right_name), color=right_color)
             ax.tick_params(axis="y", colors=left_color)
             ax2.tick_params(axis="y", colors=right_color)
             if self._show_components_action.isChecked():
-                ax.set_yscale("linear")
-                ax2.set_yscale("linear")
                 ax.set_ylim(bottom=0.0)
                 ax2.set_ylim(bottom=0.0)
-            else:
-                ax.set_yscale("log" if self._is_log_y_for(left_name) else "linear")
-                ax2.set_yscale("log" if self._is_log_y_for(right_name) else "linear")
-            ax.set_xscale("log" if self._log_x_check.isChecked() else "linear")
             ax.grid(True, alpha=0.3)
             if phase is not None:
                 # Shared x-axis (twinx): one band on the primary axis suffices.
                 self._draw_phase_band(ax, phase)
         else:
             axes_by_tag["main"] = ax
-            # A single parameter on this axis is the whole series' curve
-            # (series identity); several share the axis to distinguish
-            # *parameters*, so only the single-parameter case takes the
-            # phase colour.
+            set_trend_scales(
+                ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y(y_params)
+            )
             for idx, y_name in enumerate(y_params):
                 color = self._single_series_color() if len(y_params) == 1 else f"C{idx % 10}"
                 y_vals, y_err = self._series_y_arrays(rows, y_name)
                 label = self._legend_param_label(y_name) if len(y_params) > 1 else None
-
                 self._draw_model_overlay_mpl(ax, y_name, color=color)
-
-                ax.scatter(x_vals, y_vals, s=16, zorder=6, label=label, color=color)
-                self._overlay_member_markers(ax, x_vals, y_vals, rows)
-                ye = y_err if np.any(np.isfinite(y_err) & (y_err > 0)) else None
-                if ye is not None or x_err is not None:
-                    ax.errorbar(
-                        x_vals,
-                        y_vals,
-                        yerr=ye,
-                        xerr=x_err,
-                        fmt="none",
-                        ecolor=color,
-                        capsize=2,
-                        elinewidth=1,
-                        zorder=5,
-                    )
+                self._draw_trend_points(
+                    ax, rows, x_vals, y_vals, x_err, y_err, color=color, label=label
+                )
 
             if len(y_params) == 1:
                 ax.set_ylabel(self._transformed_y_axis_label(y_params[0]))
-                if self._show_components_action.isChecked():
-                    ax.set_yscale("linear")
-                    ax.set_ylim(bottom=0.0)
-                else:
-                    ax.set_yscale("log" if self._is_log_y_for(y_params[0]) else "linear")
             else:
                 ax.set_ylabel("Parameter value")
-                if len(y_params) > 2:
-                    ax.legend(loc="best")
-                if self._show_components_action.isChecked():
-                    ax.set_yscale("linear")
-                    ax.set_ylim(bottom=0.0)
-                else:
-                    ax.set_yscale(
-                        "log" if any(self._is_log_y_for(name) for name in y_params) else "linear"
-                    )
-
-            ax.set_xscale("log" if self._log_x_check.isChecked() else "linear")
+                ax.legend(loc="best")
+            if self._show_components_action.isChecked():
+                ax.set_ylim(bottom=0.0)
             ax.grid(True, alpha=0.3)
             if phase is not None:
                 self._draw_phase_band(ax, phase)
@@ -5854,7 +5789,6 @@ class FitParametersPanel(QWidget):
         multi_param = len(y_params) > 1
         markers = ["o", "s", "^", "D", "v", "P", "X", "*"]
         x_label = self._transformed_x_axis_label(x_key)
-        log_x = self._log_x_check.isChecked()
         # Only the *active* series' phase decorates the overlay — the others'
         # ranges/boundaries would compete visually and are already implied by
         # each series' own colour-coded swatch/pill.
@@ -5863,6 +5797,11 @@ class FitParametersPanel(QWidget):
         )
 
         ax = self._figure.add_subplot(111)
+        set_trend_scales(
+            ax,
+            log_x=self._log_x_check.isChecked(),
+            log_y=any(name in self._log_y_params for name in y_params),
+        )
         self._axes_tag_map[id(ax)] = "main"
         self._add_hover_ring(ax)
         axes_by_tag["main"] = ax
@@ -5875,11 +5814,6 @@ class FitParametersPanel(QWidget):
         ax.set_ylabel(
             self._transformed_y_axis_label(y_params[0]) if not multi_param else "Parameter value"
         )
-        ax.set_xscale("log" if log_x else "linear")
-        if multi_param:
-            ax.set_yscale("log" if any(self._is_log_y_for(name) for name in y_params) else "linear")
-        else:
-            ax.set_yscale("log" if self._is_log_y_for(y_params[0]) else "linear")
         ax.legend(loc="best", fontsize="small")
         ax.grid(True, alpha=0.3)
         if active_phase is not None:
@@ -5930,17 +5864,42 @@ class FitParametersPanel(QWidget):
         y_vals, y_err = self._series_y_arrays(rows, y_name)
         if series.is_active:
             self._draw_model_overlay_mpl(ax, y_name, color=series.color)
-        ax.scatter(x_vals, y_vals, s=16, zorder=6, color=series.color, marker=marker, label=label)
-        self._overlay_member_markers(ax, x_vals, y_vals, rows)
-        ye = y_err if np.any(np.isfinite(y_err) & (y_err > 0)) else None
-        if ye is not None or x_err is not None:
+        self._draw_trend_points(
+            ax, rows, x_vals, y_vals, x_err, y_err, color=series.color, marker=marker, label=label
+        )
+
+    def _draw_trend_points(
+        self,
+        ax,
+        rows: list[_FitRow],
+        x: np.ndarray,
+        y: np.ndarray,
+        xerr: np.ndarray | None,
+        yerr: np.ndarray,
+        *,
+        color: str,
+        marker: str = "o",
+        label: str | None = None,
+        error_color: str | None = None,
+    ) -> None:
+        """Draw trend observations and errors within the display axes' domain."""
+        visible = trend_display_mask(ax, x, y)
+        xs, ys = x[visible], y[visible]
+        ye = yerr[visible]
+        ye = ye if np.any(np.isfinite(ye) & (ye > 0)) else None
+        xe = xerr[visible] if xerr is not None else None
+        ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker, label=label)
+        self._overlay_member_markers(
+            ax, xs, ys, [row for row, show in zip(rows, visible, strict=True) if show]
+        )
+        if ye is not None or xe is not None:
             ax.errorbar(
-                x_vals,
-                y_vals,
+                xs,
+                ys,
                 yerr=ye,
-                xerr=x_err,
+                xerr=xe,
                 fmt="none",
-                ecolor=series.color,
+                ecolor=error_color or color,
                 capsize=2,
                 elinewidth=1,
                 zorder=5,

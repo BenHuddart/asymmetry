@@ -65,6 +65,7 @@ from asymmetry.gui.utils.gle_export import (
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
+from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_mask
 from asymmetry.gui.windows.global_fit_window_helpers import (
     CorrelationMatrixDialog,
     global_table_csv,
@@ -1017,8 +1018,14 @@ class GlobalParameterFitWindow(QMainWindow):
         self._local_param_log_y[param_name] = bool(checked)
         self._refresh_local_parameter_plots()
 
-    def _is_local_param_log_enabled(self, param_name: str) -> bool:
-        return bool(self._local_param_log_y.get(param_name, False))
+    def _local_preview_log_y(self, param_name: str) -> bool:
+        if self._local_figure is not None and (
+            not self._local_selected_y_names or param_name in self._local_selected_y_names
+        ):
+            for ax in self._local_figure.axes:
+                if self._local_axes_tag_map.get(id(ax)) in {param_name, "main"}:
+                    return ax.get_yscale() == "log"
+        return self._local_param_log_y.get(param_name, False)
 
     def _local_group_x_key(self) -> str:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
@@ -1029,6 +1036,8 @@ class GlobalParameterFitWindow(QMainWindow):
         if self._result is None:
             return
 
+        model = self._model
+
         xs: list[float] = []
         ys: list[float] = []
         es: list[float] = []
@@ -1037,9 +1046,7 @@ class GlobalParameterFitWindow(QMainWindow):
             pset = self._result.local_parameters.get(group.group_id)
             if pset is None or param_name not in pset:
                 continue
-            source = cross_group_width_sources(self._model, self._result, group.group_id).get(
-                param_name
-            )
+            source = cross_group_width_sources(model, self._result, group.group_id).get(param_name)
             sources.append(WidthSource.from_dict(source) if source else None)
             xs.append(float(group.group_variable_value))
             ys.append(float(pset[param_name].value))
@@ -1068,6 +1075,9 @@ class GlobalParameterFitWindow(QMainWindow):
             parent=self,
             model_memory=self._local_trend_model_memory,
             width_context=TrendWidthContext(param_name, tuple(sources[i] for i in order)),
+            log_x=self._local_log_x_check.isChecked(),
+            log_y=self._local_preview_log_y(param_name),
+            observable_info=model.param_info.get(param_name) if model is not None else None,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -2062,6 +2072,32 @@ class GlobalParameterFitWindow(QMainWindow):
             zorder=8,
         )
 
+    def _draw_local_trend_points(self, ax, x, y, errors, *, color, error_color, label=None) -> None:
+        visible = trend_display_mask(ax, x, y)
+        x, y, errors = x[visible], y[visible], errors[visible]
+        ax.errorbar(
+            x,
+            y,
+            yerr=errors,
+            fmt="o",
+            linestyle="none",
+            color=color,
+            capsize=2,
+            zorder=6,
+            label=label,
+        )
+        if np.any(np.isfinite(errors) & (errors > 0)):
+            ax.errorbar(
+                x,
+                y,
+                yerr=errors,
+                fmt="none",
+                ecolor=error_color,
+                capsize=2,
+                elinewidth=1,
+                zorder=5,
+            )
+
     def _refresh_local_parameter_plots(self) -> None:
         if self._local_canvas is None or self._local_figure is None:
             return
@@ -2130,6 +2166,7 @@ class GlobalParameterFitWindow(QMainWindow):
             return
 
         plot_mode = self._local_plot_mode_combo.currentText()
+        log_x = self._local_log_x_check.isChecked()
         if plot_mode == "Subplots" and len(traces) > 1:
             num_cols = 1
             num_rows = (len(traces) + num_cols - 1) // num_cols
@@ -2143,28 +2180,10 @@ class GlobalParameterFitWindow(QMainWindow):
                     ax = self._local_figure.add_subplot(num_rows, num_cols, idx + 1)
                     shared_x_ax = ax
                 self._local_axes_tag_map[id(ax)] = pname
-                ax.errorbar(
-                    x_arr,
-                    y_arr,
-                    yerr=e_arr,
-                    fmt="o",
-                    linestyle="none",
-                    color="C0",
-                    capsize=2,
-                    zorder=6,
+                set_trend_scales(ax, log_x=log_x, log_y=self._local_param_log_y.get(pname, False))
+                self._draw_local_trend_points(
+                    ax, x_arr, y_arr, e_arr, color="C0", error_color="gray"
                 )
-                finite_err = np.isfinite(e_arr) & (e_arr > 0)
-                if np.any(finite_err):
-                    ax.errorbar(
-                        x_arr,
-                        y_arr,
-                        yerr=e_arr,
-                        fmt="none",
-                        ecolor="gray",
-                        capsize=2,
-                        elinewidth=1,
-                        zorder=5,
-                    )
                 ax.set_ylabel(self._parameter_label(pname))
                 fit = self._local_model_fits.get(pname)
                 if fit is not None and fit.active and fit.x_key == self._local_group_x_key():
@@ -2175,11 +2194,6 @@ class GlobalParameterFitWindow(QMainWindow):
                     ax.set_xlabel(x_label)
                 else:
                     ax.tick_params(labelbottom=False)
-                if self._local_log_x_check.isChecked():
-                    ax.set_xscale("log")
-                param_log = self._is_local_param_log_enabled(pname)
-                if param_log:
-                    ax.set_yscale("log")
                 ax.grid(True, alpha=0.3)
         else:
             ax = self._local_figure.add_subplot(111)
@@ -2191,78 +2205,36 @@ class GlobalParameterFitWindow(QMainWindow):
                 self._local_axes_tag_map[id(ax)] = pname_l
                 self._local_axes_tag_map[id(ax2)] = pname_r
 
-                ax.errorbar(
-                    x_l, y_l, yerr=e_l, fmt="o", linestyle="none", color="C0", capsize=2, zorder=6
+                set_trend_scales(ax, log_x=log_x, log_y=self._local_param_log_y.get(pname_l, False))
+                set_trend_scales(
+                    ax2, log_x=False, log_y=self._local_param_log_y.get(pname_r, False)
                 )
-                finite_l = np.isfinite(e_l) & (e_l > 0)
-                if np.any(finite_l):
-                    ax.errorbar(
-                        x_l,
-                        y_l,
-                        yerr=e_l,
-                        fmt="none",
-                        ecolor="C0",
-                        capsize=2,
-                        elinewidth=1,
-                        zorder=5,
-                    )
-
-                ax2.errorbar(
-                    x_r, y_r, yerr=e_r, fmt="o", linestyle="none", color="C1", capsize=2, zorder=6
-                )
-                finite_r = np.isfinite(e_r) & (e_r > 0)
-                if np.any(finite_r):
-                    ax2.errorbar(
-                        x_r,
-                        y_r,
-                        yerr=e_r,
-                        fmt="none",
-                        ecolor="C1",
-                        capsize=2,
-                        elinewidth=1,
-                        zorder=5,
-                    )
+                self._draw_local_trend_points(ax, x_l, y_l, e_l, color="C0", error_color="C0")
+                self._draw_local_trend_points(ax2, x_r, y_r, e_r, color="C1", error_color="C1")
 
                 ax.set_ylabel(self._parameter_label(pname_l), color="C0")
                 ax2.set_ylabel(self._parameter_label(pname_r), color="C1")
                 ax.tick_params(axis="y", colors="C0")
                 ax2.tick_params(axis="y", colors="C1")
                 ax.set_xlabel(x_label)
-                if self._local_log_x_check.isChecked():
-                    ax.set_xscale("log")
-                log_l = self._is_local_param_log_enabled(pname_l)
-                log_r = self._is_local_param_log_enabled(pname_r)
-                if log_l:
-                    ax.set_yscale("log")
-                if log_r:
-                    ax2.set_yscale("log")
                 ax.grid(True, alpha=0.3)
             else:
+                set_trend_scales(
+                    ax,
+                    log_x=log_x,
+                    log_y=len(traces) == 1 and self._local_param_log_y.get(traces[0][0], False),
+                )
                 for idx, (pname, x_arr, y_arr, e_arr) in enumerate(traces):
                     color = f"C{idx % 10}"
-                    ax.errorbar(
+                    self._draw_local_trend_points(
+                        ax,
                         x_arr,
                         y_arr,
-                        yerr=e_arr,
-                        fmt="o",
-                        linestyle="none",
+                        e_arr,
                         color=color,
-                        capsize=2,
-                        zorder=6,
+                        error_color=color,
                         label=self._parameter_label(pname),
                     )
-                    finite_err = np.isfinite(e_arr) & (e_arr > 0)
-                    if np.any(finite_err):
-                        ax.errorbar(
-                            x_arr,
-                            y_arr,
-                            yerr=e_arr,
-                            fmt="none",
-                            ecolor=color,
-                            capsize=2,
-                            elinewidth=1,
-                            zorder=5,
-                        )
                     fit = self._local_model_fits.get(pname)
                     if fit is not None and fit.active and fit.x_key == self._local_group_x_key():
                         for curve in evaluate_parameter_model_fit(fit, num_points=200):
@@ -2273,14 +2245,6 @@ class GlobalParameterFitWindow(QMainWindow):
                     ax.set_ylabel("Parameter Value")
                     ax.legend(loc="best")
                 ax.set_xlabel(x_label)
-                if self._local_log_x_check.isChecked():
-                    ax.set_xscale("log")
-                if len(traces) == 1:
-                    param_log = self._is_local_param_log_enabled(traces[0][0])
-                else:
-                    param_log = False
-                if param_log:
-                    ax.set_yscale("log")
                 ax.grid(True, alpha=0.3)
 
         self._draw_plot_annotations(local=True)

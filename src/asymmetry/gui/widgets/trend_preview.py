@@ -53,6 +53,8 @@ __all__ = [
     "SuggestionOverlay",
     "TrendPreviewCanvas",
     "range_span_color",
+    "set_trend_scales",
+    "trend_display_mask",
 ]
 
 #: Cursor-to-edge grab tolerance in device pixels (matches plot_panel's span).
@@ -78,6 +80,24 @@ _RANGE_COLOR_CYCLE = (
     tokens.TRACE_BLACK,
     tokens.TRACE_VERMILLION,
 )
+
+
+def set_trend_scales(ax, *, log_x: bool, log_y: bool) -> None:
+    """Apply logarithmic scales to the requested trend axes."""
+    if log_x:
+        ax.set_xscale("log")
+    if log_y:
+        ax.set_yscale("log")
+
+
+def trend_display_mask(ax, x: NDArray, y: NDArray) -> NDArray[np.bool_]:
+    """Select points for display using the axes' logarithmic domains."""
+    visible = np.ones(x.shape, dtype=bool)
+    if ax.get_xscale() == "log":
+        visible &= x > 0
+    if ax.get_yscale() == "log":
+        visible &= y > 0
+    return visible
 
 
 def range_span_color(idx: int) -> str:
@@ -177,11 +197,15 @@ class TrendPreviewCanvas(QWidget):
     range_add_requested = Signal(float, float)  # (x_min, x_max) of a dragged-out new span
     range_select_requested = Signal(int)  # (range_idx) click on a non-active range's span
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, log_x: bool = False, log_y: bool = False
+    ) -> None:
         super().__init__(parent)
 
         # ── Internal state repainted by _redraw ──────────────────────────────
         self._series: list[PreviewSeries] = []
+        self._log_x = log_x
+        self._log_y = log_y
         self._ranges: list[PreviewRange] = []
         self._active_idx: int | None = None
         self._state: _State = "empty"
@@ -625,6 +649,7 @@ class TrendPreviewCanvas(QWidget):
 
         self._figure.clear()
         ax, resid_ax = self._add_axes()
+        set_trend_scales(ax, log_x=self._log_x, log_y=self._log_y)
 
         if self._state == "empty" or not self._series:
             self._draw_empty(ax)
@@ -699,9 +724,10 @@ class TrendPreviewCanvas(QWidget):
         active = self._active_range()
         if active is not None and active.residuals is not None and self._state == "ready":
             xs, residuals = active.residuals
+            visible = trend_display_mask(resid_ax, xs, residuals)
             resid_ax.plot(
-                xs,
-                residuals,
+                xs[visible],
+                residuals[visible],
                 marker="o",
                 markersize=3,
                 linestyle="none",
@@ -715,7 +741,6 @@ class TrendPreviewCanvas(QWidget):
         # Mirrors the titled-empty-axis approach in fit_parameters_panel; here we
         # use the muted token explicitly rather than the generic "gray".
         try:
-            ax.clear()  # type: ignore[union-attr]
             ax.text(  # type: ignore[union-attr]
                 0.5,
                 0.5,
@@ -743,9 +768,11 @@ class TrendPreviewCanvas(QWidget):
 
         mask = self._primary_mask(x.size) if is_primary else np.ones(x.size, dtype=bool)
 
-        # Split into in-fit (coloured) and excluded (greyed) subsets.
-        self._draw_points(ax, x, y, yerr, xerr, mask, color=tokens.PLOT_DATA, label=series.label)
-        excluded = ~mask
+        visible = trend_display_mask(ax, x, y)
+        self._draw_points(
+            ax, x, y, yerr, xerr, visible & mask, color=tokens.PLOT_DATA, label=series.label
+        )
+        excluded = visible & ~mask
         if np.any(excluded):
             self._draw_points(
                 ax, x, y, yerr, xerr, excluded, color=tokens.PLOT_LOW_COUNT, label=None
@@ -820,6 +847,8 @@ class TrendPreviewCanvas(QWidget):
         cy = np.asarray(rng.curve_y, dtype=float)
         if cx.size == 0 or cy.size == 0:
             return
+        if ax.get_xscale() == "log" or ax.get_yscale() == "log":
+            cy = np.where(trend_display_mask(ax, cx, cy), cy, np.nan)
         if rng.fitted:
             color = tokens.PLOT_FIT
             linestyle = "-"

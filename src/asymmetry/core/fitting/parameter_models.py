@@ -1963,7 +1963,6 @@ _ORDER_PARAMETER_OBSERVABLE_BASENAMES: frozenset[str] = frozenset(
     {
         "frequency",
         "freq",
-        "nu",
         "nu0",
         "omega",
         "b_loc",

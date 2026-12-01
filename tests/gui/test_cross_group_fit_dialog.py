@@ -45,7 +45,6 @@ def _groups() -> list[ParameterGroupData]:
 
 
 def test_cross_group_dialog_parameter_labels_include_units(qapp) -> None:
-    app = qapp
     dlg = CrossGroupFitDialog(
         parameter_name="Lambda",
         x_key="field",
@@ -53,20 +52,11 @@ def test_cross_group_dialog_parameter_labels_include_units(qapp) -> None:
         parent=None,
     )
 
-    # Default Linear coefficients carry the trend axis units.
-    labels = [dlg._param_table.item(row, 0).text() for row in range(dlg._param_table.rowCount())]
-    assert any("[us^-1 / G]" in label for label in labels)
-    assert any("[us^-1]" in label for label in labels)
-
-    # Display labels preserve canonical fitting names in UserRole.
-    canonical = [
-        dlg._param_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-        for row in range(dlg._param_table.rowCount())
-    ]
-    assert "m" in canonical
-    assert "b" in canonical
-
-    assert app is not None
+    items = [dlg._param_table.item(row, 0) for row in range(dlg._param_table.rowCount())]
+    assert {item.data(Qt.ItemDataRole.UserRole): item.text() for item in items} == {
+        "m": "m [µs⁻¹ / G]",
+        "b": "b [µs⁻¹]",
+    }
 
 
 def test_use_fit_without_result_shows_feedback(qapp, monkeypatch) -> None:
