@@ -196,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Warn about missing run numbers only when at least three distinct runs load successfully.
 - Use project File shortcuts from modeless windows such as **Fitted parameters**.
   Project-specific shortcuts select and act on the window's owning tab.
 - Opening a data file as a project explains how to open measurement data.

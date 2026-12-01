@@ -623,23 +623,11 @@ def _period_histograms_key(period_histograms: object) -> tuple:
 
 
 def _run_number_gap_ranges(run_numbers: Iterable[int]) -> list[tuple[int, int]]:
-    """Contiguous runs of run numbers missing from ``[min..max]``.
-
-    Given the run numbers that were actually loaded, return the inclusive
-    ``(start, end)`` ranges of integers absent from the span they cover. Used to
-    warn when a multi-file load has gaps — usually because an OS file-picker
-    range selection silently dropped files, which would distort a field or
-    temperature scan. Returns ``[]`` when the runs are contiguous or fewer than
-    two distinct values are present (a single run can have no internal gap).
-    """
+    """Inclusive missing intervals between distinct loaded run numbers."""
     unique = sorted(set(run_numbers))
-    if len(unique) < 2:
-        return []
-    gaps: list[tuple[int, int]] = []
-    for prev, nxt in zip(unique, unique[1:], strict=False):
-        if nxt - prev > 1:
-            gaps.append((prev + 1, nxt - 1))
-    return gaps
+    return [
+        (prev + 1, nxt - 1) for prev, nxt in zip(unique, unique[1:], strict=False) if nxt - prev > 1
+    ]
 
 
 def _format_gap_ranges(gaps: list[tuple[int, int]]) -> str:
@@ -3607,7 +3595,7 @@ class MainWindow(QMainWindow):
         successful = 0
         failed = 0
         last_dataset = None
-        loaded_run_numbers: list[int] = []
+        loaded_run_numbers: set[int] = set()
         apply_comment_field_to_all = False
         overwrite_existing_to_all = False
         project_grouping = self._get_project_grouping_template()
@@ -3704,7 +3692,7 @@ class MainWindow(QMainWindow):
                         last_dataset = dataset
                         successful += 1
                         if dataset.run_number is not None:
-                            loaded_run_numbers.append(int(dataset.run_number))
+                            loaded_run_numbers.add(int(dataset.run_number))
                 else:
                     self._log_panel.log(f"Loaded {path}", tag="load")
                     continue
@@ -3735,15 +3723,12 @@ class MainWindow(QMainWindow):
                 msg += f", {failed} failed"
             self._log_panel.log(msg)
             self.statusBar().showMessage(msg)
-            # The loader loads exactly the files it is handed, so a gap in the
-            # loaded run numbers means some files were never selected (commonly
-            # an OS file-picker range selection that broke across a scroll). Warn
-            # because a silent gap distorts a field/temperature scan.
-            gaps = _run_number_gap_ranges(loaded_run_numbers)
-            if gaps:
-                distinct = sorted(set(loaded_run_numbers))
+            if len(loaded_run_numbers) >= 3 and (
+                gaps := _run_number_gap_ranges(loaded_run_numbers)
+            ):
                 self._log_panel.log(
-                    f"Loaded {len(distinct)} runs spanning {distinct[0]}–{distinct[-1]} "
+                    f"Loaded {len(loaded_run_numbers)} runs spanning "
+                    f"{min(loaded_run_numbers)}–{max(loaded_run_numbers)} "
                     f"with a gap at {_format_gap_ranges(gaps)} — "
                     "some files may not have been selected.",
                     tag="warn",

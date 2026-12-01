@@ -148,6 +148,11 @@ Multiple file selection
 3. Check the **LOG** for files that could not be loaded, including
    :ref:`run-number-conflicts`.
 
+The **LOG** reports missing run-number intervals when at least three distinct
+run numbers load successfully and the sequence has gaps. Two successful
+runs can be nonconsecutive without a gap warning. Duplicate run numbers and
+files that fail to load do not add to the count.
+
 The data browser shows:
 
 * Run number
