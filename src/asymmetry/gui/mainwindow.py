@@ -776,11 +776,8 @@ class MainWindow(QMainWindow):
 
         self.compact_mode = False
 
-        #: First-show guard for the deferred inspector default-width pass (see
-        #: showEvent / _apply_default_dock_widths). Widths set in __init__ do not
-        #: stick until the dock area has real geometry, so they are re-applied
-        #: once the window is first shown.
-        self._default_dock_widths_applied = False
+        # Qt needs visible dock geometry to apply the initial sizes.
+        self._default_dock_sizes_applied = False
 
         # Set window icon from package resources
         icon = _load_window_icon()
@@ -1711,13 +1708,12 @@ class MainWindow(QMainWindow):
         self._background_log.connect(self._log_panel.log)
         self._dock_log = QDockWidget("Log", self)
         self._dock_log.setWidget(self._log_panel)
-        self._dock_log.setMinimumHeight(96)
+        self._dock_log.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
         self._log_dock_header = DockHeader("LOG", self._dock_log)
         self._dock_log.setTitleBarWidget(self._log_dock_header)
-        if hasattr(self._log_panel, "entry_count_changed"):
-            self._log_panel.entry_count_changed.connect(
-                lambda n: self._log_dock_header.set_meta(f"{n} entries")
-            )
+        self._log_panel.entry_count_changed.connect(
+            lambda n: self._log_dock_header.set_meta(f"{n} entries")
+        )
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self._dock_log)
         self._log_user_function_report()
 
@@ -1757,16 +1753,7 @@ class MainWindow(QMainWindow):
 
         self._last_fit_chi2: float | None = None
 
-        # Set compact-friendly defaults while keeping the central plot dominant.
-        # The width budget must leave the plot dominant on a 13-inch laptop
-        # (~1280 logical px): browser 330 + inspector deck + plot. The inspector
-        # deck rests at an adaptive width (see _inspector_default_width) that
-        # widens on a large monitor but stays compact on a laptop. The deck is
-        # sized as a group (the three right docks are tabified into one region;
-        # resizing one alone is a no-op against its siblings). This pass seeds the
-        # layout; the width is re-applied in showEvent because it does not fully
-        # stick until the dock area has real geometry (see
-        # _apply_default_dock_widths).
+        # Seed the dock widths before the first visible layout.
         inspector_width = self._inspector_default_width()
         self.resizeDocks([self._dock_data_browser], [330], Qt.Orientation.Horizontal)
         self.resizeDocks(
@@ -1774,7 +1761,6 @@ class MainWindow(QMainWindow):
             [inspector_width] * 3,
             Qt.Orientation.Horizontal,
         )
-        self.resizeDocks([self._dock_log], [112], Qt.Orientation.Vertical)
 
         # Connect signals
         self._data_browser.dataset_selected.connect(self._on_dataset_selected)
@@ -5220,13 +5206,9 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:  # noqa: N802 — Qt override
         super().showEvent(event)
-        # Dock widths set in __init__ do not stick because the dock area has no
-        # real geometry until the window is shown. Apply the inspector default
-        # once on first show, deferred to the event loop so the layout has
-        # settled — otherwise the deck opens at its squeezed minimum and clips.
-        if not self._default_dock_widths_applied:
-            self._default_dock_widths_applied = True
-            QTimer.singleShot(0, self, self._apply_default_dock_widths)
+        if not self._default_dock_sizes_applied:
+            self._default_dock_sizes_applied = True
+            QTimer.singleShot(0, self, self._apply_default_dock_sizes)
 
     def _on_ui_scale_changed(self, _ui_scale: float, _effective_scale: float) -> None:
         """Re-derive explicit-font chrome the QSS/app-font paths cannot reach.
@@ -5251,11 +5233,10 @@ class MainWindow(QMainWindow):
         # adaptive default is applied only at launch (showEvent) and Reset
         # Layout, matching "persist user-dragged widths".
 
-    def _apply_default_dock_widths(self) -> None:
-        """Request the adaptive inspector width at launch and Reset layout.
-
-        Qt caps the width to the space left by the central plot and other docks.
-        """
+    def _apply_default_dock_sizes(self) -> None:
+        """Request the log height and adaptive inspector width after layout."""
+        dock = self._dock_log
+        self.resizeDocks([dock], [dock.sizeHint().height()], Qt.Orientation.Vertical)
         inspector_docks = self._inspector_deck_docks()
         if not inspector_docks:
             return
@@ -8929,7 +8910,7 @@ class MainWindow(QMainWindow):
         self._ui_manager.reset_layout()
         self._apply_inspector_for_domain(self._plot_workspace.active_view())
         # Apply the default after the inspector's deferred tab-bar relayout.
-        QTimer.singleShot(0, self, self._apply_default_dock_widths)
+        QTimer.singleShot(0, self, self._apply_default_dock_sizes)
 
     def _on_dataset_selected(self, run_number: int) -> None:
         """Handle dataset selection from data browser."""

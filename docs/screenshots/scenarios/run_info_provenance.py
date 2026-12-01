@@ -141,6 +141,7 @@ class LegacyNexusGroupingLogScenario(Scenario):
             window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
             window.show()
             window._dock_log.show()
+            _pump_events(40)
             window.resizeDocks([window._dock_log], [190], Qt.Orientation.Vertical)
             window._log_panel.clear()
             with TemporaryDirectory() as directory:

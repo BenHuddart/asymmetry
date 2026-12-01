@@ -239,7 +239,6 @@ class UIManager(QObject):
         window._dock_fit_parameters.setVisible(defaults["fit_parameters"])
         window._dock_log.setVisible(defaults["log"])
         window.resizeDocks([window._dock_data_browser], [330], Qt.Orientation.Horizontal)
-        window.resizeDocks([window._dock_log], [112], Qt.Orientation.Vertical)
 
     def build_stylesheet(self, scale: float) -> str:
         """Return the global stylesheet block for the requested scale.
@@ -266,6 +265,7 @@ class UIManager(QObject):
         # than px/pt literals) and scaled so section/table/group/dock headers
         # track the UI scale on already-built widgets.
         header_pt = round(typography.SIZE_HEADER * scale, 2)
+        status_pt = round(typography.SIZE_STATUS * scale, 2)
         t = tokens
         return f"""
 QPushButton, QToolButton {{
@@ -339,6 +339,9 @@ QDockWidget::title {{
 }}
 QLabel#dockHeaderTitle {{
     font-size: {header_pt}pt;
+}}
+QTextEdit#logText {{
+    font-size: {status_pt}pt;
 }}
 QHeaderView::section {{
     font-size: {header_pt}pt;

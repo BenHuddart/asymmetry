@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fit statistics in the **Export TSV…** comments above the per-run observations.
 - Report fitted polynomial minima and maxima with available location errors
   in the trend dialog and CLI.
+- The log follows new messages, opens taller and summarises project source
+  checks in one line.
 
 - A `Linear` trend model can fit a negative slope. Trend bounds follow each
   component's own domain.

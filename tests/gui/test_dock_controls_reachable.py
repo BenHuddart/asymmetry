@@ -12,7 +12,7 @@ Root cause was the dock container, not the panels (they already contain their
 own ``QScrollArea``\\s). Two coupled defects: dock widths set in ``__init__`` did
 not stick (the layout was not settled yet) so the deck opened at its squeezed
 minimum, and the deck could not be widened afterwards. The fix (see
-``MainWindow.showEvent`` / ``_apply_default_dock_widths`` and
+``MainWindow.showEvent`` / ``_apply_default_dock_sizes`` and
 ``INSPECTOR_DOCK_DEFAULT_WIDTH``) re-applies a controls-fitting default width
 once the window is shown, and resizes the three tabified right docks as a group
 so the splitter widens them. The default width is now adaptive (font-metric
@@ -36,8 +36,9 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QScrollArea, QStyle
+from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QPushButton, QScrollArea, QStyle, QTextEdit
 
 from asymmetry.gui.mainwindow import MainWindow
 
@@ -60,6 +61,7 @@ def app(qapp) -> QApplication:
 @pytest.fixture
 def shown_window(app: QApplication):
     """A MainWindow shown at a maximised-like width with its layout settled."""
+    QSettings().setValue("ui/scale", 1.0)
     window = MainWindow()
     window.resize(1600, 850)  # room for the full default deck width
     window.show()
@@ -228,8 +230,39 @@ def test_reset_layout_menu_redocks_every_panel_in_its_default_area(shown_window)
         assert window.dockWidgetArea(dock) == area
         assert dock.isVisible()
     assert browser.width() == pytest.approx(330, abs=2)
-    assert log.height() == pytest.approx(112, abs=2)
+    text = log.findChild(QTextEdit)
+    assert text.viewport().height() >= (
+        6 * text.fontMetrics().lineSpacing() + 2 * text.document().documentMargin()
+    )
     assert _deck_region_width(window) == pytest.approx(window._inspector_default_width(), abs=2)
+
+
+def test_log_dock_default_height_and_deliberate_float_control(shown_window) -> None:
+    window, app = shown_window
+    dock = window._dock_log
+    text = dock.findChild(QTextEdit)
+    assert text.viewport().height() >= (
+        6 * text.fontMetrics().lineSpacing() + 2 * text.document().documentMargin()
+    )
+
+    header = dock.titleBarWidget()
+    start = header.rect().center()
+    end = start - QPoint(0, 120)
+    QTest.mousePress(header, Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(header, end)
+    QTest.mouseRelease(header, Qt.MouseButton.LeftButton, pos=end)
+    _settle(app)
+    assert not dock.isFloating()
+    assert window.dockWidgetArea(dock) == Qt.DockWidgetArea.BottomDockWidgetArea
+
+    toggle = next(button for button in header.findChildren(QPushButton) if button.text() == "↗")
+    QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+    _settle(app)
+    assert dock.isFloating()
+    QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+    _settle(app)
+    assert not dock.isFloating()
+    assert window.dockWidgetArea(dock) == Qt.DockWidgetArea.BottomDockWidgetArea
 
 
 def test_view_switch_preserves_floating_spectrum_and_docked_deck_width(shown_window) -> None:

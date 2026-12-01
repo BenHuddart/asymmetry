@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QSplashScreen, QWidget
 
@@ -301,6 +301,8 @@ class _StubPlotPanel(QWidget):
 
 
 class _StubLogPanel(QWidget):
+    entry_count_changed = Signal(int)
+
     def __init__(self):
         super().__init__()
         self.messages = []

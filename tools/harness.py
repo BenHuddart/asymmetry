@@ -163,11 +163,10 @@ PIXEL_GEOMETRY_RE = re.compile(
     r"\.set(?:Fixed|Minimum)(?:Width|Height|Size)\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)"
 )
 # Files allowed to hold literal-pixel geometry >= PIXEL_GEOMETRY_MIN. These are
-# minimum-size *floors* on canvases/tables/scroll areas/log panels and a few
+# minimum-size *floors* on canvases/tables/scroll areas and a few
 # icon-sized swatches — none are font-derived, and metrics.py offers no safe
 # mechanical conversion for them, so they are fixed-by-design.
 PIXEL_GEOMETRY_ALLOWLIST: dict[Path, str] = {
-    GUI_ROOT / "mainwindow.py": "log-dock minimum-height floor",
     GUI_ROOT / "panels" / "alc_panel.py": "canvas / analysis-scroll min-height floors",
     GUI_ROOT / "panels" / "data_browser.py": "browser dock min-size floors",
     GUI_ROOT / "panels" / "fourier_panel.py": "phase/exclusion table min-height floors",

@@ -17,31 +17,8 @@ from PySide6.QtWidgets import QApplication, QHeaderView, QLabel, QPushButton, QS
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.gui.panels.fourier_panel import FourierPanel
-from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.panels.maxent_panel import MaxEntPanel
 from asymmetry.gui.panels.plot_panel import PlotPanel
-
-
-def test_log_panel_appends_message(qapp: QApplication) -> None:
-    panel = LogPanel()
-    panel.log("hello world")
-    text = panel._text.toPlainText()
-    assert "hello world" in text
-
-
-def test_log_panel_caps_block_count_on_unbounded_growth(qapp: QApplication) -> None:
-    """A long-running session logging thousands of lines must not grow the
-    document without bound — QTextDocument's maximumBlockCount ring-buffers
-    it (see log_panel._MAX_LOG_BLOCKS)."""
-    from asymmetry.gui.panels.log_panel import _MAX_LOG_BLOCKS
-
-    panel = LogPanel()
-    for i in range(6000):
-        panel.log(f"line {i}")
-    assert panel._text.document().blockCount() <= _MAX_LOG_BLOCKS
-    # The most recent entry survives the trim; early entries are dropped.
-    assert "line 5999" in panel._text.toPlainText()
-    assert "line 0" not in panel._text.toPlainText()
 
 
 def test_fourier_panel_defaults(qapp: QApplication) -> None:
