@@ -16,11 +16,18 @@ def test_application_destroys_shell_before_return(tmp_path, mode):
     script = """
 import atexit
 import sys
-from PySide6.QtCore import Qt, QTimer
+from pathlib import Path
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 from asymmetry.gui import app, shell
+from asymmetry.gui.utils import app_data
+
+test_dir = Path(sys.argv[2])
+app_data.app_data_dir = lambda: test_dir / "data"
+QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(test_dir / "settings"))
 
 atexit.register(lambda: print("interpreter-exit", flush=True))
 class ClosingShell(shell.ProjectShell):
@@ -56,7 +63,7 @@ except SystemExit as exc:
 print("application-returned", flush=True)
 """
     result = subprocess.run(
-        [sys.executable, "-c", script, mode],
+        [sys.executable, "-c", script, mode, str(tmp_path)],
         env={
             **os.environ,
             "QT_QPA_PLATFORM": "offscreen",
