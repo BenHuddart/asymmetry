@@ -25,7 +25,7 @@ from asymmetry.gui import app, shell
 from asymmetry.gui.utils import app_data
 
 test_dir = Path(sys.argv[2])
-app_data.app_data_dir = lambda: test_dir / "data"
+app_data.app_data_dir = lambda *, local=False: test_dir / ("local-data" if local else "data")
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(test_dir / "settings"))
 
