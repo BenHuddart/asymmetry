@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from asymmetry.gui.single_instance import PrimaryInstance
 
 _SMOKE_QT_PREVIOUS_HANDLER = None
 _SMOKE_QT_MESSAGE_HANDLER = None
@@ -224,7 +228,9 @@ def _prepare_startup(worker):
     return ProjectShell, _load_bench_stylesheet()
 
 
-def _start_project_window(app, splash, *, smoke_test: bool) -> int:
+def _start_project_window(
+    app, splash, *, smoke_test: bool, instance: PrimaryInstance | None = None
+) -> int:
     """Keep the event loop running while startup dependencies load."""
     from PySide6.QtCore import Qt, QTimer
 
@@ -271,6 +277,9 @@ def _start_project_window(app, splash, *, smoke_test: bool) -> int:
                 shell, None if smoke_test else shell.recover_untitled_autosaves
             )
             shell.show()
+            if instance is not None:
+                shell.destroyed.connect(instance.stop_accepting)
+                instance.route_activation_to(shell.activate_existing)
             if smoke_test:
                 QTimer.singleShot(0, shell, shell.close)
         except BaseException as error:
@@ -322,6 +331,8 @@ def main() -> None:
     from PySide6.QtWidgets import QApplication
 
     from asymmetry.gui.crash_log import CrashLog
+    from asymmetry.gui.single_instance import claim_primary
+    from asymmetry.gui.utils.app_data import app_data_dir
 
     if smoke_test:
         _install_smoke_qt_message_filter()
@@ -329,27 +340,38 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("Asymmetry")
     app.setOrganizationName("Asymmetry")
-    CrashLog(app)
+    instance = None if smoke_test else claim_primary(app_data_dir())
+    if instance is None and not smoke_test:
+        sys.exit(0)
+    if instance is not None:
+        app.aboutToQuit.connect(instance.stop_accepting)
 
-    # Guard the QScreen wrappers' lifetime: PySide's .screen() bindings can
-    # let the Python GC delete the live C++ QScreen (the FB↔FFT crash). Pins
-    # every screen wrapper, arms a destruction tripwire, and re-anchors
-    # windows on real display removal (docs/GUI_GUIDELINES.md).
-    from asymmetry.gui.screen_guard import install_screen_change_guard
+    try:
+        CrashLog(app)
 
-    install_screen_change_guard(app)
+        # Guard the QScreen wrappers' lifetime: PySide's .screen() bindings can
+        # let the Python GC delete the live C++ QScreen (the FB↔FFT crash). Pins
+        # every screen wrapper, arms a destruction tripwire, and re-anchors
+        # windows on real display removal (docs/GUI_GUIDELINES.md).
+        from asymmetry.gui.screen_guard import install_screen_change_guard
 
-    splash = _create_splash_screen(app, _load_resource_pixmap("logo.png"))
+        install_screen_change_guard(app)
 
-    from asymmetry.gui.styles.palette import apply_bench_style
+        splash = _create_splash_screen(app, _load_resource_pixmap("logo.png"))
 
-    apply_bench_style(app)
-    app.setWindowIcon(_load_app_icon())
+        from asymmetry.gui.styles.palette import apply_bench_style
 
-    from asymmetry.gui.styles.fonts import register_bundled_fonts
+        apply_bench_style(app)
+        app.setWindowIcon(_load_app_icon())
 
-    register_bundled_fonts()
-    sys.exit(_start_project_window(app, splash, smoke_test=smoke_test))
+        from asymmetry.gui.styles.fonts import register_bundled_fonts
+
+        register_bundled_fonts()
+        exit_code = _start_project_window(app, splash, smoke_test=smoke_test, instance=instance)
+    finally:
+        if instance is not None:
+            instance.release()
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

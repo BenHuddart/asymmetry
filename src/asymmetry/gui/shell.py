@@ -9,12 +9,21 @@ and the quit sequence.
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QAbstractEventDispatcher, QObject, Qt, QThread, QTimer, Slot
+from PySide6.QtCore import (
+    QAbstractEventDispatcher,
+    QObject,
+    QProcessEnvironment,
+    Qt,
+    QThread,
+    QTimer,
+    Slot,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -32,6 +41,7 @@ from PySide6.QtWidgets import (
 from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
 from asymmetry.gui.project_file_actions import ProjectFileCommand, project_file_actions
 from asymmetry.gui.screen_guard import place_window_on_screen
+from asymmetry.gui.single_instance import WAYLAND_ACTIVATION_TOKEN
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
@@ -209,6 +219,33 @@ class ProjectShell(QWidget):
     def current_page(self) -> MainWindow:
         """Return the project shown in the active tab."""
         return self._pages.currentWidget()
+
+    @Slot(bytes)
+    def activate_existing(self, token: bytes) -> None:
+        """Restore the shell and keep the current project selection."""
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+            self.show()
+        self.raise_()
+        if not token or not QApplication.platformName().startswith("wayland"):
+            self.activateWindow()
+            return
+
+        # Qt consumes the token in the native environment inside requestActivate().
+        environment = QProcessEnvironment.systemEnvironment()
+        previous = (
+            environment.value(WAYLAND_ACTIVATION_TOKEN)
+            if environment.contains(WAYLAND_ACTIVATION_TOKEN)
+            else None
+        )
+        os.environ[WAYLAND_ACTIVATION_TOKEN] = os.fsdecode(token)
+        try:
+            self.activateWindow()
+        finally:
+            if previous is None:
+                os.environ.pop(WAYLAND_ACTIVATION_TOKEN, None)
+            else:
+                os.environ[WAYLAND_ACTIVATION_TOKEN] = previous
 
     def add_project(self) -> MainWindow:
         """Open an empty project in a new tab and make it current."""
