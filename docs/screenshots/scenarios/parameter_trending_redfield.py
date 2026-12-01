@@ -140,7 +140,7 @@ class ParameterTrendingRedfieldScenario(Scenario):
         # with the active transform so its overlay is drawn (not suppressed).
         fit = _build_redfield_linear_fit(payload)
         panel._model_fits["Lambda"] = fit
-        panel._model_fit_transform_sig["Lambda"] = panel._transform_signature("Lambda")
+        panel._model_fits["Lambda"].axis_transforms = panel._transform_signature("Lambda")
         panel._sync_active_group_state()
         panel._refresh_model_fit_button_labels()
         _process_events_for(milliseconds=80)

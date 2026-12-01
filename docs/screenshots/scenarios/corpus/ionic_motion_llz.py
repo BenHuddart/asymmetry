@@ -16,7 +16,7 @@ from asymmetry.core.workflow.reduction import (
     resolve_reduction_grouping,
 )
 
-from .._base import CaptureContext
+from .._base import CaptureContext, _grab_at_dpr, _optimize_png
 from ._corpus import CorpusScenario, _process_events_for, load_corpus_datasets, register
 
 EXAMPLE = "Nuclear magnetism and ionic motion/Ionic motion in a solid electrolyte"
@@ -215,65 +215,140 @@ class LlzNuArrheniusScenario(CorpusScenario):
 
     name = "corpus_llz_nu_arrhenius"
     description = (
-        "Fit Parameters trend of ln(ν − plateau) against reciprocal setpoint "
+        "The ν trend card in Fit Parameters shows ln(ν − plateau) against reciprocal setpoint "
         "temperature, with a Linear fit to the eight setpoints from 264 to 404 K."
     )
     example = EXAMPLE
-    size = (1240, 780)
+    size = (1680, 1040)
     requires_fit = True
 
+    def capture(self, ctx: CaptureContext) -> Path:
+        window = self.build()
+        try:
+            window.resize(*self.size)
+            card = window._fit_parameters_panel._card_stack.card("nu")
+            card.setMinimumHeight(self.size[1] // 3)
+            window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+            window.show()
+            self.settle(window)
+            pixmap = _grab_at_dpr(card, ctx.device_pixel_ratio)
+            path = ctx.output_dir / f"{self.name}.png"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not pixmap.save(str(path), "PNG"):
+                raise RuntimeError(f"Failed to save screenshot to {path}")
+            _optimize_png(path)
+            return path
+        finally:
+            self.teardown(window)
+
     def build(self) -> QWidget:
+        from tempfile import TemporaryDirectory
+
         import numpy as np
 
         from asymmetry.core.fitting.axis_transforms import AxisTransform
-        from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
+        from asymmetry.core.project import save_project
+        from asymmetry.gui.mainwindow import MainWindow
 
-        temps, nu, nu_err = _fit_nu_of_t()
-        branch = temps >= ACTIVATED_MIN_T
-        baseline = float(np.mean(nu[~branch]))
-        y_transform = AxisTransform.custom(f"log(x - {baseline:.6g})")
-        x_transform = AxisTransform.preset("reciprocal")
-        fit = _build_arrhenius_line_fit(
-            temps[branch], nu[branch], nu_err[branch], x_transform, y_transform
-        )
+        window = MainWindow()
+        window._on_fit()
+        sources_by_temperature = _fit_llz_triplets(window, self)
+        trend_id = _collect_nu_trend(window, set(sources_by_temperature.values()))
+        trend = window._project_model.batch(trend_id)
+        saved = trend.to_dict()
+        panel = window._fit_parameters_panel
+        with TemporaryDirectory(prefix="asymmetry-llz-") as directory:
+            project = Path(directory) / "Al-LLZ.asymp"
+            save_project(window.collect_project_state(), project)
+            window._clear_dirty()
+            if not window._open_project_file(str(project)):
+                raise RuntimeError("The Al-LLZ project did not reopen")
+            _wait_until(lambda: trend_id in panel._group_fit_results, "restored Al-LLZ trend")
+        panel.select_series([trend_id])
+        trend = window._project_model.batch(trend_id)
+        if trend is None or trend.to_dict() != saved:
+            raise RuntimeError(
+                "Reopening must retain every Al-LLZ trend row and source publication"
+            )
 
-        batch_id = "llz-nu-t"
-        row_dicts = [
-            {
-                "run_number": TRIPLETS[int(t)],
-                "run_label": f"{int(t)} K",
-                "field": 0.0,
-                "temperature": float(t),
-                "values": {"nu": float(nu[i])},
-                "errors": {"nu": float(nu_err[i])},
-                "include_in_trend": bool(branch[i]),
-            }
-            for i, t in enumerate(temps)
+        rows = trend.results_by_run
+        if [row["temperature"] for row in rows.values()] != sorted(TRIPLETS):
+            raise RuntimeError("Expected one Al-LLZ trend row at each acquired file setpoint")
+        for member, row in rows.items():
+            reference = trend.shared_trend_sources[member]
+            source = window._project_model.batch(sources_by_temperature[row["temperature"]])
+            shared = source.shared_parameters()["nu"]
+            if (
+                reference.series_id != source.batch_id
+                or reference.publication_id != source.fit_publication_id
+                or row["parameters"]["nu"] != shared["value"]
+                or row["uncertainties"]["nu"] != shared["error"]
+            ):
+                raise RuntimeError("The Al-LLZ trend must retain each source Batch result exactly")
+
+        plateau = [
+            row["parameters"]["nu"] for row in rows.values() if row["temperature"] < ACTIVATED_MIN_T
         ]
-
-        panel = FitParametersPanel()
-        panel.load_representation_series(
-            [(batch_id, "ν(T) — Al-LLZ", row_dicts)], select_id=batch_id
-        )
-        panel._x_combo.setCurrentText("𝑇 (K)")
-
+        baseline = float(f"{np.mean(plateau):.6g}")
+        if abs(baseline - 0.273517) > 5e-5:
+            raise RuntimeError("The mean of the five low-temperature rates must match the plateau")
+        y_transform = AxisTransform.custom(f"log(x - {baseline:g})")
+        panel._subplots_button.setChecked(True)
+        panel._y_chips["nu"].setChecked(True)
+        panel._card_stack.card("nu").set_expanded(True)
         panel._set_y_transform("nu", y_transform)
-        panel._set_x_transform(x_transform)
-        panel._axis_transform_custom_memory["y:nu"] = y_transform.expression
+        panel._set_x_transform(AxisTransform.preset("reciprocal"))
+        for member, row in rows.items():
+            if row["temperature"] < ACTIVATED_MIN_T:
+                panel.member_trend_inclusion_changed.emit(trend_id, member, False)
 
-        panel._model_fits["nu"] = fit
-        panel._model_fit_transform_sig["nu"] = panel._transform_signature("nu")
-        panel._sync_active_group_state()
-        panel._refresh_model_fit_button_labels()
-        _process_events_for(milliseconds=80)
-        return panel
+        _fit_arrhenius_trend(panel, rows.values(), baseline)
+        window._dock_fit.hide()
+        window._dock_log.hide()
+        window._dock_data_browser.hide()
+        window._dock_fit_parameters.show()
+        window._dock_fit_parameters.raise_()
+        return window
 
     def settle(self, widget: QWidget) -> None:
-        widget._refresh_plot()
-        _wait_until(
-            lambda: widget._precomputed_trend_curves is not None,
-            "Arrhenius trend curve",
+        import numpy as np
+
+        panel = widget._fit_parameters_panel
+        card = panel._card_stack.card("nu")
+        fit_range = panel._model_fits["nu"].ranges[0]
+        result = fit_range.result
+        if result is None or not result.success or not card.canvas.isVisible():
+            raise RuntimeError("The visible ν plot must contain the accepted Arrhenius fit")
+
+        def fitted_lines():
+            return [
+                line
+                for ax in card.figure.axes
+                for line in ax.get_lines()
+                if line.get_visible() and line.get_linestyle() == "-" and len(line.get_xdata()) > 2
+            ]
+
+        _wait_until(fitted_lines, "fitted ν curve on the Arrhenius plot")
+        (line,) = fitted_lines()
+        xs = line.get_xdata()
+        np.testing.assert_allclose(xs[[0, -1]], (fit_range.x_min, fit_range.x_max), rtol=1e-11)
+        np.testing.assert_allclose(
+            line.get_ydata(), result.parameters["m"].value * xs + result.parameters["b"].value
         )
+        card.canvas.draw()
+
+
+def _configure_triplet_batch(tab, seeds) -> None:
+    tab._set_composite_model(_keren_model())
+    table = tab._param_table
+    for row in range(table.rowCount()):
+        name = table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        _, lower, upper, role = FIT_PARAMETERS[name]
+        if role != "File":
+            table.item(row, 1).setText(f"{seeds[name]:g}")
+            table.item(row, 3).setText(f"{lower:g}")
+            table.item(row, 4).setText(f"{upper:g}")
+        table.cellWidget(row, 2).setCurrentText(role)
 
 
 def _triplet_fit_window(scenario: CorpusScenario) -> QWidget:
@@ -296,17 +371,9 @@ def _triplet_fit_window(scenario: CorpusScenario) -> QWidget:
     browser.select_runs(run_numbers)
     if {ds.run_number for ds in fit_panel.batch_datasets()} != set(run_numbers):
         raise RuntimeError("The Al-LLZ Batch setup must include all three runs.")
-    global_tab._set_composite_model(_keren_model())
-
-    table = global_tab._param_table
-    for row in range(table.rowCount()):
-        name = table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-        seed, lower, upper, role = FIT_PARAMETERS[name]
-        if role != "File":
-            table.item(row, 1).setText(f"{seed:g}")
-            table.item(row, 3).setText(f"{lower:g}")
-            table.item(row, 4).setText(f"{upper:g}")
-        table.cellWidget(row, 2).setCurrentText(role)
+    _configure_triplet_batch(
+        global_tab, {name: values[0] for name, values in FIT_PARAMETERS.items()}
+    )
 
     window._plot_panel.set_view_limits(0.0, FIT_TMAX, 0.0, 22.0)
     return window
@@ -318,86 +385,120 @@ def _settle_triplet_fit_window(window: QWidget) -> None:
     _process_events_for(milliseconds=100)
 
 
-def _fit_nu_of_t():
-    """Fit each triplet, carrying the shared seeds up in temperature."""
-    import numpy as np
-
-    from asymmetry.core.fitting.engine import FitEngine
-    from asymmetry.core.fitting.recipe_inputs import build_recipe_engine_inputs
-
-    model = _keren_model()
-    engine = FitEngine()
+def _fit_llz_triplets(window, scenario: CorpusScenario) -> dict[int, str]:
+    """Run each Batch fit in ascending temperature, carrying its shared seeds."""
     reduction = _llz_reduction()
-    seeds = {name: row[0] for name, row in FIT_PARAMETERS.items()}
-    points = []
-    for temperature, first_run in sorted(TRIPLETS.items()):
+    seeds = {name: values[0] for name, values in FIT_PARAMETERS.items()}
+    source_ids = {}
+    browser = window._data_browser
+    fit_panel = window._fit_panel
+    tab = fit_panel._global_tab
+    for temperature in sorted(TRIPLETS):
         datasets = _load_triplet(temperature, reduction)
-        recipe = {
-            "fit_range": {"min": 0.0, "max": FIT_TMAX},
-            "parameters": [
-                {
-                    "name": name,
-                    "value": seeds[name],
-                    "bounds": f"{lower:g}, {upper:g}",
-                    "type": role,
-                }
-                for name, (_, lower, upper, role) in FIT_PARAMETERS.items()
-            ],
-        }
-        prepared = build_recipe_engine_inputs(recipe, model, datasets)
-        results, shared = engine.global_fit(
-            datasets,
-            model.function,
-            prepared.global_params,
-            prepared.local_params,
-            prepared.initial_params,
-            t_min=prepared.t_min,
-            t_max=prepared.t_max,
-        )
-        if len(results) != 3 or not all(result.success for result in results.values()):
-            raise RuntimeError(f"Expected all three fitted fields at {temperature} K")
-        seeds.update({parameter.name: parameter.value for parameter in shared})
-        error = results[first_run].uncertainties.get("nu")
-        if error is None or not np.isfinite(error) or error <= 0.0:
-            raise RuntimeError(f"Expected a finite positive rate uncertainty at {temperature} K")
-        points.append((temperature, shared["nu"].value, error))
-    return np.asarray(points, dtype=float).T
+        scenario.add_to_browser(window, datasets)
+        runs = [int(dataset.run_number) for dataset in datasets]
+        group = browser.create_data_group(runs, name=f"Al-LLZ {temperature} K")
+        fit_panel.set_batch_fit_range(0.0, FIT_TMAX)
+        window._on_fit_group_requested(group)
+        _configure_triplet_batch(tab, seeds)
+        tab._fit_btn.click()
+        if not tab.wait_for_fit():
+            raise RuntimeError("Al-LLZ Batch fit timed out")
+        source_id = window._project_model.active_series_id(window._active_representation_type())
+        source = window._project_model.batch(source_id)
+        if source is None or set(source.results_by_run) != set(runs):
+            raise RuntimeError("The Al-LLZ Batch fit must publish all three field runs")
+        source_ids[temperature] = source_id
+        seeds.update({name: fit["value"] for name, fit in source.shared_parameters().items()})
+    return source_ids
 
 
-def _build_arrhenius_line_fit(temperature, rate, rate_error, x_transform, y_transform):
-    """Fit the selected temperatures in the same coordinates as their plot."""
+def _collect_nu_trend(window, source_ids: set[str]) -> str:
+    """Select the sources and rate through the Fit Parameters trend picker."""
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QListWidget
+
+    from asymmetry.gui.panels.shared_parameter_trend_dialog import SharedParameterTrendDialog
+
+    def pick_sources(dialog):
+        series = dialog.findChild(QListWidget, "sharedTrendSeries")
+        for row in range(series.count()):
+            item = series.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) in source_ids:
+                item.setCheckState(Qt.CheckState.Checked)
+        parameter = dialog.findChild(QComboBox, "sharedTrendParameter")
+        parameter.setCurrentIndex(parameter.findData("nu"))
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        return dialog.result()
+
+    panel = window._fit_parameters_panel
+    action = next(
+        action
+        for action in panel._add_menu.actions()
+        if action.text() == "Trend shared Batch parameter…"
+    )
+    with patch.object(SharedParameterTrendDialog, "exec", pick_sources):
+        action.trigger()
+    (trend_id,) = set(window._project_model.batches) - source_ids
+    return trend_id
+
+
+def _fit_arrhenius_trend(panel, rows, baseline: float) -> None:
+    """Fit the activated branch with the panel's weighted Linear model dialog."""
+    from math import isclose
+    from unittest.mock import patch
+
     import numpy as np
+    from PySide6.QtWidgets import QDialogButtonBox
 
-    from asymmetry.core.fitting.parameter_models import (
-        ModelFitRange,
-        ParameterCompositeModel,
-        ParameterModelFit,
-        fit_parameter_model,
-    )
-    from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+    from asymmetry.core.fitting.trend_result import ErrorMode
+    from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog, _store_last_model_expression
 
-    x, _ = x_transform.apply(temperature)
-    y, error = y_transform.apply(rate, rate_error)
-    if not np.all(np.isfinite(y) & np.isfinite(error) & (error > 0.0)):
-        raise RuntimeError("The selected Arrhenius branch requires finite log rates and errors")
-    x_min, x_max = float(x.min()), float(x.max())
-    model = ParameterCompositeModel(["Linear"])
-    seed = ParameterSet(
-        [
-            Parameter(name="m", value=-2500.0, min=-1.0e6, max=1.0e6),  # −E_a/k_B  [K]
-            Parameter(name="b", value=5.0, min=-50.0, max=50.0),
-        ]
-    )
-    result = fit_parameter_model(x, y, error, model, seed, x_min=x_min, x_max=x_max)
-    if not result.success:
-        raise RuntimeError(f"Al-LLZ Arrhenius fit failed: {result.message}")
+    points = [
+        (row["temperature"], row["parameters"]["nu"], row["uncertainties"]["nu"])
+        for row in rows
+        if ACTIVATED_MIN_T <= row["temperature"] <= 404
+    ]
+    if [point[0] for point in points] != list(range(264, 405, 20)):
+        raise RuntimeError("Expected all eight activated points, including both endpoints")
+    temperature, rate, rate_error = np.asarray(points).T
+    x = 1 / temperature
+    y = np.log(rate - baseline)
+    error_y = rate_error / (rate - baseline)
+    weights = error_y**-2
+    centred_x = x - np.average(x, weights=weights)
+    variance = 1 / np.sum(weights * centred_x**2)
+    slope_wls = variance * np.sum(weights * centred_x * y)
 
-    fit_range = ModelFitRange(
-        x_min=x_min, x_max=x_max, model=model, parameters=result.parameters, result=result
-    )
-    return ParameterModelFit(
-        parameter_name="nu", x_key="temperature", ranges=[fit_range], active=True
-    )
+    _store_last_model_expression("nu", "temperature", "Linear", panel._trend_model_memory)
+
+    def run_linear_fit(dialog):
+        order = np.argsort(dialog._x)
+        for actual, expected in zip(
+            (dialog._x, dialog._y, dialog._yerr), (x, y, error_y), strict=True
+        ):
+            np.testing.assert_allclose(actual[order], expected[::-1], rtol=1e-11)
+        dialog.show()
+        picker = dialog._error_mode_combo
+        picker.setCurrentIndex(picker.findData(ErrorMode.COLUMN.value))
+        dialog._run_fit(0)
+        _wait_until(lambda: not dialog._fit_in_progress, "Al-LLZ Arrhenius fit")
+        result = dialog.get_model_fit().ranges[0].result
+        if result is None or not result.success:
+            raise RuntimeError("Al-LLZ Arrhenius fit failed")
+        slope = result.parameters["m"].value
+        error = result.uncertainties["m"]
+        np.testing.assert_allclose([slope, error], [slope_wls, np.sqrt(variance)], rtol=2e-3)
+        limits = (dialog.get_model_fit().ranges[0].x_min, dialog.get_model_fit().ranges[0].x_max)
+        np.testing.assert_allclose(limits, (x.min(), x.max()), rtol=1e-11)
+        if not (isclose(slope, -2577, abs_tol=5) and isclose(error, 96, abs_tol=5)):
+            raise RuntimeError("The Al-LLZ Arrhenius fit must reproduce the documented slope")
+        dialog._buttons.button(QDialogButtonBox.StandardButton.Ok).click()
+        return dialog.result()
+
+    with patch.object(ModelFitDialog, "exec", run_linear_fit):
+        panel._open_model_fit_dialog("nu")
 
 
 def _wait_until(predicate, description: str) -> None:

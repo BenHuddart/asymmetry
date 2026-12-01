@@ -2,10 +2,9 @@
 
 import pytest
 
-from asymmetry.core.io.nexus import (
-    _normalize_field_to_gauss,
-    _normalize_temperature_to_kelvin,
-)
+from asymmetry.core.io.nexus import _normalize_field_to_gauss
+from asymmetry.core.io.physical_units import nexus_quantity
+from asymmetry.core.workflow.temperature import acquired_temperature_setpoint
 
 
 @pytest.mark.parametrize("value,unit,expected", [(100, "uT", 1), (0.5, "kG", 500)])
@@ -14,12 +13,12 @@ def test_field_prefixes(value, unit, expected):
 
 
 def test_millikelvin():
-    assert _normalize_temperature_to_kelvin(300, "mK") == pytest.approx(0.3)
+    assert float(nexus_quantity(300, "mK", "temperature")) == pytest.approx(0.3)
 
 
 @pytest.mark.parametrize("unit", [None, "", "minutes", "unrecognised"])
 def test_compatibility_units_keep_numeric_value(unit):
-    assert _normalize_temperature_to_kelvin(20, unit) == 20
+    assert float(nexus_quantity(20, unit, "temperature")) == 20
     assert _normalize_field_to_gauss(100, unit) == 100
 
 
@@ -41,6 +40,7 @@ def test_loaded_units_report_preserves_log_declarations(tmp_path):
     assert ds.temperature == pytest.approx(0.3)
     assert ds.field == pytest.approx(500)
     assert ds.sample_temperature_logged == pytest.approx(0.4)
+    assert acquired_temperature_setpoint(ds) == pytest.approx(0.3)
     rows = {row.path: row for row in unit_report(ds)}
     assert rows["/sample/temperature"].interpreted_value == pytest.approx(0.3)
     log_path = ds.metadata["sample_temperature_log_source"]
@@ -113,8 +113,10 @@ def test_singleton_blank_declaration_is_visible(tmp_path):
     _write_v2_file(path)
     with h5py.File(path, "r+") as file:
         file["raw_data_1/sample/temperature"].attrs["units"] = np.array([b""])
-    row = next(row for row in unit_report(load(str(path))) if row.path == "/sample/temperature")
+    dataset = load(str(path))
+    row = next(row for row in unit_report(dataset) if row.path == "/sample/temperature")
     assert row.declaration == "Unit declaration blank"
+    assert acquired_temperature_setpoint(dataset) is None
 
 
 def test_long_log_numeric_summary_converts_without_materialising_samples(tmp_path):

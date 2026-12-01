@@ -23,6 +23,7 @@ from asymmetry.core.io.nexus_grouping import (
     nexus_period_grouping,
 )
 from asymmetry.core.io.nexus_periods import logged_data_periods, period_declaration
+from asymmetry.core.io.nexus_temperature import read_sample_temperature
 from asymmetry.core.io.nexus_timing import T0Decode, read_nexus_timing
 from asymmetry.core.io.periods import combine_mapped_periods, encode_period_run_number
 from asymmetry.core.io.physical_units import nexus_physical_unit, nexus_quantity, physical_unit
@@ -37,6 +38,7 @@ except ImportError:  # pragma: no cover - exercised when h5py is not installed
 
 logger = logging.getLogger(__name__)
 
+
 #: EMU's sample cryostat tops out near room temperature; a reading above this
 #: ceiling implies a furnace/oven, whose NeXus header is the known unit-mislabel
 #: risk (Celsius values stored under a ``Kelvin`` label). 320 K leaves a ~20 K
@@ -49,11 +51,6 @@ def _is_celsius_unit(units: str | None) -> bool:
     """Recognised temperature declarations with an affine Celsius offset."""
     unit = nexus_physical_unit(units, "temperature")
     return unit is not None and unit.offset != 0
-
-
-def _normalize_temperature_to_kelvin(value: float | None, units: str | None) -> float | None:
-    """Interpret temperature metadata using declared or compatibility units."""
-    return None if value is None else float(nexus_quantity(value, units, "temperature"))
 
 
 def _normalize_field_to_gauss(value: float | None, units: str | None) -> float | None:
@@ -302,8 +299,9 @@ class NexusLoader(BaseLoader):
         )
 
         sample = self._read_optional(entry, "sample")
-        temperature = self._read_temperature_kelvin(sample)
-        temperature_units = self._sample_temperature_units(sample)
+        temperature, temperature_units, setpoint_k = read_sample_temperature(
+            sample, self._safe_float, self._safe_str
+        )
 
         orientation_raw = self._safe_str(
             self._read_optional(self._read_optional(entry, "instrument"), "detector/orientation")
@@ -322,6 +320,7 @@ class NexusLoader(BaseLoader):
             "started": self._safe_str(self._read_optional(entry, "start_time")),
             "stopped": self._safe_str(self._read_optional(entry, "stop_time")),
             "temperature": temperature,
+            "file_temperature_setpoint_k": setpoint_k,
             "instrument": instrument_name,
             "field_direction": field_direction,
             "field_state": field_state,
@@ -430,8 +429,9 @@ class NexusLoader(BaseLoader):
             )
 
         sample = self._read_optional(entry, "sample")
-        temperature = self._read_temperature_kelvin(sample)
-        temperature_units = self._sample_temperature_units(sample)
+        temperature, temperature_units, setpoint_k = read_sample_temperature(
+            sample, self._safe_float, self._safe_str
+        )
 
         orientation_raw = self._safe_str(self._read_optional(detector, "orientation"))
         detector_orientation = self._normalise_orientation(orientation_raw)
@@ -450,6 +450,7 @@ class NexusLoader(BaseLoader):
             "started": started,
             "stopped": stopped,
             "temperature": temperature,
+            "file_temperature_setpoint_k": setpoint_k,
             "instrument": instrument_name,
             "field_direction": field_direction,
             "field_state": field_state,
@@ -863,9 +864,7 @@ class NexusLoader(BaseLoader):
             if not self._is_sample_temperature_path(path, entry):
                 continue
             units = entry.get("units", "")
-            kelvin = np.array(
-                [_normalize_temperature_to_kelvin(v, units) for v in active_series_samples(entry)]
-            )
+            kelvin = nexus_quantity(active_series_samples(entry), units, "temperature")
             physical = kelvin[kelvin > 0.0]
             if not physical.size:
                 rejections.append(
@@ -1056,40 +1055,6 @@ class NexusLoader(BaseLoader):
             if not metadata.get("field_state"):
                 metadata["field_state"] = "ZF"
 
-    def _read_temperature_kelvin(
-        self, sample: Any, name: str = "temperature", default: float = 0.0
-    ) -> float:
-        """Read ``sample/<name>`` as a temperature in kelvin.
-
-        Reads both the value and its NeXus ``units`` attribute so a Celsius
-        field (``degC`` / ``°C``) is normalized to kelvin via
-        :func:`_normalize_temperature_to_kelvin`. A Kelvin, missing, or
-        unrecognized unit passes the value through unchanged.
-        """
-        if sample is None or not hasattr(sample, "get"):
-            return float(default)
-        # Cannot use _read_optional here: it returns the unwrapped value and
-        # drops the node, but we need node.attrs['units'] to decide the scale.
-        node = sample.get(name)
-        if node is None:
-            return float(default)
-        raw = node[()] if hasattr(node, "dtype") else node
-        value = self._safe_float(raw, default=default)
-        units = ""
-        if hasattr(node, "attrs"):
-            units = node.attrs.get("units", "")
-        normalized = _normalize_temperature_to_kelvin(value, units)
-        return float(default) if normalized is None else float(normalized)
-
-    def _sample_temperature_units(self, sample: Any, name: str = "temperature") -> str:
-        """Return the declared ``units`` attribute of ``sample/<name>`` (``""`` if none)."""
-        if sample is None or not hasattr(sample, "get"):
-            return ""
-        node = sample.get(name)
-        if node is None or not hasattr(node, "attrs"):
-            return ""
-        return self._safe_str(node.attrs.get("units", ""))
-
     def _read_field_vector(self, sample: Any) -> list[float] | None:
         """Read ``sample/magnetic_field_vector`` when the file marks it usable.
 
@@ -1138,7 +1103,7 @@ class NexusLoader(BaseLoader):
 
         Returns ``(suspect, reason)``. A true result is only a *hint* for the GUI
         to surface — the temperature value itself is **never** changed here. We
-        deliberately do not convert: see :func:`_normalize_temperature_to_kelvin`
+        deliberately do not convert: see :func:`read_sample_temperature`
         — silently adding 273 would corrupt a genuinely-cold Kelvin run.
 
         The detection is intentionally conservative; every condition must hold:

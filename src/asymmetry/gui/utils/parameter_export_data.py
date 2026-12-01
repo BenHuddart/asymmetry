@@ -129,6 +129,25 @@ class _FitRow:
     parameter_sources: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     fixed_parameters: frozenset[str] = frozenset()
+    is_acquisition: bool = True
+
+    @property
+    def source_label(self) -> str:
+        return f"run {self.run_number}" if self.is_acquisition else f"Batch series {self.run_label}"
+
+
+def varying_fit_parameters(rows: list[_FitRow], names: list[str]) -> list[str]:
+    """Expose a collected parameter even when its between-series trend is flat."""
+    varying = []
+    for name in names:
+        values = [row.values.get(name, np.nan) for row in rows]
+        values = [value for value in values if np.isfinite(value)]
+        if len(values) >= 2 and (
+            not rows[0].is_acquisition
+            or max(values) - min(values) > 1e-9 * max(1.0, max(abs(value) for value in values))
+        ):
+            varying.append(name)
+    return varying
 
 
 def _x_custom_id(x_key: str) -> str | None:
@@ -136,10 +155,40 @@ def _x_custom_id(x_key: str) -> str | None:
     return x_key if isinstance(x_key, str) and x_key.startswith("custom:") else None
 
 
+def infer_fit_trend_axis(rows: list[_FitRow]) -> str:
+    """Choose the physical coordinate that varies across the fit rows."""
+    if len(rows) < 2:
+        return "run"
+    fields = np.array([r.field for r in rows], dtype=float)
+    temps = np.array([r.temperature for r in rows], dtype=float)
+    # Count distinct values over finite coordinates only: a computed series
+    # can mix real-axis rows with off-axis ones (NaN — e.g. the cross-group
+    # 'globals' row or the Global summary series), and a phantom NaN bucket
+    # would otherwise inflate the unique count and mis-infer the axis.
+    field_unique = len(np.unique(np.round(fields[np.isfinite(fields)], 9)))
+    temp_unique = len(np.unique(np.round(temps[np.isfinite(temps)], 9)))
+
+    def _finite_span(arr: np.ndarray) -> float:
+        # A computed series can sit entirely off an axis (every coordinate
+        # NaN — e.g. the cross-fit Global summary). Span over finite values
+        # only, defaulting to 0.0, so np.nanmax/min never warn on an all-NaN
+        # slice.
+        finite = arr[np.isfinite(arr)]
+        return float(np.max(finite) - np.min(finite)) if finite.size else 0.0
+
+    field_span = _finite_span(fields)
+    temp_span = _finite_span(temps)
+    if field_unique > 1 and (field_span > temp_span or temp_unique <= 1):
+        return "field"
+    if temp_unique > 1:
+        return "temperature"
+    return "run"
+
+
 def recorded_warning_comments(rows, prefix):
     """Carry captured fit/moment caveats into each exported member's provenance."""
     return [
-        f"{prefix} Warning [run {row.run_number}]: " + " ".join(warning.splitlines()) + "\n"
+        f"{prefix} Warning [{row.source_label}]: " + " ".join(warning.splitlines()) + "\n"
         for row in rows
         for warning in row.warnings
     ]
@@ -166,7 +215,7 @@ def execution_revision_comments(series_name: str, rows: list[_FitRow]):
     """Attribute each exported error to its recorded execution, including unknown history."""
     for row in rows:
         revision = "unknown" if row.computation_revision is None else row.computation_revision
-        yield f"Computation revision [{series_name or 'active series'!r}, run {row.run_number}]: {revision}"
+        yield f"Computation revision [{series_name or 'active series'!r}, {row.source_label}]: {revision}"
 
 
 @dataclass(frozen=True)
@@ -216,7 +265,6 @@ class ParameterExportData:
     _model_fits: Any
     _x_transform: Any
     _y_transforms: Any
-    _model_fit_transform_sig: Any
     _global_params: Any
     _global_param_uncertainties: Any
     _angle_x_field: Any
@@ -392,7 +440,10 @@ class ParameterExportData:
 
             f.write("!\n")
 
-            headers = ["Run", "B_field(G)", "Temperature(K)"]
+            identity_header = (
+                "Run" if all(row.is_acquisition for row in rows) else "Batch_series_row"
+            )
+            headers = [identity_header, "B_field(G)", "Temperature(K)"]
             for name in self._display_y_parameters():
                 self.check_cancelled()
                 unit = get_param_info(name).unit
@@ -447,7 +498,7 @@ class ParameterExportData:
             for i, row in enumerate(rows):
                 self.check_cancelled()
                 values: list[float] = [
-                    float(row.run_number),
+                    float(row.run_number if row.is_acquisition else i + 1),
                     float(row.field),
                     float(row.temperature),
                 ]
@@ -560,7 +611,7 @@ class ParameterExportData:
             return row.field
         if x_key == "temperature":
             return row.temperature
-        return float(row.run_number)
+        return float(row.run_number) if row.is_acquisition else float("nan")
 
     def _angle_x_key(self) -> str | None:
         """Return the key identifying the first-class Angle x-axis, or None."""
@@ -710,11 +761,10 @@ class ParameterExportData:
 
     def _overlay_suppressed_for_transform(self, param_name: str) -> bool:
         """Suppress a stored fit's overlay when this parameter's axes are
-        transformed but the fit was computed under a *different* transform (its
-        ranges live in the old coordinate). No-op when both the abscissa and this
-        parameter's lens are identity, so the common path is unchanged — and
-        another parameter's lens never touches it; the fit's pill/table stay
-        usable, only the curve waits for a re-fit under the current transform."""
+        displayed in a different coordinate from the recorded fit ranges.
+
+        A fit with unknown saved transforms has no justified plot coordinates.
+        """
         fit = self._model_fits.get(param_name)
         for fit_range in fit.ranges if fit is not None else ():
             context = TrendWidthContext.from_dict(
@@ -722,19 +772,8 @@ class ParameterExportData:
             )
             if context is not None and context.transform != self._y_transform_for(param_name):
                 return True
-        if self._x_transform.is_identity and self._y_transform_for(param_name).is_identity:
-            return False
-        return self._model_fit_transform_sig.get(param_name) != self._transform_signature(
-            param_name
-        )
+        return fit is not None and fit.axis_transforms != self._transform_signature(param_name)
 
-    def _transform_signature(self, name: str) -> tuple:
-        """Identity of the transforms one parameter is plotted under, for
-        cache/overlay invalidation."""
-        y_transform = self._y_transform_for(name)
-        return (
-            self._x_transform.kind,
-            self._x_transform.expression,
-            y_transform.kind,
-            y_transform.expression,
-        )
+    def _transform_signature(self, name: str) -> tuple[AxisTransform, AxisTransform]:
+        """The transforms one parameter is plotted under."""
+        return self._x_transform, self._y_transform_for(name)

@@ -23,6 +23,7 @@ is always estimated separately per member and is therefore excluded from
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from asymmetry.core import computation
@@ -40,13 +41,24 @@ from asymmetry.core.utils.constants import ORDER_KEYS
 PARAM_ROLES = ("global", "local", "fixed")
 
 #: Allowed member kinds.
-MEMBER_KINDS = ("runs", "groups")
+MEMBER_KINDS = ("runs", "groups", "trend")
 
 #: Default co-add block of a recipe (D2): co-adding off, window of 2.
 DEFAULT_COADD: dict[str, Any] = {"mode": "off", "window": 2}
 
 #: Default seeding mode of a recipe (D2) — the Batch tab's ``_batch_seeding_mode``.
 DEFAULT_SEEDING = "auto"
+
+
+@dataclass(frozen=True)
+class FitPublicationRef:
+    """Identify the exact fit publication of a source series."""
+
+    series_id: str
+    publication_id: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"series_id": self.series_id, "publication_id": self.publication_id}
 
 
 def default_recipe() -> dict[str, Any]:
@@ -113,7 +125,8 @@ class FitSeries:
     ``member_kind == "runs"`` the key *is* the run number; for
     ``member_kind == "groups"`` it is the synthetic negative group key, and
     :attr:`~asymmetry.core.representation.series.FitSeries.member_source_run` maps each key back to its physical source run
-    (used for field/temperature ordering and metadata).
+    (used for field/temperature ordering and metadata). A ``"trend"`` member
+    identifies a derived row and has no acquisition run number.
     """
 
     def __init__(
@@ -142,6 +155,8 @@ class FitSeries:
         shared_params: dict[str, str] | None = None,
         projection: str | None = None,
         member_frames: dict[int, FrameSnapshot] | None = None,
+        fit_publication_id: str | None = None,
+        shared_trend_sources: dict[int, FitPublicationRef] | None = None,
     ) -> None:
         self.batch_id = str(batch_id)
         self.label: str | None = str(label).strip() or None if label else None
@@ -239,6 +254,8 @@ class FitSeries:
         self.member_frames: dict[int, FrameSnapshot] = {
             int(run): snapshot for run, snapshot in (member_frames or {}).items()
         }
+        self.fit_publication_id = fit_publication_id
+        self.shared_trend_sources = dict(shared_trend_sources or {})
 
     # ── joint fit stamp (D5/D8/D9/D10) ──────────────────────────────────────
 
@@ -373,13 +390,16 @@ class FitSeries:
 
     # ── membership ─────────────────────────────────────────────────────────
 
-    def source_run_for(self, member_key: int) -> int:
+    def source_run_for(self, member_key: int) -> int | None:
         """Return the physical source run for *member_key*.
 
-        For run series the key is the run number; for group series it is mapped
+        A collected trend row returns ``None``. For run series the key is the run
+        number. For group series it is mapped
         through :attr:`~asymmetry.core.representation.series.FitSeries.member_source_run`, falling back to decoding the synthetic
         key (``|key| // 1000``) when the map is incomplete.
         """
+        if self.member_kind == "trend":
+            return None
         member_key = int(member_key)
         if self.member_kind != "groups":
             return member_key
@@ -398,7 +418,13 @@ class FitSeries:
         signatures, default labels and browser highlights all read it, so they
         cannot disagree on a series whose ``member_source_run`` map is partial.
         """
-        return sorted({self.source_run_for(key) for key in self.member_run_numbers})
+        return sorted(
+            {
+                run
+                for key in self.member_run_numbers
+                if (run := self.source_run_for(key)) is not None
+            }
+        )
 
     def add_member(self, run_number: int, *, source_run: int | None = None) -> None:
         """Add *run_number* (member key) to the series (idempotent).
@@ -428,8 +454,13 @@ class FitSeries:
         groups of one run adjacent (tie-broken by member key).
         """
 
+        if self.member_kind == "trend":
+            return
+
         def key(member_key: int) -> tuple[float, int, int]:
             source = self.source_run_for(member_key)
+            if source is None:
+                raise ValueError("An acquisition member must resolve to a source run.")
             # Tie-break by |key|: for group members this is run*1000+index, so
             # a run's detector groups stay in ascending group-index order.
             tiebreak = abs(member_key)
@@ -545,6 +576,21 @@ class FitSeries:
             "member_frames": {
                 str(run): snapshot.to_dict() for run, snapshot in self.member_frames.items()
             },
+            **(
+                {"fit_publication_id": self.fit_publication_id}
+                if self.fit_publication_id is not None
+                else {}
+            ),
+            **(
+                {
+                    "shared_trend_sources": {
+                        str(key): source.to_dict()
+                        for key, source in self.shared_trend_sources.items()
+                    }
+                }
+                if self.shared_trend_sources
+                else {}
+            ),
         }
 
     @classmethod
@@ -598,5 +644,10 @@ class FitSeries:
             member_frames={
                 int(run): FrameSnapshot.from_dict(snapshot)
                 for run, snapshot in (data.get("member_frames") or {}).items()
+            },
+            fit_publication_id=data.get("fit_publication_id"),
+            shared_trend_sources={
+                int(key): FitPublicationRef(**source)
+                for key, source in (data.get("shared_trend_sources") or {}).items()
             },
         )

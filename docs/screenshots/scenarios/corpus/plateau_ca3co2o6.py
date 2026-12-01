@@ -498,7 +498,7 @@ class PlateauRedfieldScenario(CorpusScenario):
         # Inject the Linear fit computed on the transformed plateau, tagged with
         # the active transform so its overlay is drawn (not suppressed as stale).
         panel._model_fits["Lambda"] = fit
-        panel._model_fit_transform_sig["Lambda"] = panel._transform_signature("Lambda")
+        panel._model_fits["Lambda"].axis_transforms = panel._transform_signature("Lambda")
         panel._sync_active_group_state()
         panel._refresh_model_fit_button_labels()
         _process_events_for(milliseconds=80)

@@ -271,8 +271,9 @@ def test_log_y_transform_disables_only_that_parameters_log(qapp):
 
 def test_overlay_suppressed_when_transform_changes(qapp):
     panel = _panel_with_rows(_lambda_series([1.0, 2.0], [4.0, 2.0]))
+    panel._model_fits["Lambda"] = _linear_fit("Lambda")
     # A fit recorded under identity is not suppressed under identity...
-    panel._model_fit_transform_sig["Lambda"] = panel._transform_signature("Lambda")
+    panel._model_fits["Lambda"].axis_transforms = panel._transform_signature("Lambda")
     assert not panel._overlay_suppressed_for_transform("Lambda")
     # ...but is once a transform is active it was not fit under.
     panel._x_transform = AxisTransform.preset("square")
@@ -283,7 +284,7 @@ def test_one_parameters_lens_does_not_strand_anothers_fit(qapp):
     panel = _two_param_panel()
     for name in ("Lambda", "Beta"):
         panel._model_fits[name] = _linear_fit(name)
-        panel._model_fit_transform_sig[name] = panel._transform_signature(name)
+        panel._model_fits[name].axis_transforms = panel._transform_signature(name)
     panel._set_y_transform("Lambda", AxisTransform.preset("reciprocal"))
     assert panel._overlay_suppressed_for_transform("Lambda")
     assert not panel._overlay_suppressed_for_transform("Beta")
@@ -533,7 +534,7 @@ def test_gle_iter_skips_stale_transform_fits(qapp):
     panel = _panel_with_rows(_lambda_series([1.0, 2.0], [4.0, 2.0]))
     panel._model_fits["Lambda"] = _linear_fit("Lambda")
     # Recorded under identity → visible under identity.
-    panel._model_fit_transform_sig["Lambda"] = panel._transform_signature("Lambda")
+    panel._model_fits["Lambda"].axis_transforms = panel._transform_signature("Lambda")
     assert [p for p, _i, _r in panel._iter_active_fit_ranges("field")] == ["Lambda"]
     # A transform the fit was NOT computed under → the .fit sidecar is skipped.
     panel._set_x_transform(AxisTransform.preset("square"))
@@ -564,7 +565,7 @@ def test_active_series_flagged_in_legend(qapp):
 def test_stale_fit_button_shows_warning_state(qapp):
     panel = _panel_with_rows(_lambda_series([1.0, 2.0], [4.0, 2.0]))
     panel._model_fits["Lambda"] = _linear_fit("Lambda")
-    panel._model_fit_transform_sig["Lambda"] = panel._transform_signature("Lambda")
+    panel._model_fits["Lambda"].axis_transforms = panel._transform_signature("Lambda")
     panel._refresh_model_fit_button_labels()
     assert panel._y_controls["Lambda"].fit_button.text() == "Fit ✓"
     # A transform the fit was not computed under → stale ⚠ state, not a bare star.
@@ -649,6 +650,7 @@ def test_refit_after_an_exclusion_solves_in_the_lens_coordinates(
     panel._model_fits["Lambda"] = ParameterModelFit(
         parameter_name="Lambda",
         x_key="field",
+        axis_transforms=panel._transform_signature("Lambda"),
         ranges=[
             ModelFitRange(
                 x_min=None,
@@ -673,7 +675,7 @@ def test_refit_after_an_exclusion_solves_in_the_lens_coordinates(
     refit = panel._model_fits["Lambda"].ranges[0]
     assert refit.result.success
     assert refit.result.parameters["m"].value > 0
-    assert panel._model_fit_transform_sig["Lambda"] == panel._transform_signature("Lambda")
+    assert panel._model_fits["Lambda"].axis_transforms == panel._transform_signature("Lambda")
 
 
 def test_overlay_legend_carries_each_parameters_lens(qapp) -> None:
@@ -807,7 +809,7 @@ def test_width_history_survives_changed_lens_and_restore_without_fitting(
     ).to_dict()
     panel._model_fits["Lambda"] = fit
     panel._set_y_transform("Lambda", AxisTransform.custom("sqrt(2)*x"))
-    panel._model_fit_transform_sig["Lambda"] = panel._transform_signature("Lambda")
+    panel._model_fits["Lambda"].axis_transforms = panel._transform_signature("Lambda")
     assert not panel._overlay_suppressed_for_transform("Lambda")
     panel._set_y_transform("Lambda", AxisTransform.identity())
     state = panel.get_state()

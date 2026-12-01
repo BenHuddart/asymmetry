@@ -14,6 +14,8 @@ from asymmetry.core.io.physical_units import (
     uniform_bin_width_us,
     unit_text,
 )
+from asymmetry.core.utils.constants import CELSIUS_ZERO_K
+from asymmetry.core.workflow.temperature import acquired_temperature_setpoint
 
 pytestmark = pytest.mark.io
 
@@ -163,6 +165,22 @@ def test_writer_declares_dimensioned_values_and_preserves_sub_bin_t0(tmp_path):
     assert dataset.metadata["temperature"] == 1.5
     assert dataset.metadata["field"] == 100
     assert [hist.t0_time_us for hist in dataset.run.histograms] == pytest.approx(t0_values)
+
+
+def test_empty_celsius_header_has_no_acquired_setpoint(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    from tests.io.test_nexus_loader import _write_v1_file
+
+    path = tmp_path / "empty-temperature.nxs"
+    _write_v1_file(path)
+    with h5py.File(path, "a") as handle:
+        sample = handle["run/sample"]
+        del sample["temperature"]
+        sample.create_dataset("temperature", data=np.empty(0)).attrs["units"] = "degC"
+
+    dataset = NexusLoader().load(path)
+    assert dataset.temperature == CELSIUS_ZERO_K
+    assert acquired_temperature_setpoint(dataset) is None
 
 
 def test_integer_axis_conversion_allows_only_floating_arithmetic_roundoff():
@@ -322,6 +340,23 @@ def test_mdu_mean_temperature_precedence_records_its_actual_field():
     assert quantities.temperature == pytest.approx(0.3)
     assert quantities.field == 100
     assert quantities.declarations["temperature"]["header/mean_temp"]["unit"] == "mK"
+
+
+def test_mdu_displayed_mean_is_not_an_acquired_setpoint(tmp_path):
+    from asymmetry.core.io.psi import _FE_HEADER, PsiLoader
+    from tests.io.test_psi_loader import _write_psi_mdu
+
+    path = tmp_path / "muon.mdu"
+    _write_psi_mdu(path)
+    payload = path.read_bytes()
+    header = list(_FE_HEADER.unpack_from(payload))
+    mean_temperature_index = 16
+    header[mean_temperature_index] = b"300mK"
+    path.write_bytes(_FE_HEADER.pack(*header) + payload[_FE_HEADER.size :])
+
+    dataset = PsiLoader().load(path)
+    assert dataset.temperature == pytest.approx(0.3)
+    assert acquired_temperature_setpoint(dataset) is None
 
 
 @pytest.mark.parametrize("text", [b"10Oe", b"10MT", b"10K"])

@@ -6,9 +6,16 @@ import numpy as np
 import pytest
 
 from asymmetry.core.data.dataset import MuonDataset
-from asymmetry.core.workflow.global_fit import fit_global
+from asymmetry.core.fitting.sc.trend_width import model_width_sources
+from asymmetry.core.representation.base import RepresentationType
+from asymmetry.core.representation.series import FitSeries
+from asymmetry.core.workflow.global_fit import (
+    fit_global,
+    shared_parameter_series,
+    shared_parameter_trend_entry,
+)
 from asymmetry.core.workflow.recipe import FitRecipe
-from asymmetry.core.workflow.series import scan_axis, supplied_axis
+from asymmetry.core.workflow.series import build_trend_table, scan_axis, supplied_axis
 
 
 def test_fit_global_recovers_parameters_shared_across_runs() -> None:
@@ -148,13 +155,14 @@ def test_a_batch_trends_each_groups_shared_parameter_against_the_group_temperatu
     }
     every_run = {run: dataset for runs in groups.values() for run, dataset in runs.items()}
     recipe = FitRecipe.from_expression("Exponential + Constant", dataset=every_run[10])
+    temperatures = group_axis(groups, "temperature")
 
     batch = fit_global_batch(
         groups,
         recipe,
         shared_params=["Lambda", "A_bg"],
         axis=scan_axis(every_run, "run"),
-        batch_axis=group_axis(groups, "temperature"),
+        batch_axis=temperatures,
         strategy="least_squares",
     )
 
@@ -169,6 +177,92 @@ def test_a_batch_trends_each_groups_shared_parameter_against_the_group_temperatu
         assert row["A_bg"] == pytest.approx(1.5, abs=0.05)
     # Each group is a simultaneous fit of its own, with the run-local amplitude.
     assert batch.groups["batch-1"].free_params == ["A_1"]
+
+    entries = {
+        name: shared_parameter_trend_entry(
+            x=temperatures.values[name],
+            shared=outcome.shared,
+            shared_uncertainties=outcome.shared_uncertainties,
+            parameter_sources=outcome.results[0]["parameter_sources"],
+            member_results=outcome.results,
+        )
+        for name, outcome in batch.groups.items()
+    }
+    rebuilt = build_trend_table(entries, batch.free_params, temperatures.name)
+    assert rebuilt.to_dict() == batch.trend.to_dict()
+    assert rebuilt.to_csv() == batch.trend.to_csv()
+
+    sources = [
+        FitSeries(
+            key,
+            RepresentationType.TIME_FB_ASYMMETRY,
+            canonical_model=recipe.model().to_dict(),
+            member_run_numbers=list(groups[key]),
+            param_roles={"Lambda": "global", "A_bg": "global", "A_1": "local"},
+            results_by_run={
+                row["run"]: row | {"temperature_setpoint_k": temperatures.values[key]}
+                for row in outcome.results
+            },
+            fit_publication_id=f"{key}-publication",
+        )
+        for key, outcome in batch.groups.items()
+    ]
+    labelled = {source.batch_id: source.batch_id for source in sources}
+    trend = shared_parameter_series("batch-trend", sources[::-1], labelled, "Lambda")
+    assert isinstance(trend, FitSeries)
+    rows = [
+        (
+            trend.shared_trend_sources[member].series_id,
+            row["temperature"],
+            row["parameters"]["Lambda"],
+            row["uncertainties"]["Lambda"],
+            row["parameter_sources"],
+            row["params_at_bound"],
+            row["quality_flags"],
+        )
+        for member, row in trend.results_by_run.items()
+    ]
+    assert rows == [
+        (
+            row["key"],
+            row["x"],
+            row["Lambda"],
+            row["Lambda_err"],
+            row["parameter_sources"],
+            row["params_at_bound"],
+            row["flags"],
+        )
+        for row in batch.trend.rows
+    ]
+
+
+def test_shared_parameter_trend_keeps_member_flags_and_missing_errors() -> None:
+    sources = model_width_sources(FitRecipe.from_expression("Exponential + Constant").model())
+    entry = shared_parameter_trend_entry(
+        x=264.375,
+        shared={"Lambda": 0.4, "A_bg": 1.5},
+        shared_uncertainties={"A_bg": 0.05},
+        parameter_sources=sources,
+        member_results=[
+            {"params_at_bound": ["Lambda"], "quality_flags": ["large_rel_err", "bound_pinned"]},
+            {"params_at_bound": ["A_1", "Lambda"], "quality_flags": ["bound_pinned"]},
+        ],
+    )
+
+    trend = build_trend_table({"source-id": entry}, ["Lambda", "A_bg"], "temperature")
+    assert trend.rows == [
+        {
+            "key": "source-id",
+            "x": 264.375,
+            "Lambda": 0.4,
+            "Lambda_err": None,
+            "A_bg": 1.5,
+            "A_bg_err": 0.05,
+            "parameter_sources": sources,
+            "params_at_bound": ["A_1", "Lambda"],
+            "flags": ["bound_pinned", "large_rel_err"],
+        }
+    ]
 
 
 def test_a_batch_refuses_a_group_of_one_run_naming_it() -> None:

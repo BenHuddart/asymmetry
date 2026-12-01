@@ -14,6 +14,7 @@ from copy import deepcopy
 from numbers import Integral, Real
 from pathlib import Path
 
+from asymmetry.core.project.analysis_migration import migrate_batch_publication
 from asymmetry.core.project.fit_statistic_migration import (
     migrate_fit_objectives,
     migrate_fit_statistic_applicability,
@@ -22,6 +23,7 @@ from asymmetry.core.project.fit_statistic_migration import (
 from asymmetry.core.project.instrument_migration import (
     LegacyProfileFingerprint,
     legacy_histogram_count,
+    migrate_channel_membership,
     migrate_instrument_identities,
 )
 from asymmetry.core.project.json_values import encode_non_finite, json_default
@@ -32,7 +34,7 @@ from asymmetry.core.project.spectral_fit_migration import (
 from asymmetry.core.project.view_migration import migrate_display_bunching, migrate_saved_views
 from asymmetry.core.representation.base import RepresentationType
 
-CURRENT_SCHEMA_VERSION: int = 45
+CURRENT_SCHEMA_VERSION: int = 46
 
 _SUPPORTED_VERSIONS: frozenset[int] = frozenset(range(1, CURRENT_SCHEMA_VERSION + 1))
 
@@ -85,7 +87,7 @@ def migrate_to_current(data: dict) -> dict:
 
         project_corrections(migrated)
     if version < 30:
-        migrated = _migrate_channel_membership(migrated)
+        migrated = migrate_channel_membership(migrated)
     for prior, convert in (
         (1, _migrate_v1_to_v2),
         (2, _migrate_v2_to_v3),
@@ -174,37 +176,13 @@ def migrate_to_current(data: dict) -> dict:
         (42, migrate_trend_column_floor),
         (43, migrate_historical_spectral_weights),
         (44, migrate_saved_views),
+        (45, migrate_batch_publication),
     ):
         if version == prior:
             convert(migrated)
             version += 1
     migrated["schema_version"] = version
     return migrated
-
-
-def _migrate_channel_membership(data: dict) -> dict:
-    """Decode historical detector/t0 pairs once; retain invalid authored IDs."""
-
-    def visit(value):
-        if isinstance(value, list):
-            return [visit(v) for v in value]
-        if not isinstance(value, dict):
-            return value
-        result = {key: visit(v) for key, v in value.items()}
-        groups = result.get("groups")
-        if isinstance(groups, dict):
-            result["groups"] = {
-                gid: [
-                    entry[0] if isinstance(entry, (list, tuple)) and len(entry) == 2 else entry
-                    for entry in entries
-                ]
-                if isinstance(entries, list)
-                else entries
-                for gid, entries in groups.items()
-            }
-        return result
-
-    return visit(data)
 
 
 def _wizard_sample_count(row: dict, recorded: int | None) -> int | None:

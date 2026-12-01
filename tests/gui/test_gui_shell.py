@@ -332,11 +332,12 @@ class _StubFourier(QWidget):
 class _StubFitParams(QWidget):
     def __init__(self):
         super().__init__()
-        # MainWindow connects these two unconditionally (Phase 4: the chip
-        # menu's "Open in Batch tab"/"Duplicate…"), unlike the series_*
-        # signals it still probes with hasattr — so a bare stub needs them.
         self.series_open_requested = _DummySignal()
         self.series_duplicate_requested = _DummySignal()
+        self.shared_parameter_trend_requested = _DummySignal()
+
+    def set_shared_parameter_trend_available(self, _available):
+        pass
 
     def set_fit_results(self, *_args, **_kwargs):
         return

@@ -225,6 +225,43 @@ def _numeric_fields(state, keys, path):
                 raise ProjectValidationError(f"{path}.{key}: expected a number") from exc
 
 
+def _batch_publication_shape(raw, path):
+    publication = raw.get("fit_publication_id")
+    if publication is not None:
+        _identity(publication, str, f"{path}.fit_publication_id")
+        results = _shape(raw.get("results_by_run"), dict, f"{path}.results_by_run")
+        for member, result in results.items():
+            setpoint_path = f"{path}.results_by_run[{member!r}].temperature_setpoint_k"
+            if "temperature_setpoint_k" not in result:
+                raise ProjectValidationError(
+                    f"{setpoint_path}: expected a recorded setpoint or null"
+                )
+            value = result["temperature_setpoint_k"]
+            if value is not None and (
+                type(value) not in (int, float) or not math.isfinite(value) or value <= 0.0
+            ):
+                raise ProjectValidationError(f"{setpoint_path}: expected a positive kelvin value")
+    refs = raw.get("shared_trend_sources")
+    ref_path = f"{path}.shared_trend_sources"
+    if refs is None:
+        if raw.get("member_kind") == "trend":
+            raise ProjectValidationError(f"{ref_path}: expected a source publication for each row")
+        return
+    refs = _shape(refs, dict, ref_path)
+    if (
+        set(refs) != {str(member) for member in raw.get("member_run_numbers") or []}
+        or set(refs) != (raw.get("results_by_run") or {}).keys()
+    ):
+        raise ProjectValidationError(f"{ref_path}: expected one source publication for each row")
+    if raw.get("member_kind") != "trend" or publication is not None:
+        raise ProjectValidationError(f"{ref_path}: expected derived trend members")
+    for member, ref in refs.items():
+        row_path = f"{ref_path}[{member!r}]"
+        _shape(ref, dict, row_path)
+        for key in ("series_id", "publication_id"):
+            _identity(ref.get(key), str, f"{row_path}.{key}")
+
+
 def _curve_shape(curve, path):
     _shape(curve, dict, path)
     for key in ("t", "y"):
@@ -846,6 +883,8 @@ def _prepare_canonical(state, checkpoint):
             if key == "batches" and raw.get("recipe") is not None:
                 _analysis_shape(raw["recipe"], f"{path}.recipe")
                 _fields(raw["recipe"], ("fit_range", "coadd"), dict, f"{path}.recipe")
+            if key == "batches":
+                _batch_publication_shape(raw, path)
             if key == "joint_fits":
                 members = _shape(raw.get("member_batch_ids"), list, f"{path}.member_batch_ids")
                 for member in members:

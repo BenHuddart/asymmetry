@@ -43,6 +43,26 @@ uncertainties are discussed in `Uncertainties after a shared fit`_.
 *it and opens the full results. The σ(T) → λ(T) inversion that follows from*
 *this fit is discussed in* :doc:`sc_penetration_depth`.
 
+Collect a shared Batch parameter
+--------------------------------
+
+#. Fit at least two F–B **Batch** series with a common parameter classified
+   **Global**. Each fitted series needs one file temperature setpoint shared
+   by all of its fitted runs, and the selected series need distinct acquisitions.
+#. In **Fit Parameters**, open **+ → Trend shared Batch parameter…**. Check
+   the source series, choose their **Shared parameter**, and click
+   **Create trend**. The new series has one row per source fit, with its file
+   setpoint in kelvin, fitted value, and standard error.
+#. Inspect the rows in **Table** or click **Fit…** on the parameter card to
+   fit a model to the trend.
+
+This trend uses setpoints from NeXus headers with a recognised temperature
+unit. Fit Parameters reports unavailable or conflicting setpoints and names
+the source series. A saved project retains the rows and source fit
+publications. The trend becomes stale if a source fit is replaced or its
+inputs become unavailable. Collect the trend again to use the new fit
+results. Run an older Batch series again to capture file setpoints.
+
 .. _trend-panel-layout:
 
 Panel layout
@@ -78,10 +98,10 @@ below) and **⋯** (``Export TSV…``, ``Export GLE (PDF)…``,
 ``Knight shift window…``).
 
 The **y rail** carries one checkable chip per trendable parameter — checking
-one opens that parameter's card — the **+** menu (``Derived parameter…``;
-``Knight shift window…`` too, once the active series has a Knight-convertible
-component), and the **Subplots │ Overlay** toggle. The chip row wraps as it
-overflows.
+one opens that parameter's card — the **+** menu (``Derived parameter…``,
+``Trend shared Batch parameter…``, and ``Knight shift window…`` when the
+active series has a Knight-convertible component), and the
+**Subplots │ Overlay** toggle. The chip row wraps as it overflows.
 
 *Subplots* (the default) stacks one **card** per checked chip. A card's
 header carries a disclosure arrow, a colour swatch, the parameter's name, its
@@ -230,10 +250,13 @@ read straight from the :ref:`model-fit dialog <trend-model-fit-dialog>`. A point
 whose transform is undefined (``1/0``, ``ln`` of a non-positive value) is dropped,
 and the count surfaces on the trend-provenance line beneath the plot
 ("⚠ 1 dropped by transform"). Changing a transform strands an existing trend fit
-in the previous coordinate: its curve is hidden and its card's **Fit** button
-changes to **Fit ⚠** until you re-fit under the new axes. Only the fits
-actually affected are stranded — a new lens on :math:`\lambda` leaves
-:math:`\beta`'s fit alone, while a change of x axis reaches every parameter.
+in the fitted coordinates. The curve is hidden and its card shows **Fit ⚠**
+until you restore those transforms or fit under the new axes. Each fit keeps
+its coordinates when you switch series or reopen a project. Saved fits whose
+coordinates were never recorded remain available to inspect or refit. The
+curve appears after a fit in the current coordinates. An ordinate
+transform on :math:`\lambda` leaves :math:`\beta`'s fit alone, while an
+abscissa transform affects every parameter.
 In *Overlay* mode with three or more parameters on one axis, the axis reads
 ``Parameter value`` and each legend entry names that parameter's lens
 (``1/λ (µs)`` beside a raw ``β``), in the plot and in the GLE export alike.
@@ -454,6 +477,9 @@ dialog the included trend points for that parameter — a point excluded from
 the trend (via its context menu or the include checkbox) stays visible on the
 plot but does not pull the fit — together with their propagated errors and,
 when the abscissa is a fitted parameter, its per-point x-uncertainty.
+The range card shows the fitted x-coordinate's unit, for example **K⁻¹** for
+reciprocal temperature. Axis-derived coefficient units follow the fitted
+coordinates where the units are known and use generic labels otherwise.
 
 .. image:: /_generated/screenshots/trend_model_fit_dialog.png
    :alt: The trend model-fit dialog fitting an OrderParameter form to an EuO ν(T) trend
@@ -590,6 +616,13 @@ contributes one row of its fitted parameters and :math:`\chi^2_r`, indexed by th
 centre of its fitted x-window, so a multi-range fit is immediately trendable in
 turn (see `Recursive Trending (Model-Fit Results as a Series)`_). **Remove Fit**
 discards the fit and drops that series.
+
+**Cancel** leaves the saved fit in place. When you reopen a fit on different
+axes, the preview shows the model seeds until a new fit succeeds. Changing
+the x-axis quantity or transform starts each range at the current x data
+extent. **Fit results** labels the ranges with the saved x coordinates. If
+the trend data changes while the dialog is open, reopen the fit for the
+updated series.
 
 For jointly fitting several detector groups or samples with shared and local
 parameters, the panel routes two or more selected group series to a cross-group
@@ -1026,12 +1059,13 @@ Re-running the same cross-group fit (same parameter, x-axis, and group set)
 *replaces* its results series rather than accumulating duplicates.
 
 **Single-fit ranges.** A single-series fit is recorded the same way: each fit
-*range* contributes one row to a **Model fit (single): <parameter> vs <x>**
-series, carrying that range's fitted parameters and :math:`\chi^2_r`, indexed by
-the centre of the range's fitted x-window (in the trend's own x-units, also kept
-as a ``range_center`` column). A multi-range fit — for example one model below a
-transition and another above — is therefore immediately trendable: plot a fitted
-coefficient against the window centre to see how it drifts across the data.
+*range* contributes one row to a **Model fit (single) · <parameter> vs <x>**
+series. The row carries the fitted parameters, :math:`\chi^2_r`, and the centre
+of the fitted x-window in ``range_center``. The series name shows the fitted
+coordinate, such as **1/T (K⁻¹)** for reciprocal temperature. A transformed
+centre is available through ``range_center`` and leaves the physical field and
+temperature columns blank. Plot a fitted coefficient against the window centre
+to compare fits across ranges.
 
 **Trending shared globals across fits.** Every successful cross-group fit also
 appends one row to a persistent **Global summary** series, carrying that fit's

@@ -319,21 +319,16 @@ the setpoint as ``x``, the shared rate as ``nu``, and its standard error as
 ``nu_err`` in MHz. Use `Replay from the fitted rates`_ on the CSV to fit the
 plateau-subtracted logarithm against reciprocal temperature.
 
-Inspect the desktop fit
-~~~~~~~~~~~~~~~~~~~~~~~
+Collect the desktop trend
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Each Batch fit records one series of three fields. Open **View → Show Fit
-Parameters**, select that series, and open **Table** to see the shared :math:`\nu` and its fitted standard error under **Global fitting
-parameters**. Choose **⋯ → Export TSV…** to save the entry.
-In the export's header, read the line ``#   nu (MHz) = ... +/- ...``. To replay
-a calculation from these desktop fits, record the EMU setpoint in kelvin,
-the rate before ``+/-``, and the standard error after it, once per triplet, in a
-CSV file named ``llz-rates.csv`` with the headers ``x,nu,nu_err``.
-
-The **Fit Parameters** figure uses a prepared trend series of those thirteen
-summaries. The controls below show how the fit is set up on that series.
-Use `Replay from the fitted rates`_ to calculate the result from the values
-collected in the Batch fits.
+Each **Batch** fit records one series of three fields. After fitting all
+thirteen triplets, open **View → Show Fit Parameters** and choose
+**+ → Trend shared Batch parameter…**. Check the thirteen Al-LLZ series,
+choose :math:`\nu` in **Shared parameter**, and click **Create trend**. Open
+**Table** to check the thirteen file setpoints, shared rates, and their
+standard errors. The project saves the trend and its source fits. Collect it
+again after refitting a source series.
 
 Treat the low-temperature plateau as a residual fluctuation rate :math:`c`
 in the teaching law :math:`\nu(T) = c + \nu_0 e^{-E_a/(k_B T)}`. The mean of the
@@ -341,7 +336,7 @@ five rates at 160, 180, 200, 220, and 240 K is 0.273517 MHz. This rate offset
 belongs to the temperature trend. The fitted asymmetry offset :math:`A_{bg}`
 belongs to the time-domain fit and has units of percent.
 
-#. In **Fit Parameters**, choose **𝑇 (K)** on the **x** rail and check
+#. In **Fit Parameters**, the **x** rail shows **𝑇 (K)** for this trend. Check
    :math:`\nu` on the **y** rail. On the x rail's **ƒ** menu choose
    ``1/x  (reciprocal)``.
 #. On the :math:`\nu` card's **ƒ** menu choose **Custom…** and enter
@@ -354,11 +349,12 @@ belongs to the time-domain fit and has units of percent.
 
 .. figure:: /_generated/corpus_screenshots/corpus_llz_nu_arrhenius.png
    :width: 100%
-   :alt: The Fit Parameters panel plots ln of the plateau-subtracted
+   :alt: The ν trend card plots ln of the plateau-subtracted
       fluctuation rate against reciprocal setpoint temperature, with a linear
       fit to eight points from 264 to 404 K and five plateau points excluded.
 
-   Arrhenius fit in **Fit Parameters**. The ordinate is
+   The ν trend card in **Fit Parameters**, cropped to show the Arrhenius fit.
+   The ordinate is
    :math:`\ln[(\nu - 0.273517\,\mathrm{MHz})/(1\,\mathrm{MHz})]` and the
    abscissa is :math:`1/T` in K⁻¹. The line uses the eight setpoints at
    264, 284, 304, 324, 344, 364, 384, and 404 K. Three of the five excluded
