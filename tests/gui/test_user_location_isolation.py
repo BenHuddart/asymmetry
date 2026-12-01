@@ -3,11 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QStandardPaths
 
 from asymmetry.core import plugins
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.utils import fit_times
+from asymmetry.gui.utils.app_data import app_data_dir
 from tests._qt_helpers import wait_for
 
 pytestmark = pytest.mark.gui
@@ -27,6 +28,26 @@ def test_settings_do_not_leak_between_tests(qapp, sentinel: str) -> None:
     assert not settings.contains("isolation/sentinel")
     settings.setValue("isolation/sentinel", sentinel)
     settings.sync()
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({}, QStandardPaths.StandardLocation.AppDataLocation),
+        ({"local": True}, QStandardPaths.StandardLocation.AppLocalDataLocation),
+    ],
+    ids=["profile", "host-local"],
+)
+def test_app_data_directory_uses_requested_storage(tmp_path, monkeypatch, options, expected):
+    directory = tmp_path / "data"
+
+    def writable_location(location):
+        assert location == expected
+        return str(directory)
+
+    monkeypatch.setattr(QStandardPaths, "writableLocation", writable_location)
+    assert app_data_dir(**options) == directory
+    assert not directory.exists()
 
 
 def test_clean_window_close_does_not_create_app_data(qapp, tmp_path: Path) -> None:
