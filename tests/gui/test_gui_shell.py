@@ -813,3 +813,28 @@ def test_quit_unsaved_projects(qapp, monkeypatch, tmp_path, first_name, answers,
             first._clear_dirty()
             last._clear_dirty()
             shell.close()
+
+
+@pytest.mark.real_save_guard
+@pytest.mark.parametrize("already_discarded", [False, True], ids=["clean", "discarded"])
+def test_quit_rechecks_projects_edited_during_prompts(qapp, monkeypatch, already_discarded):
+    shell = ProjectShell()
+    first = shell.add_project()
+    shell.add_project()
+    last = shell.add_project()
+    if already_discarded:
+        first._mark_dirty()
+    last._mark_dirty()
+    shell.show()
+    prompts = []
+
+    def finish_fit_and_discard(box):
+        page = shell.current_page()
+        prompts.append(page)
+        if page is last:
+            first._mark_dirty()
+        box.button(QMessageBox.StandardButton.Discard).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", finish_fit_and_discard)
+    assert shell.close()
+    assert prompts == ([first, last, first] if already_discarded else [last, first])
