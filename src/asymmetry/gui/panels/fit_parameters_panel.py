@@ -12,9 +12,11 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import numpy as np
 from matplotlib.backend_bases import FigureCanvasBase
+from matplotlib.collections import PathCollection
 from matplotlib.colors import to_hex
 from matplotlib.lines import Line2D
 from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, QTimer, Signal
@@ -37,6 +39,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -492,6 +495,9 @@ class FitParametersPanel(QWidget):
         self._knight_shift_crossing_x_key: str | None = None
         self._plot_annotations: list[dict[str, object]] = []
         self._axes_tag_map: dict[int, str] = {}
+        self._trend_point_rows: WeakKeyDictionary[PathCollection, list[_FitRow]] = (
+            WeakKeyDictionary()
+        )
         #: One hidden hover ring per drawn axes, keyed by ``id(ax)`` alongside the
         #: tag map above: the mark a hovered table row moves onto that run's
         #: point. Every ring is ``animated``, so a full draw never paints one and
@@ -2783,21 +2789,16 @@ class FitParametersPanel(QWidget):
         self._refresh_plot()
 
     def _connect_plot_events(self, canvas) -> None:
-        """Route one canvas' mouse events to the shared annotation handlers."""
+        """Route canvas motion, annotation edits and redraws."""
         canvas.mpl_connect("button_press_event", self._on_plot_button_press)
         canvas.mpl_connect("motion_notify_event", self._on_plot_motion)
+        canvas.mpl_connect("figure_leave_event", lambda _event: QToolTip.hideText())
         canvas.mpl_connect("button_release_event", self._on_plot_button_release)
         canvas.mpl_connect("draw_event", self._on_canvas_drawn)
 
     # ── Table hover → the ringed run, blitted over a cached background ────────
     def _add_hover_ring(self, ax) -> None:
-        """Give *ax* the hidden ring a hovered table row moves onto.
-
-        ``animated`` keeps the ring out of every full draw, so the hover path is
-        a restore of the canvas' cached pixels plus a blit. Sized a little above
-        the s=54 exclusion ring so the two read as different marks when they
-        land on the same point.
-        """
+        """Create a blitted ring larger than the 54 pt² exclusion marker."""
         (ring,) = ax.plot(
             [],
             [],
@@ -2812,33 +2813,19 @@ class FitParametersPanel(QWidget):
         )
         ring.set_visible(False)
         self._hover_rings[id(ax)] = ring
-        # A ring is born hidden, so a redraw under a resting pointer (lens change,
-        # mode switch, overlay completion) would lose the hovered run until the
-        # pointer moved; the next tick places the new rings instead.
+        # Reposition the new rings even when the hovered table row has not changed.
         if self._hovered_row is not None:
             self._hover_ring_timer.start()
 
     def _on_canvas_drawn(self, event) -> None:
-        """Cache a canvas' freshly-drawn pixels as the hover rings' background.
-
-        Matplotlib fires this at the end of every completed draw, so the cache is
-        always the current picture. A hover that landed while the redraw was in
-        flight is put back by the ring timer rather than blitted here: the Qt
-        canvas runs a pending draw from inside its own paint event, and a blit is
-        a synchronous ``repaint`` — issued from there it recurses into the paint
-        ("Recursive repaint detected", a painter with no engine).
-        """
+        """Cache background pixels before blitting outside the canvas paint event."""
         canvas = event.canvas
         self._hover_backgrounds[canvas] = canvas.copy_from_bbox(canvas.figure.bbox)
         if self._hovered_row is not None:
             self._hover_ring_timer.start()
 
     def _blit_canvas_hover_rings(self, canvas, background) -> None:
-        """Repaint one canvas' *background* plus whichever of its rings show.
-
-        The whole figure bbox, not one axes': the Overlay's twin shares its
-        host's bbox, so two per-axes restores would erase each other's ring.
-        """
+        """Restore the whole figure so twin axes cannot erase each other's ring."""
         canvas.restore_region(background)
         for ring in self._hover_rings.values():
             if ring.get_visible() and ring.axes.figure.canvas is canvas:
@@ -2929,38 +2916,43 @@ class FitParametersPanel(QWidget):
             self._active_annotation_idx = idx
             self._annotation_drag_started = False
 
-    def _detect_member_hit(self, event, *, tol_px: float = 15.0) -> _FitRow | None:
-        """Return the trend-point :class:`_FitRow` nearest the cursor, if within tol.
-
-        The axis under the cursor picks the parameter (a twin-axis plot tags each
-        axis with its parameter); the "main" single/multi axis falls back to the
-        first selected Y parameter.
-        """
+    def _detect_member_hit(
+        self, event, *, hover: bool = False, tol_px: float = 15.0
+    ) -> _FitRow | None:
+        """Find a plotted point, preferring flags on hover ties and active rows for edits."""
         if event.inaxes is None or event.x is None or event.y is None:
             return None
-        params = self._selected_y_parameters()
-        if not params:
-            return None
-        tag = self._axes_tag_map.get(id(event.inaxes), "main")
-        param = tag if tag in params else params[0]
-        x_key = self._effective_x_key()
-        best_row: _FitRow | None = None
-        best_d2: float | None = None
-        for row in self._rows:
-            x = self._x_value(row, x_key)
-            y = row.values.get(param, np.nan)
-            if not (np.isfinite(x) and np.isfinite(y)):
+        cursor = (event.x, event.y)
+        active_rows = None if hover else {id(row) for row in self._rows}
+        nearest = None
+        distance_limit = tol_px**2
+        for axes in event.canvas.figure.axes:
+            if not axes.bbox.contains(*cursor):
                 continue
-            try:
-                px, py = event.inaxes.transData.transform((x, y))
-            except (ValueError, TypeError):
-                continue
-            d2 = (px - event.x) ** 2 + (py - event.y) ** 2
-            if best_d2 is None or d2 < best_d2:
-                best_d2, best_row = d2, row
-        if best_row is not None and best_d2 is not None and best_d2 <= tol_px * tol_px:
-            return best_row
-        return None
+            for scatter in axes.collections:
+                rows = self._trend_point_rows.get(scatter)
+                if not rows:
+                    continue
+                offsets = scatter.get_offset_transform().transform(scatter.get_offsets())
+                distances = np.sum((offsets - cursor) ** 2, axis=1)
+                if active_rows is not None:
+                    distances = np.where(
+                        [id(row) in active_rows for row in rows], distances, np.inf
+                    )
+                distance = float(distances.min())
+                if not distance <= distance_limit:
+                    continue
+                tied = [rows[i] for i in np.flatnonzero(distances == distance)]
+                candidate = (
+                    next((row for row in tied if row.quality_flags), tied[0]) if hover else tied[0]
+                )
+                if (
+                    nearest is None
+                    or distance < distance_limit
+                    or (hover and candidate.quality_flags and not nearest.quality_flags)
+                ):
+                    distance_limit, nearest = distance, candidate
+        return nearest
 
     def _show_plot_context_menu(self, event) -> None:
         """Right-click anywhere on any parameter plot: labels, and trend membership.
@@ -3014,13 +3006,17 @@ class FitParametersPanel(QWidget):
             )
 
     def _on_plot_motion(self, event) -> None:
-        """Drag labels on the parameter plot."""
-        if (
-            self._active_annotation_idx is None
-            or event.inaxes is None
-            or event.xdata is None
-            or event.ydata is None
-        ):
+        """Show flags under the pointer or drag the active label."""
+        if self._active_annotation_idx is None:
+            row = self._detect_member_hit(event, hover=True)
+            if row is not None and row.quality_flags:
+                QToolTip.showText(
+                    QCursor.pos(), _quality_flags_tooltip(row.quality_flags), event.canvas
+                )
+            else:
+                QToolTip.hideText()
+            return
+        if event.inaxes is None or event.xdata is None or event.ydata is None:
             return
 
         ann = self._plot_annotations[self._active_annotation_idx]
@@ -5870,10 +5866,10 @@ class FitParametersPanel(QWidget):
         ye = yerr[visible]
         ye = ye if np.any(np.isfinite(ye) & (ye > 0)) else None
         xe = xerr[visible] if xerr is not None else None
-        ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker, label=label)
-        self._overlay_member_markers(
-            ax, xs, ys, [row for row, show in zip(rows, visible, strict=True) if show]
-        )
+        scatter = ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker, label=label)
+        point_rows = [row for row, show in zip(rows, visible, strict=True) if show]
+        self._trend_point_rows[scatter] = point_rows
+        self._overlay_member_markers(ax, xs, ys, point_rows)
         if ye is not None or xe is not None:
             ax.errorbar(
                 xs,

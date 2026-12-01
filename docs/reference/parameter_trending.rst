@@ -141,7 +141,7 @@ over an existing label it offers **Edit label…** and **Remove label**; and
 **Clear labels** appears whenever the plot holds any. Drag a label to move it,
 or double-click it to change its text. Right-clicking near a trend point adds
 that point's **Exclude from trend** / **Include in trend** action (and its
-quality flags) to the same menu.
+quality flags) to the same menu. Hover a flagged point to see why it was flagged.
 
 The footer has two rows. The first names the series on screen in full — the
 long name the pills no longer carry, or ``2 series`` (the names on its

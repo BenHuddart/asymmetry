@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QEventLoop, Qt, QTimer
+from PySide6.QtCore import QEvent, QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QToolTip
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.parameter_models import (
     ModelFitRange,
     ParameterCompositeModel,
@@ -20,7 +23,8 @@ from asymmetry.core.fitting.parameter_models import (
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
-from tests.gui._trend_panel import select_params
+from tests._qt_helpers import wait_for
+from tests.gui._trend_panel import axes_for, card, select_params
 
 pytestmark = [pytest.mark.gui]
 
@@ -100,6 +104,83 @@ def test_flagged_row_marks_chi2_with_tooltip(qapp):
     chi2_col = headers.index("χ²ᵣ")
     tooltips = [panel._table.item(r, chi2_col).toolTip() for r in range(panel._table.rowCount())]
     assert any("Quality flags" in t for t in tooltips)
+
+
+def _canvas_position(canvas, axes, point):
+    x, y = axes.transData.transform(point) / canvas.device_pixel_ratio
+    return QPoint(round(x), round(canvas.height() - y))
+
+
+@pytest.mark.parametrize("square_axes", [False, True], ids=["data", "transformed"])
+def test_hover_flagged_trend_point_shows_quality_reasons(qapp, square_axes) -> None:
+    panel = FitParametersPanel()
+    _load(panel, [_row(1, 10.0, 20.0), _row(2, 15.0, 22.0, flags=["failed"])])
+    point = (15.0, 22.0)
+    if square_axes:
+        panel._set_x_transform(AxisTransform.preset("square"))
+        panel._set_y_transform(_PARAM, AxisTransform.preset("square"))
+        point = (15.0**2, 22.0**2)
+    panel.resize(850, 500)
+    panel.show()
+    qapp.processEvents()
+    canvas = card(panel, _PARAM).canvas
+    canvas.draw()
+    QTest.mouseMove(canvas, _canvas_position(canvas, axes_for(panel, _PARAM), point))
+
+    assert QToolTip.text().startswith("Quality flags:")
+    assert "fit did not converge" in QToolTip.text()
+    QTest.mouseMove(canvas, QPoint(1, 1))
+    wait_for(lambda: not QToolTip.isVisible(), qapp)
+
+
+@pytest.mark.parametrize("active_id", ["b1", "b2"])
+def test_coincident_overlay_points_keep_the_flag_and_context_owner(qapp, monkeypatch, active_id):
+    panel = FitParametersPanel()
+    flagged = [
+        _row(1, 10.0, 20.0),
+        _row(2, 15.0, 22.0),
+        _row(4, 15.0, 22.0, flags=["failed"]),
+    ]
+    ordinary = [
+        {**_row(1, 10.0, 20.0), "batch_id": "b2"},
+        {**_row(2, 15.0, 22.0), "batch_id": "b2"},
+        {**_row(3, 15.0, 22.05), "batch_id": "b2"},
+    ]
+    panel.load_representation_series([("b1", "Flagged", flagged), ("b2", "Ordinary", ordinary)])
+    panel.select_series([active_id, "b2" if active_id == "b1" else "b1"])
+    panel._overlay_button.setChecked(True)
+    select_params(panel, [_PARAM])
+    panel.resize(850, 500)
+    panel.show()
+    qapp.processEvents()
+    canvas = panel._canvas
+    canvas.draw()
+    axes = canvas.figure.axes[0]
+    coincident = _canvas_position(canvas, axes, (15.0, 22.0))
+    nearby = _canvas_position(canvas, axes, (15.0, 22.05))
+    assert 2 <= (nearby - coincident).manhattanLength() < 15
+
+    QTest.mouseMove(canvas, coincident)
+    tooltip = QToolTip.text()
+
+    def choose_exclude(_panel, menu, _position):
+        return next(action for action in menu.actions() if action.text() == "Exclude from trend")
+
+    monkeypatch.setattr(FitParametersPanel, "_exec_menu", choose_exclude)
+    toggles = []
+    panel.member_trend_inclusion_changed.connect(lambda *args: toggles.append(args))
+    QTest.mouseClick(canvas, Qt.MouseButton.RightButton, pos=coincident)
+
+    assert toggles == [(active_id, 2, False)]
+    assert tooltip.startswith("Quality flags:")
+    assert "fit did not converge" in tooltip
+
+    QTest.mouseMove(canvas, nearby)
+    wait_for(lambda: not QToolTip.isVisible(), qapp)
+    QTest.mouseMove(canvas, coincident)
+    assert QToolTip.isVisible()
+    qapp.sendEvent(canvas, QEvent(QEvent.Type.Leave))
+    wait_for(lambda: not QToolTip.isVisible(), qapp)
 
 
 def test_trend_checkbox_toggle_emits_inclusion_change(qapp):

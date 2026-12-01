@@ -670,7 +670,7 @@
     "src/asymmetry/gui/panels/fit/panel.py": 1281,
     "src/asymmetry/gui/panels/fit/single_tab.py": 1558,
     "src/asymmetry/gui/panels/fit/tab_base.py": 2407,
-    "src/asymmetry/gui/panels/fit_parameters_panel.py": 6608,
+    "src/asymmetry/gui/panels/fit_parameters_panel.py": 6604,
     "src/asymmetry/gui/panels/fourier_panel.py": 1737,
     "src/asymmetry/gui/panels/model_fit_dialog.py": 3550,
     "src/asymmetry/gui/panels/plot_panel.py": 8382,

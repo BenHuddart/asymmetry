@@ -173,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Hover a flagged trend point to see its quality flags.
 - Batch series fits show run-by-run progress
 
 - Write unexpected errors and crash tracebacks to a log file, show unexpected
