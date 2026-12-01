@@ -36,12 +36,13 @@ class ClosingShell(shell.ProjectShell):
             QTimer.singleShot(0, self.close)
     def cancel_then_close(self):
         page = self.pages()[0]
-        page._maybe_save = lambda _context: False
+        page._mark_dirty()
+        QTimer.singleShot(0, self, lambda: QApplication.activeModalWidget().reject())
         assert not self.close()
         assert isValid(self) and self.isVisible()
         assert self.pages() == [page]
         print("close-cancelled", flush=True)
-        page._maybe_save = lambda _context: True
+        page._clear_dirty()
         QTimer.singleShot(0, self.close)
 shell.ProjectShell = ClosingShell
 sys.argv = [sys.argv[1]] + (["--smoke-test"] if sys.argv[1] == "smoke" else [])

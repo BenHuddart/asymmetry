@@ -348,12 +348,16 @@ def test_quit_keeps_live_leases_until_all_tabs_accept(qapp, monkeypatch, untitle
         wait_for(lambda: not page._project_save_active, qapp)
     first_path = first._autosave.path()
     second_path = second._autosave.path()
-    monkeypatch.setattr(first, "_maybe_save", lambda _action: True)
-    monkeypatch.setattr(second, "_maybe_save", lambda _action: False)
+    buttons = QMessageBox.StandardButton
+    choices = iter((buttons.Discard, buttons.Cancel))
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: box.button(next(choices)).click())
     assert not untitled_shell.close()
     assert recoverable_autosaves(first_path.parent) == []
 
-    monkeypatch.setattr(second, "_maybe_save", lambda _action: True)
+    def discard_all(box):
+        next(button for button in box.buttons() if button.text() == "Discard All").click()
+
+    monkeypatch.setattr(QMessageBox, "exec", discard_all)
     assert untitled_shell.close()
     assert {entry.path for entry in recoverable_autosaves(first_path.parent)} == {
         first_path,

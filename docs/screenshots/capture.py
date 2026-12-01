@@ -356,6 +356,7 @@ def _import_scenarios() -> None:
         parameter_trending_redfield,
         period_mapping_dialog,
         plot_fits_on_run,
+        project_quit_prompt,
         project_rejection,
         project_source_decision,
         psi_instrument_layouts,
