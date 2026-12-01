@@ -88,7 +88,9 @@ def _tab(mw):
     return mw._fit_panel._single_tab
 
 
-def _fit(mw, model: CompositeModel | None = None, chi_squared: float = 60.0) -> None:
+def _fit(
+    mw, model: CompositeModel | None = None, chi_squared: float = 60.0, *, dof: int = 60
+) -> None:
     """Fit the bound run with *model* (or the form as it stands) against a stub engine."""
     tab = _tab(mw)
     if model is not None:
@@ -101,8 +103,8 @@ def _fit(mw, model: CompositeModel | None = None, chi_squared: float = 60.0) -> 
             success=True,
             input_attribution=fit_input_attribution(dataset_observations(ds), ds),
             chi_squared=chi_squared,
-            reduced_chi_squared=chi_squared / 60.0,
-            dof=60,
+            reduced_chi_squared=chi_squared / dof if dof > 0 else math.nan,
+            dof=dof,
             parameters=ParameterSet(
                 [replace(parameters[name], value=float(i + 1)) for i, name in enumerate(names)]
             ),
@@ -728,11 +730,8 @@ def test_saved_verdict_tracks_bunch_and_project_reopen(
 def test_saved_zero_dof_fit_keeps_its_unavailable_verdict(unprofiled_run, tmp_path):
     _, window, dataset = unprofiled_run
     window._data_browser.select_runs({dataset.run_number})
+    _fit(window, CompositeModel(["Constant"]), chi_squared=1.5, dof=0)
     tab = _tab(window)
-    tab._set_composite_model(CompositeModel(["Constant"]))
-    window._plot_panel.set_fit_range(float(dataset.time[0]), float(np.mean(dataset.time[:2])))
-    tab._fit_btn.click()
-    assert tab.wait_for_fit()
     original = window._project_model.representation(42, RepresentationType.TIME_FB_ASYMMETRY).fit
     assert original.result["ndof"] == 0 and original.result["reduced_chi_squared"] is None
     tooltip = tab._chi2_chip.toolTip()
