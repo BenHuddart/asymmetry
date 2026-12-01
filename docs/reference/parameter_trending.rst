@@ -477,6 +477,9 @@ dialog the included trend points for that parameter — a point excluded from
 the trend (via its context menu or the include checkbox) stays visible on the
 plot but does not pull the fit — together with their propagated errors and,
 when the abscissa is a fitted parameter, its per-point x-uncertainty.
+The range card shows the fitted x-coordinate's unit, for example **K⁻¹** for
+reciprocal temperature. Axis-derived coefficient units follow the fitted
+coordinates where the units are known and use generic labels otherwise.
 
 .. image:: /_generated/screenshots/trend_model_fit_dialog.png
    :alt: The trend model-fit dialog fitting an OrderParameter form to an EuO ν(T) trend

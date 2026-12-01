@@ -35,6 +35,7 @@ from asymmetry.gui.panels.model_fit_dialog import (
     ParameterModelBuilderDialog,
     _component_pool_for_context,
     _default_component_for_context,
+    _format_model_param_label,
 )
 from asymmetry.gui.widgets.component_info_dialog import build_component_info_html
 
@@ -111,6 +112,13 @@ def test_component_pool_filters_constant_vs_lambda_bg() -> None:
 
     assert "Constant" in sigma_pool
     assert "Lambda_bg" not in sigma_pool
+
+
+def test_format_model_param_label_redfield_m_is_unitless() -> None:
+    redfield = ParameterCompositeModel(["Redfield"])
+    linear = ParameterCompositeModel(["Linear"])
+    assert _format_model_param_label(redfield, "m", "G", "us^-1") == "m"
+    assert _format_model_param_label(linear, "m", "G", "us^-1") == "m [us^-1 / G]"
 
 
 @pytest.mark.parametrize(
