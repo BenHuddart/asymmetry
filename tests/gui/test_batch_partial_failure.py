@@ -145,6 +145,10 @@ def test_batch_completion_names_failures_and_stores_converged_members(
             if done == 1:
                 for dataset in panel.batch_datasets():
                     dataset.metadata["field"] = 220.0
+                mw._data_browser.select_runs([10, 11])
+                qapp.processEvents()
+                assert {dataset.run_number for dataset in panel.batch_datasets()} == {10, 11}
+                assert panel._results_card.content_html() == message
             gate.set()
     finally:
         for gate in release:
@@ -207,6 +211,9 @@ def test_batch_queued_progress_does_not_override_stop(mw, qapp, monkeypatch):
         wait_for(entered.is_set, qapp)
         panel._fit_worker.progress.emit(1, 3, "Fitting run 1 of 3")
         panel._stop_btn.click()
+        qapp.processEvents()
+        assert panel._results_card.content_html() == "Cancelling fit…"
+        mw._data_browser.select_runs([10, 11])
         qapp.processEvents()
         assert panel._results_card.content_html() == "Cancelling fit…"
     finally:
