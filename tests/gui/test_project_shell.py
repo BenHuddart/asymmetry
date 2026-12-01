@@ -21,10 +21,10 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, QPoint, QSettings  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QSettings, Qt  # noqa: E402
 from PySide6.QtGui import QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QWidget  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
@@ -433,7 +433,13 @@ def _press_file_shortcut(window, key):
     assert QApplication.activeWindow() is window
     sequence = QKeySequence(key)
     assert not sequence.isEmpty()
-    QTest.keySequence(window.focusWidget() or window, sequence)
+    cleanup_receiver = QWidget()
+    try:
+        QTest.keySequence(window.focusWidget() or window, sequence)
+    finally:
+        for modifier in (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Meta):
+            QTest.keyRelease(cleanup_receiver, modifier)
+        assert QApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
 
 
 def test_file_shortcut_new_from_fitted_parameters(qapp, shell):
@@ -528,10 +534,11 @@ def test_file_shortcuts_follow_active_tab_without_ambiguity(qapp, shell, monkeyp
     _press_file_shortcut(shell, "Ctrl+Shift+O")
     assert calls == [("save", second), ("open", first), ("data", first)]
 
-    _press_file_shortcut(shell, key.New)
-    assert shell.pages() == [first, second, shell.current_page()]
-    _press_file_shortcut(shell, key.Close)
-    assert shell.pages() == [first, second]
+    for sequence in QKeySequence.keyBindings(key.Close):
+        _press_file_shortcut(shell, key.New)
+        assert shell.pages() == [first, second, shell.current_page()]
+        _press_file_shortcut(shell, sequence)
+        assert shell.pages() == [first, second]
 
     _press_file_shortcut(shell, "Ctrl+Q")
     assert not shell.isVisible()

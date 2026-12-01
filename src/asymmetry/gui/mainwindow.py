@@ -312,6 +312,7 @@ from asymmetry.gui.panels.maxent_panel import MaxEntPanel
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID, PlotPanel
 from asymmetry.gui.panels.plot_workspace_panel import PlotWorkspacePanel
 from asymmetry.gui.panels.shared_parameter_trend_dialog import SharedParameterTrendDialog
+from asymmetry.gui.project_file_actions import project_file_actions
 from asymmetry.gui.recent_projects import recent_projects_broadcast
 from asymmetry.gui.scan.construction import ScanController
 from asymmetry.gui.screen_guard import place_window_on_screen
@@ -735,7 +736,11 @@ class MainWindow(QMainWindow):
     dirty_changed = Signal(bool)
 
     def __init__(
-        self, parent: QWidget | None = None, *, reduction_cache: ReductionCache | None = None
+        self,
+        parent: QWidget | None = None,
+        *,
+        reduction_cache: ReductionCache | None = None,
+        shell: ProjectShell | None = None,
     ) -> None:
         super().__init__(parent)
         self._background_run_cache: dict[str, object] = {}
@@ -790,7 +795,7 @@ class MainWindow(QMainWindow):
 
         #: The ProjectShell hosting this window as a tab, or None when the
         #: window is the top-level window in its own right.
-        self._shell: ProjectShell | None = None
+        self._shell = shell
 
         self._settings = QSettings()
         self._last_open_dir = self._settings.value("io/last_open_dir", "", str)
@@ -1136,14 +1141,12 @@ class MainWindow(QMainWindow):
         file_menu.addAction("Generate Multi-Group Run\u2026", self._on_generate_multi_group)
         self._add_simulate_preset_menu(file_menu)
         file_menu.addSeparator()
-        new_action = file_menu.addAction("&New Project", self._on_new_project)
-        new_action.setShortcut(QKeySequence.StandardKey.New)
-        open_project_action = file_menu.addAction("Open Project\u2026", self._on_open_project)
-        open_project_action.setShortcut(QKeySequence.StandardKey.Open)
-        save_action = file_menu.addAction("&Save Project", self._on_save_project)
-        save_action.setShortcut(QKeySequence.StandardKey.Save)
-        save_as_action = file_menu.addAction("Save Project &As\u2026", self._on_save_project_as)
-        save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
+        document, closing = (
+            project_file_actions(file_menu, type(self), lambda command, _targets: command(self))
+            if self._shell is None
+            else self._shell.file_actions
+        )
+        file_menu.addActions(document)
         # Python-created menu wrappers survive the release of a temporary QAction.menu() owner.
         self._recent_menu = QMenu("Recent Projects", file_menu)
         file_menu.addMenu(self._recent_menu)
@@ -1152,12 +1155,7 @@ class MainWindow(QMainWindow):
             self._update_recent_projects_menu
         )
         file_menu.addSeparator()
-        close_action = file_menu.addAction("Close Project", self._on_close_project)
-        close_action.setShortcut(QKeySequence(QKeySequence.StandardKey.Close))
-        exit_action = file_menu.addAction("E&xit", self._on_exit)
-        # Quit (Ctrl+Q) is the cross-platform expectation; StandardKey.Quit is
-        # empty on Windows, so it cannot carry the action on its own.
-        exit_action.setShortcut(QKeySequence("Ctrl+Q"))
+        file_menu.addActions(closing)
 
         # Analysis
         analysis_menu = mb.addMenu("&Analysis")

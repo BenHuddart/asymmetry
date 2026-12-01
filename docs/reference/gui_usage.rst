@@ -1799,14 +1799,17 @@ and unit stay beside the upper bound, with the displayed precision retained.
 Keyboard shortcuts
 ------------------
 
-* **Ctrl+Shift+O**: Open data file(s)
-* **Ctrl+N**: New project
-* **Ctrl+O**: Open project
-* **Ctrl+S**: Save project
-* **Ctrl+Shift+S**: Save project as
-* **Ctrl+Return**: Run the fit
-* **Ctrl+W**: Close the current project tab
-* **Ctrl+Q**: Quit Asymmetry
+* **Ctrl+Shift+O** opens **Open Data File(s)…**.
+* **Ctrl+N** runs **New Project**.
+* **Ctrl+O** runs **Open Project…**.
+* **Ctrl+S** runs **Save Project**.
+* **Ctrl+Shift+S** runs **Save Project As…**.
+* **Ctrl+Return** runs the fit.
+* **Ctrl+W** runs **Close Project**. Windows also supports **Ctrl+F4**, and
+  macOS also supports **Command+F4**.
+* **Ctrl+Q** runs **Exit**.
+
+On macOS, use Command in place of Ctrl.
 
 Tips and tricks
 ---------------
@@ -1905,7 +1908,8 @@ the active project, as it does today.
 * **Open Project…** and **Recent Projects** reuse the current tab only when
    it is untouched and empty; otherwise they open a new tab. Because of this,
    opening a project never raises the unsaved-changes prompt.
-* **Save Project** and **Save Project As…** act on the active tab only.
+* **Save Project** and **Save Project As…** act on the active tab.
+   Cancelling **Save Project As…** leaves the open tabs in place.
 * **Close Project** (``Ctrl+W``) and a tab's ``×`` close that project,
    running its **Save / Discard / Cancel** prompt if it has unsaved changes.
    Closing the last remaining tab leaves one empty ``Untitled`` tab open
@@ -1918,11 +1922,15 @@ the active project, as it does today.
    a load in a second tab while another is still loading is refused, with the
    status bar reporting "Another project is loading files — wait for it to
    finish."
-* A dialog opened from a project — grouping, simulate, run info, global fit
-   setup — blocks the whole window while it is open, exactly as it does
-   today.
 * A fit started in one tab keeps running when you switch to another tab, and
    reports its result back into the tab it was started from.
+
+The project shortcuts in the **File** menu also work when a modeless window
+such as **Fitted parameters** has focus. **Open Project…**, **Save Project**,
+**Save Project As…**, and **Close Project** select that window's project tab
+before acting, even if another tab was visible. **New Project** starts another
+tab and **Exit** quits the application. Modal dialogs block these shortcuts
+until the dialog closes.
 
 What is saved
 ~~~~~~~~~~~~~
