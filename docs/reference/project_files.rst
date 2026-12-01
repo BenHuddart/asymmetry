@@ -66,7 +66,8 @@ The **Opening Project** dialog displays **Checking project…** and offers
 ``project.datasets[0].source_file: expected str``. The existing runs, profiles,
 fit history, project path, and unsaved changes remain intact. Cancellation before
 restoration displays **Project opening cancelled — existing work retained.**
-A future schema shows **Unsupported Project File**.
+A future schema shows **Unsupported Project File**. If you choose a measurement
+file here, the dialog names it and directs you to **File → Open Data File(s)…**.
 
 Missing external files or user functions remain supported unavailable states.
 Saved historical constraints and uncertainty archives remain inspectable; stale

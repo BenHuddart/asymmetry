@@ -10,6 +10,7 @@ from asymmetry.core.project import (
     CURRENT_SCHEMA_VERSION,
     GroupingProfile,
     ProfileFingerprint,
+    ProjectValidationError,
     load_prepared_project,
     load_project,
     prepare_project,
@@ -18,6 +19,22 @@ from asymmetry.core.project import (
 from asymmetry.core.representation import FitSeries, FitSlot, RepresentationType
 from asymmetry.core.representation.project_model import ProjectModel
 from tests.project.test_saved_single_fits_migration import _v24_project
+
+
+@pytest.mark.parametrize(
+    ("name", "contents"), [("x.nxs", b"\x89HDF\r\n"), ("notes.txt", b"non-JSON text")]
+)
+def test_load_project_explains_how_to_open_data_files(tmp_path, name, contents):
+    path = tmp_path / name
+    path.write_bytes(contents)
+
+    with pytest.raises(ProjectValidationError) as caught:
+        load_project(path)
+
+    assert str(caught.value) == (
+        f"{name} is not an Asymmetry project (.asymp) file. "
+        "To load measurement data, use File → Open Data File(s)…"
+    )
 
 
 def project():

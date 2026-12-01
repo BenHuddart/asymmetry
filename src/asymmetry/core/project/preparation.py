@@ -931,5 +931,12 @@ def _prepare_canonical(state, checkpoint):
 def load_prepared_project(path: str | Path, *, checkpoint: Callable[[], None] = lambda: None):
     """Read project JSON and prepare its owned declarations without acquisition I/O."""
     checkpoint()
-    raw = decode_non_finite(json.loads(Path(path).read_text(encoding="utf-8")))
-    return prepare_project(raw, checkpoint=checkpoint)
+    source = Path(path)
+    try:
+        raw = json.loads(source.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ProjectValidationError(
+            f"{source.name} is not an Asymmetry project (.asymp) file. "
+            "To load measurement data, use File → Open Data File(s)…"
+        ) from exc
+    return prepare_project(decode_non_finite(raw), checkpoint=checkpoint)
