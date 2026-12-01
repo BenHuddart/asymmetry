@@ -14627,14 +14627,9 @@ class MainWindow(QMainWindow):
         )
 
     def _save_project_now(self, path: str) -> bool:
-        """Write *path* on the GUI thread; return whether the bytes reached disk.
+        """Write *path* before the project can close or be replaced.
 
-        The unsaved-changes guard's Save branch (:meth:`_maybe_save`): the
-        session is about to be replaced or closed, so "may the caller proceed?"
-        has to mean *the file exists*, not *a write has started*. A background
-        write would let the new session be built while the old one's write was
-        still in flight, and its completion callback would then stamp that new
-        session with this project's path and clean state.
+        The guard waits for the write so the save result belongs to this session.
         """
         if not self._confirm_save_with_unsaved_synthetic_runs():
             return False
@@ -15520,13 +15515,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _maybe_save(self, action_label: str) -> bool:
-        """Prompt to save when work is unsaved; return True to proceed.
-
-        Returns True when the caller may continue (saved, discarded, or nothing
-        to save) and False when the user cancelled the action. *action_label*
-        names the action in the prompt (e.g. "closing", "starting a new
-        project").
-        """
+        """Ask whether to save unsaved work before the named action."""
         if not self._dirty:
             return True
         reply = QMessageBox.warning(
@@ -15543,12 +15532,10 @@ class MainWindow(QMainWindow):
             return False
         if reply == QMessageBox.StandardButton.Discard:
             return True
-        # Save: the caller is about to replace or close this session, so it may
-        # only proceed once the bytes are on disk \u2014 a write still in flight
-        # would finish against the *next* session and stamp it with this
-        # project's path and clean state. The user asked for this one write, so
-        # it happens here, on the GUI thread. Cancelling the Save-As dialog
-        # aborts the action rather than silently dropping the work.
+        return self._save_before_project_change()
+
+    def _save_before_project_change(self) -> bool:
+        """Save this session; report whether the change may proceed."""
         path = self._current_project_path or self._prompt_save_project_path()
         if path is None:
             return False

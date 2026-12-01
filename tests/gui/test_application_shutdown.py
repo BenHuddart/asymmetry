@@ -16,7 +16,8 @@ def test_application_destroys_shell_before_return(tmp_path, mode):
     script = """
 import atexit
 import sys
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 from asymmetry.gui import app, shell
@@ -36,12 +37,15 @@ class ClosingShell(shell.ProjectShell):
             QTimer.singleShot(0, self.close)
     def cancel_then_close(self):
         page = self.pages()[0]
-        page._maybe_save = lambda _context: False
+        page._mark_dirty()
+        QTimer.singleShot(
+            0, self, lambda: QTest.keyClick(QApplication.activeModalWidget(), Qt.Key.Key_Escape)
+        )
         assert not self.close()
         assert isValid(self) and self.isVisible()
         assert self.pages() == [page]
         print("close-cancelled", flush=True)
-        page._maybe_save = lambda _context: True
+        page._clear_dirty()
         QTimer.singleShot(0, self.close)
 shell.ProjectShell = ClosingShell
 sys.argv = [sys.argv[1]] + (["--smoke-test"] if sys.argv[1] == "smoke" else [])

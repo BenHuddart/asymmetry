@@ -1846,8 +1846,17 @@ Closing that tab with **File → Close Project** or its **×** asks you to
 **Save**, **Discard**, or **Cancel**. **Save** writes the project before
 closing; **Cancel** keeps the tab open.
 
-**File → Exit** asks about each modified project. **Cancel** stops the whole
-exit and leaves every tab open, including those already confirmed.
+**File → Exit** selects each modified tab in order and names the project in the
+**Unsaved Changes** dialog. For an unsaved project without a filename, the
+dialog uses the tab position, for example ``Untitled (tab 3)``. Choose **Save**
+or **Discard** for the selected project. When several projects still need a
+decision, **Discard All** skips the remaining prompts and exits. **Cancel**,
+including cancellation of **Save Project As**, stops the exit and leaves every
+tab open.
+
+.. image:: /_generated/screenshots/project_quit_prompt.png
+   :alt: Unsaved Changes dialog naming an untitled project by tab position, with Save, Discard, Discard All, and Cancel.
+
 **New Project**, **Open Project…**, and **Recent Projects** retain your other
 work by using a new or untouched empty tab. See `Working with several projects`_
 for the tab controls.
@@ -1901,9 +1910,8 @@ the active project, as it does today.
    running its **Save / Discard / Cancel** prompt if it has unsaved changes.
    Closing the last remaining tab leaves one empty ``Untitled`` tab open
    rather than quitting.
-* **Exit** (``Ctrl+Q``) and the window's close button walk the open tabs in
-   order, running each modified project's **Save / Discard / Cancel** prompt
-   in turn; the first **Cancel** aborts the whole quit and nothing closes.
+* **Exit** (``Ctrl+Q``) and the window's close button both run the
+   :ref:`unsaved-changes guard <unsaved-changes-guard>` for modified tabs.
 * **View → UI Scale** is process-wide: a change applies to every open tab,
    not just the active one.
 * Only one bulk file load can run at a time across the whole window. Starting

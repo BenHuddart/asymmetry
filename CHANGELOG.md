@@ -193,6 +193,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quitting selects and names each unsaved project. **Discard All** skips the
+  remaining prompts when several projects have unsaved changes.
 - χ² verdict chips use the same marginal-aware colour as the inline verdict,
   and the band's confidence level prints as 99.9 % instead of 100 %.
 - Switching between the MaxEnt and FFT views no longer keeps the other view's Y

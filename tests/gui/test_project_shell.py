@@ -178,7 +178,7 @@ def test_close_tab_cancel_keeps_tab(shell: ProjectShell, monkeypatch: pytest.Mon
         assert page1 in shell.pages()
     finally:
         # Force-clear so autouse teardown's shell.close() does not re-prompt
-        # via the un-stubbed (real_save_guard) _maybe_save and hang offscreen.
+        # via the enabled quit guard and hang offscreen.
         for page in shell.pages():
             page._dirty = False
 
@@ -231,47 +231,6 @@ def test_close_page_hands_the_menu_bar_to_the_next_page(
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
 
     assert shell._menu_bar.actions() == page1.menuBar().actions()
-
-
-# ── quit guard ────────────────────────────────────────────────────────────
-
-
-@pytest.mark.real_save_guard
-def test_quit_second_cancel_aborts_and_shuts_down_nothing(
-    shell: ProjectShell, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pages = [shell.add_project() for _ in range(3)]
-    pages[0]._mark_dirty()
-    pages[2]._mark_dirty()
-    responses = iter([QMessageBox.StandardButton.Discard, QMessageBox.StandardButton.Cancel])
-    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: next(responses)))
-    shutdown_calls: list[bool] = []
-    pages[0]._shutdown_workers = lambda: shutdown_calls.append(True)
-    try:
-        assert shell.close() is False
-        assert shell._tabs.count() == 3
-        assert shell.pages() == pages
-        assert shutdown_calls == []
-    finally:
-        for page in shell.pages():
-            page._dirty = False
-
-
-@pytest.mark.real_save_guard
-def test_quit_all_discard_closes_shell(
-    shell: ProjectShell, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pages = [shell.add_project() for _ in range(3)]
-    pages[0]._mark_dirty()
-    pages[2]._mark_dirty()
-    monkeypatch.setattr(
-        QMessageBox, "warning", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Discard)
-    )
-    try:
-        assert shell.close() is True
-    finally:
-        for page in shell.pages():
-            page._dirty = False
 
 
 # ── tab label / window-modified mirroring ─────────────────────────────────

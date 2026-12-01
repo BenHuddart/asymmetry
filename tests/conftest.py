@@ -43,28 +43,20 @@ def qapp() -> object:
 
 @pytest.fixture
 def _bypass_unsaved_changes_prompt(request: pytest.FixtureRequest) -> Iterator[None]:
-    """Suppress ``MainWindow``'s unsaved-changes close prompt by default.
-
-    ``closeEvent`` now pops a modal Save/Discard/Cancel dialog when the session
-    has unsaved work (F4 / P0-2). Many GUI tests force-close a dirty window
-    in-body (``window.close()`` in a ``finally:``), where that modal would block
-    the offscreen run forever. We therefore stub ``_maybe_save`` to "proceed"
-    for every test except those explicitly marked ``real_save_guard``, which
-    exercise the guard itself (with their own ``QMessageBox`` stubs).
-
-    The GUI fixture gate requests this only for gui-marked tests.
-    """
+    """Suppress unsaved-changes prompts during headless GUI test cleanup."""
     if "real_save_guard" in request.keywords:
         yield
         return
     from asymmetry.gui.mainwindow import MainWindow
+    from asymmetry.gui.shell import ProjectShell
 
-    original = MainWindow._maybe_save
-    MainWindow._maybe_save = lambda self, *a, **k: True  # type: ignore[assignment]
-    try:
+    def proceed(*_args, **_kwargs) -> bool:
+        return True
+
+    with pytest.MonkeyPatch.context() as patches:
+        patches.setattr(MainWindow, "_maybe_save", proceed)
+        patches.setattr(ProjectShell, "_confirm_quit", proceed)
         yield
-    finally:
-        MainWindow._maybe_save = original  # type: ignore[assignment]
 
 
 @pytest.fixture

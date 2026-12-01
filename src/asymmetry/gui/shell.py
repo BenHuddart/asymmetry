@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QAbstractEventDispatcher, QObject, Qt, QThread, QTimer, Slot
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QDockWidget,
     QHBoxLayout,
@@ -76,6 +77,27 @@ QTabBar::tab:hover:!selected {{
     color: {tokens.TEXT};
 }}
 """
+
+
+def quit_prompt(
+    parent: QWidget | None, project_name: str, *, several_pending: bool
+) -> tuple[QMessageBox, QAbstractButton | None]:
+    """Build the save decision for one project and return its optional batch action."""
+    buttons = QMessageBox.StandardButton
+    box = QMessageBox(parent)
+    box.setWindowTitle("Unsaved Changes")
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText(f"{project_name} has unsaved changes.\n\nSave the project before quitting?")
+    box.setStandardButtons(buttons.Save | buttons.Discard | buttons.Cancel)
+    box.setDefaultButton(buttons.Save)
+    box.setEscapeButton(buttons.Cancel)
+    discard_all = (
+        box.addButton("Discard All", QMessageBox.ButtonRole.DestructiveRole)
+        if several_pending
+        else None
+    )
+    return box, discard_all
 
 
 class _DeferredAutosaveOffer(QObject):
@@ -368,6 +390,37 @@ class ProjectShell(QWidget):
         self.setWindowTitle(page.windowTitle())
         self.setWindowModified(page.isWindowModified())
 
+    def _confirm_quit(self, pages: list[MainWindow]) -> bool:
+        """Resolve unsaved work in tab order before tearing down any project."""
+        buttons = QMessageBox.StandardButton
+        discarded_generations: dict[MainWindow, int] = {}
+        # A modal prompt can deliver a background result to any open project.
+        while pending := [
+            (index, page)
+            for index, page in enumerate(pages)
+            if page._dirty and discarded_generations.get(page) != page._dirty_generation
+        ]:
+            index, page = pending[0]
+            self._tabs.setCurrentIndex(index)
+            name = (
+                self._tabs.tabText(index).removesuffix("*")
+                if page._current_project_path is not None
+                else f"Untitled (tab {index + 1})"
+            )
+            box, discard_all = quit_prompt(page, name, several_pending=len(pending) > 1)
+            box.exec()
+            choice = box.clickedButton()
+            discard_remaining = discard_all is not None and choice is discard_all
+            reply = box.standardButton(choice) if choice is not None else buttons.NoButton
+            box.deleteLater()
+            if discard_remaining:
+                return True
+            if reply == buttons.Discard:
+                discarded_generations[page] = page._dirty_generation
+            elif reply != buttons.Save or not page._save_before_project_change():
+                return False
+        return True
+
     def closeEvent(self, event) -> None:
         """Quit: every project gets its guard before anything is torn down."""
         pages = self.pages()
@@ -381,12 +434,9 @@ class ProjectShell(QWidget):
                 page.statusBar().showMessage("Stopping file load — try closing again in a moment.")
                 event.ignore()
                 return
-        # Prompt for all of them before closing any, so a Cancel late in the
-        # walk leaves every project exactly as it was.
-        for page in pages:
-            if not page._maybe_save("quitting"):
-                event.ignore()
-                return
+        if not self._confirm_quit(pages):
+            event.ignore()
+            return
         for page in pages:
             if page._defer_project_change_while_saving():
                 event.ignore()
