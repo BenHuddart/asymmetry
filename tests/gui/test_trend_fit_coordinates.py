@@ -8,7 +8,8 @@ pytestmark = pytest.mark.gui
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QDialog, QDialogButtonBox
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox
 
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
@@ -71,12 +72,76 @@ def test_accepted_fit_records_the_selected_x_quantity(fitted_panel, qapp, monkey
     panel._x_combo.setCurrentText("𝑇 (K)")
     assert panel._active_overlay_params() == []
     assert "different x-axis quantity" in card(panel, "Lambda").fit_button.toolTip()
-    _drive_linear_fit(monkeypatch, qapp, QDialogButtonBox.StandardButton.Ok)
+
+    def drive(dialog):
+        assert not dialog._current_preview_ranges()[0].fitted
+        assert dialog._range_card_view(0, show_run=True).status == "not_run"
+        dialog._run_fit(0)
+        wait_for(lambda: not dialog._fit_in_progress, qapp)
+        assert dialog._current_preview_ranges()[0].fitted
+        assert dialog._range_card_view(0, show_run=True).status == "success"
+        dialog._buttons.button(QDialogButtonBox.StandardButton.Ok).click()
+        return dialog.result()
+
+    monkeypatch.setattr(ModelFitDialog, "exec", drive)
     card(panel, "Lambda").fit_button.click()
     fit = panel._model_fits["Lambda"]
     assert fit.x_key == "temperature"
     assert fit.ranges[0].result.parameters["m"].value < 0
     assert panel._active_overlay_params() == ["Lambda"]
+
+
+@pytest.mark.parametrize("remove", [False, True], ids=["accept", "remove"])
+def test_edit_does_not_apply_to_series_published_while_dialog_is_open(
+    fitted_panel, qapp, monkeypatch, remove
+):
+    panel = fitted_panel
+    rows = [
+        {
+            "run_number": row.run_number,
+            "field": row.field,
+            "values": {"Lambda": row.values["Lambda"] + 5},
+            "errors": row.errors,
+        }
+        for row in panel._rows
+    ]
+    entries = [("series", "Source", rows), ("other", "New series", rows)]
+    panel.load_representation_series(entries, select_id="other")
+    _drive_linear_fit(monkeypatch, qapp, QDialogButtonBox.StandardButton.Ok)
+    card(panel, "Lambda").fit_button.click()
+    other = panel.get_state()["model_fits"]
+    panel.select_series(["series"])
+    source = panel.get_state()["model_fits"]
+    assert source != other
+    notices = []
+    publications = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _, __, text: notices.append(text))
+    panel.model_fit_completed.connect(lambda *args: publications.append(args))
+
+    def drive(dialog):
+        if not remove:
+            dialog._run_fit(0)
+            wait_for(lambda: not dialog._fit_in_progress, qapp)
+
+        def switch_and_close():
+            panel.load_representation_series(entries, select_id="other")
+            button = (
+                dialog._remove_fit_btn
+                if remove
+                else dialog._buttons.button(QDialogButtonBox.StandardButton.Ok)
+            )
+            button.click()
+
+        QTimer.singleShot(0, switch_and_close)
+        return QDialog.exec(dialog)
+
+    monkeypatch.setattr(ModelFitDialog, "exec", drive)
+    card(panel, "Lambda").fit_button.click()
+    assert panel.get_state()["model_fits"] == other
+    assert not publications
+    panel.select_series(["series"])
+    assert panel.get_state()["model_fits"] == source
+    assert len(notices) == 1
 
 
 def test_legacy_standalone_fit_can_be_inspected_without_drawing_ambiguous_curve(fitted_panel):
@@ -173,7 +238,7 @@ def test_accepted_transformed_fit_survives_series_publication_and_restore(
     assert list(panel._gle_snapshot()._iter_active_fit_ranges("field")) == []
 
     def accept_existing_fit(dialog):
-        assert dialog.get_model_fit().ranges[0].result.success
+        assert dialog.get_model_fit().ranges[0].result is None
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(ModelFitDialog, "exec", accept_existing_fit)

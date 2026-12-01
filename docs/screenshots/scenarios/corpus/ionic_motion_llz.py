@@ -254,12 +254,15 @@ class LlzNuArrheniusScenario(CorpusScenario):
         trend_id = _collect_nu_trend(window, set(sources_by_temperature.values()))
         trend = window._project_model.batch(trend_id)
         saved = trend.to_dict()
+        panel = window._fit_parameters_panel
         with TemporaryDirectory(prefix="asymmetry-llz-") as directory:
             project = Path(directory) / "Al-LLZ.asymp"
             save_project(window.collect_project_state(), project)
             window._clear_dirty()
             if not window._open_project_file(str(project)):
                 raise RuntimeError("The Al-LLZ project did not reopen")
+            _wait_until(lambda: trend_id in panel._group_fit_results, "restored Al-LLZ trend")
+        panel.select_series([trend_id])
         trend = window._project_model.batch(trend_id)
         if trend is None or trend.to_dict() != saved:
             raise RuntimeError(
@@ -288,7 +291,6 @@ class LlzNuArrheniusScenario(CorpusScenario):
         if abs(baseline - 0.273517) > 5e-5:
             raise RuntimeError("The mean of the five low-temperature rates must match the plateau")
         y_transform = AxisTransform.custom(f"log(x - {baseline:g})")
-        panel = window._fit_parameters_panel
         panel._subplots_button.setChecked(True)
         panel._y_chips["nu"].setChecked(True)
         panel._card_stack.card("nu").set_expanded(True)

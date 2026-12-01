@@ -4120,15 +4120,7 @@ class FitParametersPanel(QWidget):
 
     def _open_model_fit_dialog(self, param_name: str) -> None:
         selected_group_ids = self._selected_group_ids_from_buttons()
-        selected_groups = [
-            self._group_fit_results[gid]
-            for gid in selected_group_ids
-            if gid in self._group_fit_results
-        ]
-
-        if len(selected_groups) >= 2:
-            # Cross-group path: route through the explicit setup dialog, prefilled
-            # with the current selection / parameter / x-key (Phase 4).
+        if len(selected_group_ids) >= 2:
             self.open_global_fit_setup(
                 preselected_group_ids=selected_group_ids,
                 preselected_parameter=param_name,
@@ -4136,13 +4128,7 @@ class FitParametersPanel(QWidget):
             )
             return
 
-        if not self._rows:
-            return
-
         x_key = self._effective_x_key()
-        # Only members the user kept in the trend feed the model fit (Phase 2 /
-        # D3): an excluded (or garbage) point stays visible on the plot but does
-        # not pull the OrderParameter / Linear fit.
         rows = self._included_trend_rows(x_key)
         if not rows:
             return
@@ -4154,13 +4140,15 @@ class FitParametersPanel(QWidget):
         )
         y_vals, y_err = self._series_y_arrays(rows, param_name)
         transforms = self._transform_signature(param_name)
-        existing_fit = deepcopy(self._model_fits.get(param_name))
-        stale_results = (
-            {id(rng.result): rng.result for rng in existing_fit.ranges if rng.result is not None}
-            if existing_fit is not None
-            and (existing_fit.x_key != x_key or self._overlay_suppressed_for_transform(param_name))
-            else {}
+        source_fits = self._model_fits
+        source_fit = source_fits.get(param_name)
+        existing_fit = deepcopy(source_fit)
+        stale_fit = existing_fit is not None and (
+            existing_fit.x_key != x_key or self._overlay_suppressed_for_transform(param_name)
         )
+        if stale_fit:
+            for fit_range in existing_fit.ranges:
+                fit_range.result = None
 
         dialog = ModelFitDialog(
             parameter_name=param_name,
@@ -4172,34 +4160,32 @@ class FitParametersPanel(QWidget):
             parent=self,
             x_errors=x_err,
             x_label=self._transformed_x_display_label(x_key),
+            axis_transforms=transforms,
             model_memory=self._trend_model_memory,
             width_context=self._trend_width_context(rows, param_name),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
+        if self._model_fits is not source_fits or source_fits.get(param_name) is not source_fit:
+            QMessageBox.information(
+                self,
+                "Model Fit",
+                "The trend data changed while the dialog was open. Reopen the fit to try again.",
+            )
+            return
 
         if dialog.was_removed():
-            self._model_fits.pop(param_name, None)
+            source_fits.pop(param_name, None)
         else:
             fit = dialog.get_model_fit()
-            if (
-                fit is None
-                or stale_results
-                and not any(
-                    rng.result is not None
-                    and rng.result.success
-                    and id(rng.result) not in stale_results
-                    for rng in fit.ranges
-                )
+            if fit is None or (
+                stale_fit
+                and not any(rng.result is not None and rng.result.success for rng in fit.ranges)
             ):
                 return
-            fit.ranges = [
-                replace(rng, result=None) if id(rng.result) in stale_results else rng
-                for rng in fit.ranges
-            ]
             fit.x_key = x_key
             fit.axis_transforms = transforms
-            self._model_fits[param_name] = fit
+            source_fits[param_name] = fit
             self.model_fit_completed.emit(param_name, x_key, fit)
 
         self._sync_active_group_state()

@@ -614,6 +614,10 @@ centre of its fitted x-window, so a multi-range fit is immediately trendable in
 turn (see `Recursive Trending (Model-Fit Results as a Series)`_). **Remove Fit**
 discards the fit and drops that series.
 
+**Cancel** leaves the saved fit in place. When you reopen a fit on different
+axes, the preview shows the model seeds until a new fit succeeds. If the trend
+data changes while the dialog is open, reopen the fit for the updated series.
+
 For jointly fitting several detector groups or samples with shared and local
 parameters, the panel routes two or more selected group series to a cross-group
 variant of the same dialog — same catalogue, live preview, error modes, and fit
