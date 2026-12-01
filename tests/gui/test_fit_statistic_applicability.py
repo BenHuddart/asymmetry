@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.cross_group import run_cross_group_fit_from_config
-from asymmetry.core.fitting.engine import FitEngine
+from asymmetry.core.fitting.engine import FitEngine, FitResult
+from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameter_models import (
     ErrorMode,
     ModelFitRange,
@@ -19,19 +20,121 @@ from asymmetry.core.fitting.parameter_models import (
     fit_parameter_model,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
-from asymmetry.core.fitting.trend_result import ColumnErrorSource
+from asymmetry.core.fitting.result_summary import fit_result_summary
+from asymmetry.core.fitting.trend_result import ColumnErrorSource, ParameterModelFitResult
 from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
 from asymmetry.core.representation.global_fit_study import GlobalFitStudy
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput, CrossGroupFitDialog
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, _FitRow, _GroupFitData
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
+from asymmetry.gui.styles import tokens
+from asymmetry.gui.styles.widgets import fit_quality_chip_html
 from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFitWindow
 from docs.screenshots.scenarios._base import auto_dismiss_modals
 from tests._qt_helpers import wait_for
+from tests.gui._trend_panel import select_params
 from tests.gui.test_model_fit_dialog import _make_dialog, _wait_for_fit
 
 pytestmark = pytest.mark.gui
+
+
+@pytest.mark.parametrize("surface", ["dialog", "card"])
+@pytest.mark.parametrize(
+    ("reduced", "dof", "error_mode", "verdict", "marginal", "colour"),
+    [
+        (1.09, 8000, ErrorMode.COLUMN, "poor", True, tokens.WARN),
+        (1.09, 2000, ErrorMode.COLUMN, "good", False, tokens.OK),
+        (1.4, 8000, ErrorMode.COLUMN, "poor", False, tokens.ERROR),
+        (1.09, 8000, ErrorMode.NONE, None, False, tokens.TEXT_MUTED),
+    ],
+    ids=("marginal", "good", "poor", "unsupported"),
+)
+def test_trend_verdict_matches_inline_quality(
+    qapp, surface, reduced, dof, error_mode, verdict, marginal, colour
+):
+    model = ParameterCompositeModel(["Constant"])
+    parameters = ParameterSet([Parameter("c", 0.5)])
+    result = ParameterModelFitResult(
+        success=True,
+        chi_squared=reduced * dof,
+        reduced_chi_squared=reduced,
+        parameters=parameters,
+        n_points=dof + 1,
+        error_mode=error_mode.value,
+        column_error_source=ColumnErrorSource.SUPPLIED,
+    )
+    reference = fit_result_summary(
+        FitResult(
+            success=True, objective=Objective.GAUSSIAN, chi_squared=result.chi_squared, dof=dof
+        ),
+        confidence=0.999,
+    )["quality"]
+    assert result.dof == dof
+    if verdict is None:
+        assert result.assess_quality(0.999) is None
+        inline = ""
+    else:
+        band = result.assess_quality(0.999)
+        assert band.verdict == reference["verdict"] == verdict
+        assert band.band_high == reference["band_high"]
+        assert reference["marginal"] is marginal
+        inline = fit_quality_chip_html(reference)
+        assert f"color:{colour};" in inline
+    fit = ParameterModelFit(
+        parameter_name="Lambda",
+        x_key="field",
+        ranges=[ModelFitRange(1.0, 2.0, model, parameters, result=result)],
+        active=True,
+    )
+    if surface == "dialog":
+        dialog = ModelFitDialog(
+            parameter_name="Lambda",
+            x_key="field",
+            x_values=np.array([1.0, 2.0]),
+            y_values=np.array([0.4, 0.6]),
+            y_errors=np.array([0.1, 0.1]),
+            existing_fit=fit,
+        )
+        details = dialog._quality_label.text()
+        assert dialog._range_cards[0]._view.status_chip_html == inline
+        assert f"reduced chi2 = {reduced:g}" in dialog._chi2_label.text()
+        if verdict is None:
+            assert result.quality_reason in details
+        else:
+            assert f"color:{colour};" in details
+            assert f"<b>{verdict}</b>" in details
+            assert "99.9 % confidence" in details
+    else:
+        panel = FitParametersPanel()
+        panel.load_representation_series(
+            [
+                (
+                    "series",
+                    "Test",
+                    [
+                        {
+                            "run_number": run,
+                            "field": float(run),
+                            "values": {"Lambda": value},
+                            "errors": {"Lambda": 0.1},
+                        }
+                        for run, value in [(1, 0.4), (2, 0.6)]
+                    ],
+                )
+            ]
+        )
+        panel._model_fits["Lambda"] = fit
+        select_params(panel, ["Lambda"])
+        panel._refresh_model_fit_button_labels()
+        chip = panel._card_stack.card("Lambda").result_chip
+        assert chip.text() == f"χ²ᵣ {reduced:g}"
+        assert f" color: {colour};" in chip.styleSheet()
+        if verdict is None:
+            assert result.quality_reason in chip.toolTip()
+        else:
+            assert f"{verdict} fit" in chip.toolTip()
+            assert "at 99.9 %" in chip.toolTip()
 
 
 def test_use_cross_group_fit_projects_its_disjoint_windows_and_group_statistic(qapp, monkeypatch):

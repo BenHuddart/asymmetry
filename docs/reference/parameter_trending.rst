@@ -117,10 +117,11 @@ canvas (a twin y-axis for exactly two — see `Overlaying Several Series`_).
 
 Once a parameter carries a converged model fit, a **χ²ᵣ chip** (``χ²ᵣ 0.89``)
 appears in its card header beside the **Fit** button, coloured by the same
-quality verdict the Model Fit window reports — green for *good*, red for
-*poor*, blue for *overdone*, and neutral grey where χ²ᵣ carries no goodness
-information (for example, if a column error floor changes the weights or there
-are no residual degrees of freedom; see :ref:`assessing a fit <assessing-a-fit>`).
+quality verdict the Model Fit window reports. Green marks *good*, red marks
+*poor*, and blue marks *overdone*. A marginal *poor* verdict is amber. Neutral
+grey indicates an unavailable verdict, for example when an error floor changes
+the weights or there are no residual degrees of freedom.
+See :ref:`assessing a fit <assessing-a-fit>`.
 Hovering it names the verdict, its target band and confidence, and each fitted parameter in the
 parenthesised-uncertainty convention (``T꜀ = 35.8(5) K`` is 35.8 ± 0.5 K).
 
@@ -910,8 +911,10 @@ the mask of one model.
 χ² quality verdict
 ------------------
 
-After a successful fit the dialog reports a quality verdict alongside
-:math:`\chi^2_r`. For a correct model with correct error bars, :math:`\chi^2`
+After a successful fit with an applicable error model, the dialog reports the
+quality verdict and reference band alongside :math:`\chi^2_r`. At the default
+setting, the band is labelled "99.9 % confidence".
+For a correct model with correct error bars, :math:`\chi^2`
 follows the chi-squared distribution with :math:`\nu = N - N_{\mathrm{free}}`
 degrees of freedom, so at 95 % confidence a good fit's :math:`\chi^2_r`
 falls inside a band around 1 that tightens as :math:`\nu` grows (for

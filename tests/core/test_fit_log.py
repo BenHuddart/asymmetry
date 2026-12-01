@@ -51,6 +51,12 @@ def test_format_record_contains_verdict_and_asymmetric_errors():
     assert "+0.00352 / -0.00375" in block
 
 
+def test_format_record_preserves_fractional_confidence():
+    record = _record()
+    record["quality"]["confidence"] = 0.999
+    assert "at 99.9%" in FitLog().format_record(record)
+
+
 def test_format_record_tolerates_minimal_legacy_record():
     block = FitLog().format_record({"parameters": {"A0": 0.2}})
     assert "A0" in block

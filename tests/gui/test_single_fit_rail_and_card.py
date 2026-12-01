@@ -24,6 +24,8 @@ from asymmetry.core.data.dataset import MuonDataset  # noqa: E402
 from asymmetry.core.fitting.engine import FitResult  # noqa: E402
 from asymmetry.core.fitting.likelihood import Objective  # noqa: E402
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E402
+from asymmetry.core.fitting.result_summary import fit_result_summary  # noqa: E402
+from asymmetry.gui.panels.fit.global_tab import GlobalFitTab  # noqa: E402
 from asymmetry.gui.panels.fit.single_tab import (  # noqa: E402
     ADD_TO_SERIES_ACTION,
     COLUMN_GROUPS_SETTINGS_KEY,
@@ -56,28 +58,31 @@ def _dataset(run_number: int = 3001) -> MuonDataset:
     )
 
 
-def _fit(tab: SingleFitTab) -> None:
+def _fit(tab: SingleFitTab, *, reduced: float = 1.0, dof: int = 60) -> FitResult:
     """Run a fit against a stub engine that converges on the tab's own model."""
     names = list(tab._composite_model.param_names)
 
+    result = FitResult(
+        objective=Objective.GAUSSIAN,
+        success=True,
+        chi_squared=reduced * dof,
+        reduced_chi_squared=reduced,
+        dof=dof,
+        parameters=ParameterSet(
+            [Parameter(name=name, value=float(i + 1)) for i, name in enumerate(names)]
+        ),
+        uncertainties=dict.fromkeys(names, 0.01),
+    )
+
     def _engine_fit(ds, model_fn, parameters, *, minos=False, cancel_callback=None):
-        return FitResult(
-            objective=Objective.GAUSSIAN,
-            success=True,
-            chi_squared=60.0,
-            reduced_chi_squared=1.0,
-            dof=60,
-            parameters=ParameterSet(
-                [Parameter(name=name, value=float(i + 1)) for i, name in enumerate(names)]
-            ),
-            uncertainties=dict.fromkeys(names, 0.01),
-        )
+        return result
 
     from types import SimpleNamespace
 
     tab._fit_engine = SimpleNamespace(fit=_engine_fit)
     tab._run_fit()
     assert tab.wait_for_fit()
+    return result
 
 
 # ── the rail ────────────────────────────────────────────────────────────────
@@ -214,6 +219,48 @@ def test_chi2_chip_appears_on_a_recorded_fit_and_opens_the_results_window(qapp, 
     finally:
         tab.close()
         tab.deleteLater()
+
+
+@pytest.mark.parametrize("surface", ["single", "batch"])
+@pytest.mark.parametrize(
+    ("reduced", "dof", "verdict", "label", "colour", "statistic"),
+    [
+        (1.09, 8000, "poor", "near-ideal (band-tight)", tokens.WARN, "1.09"),
+        (1.09, 2000, "good", "good", tokens.OK, "1.09"),
+        (1.4, 8000, "poor", "poor", tokens.ERROR, "1.4"),
+        (1.0, 0, None, None, tokens.TEXT_MUTED, "unavailable"),
+    ],
+    ids=("marginal", "good", "poor", "unsupported"),
+)
+def test_verdict_chip_matches_inline_quality(
+    qapp, settings, surface, reduced, dof, verdict, label, colour, statistic
+) -> None:
+    single = SingleFitTab(settings=settings)
+    single.set_dataset(_dataset())
+    result = _fit(single, reduced=reduced, dof=dof)
+    quality = fit_result_summary(result, confidence=0.999)["quality"]
+    html = single._results_card.content_html()
+    if verdict is None:
+        assert quality is None
+        assert "near-ideal (band-tight)" not in html
+    else:
+        assert quality["verdict"] == verdict
+        assert quality["confidence"] == 0.999
+        assert quality["marginal"] is (label == "near-ideal (band-tight)")
+        assert quality["chi2_reduced"] == reduced
+        assert f'color:{colour};font-weight:600;">{label}</span>' in html
+
+    if surface == "single":
+        chip = single._chi2_chip
+        assert chip.text() == f"χ²ᵣ {statistic}"
+        if verdict is not None:
+            assert chip.toolTip().startswith(f"{verdict} fit")
+    else:
+        batch = GlobalFitTab(member_kind="runs", settings=settings)
+        batch._render_fit_summary({3001: result}, tag_prefix="Batch", detail_html="")
+        (chip,) = batch._results_card._members.findChildren(QPushButton)
+        assert chip.text().split()[-1] == statistic
+    assert f" color: {colour};" in chip.styleSheet()
 
 
 # ── the results card ────────────────────────────────────────────────────────

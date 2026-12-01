@@ -33,6 +33,12 @@ _CONFIDENCE_MAX = 0.999
 FitVerdict = Literal["good", "poor", "overdone"]
 
 
+def format_fit_confidence(confidence: float, *, compact: bool = False) -> str:
+    """Format the two-sided band confidence with its percent unit."""
+    unit = "%" if compact else " %"
+    return f"{confidence * 100:g}{unit}"
+
+
 def reduced_statistic(statistic: float, dof: int | None) -> float:
     """Return the objective per residual degree of freedom, or NaN when undefined."""
     return float(statistic) / dof if dof is not None and dof > 0 else math.nan

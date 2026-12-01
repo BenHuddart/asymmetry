@@ -110,12 +110,11 @@ from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.metrics import char_width, row_height
 from asymmetry.gui.styles.typography import SIZE_NUMERIC
 from asymmetry.gui.styles.widgets import (
-    FIT_VERDICT_CHIP_COLOURS,
-    NEUTRAL_CHIP_COLOURS,
     VERDICT_CHIP_OBJECT_NAME,
     build_primary_button_qss,
     build_segmented_button_qss,
     error_html,
+    fit_quality_chip_appearance,
     fit_quality_chip_html,
     fit_quality_tooltip,
     info_html,
@@ -998,7 +997,7 @@ class GlobalFitTab(FitTabBase):
             n_clean += clean
             summary = _fit_summary(result)
             summaries.append(summary)
-            quality = summary["quality"]
+            _, colours = fit_quality_chip_appearance(summary["quality"])
             statistic = format_fit_statistic(summary["reduced_chi_squared"], ".3g")
             tooltip = spectral_weighting_detail(summary.get("input_attribution"))
             tooltip = (
@@ -1008,11 +1007,7 @@ class GlobalFitTab(FitTabBase):
                 MemberChip(
                     run=int(member),
                     text=f"{member} {'✓' if clean else '⚠'} {statistic}".rstrip(),
-                    colours=(
-                        FIT_VERDICT_CHIP_COLOURS[quality["verdict"]]
-                        if quality is not None
-                        else NEUTRAL_CHIP_COLOURS
-                    ),
+                    colours=colours,
                     tooltip="\n".join(
                         part for part in (tooltip, summary["quality_reason"]) if part
                     ),

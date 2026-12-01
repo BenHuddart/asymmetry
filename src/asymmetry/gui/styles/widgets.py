@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.fit_quality import format_fit_confidence
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.typography import SIZE_NUMERIC, header_font, section_label_font
@@ -622,12 +623,6 @@ def success_html(label: str, *, detail: str | None = None) -> str:
     return html
 
 
-#: Colour per χ² verdict. ``good`` = green; ``poor`` (χ² too high) = error red;
-#: ``overdone`` (χ² suspiciously low — overestimated errors / over-flexible model)
-#: = accent, reading as "suspicious", not "bad". Mirrors WiMDA's green/chocolate/
-#: purple scheme onto the Asymmetry palette.
-_FIT_VERDICT_COLOURS = {"good": tokens.OK, "poor": tokens.ERROR, "overdone": tokens.ACCENT}
-
 #: objectName scoping the standalone verdict chip's QSS — a widget carrying the
 #: same verdict as :func:`fit_quality_chip_html` where there is no surrounding
 #: rich-text line to inline it into (the trend card's χ²ᵣ chip, and the same
@@ -637,14 +632,24 @@ VERDICT_CHIP_OBJECT_NAME = "benchVerdictChip"
 #: (background, border, text) per χ² verdict. The text colour is the inline
 #: chip's, so both renderings of one verdict always agree.
 FIT_VERDICT_CHIP_COLOURS = {
-    "good": (tokens.SUCCESS_BG, tokens.SUCCESS_BORDER, _FIT_VERDICT_COLOURS["good"]),
-    "poor": (tokens.ERROR_BG, tokens.ERROR, _FIT_VERDICT_COLOURS["poor"]),
-    "overdone": (tokens.ACCENT_SOFT, tokens.ACCENT, _FIT_VERDICT_COLOURS["overdone"]),
+    "good": (tokens.SUCCESS_BG, tokens.SUCCESS_BORDER, tokens.OK),
+    "poor": (tokens.ERROR_BG, tokens.ERROR, tokens.ERROR),
+    "overdone": (tokens.ACCENT_SOFT, tokens.ACCENT, tokens.ACCENT),
 }
 
 #: Verdict-chip colours when no verdict applies — ν < 1, or an error mode for
 #: which χ²ᵣ carries no goodness information.
 NEUTRAL_CHIP_COLOURS = (tokens.SURFACE_ALT, tokens.BORDER, tokens.TEXT_MUTED)
+
+
+def fit_quality_chip_appearance(quality: dict | None) -> tuple[str | None, tuple[str, str, str]]:
+    """Return the fit-quality label and (background, border, text) colours."""
+    if not quality or not quality.get("verdict"):
+        return None, NEUTRAL_CHIP_COLOURS
+    if quality.get("marginal"):
+        return "near-ideal (band-tight)", (tokens.WARN_SOFT, tokens.WARN, tokens.WARN)
+    verdict = str(quality["verdict"])
+    return verdict, FIT_VERDICT_CHIP_COLOURS.get(verdict, NEUTRAL_CHIP_COLOURS)
 
 
 def verdict_chip_qss(colours: tuple[str, str, str], *, widget: str = "QPushButton") -> str:
@@ -674,25 +679,12 @@ def fit_quality_chip_html(quality: dict | None, params_at_bound: list[str] | Non
     :func:`~asymmetry.core.fitting.result_summary.fit_result_summary` (verdict +
     target band + ``marginal`` hint); ``params_at_bound`` is its
     ``"params_at_bound"`` list. Renders, as available, a χ² verdict chip and an
-    "at bound" chip. A χ²ᵣ that is numerically near 1 but reads poor/overdone only
-    because the band tightens at high ν (``marginal``) is shown amber as
-    "<verdict> (marginal)" rather than alarming red/accent. Returns "" when there
-    is nothing to show.
+    "at bound" chip. Marginal verdicts appear amber. Returns "" when there is
+    nothing to show.
     """
     chips = ""
-    if quality and quality.get("verdict"):
-        verdict = str(quality["verdict"])
-        if quality.get("marginal"):
-            # χ²ᵣ is numerically within ~0.2 of 1 (a good fit) and reads
-            # poor/overdone only because the confidence band tightens at high ν.
-            # Lead with a neutral phrase so the at-a-glance chip isn't alarming;
-            # the verdict and the full explanation remain in the hover tooltip
-            # (P3-1, presentation only — the band math is unchanged).
-            colour = tokens.WARN
-            label = "near-ideal (band-tight)"
-        else:
-            colour = _FIT_VERDICT_COLOURS.get(verdict, tokens.TEXT_MUTED)
-            label = verdict
+    label, (_, _, colour) = fit_quality_chip_appearance(quality)
+    if label is not None:
         chips += f' · <span style="color:{colour};font-weight:600;">{label}</span>'
     if params_at_bound:
         chips += f' · <span style="color:{tokens.WARN};font-weight:600;">at bound</span>'
@@ -722,10 +714,10 @@ def fit_quality_tooltip(
                 f"“{verdict}” only because the band is tight at this ν."
             )
         if low is not None and high is not None and confidence is not None:
-            pct = int(round(float(confidence) * 100))
+            percentage = format_fit_confidence(float(confidence))
             band = f"{float(low):.3f}–{float(high):.3f}"
             nu = f" (ν = {int(dof)})" if dof is not None else ""
-            lines.append(f"A good fit's reduced statistic falls in [{band}] at {pct}%{nu}.")
+            lines.append(f"A good fit's reduced statistic falls in [{band}] at {percentage}{nu}.")
             # Defuse the "poor at χ²ᵣ≈1.08" alarm for high-statistics muon data: the
             # band is a confidence interval that tightens with ν, so a near-unity χ²ᵣ
             # can read "poor" yet be a good fit. Clarity only — the band math is unchanged.
