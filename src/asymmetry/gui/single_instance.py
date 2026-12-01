@@ -10,8 +10,10 @@ from stat import S_ISDIR
 from struct import Struct
 from time import sleep
 
-from PySide6.QtCore import QDeadlineTimer, QLockFile, QStandardPaths, QTimer, Slot
+from PySide6.QtCore import QDeadlineTimer, QLockFile, QTimer, Slot
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+from asymmetry.gui.utils import app_data
 
 WAYLAND_ACTIVATION_TOKEN = "XDG_ACTIVATION_TOKEN"
 
@@ -99,10 +101,7 @@ class PrimaryInstance(QLocalServer):
 def _runtime_directory() -> Path:
     if os.name == "nt":
         # AppDataLocation can roam across hosts. Named pipes are host-local.
-        local_data = QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.AppLocalDataLocation
-        )
-        runtime = Path(local_data) / "runtime"
+        runtime = app_data.app_data_dir(local=True) / "runtime"
         runtime.mkdir(parents=True, exist_ok=True)
         return runtime
 
