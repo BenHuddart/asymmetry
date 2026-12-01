@@ -109,6 +109,17 @@ floor (two bins continuous, three bins pulsed) and the median feature width.
 Prompt FWHM, pulsed 10–90 % rise width, spread, and thresholds are descriptive
 diagnostics, not confidence intervals, localisation limits, or calibration tests.
 
+* ``First good bin N is at or before the detected t0 (bin M)`` appears when the
+  good window starts on or before the detected anchor.
+* ``First good bin N is inside the muon pulse (peak at bin M)`` appears for a
+  pulsed source when the window starts on or before the peak of the summed raw
+  counts. The sum uses the selected forward and backward detectors after
+  exclusions, aligned on their common observed bins using the selected t0
+  policy's detector anchors. The earliest bin wins when several bins share
+  the maximum. In **Grouping**, this check is available for a run with one
+  raw acquisition or for a selected **Red** or **Green** period with one raw
+  acquisition.
+
 **Find t0** fills the **Manual** common offset from the cached selected estimate.
 It is available after the raw scan completes; **Apply** commits the request.
 Use **Auto-detect** to apply each channel's own estimated anchor rather than a

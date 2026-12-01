@@ -383,7 +383,7 @@ def test_override_edits_keep_frozen_history_without_record_codec_work(qapp, monk
     monkeypatch.setattr(codec, "calibration_payload", encoding)
     for value in (2, 3, 4):
         dialog._bunch_spin.setValue(value)
-        dialog._sync_override_draft_from_form(data.run_number)
+        assert dialog._override_drafts[data.run_number]["bunching_factor"] == value
     assert counts == {"restore": 0, "encode": 0}
     assert dialog._override_profiles[data.run_number].calibration_records[0] is original
     dialog._clear_dirty()

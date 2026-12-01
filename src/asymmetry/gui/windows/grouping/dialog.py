@@ -86,7 +86,6 @@ from asymmetry.core.transform import (
     binning_spec,
     effective_detector_t0_bins,
     effective_group_indices,
-    excluded_detector_indices,
     good_frames,
     parse_detector_list,
     parse_group_detectors,
@@ -1298,7 +1297,7 @@ class GroupingDialog(TimingControls, QDialog):
         self._apply_btn.setAutoDefault(False)
         self._apply_btn.setDefault(False)
         self._apply_btn.clicked.connect(self._on_apply)
-        self._preview_pane.preview_changed.connect(self._update_apply_enabled)
+        self._preview_pane.preview_changed.connect(self._on_preview_changed)
         self._preview_pane.reference_scales_resolved.connect(
             self._background_section.set_scale_summaries
         )
@@ -1724,7 +1723,12 @@ class GroupingDialog(TimingControls, QDialog):
         if target == "profile":
             self._draft_dirty = True
         else:
-            self._sync_override_draft_from_form(int(target))
+            excluded = self._current_excluded_detectors(show_warning=False)
+            if excluded is None:
+                return
+            self._sync_override_draft(
+                int(target), self._current_grouping_payload(excluded=excluded)
+            )
             newly_dirty = int(target) not in self._override_dirty_runs
             self._override_dirty_runs.add(int(target))
             self._scope_panel.mark_override_dirty(int(target), True)
@@ -1732,9 +1736,8 @@ class GroupingDialog(TimingControls, QDialog):
                 # Reflect the new override in the Apply blast-radius label.
                 self._update_apply_enabled()
 
-    def _sync_override_draft_from_form(self, run_number: int) -> None:
-        """Capture the live form payload into *run_number*'s override draft."""
-        payload = self._current_grouping_payload()
+    def _sync_override_draft(self, run_number: int, payload: dict[str, Any]) -> None:
+        """Store a parsed form payload in the selected run's override draft."""
         source = self._override_profiles[int(run_number)]
         self._override_profiles[int(run_number)] = profile_from_form_payload(
             payload,
@@ -1760,7 +1763,7 @@ class GroupingDialog(TimingControls, QDialog):
         payload = self._current_grouping_payload()
         target = self._editing_target()
         if target != "profile":
-            self._sync_override_draft_from_form(int(target))
+            self._sync_override_draft(int(target), payload)
             return
         assert self._fingerprint is not None
         color = self._draft.color
@@ -3297,7 +3300,7 @@ class GroupingDialog(TimingControls, QDialog):
         self._binning_mode_combo.currentIndexChanged.connect(self._mark_dirty)
         self._bin0_spin.valueChanged.connect(self._mark_dirty)
         self._bin10_spin.valueChanged.connect(self._mark_dirty)
-        self._exclude_edit.textEdited.connect(self._mark_dirty)
+        self._exclude_edit.textEdited.connect(self._on_exclusions_edited)
         # The t0 mode selector is a *shareable* profile choice, so it dirties the
         # draft (unlike the per-run t0/t_good spins). A manual t0 value likewise
         # dirties the draft, but only while Manual mode is selected.
@@ -3765,7 +3768,6 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _refresh_preview(self, *args: object) -> None:
         """Snapshot form inputs; profile resolution and reduction run on the worker."""
-        self._refresh_t0_line()
         self._refresh_good_window_line()
         pane = getattr(self, "_preview_pane", None)
         if pane is None:
@@ -3786,7 +3788,7 @@ class GroupingDialog(TimingControls, QDialog):
             pane.show_unavailable()
             return
         try:
-            payload = self._current_grouping_payload()
+            payload = self._current_grouping_payload(excluded=self._parse_excluded_detectors())
             if not {"forward_group", "backward_group"} <= payload.keys():
                 raise ValueError("Select two independent groups or choose an appropriate preset.")
             profile = profile_from_form_payload(
@@ -3823,24 +3825,13 @@ class GroupingDialog(TimingControls, QDialog):
             metadata=metadata, grouping=run.grouping, instrument_choice=run.instrument_choice
         )
         self._sync_compare_surfaces()
-        searches = {
-            int(mode == "green"): self._t0_search_cache.get(self._t0_cache_key(mode))
-            for mode in self._timing_period_modes()
-        }
-        if any(search is None for search in searches.values()) and (
-            profile.t0_policy.mode == "auto_detect"
-            or any(
-                self._t0_preview_run(mode).grouping.get("t0_source") == "missing"
-                or "missing" in self._t0_preview_run(mode).grouping.get("detector_t0_sources", [])
-                for mode in self._timing_period_modes()
-            )
-        ):
+        searches = self._preview_timing_searches(automatic=profile.t0_policy.mode == "auto_detect")
+        if searches is None:
             pane.show_error("Automatic t0 pending raw-channel search.")
             return
         pane.request_preview_from_profile(
-            timing_searches={
-                index: search for index, search in searches.items() if search is not None
-            },
+            timing_searches=searches,
+            pulse_check=self._preview_pulse_check(),
             profile=profile,
             run=run,
             facility=facility,
@@ -4425,36 +4416,33 @@ class GroupingDialog(TimingControls, QDialog):
         raw = grouping.get("excluded_detectors")
         self._exclude_edit.setText(",".join(str(v) for v in raw) if raw else "")
 
-    def _excluded_index_set(self) -> set[int]:
-        """0-based indices of currently excluded detectors (empty on parse error)."""
-        ids = self._current_excluded_detectors() or []
-        return set(excluded_detector_indices({"excluded_detectors": ids}))
-
     def _filtered_group_indices(self, gid: int) -> list[int]:
         """Resolve the editor's membership through the core user-input boundary."""
         return effective_group_indices(
             {
                 "groups": {gid: shift_channel_entries(self._groups.get(gid, []), 1)},
-                "excluded_detectors": self._current_excluded_detectors() or [],
+                **self._exclusion_payload(),
             },
             gid,
             n_histograms=len(self._run.histograms),
         )
 
-    def _current_excluded_detectors(self) -> list[int] | None:
-        """Parse the exclusion field; warn and return None on bad input."""
+    def _parse_excluded_detectors(self) -> list[Any]:
+        """Read the detector IDs without opening a dialog."""
         seed = self._last_resolved_seed or {}
         authored = seed.get("excluded_detectors", [])
         rendered = ",".join(str(v) for v in authored)
         if self._exclude_edit.text() == rendered and not self._exclude_edit.isModified():
             return list(authored)
-        text = self._exclude_edit.text().strip()
-        if not text:
-            return []
+        return parse_detector_list(self._exclude_edit.text())
+
+    def _current_excluded_detectors(self, *, show_warning: bool = True) -> list[Any] | None:
+        """Return None for invalid text and warn when requested by an action."""
         try:
-            return parse_detector_list(text)
+            return self._parse_excluded_detectors()
         except ValueError as exc:
-            QMessageBox.warning(self, "Detector Exclusion", str(exc))
+            if show_warning:
+                QMessageBox.warning(self, "Detector Exclusion", str(exc))
             return None
 
     def _on_find_t0(self) -> None:
@@ -5014,7 +5002,7 @@ class GroupingDialog(TimingControls, QDialog):
             if combo.currentData() is not None
         }
 
-    def _current_grouping_payload(self) -> dict[str, Any]:
+    def _current_grouping_payload(self, *, excluded: list[Any] | None = None) -> dict[str, Any]:
         """Build the current grouping payload from UI controls."""
         forward_gid = int(self._forward_combo.currentData() or 1)
         backward_gid = int(self._backward_combo.currentData() or 2)
@@ -5084,7 +5072,7 @@ class GroupingDialog(TimingControls, QDialog):
             }
             | self._background_section.details()
             | self._binning_payload()
-            | self._exclusion_payload()
+            | (self._exclusion_payload() if excluded is None else {"excluded_detectors": excluded})
             | (
                 {"background_run": dict(self._background_run_payload)}
                 if self._current_background_mode() == "reference_run"
@@ -5193,10 +5181,13 @@ class GroupingDialog(TimingControls, QDialog):
         return payload
 
     def _exclusion_payload(self) -> dict[str, Any]:
-        # Always present: an empty list explicitly clears exclusions, so the
-        # apply path never has to guess between "cleared" and "unspecified".
-        ids = self._current_excluded_detectors() or []
-        return {"excluded_detectors": [int(v) for v in ids]}
+        """Keep the draft's detector membership until the exclusion text is valid."""
+        excluded = self._current_excluded_detectors(show_warning=False)
+        if excluded is None:
+            target = self._editing_target()
+            draft = self._draft if target == "profile" else self._override_profiles[int(target)]
+            excluded = list(draft.excluded_detectors)
+        return {"excluded_detectors": excluded}
 
     def _profile_broadcast_payload(self) -> dict[str, Any]:
         """Read shared settings independently of an override editor’s acquired data."""

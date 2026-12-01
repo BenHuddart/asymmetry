@@ -31,7 +31,6 @@ from asymmetry.core.transform import (
     corrected_grouped_counts,
     correction_flags_from_grouping,
     effective_group_indices,
-    resolve_background_mode,
     resolve_facility,
 )
 from asymmetry.core.transform.corrections import (
@@ -42,13 +41,17 @@ from asymmetry.core.transform.corrections import (
 from asymmetry.core.transform.grouping import grouping_balances
 from asymmetry.core.transform.rebin import binning_spec
 from asymmetry.core.transform.reduce import reduce_period_asymmetry
-from asymmetry.core.transform.t0 import RunT0Search
+from asymmetry.core.transform.t0 import RunT0Search, selected_pulse_peak
 from asymmetry.core.utils.constants import PeriodMode
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import make_warning_banner
 from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
 from asymmetry.gui.utils.plot_decimation import decimate_for_preview as _decimate_for_preview
-from asymmetry.gui.utils.plot_decimation import preview_stride as _preview_stride
+from asymmetry.gui.windows.grouping.preview_data import (
+    CountsCurves,
+    PreviewPulseCheck,
+    preview_counts,
+)
 
 #: Debounce window for coalescing rapid edits before a recompute.
 _DEBOUNCE_MS = 300
@@ -184,38 +187,7 @@ class _PreviewRequest:
     compare_stage: str | None = None
     resolved_reference: BackgroundReference | None = None
     timing_searches: dict[int, RunT0Search] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class CountsCurves:
-    """Decimated observed bin-centre spectra in μs, with undecimated marker edges."""
-
-    #: Bin-centre times of the drawn bins, in µs after t0.
-    time: np.ndarray
-    forward: np.ndarray
-    backward: np.ndarray
-    #: Bin width in µs (undecimated — one histogram bin, not one drawn sample).
-    bin_width: float
-    #: Undecimated length; the view ends at the trailing acquisition-bin edge.
-    n_bins: int
-    #: Resolved common t0 bin, and the good window's inclusive bin bounds.
-    t0_bin: int
-    first_good: int
-    last_good: int
-    #: Constant F/B counts per bin; None for reference spectra or no subtraction.
-    background_level: tuple[float, float] | None
-    background_mode: str
-    #: Only deadtime/background ghosts alter counts; all views share one stride.
-    ghost_forward: np.ndarray | None = None
-    ghost_backward: np.ndarray | None = None
-
-    def bin_edge_time(self, bin_index: int) -> float:
-        """Leading edge of bin *bin_index*, on the same axis as :attr:`time`.
-
-        ``time[0]`` is bin 0's centre (the stride always keeps sample 0), so the
-        histogram's origin sits half a bin before it.
-        """
-        return (bin_index - 0.5) * self.bin_width + float(self.time[0])
+    pulse_check: PreviewPulseCheck | None = None
 
 
 @dataclass(frozen=True)
@@ -234,6 +206,7 @@ class _PreviewResult:
     compare_stage: str | None = None
     centre: tuple[float, float] | None = None
     corrections: tuple[CorrectionOutcomes, ...] = (CorrectionOutcomes(),)
+    pulse_peak_bin: int | None = None
 
 
 class GroupingPreviewPane(QWidget):
@@ -370,6 +343,7 @@ class GroupingPreviewPane(QWidget):
         compare_stage: str | None = None,
         resolved_reference: BackgroundReference | None = None,
         timing_searches: dict[int, RunT0Search] | None = None,
+        pulse_check: PreviewPulseCheck | None = None,
     ) -> None:
         """Queue worker resolution of a copied profile and run snapshot."""
         histograms = list(run.histograms) if run is not None and run.histograms else []
@@ -391,12 +365,18 @@ class GroupingPreviewPane(QWidget):
                 compare_stage=compare_stage,
                 resolved_reference=resolved_reference,
                 timing_searches=dict(timing_searches or {}),
+                pulse_check=pulse_check,
             )
         )
 
     @property
     def _last_result(self) -> _PreviewResult | None:
         return self._state if isinstance(self._state, _PreviewResult) else None
+
+    @property
+    def pulse_peak_bin(self) -> int | None:
+        result = self._last_result
+        return result.pulse_peak_bin if result is not None else None
 
     @property
     def corrections_complete(self) -> bool:
@@ -992,6 +972,17 @@ def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResu
     use_deadtime = flags.use_deadtime
     use_background = flags.use_background
     facility = request.facility or resolve_facility(grouping=grouping)
+    pulse_check = request.pulse_check
+    pulse_peak_bin = (
+        selected_pulse_peak(
+            pulse_check.histograms,
+            pulse_check.grouping,
+            pulse_check.search,
+            cancel_check=partial(check_task_cancelled, worker),
+        )
+        if pulse_check is not None
+        else None
+    )
 
     mode = grouping.get("period_mode", PeriodMode.RED)
     if mode in (PeriodMode.GREEN_MINUS_RED, PeriodMode.GREEN_PLUS_RED):
@@ -1029,6 +1020,7 @@ def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResu
             alpha=alpha,
             beta=beta,
             corrections=tuple(reduced.corrections.values()),
+            pulse_peak_bin=pulse_peak_bin,
         )
 
     def _reduce(dt: bool, bg: bool):
@@ -1049,7 +1041,6 @@ def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResu
         )
 
     corrected = _reduce(use_deadtime, use_background)
-    first_good, last_good = corrected.window.first, corrected.window.last
     alpha, beta = grouping_balances(grouping)
 
     time, asymmetry, error = _form_asymmetry(corrected, grouping, alpha, beta=beta)
@@ -1082,46 +1073,14 @@ def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResu
         time=time,
         asymmetry=asymmetry,
         error=error,
-        counts=_counts_curves(corrected, ghost_counts, grouping, first_good, last_good),
+        counts=preview_counts(corrected, ghost_counts, grouping, max_points=_MAX_PREVIEW_POINTS),
         alpha=alpha,
         beta=beta,
         baseline=baseline,
         compare_stage=compare,
         centre=centre,
         corrections=(corrected.corrections,),
-    )
-
-
-def _counts_curves(
-    corrected: ForwardBackwardCounts,
-    ghost: ForwardBackwardCounts | None,
-    grouping: dict[str, Any],
-    first_good: int,
-    last_good: int,
-) -> CountsCurves:
-    """Keep observed centres (k + ½)w − t0 and undecimated window edges in μs."""
-    n = int(corrected.forward.counts.size)
-    step = _preview_stride(n, _MAX_PREVIEW_POINTS)
-    bins = np.arange(0, n, step, dtype=np.float64)
-    ghost_forward = (
-        None if ghost is None else np.asarray(ghost.forward.counts[::step], dtype=np.float64)
-    )
-    ghost_backward = (
-        None if ghost is None else np.asarray(ghost.backward.counts[::step], dtype=np.float64)
-    )
-    return CountsCurves(
-        time=(bins + 0.5) * corrected.bin_width_us - corrected.t0_time_us,
-        forward=np.asarray(corrected.forward.counts[::step], dtype=np.float64),
-        backward=np.asarray(corrected.backward.counts[::step], dtype=np.float64),
-        bin_width=float(corrected.bin_width_us),
-        n_bins=n,
-        t0_bin=int(corrected.common_t0_bin),
-        first_good=first_good,
-        last_good=last_good,
-        background_level=corrected.background_level,
-        background_mode=resolve_background_mode(grouping),
-        ghost_forward=ghost_forward,
-        ghost_backward=ghost_backward,
+        pulse_peak_bin=pulse_peak_bin,
     )
 
 
