@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.composite import QUADRATURE_OPERATOR, UnknownComponentError
 from asymmetry.core.fitting.experiment_design import (
     NextPointSuggestion,
@@ -164,15 +165,10 @@ _Y_PARAM_UNITS = {
 }
 
 _PARAM_UNITS = {
-    "a": None,
-    "b": None,
-    "c": None,
     "f": "us^-1",
     "A": "MHz",
     "D": "MHz",
     "nu": "MHz",
-    "m": None,
-    "tau": "(x units)",
     "B0": "G",
     "Bwid": "G",
     "Tc": "K",
@@ -208,62 +204,24 @@ def _base_param_name(name: str) -> str:
     return match.group(1) if match else name
 
 
-def _x_unit(x_key: str) -> str | None:
-    if x_key == "field":
-        return "G"
-    if x_key == "temperature":
-        return "K"
-    if x_key == "run":
-        return "run"
-    return None
-
-
-def _y_unit(parameter_name: str) -> str | None:
-    return _Y_PARAM_UNITS.get(_base_param_name(parameter_name))
-
-
-def _format_param_label(name: str, x_key: str, parameter_name: str) -> str:
-    """Return display label with units for range-parameter table."""
+def _format_model_param_label(
+    model: ParameterCompositeModel, name: str, x_unit: str | None, y_unit: str | None
+) -> str:
     base = _base_param_name(name)
-    y_unit = _y_unit(parameter_name)
-    x_unit = _x_unit(x_key)
-
     if base == "tau":
         unit = x_unit or "(x units)"
     elif base == "m":
-        if y_unit and x_unit:
-            unit = f"{y_unit} / {x_unit}"
-        elif y_unit:
-            unit = f"{y_unit} / x"
-        else:
-            unit = "(y units / x unit)"
+        if any(
+            component.name == "Redfield" and name in mapping.values()
+            for mapping, component in zip(model._param_mappings, model.components, strict=True)
+        ):
+            return name
+        unit = f"{y_unit} / {x_unit or 'x'}" if y_unit else "(y units / x unit)"
     elif base in {"a", "b", "c"}:
         unit = y_unit or "(y units)"
     else:
         unit = _PARAM_UNITS.get(base)
-
     return f"{name} [{unit}]" if unit else name
-
-
-def _format_model_param_label(
-    model: ParameterCompositeModel,
-    name: str,
-    x_key: str,
-    parameter_name: str,
-) -> str:
-    """Return display label for a specific model parameter.
-
-    Keeps Redfield exponent ``m`` unitless while using unit-aware labels for
-    all other parameters.
-    """
-    component_for_param: dict[str, str] = {}
-    for mapping, component in zip(model._param_mappings, model.components, strict=True):
-        for unique_name in mapping.values():
-            component_for_param[unique_name] = component.name
-
-    if _base_param_name(name) == "m" and component_for_param.get(name) == "Redfield":
-        return name
-    return _format_param_label(name, x_key, parameter_name)
 
 
 def _component_pool_for_context(x_key: str, parameter_name: str) -> list[str]:
@@ -538,6 +496,10 @@ class ModelFitDialog(QDialog):
         x_label: str | None = None,
         model_memory: dict[str, str] | None = None,
         width_context: TrendWidthContext | None = None,
+        axis_transforms: tuple[AxisTransform, AxisTransform] = (
+            AxisTransform.identity(),
+            AxisTransform.identity(),
+        ),
     ) -> None:
         super().__init__(parent)
 
@@ -553,6 +515,13 @@ class ModelFitDialog(QDialog):
         self._parameter_name = parameter_name
         self._x_key = x_key
         self._x_display = x_display
+        x_transform, y_transform = axis_transforms
+        self._x_unit = x_transform.transformed_unit(
+            {"field": "G", "temperature": "K", "run": "run"}.get(x_key)
+        )
+        self._y_unit = y_transform.transformed_unit(
+            _Y_PARAM_UNITS.get(_base_param_name(parameter_name))
+        )
         self._component_pool = _component_pool_for_context(x_key, parameter_name)
         self._x = np.asarray(x_values, dtype=float)
         self._y = np.asarray(y_values, dtype=float)
@@ -1469,11 +1438,9 @@ class ModelFitDialog(QDialog):
     def _range_bounds_text(self, fit_range: ModelFitRange) -> str:
         """Compact bounds string for a card, e.g. "[12–40] ∪ [55–88] K".
 
-        The card is now the range selector, so this is the sole authority for a
-        range's rendered bounds. Appends the x-unit when the abscissa has one.
+        Bounds are in the fitted coordinate.
         """
-        unit = _x_unit(self._x_key)
-        suffix = f" {unit}" if unit else ""
+        suffix = f" {self._x_unit}" if self._x_unit else ""
         if fit_range.windows:
             union = " ∪ ".join(f"[{lo:.6g}–{hi:.6g}]" for lo, hi in fit_range.windows)
             return f"{union}{suffix}"
@@ -3374,8 +3341,8 @@ class ModelFitDialog(QDialog):
             display_name = _format_model_param_label(
                 fit_range.model,
                 param.name,
-                self._x_key,
-                self._parameter_name,
+                self._x_unit,
+                self._y_unit,
             )
             name_item = QTableWidgetItem(display_name)
             name_item.setData(Qt.ItemDataRole.UserRole, param.name)

@@ -90,11 +90,9 @@ _VARIABLE_TOKEN: Final = re.compile(rf"\b{re.escape(AXIS_VARIABLE)}\b")
 # letters/digits/greek/sub-super-scripts with no spaces or operators.
 _ATOMIC_LABEL: Final = re.compile(r"^[\w°-￿]+$")
 
-# A "simple" unit is a single atomic token optionally suffixed ``⁻¹`` (covers
-# every unit ``get_param_info`` emits: G, K, T, MHz, meV, µs⁻¹, …). Only such
-# units admit the trivial reciprocal/square unit algebra; anything else is
-# rendered by bracketing the whole dimensioned quantity.
-_SIMPLE_UNIT: Final = re.compile(r"^([^\s()²³⁴⁵⁶⁷⁸⁹⁻]+)(⁻¹)?$")
+# Reciprocal and squared units follow directly from a single token with an
+# optional inverse exponent. Compound units keep the original quantity label.
+_SIMPLE_UNIT: Final = re.compile(r"^([^\s()²³⁴⁵⁶⁷⁸⁹⁻^/*·÷]+)(⁻¹|\^-1)?$")
 
 
 def _simple_unit(unit: str) -> tuple[str, bool] | None:
@@ -268,6 +266,21 @@ class AxisTransform:
         # Custom: splice the base label in for the axis variable.
         return _VARIABLE_TOKEN.sub(wrapped, self.expression_text)
 
+    def transformed_unit(self, unit: str | None) -> str | None:
+        """Return the fitted unit when it follows from the supplied unit."""
+        unit = (unit or "").strip()
+        if not unit or self.is_identity:
+            return unit or None
+        simple = _simple_unit(unit)
+        if simple is None:
+            return None
+        token, inverted = simple
+        if self.kind == RECIPROCAL:
+            return token if inverted else f"{token}⁻¹"
+        if self.kind == SQUARE:
+            return f"{token}⁻²" if inverted else f"{token}²"
+        return None
+
     def describe_with_unit(self, symbol: str, unit: str | None = None) -> str:
         """Return a *unit-aware* axis label for this transform.
 
@@ -281,26 +294,16 @@ class AxisTransform:
         """
         symbol = symbol.strip()
         unit = (unit or "").strip()
-        if self.is_identity:
-            return f"{symbol} ({unit})" if unit else symbol
+        fitted_unit = self.transformed_unit(unit)
+        if fitted_unit is not None:
+            return f"{self.describe(symbol)} ({fitted_unit})"
         if not unit:
             return self.describe(symbol)
 
-        sym = symbol if _atomic(symbol) else f"({symbol})"
         dimensioned = f"{symbol} ({unit})"
-        simple = _simple_unit(unit)
-
         if self.kind == RECIPROCAL:
-            if simple is not None:
-                token, inverted = simple
-                new_unit = token if inverted else f"{token}⁻¹"
-                return f"1/{sym} ({new_unit})"
             return f"1/[{dimensioned}]"
         if self.kind == SQUARE:
-            if simple is not None:
-                token, inverted = simple
-                new_unit = f"{token}⁻²" if inverted else f"{token}²"
-                return f"{sym}² ({new_unit})"
             return f"[{dimensioned}]²"
         if self.kind in (LOG, LOG10, SQRT):
             prefix = {LOG: "ln", LOG10: "log₁₀", SQRT: "√"}[self.kind]
