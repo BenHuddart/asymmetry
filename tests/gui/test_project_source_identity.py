@@ -2,13 +2,64 @@
 
 import pytest
 
-from asymmetry.core.data.acquisition import ContentIdentity, SourceBinding
+from asymmetry.core.data.acquisition import ContentIdentity, SourceBinding, SourceVerification
 from asymmetry.core.io import load
 from asymmetry.core.project import CURRENT_SCHEMA_VERSION, load_prepared_project, save_project
+from asymmetry.core.project.preparation import prepare_project
+from asymmetry.core.project.restore import ProjectAcquisitions, RestoredAcquisition
+from asymmetry.core.project.sources import ProjectSourceApplication
 from asymmetry.gui.mainwindow import MainWindow
 from tests.io.test_acquisition_content import acquisition
 
 pytestmark = pytest.mark.gui
+
+
+@pytest.mark.parametrize(
+    ("statuses", "lines"),
+    [
+        ((), ["Project sources: none to check."]),
+        (
+            ("matched", "matched", "matched", "matched", "missing"),
+            ["Project sources: 4 matched, 1 missing.", "Source for run 104 (sample): missing"],
+        ),
+        (
+            ("changed", "legacy_unknown", "unreadable"),
+            [
+                "Project sources: 1 unverified, 1 changed, 1 unreadable.",
+                "Source for run 100 (sample): changed",
+                "Source for run 102 (sample): unreadable",
+            ],
+        ),
+    ],
+)
+def test_project_restore_summarises_source_checks(qapp, monkeypatch, tmp_path, statuses, lines):
+    state = {
+        "schema_version": CURRENT_SCHEMA_VERSION,
+        "datasets": [
+            {"run_number": 100 + index, "source_file": f"run{100 + index}.nxs"}
+            for index in range(len(statuses))
+        ],
+    }
+    prepared = prepare_project(state)
+    facts = tuple(
+        SourceVerification(source, source.source_file, status)
+        for source, status in zip(prepared.sources, statuses, strict=True)
+    )
+    application = ProjectSourceApplication(prepared, facts, frozenset())
+    acquisitions = ProjectAcquisitions(tuple(RestoredAcquisition(None) for _ in facts), (), (), {})
+    window = MainWindow()
+    monkeypatch.setattr(
+        window, "_prepare_project_application", lambda *_: (application, acquisitions)
+    )
+    window.restore_project_state(state, str(tmp_path / "source.asymp"))
+
+    actual_lines = [
+        line.split("  ", maxsplit=1)[1] for line in window._log_panel.to_plain_text().splitlines()
+    ]
+    source_lines = [
+        line for line in actual_lines if line.startswith(("Project sources:", "Source "))
+    ]
+    assert source_lines == lines
 
 
 @pytest.mark.parametrize("known", [False, True])
