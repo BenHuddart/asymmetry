@@ -17,6 +17,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QCheckBox, QDialog
 
+from asymmetry.core.fitting.axis_transforms import IDENTITY, LOG, RECIPROCAL, AxisTransform
 from asymmetry.core.fitting.composite import QUADRATURE_OPERATOR
 from asymmetry.core.fitting.experiment_design import SuggestionCalibration
 from asymmetry.core.fitting.parameter_models import (
@@ -34,7 +35,6 @@ from asymmetry.gui.panels.model_fit_dialog import (
     ParameterModelBuilderDialog,
     _component_pool_for_context,
     _default_component_for_context,
-    _format_model_param_label,
 )
 from asymmetry.gui.widgets.component_info_dialog import build_component_info_html
 
@@ -113,42 +113,30 @@ def test_component_pool_filters_constant_vs_lambda_bg() -> None:
     assert "Lambda_bg" not in sigma_pool
 
 
-def test_format_model_param_label_redfield_m_is_unitless() -> None:
-    redfield = ParameterCompositeModel(["Redfield"], [])
-    linear = ParameterCompositeModel(["Linear"], [])
-
-    redfield_label = _format_model_param_label(redfield, "m", "field", "Lambda")
-    linear_label = _format_model_param_label(linear, "m", "field", "Lambda")
-
-    assert redfield_label == "m"
-    assert linear_label == "m [us^-1 / G]"
-
-
-def test_linear_model_slope_uses_x_and_y_units(qapp: QApplication) -> None:
-    x = np.linspace(5.0, 25.0, 8)
-    y = np.linspace(0.1, 0.3, 8)
-    yerr = np.full_like(x, 0.01)
-
-    model = ParameterCompositeModel(["Linear"], [])
+@pytest.mark.parametrize(
+    ("x_kind", "y_kind", "bounds", "slope", "intercept"),
+    [
+        (IDENTITY, IDENTITY, "[0.002–0.004] K", "m [us^-1 / K]", "b [us^-1]"),
+        (RECIPROCAL, RECIPROCAL, "[0.002–0.004] K⁻¹", "m [us / K⁻¹]", "b [us]"),
+        (RECIPROCAL, LOG, "[0.002–0.004] K⁻¹", "m [(y units / x unit)]", "b [(y units)]"),
+    ],
+)
+def test_linear_model_uses_fitted_axis_units(qapp, x_kind, y_kind, bounds, slope, intercept):
+    x = np.linspace(0.002, 0.004, 8)
+    model = ParameterCompositeModel(["Linear"])
     params = ParameterSet([Parameter("m", 0.01), Parameter("b", 0.2)])
-    fit = ParameterModelFit(
-        parameter_name="Lambda",
-        x_key="temperature",
-        ranges=[ModelFitRange(x_min=5.0, x_max=25.0, model=model, parameters=params)],
-    )
-
+    fit_range = ModelFitRange(x_min=x[0], x_max=x[-1], model=model, parameters=params)
     dlg = ModelFitDialog(
         parameter_name="Lambda",
         x_key="temperature",
         x_values=x,
-        y_values=y,
-        y_errors=yerr,
-        existing_fit=fit,
+        y_values=np.linspace(0.1, 0.3, 8),
+        y_errors=np.full_like(x, 0.01),
+        existing_fit=ParameterModelFit("Lambda", "temperature", [fit_range]),
+        axis_transforms=(AxisTransform.preset(x_kind), AxisTransform.preset(y_kind)),
     )
-
-    labels = [dlg._param_table.item(row, 0).text() for row in range(dlg._param_table.rowCount())]
-    assert any("m [us^-1 / K]" in text for text in labels)
-    assert any("b [us^-1]" in text for text in labels)
+    assert dlg._range_cards[0]._view.bounds_text == bounds
+    assert {dlg._param_table.item(row, 0).text() for row in range(2)} == {slope, intercept}
 
 
 @pytest.mark.parametrize(
