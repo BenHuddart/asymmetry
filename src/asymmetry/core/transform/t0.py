@@ -14,6 +14,7 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from asymmetry.core.data.bin_numbers import bin_index_base, display_bin_number
 from asymmetry.core.data.dataset import Histogram
 from asymmetry.core.instruments.source import SourceAssessment, assess_source
 
@@ -690,7 +691,7 @@ def assess_t0(
     from asymmetry.core.transform.grouping import acquired_pair_indices, common_t0_for_groups
 
     grouping = grouping if isinstance(grouping, dict) else {}
-    base = int(grouping.get("bin_index_base", 0))
+    base = bin_index_base(grouping)
     detector_t0_bins = effective_detector_t0_bins(histograms, grouping)
     try:
         forward_idx, backward_idx = acquired_pair_indices(grouping, n_histograms=len(histograms))
@@ -715,7 +716,10 @@ def assess_t0(
         return T0Assessment(
             level="error",
             delta_bins=None,
-            messages=(f"Time zero is bin {file_common + base}, outside the run's {n_bins} bins",),
+            messages=(
+                f"Time zero is bin {display_bin_number(file_common, base)}, "
+                f"outside the run's {n_bins} bins",
+            ),
             outlier_detectors=(),
         )
 
@@ -743,8 +747,9 @@ def assess_t0(
         )
         if abs(delta) > tol:
             messages.append(
-                f"Detected t0 is bin {detected_common + base}, file t0 is bin "
-                f"{file_common + base} — further apart than the {tol}-bin tolerance"
+                f"Detected t0 is bin {display_bin_number(detected_common, base)}, "
+                f"file t0 is bin {display_bin_number(file_common, base)} — further apart "
+                f"than the {tol}-bin tolerance"
             )
         outliers = tuple(
             index + 1
@@ -764,16 +769,16 @@ def assess_t0(
             first_good = int(first_good)
             if first_good <= detected_common:
                 messages.append(
-                    f"First good bin {first_good + base} is at or before the detected t0 "
-                    f"(bin {detected_common + base})"
+                    f"First good bin {display_bin_number(first_good, base)} is at or before "
+                    f"the detected t0 (bin {display_bin_number(detected_common, base)})"
                 )
             if search.strategy == "pulse_edge":
                 if pulse_peak_bin == "detect":
                     pulse_peak_bin = selected_pulse_peak(histograms, grouping, search)
                 if pulse_peak_bin is not None and first_good <= pulse_peak_bin:
                     messages.append(
-                        f"First good bin {first_good + base} is inside the muon pulse "
-                        f"(peak at bin {pulse_peak_bin + base})"
+                        f"First good bin {display_bin_number(first_good, base)} is inside "
+                        f"the muon pulse (peak at bin {display_bin_number(pulse_peak_bin, base)})"
                     )
 
     return T0Assessment(

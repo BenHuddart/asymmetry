@@ -264,6 +264,7 @@ class BasicsT0Scenario(CorpusScenario):
     def capture(self, ctx) -> Path:  # noqa: D401
         import numpy as np
 
+        from asymmetry.core.data.bin_numbers import bin_index_base, display_bin_number
         from asymmetry.gui.widgets.mpl_canvas import create_canvas
 
         run = load_corpus_datasets([_EMU_T0])[0].run
@@ -277,6 +278,7 @@ class BasicsT0Scenario(CorpusScenario):
 
         t0_bin = int(grouping["t0_bin"])
         first_good = int(grouping["first_good_bin"])
+        base = bin_index_base(grouping)
         t0_us = t0_bin * bin_width
         tgood_us = first_good * bin_width
 
@@ -296,14 +298,14 @@ class BasicsT0Scenario(CorpusScenario):
             color=tokens.TEXT_DIM,
             linestyle="--",
             linewidth=1.2,
-            label=f"t0 = {t0_us:.3f} µs (bin {t0_bin})",
+            label=f"t0 = {t0_us:.3f} µs (bin {display_bin_number(t0_bin, base)})",
         )
         axes.axvline(
             tgood_us,
             color=tokens.WARN,
             linestyle=":",
             linewidth=1.4,
-            label=f"tgood = {tgood_us:.3f} µs (bin {first_good})",
+            label=f"tgood = {tgood_us:.3f} µs (bin {display_bin_number(first_good, base)})",
         )
         axes.axvspan(t0_us, tgood_us, color=tokens.WARN, alpha=0.12)
         axes.set_xlabel("Time (µs)")

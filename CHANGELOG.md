@@ -194,6 +194,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   centre by floating-point rounding. Saved Single fit overlays cover the
   verified fitted centres.
 - **Diagnostic…** is available after the first fit of a freshly loaded run.
+- The Grouping window's counts preview numbers bins the same way as its
+  controls (1-based for ISIS NeXus files).
 - The pulsed-source t0 check no longer warns that the good window starts inside
   the muon pulse because of one detector's late peak.
 - The inspector keeps its width when you switch views, and View → Reset layout

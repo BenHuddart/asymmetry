@@ -44,6 +44,9 @@ class GroupingWindowCountsViewScenario(Scenario):
         dataset_a = make_ybco_knight_grouped()
         dataset_b = _renumbered(make_ybco_knight_grouped(seed=202), 7102)
 
+        for dataset in (dataset_a, dataset_b):
+            dataset.run.grouping["bin_index_base"] = 1
+
         # Two profiles for the fingerprint, one per sample — the same setup as
         # grouping_window_profile_editor, so the two scenarios read as the same
         # window in two states.
@@ -104,6 +107,11 @@ class GroupingWindowCountsViewScenario(Scenario):
         correction = pane._last_result.corrections[0].deadtime
         if correction.status != "applied" or "scope" not in correction.effective:
             raise RuntimeError("Counts preview must record required raw deadtime observations")
+        labels = {artist.get_text() for artist in pane._axes.texts}
+        t0 = dialog._t0_spin.value()
+        last_good = dialog._last_good_spin.value()
+        if not {f"t0 · bin {t0} (from file)", f"last good bin {last_good}"} <= labels:
+            raise RuntimeError("Counts annotations must match the one-based control values")
         _pump_events(80)
 
         pix = dialog.grab()

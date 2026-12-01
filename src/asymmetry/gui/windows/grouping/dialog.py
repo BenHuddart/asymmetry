@@ -40,6 +40,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.data.bin_numbers import (
+    bin_index_base,
+    display_bin_number,
+    internal_bin_index,
+)
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.instrument import (
     CANONICAL_VECTOR_AXES,
@@ -664,8 +669,8 @@ class GroupingDialog(TimingControls, QDialog):
         self._t0_mode_combo.setMaximumWidth(130)
 
         self._t0_spin = NoScrollSpinBox()
-        self._t0_spin.setRange(index_base, max_bin + index_base)
-        self._t0_spin.setValue(default_t0_internal + index_base)
+        self._t0_spin.setRange(index_base, display_bin_number(max_bin, index_base))
+        self._t0_spin.setValue(display_bin_number(default_t0_internal, index_base))
 
         # The always-on file-vs-detected line (D11): one read-only label under the
         # t0 row carrying the file t0, the detected t0 with its strategy/spread
@@ -763,7 +768,7 @@ class GroupingDialog(TimingControls, QDialog):
         self._last_good_spin = NoScrollSpinBox()
         self._last_good_spin.setRange(-2147483647, 2147483647)
         default_last_good = int(grouping.get("last_good_bin", max_bin))
-        self._last_good_spin.setValue(default_last_good + index_base)
+        self._last_good_spin.setValue(display_bin_number(default_last_good, index_base))
 
         # The t0 bin the two good-window spins are currently expressed against.
         # A Manual window is a pair of offsets from t0 (D2), so a t0 edit keeps
@@ -2528,11 +2533,7 @@ class GroupingDialog(TimingControls, QDialog):
                 if self._run is not None and isinstance(self._run.grouping, dict)
                 else {}
             )
-        raw_base = grouping.get("bin_index_base", 0)
-        try:
-            return 1 if int(raw_base) == 1 else 0
-        except (TypeError, ValueError):
-            return 0
+        return bin_index_base(grouping)
 
     def _default_t0_bin(self, grouping: dict[str, Any], max_bin: int) -> int:
         """Return initial internal t0 bin from grouping metadata or histograms."""
@@ -2559,15 +2560,10 @@ class GroupingDialog(TimingControls, QDialog):
             return 0
 
     def _effective_t0_for_preview_run(self) -> int:
-        """The internal t0 bin the t0 row currently resolves to for the preview run.
-
-        Whatever the t0 mode put in the spin — the run's file t0, a detected
-        one, or a manual override — this is the bin a Manual good window's
-        offsets are measured from, exactly as ``_apply_good_window_policy``
-        measures them from the effective ``t0_bin`` after the t0 policy ran.
-        """
+        """Read the zero-based t0 anchor that timing offsets are measured from."""
         max_bin = self._max_bin_index_for_reference_dataset()
-        return max(0, min(max_bin, int(self._t0_spin.value()) - self._bin_index_base()))
+        index = internal_bin_index(self._t0_spin.value(), self._bin_index_base())
+        return max(0, min(max_bin, index))
 
     def _on_t0_changed(self) -> None:
         """Keep authored offsets and omitted file endpoints through a timing edit."""
@@ -2631,13 +2627,9 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _set_good_window_spins(self, first_good: int, last_good: int) -> None:
         """Display resolved bounds without changing or clipping the authored request."""
-        base = self._bin_index_base()
-        t0_bin = self._effective_t0_for_preview_run()
-        offset = first_good - t0_bin
-        last = last_good
         for spin, value in (
-            (self._t_good_offset_spin, offset),
-            (self._last_good_spin, last + base),
+            (self._t_good_offset_spin, first_good - self._effective_t0_for_preview_run()),
+            (self._last_good_spin, display_bin_number(last_good, self._bin_index_base())),
         ):
             blocked = spin.blockSignals(True)
             try:
@@ -2723,7 +2715,7 @@ class GroupingDialog(TimingControls, QDialog):
             key, value = (
                 ("first_offset_bins", value)
                 if first
-                else ("last_offset_bins", value - self._bin_index_base() - t0)
+                else ("last_offset_bins", internal_bin_index(value, self._bin_index_base()) - t0)
             )
             self._draft.good_window_policy = replace(policy, **{key: value})
             spin.setSpecialValueText("")
@@ -2754,7 +2746,7 @@ class GroupingDialog(TimingControls, QDialog):
             )
             blocked = self._t0_spin.blockSignals(True)
             try:
-                self._t0_spin.setValue(max(0, min(max_bin, resolved)) + base)
+                self._t0_spin.setValue(display_bin_number(max(0, min(max_bin, resolved)), base))
             finally:
                 self._t0_spin.blockSignals(blocked)
         self._apply_t0_mode_to_controls()
@@ -2768,9 +2760,7 @@ class GroupingDialog(TimingControls, QDialog):
         """Convert the displayed anchor to a signed offset from selected acquired t0."""
         mode = self._current_t0_mode()
         if mode == "manual":
-            base = self._bin_index_base()
-            max_bin = self._max_bin_index_for_reference_dataset()
-            value = max(0, min(max_bin, int(self._t0_spin.value()) - base))
+            value = self._effective_t0_for_preview_run()
             return T0Policy(mode="manual", offset_bins=value - self._timing_base_for_preview_run())
         return T0Policy(mode=mode)
 
@@ -2824,12 +2814,10 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _resolve_good_bin_limits_from_controls(self) -> tuple[int, int, int, int]:
         """Return validated ``(t0_bin, t_good_offset, first_good_bin, last_good_bin)``."""
-        max_bin = self._max_bin_index_for_reference_dataset()
-        base = self._bin_index_base()
-        t0_bin = max(0, min(max_bin, int(self._t0_spin.value()) - base))
+        t0_bin = self._effective_t0_for_preview_run()
         t_good_offset = int(self._t_good_offset_spin.value())
         first_good_bin = t0_bin + t_good_offset
-        last_good_bin = int(self._last_good_spin.value()) - base
+        last_good_bin = internal_bin_index(self._last_good_spin.value(), self._bin_index_base())
         return t0_bin, t_good_offset, first_good_bin, last_good_bin
 
     def _run_is_overridden(self, run_number: int) -> bool:
@@ -2907,19 +2895,19 @@ class GroupingDialog(TimingControls, QDialog):
         self._refresh_beta_staleness()
         max_bin = self._max_bin_index_for_reference_dataset()
         index_base = self._bin_index_base(grouping)
-        self._t0_spin.setRange(index_base, max_bin + index_base)
+        self._t0_spin.setRange(index_base, display_bin_number(max_bin, index_base))
         self._t_good_offset_spin.setRange(-2147483647, 2147483647)
         self._last_good_spin.setRange(-2147483647, 2147483647)
         default_t0_internal = self._default_t0_bin(grouping, max_bin)
         default_t_good = self._default_t_good_offset(grouping, default_t0_internal, max_bin)
-        self._t0_spin.setValue(default_t0_internal + index_base)
+        self._t0_spin.setValue(display_bin_number(default_t0_internal, index_base))
         self._t_good_offset_spin.setValue(default_t_good)
         self._on_t0_changed()
         # Re-assert the t0 mode gating so from_file/auto_detect show the correct
         # per-run value and the spinbox read-only state survives the reseed.
         self._seed_t0_mode_from_draft()
         default_last_good = int(grouping.get("last_good_bin", max_bin))
-        self._last_good_spin.setValue(default_last_good + index_base)
+        self._last_good_spin.setValue(display_bin_number(default_last_good, index_base))
         self._bunch_spin.setValue(binning_spec(grouping).factor)
         self._deadtime_manual_values_us = self._initial_manual_deadtime_values(grouping)
         self._deadtime_manual_method = self._initial_manual_deadtime_method(grouping)
@@ -4465,7 +4453,7 @@ class GroupingDialog(TimingControls, QDialog):
         except ValueError as exc:
             QMessageBox.warning(self, "Find t0", str(exc))
             return
-        self._t0_spin.setValue(common + self._bin_index_base())
+        self._t0_spin.setValue(display_bin_number(common, self._bin_index_base()))
 
     def _update_map_periods_visibility(self) -> None:
         """Show Map periods… only when the reference run has 3+ periods."""
@@ -4976,7 +4964,7 @@ class GroupingDialog(TimingControls, QDialog):
         mode = self._current_t0_mode()
         if not checked:
             if mode == "manual":
-                offset = int(self._t0_spin.value()) - self._bin_index_base()
+                offset = internal_bin_index(self._t0_spin.value(), self._bin_index_base())
                 offset -= self._timing_base_for_preview_run(period_mode=previous_mode)
                 self._set_t0_spin_bin(self._timing_base_for_preview_run() + offset)
             return

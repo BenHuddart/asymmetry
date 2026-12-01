@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from asymmetry.core.data.bin_numbers import bin_index_base
 from asymmetry.core.data.dataset import Histogram
 from asymmetry.core.transform import ForwardBackwardCounts, resolve_background_mode
 from asymmetry.core.transform.t0 import RunT0Search
@@ -44,6 +45,8 @@ class CountsCurves:
     #: Only deadtime/background ghosts alter counts; all views share one stride.
     ghost_forward: np.ndarray | None = None
     ghost_backward: np.ndarray | None = None
+    #: File numbering used only in labels. The marker indices above are zero-based.
+    bin_index_base: int = 0
 
     def bin_edge_time(self, bin_index: int) -> float:
         """Leading edge of bin *bin_index*, on the same axis as :attr:`time`.
@@ -82,6 +85,7 @@ def preview_counts(
         last_good=corrected.window.last,
         background_level=corrected.background_level,
         background_mode=resolve_background_mode(grouping),
+        bin_index_base=bin_index_base(grouping),
         ghost_forward=ghost_forward,
         ghost_backward=ghost_backward,
     )

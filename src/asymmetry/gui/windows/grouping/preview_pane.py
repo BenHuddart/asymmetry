@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.data.bin_numbers import display_bin_number
 from asymmetry.core.data.dataset import Histogram, Run
 from asymmetry.core.io import background_reference_for_grouping
 from asymmetry.core.project.profiles import GroupingProfile, resolve_effective_grouping
@@ -400,13 +401,7 @@ class GroupingPreviewPane(QWidget):
         self.preview_changed.emit()
 
     def set_view(self, view: str) -> None:
-        """Draw the last result as *view* (``"asymmetry"`` / ``"counts"``).
-
-        A redraw, never a recompute: one worker pass produces both views (D8).
-        The user's pan/zoom is dropped, because a range chosen on a percent
-        asymmetry over the good window means nothing on a log counts axis over
-        the full histogram.
-        """
+        """Redraw the cached result with axis limits appropriate to the new view."""
         self._view = view
         self._user_view = None
         if self._last_result is not None:
@@ -748,9 +743,8 @@ class GroupingPreviewPane(QWidget):
         self._axes.axvspan(window_end, xlimits[1], color=tokens.SURFACE_HI, alpha=0.6, zorder=1)
 
         offset = counts.first_good - counts.t0_bin
-        # (x, colour, dash, label side, label height in axes fraction, label).
-        # The t0 and first-good labels sit at different heights because a small
-        # t_good offset puts their rules within a few pixels of each other.
+        base = counts.bin_index_base
+        # Stagger label heights so a small time offset does not make them overlap.
         rules = (
             (
                 0.0,
@@ -758,7 +752,7 @@ class GroupingPreviewPane(QWidget):
                 (0, (2, 2)),
                 "left",
                 0.03,
-                f"t0 · bin {counts.t0_bin} ({t0_mode_label})",
+                f"t0 · bin {display_bin_number(counts.t0_bin, base)} ({t0_mode_label})",
             ),
             (
                 window_start,
@@ -774,7 +768,7 @@ class GroupingPreviewPane(QWidget):
                 "solid",
                 "right",
                 0.03,
-                f"last good bin {counts.last_good}",
+                f"last good bin {display_bin_number(counts.last_good, base)}",
             ),
         )
         for x, color, dash, side, y, label in rules:

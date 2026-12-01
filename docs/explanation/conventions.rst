@@ -39,6 +39,19 @@ interface, the fitted parameters, and the exported data:
 The muon gyromagnetic ratio is taken as
 :math:`\gamma_\mu / 2\pi = 135.539` MHz/T.
 
+.. _bin-number-conventions:
+
+Bin numbers
+-----------
+
+The **Grouping** window uses the file's bin numbering in its controls,
+counts preview and time-zero diagnostics. The first acquisition bin is 1
+for ISIS NeXus files and 0 for PSI and ROOT files. A bin offset, such as
+**t_good Offset**, counts the distance between bins.
+
+The Python API and saved projects use zero-based bin indices. Both ends of a
+good-data bin window are inclusive.
+
 Physical constants
 ------------------
 
