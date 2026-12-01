@@ -347,13 +347,17 @@ def test_windows_requires_the_pipe_owner_to_match_the_lock(monkeypatch, old_qt, 
     assert allow_focus.call_args_list == ([call(owner[0])] if peer_pid == owner[0] else [])
 
 
-def test_wayland_token_is_present_only_during_the_activation_request(qapp, monkeypatch):
+@pytest.mark.parametrize("consumed", [False, True], ids=["present", "consumed"])
+def test_wayland_token_is_present_only_during_the_activation_request(qapp, monkeypatch, consumed):
+    from PySide6.QtCore import QProcessEnvironment
     from PySide6.QtWidgets import QApplication
 
     from asymmetry.gui.shell import ProjectShell
 
     key = "XDG_ACTIVATION_TOKEN"
     monkeypatch.setenv(key, "existing-token")
+    if consumed:
+        os.unsetenv(key)
     monkeypatch.setattr(QApplication, "platformName", lambda: "wayland")
     shell = ProjectShell()
     try:
@@ -362,6 +366,8 @@ def test_wayland_token_is_present_only_during_the_activation_request(qapp, monke
         monkeypatch.setattr(shell, "activateWindow", lambda: observed.append(os.environ[key]))
         shell.activate_existing(b"forwarded-token")
         assert observed == ["forwarded-token"]
-        assert os.environ[key] == "existing-token"
+        environment = QProcessEnvironment.systemEnvironment()
+        assert environment.contains(key) is not consumed
+        assert os.environ.get(key) == (None if consumed else "existing-token")
     finally:
         shell.close()
