@@ -16,6 +16,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication
 
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.data.ratio_validity import RatioReason, RatioValidity
 from asymmetry.core.fitting.fit_wizard import SelectionMetric
 from asymmetry.core.fitting.model_comparison import (
     CandidateSummary,
@@ -32,6 +33,7 @@ from asymmetry.gui.widgets.series_fit_canvas import (
     spread_labels,
 )
 from tests.core.test_model_comparison import _FIELDS, _RUNS, _assessment, _datasets
+from tests.core.test_seeding import _record_with_invalid_tail
 
 _LABELS = [f"{_FIELDS[run]:g} G" for run in _RUNS]
 _AXIS = [_FIELDS[run] for run in _RUNS]
@@ -74,6 +76,37 @@ def test_series_draws_one_marker_trace_per_run_in_graded_colours(qapp: QApplicat
     assert [line.get_color() for line in markers] == series_colours(_AXIS)
     texts = [text.get_text() for text in _overlay(canvas).texts]
     assert texts == _LABELS
+
+
+def test_overlay_excludes_invalid_ratios_from_markers_and_label_tail(qapp: QApplication) -> None:
+    dataset = _record_with_invalid_tail()
+    errors = dataset.error.copy()
+    errors[159] = 200.0
+    dataset = replace(dataset, error=errors)
+    canvas = _canvas()
+    canvas.set_series([dataset], ["1"], [0.0])
+
+    overlay = _overlay(canvas)
+    low, high = overlay.get_ylim()
+    assert -10.0 < low < high < 40.0
+    (markers,) = _markers(overlay)
+    np.testing.assert_array_equal(markers.get_xdata(), dataset.time[:160])
+    (label,) = overlay.texts
+    label_y = low + label.get_position()[1] * (high - low)
+    assert label_y == pytest.approx(5.0, abs=1.0)
+
+
+def test_overlay_with_no_usable_observations_has_no_markers_or_tail(qapp: QApplication) -> None:
+    record = _record_with_invalid_tail()
+    dataset = replace(
+        record, ratio_validity=RatioValidity(np.full(record.n_points, RatioReason.UNDEFINED))
+    )
+    canvas = _canvas()
+    canvas.set_series([dataset], ["1"], [0.0])
+
+    overlay = _overlay(canvas)
+    assert _markers(overlay) == []
+    assert len(overlay.texts) == 0
 
 
 def test_host_colours_replace_the_axis_gradient(qapp: QApplication) -> None:

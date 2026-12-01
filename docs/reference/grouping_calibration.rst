@@ -112,6 +112,11 @@ settings out to whichever runs happen to be checked:
 * **Live asymmetry preview** — updates automatically as you edit groups,
   :math:`\alpha`, binning, deadtime, or background, so the balancing effect of
   a change is visible immediately rather than only after Apply.
+  The vertical limits frame the usable observations and their uncertainties.
+  The α comparison uses the same observations for its weighted residual baseline.
+  Undefined and zero-variance bins remain in the preview trace for checking
+  the good-bin window. If every ratio is unusable, the limits frame the
+  diagnostic values.
 
 The editing target simply **follows the selected run**: pick a following run
 and your edits go to the profile draft; pick a released run and they go to that

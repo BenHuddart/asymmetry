@@ -30,7 +30,6 @@ from asymmetry.gui.windows.grouping.preview_pane import (
     CountsCurves,
     GroupingPreviewPane,
     PreviewFacts,
-    _decimate_for_preview,
 )
 
 
@@ -167,6 +166,54 @@ def test_pane_populates_for_synthetic_run(qapp: QApplication) -> None:
     assert "5001 (selected run)" in pane._status.text()
     curve = _last_curve(pane)
     assert curve.size > 0 and np.all(np.isfinite(curve))
+    pane.shutdown()
+
+
+@pytest.mark.parametrize("layout", ["invalid-tail", "odd-usable", "even-usable", "all-invalid"])
+def test_grouping_frames_usable_source_bins(qapp: QApplication, layout: str) -> None:
+    if layout == "invalid-tail":
+        bins = np.arange(200)
+        usable, decay = bins < 160, 0.03
+    else:
+        bins = np.arange(4000)
+        usable = (
+            (bins % 2 == 1)
+            if layout == "odd-usable"
+            else ((bins % 2 == 0) & (layout == "even-usable"))
+        )
+        decay = 0.002
+    asymmetry = np.where(usable, 0.05 + 0.2 * np.exp(-decay * bins), -1.0)
+    dataset = _histogram_dataset(forward=5000 * (1 + asymmetry), backward=5000 * (1 - asymmetry))
+    pane = GroupingPreviewPane()
+    preview = _reduce_preview(dataset, compare_stage="alpha")
+    pane._draw(preview)
+
+    curve = _last_curve(pane)
+    assert curve.size <= _MAX_PREVIEW_POINTS
+    assert np.all(np.diff(preview.time) > 0)
+    width = dataset.run.histograms[0].bin_width
+    drawn_bins = np.rint((preview.time - preview.time[0]) / width).astype(int)
+    drawn_asymmetry = asymmetry[drawn_bins]
+    np.testing.assert_allclose(curve, 100 * drawn_asymmetry)
+    np.testing.assert_allclose(
+        preview.error, np.where(usable[drawn_bins], np.sqrt(1 - drawn_asymmetry**2), 100)
+    )
+    assert -100.0 in curve
+    low, high = pane._axes.get_ylim()
+    if layout == "all-invalid":
+        assert -120.0 < low < -100.0 < high < -80.0
+        np.testing.assert_array_equal(curve, -100.0)
+        assert preview.centre is None
+        assert not any("residual baseline" in text for text in _axes_texts(pane))
+    else:
+        assert -10.0 < low < high < 40.0
+        assert np.any((low < curve) & (curve < high))
+        weights = 1 / (1 - asymmetry[usable] ** 2)
+        assert preview.centre == pytest.approx(
+            (100 * np.average(asymmetry[usable], weights=weights), np.sum(weights) ** -0.5)
+        )
+    if layout == "invalid-tail":
+        assert np.mean(curve[144:160]) == pytest.approx(5.0, abs=1.0)
     pane.shutdown()
 
 
@@ -544,59 +591,6 @@ def test_profile_with_empty_groups_surfaces_muted_error(qapp: QApplication) -> N
         pane.shutdown()
 
 
-# --------------------------------------------------------------------------- #
-# Preview decimation: bounds the GUI-thread errorbar draw on huge runs
-# --------------------------------------------------------------------------- #
-
-
-def test_decimate_for_preview_passes_through_small_curves() -> None:
-    """A curve at/below the cap is returned unchanged (no copy needed)."""
-    n = _MAX_PREVIEW_POINTS
-    time = np.arange(n, dtype=float)
-    asymmetry = np.linspace(0.0, 1.0, n)
-    error = np.full(n, 0.01)
-    out_t, out_a, out_e = _decimate_for_preview(time, asymmetry, error, _MAX_PREVIEW_POINTS)
-    assert out_t is time
-    assert out_a is asymmetry
-    assert out_e is error
-
-
-def test_decimate_for_preview_strides_large_curve_to_cap() -> None:
-    """A ~1M-point curve (the pathological case that froze the GUI) is bounded."""
-    n = 1_000_000
-    time = np.arange(n, dtype=float)
-    asymmetry = np.sin(time)
-    error = np.full(n, 0.01)
-    out_t, out_a, out_e = _decimate_for_preview(time, asymmetry, error, _MAX_PREVIEW_POINTS)
-    assert out_t.size <= _MAX_PREVIEW_POINTS
-    assert out_a.size == out_t.size
-    assert out_e.size == out_t.size
-    # Uniform stride: the decimated time values stay monotonically increasing
-    # and are a subsequence of the original.
-    assert np.all(np.diff(out_t) > 0)
-    assert np.isin(out_t, time).all()
-
-
-def test_decimate_for_preview_nonpositive_cap_returns_input_unchanged() -> None:
-    time = np.arange(10, dtype=float)
-    asymmetry = np.zeros(10)
-    error = np.zeros(10)
-    out_t, out_a, out_e = _decimate_for_preview(time, asymmetry, error, 0)
-    assert out_t is time
-    assert out_a is asymmetry
-    assert out_e is error
-
-
-def test_decimate_for_preview_handles_empty_arrays() -> None:
-    time = np.array([], dtype=float)
-    asymmetry = np.array([], dtype=float)
-    error = np.array([], dtype=float)
-    out_t, out_a, out_e = _decimate_for_preview(time, asymmetry, error, _MAX_PREVIEW_POINTS)
-    assert out_t.size == 0
-    assert out_a.size == 0
-    assert out_e.size == 0
-
-
 class _StubWorker:
     """Never-cancelled worker for driving ``_run_reduction`` synchronously."""
 
@@ -747,6 +741,9 @@ def _draw_result(pane: GroupingPreviewPane, **fields) -> preview_pane_module._Pr
         beta=1.0,
     )
     defaults.update(fields)
+    defaults["solid_ybounds"] = preview_pane_module._solid_ybounds(
+        defaults["asymmetry"], defaults["error"]
+    )
     result = preview_pane_module._PreviewResult(**defaults)
     pane._draw(result)
     return result

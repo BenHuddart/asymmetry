@@ -350,9 +350,10 @@ Click a row to make it candidate **A**. A starts as the recommendation, and A
 is what the answer card draws and what **Apply this fit** hands off: picking
 another candidate here redraws the card's plot with that candidate's fit and
 titles it with the candidate's name. **Pin as B** on any other row overlays it
-as candidate **B**, and **Unpin B** clears it. On the right, the data are
-drawn with A solid and B dashed, above a strip of normalised residuals
-:math:`(y - f)/\sigma` (A in colour over B in grey, clipped at
+as candidate **B**, and **Unpin B** clears it. The overlay draws the
+:ref:`usable observations <asymmetry-error-fallback>` with A solid and B
+dashed, above a strip of normalised residuals :math:`(y - f)/\sigma`
+(A in colour over B in grey, clipped at
 :math:`\pm4\sigma`, with each candidate's :math:`\chi^2_\nu` at the end,
 "χ²ᵣ A · B"). Below, a parameter table sets A's fitted values beside B's, with
 a note column for either side's parameter flags. The wizard draws the fitted

@@ -318,11 +318,12 @@ by side — is the same under both, and is described first.
 
 Click a row to make it candidate **A**; **Pin as B** on any other row overlays
 it as candidate **B**, and **Unpin B** clears it. The recommended row starts
-as A. On the right, both are drawn over the data — A solid, B dashed, one
-colour per run along the sweep axis — above one residual strip per run, A in
-the run colour over B in grey, with each run's :math:`\chi^2_\nu` for A and B
-at the strip's end ("χ²ᵣ A · B"); a series longer than twelve runs shows twelve
-strips spread along it. Below, a parameter table sets A beside B: a shared
+as A. The overlay draws the :ref:`usable observations <asymmetry-error-fallback>`
+with A solid, B dashed, and one colour per run along the sweep axis. Each run's
+residual strip shows A in the run colour over B in grey, with its
+:math:`\chi^2_\nu` for both candidates at the right ("χ²ᵣ A · B"). For a series
+longer than twelve runs, the wizard draws twelve strips spaced along the series.
+The parameter table sets A beside B, showing a shared
 parameter as one value with its uncertainty, a local one as its per-run values,
 and a note column that flags a global both candidates share when the two
 values differ by two standard deviations or more ("differs by 3.1σ"), together

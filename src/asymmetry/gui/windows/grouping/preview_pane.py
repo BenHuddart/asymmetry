@@ -24,11 +24,11 @@ from PySide6.QtWidgets import (
 
 from asymmetry.core.data.bin_numbers import display_bin_number
 from asymmetry.core.data.dataset import Histogram, Run
+from asymmetry.core.data.ratio_validity import RatioReason, RatioValidity
 from asymmetry.core.io import background_reference_for_grouping
 from asymmetry.core.project.profiles import GroupingProfile, resolve_effective_grouping
 from asymmetry.core.transform import (
     ForwardBackwardCounts,
-    binned_fb_asymmetry,
     corrected_grouped_counts,
     correction_flags_from_grouping,
     effective_group_indices,
@@ -40,14 +40,14 @@ from asymmetry.core.transform.corrections import (
     reference_observation_metadata,
 )
 from asymmetry.core.transform.grouping import grouping_balances
-from asymmetry.core.transform.rebin import binning_spec
+from asymmetry.core.transform.rebin import binned_fb_observation, binning_spec
 from asymmetry.core.transform.reduce import reduce_period_asymmetry
 from asymmetry.core.transform.t0 import RunT0Search, selected_pulse_peak
 from asymmetry.core.utils.constants import PeriodMode
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import make_warning_banner
 from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
-from asymmetry.gui.utils.plot_decimation import decimate_for_preview as _decimate_for_preview
+from asymmetry.gui.utils.plot_decimation import preview_stride as _preview_stride
 from asymmetry.gui.windows.grouping.preview_data import (
     CountsCurves,
     PreviewPulseCheck,
@@ -57,26 +57,17 @@ from asymmetry.gui.windows.grouping.preview_data import (
 #: Debounce window for coalescing rapid edits before a recompute.
 _DEBOUNCE_MS = 300
 
-#: Cap on points drawn in the preview. The pane is only a few hundred pixels
-#: wide, so plotting the full reduced curve (which can be ~1M points for a
-#: long high-resolution run) is wasted work — and matplotlib ``errorbar`` over
-#: ~1M points freezes the GUI thread for ~12 s (rendering cannot leave the GUI
-#: thread). Uniformly striding down to this many points before drawing keeps
-#: the draw ~30 ms; the preview is advisory so exact sampling does not matter.
+#: Stride the preview on the worker so the cost of drawing error bars on
+#: the GUI thread stays bounded for long, high-resolution runs.
 _MAX_PREVIEW_POINTS = 2000
 
-#: Above this many drawn points the markers overlap into an opaque band that
-#: hides both the error bars and the ghost, so the solid becomes a line with a
-#: ±σ fill instead; at or below it, markers with error bars still read as data.
+#: Above this many points, a line with a ±σ band avoids overlapping markers.
 _LINE_MODE_POINTS = 400
 
 #: Fixed height of the preview section so it never fights the form for space.
 _PANE_HEIGHT = 300
 
-#: Identity colour per compare stage — the same colour the stage's pipeline chip
-#: outline and correction-card stripe wear. It names what the stage *produced*,
-#: so while a stage is focused the as-reduced curve wears it and chip, card and
-#: curve read as one thing.
+#: A focused stage shares its colour with the pipeline chip and correction card.
 _STAGE_COLORS: dict[str, str] = {
     "deadtime": tokens.STAGE_DEADTIME,
     "background": tokens.STAGE_BACKGROUND,
@@ -84,14 +75,12 @@ _STAGE_COLORS: dict[str, str] = {
     "beta": tokens.STAGE_BETA,
 }
 
-#: The ghost — the curve *without* the focused correction — is always grey, in
-#: both views. Colour is the correction, grey is its absence.
+#: Grey identifies the curve with the focused correction removed.
 _GHOST_COLOR = tokens.TEXT_MUTED
 
-#: Counts view: colour is already spent on with/without the correction, so the
-#: backward group is told from the forward one by being a lighter tint of the
-#: same colour AND dashed, in both pairs — the dash alone merged with F at full
-#: scale, the tint alone would read as a third colour.
+#: Counts view: colour distinguishes the reduced and ghost pairs. Within each
+#: pair the backward counts use both a lighter tint and a dash to stay distinct
+#: when the traces overlap.
 _BACKWARD_DASH = (0, (5, 2))
 _BACKWARD_TINT = 0.45
 
@@ -114,9 +103,7 @@ def _solid_color(compare_stage: str | None) -> str:
     return tokens.ACCENT if compare_stage is None else _STAGE_COLORS[compare_stage]
 
 
-#: What each compare's ghost removes. The plot caption, the pager label and the
-#: focused card's indicator all word the same comparison, so it is named once
-#: here and imported by the dialog.
+#: Shared labels for the caption, pager and focused card.
 COMPARE_STAGE_LABELS: dict[str, str] = {
     "deadtime": "without deadtime",
     "background": "without background",
@@ -124,10 +111,7 @@ COMPARE_STAGE_LABELS: dict[str, str] = {
     "beta": "β = 1",
 }
 
-#: The stages that act when the asymmetry is *formed* rather than on the counts,
-#: keyed to the symbol the Counts caption names them by. Membership is the one
-#: fact that decides both: these stages leave the F/B spectra untouched, so the
-#: Counts view has no ghost to draw for them and says so instead.
+#: Ratio-stage symbols for the counts caption. These stages leave F/B unchanged.
 _ASYMMETRY_STAGE_SYMBOLS: dict[str, str] = {"alpha": "α", "beta": "β"}
 
 #: Constant-level subtraction draws a rule; a reference spectrum has no level.
@@ -137,11 +121,7 @@ _BACKGROUND_MODE_LABELS: dict[str, str] = {
     "tail_fit": "tail fit",
 }
 
-#: Caption geometry in axes fractions: swatch from x to x+width, text after it,
-#: rows stepping down from the top. Fixed placement (never data-dependent) so an
-#: off-scale ghost is still named at a stable spot. ``_CAPTION_ROW_DY`` is the
-#: single row step: it places the rows AND sizes the autoscale headroom that
-#: keeps the curve from climbing under them, so the two cannot drift apart.
+#: Caption geometry in axes fractions. Row spacing also sets autoscale headroom.
 _CAPTION_X = 0.012
 _CAPTION_SWATCH_W = 0.033
 _CAPTION_TOP = 0.96
@@ -200,6 +180,7 @@ class _PreviewResult:
     time: np.ndarray
     asymmetry: np.ndarray
     error: np.ndarray
+    solid_ybounds: tuple[float, float] | None
     counts: CountsCurves | None
     alpha: float
     beta: float
@@ -546,8 +527,8 @@ class GroupingPreviewPane(QWidget):
     ) -> None:
         """Draw the full reduction and comparison with a fixed caption.
 
-        Only finite solid-curve asymmetry ± error sets y limits; uncorrected
-        comparison curves can exceed that percentage scale by many orders.
+        Frame the usable solid-curve asymmetry ± error and draw the whole
+        preview grid for checking the good-bin window.
         """
         # The counts view leaves the axis logarithmic; this one is always linear.
         self._axes.set_yscale("linear")
@@ -565,9 +546,6 @@ class GroupingPreviewPane(QWidget):
             solid_color = _solid_color(result.compare_stage)
             self._draw_solid(result, solid_color)
             self._axes.axhline(0.0, color=tokens.TEXT_MUTED, linewidth=0.5, alpha=0.5)
-            # The ghost sits under the solid (zorder 3 under 4) but over the ±σ
-            # band (2): where a small correction leaves the two nearly coincident,
-            # the coloured as-reduced curve is the one on top.
             if result.baseline is not None:
                 self._axes.plot(
                     result.time,
@@ -587,16 +565,13 @@ class GroupingPreviewPane(QWidget):
                 stage = result.compare_stage
                 rows.append(_CaptionRow(_GHOST_COLOR, COMPARE_STAGE_LABELS[stage]))
             caption_rows = self._draw_caption(rows)
-            # Solid-only autoscale, set explicitly AFTER plotting so neither the
-            # ghost nor matplotlib's own autoscale can widen the range — unless
-            # the user panned/zoomed, in which case their view wins verbatim.
+            # An explicit pan or zoom takes precedence over the usable data frame.
             if preserved is not None:
                 self._axes.set_xlim(*preserved[0])
                 limits: tuple[float, float] | None = preserved[1]
             else:
                 limits = _solid_ylimits(
-                    result.asymmetry,
-                    result.error,
+                    result.solid_ybounds,
                     top_headroom=_CAPTION_ROW_DY * caption_rows + _CAPTION_HEADROOM_PAD,
                 )
             if limits is not None:
@@ -657,19 +632,12 @@ class GroupingPreviewPane(QWidget):
         if preserved is not None:
             xlimits, ylimits = preserved
         else:
-            # The histogram's own edges, not its first and last drawn bin
-            # centres: the good window's trailing rule sits on bin
-            # ``last_good + 1``'s edge, which for a window ending at the last
-            # bin — the default — is half a bin past the last centre and would
-            # be culled with its label.
+            # Include the trailing good-bin rule half a bin past the last centre.
             xlimits = (counts.bin_edge_time(0), counts.bin_edge_time(counts.n_bins))
-            # The same headroom rule as the asymmetry view, applied in log₁₀
-            # space where the caption rows are laid out: the drawn (clipped)
-            # spectra alone set the range, so a compare ghost can never widen it.
+            # Count-axis headroom uses log₁₀ coordinates, like the caption.
             drawn = np.concatenate((forward, backward))
             decades = _solid_ylimits(
-                np.log10(drawn),
-                np.zeros_like(drawn),
+                _solid_ybounds(np.log10(drawn)),
                 top_headroom=_CAPTION_ROW_DY * len(rows) + _CAPTION_HEADROOM_PAD,
             )
             ylimits = (10.0 ** decades[0], 10.0 ** decades[1])
@@ -1001,15 +969,16 @@ def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResu
             allow_incomplete=True,
         )
         check_task_cancelled(worker)
-        time, asymmetry, error = _decimate_for_preview(
-            reduced.time, reduced.asymmetry, reduced.error, _MAX_PREVIEW_POINTS
+        samples, bounds, _ = _preview_asymmetry_frame(
+            reduced.asymmetry, reduced.error, reduced.ratio_validity
         )
         return _PreviewResult(
             generation=request.generation,
             facts=replace(request.facts, member_counts=(len(forward_idx), len(backward_idx))),
-            time=time,
-            asymmetry=asymmetry,
-            error=error,
+            time=reduced.time[samples],
+            asymmetry=reduced.asymmetry[samples],
+            error=reduced.error[samples],
+            solid_ybounds=bounds,
             counts=None,
             alpha=alpha,
             beta=beta,
@@ -1037,40 +1006,37 @@ def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResu
     corrected = _reduce(use_deadtime, use_background)
     alpha, beta = grouping_balances(grouping)
 
-    time, asymmetry, error = _form_asymmetry(corrected, grouping, alpha, beta=beta)
+    time, asymmetry, error, validity = _form_asymmetry(corrected, grouping, alpha, beta=beta)
 
     compare = request.compare_stage
     baseline = None
-    centre: tuple[float, float] | None = None
     ghost_counts = None
-    if compare == "alpha":
-        centre = _weighted_centre(asymmetry, error)
-        if abs(alpha - 1.0) > 1e-12:
-            _bt, base_asym, _be = _form_asymmetry(corrected, grouping, 1.0, beta=beta)
-            _dt, baseline, _de = _decimate_for_preview(time, base_asym, error, _MAX_PREVIEW_POINTS)
+    if compare == "alpha" and abs(alpha - 1.0) > 1e-12:
+        _, baseline, _, _ = _form_asymmetry(corrected, grouping, 1.0, beta=beta)
     elif compare == "beta" and abs(beta - 1.0) > 1e-12:
-        _bt, base_asym, _be = _form_asymmetry(corrected, grouping, alpha, beta=1.0)
-        _dt, baseline, _de = _decimate_for_preview(time, base_asym, error, _MAX_PREVIEW_POINTS)
+        _, baseline, _, _ = _form_asymmetry(corrected, grouping, alpha)
     elif (compare == "deadtime" and use_deadtime) or (compare == "background" and use_background):
         check_task_cancelled(worker)
         ghost_counts = _reduce(
             use_deadtime and compare != "deadtime",
             use_background and compare != "background",
         )
-        ghost = _form_asymmetry(ghost_counts, grouping, alpha, beta=beta)
-        _dt, baseline, _de = _decimate_for_preview(time, ghost[1], error, _MAX_PREVIEW_POINTS)
+        _, baseline, _, _ = _form_asymmetry(ghost_counts, grouping, alpha, beta=beta)
 
-    time, asymmetry, error = _decimate_for_preview(time, asymmetry, error, _MAX_PREVIEW_POINTS)
+    samples, bounds, centre = _preview_asymmetry_frame(
+        asymmetry, error, validity, measure_residual=compare == "alpha"
+    )
     return _PreviewResult(
         generation=request.generation,
         facts=replace(request.facts, member_counts=(len(forward_idx), len(backward_idx))),
-        time=time,
-        asymmetry=asymmetry,
-        error=error,
+        time=time[samples],
+        asymmetry=asymmetry[samples],
+        error=error[samples],
+        solid_ybounds=bounds,
         counts=preview_counts(corrected, ghost_counts, grouping, max_points=_MAX_PREVIEW_POINTS),
         alpha=alpha,
         beta=beta,
-        baseline=baseline,
+        baseline=None if baseline is None else baseline[samples],
         compare_stage=compare,
         centre=centre,
         corrections=(corrected.corrections,),
@@ -1084,45 +1050,67 @@ def _form_asymmetry(
     alpha: float,
     *,
     beta: float = 1.0,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, RatioValidity]:
     """Form percent asymmetry on the same count edges as final reduction."""
-    time, asym, err = binned_fb_asymmetry(
+    time, asym, err, validity = binned_fb_observation(
         corrected,
         binning=binning_spec(grouping),
         alpha=alpha,
         beta=beta,
     )
+    return time, asym * 100.0, err * 100.0, validity
+
+
+def _preview_asymmetry_frame(
+    asymmetry: np.ndarray,
+    error: np.ndarray,
+    validity: RatioValidity,
+    *,
+    measure_residual: bool = False,
+) -> tuple[np.ndarray, tuple[float, float] | None, tuple[float, float] | None]:
+    """Select draw samples and compute bounds and residual centre from usable bins."""
+    step = _preview_stride(asymmetry.size, _MAX_PREVIEW_POINTS)
+    drawn = np.arange(0, asymmetry.size, step)
+    usable = validity.reasons == RatioReason.USABLE
+    if not usable.any():
+        # Diagnostic display errors are placeholders for unusable ratios.
+        return drawn, _solid_ybounds(asymmetry), None
+    drawn_usable = usable[drawn]
+    if step > 1 and (drawn_usable.all() or not drawn_usable.any()):
+        # Periodic validity can align with the stride. Represent both classes
+        # on the same time grid without increasing the draw count.
+        missing = np.flatnonzero(usable != drawn_usable[0])
+        count = min(drawn.size // 2, missing.size)
+        if count:
+            representatives = np.linspace(0, missing.size - 1, count, dtype=int)
+            drawn[1 : 2 * count : 2] = missing[representatives]
+            drawn.sort()
+    asymmetry, error = asymmetry[usable], error[usable]
+    centre = _weighted_centre(asymmetry, error) if measure_residual else None
+    return drawn, _solid_ybounds(asymmetry, error), centre
+
+
+def _solid_ybounds(
+    asymmetry: np.ndarray, error: np.ndarray | float = 0.0
+) -> tuple[float, float] | None:
+    finite = np.isfinite(asymmetry)
+    if not finite.any():
+        return None
+    error = np.where(np.isfinite(error), np.abs(error), 0.0)
     return (
-        np.asarray(time, dtype=np.float64),
-        np.asarray(asym, dtype=np.float64) * 100.0,
-        np.asarray(err, dtype=np.float64) * 100.0,
+        float(np.min(asymmetry - error, where=finite, initial=np.inf)),
+        float(np.max(asymmetry + error, where=finite, initial=-np.inf)),
     )
 
 
 def _solid_ylimits(
-    asymmetry: np.ndarray,
-    error: np.ndarray,
-    pad_fraction: float = 0.08,
-    *,
-    top_headroom: float = 0.0,
+    bounds: tuple[float, float] | None, *, top_headroom: float
 ) -> tuple[float, float] | None:
-    """Y-limits covering the solid curve's finite ``asymmetry ± error``, padded.
-
-    The preview's autoscale contract: only the solid (fully-reduced) curve sets
-    the range — a compare ghost, which can sit orders of magnitude away, must
-    never crush it. *top_headroom* is an extra band above the symmetric pad, as
-    a fraction of the finite range, reserved for the corner caption so the curve
-    does not climb under it. Returns ``None`` when nothing is finite (caller
-    keeps matplotlib's default limits).
-    """
-    a = np.asarray(asymmetry, dtype=np.float64)
-    e = np.asarray(error, dtype=np.float64)
-    e = np.where(np.isfinite(e), np.abs(e), 0.0)
-    finite = np.isfinite(a)
-    if not finite.any():
+    """Pad the solid bounds and reserve a fraction of their span for the caption."""
+    if bounds is None:
         return None
-    lo = float(np.min(a[finite] - e[finite]))
-    hi = float(np.max(a[finite] + e[finite]))
+    lo, hi = bounds
+    pad_fraction = 0.08
     span = hi - lo
     pad = pad_fraction * span
     if pad <= 0.0:
@@ -1132,23 +1120,15 @@ def _solid_ylimits(
 
 
 def _weighted_centre(asymmetry: np.ndarray, error: np.ndarray) -> tuple[float, float] | None:
-    """Inverse-variance weighted mean of the asymmetry and its error.
-
-    This is the residual baseline the α compare draws: for a weak-TF calibration
-    run a balanced α drives it to zero, so it is the honest numeric replacement
-    for eyeballing whether the oscillation sits on zero. ``None`` when no point
-    carries a usable weight.
-    """
-    a = np.asarray(asymmetry, dtype=np.float64)
-    e = np.asarray(error, dtype=np.float64)
-    mask = np.isfinite(a) & np.isfinite(e) & (e > 0.0)
+    """Inverse-variance weighted residual baseline and standard error in percent."""
+    mask = np.isfinite(asymmetry) & np.isfinite(error) & (error > 0.0)
     if not mask.any():
         return None
-    weights = 1.0 / np.square(e[mask])
+    weights = 1.0 / np.square(error[mask])
     total = float(np.sum(weights))
     if total <= 0.0:
         return None
-    mean = float(np.sum(a[mask] * weights) / total)
+    mean = float(np.sum(asymmetry[mask] * weights) / total)
     return mean, float(np.sqrt(1.0 / total))
 
 

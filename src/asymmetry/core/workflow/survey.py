@@ -26,6 +26,7 @@ from asymmetry.core.fitting.fit_wizard import (
     MIN_CYCLES_IN_EFFECTIVE_WINDOW,
     fingerprint_spectrum,
 )
+from asymmetry.core.fitting.likelihood import gaussian_selection
 from asymmetry.core.fitting.muonium import G_E_MHZ_PER_G, G_MU_MHZ_PER_G
 from asymmetry.core.fitting.spectral import field_gauss_to_frequency_mhz
 from asymmetry.core.fourier.diagnostic import prepare_diagnostic_observation
@@ -175,21 +176,7 @@ class PrecessionEvidence:
 
 
 def precession_evidence(dataset: MuonDataset, field: float | None) -> PrecessionEvidence:
-    """Does *dataset* precess at the Larmor frequency of its recorded *field*?
-
-    *dataset* is the run reduced to asymmetry (default
-    :class:`~asymmetry.core.workflow.reduction.ReductionSettings`); *field* is
-    the applied field in Gauss the file recorded for it. The measurement is
-    :func:`~asymmetry.core.fitting.fit_wizard.fingerprint_spectrum` — the same
-    spectral reading the fit wizard shortlists candidate models from — compared
-    against γ_μ/2π × B under :data:`PRECESSION_SNR_FLOOR` and
-    :data:`LARMOR_FREQUENCY_TOLERANCE`.
-
-    A run at zero (or unrecorded) field has no Larmor frequency to look for, and
-    a run whose Larmor frequency is above the record's Nyquist frequency could
-    not show the line even if it were there; both report ``state=None`` with the
-    reason in ``note`` rather than a verdict the data cannot support.
-    """
+    """Measure precession from the Fit Wizard's fingerprint and the recorded field in gauss."""
     if field is None:
         return PrecessionEvidence(
             state=None,
@@ -198,8 +185,16 @@ def precession_evidence(dataset: MuonDataset, field: float | None) -> Precession
             larmor_mhz=None,
             note="the file records no applied field, so there is no Larmor frequency to look for",
         )
-    diagnostic = prepare_diagnostic_observation(dataset)
     larmor_mhz = field_gauss_to_frequency_mhz(abs(float(field)))
+    if not gaussian_selection(dataset).used:
+        return PrecessionEvidence(
+            state=None,
+            frequency_mhz=None,
+            snr=None,
+            larmor_mhz=larmor_mhz,
+            note="the reduction has no usable Gaussian observations",
+        )
+    diagnostic = prepare_diagnostic_observation(dataset)
     if larmor_mhz == 0.0:
         return _spontaneous_precession(fingerprint_spectrum(dataset, diagnostic=diagnostic))
     nyquist_mhz = 0.5 / _uniform_sample_interval(

@@ -220,7 +220,13 @@ the same question. It returns one ``Seed`` per parameter — value, ``fixed``,
 ``min``, ``max``, and ``run_bound`` (true for a value that describes the
 particular run it came from, the applied field and the frequency peak) — from
 the component defaults, the record's own amplitude/background scale, the
-applied field, and, in the frequency domain, the displayed spectrum's peak:
+applied field, and, in the frequency domain, the displayed spectrum's peak.
+
+For a time-domain model, the record-scale estimate uses the same
+:ref:`usable observations as a Gaussian fit <asymmetry-error-fallback>`.
+The early and late windows cover the first 5 % and last 10 % of those samples,
+respectively, with a minimum of five per window if available. With no usable
+observations, this layer leaves the component defaults in place.
 
 .. code-block:: python
 

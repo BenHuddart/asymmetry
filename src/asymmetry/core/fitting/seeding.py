@@ -8,10 +8,9 @@ values the earlier ones set:
 1. **component static defaults** — ``param_defaults``, each parameter's
    ``default_min`` (``-inf`` when it has none), and the model's
    ``fixed_by_default_params``;
-2. **record scale** (time domain, with a dataset) — amplitude-role parameters
-   from the *magnitude* of the record's early-mean-minus-tail estimate (see
-   :func:`record_scale_estimate`), its sign instead seeding ``phase`` (0 or π,
-   :func:`phase_seed_from_sign`), and background parameters from the tail;
+2. **record scale** (time domain, with a dataset) — use the same observations as a
+   Gaussian fit. The magnitude of their early mean minus their tail seeds the
+   amplitude, its sign seeds ``phase`` (0 or π), and the tail seeds the background;
 3. **applied field** — ``field``/``B_L`` from a non-zero applied field, and
    ``frequency`` from its Larmor value when a bound dataset's Nyquist
    frequency can gate it (a start, not run-bound: the line being fitted may be
@@ -43,6 +42,7 @@ from numpy.typing import NDArray
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.fitting.likelihood import gaussian_selection
 from asymmetry.core.fitting.parameter_carry import ComponentParameter
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel, suggest_trend_seeds
 from asymmetry.core.fitting.parameters import ParamInfo, param_info_map, split_parameter_name
@@ -143,6 +143,12 @@ def record_scale_estimate(
     return amplitude, tail
 
 
+def record_scale_samples(dataset: MuonDataset) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the time and asymmetry of the usable Gaussian observations."""
+    mask = gaussian_selection(dataset).mask
+    return np.asarray(dataset.time, dtype=float)[mask], dataset.asymmetry_percent[mask]
+
+
 def seed_parameters(model: CompositeModel, context: SeedContext) -> dict[str, Seed]:
     """Return a starting :class:`~asymmetry.core.fitting.seeding.Seed` for every parameter of *model*.
 
@@ -176,6 +182,10 @@ def line_amplitude_phase_values(
     rather than both at the record-scale guess, where a fit collapses one of
     them onto the other.
     """
+    mask = gaussian_selection(dataset).mask
+    if not mask.any():
+        return {}
+    time = np.asarray(dataset.time, dtype=float)[mask]
     identities = model.parameter_identities()
     kinds = model.parameter_kinds()
     by_component: dict[int, dict[ParameterKind, str]] = {}
@@ -187,7 +197,6 @@ def line_amplitude_phase_values(
             and model.components[identity.component].name == "Oscillatory"
         ):
             by_component.setdefault(identity.component, {})[kinds[name]] = name
-    time = np.asarray(dataset.time, dtype=float)
     span = float(time[-1] - time[0])
     # A line completing under a cycle in the record is a slope the background
     # absorbs: it keeps its record-scale start and stays out of the solve.
@@ -213,13 +222,13 @@ def line_amplitude_phase_values(
             )
     if backgrounds:
         columns.append(np.ones_like(time))
-    weights = 1.0 / np.asarray(dataset.error, dtype=float)
+    asymmetry = dataset.asymmetry_percent[mask]
+    weights = 1.0 / dataset.error_percent[mask]
     solution, *_ = np.linalg.lstsq(
         np.column_stack(columns) * weights[:, None],
-        (np.asarray(dataset.asymmetry, dtype=float) - rest) * weights,
+        (asymmetry - rest) * weights,
         rcond=None,
     )
-    asymmetry = np.asarray(dataset.asymmetry, dtype=float)
     scale = float(np.max(np.abs(asymmetry - np.median(asymmetry))))
     amplitudes = np.hypot(solution[0 : 2 * len(lines) : 2], solution[1 : 2 * len(lines) : 2])
     # Columns that nearly cancel give amplitudes no record holds: keep the old starts.
@@ -273,9 +282,12 @@ def _record_scale_values(model: CompositeModel, context: SeedContext) -> dict[st
     — the fit wizard's own split — so a negative-amplitude start never fights
     a model whose amplitude is physically non-negative.
     """
-    if context.domain != "time" or context.dataset is None or not context.dataset.n_points:
+    if context.domain != "time" or context.dataset is None:
         return {}
-    amplitude, tail = record_scale_estimate(context.dataset.time, context.dataset.asymmetry)
+    time, asymmetry = record_scale_samples(context.dataset)
+    if not time.size:
+        return {}
+    amplitude, tail = record_scale_estimate(time, asymmetry)
     phase = phase_seed_from_sign(amplitude)
     by_kind = {
         ParameterKind.BACKGROUND: tail,
@@ -455,6 +467,7 @@ __all__ = [
     "line_amplitude_phase_values",
     "phase_seed_from_sign",
     "record_scale_estimate",
+    "record_scale_samples",
     "record_scale_window_counts",
     "seed_parameters",
     "seed_trend_parameters",
