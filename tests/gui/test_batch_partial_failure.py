@@ -142,6 +142,9 @@ def test_batch_completion_names_failures_and_stores_converged_members(
             wait_for(lambda: panel._results_card.content_html() == message, qapp)
             assert panel._fit_worker is not None
             assert not mw._project_model.batches
+            if done == 1:
+                for dataset in panel.batch_datasets():
+                    dataset.metadata["field"] = 220.0
             gate.set()
     finally:
         for gate in release:

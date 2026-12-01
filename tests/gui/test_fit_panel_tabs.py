@@ -2440,10 +2440,7 @@ def test_global_fit_uses_inherited_local_values_per_run(
 
     captured: dict[str, object] = {}
 
-    # Global fits launch via _start_fit_call with a functools.partial whose
-    # positional args are (datasets, model_fn, global, local, initial_params);
-    # capture initial_params without running the engine on a worker thread.
-    def _fake_start(panel, call, *, on_finished, on_error, on_cancelled):
+    def _fake_start(panel, call, **_callbacks):
         captured["initial_params"] = call.args[4]
         return SimpleNamespace(cancel=lambda: None)
 
@@ -2510,7 +2507,7 @@ def test_batch_fit_uses_edited_fixed_value_after_global_batch(
 
     captured: dict[str, object] = {}
 
-    def _fake_start(panel, call, *, on_finished, on_error, on_cancelled):
+    def _fake_start(panel, call, **_callbacks):
         captured["initial_params"] = call.args[4]
         return SimpleNamespace(cancel=lambda: None)
 

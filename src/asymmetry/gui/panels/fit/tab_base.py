@@ -1,11 +1,7 @@
-"""Fit-panel shared foundations: parameter table, delegates, tie dialog, and
-module-level helpers shared by the single and global fit tabs.
-
-Split out of ``fit_panel.py`` (Phase 2 mechanical split).
+"""Shared parameter tables, delegates, tie dialog and fit-tab foundations.
 
 Navigation map
 --------------
-~1.7k lines, structured as free functions first, then classes, in this order:
 
 1. **Table/model helpers** — ``_grouped_formula_string``,
    ``_param_table_rows_by_name``, the value-cell provenance helpers
@@ -1139,34 +1135,34 @@ def _start_fit_call(
     on_finished,
     on_error,
     on_cancelled,
+    on_progress=None,
 ):
-    """Start one prepared fit call on *panel*'s TaskRunner and return its worker.
+    """Launch a prepared fit call; TaskRunner owns its thread and GUI relay."""
 
-    The call is built on the GUI thread with every argument already bound
-    (e.g. ``functools.partial(engine.fit, dataset, fn, params, minos=...)``);
-    the engine's ``cancel_callback`` kwarg is supplied from the worker's own
-    cooperative flag. TaskRunner owns the whole thread lifecycle — including
-    the GUI-thread relay for the callbacks and a bounded, Windows-safe
-    shutdown — so the panel holds no thread state of its own. Engine errors
-    are reformatted via :func:`_format_fit_worker_exception` before reaching
-    ``on_error``.
-    """
-
-    def task(worker, call=call):
+    def task(worker):
+        kwargs = {"cancel_callback": worker.is_cancelled}
+        if on_progress is not None:
+            kwargs["progress_callback"] = lambda done, total: worker.progress.emit(done, total, "")
         try:
-            return call(cancel_callback=worker.is_cancelled)
+            return call(**kwargs)
         except FitCancelledError:
             raise
         except Exception as exc:
             raise RuntimeError(_format_fit_worker_exception(exc)) from exc
 
-    return panel._fit_call_runner.start(
+    def progress(current, total, message):
+        if worker is panel._fit_worker and not worker.is_cancelled():
+            on_progress(current, total, message)
+
+    worker = panel._fit_call_runner.start(
         task,
         on_finished=on_finished,
         on_error=on_error,
         on_cancelled=on_cancelled,
+        on_progress=progress if on_progress is not None else None,
         cancel_exceptions=(FitCancelledError,),
     )
+    return worker
 
 
 class _CommitOnTabDelegate(QStyledItemDelegate):

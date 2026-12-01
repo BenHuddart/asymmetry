@@ -288,7 +288,11 @@ def test_parallel_as_provided_matches_sequential(monkeypatch):
     # A free pool start-up sends every run after the first to real spawn workers.
     monkeypatch.setattr(process_pool, "_startup_estimate_s", 0.0)
     serial = _fit_real_batch(1)
-    parallel = _fit_real_batch(4)
+    progress = []
+    parallel = _fit_real_batch(
+        4, progress_callback=lambda done, total: progress.append((done, total))
+    )
+    assert progress == [(1, 3), (2, 3), (3, 3)]
 
     # Independent runs → the worker count cannot change any result.
     assert serial.order == parallel.order

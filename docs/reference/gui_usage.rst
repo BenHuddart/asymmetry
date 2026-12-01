@@ -1453,6 +1453,11 @@ was fitted on.
    runs' values directly.
 6. **Click "Run series"**
 
+   The Results card updates to "Fitting run n of N" after each run finishes
+   when its parameters are fitted separately. A fit with a free **Global**
+   parameter uses one shared minimisation and shows
+   "Fitting… This may take a moment for many datasets." throughout.
+
    Batch/global fitting follows the same rule: current grouped/bunched
    dataset settings are applied to each selected dataset before fitting.
    Once a run completes, the run row's outcome chip reads the count of runs
