@@ -32,7 +32,6 @@ from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset
 from tests.gui.test_reduction_cache import mainwindow as mainwindow  # noqa: E402
 from tests.gui.test_reduction_cache import rebunch_current_operation  # noqa: E402
 from tests.gui.test_saved_single_fits import _EXP, _RUN, _fit, _tab  # noqa: E402
-from tests.gui.test_saved_single_fits import app as app  # noqa: E402
 from tests.gui.test_saved_single_fits import mw as mw  # noqa: E402
 from tests.gui.test_saved_single_fits import unprofiled_run as unprofiled_run  # noqa: E402
 
