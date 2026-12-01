@@ -22,12 +22,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QEvent, QPoint, QSettings  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtGui import QKeySequence  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
 from asymmetry.core.project import save_project  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
+from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog  # noqa: E402
 from asymmetry.gui.shell import ProjectShell  # noqa: E402
 
 
@@ -424,3 +427,163 @@ def test_standalone_mainwindow_closes_without_shell(qapp: QApplication, method_n
     getattr(window, method_name)()
 
     assert window.isVisible() is False
+
+
+def _press_file_shortcut(window, key):
+    assert QApplication.activeWindow() is window
+    sequence = QKeySequence(key)
+    assert not sequence.isEmpty()
+    QTest.keySequence(window.focusWidget() or window, sequence)
+
+
+def test_file_shortcut_new_from_fitted_parameters(qapp, shell):
+    owner = shell.add_project()
+    panel = owner._fit_parameters_panel
+    panel._show_table_dialog()
+    qapp.processEvents()
+
+    _press_file_shortcut(panel._table_dialog, QKeySequence.StandardKey.New)
+
+    assert shell.pages() == [owner, shell.current_page()]
+
+
+@pytest.mark.parametrize("command", ["save", "close"])
+@pytest.mark.parametrize("dialog_kind", ["fitted_parameters", "model_fit"])
+def test_file_shortcut_targets_modeless_dialog_owner(
+    qapp, shell, monkeypatch, command, dialog_kind
+):
+    owner = shell.add_project()
+    panel = owner._fit_parameters_panel
+    if dialog_kind == "fitted_parameters":
+        panel._show_table_dialog()
+        dialog = panel._table_dialog
+    else:
+        values = np.arange(3.0)
+        dialog = ModelFitDialog("A", "field", values, values, None, parent=panel)
+        dialog.show()
+    qapp.processEvents()
+    other = shell.add_project()
+    dialog.activateWindow()
+    qapp.processEvents()
+    assert shell.current_page() is other
+
+    calls = []
+    if command == "save":
+        owner._current_project_path = "owner.asymp"
+
+        def record_write(page, path):
+            calls.append((page, path, shell.current_page()))
+
+        monkeypatch.setattr(MainWindow, "_write_project", record_write)
+        _press_file_shortcut(dialog, QKeySequence.StandardKey.Save)
+
+        assert calls == [(owner, "owner.asymp", owner)]
+        assert shell.current_page() is owner
+        assert shell.pages() == [owner, other]
+    else:
+
+        def record_close(page, *_args):
+            calls.append((page, shell.current_page()))
+            return True
+
+        monkeypatch.setattr(MainWindow, "_maybe_save", record_close)
+        _press_file_shortcut(dialog, QKeySequence.StandardKey.Close)
+
+        assert calls == [(owner, owner)]
+        assert shell.pages() == [other]
+        assert shell.current_page() is other
+    assert other._current_project_path is None
+    assert not other._dirty
+
+
+def test_file_shortcuts_follow_active_tab_without_ambiguity(qapp, shell, monkeypatch, capfd):
+    first = shell.add_project()
+    second = shell.add_project()
+    shell.activateWindow()
+    qapp.processEvents()
+    assert first._current_project_path is second._current_project_path is None
+
+    calls = []
+
+    def cancel_project(path_dialog):
+        def cancel(page, *_args):
+            calls.append((path_dialog, page))
+            return ([] if path_dialog == "data" else ""), ""
+
+        return cancel
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", cancel_project("save"))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", cancel_project("open"))
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", cancel_project("data"))
+
+    key = QKeySequence.StandardKey
+    _press_file_shortcut(shell, key.SaveAs)
+    assert calls == [("save", second)]
+    assert shell.pages() == [first, second]
+    assert shell.current_page() is second
+
+    shell._tabs.setCurrentIndex(0)
+    qapp.processEvents()
+    _press_file_shortcut(shell, key.Open)
+    _press_file_shortcut(shell, "Ctrl+Shift+O")
+    assert calls == [("save", second), ("open", first), ("data", first)]
+
+    _press_file_shortcut(shell, key.New)
+    assert shell.pages() == [first, second, shell.current_page()]
+    _press_file_shortcut(shell, key.Close)
+    assert shell.pages() == [first, second]
+
+    _press_file_shortcut(shell, "Ctrl+Q")
+    assert not shell.isVisible()
+    assert "ambiguous shortcut" not in capfd.readouterr().err.lower()
+
+
+def test_file_shortcuts_respect_modal_dialog(qapp, shell, monkeypatch):
+    page = shell.add_project()
+    calls = []
+
+    def record_path_dialog(*_args):
+        calls.append(True)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", record_path_dialog)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", record_path_dialog)
+    dialog = QDialog(page)
+    dialog.setModal(True)
+    dialog.show()
+    dialog.activateWindow()
+    qapp.processEvents()
+    assert QApplication.activeModalWidget() is dialog
+
+    key = QKeySequence.StandardKey
+    for sequence in (key.New, key.Open, key.Save, key.SaveAs, key.Close, "Ctrl+Q"):
+        _press_file_shortcut(dialog, sequence)
+
+    assert not calls
+    assert shell.pages() == [page]
+    assert shell.isVisible()
+    assert dialog.isVisible()
+
+
+def test_file_shortcuts_work_in_standalone_mainwindow(qapp, monkeypatch):
+    window = MainWindow()
+    window.show()
+    window.activateWindow()
+    qapp.processEvents()
+    window._current_project_path = "standalone.asymp"
+
+    calls = []
+
+    def record_write(page, path):
+        calls.append((page, path))
+
+    monkeypatch.setattr(MainWindow, "_write_project", record_write)
+    key = QKeySequence.StandardKey
+    _press_file_shortcut(window, key.Save)
+    assert calls == [(window, "standalone.asymp")]
+
+    _press_file_shortcut(window, key.New)
+    assert window._current_project_path is None
+
+    _press_file_shortcut(window, key.Close)
+    assert not window.isVisible()
