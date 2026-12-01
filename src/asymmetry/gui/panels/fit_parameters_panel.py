@@ -105,6 +105,7 @@ from asymmetry.core.fitting.parameters import (
 from asymmetry.core.fitting.result_summary import (
     fit_result_covariance_map,
     fit_result_fixed_parameters,
+    fit_result_summary,
     fit_result_uncertainties,
     recorded_fit_uncertainties,
 )
@@ -116,14 +117,14 @@ from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.fit_settings import fit_quality_confidence
 from asymmetry.gui.panels.composite_parameter_dialog import CompositeParameterDialog
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput, CrossGroupFitDialog
+from asymmetry.gui.panels.fit.result_readout import fit_quality_band_text
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.widgets import (
-    FIT_VERDICT_CHIP_COLOURS,
-    NEUTRAL_CHIP_COLOURS,
     apply_param_table_style,
     build_segmented_button_qss,
     clear_layout,
+    fit_quality_chip_appearance,
     make_section_header,
     style_group_state_button,
 )
@@ -3801,24 +3802,13 @@ class FitParametersPanel(QWidget):
                 window.set_results(self._fit_results(card.name))
 
     def _fit_verdict(self, fit_range: ModelFitRange) -> tuple[str, str, tuple[str, str, str]]:
-        """Return ``(χ²ᵣ text, verdict phrase, chip colours)`` for a solved range.
-
-        The same verdict path the Model Fit dialog's range chips take, so a
-        card's chip and that dialog can never disagree: χ²ᵣ carries goodness
-        information only against real per-point errors, so unit/scatter weights
-        (and ν < 1) return the neutral "no verdict" chip.
-        """
-        result = fit_range.result
-        chi_squared = f"χ²ᵣ {format_fit_statistic(result.reduced_chi_squared, '.3g')}"
-        quality = result.assess_quality(fit_quality_confidence())
-        if quality is None:
-            return chi_squared, result.quality_reason or "no verdict", NEUTRAL_CHIP_COLOURS
-        band = f"{quality.band_low:.2g}–{quality.band_high:.2g}"
-        return (
-            chi_squared,
-            f"{quality.verdict} fit (band {band} at {quality.confidence * 100:g} %)",
-            FIT_VERDICT_CHIP_COLOURS[quality.verdict],
-        )
+        """Return the reduced statistic, verdict phrase and chip colours."""
+        summary = fit_result_summary(fit_range.result, confidence=fit_quality_confidence())
+        chi_squared = f"χ²ᵣ {format_fit_statistic(summary['reduced_chi_squared'], '.3g')}"
+        quality = summary["quality"]
+        _, colours = fit_quality_chip_appearance(quality)
+        verdict = fit_quality_band_text(quality) if quality else summary["quality_reason"]
+        return chi_squared, verdict or "no verdict", colours
 
     def _fit_results(self, name: str) -> FitResults:
         """Snapshot *name*'s model fit for its :class:`FitResultsWindow`."""

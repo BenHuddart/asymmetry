@@ -168,6 +168,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- χ² verdict chips use the same marginal-aware colour as the inline verdict,
+  and the band's confidence level prints as 99.9 % instead of 100 %.
 - Switching between the MaxEnt and FFT views no longer keeps the other view's Y
   range and clips the spectrum.
 - MaxEnt **Send phases to fit** sends the reconstruction's phases instead of the

@@ -5,12 +5,13 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
+from asymmetry.core.fitting.fit_quality import format_fit_confidence
 from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.core.fitting.result_summary import fit_result_summary, fit_statistic_labels
 from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.fitting.spectral_weights import spectral_weighting_detail
 from asymmetry.gui.fit_settings import fit_quality_confidence
-from asymmetry.gui.styles.widgets import FIT_VERDICT_CHIP_COLOURS, NEUTRAL_CHIP_COLOURS
+from asymmetry.gui.styles.widgets import fit_quality_chip_appearance
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
 from asymmetry.gui.windows.fit_results_window import FitParameterRow, FitRangeResults, FitResults
 
@@ -27,6 +28,13 @@ def fit_statistic_text(
     if include_raw and reduced is None and summary.get("chi_squared") is not None:
         text += f" · {raw_label} {summary['chi_squared']:.6g}"
     return text
+
+
+def fit_quality_band_text(quality: Mapping) -> str:
+    """Describe the recorded verdict and its reference band."""
+    band = f"{quality['band_low']:.2g}–{quality['band_high']:.2g}"
+    percentage = format_fit_confidence(quality["confidence"])
+    return f"{quality['verdict']} fit (band {band} at {percentage})"
 
 
 def fit_results_snapshot(
@@ -55,15 +63,14 @@ def fit_results_snapshot(
 
     summary = fit_result_summary(result, confidence=fit_quality_confidence())
     quality = summary["quality"]
+    _, colours = fit_quality_chip_appearance(quality)
     if quality is None:
-        verdict, colours = summary["quality_reason"] or "no verdict", NEUTRAL_CHIP_COLOURS
+        verdict = summary["quality_reason"] or "no verdict"
         raw_label, reduced_label = fit_statistic_labels(summary)
         if reduced_label is not None and summary["reduced_chi_squared"] is None:
             verdict = f"{verdict} {raw_label} = {result.chi_squared:.6g}."
     else:
-        band = f"{quality['band_low']:.2g}–{quality['band_high']:.2g}"
-        verdict = f"{quality['verdict']} fit (band {band} at {quality['confidence'] * 100:g} %)"
-        colours = FIT_VERDICT_CHIP_COLOURS[quality["verdict"]]
+        verdict = fit_quality_band_text(quality)
 
     return FitResults(
         title=title,

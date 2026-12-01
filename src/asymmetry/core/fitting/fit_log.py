@@ -25,6 +25,7 @@ import math
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from asymmetry.core.fitting.fit_quality import format_fit_confidence
 from asymmetry.core.fitting.result_summary import fit_statistic_labels
 from asymmetry.core.fitting.spectral_weights import (
     SpectralWeightPolicy,
@@ -185,7 +186,8 @@ class FitLog:
             confidence = quality.get("confidence")
             band = ""
             if low is not None and high is not None and confidence is not None:
-                band = f"; target {_fmt(low, '.3f')}-{_fmt(high, '.3f')} at {int(round(confidence * 100))}%"
+                percentage = format_fit_confidence(confidence, compact=True)
+                band = f"; target {_fmt(low, '.3f')}-{_fmt(high, '.3f')} at {percentage}"
             line += f"  [{verdict}{band}]"
         if record.get("quality_reason"):
             line += f"  [{record['quality_reason']}]"

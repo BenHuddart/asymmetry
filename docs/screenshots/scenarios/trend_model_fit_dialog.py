@@ -103,6 +103,13 @@ class TrendModelFitDialogScenario(Scenario):
         ):
             raise RuntimeError("The unit-weight trend result must show its quality explanation")
 
+        if (
+            self.include_y_errors
+            and not self.stabilise_errors
+            and "99.9 % confidence" not in dialog._quality_label.text()
+        ):
+            raise RuntimeError("The weighted trend result must show the default 99.9 % confidence")
+
         pix = dialog.grab()
         out_path = ctx.output_dir / f"{self.name}.png"
         out_path.parent.mkdir(parents=True, exist_ok=True)

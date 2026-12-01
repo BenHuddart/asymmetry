@@ -150,7 +150,10 @@ def test_seeding_combo_absent_on_single_grouped_surface(qapp: QApplication) -> N
     assert batch_series._seeding_combo is not None
 
 
-def test_fit_quality_tooltip_explains_high_ndof_band(qapp: QApplication) -> None:
+@pytest.mark.parametrize(("confidence", "percentage"), [(0.95, "95 %"), (0.999, "99.9 %")])
+def test_fit_quality_tooltip_explains_high_ndof_band(
+    qapp: QApplication, confidence: float, percentage: str
+) -> None:
     """The verdict tooltip explains the confidence band tightens with ν (Bug #3)."""
     from asymmetry.gui.styles.widgets import fit_quality_tooltip
 
@@ -158,10 +161,11 @@ def test_fit_quality_tooltip_explains_high_ndof_band(qapp: QApplication) -> None
         "verdict": "poor",
         "band_low": 0.960,
         "band_high": 1.041,
-        "confidence": 0.95,
+        "confidence": confidence,
         "dof": 4756,
     }
     tip = fit_quality_tooltip(quality)
+    assert f"at {percentage}" in tip
     assert "Rgoodfit" in tip
     assert "ν" in tip  # explains the dependence on degrees of freedom
     assert "Fit quality confidence" in tip  # points to the configurable setting

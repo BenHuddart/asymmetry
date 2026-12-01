@@ -27,6 +27,7 @@ from asymmetry.core.fitting.spectral_weights import (
     spectral_quality_reason,
     spectral_weight_policy,
 )
+from asymmetry.core.fitting.trend_result import ParameterModelFitResult, trend_fit_statistics
 
 __all__ = [
     "fit_result_summary",
@@ -138,14 +139,13 @@ def _observation_quality_reason(fit_result: FitResult) -> str | None:
     return None
 
 
-def _quality_summary(fit_result: FitResult, dof: int, confidence: float) -> dict | None:
-    """Return an applicable approximate χ² band, or no verdict.
-
-    Poisson applicability uses the whole minimized objective's expected-count
-    minimum. The confidence level controls the two-sided reference band.
-    """
-    chi2 = fit_result.chi_squared
-    quality = assess_fit_quality(chi2, dof, confidence)
+def _quality_summary(
+    chi_squared: float, dof: int | None, confidence: float, objective: Objective
+) -> dict | None:
+    """Summarise the two-sided χ² band for an applicable objective."""
+    if dof is None:
+        return None
+    quality = assess_fit_quality(chi_squared, dof, confidence)
     if quality.verdict is None or not all(
         math.isfinite(v) for v in (quality.chi2_reduced, quality.band_low, quality.band_high)
     ):
@@ -159,7 +159,7 @@ def _quality_summary(fit_result: FitResult, dof: int, confidence: float) -> dict
         "verdict": quality.verdict,
         "assumption": (
             "χ² laws are approximate for nonlinear or bounded fits."
-            if fit_result.objective is Objective.GAUSSIAN
+            if objective is Objective.GAUSSIAN
             else "The Poisson deviance uses an approximate χ² law; fitted expected counts are at least 5."
         ),
         "chi2_reduced": chi2_reduced,
@@ -231,18 +231,31 @@ def recorded_fit_uncertainties(
 
 
 def fit_result_summary(
-    fit_result: FitResult,
+    fit_result: FitResult | ParameterModelFitResult,
     *,
     confidence: float = FIT_QUALITY_CONFIDENCE,
     extra_flags: Sequence[str] = (),
 ) -> dict:
-    """Record the likelihood, statistics, parameters and quality applicability.
+    """Record fit statistics and the quality verdict at the given confidence.
 
-    The minimum fitted expectation belongs to the whole objective, including
-    coupled members. MINOS intervals are signed parameter offsets; symmetric
-    HESSE uncertainties retain their own values. Advisory member flags never
-    change trend inclusion. Confidence uses the configured two-sided band level.
+    A trend fit's effective weighting determines whether the verdict applies.
+    For a run fit, this also records the likelihood and parameters. A Poisson
+    fit's minimum fitted expectation covers the whole objective, including
+    coupled members. MINOS intervals are signed offsets and HESSE uncertainties
+    remain symmetric. Trend inclusion is independent of advisory member flags.
     """
+    if isinstance(fit_result, ParameterModelFitResult):
+        statistics = trend_fit_statistics(fit_result)
+        return {
+            **statistics,
+            "quality": _quality_summary(
+                fit_result.chi_squared, statistics["ndof"], confidence, Objective.GAUSSIAN
+            )
+            if statistics["quality_reason"] is None
+            else None,
+            "params_at_bound": list(fit_result.params_at_bound),
+        }
+
     parameters = {parameter.name: float(parameter.value) for parameter in fit_result.parameters}
     uncertainties = fit_result_uncertainties(fit_result)
     asymmetric = {
@@ -288,8 +301,8 @@ def fit_result_summary(
         "uncertainties": uncertainties,
         "covariance": fit_result_covariance_map(fit_result),
         "uncertainties_asymmetric": asymmetric,
-        "quality": _quality_summary(fit_result, dof, confidence)
-        if dof is not None and quality_reason is None
+        "quality": _quality_summary(fit_result.chi_squared, dof, confidence, fit_result.objective)
+        if quality_reason is None
         else None,
         "quality_reason": quality_reason,
         "params_at_bound": parameters_at_bound(fit_result.parameters),

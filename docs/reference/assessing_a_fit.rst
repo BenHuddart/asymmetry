@@ -15,12 +15,17 @@ For independent Gaussian observations with fixed, correctly stated errors and a
 linear model, the minimized :math:`\chi^2` has :math:`\nu=N-N_\mathrm{free}`
 degrees of freedom. Nonlinear or bounded fits use this law approximately;
 the tooltip states "χ² laws are approximate for nonlinear or bounded fits."
-Asymmetry reports a two-sided band at confidence :math:`R` (default 0.999):
+Asymmetry reports a two-sided band at confidence :math:`R` (99.9 % by default).
 
 * **good** — the reduced statistic lies inside the band;
 * **poor** — it lies in the upper tail;
 * **overdone** — it lies in the lower tail, often indicating overestimated
   errors or excess model flexibility.
+
+When a tight band places a near-unity reduced statistic in the upper tail,
+the inline verdict reads "near-ideal (band-tight)". Every verdict chip for that
+fit uses the same amber colour, including the **χ²ᵣ** chips and Batch members.
+The recorded verdict is **poor**.
 
 A Poisson fit reports **Poisson deviance/ν**, not a Gaussian χ² statistic.
 Its likelihood-ratio distribution approaches a χ² law at large expected

@@ -42,6 +42,7 @@ from asymmetry.core.fitting.experiment_design import (
     suggest_discriminating_point,
     suggest_next_point,
 )
+from asymmetry.core.fitting.fit_quality import format_fit_confidence
 from asymmetry.core.fitting.parameter_carry import carry_parameter_set
 from asymmetry.core.fitting.parameter_models import (
     PARAMETER_MODEL_COMPONENTS,
@@ -62,19 +63,20 @@ from asymmetry.core.fitting.parameter_models import (
     windows_mask,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet, ParamInfo, get_param_info
+from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConventionError
 from asymmetry.core.fitting.seeding import seed_trend_parameters
 from asymmetry.core.fitting.trend_result import resolve_trend_weights
 from asymmetry.gui.fit_settings import fit_quality_confidence
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.widgets import (
-    _FIT_VERDICT_COLOURS,
     RESULT_BOX_NEUTRAL_STYLE,
     RESULT_BOX_OBJECT_NAME,
     RESULT_BOX_SUCCESS_STYLE,
     apply_param_table_style,
     clear_layout,
     error_html,
+    fit_quality_chip_appearance,
     fit_quality_chip_html,
     info_html,
     make_formula_box,
@@ -1442,17 +1444,9 @@ class ModelFitDialog(QDialog):
         self, fit_range: ModelFitRange, result: ParameterModelFitResult
     ) -> str:
         """Show a verdict chip when the fit supports a χ² reference band."""
-        quality = result.assess_quality(fit_quality_confidence())
-        if quality is None:
-            return ""
-        quality_dict = {
-            "verdict": quality.verdict,
-            "band_low": float(quality.band_low),
-            "band_high": float(quality.band_high),
-            "confidence": float(quality.confidence),
-            "dof": int(quality.dof),
-        }
-        return fit_quality_chip_html(quality_dict, list(result.params_at_bound))
+        summary = fit_result_summary(result, confidence=fit_quality_confidence())
+        quality = summary["quality"]
+        return fit_quality_chip_html(quality, summary["params_at_bound"]) if quality else ""
 
     def _post_rebuild_ranges_ui(self) -> None:
         """Hook for subclasses to adjust freshly rebuilt range rows."""
@@ -1686,16 +1680,16 @@ class ModelFitDialog(QDialog):
         result = fit_range.result
         if result is None or not result.success:
             return ""
-        quality = result.assess_quality(fit_quality_confidence())
+        summary = fit_result_summary(result, confidence=fit_quality_confidence())
+        quality = summary["quality"]
         if quality is None:
-            return info_html(result.quality_reason or "No χ² quality verdict is available.")
-        # Reuse the shared verdict→colour map (good=green, poor=error,
-        # overdone=accent) instead of re-rolling one here.
-        color = _FIT_VERDICT_COLOURS.get(quality.verdict, tokens.TEXT_MUTED)
+            return info_html(summary["quality_reason"] or "No χ² quality verdict is available.")
+        _, (_, _, colour) = fit_quality_chip_appearance(quality)
+        percentage = format_fit_confidence(quality["confidence"])
         return (
-            f'<span style="color:{color};">Quality of fit: <b>{quality.verdict}</b> '
-            f"— χ²ᵣ target band {quality.band_low:.3f} to {quality.band_high:.3f} "
-            f"(ν = {quality.dof}, {quality.confidence:.0%} confidence). "
+            f'<span style="color:{colour};">Quality of fit: <b>{quality["verdict"]}</b> '
+            f"— χ²ᵣ target band {quality['band_low']:.3f} to {quality['band_high']:.3f} "
+            f"(ν = {quality['dof']}, {percentage} confidence). "
             "Hover for what this means.</span>"
         )
 
