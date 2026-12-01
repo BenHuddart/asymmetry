@@ -8,6 +8,7 @@ pytestmark = pytest.mark.gui
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QPoint, QSettings, QSize, Qt  # noqa: E402
+from PySide6.QtGui import QResizeEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QScrollArea, QTabWidget  # noqa: E402
 
@@ -87,12 +88,13 @@ def test_closing_during_unmaximise_keeps_last_normal_geometry(
     QTest.qWait(40)
     normal = dialog.geometry()
     dialog.showMaximized()
-    QTest.qWait(40)
-    maximised = dialog.geometry()
-    assert maximised != normal
+    assert dialog.isMaximized()
 
-    # The native state can change before the window manager restores the rectangle.
+    # Deliver the configure after the maximise state, then unmaximise before the event loop.
+    before_configure = dialog.geometry()
+    maximised = before_configure.adjusted(-4, -4, 4, 4)
     monkeypatch.setattr(dialog, "geometry", lambda: maximised)
+    qapp.sendEvent(dialog, QResizeEvent(maximised.size(), before_configure.size()))
     dialog.showNormal()
     dialog.reject()
 

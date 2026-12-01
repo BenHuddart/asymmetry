@@ -115,14 +115,17 @@ class WindowGeometry(QObject):
         )
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
-        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show):
-            # A native maximise can resize the widget before its state changes.
-            self._record_timer.start()
-        elif (
-            event.type() == QEvent.Type.WindowStateChange
-            and self._window.windowState() & _NON_NORMAL
+        if event.type() in (
+            QEvent.Type.Move,
+            QEvent.Type.Resize,
+            QEvent.Type.Show,
+            QEvent.Type.WindowStateChange,
         ):
-            self._record_geometry()
+            if self._window.windowState() & _NON_NORMAL:
+                self._record_geometry()
+            else:
+                # A native maximise can resize the widget before its state changes.
+                self._record_timer.start()
         return False
 
     @Slot()
