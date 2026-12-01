@@ -42,6 +42,11 @@ The splash screen displays **Loading analysis tools...** while Asymmetry
 loads the analysis tools in the background. Click the splash to dismiss it
 while loading continues. It also closes when the first project window opens.
 
+Launching Asymmetry again brings the existing window forward and restores it
+if minimised. The open project tabs and selected tab stay as they are. To work
+on another project alongside the current one, choose **File → New Project**
+and switch between projects using their tabs.
+
 .. _gui-diagnostic-logs:
 
 Diagnostic logs

@@ -210,6 +210,15 @@ class ProjectShell(QWidget):
         """Return the project shown in the active tab."""
         return self._pages.currentWidget()
 
+    @Slot()
+    def activate_existing(self) -> None:
+        """Restore the shell and keep the current project selection."""
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+            self.show()
+        self.raise_()
+        self.activateWindow()
+
     def add_project(self) -> MainWindow:
         """Open an empty project in a new tab and make it current."""
         page = MainWindow(self._pages, reduction_cache=self._reduction_cache, shell=self)

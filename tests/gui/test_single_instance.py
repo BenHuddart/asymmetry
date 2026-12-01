@@ -18,6 +18,7 @@ from pathlib import Path
 from time import monotonic, sleep
 
 from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QMessageBox
 
 from asymmetry.gui import app
@@ -42,7 +43,27 @@ def show_splash(*args):
     record("splash")
     return original_splash(*args)
 
+def wait_for_file(marker):
+    deadline = monotonic() + 30
+    while not (root / marker).exists():
+        assert monotonic() < deadline, marker
+        sleep(0.02)
+
+def listen(server, name):
+    if launch == "listen-failure":
+        return False
+    if launch == "startup":
+        record("elected")
+        wait_for_file("listen")
+    return original_listen(server, name)
+
+def connect(client, *args):
+    (root / f"{launch}.contact").touch()
+    return original_connect(client, *args)
+
 def prepare(worker):
+    if launch == "startup":
+        wait_for_file("prepare")
     shell, stylesheet = original_prepare(worker)
 
     class InstrumentedShell(shell):
@@ -83,22 +104,24 @@ def prepare(worker):
     return InstrumentedShell, stylesheet
 
 QMessageBox.exec = prompt
+original_listen, QLocalServer.listen = QLocalServer.listen, listen
+original_connect, QLocalSocket.connectToServer = QLocalSocket.connectToServer, connect
 original_splash = app._create_splash_screen
 app._create_splash_screen = show_splash
 original_prepare = app._prepare_startup
 app._prepare_startup = prepare
 
-deadline = monotonic() + 30
 record("waiting")
-while not (root / "start").exists():
-    assert monotonic() < deadline
-    sleep(0.02)
+wait_for_file("start")
 sys.argv = ["asymmetry-gui"]
 try:
     app.main()
 except SystemExit as error:
     if error.code:
         raise
+except OSError as error:
+    record(str(error))
+    raise
 record("returned")
 """
 
@@ -134,7 +157,12 @@ def launches(tmp_path):
                     return
                 sleep(0.02)
             evidence = [
-                (name, process.poll(), events(name), (tmp_path / f"{name}.log").read_text())
+                (
+                    name,
+                    process.poll(),
+                    events(name),
+                    (tmp_path / f"{name}.log").read_text(encoding="utf-8", errors="replace"),
+                )
                 for name, process in processes.items()
             ]
             pytest.fail(str(evidence))
@@ -186,9 +214,48 @@ def test_relaunch_recovers_after_primary_crash(tmp_path, launches):
     wait_for(lambda: "ready" in events("crashed"))
     first.kill()
     assert first.wait(5) != 0
+    lock = tmp_path / "data" / "gui-instance.lock"
+    assert lock.is_file()
 
     second = launch("replacement")
     wait_for(lambda: "ready" in events("replacement"))
     (tmp_path / "replacement.close").touch()
     assert second.wait(5) == 0
     assert events("replacement") == ["waiting", "splash", "ready", "returned"]
+
+    assert not lock.exists()
+
+
+def test_activation_waits_for_listen_and_survives_startup(tmp_path, launches):
+    launch, events, wait_for = launches
+    (tmp_path / "start").touch()
+    primary = launch("startup")
+    wait_for(lambda: "elected" in events("startup"))
+    secondary = launch("early")
+    wait_for(lambda: (tmp_path / "early.contact").exists())
+    (tmp_path / "listen").touch()
+    wait_for(lambda: "returned" in events("early"))
+    assert secondary.wait(5) == 0
+    assert events("early") == ["waiting", "returned"]
+    assert "ready" not in events("startup")
+    (tmp_path / "prepare").touch()
+    wait_for(lambda: {"ready", "raised"} <= set(events("startup")))
+    (tmp_path / "startup.close").touch()
+    assert primary.wait(5) == 0
+    assert events("startup").count("raised") == 1
+
+
+def test_listen_failure_releases_the_instance_lock(tmp_path, launches):
+    launch, events, wait_for = launches
+    (tmp_path / "start").touch()
+    first = launch("listen-failure")
+    assert first.wait(5) != 0
+    waiting, error = events("listen-failure")
+    assert waiting == "waiting"
+    assert error.startswith("Could not listen for Asymmetry launches:")
+    assert not (tmp_path / "data" / "gui-instance.lock").exists()
+
+    second = launch("after-listen-failure")
+    wait_for(lambda: "ready" in events("after-listen-failure"))
+    (tmp_path / "after-listen-failure.close").touch()
+    assert second.wait(5) == 0

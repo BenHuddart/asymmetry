@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Launch Asymmetry again to bring the existing window forward with its open
+  projects and active tab.
+
 - Use project File shortcuts from modeless windows such as **Fitted parameters**.
   Project-specific shortcuts select and act on the window's owning tab.
 
