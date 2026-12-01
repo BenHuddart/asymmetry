@@ -53,6 +53,7 @@ def test_absent_grouping_uses_only_the_documented_longitudinal_preset(tmp_path, 
     assert dataset.run.grouping["groups"] == {1: list(range(1, 33)), 2: list(range(33, 65))}
     assert (dataset.run.grouping["forward_group"], dataset.run.grouping["backward_group"]) == (2, 1)
     assert dataset.run.grouping["grouping_preset"] == "Longitudinal"
+    assert dataset.run.grouping["group_names"] == {1: "Backward", 2: "Forward"}
     provenance = {
         "origin": "profile",
         "profile_key": "isis.musr",
@@ -366,6 +367,7 @@ def test_v1_zero_declaration_applies_verified_longitudinal_preset(
     }
     assert (dataset.run.grouping["forward_group"], dataset.run.grouping["backward_group"]) == (1, 2)
     assert dataset.run.grouping["grouping_preset"] == "Longitudinal"
+    assert dataset.run.grouping["group_names"] == {1: "Forward", 2: "Backward"}
     declaration = dataset.run.grouping["nexus_grouping_declaration"]
     assert declaration == {"values": [0] * count, "available": 1}
     provenance = dataset.run.grouping["grouping_provenance"]
@@ -482,15 +484,20 @@ def test_v1_zero_declaration_is_rejected_for_a_genuine_two_period_run(tmp_path, 
         load(path, period=period)
 
 
-@pytest.mark.parametrize("table", [None, [2] * 32 + [3] * 32])
-def test_v1_legacy_instruments_keep_missing_and_valid_declarations_authoritative(tmp_path, table):
+@pytest.mark.parametrize(
+    "table,pair",
+    [(None, (1, 2)), ([1] * 32 + [2] * 32, (1, 2)), ([2] * 32 + [3] * 32, (2, 3))],
+)
+def test_v1_legacy_instruments_keep_missing_and_valid_declarations_authoritative(
+    tmp_path, table, pair
+):
     path = tmp_path / "legacy.nxs"
     grouping_file(path, "v1", instrument="HiFi", table=table)
     dataset = load(path)
     grouping = dataset.run.grouping
-    pair = (1, 2) if table is None else (2, 3)
     assert (grouping["forward_group"], grouping["backward_group"]) == pair
     assert grouping["groups"] == {pair[0]: list(range(1, 33)), pair[1]: list(range(33, 65))}
+    assert "group_names" not in grouping
     assert "grouping_preset" not in grouping
     assert "grouping_provenance" not in grouping
     assert "nexus_grouping_warning" not in dataset.metadata

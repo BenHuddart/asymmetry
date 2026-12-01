@@ -15,11 +15,13 @@ from asymmetry.core.instruments.resolution import resolve_instrument
 class GroupingSelection:
     groups: dict[int, list[int]]
     pair: tuple[int, int] | None
+    group_names: dict[int, str] | None = None
 
     @property
     def payload(self) -> dict:
         return {
             "groups": self.groups,
+            **({"group_names": self.group_names} if self.group_names is not None else {}),
             **(
                 {"forward_group": self.pair[0], "backward_group": self.pair[1]} if self.pair else {}
             ),
@@ -35,6 +37,7 @@ def nexus_grouping(
             return GroupingSelection(
                 {gid: list(group.detector_ids) for gid, group in default.groups.items()},
                 (default.forward_group, default.backward_group),
+                group_names={gid: group.name for gid, group in default.groups.items()},
             )
         split = max(1, n_detectors // 2)
         return GroupingSelection(
@@ -172,7 +175,11 @@ def apply_nexus_grouping(run, table, legacy_zero_declaration, *, replay=None) ->
                 run.metadata["nexus_grouping_warning"] = message
                 warnings.warn(message, NexusGroupingWarning, stacklevel=2)
 
-    run.grouping.update(nexus_grouping(table, n_detectors, default).payload)
+    payload = nexus_grouping(table, n_detectors, default).payload
+    # A saved override owns its labels, including their absence.
+    if replay is not None and replay.saved_grouping_omits_names and replay.selects(run):
+        payload.pop("group_names", None)
+    run.grouping.update(payload)
     if default is not None:
         run.grouping["grouping_preset"] = default.name
         run.grouping["grouping_provenance"] = {

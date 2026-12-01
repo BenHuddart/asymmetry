@@ -25,6 +25,7 @@ class ReplayState:
     run_number: int | None = None
     period_number: int | None = None
     defer_grouping: bool = False
+    saved_grouping_omits_names: bool = False
 
     def __post_init__(self):
         if type(self.defer_grouping) is not bool:
