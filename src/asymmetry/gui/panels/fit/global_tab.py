@@ -1876,7 +1876,7 @@ class GlobalFitTab(FitTabBase):
         self, missing_run_numbers: list[int], cached_count: int
     ) -> None:
         """Show an actionable status for selected runs without cached spectra."""
-        if self._domain != "frequency" or not missing_run_numbers:
+        if self._fit_worker is not None or self._domain != "frequency" or not missing_run_numbers:
             return
         preview = ", ".join(str(run_number) for run_number in missing_run_numbers[:8])
         if len(missing_run_numbers) > 8:
@@ -5369,7 +5369,7 @@ class GlobalFitTab(FitTabBase):
             )
         else:
             self._fit_wizard_btn.setToolTip(self._fit_block_reason if self._fit_blocked else "")
-        if preserve_result:
+        if preserve_result or not editable:
             return
         if n == 0:
             self._results_card.set_message(
