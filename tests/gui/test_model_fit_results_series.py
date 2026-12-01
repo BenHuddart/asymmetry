@@ -9,6 +9,7 @@ the outputs of a trend fit can themselves be trended.
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -23,6 +24,7 @@ from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
+from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform  # noqa: E402
 from asymmetry.core.fitting.parameter_models import (  # noqa: E402
     CrossGroupFitResult,
     ParameterCompositeModel,
@@ -474,6 +476,29 @@ def test_single_fit_ranges_become_trendable_rows(mainwindow: MainWindow) -> None
     assert by_center[80.0]["values"]["m"] == pytest.approx(3.0)
     assert by_center[20.0]["values"]["chi2_r"] == pytest.approx(1.0)
     assert by_center[20.0]["errors"]["m"] == pytest.approx(0.05)
+
+
+def test_single_fit_ranges_preserve_transformed_coordinate(mainwindow: MainWindow) -> None:
+    fit = _single_fit_two_ranges()
+    fit = replace(
+        fit,
+        axis_transforms=(AxisTransform.preset(RECIPROCAL), AxisTransform.identity()),
+        ranges=[
+            replace(fit.ranges[0], x_min=0.002, x_max=0.003),
+            replace(fit.ranges[1], x_min=0.004, x_max=0.005),
+        ],
+    )
+    mainwindow._record_single_model_fit_results_series("lambda", "temperature", fit)
+
+    series = _single_series(mainwindow)
+    assert all(
+        result["field"] is None and result["temperature"] is None
+        for result in series.results_by_run.values()
+    )
+    rows = mainwindow._build_series_rows(series)
+    assert sorted(row["values"]["range_center"] for row in rows) == pytest.approx([0.0025, 0.0045])
+    assert all(np.isnan(row["field"]) and np.isnan(row["temperature"]) for row in rows)
+    assert series.display_name("x") == "Model fit (single) · lambda vs 1/T (K⁻¹)"
 
 
 def test_single_fit_results_recursion(mainwindow: MainWindow) -> None:
