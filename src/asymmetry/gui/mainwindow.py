@@ -93,6 +93,7 @@ from asymmetry.core.fitting.input_attribution import (
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ParameterGroupData,
+    ParameterModelFit,
     effective_range_bounds,
 )
 from asymmetry.core.fitting.parameters import ParameterSet
@@ -13942,23 +13943,22 @@ class MainWindow(QMainWindow):
         self._record_single_model_fit_results_series(parameter_name, x_key, fit)
         self._refresh_trend_panel()
 
-    def _record_single_model_fit_results_series(self, parameter_name: str, x_key: str, fit) -> None:
-        """Record each successful range at its fitted-window centre, retaining captured width context."""
-        ranges = fit.ranges
-        if not ranges:
-            return
-        rep_type = self._active_representation_type()
-        if rep_type is None:
+    def _record_single_model_fit_results_series(
+        self, parameter_name: str, x_key: str, fit: ParameterModelFit
+    ) -> None:
+        if (rep_type := self._active_representation_type()) is None:
             return
 
-        # Which physical axis (if any) the range centre maps onto, so the derived
-        # series trends on a real axis by default; param:* / run x-keys have no
-        # such slot and fall back to the range_center column via arbitrary-X.
-        axis_slot = x_key if x_key in ("field", "temperature") else None
+        axis_slot = x_label = x_key
+        if fit.axis_transforms is not None and not fit.axis_transforms[0].is_identity:
+            axis_slot = None
+            panel = self._fit_parameters_panel
+            symbol, unit = panel._axis_symbol_and_unit(panel._x_axis_display_label(x_key))
+            x_label = fit.axis_transforms[0].describe_with_unit(symbol, unit)
 
         member_run_numbers: list[int] = []
         results_by_run: dict[int, dict] = {}
-        for idx, fit_range in enumerate(ranges):
+        for idx, fit_range in enumerate(fit.ranges):
             result = fit_range.result
             if result is None or not result.success:
                 continue
@@ -13988,7 +13988,6 @@ class MainWindow(QMainWindow):
                 ),
                 "uncertainties": {k: float(v) for k, v in result.uncertainties.items()},
                 "run_label": f"range {idx + 1}: {label_range}",
-                # Off the physical axes unless the x-key is one of them.
                 "field": float(center) if axis_slot == "field" else None,
                 "temperature": float(center) if axis_slot == "temperature" else None,
             }
@@ -14003,7 +14002,7 @@ class MainWindow(QMainWindow):
         self._add_results_series(
             batch_id,
             rep_type,
-            f"Model fit (single) · {parameter_name} vs {x_key}",
+            f"Model fit (single) · {parameter_name} vs {x_label}",
             member_run_numbers,
             results_by_run,
         )

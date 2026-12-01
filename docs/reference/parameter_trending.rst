@@ -1049,12 +1049,13 @@ Re-running the same cross-group fit (same parameter, x-axis, and group set)
 *replaces* its results series rather than accumulating duplicates.
 
 **Single-fit ranges.** A single-series fit is recorded the same way: each fit
-*range* contributes one row to a **Model fit (single): <parameter> vs <x>**
-series, carrying that range's fitted parameters and :math:`\chi^2_r`, indexed by
-the centre of the range's fitted x-window (in the trend's own x-units, also kept
-as a ``range_center`` column). A multi-range fit — for example one model below a
-transition and another above — is therefore immediately trendable: plot a fitted
-coefficient against the window centre to see how it drifts across the data.
+*range* contributes one row to a **Model fit (single) · <parameter> vs <x>**
+series. The row carries the fitted parameters, :math:`\chi^2_r`, and the centre
+of the fitted x-window in ``range_center``. The series name shows the fitted
+coordinate, such as **1/T (K⁻¹)** for reciprocal temperature. A transformed
+centre is available through ``range_center`` and leaves the physical field and
+temperature columns blank. Plot a fitted coefficient against the window centre
+to compare fits across ranges.
 
 **Trending shared globals across fits.** Every successful cross-group fit also
 appends one row to a persistent **Global summary** series, carrying that fit's
