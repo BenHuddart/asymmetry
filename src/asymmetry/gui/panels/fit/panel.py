@@ -44,7 +44,7 @@ from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
 from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
 from .global_tab import NO_UNAVAILABLE, GlobalFitTab
-from .result_readout import fit_readout_html
+from .result_readout import fit_readout_html, recorded_fit_parameter_values
 from .single_tab import SavedFitCatalogue, SingleFitTab
 from .wizard_cache import (
     WizardCacheEntry,
@@ -454,10 +454,6 @@ class FitPanel(QWidget):
             self._single_tab.reseed()
             return
 
-        # The main window's restore mediator is authoritative when it has an
-        # opinion: a non-empty payload is this run's own recorded fit — the
-        # canonical store for single fits, reconstructed for a batch/global
-        # member when necessary. Consulting it first avoids restoring twice.
         payload = (
             self._single_fit_restore_provider(dataset)
             if self._single_fit_restore_provider is not None
@@ -471,6 +467,7 @@ class FitPanel(QWidget):
             self._refresh_confirmed_unfit_slot(run_number)
         else:
             self._refresh_single_fit_form(run_number, previous_source)
+        self._single_tab.restore_saved_fit_verdict()
 
     def _restore_protected_single_fit_form(self, run_number: int, payload: dict) -> None:
         """PROTECTED (D5): restore this run's own recorded fit verbatim."""
@@ -971,8 +968,7 @@ class FitPanel(QWidget):
             for entry in template_parameters
             if isinstance(entry, dict)
         }
-        fitted_values = result.get("parameters")
-        fitted_values = fitted_values if isinstance(fitted_values, dict) else {}
+        fitted_values = recorded_fit_parameter_values(result)
 
         params: list[dict[str, object]] = []
         for pname in list(model.param_names) + [
@@ -1006,7 +1002,9 @@ class FitPanel(QWidget):
             "model_name": "Composite",
             "composite_model": model.to_dict(),
             "parameters": params,
-            "result_html": self._result_html_from_slot_result(result),
+            "result_html": self._result_html_from_slot_result(
+                result | {"parameters": fitted_values}
+            ),
             "result_tag": _result_tag(bool(result.get("success", False))),
         }
         if "producing_field_gauss" in result:
@@ -1219,6 +1217,7 @@ class FitPanel(QWidget):
         self._single_tab.set_has_recorded_fit(True)
         self._restore_protected_single_fit_form(self._active_single_run_number, payload)
         self._single_tab.refresh_saved_fits()
+        self._single_tab.restore_saved_fit_verdict()
 
     def batch_fit_range_text(self) -> str | None:
         """Active batch/global/grouped fit range as a provenance string."""
