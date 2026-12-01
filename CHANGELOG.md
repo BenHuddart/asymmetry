@@ -222,6 +222,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   show the preview diagnostic, and let users repair the membership.
 - Returning from the FFT or MaxEnt view no longer replaces the time-domain fit
   range with the frequency range.
+- The keyboard shortcut reference describes **Ctrl+Return** as opening the **Fit** panel.
 - Default the trend **Model Fit** dialog to `Linear` for hop rates, show registered
   parameter units, and draw the preview on the trend plot's log axes.
 - Keep endpoint bins when a time-domain window bound differs from the bin

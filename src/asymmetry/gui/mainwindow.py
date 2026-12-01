@@ -1163,8 +1163,7 @@ class MainWindow(QMainWindow):
         # (P2-4) actually shows; QMenu hides action tooltips by default.
         analysis_menu.setToolTipsVisible(True)
         fit_action = analysis_menu.addAction("&Fit", self._on_fit)
-        # Ctrl+Return is the conventional "run/commit" accelerator; routine in a
-        # fitting workflow, so it earns a top-level shortcut.
+        # The shortcut opens the Fit panel and leaves fit execution to its controls.
         fit_action.setShortcut(QKeySequence("Ctrl+Return"))
         # Gated alongside View → Show Fourier: disabled while the active
         # representation's deck has no spectrum tab (time-domain views).
