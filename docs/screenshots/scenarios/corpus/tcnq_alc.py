@@ -46,6 +46,7 @@ from docs.workflows.alc_scan_examples import (
     fit_tcnq,
 )
 
+from .._base import pump_until
 from ._corpus import CorpusScenario, corpus_root, load_corpus_datasets, register
 
 EXAMPLE = "Chemistry/ALC resonance in TCNQ"
@@ -176,8 +177,7 @@ class TcnqAlcFitScenario(CorpusScenario):
         view = window._alc_scan_view
 
         # Baseline: Cubic over the two non-resonant edges (GT §4C). The dip lives
-        # ~2700–3400 G, so the edge windows bracket it. Both ALC fits are
-        # synchronous (core iminuit fit on the ~31-point scan).
+        # ~2700–3400 G, so the edge windows bracket it.
         view._baseline_model_combo.setCurrentText(TCNQ_BASELINE_MODEL)
         for lo, hi in TCNQ_BASELINE_REGIONS:
             view._add_region()
@@ -186,17 +186,25 @@ class TcnqAlcFitScenario(CorpusScenario):
             view._regions_table.setItem(row, 1, QTableWidgetItem(f"{hi:.0f}"))
         _pump_events(120)
         view.baseline_fit_requested.emit()
-        _pump_events(300)
+        pump_until(lambda: window._scan_fits.idle)
+        assert window._alc_baseline is not None
 
         # Peak: a Lorentzian seeded a little off the resonance (3050 G) so the
-        # fit visibly moves onto B_res ≈ 3104 G. Cols: 1=B0, 2=Width, 3=Amp.
+        # fit visibly moves onto B_res ≈ 3104 G.
+        assert view._peaks_table.horizontalHeaderItem(2).text() == "B_wid (G)"
         view._add_peak("Lorentzian")
         view._peaks_table.setItem(0, 1, QTableWidgetItem("3050"))
         view._peaks_table.setItem(0, 2, QTableWidgetItem("140"))
         view._peaks_table.setItem(0, 3, QTableWidgetItem("-5"))
         _pump_events(120)
+        assert view.peak_specs()[0]["Bwid"] == 140.0
         view.peaks_fit_requested.emit()
-        _pump_events(350)
+        pump_until(lambda: window._scan_fits.idle)
+        assert "peaks" in view.fit_history.active
+        summary = view._peaks_results.text()
+        fwhm = float(summary.split("FWHM = ")[1].split(" ±")[0])
+        assert np.isclose(fwhm, 325.2, atol=0.5)
+        assert np.isclose(fwhm, 2 * view.peak_specs()[0]["Bwid"], rtol=0.001)
         return window
 
 

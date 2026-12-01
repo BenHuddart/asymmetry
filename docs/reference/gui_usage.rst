@@ -148,6 +148,11 @@ Multiple file selection
 3. Check the **LOG** for files that could not be loaded, including
    :ref:`run-number-conflicts`.
 
+The **LOG** reports missing run-number intervals when at least three distinct
+run numbers load successfully and the sequence has gaps. Two successful
+runs can be nonconsecutive without a gap warning. Duplicate run numbers and
+files that fail to load do not add to the count.
+
 The data browser shows:
 
 * Run number
@@ -1012,7 +1017,26 @@ used to draw the count overlay at that resolution.
 The grouping block states ``Context: source settings at export capture``.
 Its editable source settings are separate from the result's immutable
 ``effective_recipe``. ``Captured result settings: effective_recipe`` identifies
-that authority; ``Captured result settings: unknown`` preserves missing history.
+that authority. The ``.dat`` files from **Export plotted data (text)…** and the
+``.dat`` sidecars from **Export to GLE…** add **Effective reduction**
+comments with recorded instrument, F/B detector groups, α, t0, good bins,
+deadtime, background and bunching. F/B group entries are zero-based slots in
+the histograms concatenated in constituent order. The Grouping window uses
+one-based detector channel numbers. Aligned t0 and good-bin limits are
+zero-based bins on the aligned native grid, whose origin can shift when
+subtracting a reference run.
+
+The comments give base bunching and later bunching selections separately.
+Each selection's zero-based, half-open bounds index the bins entering that
+step after any earlier selections. Period and constituent labels identify
+settings that apply to specific inputs. If the recorded instrument disagrees
+with a constituent or a constituent's instrument is unavailable, known
+instruments appear with their constituent labels. For a single direct
+acquisition, the comment can report the recorded ``grouping profile`` as
+instrument provenance. The comments carry no source paths.
+The ``! effective_recipe:`` JSON also records the export range and any baked
+offset. Rotating-frame parameters appear in ``! display_transform:`` when recorded.
+``Captured result settings: unknown`` identifies results with no captured recipe.
 
 The ``.fit`` header includes run metadata and fit metadata, including:
 

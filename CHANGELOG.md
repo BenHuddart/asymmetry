@@ -173,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Summarise the captured reduction settings in plotted text exports and GLE data sidecars.
 - Hover a flagged trend point to see its quality flags.
 - Batch series fits show run-by-run progress
 
@@ -196,6 +197,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Warn about missing run numbers only when at least three distinct runs load successfully.
 - Use project File shortcuts from modeless windows such as **Fitted parameters**.
   Project-specific shortcuts select and act on the window's owning tab.
 - Opening a data file as a project explains how to open measurement data.
@@ -212,6 +214,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MaxEnt **Send phases to fit** sends the reconstruction's phases instead of the
   Groups table's fallback seeds.
 - Label File-role columns as file values in the trend table and TSV.
+- Label the ALC peak seed width B_wid (G) and explain its shape-dependent meaning.
 - Show and apply the new pair's file t0 after changing the Forward or Backward group,
   keeping the reduced time axis aligned to the selected detectors.
 - Record the source file identity for runs fitted straight after loading so

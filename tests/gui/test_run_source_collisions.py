@@ -1,5 +1,7 @@
 """Import preserves the analysis owner of each occupied run number."""
 
+from shutil import copyfile
+
 import h5py
 import numpy as np
 import pytest
@@ -195,3 +197,46 @@ def test_symlink_to_the_same_file_keeps_the_reload_choice(window, sources, monke
     assert window._data_browser.get_dataset(44989) is not original
     assert window._data_browser.get_dataset(44989).run.source_file == str(alias)
     assert prompts == ["Data File Already Loaded"] * 2
+
+
+@pytest.mark.parametrize(
+    ("last_number", "include_adjacent", "include_rejections", "expected"),
+    [
+        (44993, False, False, None),
+        (44994, True, False, "Loaded 3 runs spanning 44989–44994 with a gap at 44990, 44992–44993"),
+        (44990, True, False, None),
+        (44993, False, True, None),
+    ],
+    ids=["two-with-gap", "three-with-gap", "contiguous", "duplicate-collision-and-failure"],
+)
+def test_gap_warning_counts_distinct_loaded_runs(
+    window, sources, tmp_path, last_number, include_adjacent, include_rejections, expected
+):
+    first, second, other = sources
+    with h5py.File(other, "r+") as handle:
+        handle["raw_data_1/run_number"][()] = last_number
+    paths = [first, other]
+    numbers = {44989, last_number}
+    if include_adjacent:
+        adjacent = tmp_path / "adjacent.nxs"
+        copyfile(first, adjacent)
+        with h5py.File(adjacent, "r+") as handle:
+            handle["raw_data_1/run_number"][()] = 44991
+        paths.append(adjacent)
+        numbers.add(44991)
+    missing = tmp_path / "missing.nxs"
+    if include_rejections:
+        paths.extend((first, second, missing))
+
+    window._load_files([str(path) for path in paths])
+
+    assert {ds.run_number for ds in window._data_browser.get_all_datasets()} == numbers
+    log = window._log_panel.to_plain_text()
+    if include_rejections:
+        assert window.statusBar().currentMessage() == "Loaded 3 file(s), 2 failed"
+        assert "Run 44989 is already loaded from" in log
+        assert f"ERROR loading {missing}" in log
+    if expected is None:
+        assert "with a gap at" not in log
+    else:
+        assert expected + " — some files may not have been selected." in log

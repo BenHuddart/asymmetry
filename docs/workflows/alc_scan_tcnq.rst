@@ -117,10 +117,11 @@ two stages — subtract the baseline, then fit the peak on what remains.
    that bracket the dip, ``2000``–``2600`` G and ``3400``–``5000`` G (type them,
    or drag the shaded region edges on the plot). Press **Fit baseline**.
 2. **Fit the resonance peak.** In the **Peaks** section press **+ Lorentzian** to
-   add a peak, seed its **B0 (G)**, **Width (G)**, and **Amp (%)** near the dip
-   (say 3050 G, 140 G, −5 %), and press **Fit peaks**. The total fit — baseline
-   plus peak — is overlaid on the scan and the read-out below the peaks table
-   reports the fitted resonance field, width, and amplitude.
+   add a peak. Enter 3050 G for **B0 (G)**, 140 G for **B_wid (G)** and −5 %
+   for **Amp (%)**, then press **Fit peaks**. The 140 G seed is the Lorentzian
+   half width at half maximum (HWHM). The plot overlays the sum of the baseline
+   and peak, and the readout below the table gives the fitted resonance field,
+   full width at half maximum (FWHM), and amplitude.
 
 .. figure:: /_generated/corpus_screenshots/corpus_tcnq_alc_fit.png
    :width: 100%
@@ -128,13 +129,13 @@ two stages — subtract the baseline, then fit the peak on what remains.
    :alt: The converged Cubic-background plus Lorentzian ALC fit on the 350 K TCNQ
       scan. The red baseline tracks the two shaded non-resonant regions, the blue
       total fit traces the dip, a green dashed line marks the resonance centre at
-      3104 G, and the read-out reports B0 = 3104 ± 0.88 G, FWHM = 325.2 G,
-      amp = -6.01 %.
+      3104 G, and the readout reports B₀ = 3104 ± 0.89 G, FWHM = 325.2 ± 1.6 G,
+      amp = -6.01 ± 0.03 %.
 
    The converged fit. The **Cubic** baseline (red) is fitted over the two shaded
-   non-resonant regions and the **Lorentzian** (blue total) traces the D1 dip;
-   the green dashed line marks the fitted centre. The read-out and log agree:
-   ``Peak 1 (Lorentzian): B₀ = 3104 ± 0.88 G, FWHM = 325.2 G, amp = -6.01 %``.
+   non-resonant regions and the **Lorentzian** (blue total) traces the D1 dip.
+   The green dashed line marks the fitted centre. The readout is
+   ``Peak 1 (Lorentzian): B₀ = 3104 ± 0.89 G, FWHM = 325.2 ± 1.6 G, amp = -6.01 ± 0.03 %``.
    The Lorentzian slightly over-peaks the very bottom of the dip — the true line
    is a touch rounder — but the centre is pinned to better than a gauss, which is
    what the hyperfine coupling depends on.
@@ -250,9 +251,9 @@ including HDF4 for the older HiFi files.
 The script integrates each run over its full good-time interval using the
 loader's default grouping and calibration. It fits the **Cubic** baseline in
 2000–2600 G and 3400–5000 G and starts one **Lorentzian** at 3050 G, with a
-width of 140 G and an amplitude of −5 %. It uses the same baseline-first
-peak fitter as **Fit peaks**, then prints each setpoint's centre, FWHM, depth,
-and derived couplings. The two figures below correspond to
+half width at half maximum of 140 G and an amplitude of −5 %. It uses the same
+baseline-first peak fitter as **Fit peaks**, then prints each setpoint's centre,
+FWHM, depth, and derived couplings. The two figures below correspond to
 ``alc-figures/tcnq_temperature.png`` and ``alc-figures/tcnq_couplings.png``.
 Pass ``--output DIRECTORY`` to the example script to choose another folder.
 
@@ -360,7 +361,7 @@ values, with Gaussian width expressed as the standard deviation.
    * - Line
      - Fit window (G)
      - **B0 (G)**
-     - **Width (G)**
+     - **B_wid (G)**
      - **Amp (%)**
    * - R4
      - 6000–9000
