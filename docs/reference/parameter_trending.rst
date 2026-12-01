@@ -252,7 +252,9 @@ and the count surfaces on the trend-provenance line beneath the plot
 ("⚠ 1 dropped by transform"). Changing a transform strands an existing trend fit
 in the fitted coordinates. The curve is hidden and its card shows **Fit ⚠**
 until you restore those transforms or fit under the new axes. Each fit keeps
-its coordinates when you switch series or reopen a project. An ordinate
+its coordinates when you switch series or reopen a project. Saved fits whose
+coordinates were never recorded remain available to inspect or refit. The
+curve appears after a fit in the current coordinates. An ordinate
 transform on :math:`\lambda` leaves :math:`\beta`'s fit alone, while an
 abscissa transform affects every parameter.
 In *Overlay* mode with three or more parameters on one axis, the axis reads

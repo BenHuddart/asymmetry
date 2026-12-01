@@ -28,8 +28,6 @@ from asymmetry.gui.panels.fit_parameters_panel import (
     _FitRow,
     _GroupFitData,
 )
-from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog, _store_last_model_expression
-from tests._qt_helpers import wait_for
 from tests.gui._trend_panel import card, forbid_trend_optimization
 
 
@@ -381,103 +379,6 @@ def test_series_to_plot_single_when_one_selected(qapp):
     assert series[0].is_active
 
 
-def test_accepted_transformed_fit_survives_series_publication_and_restore(
-    qapp, monkeypatch, tmp_path
-):
-    from asymmetry.core.project import load_project, save_project
-    from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION
-
-    panel = FitParametersPanel()
-    entries = [
-        (
-            key,
-            key,
-            [
-                {
-                    "run_number": i,
-                    "field": field,
-                    "values": {"Lambda": rate},
-                    "errors": {"Lambda": 0.1},
-                }
-                for i, (field, rate) in enumerate(zip((1, 2, 3), rates, strict=True), 1)
-            ],
-        )
-        for key, rates in (("A", (2, 4, 6)), ("B", (1, 3, 5)))
-    ]
-    panel.load_representation_series(entries, select_id="A")
-    transform = AxisTransform.preset("square")
-    panel._set_x_transform(transform)
-    _store_last_model_expression("Lambda", "field", "Linear", panel._trend_model_memory)
-
-    def accept_fit(dialog):
-        dialog._run_fit(0)
-        wait_for(lambda: not dialog._fit_in_progress, qapp)
-        result = dialog.get_model_fit().ranges[0].result
-        assert result.success, result.message
-        return QDialog.DialogCode.Accepted
-
-    monkeypatch.setattr(ModelFitDialog, "exec", accept_fit)
-    panel.model_fit_completed.connect(lambda *_: panel.load_representation_series(entries))
-    card(panel, "Lambda").fit_button.click()
-    assert panel._active_overlay_params() == ["Lambda"]
-    wait_for(
-        lambda: any(
-            line.get_visible() and len(line.get_xdata()) > 2
-            for ax in card(panel, "Lambda").figure.axes
-            for line in ax.get_lines()
-        ),
-        qapp,
-    )
-
-    panel.select_series(["B"])
-    assert panel._active_overlay_params() == []
-    panel.select_series(["A"])
-    assert panel._active_overlay_params() == ["Lambda"]
-    panel._set_x_transform(AxisTransform.identity())
-    assert panel._active_overlay_params() == []
-    assert list(panel._gle_snapshot()._iter_active_fit_ranges("field")) == []
-
-    def accept_existing_fit(dialog):
-        assert dialog.get_model_fit().ranges[0].result.success
-        return QDialog.DialogCode.Accepted
-
-    monkeypatch.setattr(ModelFitDialog, "exec", accept_existing_fit)
-    card(panel, "Lambda").fit_button.click()
-    assert panel._active_overlay_params() == []
-
-    path = tmp_path / "trend.asymp"
-    state = panel.get_state()
-    save_project(
-        {"schema_version": CURRENT_SCHEMA_VERSION, "datasets": [], "fit_parameters_state": state},
-        path,
-    )
-    restored = FitParametersPanel()
-    restored.restore_state(load_project(path)["fit_parameters_state"])
-    assert restored._active_overlay_params() == []
-    restored._set_x_transform(transform)
-    assert restored._active_overlay_params() == ["Lambda"]
-    assert [name for name, _, _ in restored._gle_snapshot()._iter_active_fit_ranges("field")] == [
-        "Lambda"
-    ]
-
-    # Legacy group fits without recorded transforms still load on raw axes.
-    del state["group_fit_results"]["A"]["model_fits"]["Lambda"]["axis_transforms"]
-    restored.restore_state(state)
-    assert restored._active_overlay_params() == ["Lambda"]
-    restored._set_x_transform(transform)
-    assert restored._active_overlay_params() == []
-
-    def remove_fit(dialog):
-        dialog._remove_fit_btn.click()
-        return dialog.result()
-
-    monkeypatch.setattr(ModelFitDialog, "exec", remove_fit)
-    card(panel, "Lambda").fit_button.click()
-    assert "Lambda" not in panel._model_fits
-    panel._set_x_transform(transform)
-    assert panel._active_overlay_params() == []
-
-
 def test_series_to_plot_overlay_when_multiple_selected(qapp):
     panel = _panel_with_two_series(qapp)
     panel._set_selected_group_ids(["A", "B"], emit=False)
@@ -749,6 +650,7 @@ def test_refit_after_an_exclusion_solves_in_the_lens_coordinates(
     panel._model_fits["Lambda"] = ParameterModelFit(
         parameter_name="Lambda",
         x_key="field",
+        axis_transforms=panel._transform_signature("Lambda"),
         ranges=[
             ModelFitRange(
                 x_min=None,

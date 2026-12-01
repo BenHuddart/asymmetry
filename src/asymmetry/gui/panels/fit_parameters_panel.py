@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import re
 from collections.abc import Iterable, Iterator, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -1267,9 +1268,6 @@ class FitParametersPanel(QWidget):
         self._plot_annotations = restored_annotations
 
         self._model_fits = self._deserialize_model_fits(state.get("model_fits", {}))
-        for name, fit in self._model_fits.items():
-            if fit.axis_transforms is None:
-                fit.axis_transforms = self._transform_signature(name)
         self._group_fit_results = self._deserialize_group_fit_results(
             state.get("group_fit_results", {})
         )
@@ -2134,6 +2132,7 @@ class FitParametersPanel(QWidget):
         x_key: str,
         selected_groups: list[_GroupFitData],
         output: CrossGroupDialogOutput,
+        axis_transforms: tuple[AxisTransform, AxisTransform],
     ) -> None:
         fit_result = output.fit_result
         if not fit_result.success:
@@ -2160,6 +2159,7 @@ class FitParametersPanel(QWidget):
                 windows=windows,
                 use_x_errors=use_x_errors,
             )
+            group_fit.axis_transforms = axis_transforms
             next_model_fits = dict(existing.model_fits)
             next_model_fits[parameter_name] = group_fit
             self._group_fit_results[group.group_id] = _GroupFitData(
@@ -3117,6 +3117,7 @@ class FitParametersPanel(QWidget):
     def _on_x_axis_changed(self, *_args: object) -> None:
         self._update_x_axis_auto_hint()
         self._update_angle_fold_visibility()
+        self._refresh_model_fit_button_labels()
         self._refresh_views()
 
     # ── Axis transforms ───────────────────────────────────────────────────────
@@ -3754,8 +3755,10 @@ class FitParametersPanel(QWidget):
         # relabels to make that mode obvious. One (or zero) selected keeps the
         # single-series labels.
         n_groups = len(self._selected_group_ids_from_buttons())
+        x_key = self._effective_x_key()
         for card in self._card_stack.cards():
-            solved = _first_solved_range(self._model_fits.get(card.name))
+            fit = self._model_fits.get(card.name)
+            solved = _first_solved_range(fit)
             if n_groups >= 2:
                 card.set_fit_label(
                     f"Global fit ×{n_groups}…",
@@ -3763,13 +3766,11 @@ class FitParametersPanel(QWidget):
                     "(shared / per-series parameters).",
                 )
             elif solved is not None:
-                if self._overlay_suppressed_for_transform(card.name):
-                    # The fit lives in a previous axis transform's coordinate, so
-                    # its curve is hidden and left out of the export — flag it
-                    # rather than leave a ticked button over an empty plot.
+                if fit.x_key != x_key or self._overlay_suppressed_for_transform(card.name):
+                    changed = "x-axis quantity" if fit.x_key != x_key else "axis transform"
                     card.set_fit_label(
                         "Fit ⚠",
-                        "This fit was computed under a different axis transform — "
+                        f"This fit was computed under a different {changed} — "
                         "its curve is hidden. Re-fit to update it.",
                     )
                 else:
@@ -4153,10 +4154,11 @@ class FitParametersPanel(QWidget):
         )
         y_vals, y_err = self._series_y_arrays(rows, param_name)
         transforms = self._transform_signature(param_name)
-        existing_fit = self._model_fits.get(param_name)
+        existing_fit = deepcopy(self._model_fits.get(param_name))
         stale_results = (
             {id(rng.result): rng.result for rng in existing_fit.ranges if rng.result is not None}
-            if existing_fit is not None and self._overlay_suppressed_for_transform(param_name)
+            if existing_fit is not None
+            and (existing_fit.x_key != x_key or self._overlay_suppressed_for_transform(param_name))
             else {}
         )
 
@@ -4180,22 +4182,25 @@ class FitParametersPanel(QWidget):
             self._model_fits.pop(param_name, None)
         else:
             fit = dialog.get_model_fit()
-            if fit is not None:
-                fitted_here = not stale_results or any(
+            if (
+                fit is None
+                or stale_results
+                and not any(
                     rng.result is not None
                     and rng.result.success
                     and id(rng.result) not in stale_results
                     for rng in fit.ranges
                 )
-                if fitted_here:
-                    ranges = [
-                        replace(rng, result=None) if id(rng.result) in stale_results else rng
-                        for rng in fit.ranges
-                    ]
-                    fit = replace(fit, ranges=ranges, axis_transforms=transforms)
-                self._model_fits[param_name] = fit
-                if fitted_here:
-                    self.model_fit_completed.emit(param_name, x_key, fit)
+            ):
+                return
+            fit.ranges = [
+                replace(rng, result=None) if id(rng.result) in stale_results else rng
+                for rng in fit.ranges
+            ]
+            fit.x_key = x_key
+            fit.axis_transforms = transforms
+            self._model_fits[param_name] = fit
+            self.model_fit_completed.emit(param_name, x_key, fit)
 
         self._sync_active_group_state()
 
@@ -4366,6 +4371,7 @@ class FitParametersPanel(QWidget):
             return None
 
         x_key = x_key_override if x_key_override is not None else self._effective_x_key()
+        axis_transforms = self._transform_signature(param_name)
         # The selected groups are live ``_GroupFitData`` objects from the group
         # buttons, so assemble from them directly (they may not yet be looked up
         # by id — the completeness/None case surfaces the same message as before).
@@ -4425,6 +4431,7 @@ class FitParametersPanel(QWidget):
             x_key=x_key,
             selected_groups=selected_groups,
             output=output,
+            axis_transforms=axis_transforms,
         )
 
         fitted_groups = output.groups if output.groups else group_payload
@@ -5006,22 +5013,14 @@ class FitParametersPanel(QWidget):
         jobs = {}
         for name, fit in self._model_fits.items():
             rows = self._included_trend_rows(fit.x_key)
-            if not rows or not fit.ranges:
+            if not rows or not fit.ranges or self._overlay_suppressed_for_transform(name):
                 continue
             x_vals, x_err = self._apply_x_transform(
                 np.array([self._x_value(r, fit.x_key) for r in rows], dtype=float),
                 self._x_error_array(rows, fit.x_key) if fit.use_x_errors else None,
             )
             y_vals, y_err = self._series_y_arrays(rows, name)
-            jobs[name] = (
-                x_vals,
-                y_vals,
-                y_err,
-                x_err,
-                fit,
-                self._trend_width_context(rows, name),
-                self._transform_signature(name),
-            )
+            jobs[name] = (x_vals, y_vals, y_err, x_err, fit, self._trend_width_context(rows, name))
         if not jobs:
             return
 
@@ -5030,17 +5029,9 @@ class FitParametersPanel(QWidget):
         # replaces this dict, and a completion for the old one is then dropped.
         started_from = self._model_fits
 
-        def _run(_worker) -> dict[str, ParameterModelFit]:
-            updated: dict[str, ParameterModelFit] = {}
-            for name, (
-                x_vals,
-                y_vals,
-                y_err,
-                x_err,
-                fit,
-                width_context,
-                transforms,
-            ) in jobs.items():
+        def _run(_worker) -> dict[str, tuple[ParameterModelFit, ParameterModelFit]]:
+            updated: dict[str, tuple[ParameterModelFit, ParameterModelFit]] = {}
+            for name, (x_vals, y_vals, y_err, x_err, fit, width_context) in jobs.items():
                 new_ranges: list[ModelFitRange] = []
                 for rng in fit.ranges:
                     previous = rng.result
@@ -5076,19 +5067,20 @@ class FitParametersPanel(QWidget):
                         if result.success
                         else rng
                     )
-                if fit.axis_transforms != transforms and any(
-                    old is new and old.result is not None and old.result.success
-                    for old, new in zip(fit.ranges, new_ranges, strict=True)
-                ):
-                    continue
-                updated[name] = replace(fit, ranges=new_ranges, axis_transforms=transforms)
+                updated[name] = (fit, replace(fit, ranges=new_ranges))
             return updated
 
-        def _on_done(updated: dict[str, ParameterModelFit]) -> None:
+        def _on_done(updated: dict[str, tuple[ParameterModelFit, ParameterModelFit]]) -> None:
             self._refit_in_progress = False
             if self._model_fits is not started_from:
                 return
-            self._model_fits.update(updated)
+            self._model_fits.update(
+                {
+                    name: fit
+                    for name, (original, fit) in updated.items()
+                    if self._model_fits.get(name) is original
+                }
+            )
             self._sync_active_group_state()
             self._refresh_model_fit_button_labels()
             self._refresh_plot()
@@ -6654,8 +6646,6 @@ class FitParametersPanel(QWidget):
         )
 
     def _gle_snapshot(self):
-        from copy import deepcopy
-
         from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
 
         display = self._display_y_parameters()

@@ -763,8 +763,7 @@ class ParameterExportData:
         """Suppress a stored fit's overlay when this parameter's axes are
         displayed in a different coordinate from the recorded fit ranges.
 
-        Fits without recorded transforms can be drawn on raw axes, subject to
-        any recorded width-convention transform.
+        A fit with unknown saved transforms has no justified plot coordinates.
         """
         fit = self._model_fits.get(param_name)
         for fit_range in fit.ranges if fit is not None else ():
@@ -773,10 +772,7 @@ class ParameterExportData:
             )
             if context is not None and context.transform != self._y_transform_for(param_name):
                 return True
-        transforms = self._transform_signature(param_name)
-        if fit is not None and fit.axis_transforms is not None:
-            return fit.axis_transforms != transforms
-        return any(not transform.is_identity for transform in transforms)
+        return fit is not None and fit.axis_transforms != self._transform_signature(param_name)
 
     def _transform_signature(self, name: str) -> tuple[AxisTransform, AxisTransform]:
         """The transforms one parameter is plotted under."""

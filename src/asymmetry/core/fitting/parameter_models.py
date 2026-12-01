@@ -3039,9 +3039,8 @@ def included_intervals(fit_range: ModelFitRange) -> list[tuple[float, float]]:
     respectively; the GUI is responsible for resolving an open bound to the
     data extent before display, not this function.
     """
-    windows = validate_fit_windows(fit_range.windows)
-    if windows is not None:
-        return list(windows)
+    if windows := validate_fit_windows(fit_range.windows):
+        return windows
     lo = fit_range.x_min if fit_range.x_min is not None else -np.inf
     hi = fit_range.x_max if fit_range.x_max is not None else np.inf
     return [(float(lo), float(hi))]
@@ -3079,7 +3078,7 @@ class ParameterModelFit:
     ranges: list[ModelFitRange] = field(default_factory=list)
     active: bool = True
     use_x_errors: bool = False  #: Effective-variance weighting for ``param:<name>`` axes.
-    axis_transforms: tuple[AxisTransform, AxisTransform] | None = None
+    axis_transforms: tuple[AxisTransform, AxisTransform] | None = (AxisTransform(), AxisTransform())
 
 
 @dataclass

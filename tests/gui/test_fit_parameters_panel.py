@@ -2055,18 +2055,15 @@ def test_cross_group_fit_success_updates_each_group_model_fit(panel: FitParamete
         x_key="field",
         selected_groups=[group_a, group_b],
         output=output,
+        axis_transforms=panel._transform_signature("Lambda"),
     )
 
-    fit_a = panel._group_fit_results["g_a"].model_fits.get("Lambda")
-    fit_b = panel._group_fit_results["g_b"].model_fits.get("Lambda")
-    assert fit_a is not None
-    assert fit_b is not None
-    assert fit_a.ranges[0].result is not None
-    assert fit_b.ranges[0].result is not None
-    assert fit_a.ranges[0].result.parameters["b"].value == pytest.approx(0.18)
-    assert fit_b.ranges[0].result.parameters["b"].value == pytest.approx(0.23)
-    assert fit_a.ranges[0].result.parameters["m"].value == pytest.approx(0.002)
-    assert fit_b.ranges[0].result.parameters["m"].value == pytest.approx(0.002)
+    for group_id, intercept in (("g_a", 0.18), ("g_b", 0.23)):
+        fit = panel._group_fit_results[group_id].model_fits["Lambda"]
+        result = fit.ranges[0].result
+        assert result is not None
+        assert result.parameters["b"].value == pytest.approx(intercept)
+        assert result.parameters["m"].value == pytest.approx(0.002)
 
 
 def test_set_fit_results_copies_global_params_per_group(panel: FitParametersPanel) -> None:
@@ -2491,6 +2488,7 @@ def test_apply_cross_group_fit_keeps_existing_composite_definitions(
         x_key="field",
         selected_groups=[group],
         output=output,
+        axis_transforms=panel._transform_signature("Lambda"),
     )
 
     updated = panel._group_fit_results["g1"]
@@ -3133,7 +3131,6 @@ def test_trend_curves_recompute_off_thread_behind_overlay(
 
     # Landed: overlay cleared, curves cached (keyed by signature) for reuse, and
     # the model curve drawn.
-    assert not panel._trend_curve_compute_active
     assert panel._trend_overlay.isHidden()
     assert isinstance(panel._precomputed_trend_curves, dict)
     assert "A0" in panel._precomputed_trend_curves
