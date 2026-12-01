@@ -3,71 +3,108 @@
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Callable
 from hashlib import blake2s
 from pathlib import Path
 from stat import S_ISDIR
+from struct import Struct
 from time import sleep
 
-from PySide6.QtCore import QDeadlineTimer, QLockFile, QTimer, Signal, Slot
+from PySide6.QtCore import QDeadlineTimer, QLockFile, QStandardPaths, QTimer, Slot
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
+WAYLAND_ACTIVATION_TOKEN = "XDG_ACTIVATION_TOKEN"
+
+_HEADER = Struct("!cH")
+_ACTIVATE = b"A"
 _ACKNOWLEDGEMENT = b"\x01"
-_ACTIVATION_TIMEOUT_MS = 5000
+_MAX_TOKEN_BYTES = 4096
+_ACTIVATION_TIMEOUT_MS = 15000
 _RETRY_MS = 50
+_CONNECTED = QLocalSocket.LocalSocketState.ConnectedState
 
 
 class PrimaryInstance(QLocalServer):
     """Own the endpoint and its lock until the desktop process exits."""
-
-    _activation_requested = Signal()
 
     def __init__(self, lock: QLockFile) -> None:
         super().__init__()
         if not lock.isLocked():
             raise ValueError("The Asymmetry activation endpoint requires its instance lock")
         self._lock = lock
-        self._pending_activations = 0
+        self._activate: Callable[[bytes], None] | None = None
         self.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
-        self.newConnection.connect(self._accept_activation)
-        self._activation_requested.connect(self._remember_activation)
+        self.newConnection.connect(self._accept_connections)
+
+    def route_activation_to(self, activate: Callable[[bytes], None]) -> None:
+        """Deliver queued requests once the project window is visible."""
+        self._activate = activate
+        for client in self.findChildren(QLocalSocket):
+            self._deliver_activation(client)
 
     @Slot()
-    def _remember_activation(self) -> None:
-        self._pending_activations += 1
-
-    def route_activation_to(self, activate: Callable[[], None]) -> None:
-        """Deliver startup requests and route future requests to the visible shell."""
-        self._activation_requested.disconnect(self._remember_activation)
-        self._activation_requested.connect(activate)
-        pending, self._pending_activations = self._pending_activations, 0
-        for _ in range(pending):
-            self._activation_requested.emit()
-
-    @Slot()
-    def _accept_activation(self) -> None:
+    def _accept_connections(self) -> None:
         while (client := self.nextPendingConnection()) is not None:
-            if client.state() != QLocalSocket.LocalSocketState.ConnectedState:
+            client.disconnected.connect(client.deleteLater)
+            if client.state() != _CONNECTED:
                 client.deleteLater()
                 continue
-            client.disconnected.connect(client.deleteLater)
-            # Connecting is the request. Acknowledgment distinguishes a live
-            # event loop from a connection queued just as its owner exits.
-            self._activation_requested.emit()
-            client.write(_ACKNOWLEDGEMENT)
+            client.setReadBufferSize(_HEADER.size + _MAX_TOKEN_BYTES + 1)
+            client.readyRead.connect(self._deliver_ready_activation)
             QTimer.singleShot(_ACTIVATION_TIMEOUT_MS, client, client.abort)
+            self._deliver_activation(client)
+
+    @Slot()
+    def _deliver_ready_activation(self) -> None:
+        self._deliver_activation(self.sender())
+
+    def _deliver_activation(self, client: QLocalSocket) -> None:
+        activate = self._activate
+        if activate is None or client.state() != _CONNECTED:
+            return
+        available = client.bytesAvailable()
+        if available < _HEADER.size:
+            return
+        command, token_size = _HEADER.unpack(bytes(client.peek(_HEADER.size)))
+        request_size = _HEADER.size + token_size
+        if command != _ACTIVATE or token_size > _MAX_TOKEN_BYTES or available > request_size:
+            client.abort()
+            return
+        if available < request_size:
+            return
+        token = bytes(client.read(request_size))[_HEADER.size :]
+        if b"\x00" in token:
+            client.abort()
+            return
+
+        client.readyRead.disconnect(self._deliver_ready_activation)
+        activate(token)
+        # Keep the connection open while the launcher reads the acknowledgment.
+        client.write(_ACKNOWLEDGEMENT)
+
+    @Slot()
+    def stop_accepting(self) -> None:
+        """Close the endpoint and fail any requests that have yet to reach a window."""
+        self.close()
+        self._activate = None
+        for client in self.findChildren(QLocalSocket):
+            client.abort()
 
     def release(self) -> None:
         """Stop accepting connections before another process can acquire the lock."""
-        self.close()
+        self.stop_accepting()
         self._lock.unlock()
 
 
-def _endpoint_name(directory: Path) -> str:
-    digest = blake2s(os.fsencode(os.path.normcase(directory)), digest_size=12).hexdigest()
-    if os.name != "posix":
-        return f"asymmetry-{digest}"
+def _runtime_directory() -> Path:
+    if os.name == "nt":
+        # AppDataLocation can roam across hosts. Named pipes are host-local.
+        local_data = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.AppLocalDataLocation
+        )
+        runtime = Path(local_data) / "runtime"
+        runtime.mkdir(parents=True, exist_ok=True)
+        return runtime
 
     # macOS ignores Unix socket permission bits. Use a private parent in a
     # short path shared by desktop and command-line launches.
@@ -77,32 +114,62 @@ def _endpoint_name(directory: Path) -> str:
     info = runtime.lstat()
     if not S_ISDIR(info.st_mode) or info.st_uid != user or info.st_mode & 0o077:
         raise PermissionError("The Asymmetry activation socket needs a private runtime directory")
-    return str(runtime / digest)
+    return runtime
 
 
-def _grant_foreground_activation(lock: QLockFile) -> None:
-    """Transfer a Windows launcher's foreground permission when Windows grants it."""
-    if sys.platform == "win32":
-        from ctypes import WinDLL, wintypes
+def _authorize_windows_pipe(socket: QLocalSocket, lock: QLockFile) -> bool:
+    """Validate the named-pipe process and offer it the launcher's focus permission."""
+    from ctypes import byref, windll, wintypes
 
-        pid, host, _ = lock.getLockInfo()
-        if 0 < pid < 0xFFFFFFFF and host and host == os.environ.get("COMPUTERNAME"):
-            allow_foreground = WinDLL("user32").AllowSetForegroundWindow
-            allow_foreground.argtypes = (wintypes.DWORD,)
-            allow_foreground.restype = wintypes.BOOL
-            allow_foreground(pid)
+    lock_info = lock.getLockInfo()
+    if len(lock_info) == 4 and not lock_info[0]:
+        return False
+    pid, _, _ = lock_info[-3:]
+    if not 0 < pid < 0xFFFFFFFF:
+        return False
+
+    server_pid = wintypes.ULONG()
+    get_peer = windll.kernel32.GetNamedPipeServerProcessId
+    get_peer.argtypes = (wintypes.HANDLE, wintypes.PULONG)
+    get_peer.restype = wintypes.BOOL
+    if not get_peer(socket.socketDescriptor(), byref(server_pid)) or server_pid.value != pid:
+        return False
+
+    allow_foreground = windll.user32.AllowSetForegroundWindow
+    allow_foreground.argtypes = (wintypes.DWORD,)
+    allow_foreground.restype = wintypes.BOOL
+    allow_foreground(pid)
+    return True
+
+
+def _request_activation(socket: QLocalSocket, deadline: QDeadlineTimer) -> bool:
+    token = os.fsencode(os.environ.get(WAYLAND_ACTIVATION_TOKEN, ""))
+    if len(token) > _MAX_TOKEN_BYTES:
+        token = b""
+    request = _HEADER.pack(_ACTIVATE, len(token)) + token
+    if socket.write(request) != len(request):
+        return False
+    while socket.bytesToWrite():
+        if not socket.waitForBytesWritten(max(0, deadline.remainingTime())):
+            return False
+    if not socket.bytesAvailable():
+        socket.waitForReadyRead(max(0, deadline.remainingTime()))
+    if not socket.bytesAvailable():
+        return False
+    if bytes(socket.read(1)) != _ACKNOWLEDGEMENT:
+        raise OSError("Invalid acknowledgment from the running Asymmetry instance")
+    return True
 
 
 def claim_primary(directory: Path) -> PrimaryInstance | None:
     """Start the primary listener or acknowledge activation by the present primary."""
-    directory = directory.resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    name = _endpoint_name(directory)
-    lock = QLockFile(str(directory / "gui-instance.lock"))
+    digest = blake2s(os.fsencode(os.path.normcase(directory.resolve())), digest_size=12).hexdigest()
+    runtime = _runtime_directory()
+    name = f"asymmetry-{digest}" if os.name == "nt" else str(runtime / digest)
+    lock = QLockFile(str(runtime / f"{digest}.lock"))
     lock.setStaleLockTime(0)
     socket = QLocalSocket()
     deadline = QDeadlineTimer(_ACTIVATION_TIMEOUT_MS)
-    connected = QLocalSocket.LocalSocketState.ConnectedState
 
     while not deadline.hasExpired():
         if lock.tryLock(0):
@@ -117,14 +184,11 @@ def claim_primary(directory: Path) -> PrimaryInstance | None:
         if lock.error() != QLockFile.LockError.LockFailedError:
             raise OSError(f"Could not lock the Asymmetry GUI instance: {lock.error().name}")
 
-        _grant_foreground_activation(lock)
         socket.connectToServer(name)
-        if socket.state() == connected or socket.waitForConnected(_RETRY_MS):
-            if not socket.bytesAvailable():
-                socket.waitForReadyRead(max(0, deadline.remainingTime()))
-            if socket.bytesAvailable():
-                if bytes(socket.read(1)) != _ACKNOWLEDGEMENT:
-                    raise OSError("Invalid acknowledgment from the running Asymmetry instance")
+        if socket.state() == _CONNECTED or socket.waitForConnected(_RETRY_MS):
+            if (os.name != "nt" or _authorize_windows_pipe(socket, lock)) and _request_activation(
+                socket, deadline
+            ):
                 return None
         socket.abort()
         # The lock can precede listening or outlive a closing endpoint.

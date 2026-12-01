@@ -278,6 +278,7 @@ def _start_project_window(
             )
             shell.show()
             if instance is not None:
+                shell.destroyed.connect(instance.stop_accepting)
                 instance.route_activation_to(shell.activate_existing)
             if smoke_test:
                 QTimer.singleShot(0, shell, shell.close)
@@ -343,7 +344,7 @@ def main() -> None:
     if instance is None and not smoke_test:
         sys.exit(0)
     if instance is not None:
-        app.aboutToQuit.connect(instance.close)
+        app.aboutToQuit.connect(instance.stop_accepting)
 
     try:
         CrashLog(app)

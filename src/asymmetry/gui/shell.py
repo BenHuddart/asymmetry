@@ -9,6 +9,7 @@ and the quit sequence.
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
 from asymmetry.gui.project_file_actions import ProjectFileCommand, project_file_actions
 from asymmetry.gui.screen_guard import place_window_on_screen
+from asymmetry.gui.single_instance import WAYLAND_ACTIVATION_TOKEN
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
@@ -210,14 +212,27 @@ class ProjectShell(QWidget):
         """Return the project shown in the active tab."""
         return self._pages.currentWidget()
 
-    @Slot()
-    def activate_existing(self) -> None:
+    @Slot(bytes)
+    def activate_existing(self, token: bytes) -> None:
         """Restore the shell and keep the current project selection."""
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
             self.show()
         self.raise_()
-        self.activateWindow()
+        if not token or not QApplication.platformName().startswith("wayland"):
+            self.activateWindow()
+            return
+
+        # Qt's Wayland backend reads and consumes this token inside requestActivate().
+        previous = os.environ.get(WAYLAND_ACTIVATION_TOKEN)
+        os.environ[WAYLAND_ACTIVATION_TOKEN] = os.fsdecode(token)
+        try:
+            self.activateWindow()
+        finally:
+            if previous is None:
+                os.environ.pop(WAYLAND_ACTIVATION_TOKEN, None)
+            else:
+                os.environ[WAYLAND_ACTIVATION_TOKEN] = previous
 
     def add_project(self) -> MainWindow:
         """Open an empty project in a new tab and make it current."""
