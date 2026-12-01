@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -376,6 +377,11 @@ class AlphaSectionWidget(QWidget):
         self._method_combo.currentIndexChanged.connect(self._method_changed)
         self._fit_beta.toggled.connect(self.invalidate)
         self._time_response.changed.connect(self.invalidate)
+
+    def reveal_calibration_controls(self, scroll: QScrollArea) -> None:
+        """Show the method and action together where the viewport permits."""
+        for control in (self._method_combo, self._estimate_btn):
+            scroll.ensureWidgetVisible(control, 0, 0)
 
     def configure(self, *, datasets, selected_run_number, context_provider):
         self.invalidate()

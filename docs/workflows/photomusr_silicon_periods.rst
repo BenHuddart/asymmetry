@@ -60,7 +60,9 @@ The school NeXus files use HDF4. For the GUI and the script replay, install
 platform-specific HDF4 dependencies.
 
 Open ``HIFI00103277.nxs`` with **File → Open Data File(s)…**, select the run
-in the Data Browser, and click **Grouping** on the main toolbar. In the
+in the Data Browser, and click **Grouping** on the main toolbar. The run
+loads with **Red** selected by default. Use the **Periods** shortcut at the
+bottom of **Grouping and timing** if **RG Mode** is below view. In the
 **RG Mode** row, select **Green** for the laser-OFF period and click
 **Apply**. Reopen **Grouping**, select **Red** in the same row, and click
 **Apply** to inspect the laser-ON period. Check the period assignment against

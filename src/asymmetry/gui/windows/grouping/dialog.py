@@ -11,7 +11,7 @@ from numbers import Integral
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Slot
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QColor, QIcon, QPixmap, QValidator
 from PySide6.QtWidgets import (
     QAbstractScrollArea,
@@ -126,7 +126,10 @@ from asymmetry.gui.widgets.no_scroll_spin import (
     NoScrollDoubleSpinBox,
     NoScrollSpinBox,
 )
-from asymmetry.gui.widgets.screen_sizing import resize_to_available
+from asymmetry.gui.widgets.screen_sizing import (
+    WindowGeometry,
+    resize_to_available,
+)
 from asymmetry.gui.widgets.section_overflow_indicator import SectionOverflowIndicator
 from asymmetry.gui.windows.grouping.alpha_section import (
     AlphaSectionWidget,
@@ -252,6 +255,7 @@ _T0_LINE_WORST_CASE = (
 #: (``t0_detected_row.setSpacing``) — folded into the grouping column's
 #: measured pixel budget below.
 _T0_ROW_SPACING_PX = 4
+_GROUPING_WINDOW_GEOMETRY = "grouping/window_geometry"
 
 
 def _t0_line_column_width_px(label: QLabel, verdict_button: QToolButton) -> int:
@@ -382,14 +386,15 @@ class GroupingDialog(TimingControls, QDialog):
         # so ``done``/``closeEvent`` can unconditionally shut it down.
         self._tasks = TaskRunner(self)
         self._calibration_key = None
+        self._narrow_content_scroll: QScrollArea | None = None
+        self._window_geometry = WindowGeometry(self, _GROUPING_WINDOW_GEOMETRY)
 
         self.setWindowTitle("Grouping")
-        # Wide enough that the grouping and corrections columns sit side by side
-        # (the pipeline strip and section headers fit without horizontal
-        # scrolling) and tall enough that both columns' default (deadtime-off)
-        # state needs no vertical scrolling either — then capped to the work area
-        # of the screen this window lands on, so it never opens with its title
-        # bar above a laptop's menu bar.
+        self.setWindowFlags(
+            self.windowFlags()
+            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowMinimizeButtonHint
+        )
 
         if not self._datasets:
             layout = QVBoxLayout(self)
@@ -1124,18 +1129,7 @@ class GroupingDialog(TimingControls, QDialog):
         )
         self._grouping_scroll.setWidget(grouping_content)
         grouping_column = QWidget()
-        # Cap the narrow column so it never grows to swallow the right pane
-        # (the AdjustToContents scroll over-reserves ~60px otherwise) or hog
-        # width the corrections column (equal stretch, below) needs. Capped at
-        # the t0 line's own real font-metric pixel width plus its verdict
-        # button — the widest row this column carries when shown unelided —
-        # measured once in __init__ (``self._t0_line_max_px``, above) so it is
-        # exact for the platform's real font rather than an average-character
-        # guess (a char-count budget read narrower than this line's actual
-        # digits/"·"/"Δ"/parentheses on at least one CI font, eliding a line
-        # that fit on the developer's own machine). Below this cap the column
-        # is free to shrink to its real content minimum (the t0 line elides
-        # itself; see ElidedLabel above).
+        # Stop at the unelided t0 line's measured width so Corrections can grow.
         grouping_column.setMaximumWidth(self._t0_line_max_px)
         grouping_col_layout = QVBoxLayout(grouping_column)
         grouping_col_layout.setContentsMargins(0, 0, 0, 0)
@@ -1186,6 +1180,8 @@ class GroupingDialog(TimingControls, QDialog):
             "alpha": self._alpha_card,
             "beta": self._beta_card,
         }
+        for card in self._correction_cards.values():
+            card.opened_by_user.connect(partial(self._reveal_correction_card, card))
         corrections_layout.addStretch()
         self._corrections_scroll = QScrollArea()
         self._corrections_scroll.setWidgetResizable(True)
@@ -1195,7 +1191,9 @@ class GroupingDialog(TimingControls, QDialog):
         corrections_col_layout = QVBoxLayout(corrections_column)
         corrections_col_layout.setContentsMargins(0, 0, 0, 0)
         corrections_col_layout.setSpacing(2)
-        corrections_col_layout.addWidget(self._build_column_header("Corrections"))
+        corrections_header = QHBoxLayout()
+        corrections_header.addWidget(self._build_column_header("Corrections"), stretch=1)
+        corrections_col_layout.addLayout(corrections_header)
         corrections_col_layout.addWidget(self._corrections_scroll)
 
         self._update_deadtime_status()
@@ -1216,53 +1214,20 @@ class GroupingDialog(TimingControls, QDialog):
         columns_row.addWidget(corrections_column, stretch=1)
         right_layout.addLayout(columns_row, stretch=1)
 
-        # Overlay pills naming the sections hidden below the fold on a short
-        # window. The section lists are callables because vector mode swaps the α
-        # slot and the deadtime section changes height live; _update_vector_mode_
-        # controls / the visibility updaters call refresh() after those flips.
+        # Keep the Corrections shortcut clear of the calibration actions.
         self._corrections_overflow = SectionOverflowIndicator(
-            self._corrections_scroll, self._corrections_overflow_sections
+            self._corrections_scroll, self._corrections_overflow_sections, parent=corrections_column
         )
+        corrections_header.addWidget(self._corrections_overflow)
         self._grouping_overflow = SectionOverflowIndicator(
             self._grouping_scroll, self._grouping_overflow_sections
         )
 
-        # A QScrollArea advertises a near-zero minimum (scrolling is its job), so
-        # when platform font metrics inflate every column's size hint past the
-        # dialog's fixed width budget, the box layout starves this stretch-0
-        # column below its content's minimum even while the stretch-1 corrections
-        # column holds slack — Linux CI overflowed it by 36px while macOS had
-        # 56px of headroom (PR #275; same platform asymmetry as PR #274).
-        # Advertise the content's real minimum so tightness is taken from
-        # columns with slack instead; the grouping column is the one the
-        # two-column redesign pins as never horizontally scrolled
-        # (test_both_columns_fit_without_scroll_at_default_size). Set once here:
-        # the row structure is fixed at construction (dataset-gated rows are
-        # decided by the dataset set, which does not change after __init__).
-        # The t0 verdict button is the one row widget that toggles visibility
-        # after construction (background detection lands a warn/error verdict
-        # later), but it does not violate the "fixed at construction" premise:
-        # its size policy retains its footprint while hidden (see its
-        # construction above), so this captured minimum already includes it
-        # and showing/hiding it later changes nothing.
-        self._grouping_scroll.setMinimumWidth(
-            self._grouping_scroll.widget().minimumSizeHint().width()
-            + 2 * self._grouping_scroll.frameWidth()
-        )
-        # Mirror that floor on the corrections side: it is the stretch-1 column
-        # so it normally just absorbs whatever width the capped grouping column
-        # doesn't need, but a run whose calibration-run label, method and
-        # provenance text are wider than the column's share must still not clip
-        # into a horizontal scroll — advertise
-        # the real minimum so the dialog's own layout grows to fit it instead
-        # (the window is `resize()`d, not fixed, so a minimum raised past the
-        # current size still enlarges it). Set once here for the same reason
-        # as the grouping floor above: the row structure is fixed at
-        # construction.
-        self._corrections_scroll.setMinimumWidth(
-            self._corrections_scroll.widget().minimumSizeHint().width()
-            + 2 * self._corrections_scroll.frameWidth()
-        )
+        # Capture both content widths while every correction card is expanded.
+        for scroll in (self._grouping_scroll, self._corrections_scroll):
+            scroll.setMinimumWidth(
+                scroll.widget().minimumSizeHint().width() + 2 * scroll.frameWidth()
+            )
 
         # Live preview of the preview run under the current draft. Pinned below
         # both columns, fixed-height so it never fights the form for space; it
@@ -1339,14 +1304,25 @@ class GroupingDialog(TimingControls, QDialog):
         self._scope_panel.set_current_run(int(self._reference_dataset.run_number))
         self._refresh_editing_strip()
 
-        # Open at the size where every pane sits at its measured minimum and
-        # the grouping column has reached its t0-line cap, capped to the work
-        # area of the screen (see ``preferred_window_size``). Last, once every
-        # widget exists, so the minimum is the finished dialog's on this
-        # platform's fonts — an average-character budget read too narrow on
-        # Linux and elided the t0 line at the default width.
         self._preferred_window_size = self._measure_preferred_window_size()
-        resize_to_available(self, *self._preferred_window_size)
+        if not self._window_geometry.restore(self._fit_restored_layout):
+            resize_to_available(self, *self._preferred_window_size)
+
+    def _fit_restored_layout(self, available: QSize) -> None:
+        """Keep form controls accessible if their minimum exceeds the work area."""
+        if self.minimumSize().expandedTo(available) == available:
+            return
+        contents = QWidget()
+        contents.setLayout(self.layout())
+        scroll = QScrollArea(self)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(contents)
+        self._narrow_content_scroll = scroll
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
+        layout.activate()
 
     def _choose_reference_dataset(self) -> MuonDataset:
         """Return preferred reference dataset for initial grouping values."""
@@ -3413,12 +3389,21 @@ class GroupingDialog(TimingControls, QDialog):
     def _on_pipeline_chip_clicked(self, stage: str) -> None:
         """Focus (or unfocus) *stage*'s compare; expand and reveal its card."""
         self._set_compare_stage(None if self._compare_stage == stage else stage)
-        card = getattr(self, "_correction_cards", {}).get(stage)
-        scroll = getattr(self, "_corrections_scroll", None)
-        if card is not None:
-            card.set_expanded(True)
-            if scroll is not None:
-                scroll.ensureWidgetVisible(card)
+        card = self._correction_cards[stage]
+        card.set_expanded(True)
+        self._reveal_correction_card(card)
+
+    def _reveal_correction_card(self, card: CorrectionCard) -> None:
+        # The scroll range must include the card body after layout.
+        def reveal() -> None:
+            if card.isVisible() and card.is_expanded():
+                for scroll in (self._corrections_scroll, self._narrow_content_scroll):
+                    if scroll is not None:
+                        scroll.ensureWidgetVisible(card, 0, 0)
+                        if card is self._alpha_card:
+                            self._alpha_section.reveal_calibration_controls(scroll)
+
+        QTimer.singleShot(0, self, reveal)
 
     def _sync_pipeline_strip(self) -> None:
         """Refresh chip summaries, focus highlight, enabled + vector visibility."""
@@ -3979,7 +3964,13 @@ class GroupingDialog(TimingControls, QDialog):
         super().closeEvent(event)
 
     def done(self, result: int) -> None:
-        """Tear the preview + background-configure runners down on dismissal."""
+        """Save the window geometry and stop its workers on dismissal."""
+        if (
+            self._datasets
+            and self.isVisible()
+            and not self.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        ):
+            self._window_geometry.save()
         self._teardown_workers()
         super().done(result)
 
