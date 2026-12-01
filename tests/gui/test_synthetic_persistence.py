@@ -7,6 +7,7 @@ from copy import deepcopy
 import numpy as np
 import pytest
 from PySide6.QtCore import QSettings, QThread, QTimer
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 import asymmetry.core.io.persist_run as persistence
@@ -18,6 +19,8 @@ from asymmetry.core.simulate import reduce_run_to_dataset
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID
 from asymmetry.gui.utils.scientific_input import ScientificInputDialog
+from asymmetry.gui.windows.simulate_dialog import SimulateDialog
+from tests._qt_helpers import wait_for
 from tests.gui.test_project_save_synthetic_warning import _add_synthetic
 from tests.gui.test_saved_single_fits import _EXP, _fit
 
@@ -37,6 +40,51 @@ def save_action(browser):
     menu = browser._create_table_context_menu()
     assert menu is not None
     return next((action for action in menu.actions() if action.text() == "Save as NeXus…"), None)
+
+
+@pytest.mark.parametrize("filtered", [False, True], ids=["visible", "filtered"])
+def test_generate_builtin_template_selects_plots_and_logs_the_new_run(
+    window, qapp, monkeypatch, filtered
+):
+    browser = window._data_browser
+    number = 90001
+    if filtered:
+        _add_synthetic(window)
+        browser.select_runs({90001})
+        visible_label = browser._table.item(0, 0).text()
+        browser._column_filters[0] = {visible_label}
+        browser._apply_row_visibility()
+        number = 90002
+
+    def generate(dialog):
+        dialog._template_combo.setCurrentIndex(dialog._template_combo.findData("ideal_pulsed_fb"))
+        dialog._seed_spin.setValue(17)
+        dialog._generate_button.click()
+        wait_for(lambda: browser.get_dataset(number) is not None, qapp)
+        return 0
+
+    monkeypatch.setattr(SimulateDialog, "exec", generate)
+    action = next(
+        action
+        for action in window.findChildren(QAction)
+        if action.text() == "Generate Synthetic Run…"
+    )
+    action.trigger()
+
+    dataset = browser.get_dataset(number)
+    log = window._log_panel._text.toPlainText()
+    assert (
+        f"Generated synthetic run SIM {number} from the built-in template "
+        "‘Ideal pulsed F/B (ISIS-style)’ (seed 17)."
+    ) in log
+    if filtered:
+        assert browser._column_filters == {0: {visible_label}}
+        assert browser._table.isRowHidden(1)
+        assert browser.get_selected_datasets() == []
+    else:
+        assert browser.get_selected_datasets() == [dataset]
+    assert window._current_dataset is dataset
+    assert window._plot_panel._current_dataset is dataset
 
 
 def test_preset_has_save_route(window, qapp):
@@ -73,13 +121,16 @@ def test_path_without_capture_stays_unsaved(window, qapp, tmp_path):
     assert window._unsaved_synthetic_run_labels()
 
 
+@pytest.mark.parametrize("legacy_provenance", [False, True], ids=["current", "legacy"])
 def test_verified_save_preserves_settings_history_and_actual_project_reopen(
-    window, qapp, tmp_path, monkeypatch
+    window, qapp, tmp_path, monkeypatch, legacy_provenance
 ):
     _add_synthetic(window)
     browser = window._data_browser
     ds = browser.get_dataset(90001)
     ds.run.grouping["alpha"] = 1.17
+    if legacy_provenance:
+        ds.run.metadata["simulation"].pop("template_label", None)
     ds = reduce_run_to_dataset(ds.run)
     browser.add_dataset(ds)
     window._on_dataset_selected(90001)
@@ -115,6 +166,12 @@ def test_verified_save_preserves_settings_history_and_actual_project_reopen(
     reopened = restored._data_browser.get_dataset(90001)
     assert reopened is not None
     assert reopened.run.grouping["alpha"] == 1.17
+    file_simulation = reopened.metadata["nexus_fields"]["simulation"]
+    assert int(file_simulation["seed"]) == metadata["simulation"]["seed"]
+    template_label = file_simulation.get("template_label")
+    if isinstance(template_label, bytes):
+        template_label = template_label.decode("utf-8")
+    assert template_label == metadata["simulation"].get("template_label")
     assert reopened.run.source_binding == ds.run.source_binding
     reopened_rep = restored._project_model.representation(
         90001, RepresentationType.TIME_FB_ASYMMETRY

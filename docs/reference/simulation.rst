@@ -22,9 +22,9 @@ test inputs with controlled statistics for binning, Fourier or fitting
 studies. It is not a substitute for calibration measurements — α, t0 and
 backgrounds in a synthetic run are inputs, not measurements.
 
-Open **File → Generate Synthetic Run…** with at least one run loaded. The
-loaded run acts as the *instrument template*: the synthetic run copies its
-detector count, time binning, per-detector t0, good-bin window, detector
+Open **File → Generate Synthetic Run…** and choose a loaded run or a
+built-in instrument in **Template run**. For a loaded run, the simulation
+copies the detector count, time binning, per-detector t0, good-bin window,
 grouping and α. The dialog seeds its model and parameter values from the
 template run's current fit when one exists; otherwise pick any time-domain
 model with **Edit Model…** (the same builder used by the fit panel).
@@ -64,11 +64,14 @@ realised total fluctuates, as it would on the beamline), and defaults to the
 template run's own statistics so the synthetic noise level matches the data
 you are used to looking at.
 
-The result appears in the Data Browser as ``SIM 90001`` (and counting),
-tinted and carrying a tooltip with its provenance: the generating model,
-parameter values, seed, event budget and template run. The run's metadata
-records the same information permanently. To retain an in-memory preset or
-single-period degraded run, select its row, right-click and choose **Save as
+The generated run appears as ``SIM 90001`` (and counting) in the Data Browser.
+Asymmetry makes it current and plots it. Data Browser filters still control
+which rows are visible. The log shows the source run number or the built-in
+template name, along with the seed. The run's metadata records the
+generating model, parameter values, seed, event budget and template.
+
+To retain an in-memory preset or single-period degraded run, select its row,
+right-click and choose **Save as
 NeXus…**. Choose a filename; **Saving and verifying NeXus…** keeps the interface
 responsive and offers **Cancel**. The action writes the raw counts and verifies
 them by reopening the file before attaching its captured source to the existing

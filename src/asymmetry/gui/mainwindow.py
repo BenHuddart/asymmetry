@@ -3274,8 +3274,6 @@ class MainWindow(QMainWindow):
             for ds in self._data_browser.all_datasets()
             if ds.run is not None and ds.run.histograms
         ]
-        # No loaded run is required: the dialog always offers built-in
-        # idealised instrument templates (File-menu teaching path).
         preselected = (
             self._current_dataset.run_number if self._current_dataset is not None else None
         )
@@ -3291,17 +3289,21 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
     def _on_synthetic_run_generated(self, run) -> None:
-        """Surface a generated synthetic run in the Data Browser."""
+        """Open the generated run via the Data Browser selection."""
         from asymmetry.core.simulate import reduce_run_to_dataset
 
         dataset = reduce_run_to_dataset(run)
         self._data_browser.add_dataset(dataset)
-        sim = run.metadata.get("simulation", {})
-        self._log_panel.log(
-            f"Generated synthetic run {dataset.run_label} from run "
-            f"{sim.get('template_run_number', '?')} (seed {sim.get('seed', '?')}).",
-            tag="load",
-        )
+        self._data_browser.select_runs({dataset.run_number})
+        if self._current_dataset is not dataset:
+            self._on_dataset_selected(dataset.run_number)
+        sim = run.metadata["simulation"]
+        if template_label := sim.get("template_label"):
+            source = f"the built-in template ‘{template_label}’"
+        else:
+            source = f"run {sim['template_run_number']}"
+        message = f"Generated synthetic run {dataset.run_label} from {source} (seed {sim['seed']})."
+        self._log_panel.log(message, tag="load")
 
     def _on_generate_multi_group(self) -> None:
         """Launch the multi-group synthetic-run dialog for the active run."""
@@ -3323,10 +3325,7 @@ class MainWindow(QMainWindow):
         seed = None
         if self._multi_group_fit_window is not None:
             seed = self._multi_group_fit_window.grouped_simulate_seed_for_run(run.run_number)
-        # Drop a stale seed whose groups no longer match the run's grouping
-        # (e.g. the run was re-grouped since the fit): its base parameters would
-        # describe a grouping that no longer exists. The dialog then falls back
-        # to template-default per-group specs.
+        # Per-group seeds describe the template only if detector groups still match.
         if isinstance(seed, dict):
             seed_gids = {int(s.get("group_id")) for s in seed.get("specs", [])}
             if seed_gids != set(_template_group_ids(run)):
@@ -9619,11 +9618,8 @@ class MainWindow(QMainWindow):
         # the whole loaded set before it can tell which short names collide.
         named_series: list[tuple[str, FitSeries, str]] = []
         highlight_map: dict[str, list[int]] = {}
-        # The fitted cross-run-shared (role "global") parameters per series, so the
-        # trend panel can show the "Global fitting parameters" header. The model owns
-        # this (FitSeries.shared_parameters reads its own recorded results); without it
-        # a reloaded global/grouped series shows "None".
         global_params_by_id: dict[str, dict[str, dict[str, float]]] = {}
+        file_params_by_id: dict[str, frozenset[str]] = {}
         # Per-series map of fitted parameter → Knight-shift kind, derived from the
         # series' model so the conversion only offers genuine local-field/frequency
         # components (excludes e.g. muonium's applied field). Absent for computed /
@@ -9679,9 +9675,10 @@ class MainWindow(QMainWindow):
             name = series.label or self._series_fallback_name(series)
             entries.append((batch_id, name, row_dicts))
             named_series.append((batch_id, series, name))
-            shared = series.shared_parameters()
-            if shared:
-                global_params_by_id[batch_id] = shared
+            global_params_by_id[batch_id] = series.shared_parameters()
+            file_params_by_id[batch_id] = frozenset(
+                row["name"] for row in series.recipe["parameters"] if row["type"] == "File"
+            )
             composite = self._composite_model_for_series(series)
             observables = self._knight_observables_for_model(composite)
             if observables:
@@ -9695,14 +9692,7 @@ class MainWindow(QMainWindow):
                 shared_params_by_id[batch_id] = dict(series.shared_params)
             highlight_map[batch_id] = series.source_runs()
 
-        # Short pill names. A series pill carrying the full default label
-        # ("StretchedExponential + Constant · 394–397 · high") is ~330 px wide, so
-        # two of them push the dock past a 13-inch display. A grouped chip sits
-        # under a section header that already names the group (item 1), so its
-        # own text need only say the model and its fit window — the D10 scheme
-        # minus the group suffix; a group-less chip has no header to lean on, so
-        # its member run range still rides along, as it always has. A user
-        # rename is the name the user chose, so it is never shortened further.
+        # Standalone pills supply their member run range; grouped pills use the section header.
         short_names_by_id: dict[str, str] = {}
         for batch_id, series, _name in named_series:
             if series.label:
@@ -9757,6 +9747,7 @@ class MainWindow(QMainWindow):
                 short_names_by_id=short_names_by_id,
                 select_id=select_batch_id,
                 global_params_by_id=global_params_by_id,
+                file_params_by_id=file_params_by_id,
                 knight_observables_by_id=knight_observables_by_id,
                 fraction_weights_by_id=fraction_weights_by_id,
                 stale_reasons=stale_reasons,

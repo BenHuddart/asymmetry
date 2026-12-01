@@ -40,7 +40,7 @@ The compact result summary identifies the period or mapped set and F/B pair.
 TF fits show ``Poisson deviance/ν`` or ``χ²/ν`` and the number of degrees of
 freedom, with ``conditional errors`` marked when unavailable or unreliable.
 These are diagnostics of the selected fit, without a model-truth verdict.
-Quick methods show the bins used and ``first-order errors`` or
+Quick methods show ``{n} packed bins used`` and ``first-order errors`` or
 ``no error estimate``. The calibration-run selector identifies the source;
 the complete source context remains in the captured record. Quick records retain
 the resolved forward/backward channel members, and quick and TF records retain

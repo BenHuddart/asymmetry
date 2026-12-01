@@ -106,7 +106,10 @@ def _fit(
             reduced_chi_squared=chi_squared / dof if dof > 0 else math.nan,
             dof=dof,
             parameters=ParameterSet(
-                [replace(parameters[name], value=float(i + 1)) for i, name in enumerate(names)]
+                [
+                    replace(param, value=param.value if param.fixed else float(i + 1))
+                    for i, param in enumerate(parameters[name] for name in names)
+                ]
             ),
             uncertainties=dict.fromkeys(names, 0.01),
             computation_revision=computation.COMPUTATION_REVISION,

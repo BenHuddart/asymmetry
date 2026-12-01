@@ -54,8 +54,12 @@ class AlphaCalibrationDialogScenario(Scenario):
         for outcome in section.pending().values():
             if outcome.source.excluded_indices is None:
                 raise RuntimeError("Fresh calibration must capture source exclusions")
-            if outcome.record is None and outcome.result.forward_indices is None:
-                raise RuntimeError("Fresh quick calibration must capture source members")
+            if outcome.record is None:
+                if outcome.result.forward_indices is None:
+                    raise RuntimeError("Fresh quick calibration must capture source members")
+                note = f"{outcome.selected.n_bins_used} packed bins used"
+                if note not in section._note_label.text():
+                    raise RuntimeError(f"Quick calibration must show {note!r}")
         preview = dialog._preview_pane
         preview.flush()
         _pump_until(

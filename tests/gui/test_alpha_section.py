@@ -333,6 +333,7 @@ def test_gui_source_keeps_acquired_or_mapped_set_identity(qapp, period, mapped):
     _wait_until(lambda: section._tasks.active_count == 0)
     identity = f"Mapped set {period}" if mapped else f"Period {period}"
     assert section._note_label.text().startswith(identity)
+    assert f"{direct.selected.n_bins_used} packed bins used" in section._note_label.text()
     assert "first-order errors" in section._note_label.text()
     section.shutdown()
 

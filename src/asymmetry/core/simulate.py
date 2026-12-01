@@ -882,10 +882,7 @@ def _synthetic_run_metadata(
 ) -> dict[str, Any]:
     """Identity + provenance metadata shared by every synthetic-run builder.
 
-    Carries the inherited template metadata plus the ``synthetic`` marker and a
-    ``simulation`` provenance block (seed, event budget, background, template
-    run/source, then any ``simulation_metadata`` the caller adds). This is the
-    single source of the synthetic-run identity contract.
+    The ``simulation`` block identifies the template, seed and event budget.
     """
     provenance: dict[str, Any] = {
         "seed": int(seed),
@@ -894,6 +891,8 @@ def _synthetic_run_metadata(
         "template_run_number": template.run_number,
         "template_source_file": template.source_file,
     }
+    if not template.run_number and "builtin_template" in template.metadata:
+        provenance["template_label"] = template.metadata["title"]
     if simulation_metadata:
         provenance.update(dict(simulation_metadata))
 

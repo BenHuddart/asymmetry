@@ -12,7 +12,7 @@ import pytest
 
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.models import MODELS
-from asymmetry.core.simulate import reduce_run_to_dataset
+from asymmetry.core.simulate import build_builtin_template, reduce_run_to_dataset, simulate_run
 from asymmetry.core.simulate_presets import ARCHETYPE_PRESETS, build_preset_runs
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
@@ -26,6 +26,17 @@ def _refit(run, model, starts, t_max):
     result = FitEngine().fit(reduce_run_to_dataset(run), model, params, t_max=t_max)
     assert result.success
     return {p.name: p.value for p in result.parameters}, result.uncertainties
+
+
+def test_simulation_provenance_names_the_builtin_template():
+    template = build_builtin_template("ideal_pulsed_fb", n_bins=64, t0_bin=8)
+    run = simulate_run(template, np.zeros_like, total_events=100_000, seed=17)
+    assert run.metadata["simulation"]["template_label"] == "Ideal pulsed F/B (ISIS-style)"
+    assert run.metadata["simulation"]["seed"] == 17
+
+    derived = simulate_run(run, np.zeros_like, total_events=100_000, seed=23)
+    assert derived.metadata["simulation"]["template_run_number"] == run.run_number
+    assert "template_label" not in derived.metadata["simulation"]
 
 
 class TestPresetRegistry:

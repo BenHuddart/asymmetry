@@ -12,9 +12,11 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import numpy as np
 from matplotlib.backend_bases import FigureCanvasBase
+from matplotlib.collections import PathCollection
 from matplotlib.colors import to_hex
 from matplotlib.lines import Line2D
 from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, QTimer, Signal
@@ -37,6 +39,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -147,6 +150,7 @@ from asymmetry.gui.utils.parameter_export_data import (
     _x_custom_id,
     _x_param_name,
     execution_revision_comments,
+    fit_parameter_columns,
     infer_fit_trend_axis,
     recorded_warning_comments,
     varying_fit_parameters,
@@ -350,39 +354,16 @@ class _GroupFitData:
     model_fits: dict[str, ParameterModelFit]
     plot_annotations: list[dict[str, object]]
     global_param_uncertainties: dict[str, float] = field(default_factory=dict)
+    file_params: frozenset[str] = frozenset()
     composite_parameters: list[CompositeParameterDefinition] = field(default_factory=list)
     #: Fitted-param → Knight-shift kind for this series' convertible components,
     #: derived from its model (empty for computed/model-less series).
     knight_observables: dict[str, str] = field(default_factory=dict)
-    #: The phase this series belongs to, or ``None`` for a plain series — see
-    #: :class:`PhaseDecoration`. Purely derived display state (like
-    #: ``knight_observables``): not round-tripped through
-    #: ``_serialize_group_fit_results``/``_deserialize_group_fit_results``,
-    #: since ``MainWindow._refresh_trend_panel`` always re-supplies it via
-    #: ``load_representation_series`` immediately after a project restore.
+    # The host re-supplies these display facts from the project model after restore.
     phase: PhaseDecoration | None = None
-    #: Pill label: the shortest text that still tells this series from the others
-    #: loaded beside it (usually its run range). Only the host sees the whole set,
-    #: so only the host can compute it; like ``phase`` it is derived display state
-    #: and is not serialised. Empty means "no short form" and the full
-    #: ``group_name`` stands in — see :meth:`__post_init__`.
     short_name: str = ""
-    #: The joint fit this series belongs to, or ``None`` — mirrors
-    #: :attr:`~asymmetry.core.representation.series.FitSeries.joint_fit_id`.
-    #: Derived display state, like ``phase``/``short_name``: supplied by
-    #: :meth:`load_representation_series`, not round-tripped through
-    #: ``_serialize_group_fit_results``/``_deserialize_group_fit_results``
-    #: (``MainWindow._refresh_trend_panel`` re-supplies it on every reload,
-    #: including after a project restore).
     joint_fit_id: str | None = None
-    #: The joint fit's display name (``MainWindow._joint_fit_display_name``),
-    #: empty when :attr:`joint_fit_id` is ``None``. Not serialised, for the
-    #: same reason as ``joint_fit_id``.
     joint_fit_label: str = ""
-    #: This series' own parameter name → the joint fit's shared column name,
-    #: mirroring :attr:`~asymmetry.core.representation.series.FitSeries.shared_params`.
-    #: Empty for a plain series. Not serialised, for the same reason as
-    #: ``joint_fit_id``.
     shared_params: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -492,6 +473,9 @@ class FitParametersPanel(QWidget):
         self._knight_shift_crossing_x_key: str | None = None
         self._plot_annotations: list[dict[str, object]] = []
         self._axes_tag_map: dict[int, str] = {}
+        self._trend_point_rows: WeakKeyDictionary[PathCollection, list[_FitRow]] = (
+            WeakKeyDictionary()
+        )
         #: One hidden hover ring per drawn axes, keyed by ``id(ax)`` alongside the
         #: tag map above: the mark a hovered table row moves onto that run's
         #: point. Every ring is ``animated``, so a full draw never paints one and
@@ -1453,6 +1437,7 @@ class FitParametersPanel(QWidget):
         short_names_by_id: dict[str, str] | None = None,
         select_id: str | None = None,
         global_params_by_id: dict[str, dict[str, dict[str, float]]] | None = None,
+        file_params_by_id: dict[str, frozenset[str]] | None = None,
         knight_observables_by_id: dict[str, dict[str, str]] | None = None,
         fraction_weights_by_id: dict[str, dict[str, float]] | None = None,
         stale_reasons: dict[str, str] | None = None,
@@ -1576,8 +1561,6 @@ class FitParametersPanel(QWidget):
             prev = preserved.get(batch_id, {})
             composite_params = list(prev.get("composite_parameters", []))
             global_uncert = dict(prev.get("global_param_uncertainties", {}))
-            # Build the shared ("Global fitting parameters") set from the model-supplied
-            # values (FitSeries.shared_parameters); without it the header shows "None".
             series_global_params = self._build_global_params(
                 (global_params_by_id or {}).get(batch_id, {}), global_uncert
             )
@@ -1601,6 +1584,7 @@ class FitParametersPanel(QWidget):
                 model_fits=dict(prev.get("model_fits", {})),
                 plot_annotations=list(prev.get("plot_annotations", [])),
                 global_param_uncertainties=global_uncert,
+                file_params=(file_params_by_id or {}).get(batch_id, frozenset()),
                 composite_parameters=composite_params,
                 knight_observables=observables,
                 phase=(phase_by_id or {}).get(batch_id),
@@ -2783,21 +2767,16 @@ class FitParametersPanel(QWidget):
         self._refresh_plot()
 
     def _connect_plot_events(self, canvas) -> None:
-        """Route one canvas' mouse events to the shared annotation handlers."""
+        """Route canvas motion, annotation edits and redraws."""
         canvas.mpl_connect("button_press_event", self._on_plot_button_press)
         canvas.mpl_connect("motion_notify_event", self._on_plot_motion)
+        canvas.mpl_connect("figure_leave_event", lambda _event: QToolTip.hideText())
         canvas.mpl_connect("button_release_event", self._on_plot_button_release)
         canvas.mpl_connect("draw_event", self._on_canvas_drawn)
 
     # ── Table hover → the ringed run, blitted over a cached background ────────
     def _add_hover_ring(self, ax) -> None:
-        """Give *ax* the hidden ring a hovered table row moves onto.
-
-        ``animated`` keeps the ring out of every full draw, so the hover path is
-        a restore of the canvas' cached pixels plus a blit. Sized a little above
-        the s=54 exclusion ring so the two read as different marks when they
-        land on the same point.
-        """
+        """Create a blitted ring larger than the 54 pt² exclusion marker."""
         (ring,) = ax.plot(
             [],
             [],
@@ -2812,33 +2791,19 @@ class FitParametersPanel(QWidget):
         )
         ring.set_visible(False)
         self._hover_rings[id(ax)] = ring
-        # A ring is born hidden, so a redraw under a resting pointer (lens change,
-        # mode switch, overlay completion) would lose the hovered run until the
-        # pointer moved; the next tick places the new rings instead.
+        # Reposition the new rings even when the hovered table row has not changed.
         if self._hovered_row is not None:
             self._hover_ring_timer.start()
 
     def _on_canvas_drawn(self, event) -> None:
-        """Cache a canvas' freshly-drawn pixels as the hover rings' background.
-
-        Matplotlib fires this at the end of every completed draw, so the cache is
-        always the current picture. A hover that landed while the redraw was in
-        flight is put back by the ring timer rather than blitted here: the Qt
-        canvas runs a pending draw from inside its own paint event, and a blit is
-        a synchronous ``repaint`` — issued from there it recurses into the paint
-        ("Recursive repaint detected", a painter with no engine).
-        """
+        """Cache background pixels before blitting outside the canvas paint event."""
         canvas = event.canvas
         self._hover_backgrounds[canvas] = canvas.copy_from_bbox(canvas.figure.bbox)
         if self._hovered_row is not None:
             self._hover_ring_timer.start()
 
     def _blit_canvas_hover_rings(self, canvas, background) -> None:
-        """Repaint one canvas' *background* plus whichever of its rings show.
-
-        The whole figure bbox, not one axes': the Overlay's twin shares its
-        host's bbox, so two per-axes restores would erase each other's ring.
-        """
+        """Restore the whole figure so twin axes cannot erase each other's ring."""
         canvas.restore_region(background)
         for ring in self._hover_rings.values():
             if ring.get_visible() and ring.axes.figure.canvas is canvas:
@@ -2929,38 +2894,43 @@ class FitParametersPanel(QWidget):
             self._active_annotation_idx = idx
             self._annotation_drag_started = False
 
-    def _detect_member_hit(self, event, *, tol_px: float = 15.0) -> _FitRow | None:
-        """Return the trend-point :class:`_FitRow` nearest the cursor, if within tol.
-
-        The axis under the cursor picks the parameter (a twin-axis plot tags each
-        axis with its parameter); the "main" single/multi axis falls back to the
-        first selected Y parameter.
-        """
+    def _detect_member_hit(
+        self, event, *, hover: bool = False, tol_px: float = 15.0
+    ) -> _FitRow | None:
+        """Find a plotted point, preferring flags on hover ties and active rows for edits."""
         if event.inaxes is None or event.x is None or event.y is None:
             return None
-        params = self._selected_y_parameters()
-        if not params:
-            return None
-        tag = self._axes_tag_map.get(id(event.inaxes), "main")
-        param = tag if tag in params else params[0]
-        x_key = self._effective_x_key()
-        best_row: _FitRow | None = None
-        best_d2: float | None = None
-        for row in self._rows:
-            x = self._x_value(row, x_key)
-            y = row.values.get(param, np.nan)
-            if not (np.isfinite(x) and np.isfinite(y)):
+        cursor = (event.x, event.y)
+        active_rows = None if hover else {id(row) for row in self._rows}
+        nearest = None
+        distance_limit = tol_px**2
+        for axes in event.canvas.figure.axes:
+            if not axes.bbox.contains(*cursor):
                 continue
-            try:
-                px, py = event.inaxes.transData.transform((x, y))
-            except (ValueError, TypeError):
-                continue
-            d2 = (px - event.x) ** 2 + (py - event.y) ** 2
-            if best_d2 is None or d2 < best_d2:
-                best_d2, best_row = d2, row
-        if best_row is not None and best_d2 is not None and best_d2 <= tol_px * tol_px:
-            return best_row
-        return None
+            for scatter in axes.collections:
+                rows = self._trend_point_rows.get(scatter)
+                if not rows:
+                    continue
+                offsets = scatter.get_offset_transform().transform(scatter.get_offsets())
+                distances = np.sum((offsets - cursor) ** 2, axis=1)
+                if active_rows is not None:
+                    distances = np.where(
+                        [id(row) in active_rows for row in rows], distances, np.inf
+                    )
+                distance = float(distances.min())
+                if not distance <= distance_limit:
+                    continue
+                tied = [rows[i] for i in np.flatnonzero(distances == distance)]
+                candidate = (
+                    next((row for row in tied if row.quality_flags), tied[0]) if hover else tied[0]
+                )
+                if (
+                    nearest is None
+                    or distance < distance_limit
+                    or (hover and candidate.quality_flags and not nearest.quality_flags)
+                ):
+                    distance_limit, nearest = distance, candidate
+        return nearest
 
     def _show_plot_context_menu(self, event) -> None:
         """Right-click anywhere on any parameter plot: labels, and trend membership.
@@ -3014,13 +2984,17 @@ class FitParametersPanel(QWidget):
             )
 
     def _on_plot_motion(self, event) -> None:
-        """Drag labels on the parameter plot."""
-        if (
-            self._active_annotation_idx is None
-            or event.inaxes is None
-            or event.xdata is None
-            or event.ydata is None
-        ):
+        """Show flags under the pointer or drag the active label."""
+        if self._active_annotation_idx is None:
+            row = self._detect_member_hit(event, hover=True)
+            if row is not None and row.quality_flags:
+                QToolTip.showText(
+                    QCursor.pos(), _quality_flags_tooltip(row.quality_flags), event.canvas
+                )
+            else:
+                QToolTip.hideText()
+            return
+        if event.inaxes is None or event.xdata is None or event.ydata is None:
             return
 
         ann = self._plot_annotations[self._active_annotation_idx]
@@ -3548,24 +3522,7 @@ class FitParametersPanel(QWidget):
         return key, self._custom_x_labels().get(key, key)
 
     def _shared_held_constant_params(self) -> list[str]:
-        """Names of Global-role params held constant, hence dropped from the y rail.
-
-        A batch fit shares one value across every run for each ``global``-role
-        parameter, so it never varies and is dropped from the trendable Y list.
-        These are exactly the names worth flagging: the user who explicitly
-        classified a parameter as Global (an opt-in choice — Local is the
-        Batch-tab default) and then tries to trend it would otherwise find it
-        silently absent. This applies whether or not the series belongs to a
-        joint fit, and whether or not the joint fit *shares* the parameter
-        across members: a series-Global parameter has no chip, no card and no
-        flat line regardless (Decision A, corrected 2026-09-18 — the first
-        Phase 4 draft drew a shared parameter's card and a flat trend line
-        across its members; that was withdrawn because "Global" means one
-        value per series everywhere in the app, and a shared parameter is
-        still, in each contributing series, a Global one). A shared
-        parameter's entry in the rendered hint additionally names the joint
-        fit it is shared across (:meth:`_held_constant_param_label`).
-        """
+        """Names of series-Global parameters held constant and absent from the y rail."""
         if self._global_params is None:
             return []
         varying = set(self._varying_params)
@@ -3580,14 +3537,7 @@ class FitParametersPanel(QWidget):
         return names
 
     def _held_constant_param_label(self, name: str) -> str:
-        """Display text for *name* within the "held constant" hint.
-
-        The plain parameter label (:func:`format_param_label`), plus a
-        suffix naming the joint fit when the active series shares *name*
-        across one (Decision A: a shared parameter gets no chip, no card and
-        no flat line — this hint is the only place in the panel that says
-        so).
-        """
+        """Name the joint fit that shares a held-constant parameter, when applicable."""
         label = format_param_label(name)
         group = self._group_fit_results.get(self._active_group_id)
         if group is None or name not in group.shared_params:
@@ -4874,6 +4824,10 @@ class FitParametersPanel(QWidget):
         self._refresh_table()
         self._refresh_plot()
 
+    def _file_params_for_series(self, group_id: str | None) -> frozenset[str]:
+        group = self._group_fit_results.get(group_id)
+        return group.file_params if group is not None else frozenset()
+
     def _refresh_table(self) -> None:
         if not self._rows:
             self._table_rows = []
@@ -4887,26 +4841,16 @@ class FitParametersPanel(QWidget):
         # ``_on_table_row_entered``) without re-sorting per mouse move.
         self._table_rows = rows
 
-        display_params = self._display_y_parameters()
-        # Fitted-parameter columns carry a "(fit)" suffix so a fitted parameter
-        # named like a metadata field (e.g. a field parameter "B") is never
-        # confused with the "𝐵 (G)" metadata column (F14 — previously the two
-        # were distinguishable only by a mathematical-italic glyph).
+        parameter_columns = fit_parameter_columns(
+            self._display_y_parameters(),
+            [(self._file_params_for_series(self._active_group_id), rows)],
+        )
         identity_column = "Run" if rows[0].is_acquisition else "Batch series"
-        columns = [identity_column, "𝐵 (G)", "𝑇 (K)"]
-        for name in display_params:
-            label = format_param_label(name)
-            columns.extend([f"{label} (fit)", f"err {label}"])
-        # A free-text x-axis (Angle / custom column) is not one of the fixed
-        # columns, so add it explicitly (folded as displayed) — otherwise the
-        # table/TSV would not show the abscissa the plot is drawn against.
+        columns = [identity_column, "𝐵 (G)", "𝑇 (K)", *(col.header() for col in parameter_columns)]
         abscissa = self._export_abscissa_column()
         abscissa_key = abscissa[0] if abscissa is not None else None
         if abscissa is not None:
             columns.append(abscissa[1])
-        # Per-member fit quality + the trend-inclusion toggle (Phase 2). "Trend"
-        # is a user-checkable box: unchecking excludes the point from the trend
-        # model fit while keeping it visible/clickable on the plot.
         chi2_col = len(columns)
         self._table_data_columns = chi2_col
         columns.append("χ²ᵣ")
@@ -4923,16 +4867,16 @@ class FitParametersPanel(QWidget):
                 self._table.setItem(i, 0, QTableWidgetItem(str(row.run_label)))
                 self._table.setItem(i, 1, QTableWidgetItem(f"{row.field:.6g}"))
                 self._table.setItem(i, 2, QTableWidgetItem(f"{row.temperature:.6g}"))
-                col = 3
-                for name in display_params:
-                    val = row.values.get(name, np.nan)
-                    err = row.errors.get(name, np.nan)
-                    self._table.setItem(i, col, QTableWidgetItem(f"{val:.6g}"))
-                    self._table.setItem(i, col + 1, QTableWidgetItem(f"{err:.3g}"))
-                    col += 2
+                for col, spec in enumerate(parameter_columns, start=3):
+                    value = spec.value(row)
+                    precision = ".3g" if spec.uncertainty else ".6g"
+                    text = format(value, precision) if value is not None else "nan"
+                    self._table.setItem(i, col, QTableWidgetItem(text))
                 if abscissa_key is not None:
                     self._table.setItem(
-                        i, col, QTableWidgetItem(f"{self._x_value(row, abscissa_key):.6g}")
+                        i,
+                        3 + len(parameter_columns),
+                        QTableWidgetItem(f"{self._x_value(row, abscissa_key):.6g}"),
                     )
 
                 chi2_item = QTableWidgetItem(
@@ -5870,10 +5814,10 @@ class FitParametersPanel(QWidget):
         ye = yerr[visible]
         ye = ye if np.any(np.isfinite(ye) & (ye > 0)) else None
         xe = xerr[visible] if xerr is not None else None
-        ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker, label=label)
-        self._overlay_member_markers(
-            ax, xs, ys, [row for row, show in zip(rows, visible, strict=True) if show]
-        )
+        scatter = ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker, label=label)
+        point_rows = [row for row, show in zip(rows, visible, strict=True) if show]
+        self._trend_point_rows[scatter] = point_rows
+        self._overlay_member_markers(ax, xs, ys, point_rows)
         if ye is not None or xe is not None:
             ax.errorbar(
                 xs,
@@ -6106,6 +6050,13 @@ class FitParametersPanel(QWidget):
         x_active = not self._x_transform.is_identity
         transformed_y = self._transformed_y_params()
 
+        file_names = {s.group_id: self._file_params_for_series(s.group_id) for s in series}
+        sources = [(file_names[s.group_id], s.rows) for s in series]
+        parameter_columns = fit_parameter_columns(y_params, sources)
+        transformed_columns = [
+            col for name in transformed_y for col in parameter_columns if col.name == name
+        ]
+
         headers: list[str] = ["Series"] if multi else []
         acquisition_rows = {row.is_acquisition for group in series for row in group.rows}
         identity_header = (
@@ -6116,21 +6067,16 @@ class FitParametersPanel(QWidget):
             else "Batch series"
         )
         headers += [identity_header, "B (G)", "T (K)"]
-        for name in y_params:
-            unit = get_param_info(name).unit
-            if unit:
-                headers.extend([f"{name} ({unit})", f"err_{name} ({unit})"])
-            else:
-                headers.extend([name, f"err_{name}"])
+        headers.extend(col.header(tsv=True) for col in parameter_columns)
         if abscissa is not None:
             headers.append(abscissa[1])
         headers.extend(["reduced_chi2", "chi2"])
         if x_active:
             headers.append(self._transformed_x_export_header(x_key))
-        for name in transformed_y:
-            header = self._transformed_y_export_header(name)
-            headers.extend([header, f"err_{header}"])
-
+        headers.extend(
+            col.header(tsv=True, transformed_label=self._transformed_y_export_header(col.name))
+            for col in transformed_columns
+        )
         model_label = self._export_model_label()
 
         with open(path, "w", newline="", encoding="utf-8") as tsvfile:
@@ -6175,20 +6121,24 @@ class FitParametersPanel(QWidget):
                     else None
                 )
                 y_transformed = {name: self._series_y_arrays(rows, name) for name in transformed_y}
+                roles = file_names[plot_series.group_id]
                 for i, src in enumerate(rows):
                     record: list[str] = [plot_series.name] if multi else []
                     identity = str(src.run_number) if src.is_acquisition else src.run_label
                     record += [identity, fmt(src.field), fmt(src.temperature)]
-                    for name in y_params:
-                        record += [fmt(src.values.get(name)), fmt(src.errors.get(name))]
+                    record.extend(
+                        fmt(col.value(src)) if col.applies_to(roles) else ""
+                        for col in parameter_columns
+                    )
                     if abscissa_key is not None:
                         record.append(fmt(self._x_value(src, abscissa_key)))
                     record += [fmt(src.reduced_chi_squared), fmt(src.chi_squared)]
                     if x_active:
                         record.append(fmt(x_transformed[i]))
-                    for name in transformed_y:
-                        vals, errs = y_transformed[name]
-                        record += [fmt(vals[i]), fmt(errs[i])]
+                    for col in transformed_columns:
+                        values, errors = y_transformed[col.name]
+                        value = (errors if col.uncertainty else values)[i]
+                        record.append(fmt(value) if col.applies_to(roles) else "")
                     writer.writerow(record)
 
     def _serialize_model_fits(self) -> dict:

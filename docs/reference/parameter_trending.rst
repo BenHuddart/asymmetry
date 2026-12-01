@@ -141,7 +141,7 @@ over an existing label it offers **Edit label…** and **Remove label**; and
 **Clear labels** appears whenever the plot holds any. Drag a label to move it,
 or double-click it to change its text. Right-clicking near a trend point adds
 that point's **Exclude from trend** / **Include in trend** action (and its
-quality flags) to the same menu.
+quality flags) to the same menu. Hover a flagged point to see why it was flagged.
 
 The footer has two rows. The first names the series on screen in full — the
 long name the pills no longer carry, or ``2 series`` (the names on its
@@ -153,10 +153,10 @@ in its tooltip.
 **Table** opens a non-modal **Fitted parameters** window holding the live
 parameter table (a **Trend** checkbox and a χ²ᵣ flag per row — see
 :ref:`assessing a fit <assessing-a-fit>`), the shared Global parameter values
-above it, and **Copy TSV** / **Export…** below. Reading a row and finding it on
-the plot is otherwise a matter of counting points, so resting the pointer on a
-row rings that run's point on every plot — on each expanded card in Subplots,
-and on both axes of a twin-axis Overlay.
+above it, and **Copy TSV** / **Export…** below. File-role values carry the
+``(file)`` suffix with no uncertainty column in the table and TSV. Hover a row
+to ring that run's point on each expanded card in Subplots and on both axes
+of a twin-axis Overlay.
 
 .. _trend-abscissa-coordinate:
 

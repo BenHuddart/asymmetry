@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Launch Asymmetry again to bring the existing window forward with its open
-  projects and active tab.
-
-- Use project File shortcuts from modeless windows such as **Fitted parameters**.
-  Project-specific shortcuts select and act on the window's owning tab.
-
 - Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,
   and project dialogs remember their own folder.
 
@@ -37,8 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fit statistics in the **Export TSV…** comments above the per-run observations.
 - Report fitted polynomial minima and maxima with available location errors
   in the trend dialog and CLI.
-- The log follows new messages, opens taller and summarises project source
-  checks in one line.
 
 - A `Linear` trend model can fit a negative slope. Trend bounds follow each
   component's own domain.
@@ -181,6 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Hover a flagged trend point to see its quality flags.
 - Batch series fits show run-by-run progress
 
 - Write unexpected errors and crash tracebacks to a log file, show unexpected
@@ -193,21 +186,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The log follows new messages, opens taller and summarises project source
+  checks in one line.
+- Launch Asymmetry again to bring the existing window forward with its open
+  projects and active tab.
 - The batch completion message names runs whose fits failed.
 - Show how to reproduce the silicon photo-μSR period fits, calibration, and
   carrier lifetime from the NeXus files or exported GUI fit results.
 
 ### Fixed
 
+- Use project File shortcuts from modeless windows such as **Fitted parameters**.
+  Project-specific shortcuts select and act on the window's owning tab.
+- Opening a data file as a project explains how to open measurement data.
 - The χ²ᵣ chip returns when the bound data again matches the open saved fit.
+- The α card shows how many packed bins the quick method used.
 - Quitting selects and names each unsaved project. **Discard All** skips the
   remaining prompts when several projects have unsaved changes.
+- The Fit button stays in place when the save hint appears.
 - χ² verdict chips use the same marginal-aware colour as the inline verdict,
   and the band's confidence level prints as 99.9 % instead of 100 %.
 - Switching between the MaxEnt and FFT views no longer keeps the other view's Y
   range and clips the spectrum.
+- Synthetic runs from built-in templates are selected and logged by template name.
 - MaxEnt **Send phases to fit** sends the reconstruction's phases instead of the
   Groups table's fallback seeds.
+- Label File-role columns as file values in the trend table and TSV.
 - Show and apply the new pair's file t0 after changing the Forward or Backward group,
   keeping the reduced time axis aligned to the selected detectors.
 - Record the source file identity for runs fitted straight after loading so
