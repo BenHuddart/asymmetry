@@ -373,6 +373,7 @@ from asymmetry.gui.utils.series_trends import (
 from asymmetry.gui.utils.untitled_autosave import UntitledAutosave
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
+from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.plot_display_menu import PlotDisplayControl
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
@@ -1729,7 +1730,7 @@ class MainWindow(QMainWindow):
         self._status_state_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; padding-right: 10px;")
         _sb.addPermanentWidget(self._status_state_label)
 
-        self._status_sel_label = QLabel("")
+        self._status_sel_label = ElidedLabel()
         self._status_sel_label.setFont(status_font())
         _sb.addPermanentWidget(self._status_sel_label, 1)
 
@@ -1994,13 +1995,8 @@ class MainWindow(QMainWindow):
         self._fit_parameters_panel.series_duplicate_requested.connect(
             self._on_series_duplicate_requested
         )
-        # Unsaved-changes guard (P0-2): every fit result and trend-series edit
-        # is work worth saving, so flag the session modified when one lands.
-        # These signals are emitted on the GUI thread (their existing slots
-        # touch widgets), and _mark_dirty is a bound MainWindow method, so the
-        # connection respects the "no bare worker-thread slot" invariant.
+        # Fit results and trend-series edits mark the project modified.
         self._fit_panel.fit_completed.connect(self._mark_dirty)
-        self._fit_panel.global_fit_completed.connect(self._mark_dirty)
         for _signal_name in (
             "grouped_fit_completed",
             "cross_group_fit_completed",
@@ -12094,6 +12090,7 @@ class MainWindow(QMainWindow):
         self, analyzed_fields: Mapping[int, float | None] | None = None
     ) -> None:
         """Snapshot the Batch recipe and actual fitted acquisitions before the worker starts."""
+        self._update_status_selection()
         pool = self._fit_panel.batch_datasets()
         state = self._fit_panel.get_global_state()
         rep_type = self._active_representation_type()
@@ -12141,8 +12138,14 @@ class MainWindow(QMainWindow):
             ),
         )
 
-    def _on_global_fit_completed(self, results_dict, global_params) -> None:
-        """Publish the completed member curves and shared estimates."""
+    def _on_global_fit_completed(
+        self, results_dict, global_params, failure_summary: str = ""
+    ) -> None:
+        """Publish converged fits and report the outcome of the attempted batch."""
+        if failure_summary and not results_dict:
+            self._report_batch_fit_failures(failure_summary)
+            return
+
         # Normalize run-number keys first (Qt signal transport can coerce key types).
         normalized_results = {}
         for run_key, payload in results_dict.items():
@@ -12152,23 +12155,14 @@ class MainWindow(QMainWindow):
                 continue
             normalized_results[run_number] = payload
 
-        # Normalize payload shape for backward compatibility:
-        #   legacy: (result, fitted_curve)
-        #   current: (result, fitted_curve, component_curves)
+        # A curve payload may omit its additive components.
         normalized_payloads = {}
         for run_number, payload in normalized_results.items():
-            if not isinstance(payload, tuple) or len(payload) < 2:
-                continue
-            if len(payload) >= 3:
-                result, fitted_curve, component_curves = payload[0], payload[1], payload[2]
-            else:
-                result, fitted_curve = payload[0], payload[1]
-                component_curves = []
-            normalized_payloads[run_number] = (result, fitted_curve, component_curves)
+            if isinstance(payload, tuple) and len(payload) >= 2:
+                component_curves = payload[2] if len(payload) >= 3 else []
+                normalized_payloads[run_number] = (*payload[:2], component_curves)
 
-        # Every view-dependent decision below reads the launch snapshot, not
-        # the workspace: the user may have switched domain, view or
-        # representation while the fit ran.
+        # Resolve the fitted representation from the launch snapshot.
         launch = self._global_fit_launch
         is_frequency_fit = launch.is_frequency
         fit_curves = {}
@@ -12176,10 +12170,6 @@ class MainWindow(QMainWindow):
             t_fit, y_fit = fitted_curve
             axis_key = None
             dataset = (
-                # Resolve against the representation snapshotted at fit
-                # launch, not the active view at result-arrival time (and not
-                # the collection pin, which view/selection refreshes rewrite
-                # mid-fit).
                 self._frequency_cache(launch.frequency_rep_type).get(run_number, [None])[0]
                 if is_frequency_fit
                 else self._data_browser.get_dataset(run_number)
@@ -12208,15 +12198,11 @@ class MainWindow(QMainWindow):
             self._adopt_recorded_series(new_batch_id, launch.prior_series[0])
         self._remember_trends_batch("batch", new_batch_id, self._fit_panel)
 
-        # Set all fit curves in plot panel, keyed under the series they belong
-        # to (D5) so each member's own single fit — and any other series over
-        # the same runs — keeps its overlay.
+        # Key overlays by series to preserve each run's other fits.
         panel = self._frequency_plot_panel if is_frequency_fit else self._plot_panel
         if new_batch_id is None:
             panel.set_global_fits(fit_curves)
         else:
-            # The legend names the series, not a generic "Batch Fit", so two
-            # series overlaid on one run read apart.
             series = self._project_model.batch(new_batch_id)
             name = series.label or self._series_fallback_name(series)
             fit_curves = {
@@ -12225,14 +12211,8 @@ class MainWindow(QMainWindow):
             panel.set_global_fits(fit_curves, fit_id=new_batch_id, fit_labels={new_batch_id: name})
             panel.set_active_fit_id(new_batch_id)
 
-        # Reload the trend panel from the project model (pull-based, Phase 4).
-        # _record_global_fit_batch has already stored the new FitSeries, so
-        # _refresh_trend_panel picks it up keyed by series batch_id rather than
-        # the old ad-hoc UUID group_id. Surface the just-computed series as the
-        # active selection so it is not lost among older series.
         self._refresh_trend_panel(select_batch_id=new_batch_id)
 
-        # Log summary
         successful_results = [
             payload for payload in normalized_payloads.values() if payload and payload[0].success
         ]
@@ -12255,8 +12235,20 @@ class MainWindow(QMainWindow):
             self._last_fit_chi2 = float(avg_chi2r)
             statistic = f"average χ²ᵣ = {format_fit_statistic(avg_chi2r, '.3f')}"
         self._set_status_chi2(self._last_fit_chi2)
-        self._log_panel.log(f"Batch fit completed: {n_datasets} datasets, {statistic}", tag="fit")
-        self.statusBar().showMessage(f"Batch fit completed for {n_datasets} datasets")
+        if failure_summary:
+            if statistic:
+                self._log_panel.log(statistic, tag="fit")
+            self._report_batch_fit_failures(failure_summary)
+        else:
+            self._log_panel.log(
+                f"Batch fit completed: {n_datasets} datasets, {statistic}", tag="fit"
+            )
+            self.statusBar().showMessage(f"Batch fit completed for {n_datasets} datasets")
+        self._mark_dirty()
+
+    def _report_batch_fit_failures(self, summary: str) -> None:
+        self._log_panel.log(summary, tag="fit")
+        self._status_sel_label.setText(summary)
 
     def _grouped_fit_completion_summary(self, grouped_datasets, results_dict) -> str:
         """Name completed runs, groups and the recorded likelihood statistic."""

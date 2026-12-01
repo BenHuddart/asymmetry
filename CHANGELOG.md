@@ -185,6 +185,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The batch completion message names runs whose fits failed.
 - Show how to reproduce the silicon photo-μSR period fits, calibration, and
   carrier lifetime from the NeXus files or exported GUI fit results.
 

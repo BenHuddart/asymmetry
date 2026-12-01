@@ -1,19 +1,4 @@
-"""RED target for branch ``fix/batch-robustness``.
-
-Round-2 GUI finding (Spin Glass, ``_findings/windows-gui/SpinGlass_YMnAl.md``):
-a 15-run batch fit where 2 runs failed to converge reported "Batch fit failed"
-and created NO FitSeries at all — discarding the 13 runs that *did* converge.
-
-Root cause: ``FitPanel._on_fit_finished`` (``fit_panel.py`` ~L5249) only emits the
-series when ``all(r.success for r in results_dict.values())``; any failure takes
-the abort branch.
-
-Desired behaviour: on partial success, still build the series from the converged
-members and surface the failures as a warning. This test asserts
-``_emit_global_fit_success`` is invoked with its ``successful`` kwarg holding
-*only* the converged runs when one member fails (``results_dict`` carries every
-member, converged or not, so the results card can show a chip per run).
-"""
+"""Batch completion reports failed fits and publishes only converged members."""
 
 from __future__ import annotations
 
@@ -30,6 +15,7 @@ import numpy as np
 from PySide6.QtCore import QSettings
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.engine import FitResult
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
@@ -39,12 +25,7 @@ from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 
 
 @pytest.fixture
-def app(qapp):
-    return qapp
-
-
-@pytest.fixture
-def mw(app):
+def mw(qapp):
     QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
@@ -75,51 +56,97 @@ def _dataset(run_number: int) -> MuonDataset:
     )
 
 
-def _ok(run_number: int) -> FitResult:
-    return FitResult(
-        objective=Objective.GAUSSIAN,
-        success=True,
-        chi_squared=1.0,
-        reduced_chi_squared=0.5,
-        parameters=ParameterSet([Parameter("A", 0.2), Parameter("Lambda", 0.5)]),
-        uncertainties={"A": 0.01, "Lambda": 0.02},
-    )
-
-
-def _failed() -> FitResult:
-    return FitResult(
-        objective=Objective.GAUSSIAN,
-        success=False,
-        message="call limit reached, invalid parameters",
-    )
-
-
-def test_partial_batch_failure_still_emits_series_for_successes(mw, monkeypatch):
-    # The batch completion handler lives on the GlobalFitTab ("Batch" tab).
+@pytest.mark.parametrize(
+    ("failures", "successful", "completion"),
+    [
+        pytest.param(
+            {11: "call limit reached, invalid parameters"},
+            [10, 12],
+            "Batch fit completed: 2 of 3 runs; run 11 failed: call limit reached, invalid parameters",
+            id="partial",
+        ),
+        pytest.param(
+            {10: "invalid parameters", 11: "call limit reached", 12: "invalid covariance"},
+            [],
+            "Batch fit completed: 0 of 3 runs; run 10 failed: invalid parameters; "
+            "run 11 failed: call limit reached; run 12 failed: invalid covariance",
+            id="all-failed",
+        ),
+    ],
+)
+def test_batch_completion_names_failures_and_stores_converged_members(
+    mw, qapp, failures, successful, completion
+):
+    mw.show()
+    qapp.processEvents()
+    datasets = [_dataset(run) for run in (10, 11, 12)]
+    for dataset in datasets:
+        mw._data_browser.add_dataset(dataset)
+    mw._plot_workspace.set_active_view("fb_asymmetry")
+    mw._data_browser.select_runs([10])
+    mw._fit_panel.set_datasets(datasets)
+    qapp.processEvents()
     panel = mw._fit_panel._global_tab
-    panel._datasets = [_dataset(10), _dataset(11)]
+    model = CompositeModel(["Exponential"])
+    panel._set_composite_model(model)
     launch = FitLaunch(
-        model=panel._composite_model,
+        model=model,
         global_params=(),
-        datasets=tuple(panel._datasets),
+        datasets=tuple(panel.batch_datasets()),
     )
+    panel.global_fit_started.emit(None)
+    mw._last_fit_chi2 = 1.25
+    mw._set_status_chi2(1.25)
+    mw._clear_dirty()
 
-    captured: dict[str, object] = {}
+    results_dict = {
+        run: FitResult(objective=Objective.GAUSSIAN, success=False, message=failures[run])
+        if run in failures
+        else FitResult.from_computation(
+            objective=Objective.GAUSSIAN,
+            success=True,
+            chi_squared=2.0,
+            reduced_chi_squared=0.5,
+            parameters=ParameterSet(
+                [Parameter(name, value) for name, value in model.param_defaults.items()]
+            ),
+            uncertainties=dict.fromkeys(model.param_names, 0.01),
+        )
+        for run in (10, 11, 12)
+    }
+    panel._on_fit_finished(launch, results_dict, ParameterSet())
 
-    def _record(**kwargs):
-        captured["called"] = True
-        # ``results_dict`` now carries every member (the results card shows a
-        # chip per run, failures included); ``successful`` is the filtered set
-        # that actually becomes the emitted series.
-        captured["results_dict"] = kwargs.get("results_dict")
-        captured["successful"] = kwargs.get("successful")
+    if successful:
+        (recorded,) = mw._project_model.batches.values()
+        assert recorded.member_run_numbers == successful
+        assert set(recorded.results_by_run) == set(successful)
+        assert panel._member_results == results_dict
+        assert mw._last_fit_chi2 == 0.5
+        assert mw._status_chi2_label.text() == "χ²/ν = 0.50"
+        assert mw._dirty
+    else:
+        assert not mw._project_model.batches
+        assert mw._last_fit_chi2 == 1.25
+        assert mw._status_chi2_label.text() == "χ²/ν = 1.25"
+        assert not mw._dirty
 
-    monkeypatch.setattr(panel, "_emit_global_fit_success", _record)
+    log_messages = [
+        line.partition("[FIT]  ")[2] for line in mw._log_panel.to_plain_text().splitlines()
+    ]
+    assert [message for message in log_messages if message.startswith("Batch fit completed")] == [
+        completion
+    ]
+    qapp.processEvents()
+    status = mw._status_sel_label
+    assert not status.visibleRegion().isEmpty()
+    assert status.text() == completion
 
-    # Run 10 converged, run 11 failed.
-    results_dict = {10: _ok(10), 11: _failed()}
-    panel._on_fit_finished(launch, results_dict, [])
+    status.setMaximumWidth(200)
+    qapp.processEvents()
+    assert 0 < status.width() < status.fontMetrics().horizontalAdvance(completion)
+    assert status.toolTip() == completion
 
-    assert captured.get("called"), "no series emitted — the whole batch was discarded"
-    assert set(captured["successful"]) == {10}, "series must keep only the converged run(s)"
-    assert set(captured["results_dict"]) == {10, 11}, "the card must still see every member"
+    mw._data_browser.select_runs([12])
+    qapp.processEvents()
+    assert status.text() == "Run 12 · F-B asymmetry view"
+    assert status.toolTip() != completion
