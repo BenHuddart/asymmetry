@@ -240,7 +240,6 @@ def _load_rule_module(name: str):
 
 _numeric_checks = _load_rule_module("harness_checks")
 _owned_probes = _load_rule_module("owned_probes")
-_gui_exports = _load_rule_module("harness_gui_exports")
 find_retired_doc_violations = _load_rule_module("harness_retired_docs").find_retired_doc_violations
 _maintenance = _load_rule_module("harness_maintenance")
 find_maintenance_violations = _maintenance.find_maintenance_violations
@@ -521,11 +520,11 @@ def find_widget_screen_call_violations(gui_root: Path = GUI_ROOT) -> list[Harnes
 
 def find_bespoke_gle_export_violations(gui_root: Path = GUI_ROOT) -> list[HarnessFailure]:
     paths = (path for path in _iter_python_files(gui_root) if path not in GLE_EXPORT_UTILS)
-    return _gui_exports.find_bespoke_gle_export_violations(paths)
+    return _load_rule_module("harness_gui_exports").find_bespoke_gle_export_violations(paths)
 
 
 def find_literal_save_dialog_paths(gui_root: Path = GUI_ROOT) -> list[HarnessFailure]:
-    return _gui_exports.find_literal_save_dialog_paths(_iter_python_files(gui_root))
+    return _load_rule_module("harness_gui_exports").find_literal_seeds(_iter_python_files(gui_root))
 
 
 def find_bespoke_section_violations(gui_root: Path = GUI_ROOT) -> list[HarnessFailure]:

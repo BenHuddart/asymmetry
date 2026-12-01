@@ -422,6 +422,7 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
     for name in (
         "harness.py",
         "harness_checks.py",
+        "harness_gui_exports.py",
         "owned_probes.py",
         "harness_maintenance.py",
         "harness_retired_docs.py",
@@ -440,6 +441,11 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
     write(tmp_path, "src/asymmetry/resources/skills/asymmetry-analysis/SKILL.md", "")
     write(tmp_path, "src/oversized.py", "# line\n" * 1000)
     write(tmp_path, "src/owned.py", PROBE)
+    write(
+        tmp_path,
+        "src/asymmetry/gui/dialog.py",
+        'QFileDialog.getSaveFileName(self, "Export", "report.txt")\n',
+    )
     result = subprocess.run(
         [sys.executable, str(tmp_path / "tools/harness.py"), "structural", "--snapshot"],
         capture_output=True,
@@ -449,6 +455,7 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "src/oversized.py: module-size" in result.stdout
     assert "src/owned.py: owned-probe" in result.stdout
+    assert "src/asymmetry/gui/dialog.py:1: Save dialog starts from a literal path" in result.stdout
     assert "snapshot only" in result.stdout
 
 

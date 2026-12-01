@@ -55,7 +55,7 @@ def find_bespoke_gle_export_violations(paths: Iterable[Path]) -> list[HarnessFai
     return failures
 
 
-def find_literal_save_dialog_paths(paths: Iterable[Path]) -> list[HarnessFailure]:
+def find_literal_seeds(paths: Iterable[Path]) -> list[HarnessFailure]:
     """Return save dialogs seeded with a nonempty string or f-string literal."""
     failures = []
     for path in paths:
