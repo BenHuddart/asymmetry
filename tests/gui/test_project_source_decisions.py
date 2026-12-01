@@ -47,11 +47,8 @@ def test_load_fit_save_open_verifies_all_sources(qapp, tmp_path, monkeypatch, wi
     window._on_save_project()
     wait_for(lambda: not window._project_save_active, qapp)
     state = json.loads(project.read_text(encoding="utf-8"))
-    source_lines = []
-    monkeypatch.setattr(window._log_panel, "log", source_lines.append)
     window._open_project_file(str(project))
-    statuses = [line.rsplit(": ", 1)[-1] for line in source_lines if line.startswith("Source ")]
-    assert statuses == ["matched"] * 5
+    assert "Project sources: 5 matched." in window._log_panel.to_plain_text()
 
     representation = state["datasets"][0]["representations"]["time_fb_asymmetry"]
     legacy_fit = representation["single_fits"][""]["fits"][0]["result"]
@@ -60,10 +57,8 @@ def test_load_fit_save_open_verifies_all_sources(qapp, tmp_path, monkeypatch, wi
     legacy_recipe["constituents"][0]["source"]["content_identity"] = None
     legacy = tmp_path / "legacy-fit.asymp"
     save_project(state, legacy)
-    source_lines.clear()
     window._open_project_file(str(legacy))
-    statuses = [line.rsplit(": ", 1)[-1] for line in source_lines if line.startswith("Source ")]
-    assert sorted(statuses) == ["legacy_unknown"] * 2 + ["matched"] * 3
+    assert "Project sources: 3 matched, 2 unverified." in window._log_panel.to_plain_text()
     ((_, restored_fit, _),) = window._collect_latest_fit_records()
     assert restored_fit["input_attribution"]["effective_recipe"] == legacy_recipe
 

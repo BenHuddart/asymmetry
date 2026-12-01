@@ -853,7 +853,10 @@ def test_fit_reopens_historical_without_verified_file_capture(qapp, tmp_path, mo
     reopened._open_project_file(str(project))
     reopened._on_dataset_selected(42)
     reopened._plot_workspace.set_active_view("fb_asymmetry")
-    assert "legacy_unknown" in reopened._log_panel.to_plain_text()
+    assert any(
+        "Project sources: " in line and " unverified" in line
+        for line in reopened._log_panel.to_plain_text().splitlines()
+    )
     restored = reopened._data_browser.get_dataset(42)
     assert restored.run.source_binding.observed is None
     assert restored.effective_recipe.to_dict()["operation"] == "red"
