@@ -96,9 +96,9 @@ Export a fit report
 In the reopened project, choose **Analysis → Export fit report…**, save
 ``first_fit.txt``, and open the report in a text editor. Check that the model
 is ``StaticGKT_ZF + Constant`` and that ``A_1``, ``Delta``, and ``A_bg`` are
-listed with their uncertainties. ``Delta`` is about 0.394 μs⁻¹, as in the
-fit panel. The report is a readable record to share alongside the project
-and run file.
+listed with their uncertainties and units. ``Delta`` is about 0.394 μs⁻¹, as in
+the fit panel. Check that the ``Data:`` block names ``ARGUS00076935.nxs`` on the
+``Source file:`` line and gives the reduction settings used in the fit.
 
 Where to go next
 ----------------

@@ -23,9 +23,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
+from ntpath import basename
 from typing import Any
 
+from asymmetry.core.data.reduction_recipe import recipe_source_declarations
 from asymmetry.core.fitting.fit_quality import format_fit_confidence
+from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.core.fitting.result_summary import fit_statistic_labels
 from asymmetry.core.fitting.spectral_weights import (
     SpectralWeightPolicy,
@@ -36,6 +39,7 @@ from asymmetry.core.fitting.spectral_weights import (
 #: Provenance keys this module reads/writes on a fit-summary dict. Additive — they
 #: ride alongside the canonical summary fields and round-trip through ``.asymp``.
 PROVENANCE_KEYS = ("model_name", "fit_range", "timestamp", "provenance", "npar", "ndof")
+HISTORICAL_FIT_REASON = "observations, source context, or computation are different or unverified"
 
 
 def enrich_summary_provenance(
@@ -73,6 +77,114 @@ def _fmt(value: float, spec: str) -> str:
     return format(float(value), spec)
 
 
+def _recorded(value: Any) -> str:
+    return "not recorded" if value is None or value == "" else str(value)
+
+
+def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list[str]:
+    """Describe the recorded reduction, naming its sources by basename only."""
+    missing = "not recorded"
+
+    period_coefficients = recipe.get("period_coefficients") or {}
+    periods = recipe.get("periods") or {}
+    children = [
+        (f"Period {name} (coefficient {_recorded(period_coefficients.get(name))})", child)
+        if name in period_coefficients or len(periods) > 1
+        else (f"Period {name}", child)
+        for name, child in periods.items()
+    ]
+    children.extend(
+        (f"Input {index}", child) for index, child in enumerate(recipe.get("inputs") or (), 1)
+    )
+    children.extend(("Input", recipe[key]) for key in ("input", "recipe") if key in recipe)
+    if children:
+        lines = []
+        for label, child in children:
+            if child:
+                lines.append(f"{indent}{label}:")
+                lines.extend(_reduction_data_lines(child, indent + "  "))
+            else:
+                lines.append(f"{indent}{label}: {missing}")
+        return lines
+
+    source = recipe.get("source") or {}
+    source_file = source.get("source_file") or ""
+    run = source.get("run_number")
+    groups = recipe.get("groups") or {}
+    t0_bin = (recipe.get("alignment") or {}).get("common_t0_bin")
+    t0_time = recipe.get("t0_time_us")
+    t0 = f"bin {t0_bin}" if t0_bin is not None else missing
+    if t0_time is not None:
+        time = f"{t0_time} µs"
+        t0 = f"{t0} ({time})" if t0_bin is not None else time
+    window = recipe.get("good_window") or {}
+    lines = [
+        f"{indent}Run: {_recorded(run)}",
+        f"{indent}Source file: {_recorded(basename(source_file))}",
+    ]
+    for name, number in (
+        ("Data period", source.get("data_period_number", source.get("period_number"))),
+        ("DAE period", source.get("dae_period_number")),
+    ):
+        if number is not None:
+            lines.append(f"{indent}{name}: {number}")
+    lines.extend(
+        [
+            f"{indent}Pair: forward {_recorded(groups.get('forward'))}, backward {_recorded(groups.get('backward'))}",
+            f"{indent}t0: {t0}",
+            f"{indent}First good bin: {_recorded(window.get('first'))}",
+            f"{indent}Last good bin: {_recorded(window.get('last'))}",
+            f"{indent}α: {_recorded(recipe.get('alpha'))}",
+        ]
+    )
+    corrections = recipe.get("corrections") or {}
+    for name in ("deadtime", "background"):
+        value = corrections.get(name)
+        mode = _recorded(value.get("requested")) if isinstance(value, Mapping) else _recorded(value)
+        if isinstance(value, Mapping) and value.get("status"):
+            mode += f" ({value['status']})"
+        lines.append(f"{indent}{name.capitalize()}: {mode}")
+    for member in recipe.get("constituents") or ():
+        source = member.get("source") or {}
+        facts = [
+            "constituent",
+            f"run {_recorded(source.get('run_number'))}",
+            _recorded(basename(source.get("source_file") or "")),
+        ]
+        period = source.get("data_period_number")
+        facts.extend(
+            f"{label} {value}"
+            for label, value in (
+                ("period", member.get("period_number") if period is None else period),
+                ("DAE period", source.get("dae_period_number")),
+                ("input", member.get("input_number")),
+            )
+            if value is not None
+        )
+        facts.append(f"coefficient {_recorded(member.get('coefficient'))}")
+        lines.append(f"{indent}Source term: {', '.join(facts)}")
+    term_context = {
+        key: recipe[key] for key in ("reference", "calibration", "corrections") if key in recipe
+    }
+    for term in recipe_source_declarations(term_context):
+        facts = [
+            term.role,
+            f"run {_recorded(term.run_number)}",
+            _recorded(basename(term.source_file)),
+        ]
+        facts.extend(
+            f"{label} {value}"
+            for label, value in (
+                ("period", term.period_number),
+                ("DAE period", term.dae_period_number),
+                ("input", term.input_number),
+            )
+            if value is not None
+        )
+        lines.append(f"{indent}Source term: {', '.join(facts)}")
+    return lines
+
+
 class FitLog:
     """Formats fit-result records into human-readable provenance blocks.
 
@@ -85,12 +197,19 @@ class FitLog:
 
     # -- one record ---------------------------------------------------------
 
-    def format_record(self, record: Mapping[str, Any], *, title: str | None = None) -> str:
+    def format_record(
+        self,
+        record: Mapping[str, Any],
+        *,
+        title: str | None = None,
+        historical: bool = False,
+    ) -> str:
         """Format one fit-summary record as a titled block.
 
         Recognised keys (all optional except for a graceful empty block):
         ``parameters``, ``uncertainties``, ``uncertainties_asymmetric``, ``quality``,
-        ``chi_squared``, ``reduced_chi_squared``, ``success``, ``producing_version``
+        ``chi_squared``, ``reduced_chi_squared``, ``success``, ``producing_version``,
+        ``input_attribution``
         plus the provenance keys from :func:`enrich_summary_provenance`.
         """
         lines: list[str] = []
@@ -107,6 +226,8 @@ class FitLog:
         provenance = record.get("provenance")
         if provenance:
             lines.append(f"Source: {provenance}")
+        if historical:
+            lines.append(f"Status: historical — {HISTORICAL_FIT_REASON}")
         if record.get("success") is False:
             lines.append("Status: fit did not converge")
 
@@ -122,6 +243,13 @@ class FitLog:
         if chi_line:
             lines.append(chi_line)
 
+        recipe = (attribution or {}).get("effective_recipe")
+        if recipe:
+            lines.append("Data:")
+            lines.extend(_reduction_data_lines(recipe))
+        else:
+            lines.append("Data: not recorded")
+
         param_lines = self._param_lines(record)
         if param_lines:
             lines.append("")
@@ -136,15 +264,20 @@ class FitLog:
         *,
         header: str | None = None,
         titles: Iterable[str] | None = None,
+        historical: Iterable[bool] | None = None,
     ) -> str:
         """Format several records into one report, blank-line separated."""
-        title_list = list(titles) if titles is not None else None
+        title_iter = iter(titles) if titles is not None else iter(())
+        historical_iter = iter(historical) if historical is not None else iter(())
         blocks: list[str] = []
         if header:
             blocks.append(header)
-        for index, record in enumerate(records):
-            title = title_list[index] if title_list and index < len(title_list) else None
-            blocks.append(self.format_record(record, title=title))
+        for record in records:
+            blocks.append(
+                self.format_record(
+                    record, title=next(title_iter, None), historical=next(historical_iter, False)
+                )
+            )
         return "\n\n".join(blocks) + "\n"
 
     # -- internals ----------------------------------------------------------
@@ -210,5 +343,7 @@ class FitLog:
             if interval is not None and len(interval) == 2:
                 lo, hi = interval
                 text += f"  (+{_fmt(hi, self._value_format)} / {_fmt(lo, self._value_format)})"
+            if unit := get_param_info(str(name)).unit:
+                text += f" {unit}"
             out.append(text)
         return out

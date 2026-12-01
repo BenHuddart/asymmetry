@@ -16,7 +16,7 @@ from concurrent.futures import CancelledError
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -74,7 +74,6 @@ from asymmetry.core import computation
 from asymmetry.core.data.acquisition import SourceOwner
 from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting import (
-    FitLog,
     ScanBaselineResult,
     enrich_summary_provenance,
     fit_result_summary,
@@ -84,6 +83,7 @@ from asymmetry.core.fitting.component_tags import FieldGeometry
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.cross_group import CrossGroupFitRun, run_cross_group_fit_from_config
 from asymmetry.core.fitting.fit_curves import fit_curve_sample_count
+from asymmetry.core.fitting.fit_log import HISTORICAL_FIT_REASON
 from asymmetry.core.fitting.fit_quality import recorded_statistic
 from asymmetry.core.fitting.input_attribution import (
     saved_fit_matches,
@@ -323,6 +323,7 @@ from asymmetry.gui.ui_manager import (
     UI_SCALE_SETTINGS_KEY,
     UIManager,
 )
+from asymmetry.gui.utils import fit_inputs, fit_report
 from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.grouped_display import (
     GroupedDisplay,
@@ -346,6 +347,7 @@ from asymmetry.gui.utils.project_sources import (
 )
 from asymmetry.gui.utils.reduction_cache import (
     ReductionCache,
+    array_content_key,
     capture_histogram_observation,
     histogram_content_key,
 )
@@ -765,6 +767,7 @@ class MainWindow(QMainWindow):
         #: results. GUI-thread only; keyed on run identity + grouping recipe (see
         #: the two call sites below and gui/utils/reduction_cache.py).
         self._reduction_cache = ReductionCache() if reduction_cache is None else reduction_cache
+        self._fit_dataset_memo: dict[int, fit_inputs.FitInputs] = {}
 
         self.compact_mode = False
 
@@ -2745,7 +2748,7 @@ class MainWindow(QMainWindow):
                         dataset for label in labels for dataset in axis_datasets.get(label, [])
                     ]
                     self._capture_time_results(rendered_targets)
-                    self._plot_panel.plot_vector_subplots(axis_datasets)
+                    self._plot_fit_projections(targets, axis_datasets)
                     return
 
             if active_axis not in (None, "ALL"):
@@ -2888,6 +2891,7 @@ class MainWindow(QMainWindow):
         """Bind the fit to the selected subplot's forward/backward pair."""
         projection = self._normalize_vector_axis(label)
         if projection and projection != "ALL":
+            fit_report.remember_outgoing_lab_fit(self, projection)
             self._synchronize_targets_to_axis(self._selected_or_current_datasets(), projection)
         self._rebind_single_fit_to_active_projection()
         self._follow_fit_target_in_batch_draft()
@@ -2951,8 +2955,16 @@ class MainWindow(QMainWindow):
             )
             for label in labels
         }
-        self._plot_panel.plot_vector_subplots(shown)
+        self._plot_fit_projections(targets, shown)
         return [dataset for members in shown.values() for dataset in members]
+
+    def _plot_fit_projections(self, sources, axes) -> None:
+        context = self._view_render_context()
+        analyses = self._plot_panel.plot_vector_subplots(axes)
+        if analyses is not None and self._view_render_context() == context:
+            fit_inputs.remember_plotted_projections(
+                self._fit_dataset_memo, sources, analyses, self._plot_panel.get_bunch_factor()
+            )
 
     def _on_plot_frame_changed(self, _rotating: bool) -> None:
         """Redraw in the chosen frame; Lab returns the runs to the projection shown."""
@@ -4725,6 +4737,7 @@ class MainWindow(QMainWindow):
         )
         if applied:
             self._reduction_cache.invalidate_run(dataset.run)
+            fit_inputs.record_lab_source(dataset)
             if dataset.run.histograms:
                 self._capture_time_results([dataset])
         return applied, outcomes
@@ -4766,6 +4779,7 @@ class MainWindow(QMainWindow):
             run.instrument_choice = updated.run.instrument_choice
             updated.run = run
             vars(dataset).update(vars(updated))
+            fit_inputs.record_lab_source(dataset)
         return applied, outcomes
 
     def _workspace_reduction_runner(self):
@@ -4795,6 +4809,7 @@ class MainWindow(QMainWindow):
             raise ValueError("Counts-first bunching requires a resolved histogram observation.")
         restoring = self._restoring_project and self._project_restore is not None
         reference = None
+        witness = {}
         if not restoring:
             refresh_reference_timing_requests(self._data_browser.get_all_datasets())
             grouping = observation.source.grouping
@@ -4810,6 +4825,17 @@ class MainWindow(QMainWindow):
             content = histogram_content_key(reference.histograms, self)
             if content is None:
                 raise ValueError("Reference input check cancelled")
+            witness = {
+                fit_inputs.INPUT_WITNESS_KEY: replace(
+                    dataset.metadata.get(fit_inputs.INPUT_WITNESS_KEY)
+                    or fit_inputs.InputWitness(None),
+                    reference=fit_inputs.ReferenceWitness.capture(
+                        fit_inputs.reference_selector(observation.source.grouping),
+                        reference,
+                        content,
+                    ),
+                )
+            }
             reference_key = (
                 content,
                 (reference.run_number, reference.source_file, reference.period_number),
@@ -4855,7 +4881,7 @@ class MainWindow(QMainWindow):
             return None
         return replace(
             prepared,
-            metadata=asymmetry_reduction_metadata(dataset.metadata, prepared.metadata),
+            metadata=asymmetry_reduction_metadata(dataset.metadata, prepared.metadata) | witness,
             run=dataset.run,
             histogram_observation=observation.merge(dataset.n_points, extra_bunch_factor),
             time=prepared.time.copy(),
@@ -5018,35 +5044,8 @@ class MainWindow(QMainWindow):
             action.setChecked(True)
             self._log_panel.log(f"Batch seeding: {BATCH_SEEDING_LABELS.get(mode, mode)}", tag="fit")
 
-    def _collect_latest_fit_records(self) -> list[tuple[str, dict]]:
-        """Gather titled records for saved single fits and spectral fit series.
-
-        Each ``record`` is the enriched ``fit_result_summary`` dict already stored on
-        a representation's :class:`FitSlot` — the same provenance that rides into
-        ``.asymp``. The title names the run, view, projection and the fit itself.
-        """
-        records: list[tuple[str, dict]] = []
-        for run_number, container in sorted(self._project_model.datasets.items()):
-            for rep_type, representation in container.by_type.items():
-                rep_label = getattr(rep_type, "value", str(rep_type))
-                # Every saved fit — on the default view and on each projection —
-                # so neither a projection fit nor a non-open fit goes missing.
-                for projection, slot in representation.iter_fit_slots():
-                    result = getattr(slot, "result", None)
-                    if isinstance(result, dict) and result.get("parameters"):
-                        suffix = f" · {projection}" if projection else ""
-                        title = f"Run {run_number} · {rep_label}{suffix}"
-                        records.append((f"{title} · {representation.fit_name(slot)}", result))
-        for series in self._project_model.batches.values():
-            if (
-                series.rep_type not in (RepresentationType.FREQ_FFT, RepresentationType.FREQ_MAXENT)
-                or series.is_computed
-            ):
-                continue
-            label = series.label or self._series_fallback_name(series)
-            for run_number, result in series.results_by_run.items():
-                records.append((f"Run {run_number} · {series.rep_type.value} · {label}", result))
-        return records
+    def _collect_latest_fit_records(self) -> list[fit_report.FitReportEntry]:
+        return list(fit_report.entries(self._project_model, self._series_fallback_name))
 
     def _on_export_fit_report(self) -> None:
         """Write the saved fit records to a human-readable text report."""
@@ -5067,12 +5066,30 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
-        titles = [title for title, _ in records]
-        report = FitLog().format_report(
-            [record for _, record in records],
-            header=f"Asymmetry fit report — {len(records)} fit(s)",
-            titles=titles,
+        runs = tuple(
+            dataset.run
+            for dataset in self._data_browser.get_all_datasets()
+            if dataset.run is not None
         )
+        verification = fit_report.ReportVerification(partial(array_content_key, parent=self))
+        report = fit_report.format_report(
+            records,
+            partial(
+                fit_report.saved_fit_observations,
+                self,
+                active=self._bound_saved_fits(),
+                runs=runs,
+                verification=verification,
+            ),
+            self._saved_fit_stale_reason,
+            self._cached_frequency_spectra,
+            self._project_model.data_group,
+            self._data_browser.get_dataset,
+            verification,
+        )
+        if report is None:
+            self._log_panel.log("Fit report export cancelled.", tag="fit")
+            return
         try:
             Path(path).write_text(report, encoding="utf-8")
         except OSError as exc:
@@ -7048,7 +7065,11 @@ class MainWindow(QMainWindow):
         primary into the cache or clears pending-recompute markers — overlay
         gathers many runs and must not perturb another run's recompute state.
         """
-        cache = self._frequency_cache(rep_type)
+        cache = (
+            self._frequency_spectra_by_run
+            if rep_type == RepresentationType.FREQ_FFT
+            else self._frequency_spectra_by_rep.get(rep_type, {})
+        )
         cached = cache.get(run_number)
         if cached:
             return list(cached)
@@ -7875,14 +7896,12 @@ class MainWindow(QMainWindow):
 
     def _invalidate_fft_after_regroup(self, run_numbers: list[int]) -> None:
         """Discard changed reductions and reference dependants before spectral reuse."""
-        run_numbers = sorted(
-            set(run_numbers)
-            | set(
-                refresh_reference_timing_requests(
-                    self._data_browser.get_all_datasets(), changed_run_numbers=run_numbers
-                )
-            )
-        )
+        datasets = self._data_browser.get_all_datasets()
+        dependants = refresh_reference_timing_requests(datasets, changed_run_numbers=run_numbers)
+        for dataset in datasets:
+            if dataset.run_number in dependants:
+                fit_inputs.retire_reference_input(self._fit_dataset_memo, dataset)
+        run_numbers = sorted(set(run_numbers) | set(dependants))
         cache = self._frequency_cache(RepresentationType.FREQ_FFT)
         pending, failures = self._ensure_recompute_tracking()
         invalidated = 0
@@ -10778,6 +10797,17 @@ class MainWindow(QMainWindow):
             return None
         return run_number, representation, self._current_single_fit_projection()
 
+    def _saved_fit_stale_reason(
+        self, run_number: int, slot: FitSlot, observation: fit_report.FitObservation
+    ) -> str:
+        if slot.frame_snapshot is not None and self._fitted_in_old_frame(
+            run_number, slot.frame_snapshot
+        ):
+            return _FRAME_STALE
+        if any(saved_fit_matches(slot, current) for current in observation()):
+            return ""
+        return f"Historical fit: {HISTORICAL_FIT_REASON}; the next fit is saved separately."
+
     def _saved_fit_catalogue(self) -> SavedFitCatalogue:
         """What the Single tab's Saved fits row lists for the bound run."""
         bound = self._bound_saved_fits()
@@ -10785,6 +10815,7 @@ class MainWindow(QMainWindow):
             return SavedFitCatalogue()
         run_number, representation, projection = bound
         fit_set = representation.fit_set(projection)
+        observation = cache(lambda: (self._bound_record(),))
         return SavedFitCatalogue(
             entries=tuple(
                 SavedFitEntry(
@@ -10792,16 +10823,7 @@ class MainWindow(QMainWindow):
                     name=representation.fit_name(slot),
                     detail=_saved_fit_detail(slot),
                     identity=slot.identity(),
-                    stale_reason=(
-                        _FRAME_STALE
-                        if slot.frame_snapshot is not None
-                        and self._fitted_in_old_frame(run_number, slot.frame_snapshot)
-                        else (
-                            ""
-                            if saved_fit_matches(slot, self._bound_record())
-                            else "Historical fit: observations, source context, or computation are different or unverified; the next fit is saved separately."
-                        )
-                    ),
+                    stale_reason=self._saved_fit_stale_reason(run_number, slot, observation),
                 )
                 for slot in fit_set.fits
             ),
@@ -14290,69 +14312,39 @@ class MainWindow(QMainWindow):
         rotated_tags = (
             {} if snapshot is None else {"projection": projection, FRAME_METADATA_KEY: snapshot}
         )
-        memo = self.__dict__.get("_fit_dataset_memo")
-        if memo is None:
-            memo = self._fit_dataset_memo = {}
-        bunch_factor = getattr(self._plot_panel, "get_bunch_factor", None)
-        plot_range = getattr(self._plot_panel, "get_fit_range", None)
-        if callable(bunch_factor):
-            analysis_key: object = int(bunch_factor())
-            analysis_dataset = None
-        else:
-            # A panel without the accessor (test doubles): key on the analysis
-            # dataset's identity instead, so a re-binned copy never aliases.
-            analysis_dataset = self._plot_panel.get_analysis_dataset(dataset)
-            analysis_key = id(analysis_dataset)
-        plot_window = tuple(plot_range()) if callable(plot_range) else (None, None)
-        if fit_range is not None:
-            # A recipe window may be open on one side (a pre-v20 series whose
-            # bound could not be recovered); that side takes the plot's.
-            low = plot_window[0] if fit_range[0] is None else float(fit_range[0])
-            high = plot_window[1] if fit_range[1] is None else float(fit_range[1])
-            requested = (low, high)
-        else:
+        plot_window = self._plot_panel.get_fit_range()
+        if fit_range is None:
             requested = plot_window
-        key = (
-            id(dataset.time),
-            id(dataset.asymmetry),
-            id(dataset.error),
-            id(dataset.run),
-            analysis_key,
-            requested,
-            projection if snapshot is not None else None,
-            snapshot,
-        )
-        entry = memo.get(id(dataset))
-        if entry is not None and entry[0] == key:
-            crop = entry[1]
-            if crop is None:
-                return dataset
-            crop.metadata = dict(dataset.metadata) | rotated_tags
-            if None not in requested:
-                crop.metadata["fit_range"] = requested
-            return crop
-        if snapshot is None:
-            source = dataset
         else:
+            requested = tuple(
+                current if bound is None else float(bound)
+                for current, bound in zip(plot_window, fit_range, strict=True)
+            )
+
+        def prepare():
+            if snapshot is None:
+                return self._plot_panel.get_analysis_dataset(dataset)
             curves = self._rotated_curves(dataset, snapshot)
             if curves is None:
                 return None
             source = curves[projection]
-            source.metadata = dict(dataset.metadata) | rotated_tags
-        if analysis_dataset is None or snapshot is not None:
-            analysis_dataset = self._plot_panel.get_analysis_dataset(source)
-        if analysis_dataset is None:
-            return None
-        crop = self._plot_panel.get_fit_dataset(analysis_dataset, requested)
-        if entry is None:
-            try:
-                weakref.finalize(dataset, memo.pop, id(dataset), None)
-            except TypeError:
-                # A source that cannot be weakly referenced is never memoised.
-                return crop
-        # A memo entry must not keep a removed source run alive.
-        memo[id(dataset)] = (key, None if crop is dataset else crop)
-        return crop
+            source.metadata = (
+                dict(dataset.metadata)
+                | rotated_tags
+                | {fit_inputs.INPUT_WITNESS_KEY: source.metadata[fit_inputs.INPUT_WITNESS_KEY]}
+            )
+            return self._plot_panel.get_analysis_dataset(source)
+
+        return fit_inputs.fit_crop(
+            self._fit_dataset_memo,
+            dataset,
+            (projection, self._plot_panel.get_bunch_factor(), snapshot),
+            requested,
+            prepare,
+            self._plot_panel.get_fit_dataset,
+            rotated_tags,
+            partial(array_content_key, parent=self),
+        )
 
     def _get_full_fit_context(self):
         """Return the current analysis dataset **uncropped**, plus the fit range.

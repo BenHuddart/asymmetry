@@ -67,7 +67,7 @@ def fit_quickstart(source: Path) -> ProjectShell:
     assert single_tab._composite_model.component_expression_string() == _MODEL
     single_tab._fit_btn.click()
     assert single_tab.wait_for_fit(timeout_ms=60_000), "Quickstart fit timed out"
-    ((_, record),) = page._collect_latest_fit_records()
+    ((_, record, _),) = page._collect_latest_fit_records()
     assert record["success"] and record["model_name"] == _MODEL
     assert record["producing_version"] == asymmetry.__version__
     return shell

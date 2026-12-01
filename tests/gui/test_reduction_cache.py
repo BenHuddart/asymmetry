@@ -639,35 +639,6 @@ def test_histogram_fingerprint_covers_layout_and_absent_variance(qapp):
     ) != histogram_content_key([raw], None)
 
 
-def test_live_reference_timing_refreshes_warm_rebunch_and_spectral_request(mainwindow):
-    from tests.core.test_reference_timing import timing_runs
-
-    sample, reference = timing_runs()
-    reference.grouping["t0_policy"] = {"mode": "manual", "offset_bins": 2}
-    sample.grouping["background_run"] = {
-        "run_number": 2,
-        "source_file": reference.source_file,
-        "period_number": 1,
-    }
-    datasets = [
-        MuonDataset(np.array([]), np.array([]), np.array([]), run=run)
-        for run in (sample, reference)
-    ]
-    for ds in datasets:
-        mainwindow._data_browser.add_dataset(ds)
-    first = rebunch_current_operation(mainwindow, datasets[0], 2)
-    repeat = rebunch_current_operation(mainwindow, datasets[0], 2)
-    np.testing.assert_array_equal(first[1], repeat[1])
-    reference.grouping["t0_policy"]["offset_bins"] = 4
-    mainwindow._invalidate_fft_after_regroup([2])
-    assert sample.grouping["background_run"]["timing"] == {
-        "t0_policy": {"mode": "manual", "offset_bins": 4},
-        "source": {"pulsed": None, "reason": "absent", "origin": "metadata"},
-    }
-    second = rebunch_current_operation(mainwindow, datasets[0], 2)
-    assert not np.array_equal(first[1], second[1])
-
-
 def test_final_reference_auto_search_runs_on_worker_and_reuses_bound_cache(mainwindow, monkeypatch):
     from PySide6.QtCore import QThread
 

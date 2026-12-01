@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Exported fit reports give parameter units, the data file and its reduction
+  settings, and mark fits that no longer match their data as historical.
+
 - Show disqualified Fit Wizard candidates below the recommendation, with their
   reasons on the row and residual checks labelled independently.
 - Label marginal poor fit verdicts "poor (near 1 at high ν)" in amber and

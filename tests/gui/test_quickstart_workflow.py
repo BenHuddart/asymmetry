@@ -75,7 +75,7 @@ def test_public_first_analysis(
     page = shell.current_page()
     (dataset,) = page._data_browser.get_all_datasets()
     assert dataset.run_number == run_number
-    ((title, record),) = page._collect_latest_fit_records()
+    ((title, record, _),) = page._collect_latest_fit_records()
     assert record["parameters"]["Delta"] == expected_width
     assert record["reduced_chi_squared"] == expected_chi2
     assert record["quality"]["verdict"] == expected_verdict
@@ -96,14 +96,27 @@ def test_public_first_analysis(
     binding = dataset.run.source_binding.observed
     assert binding is not None
     assert restored.run.source_binding.expected == restored.run.source_binding.observed == binding
-    assert reopened._collect_latest_fit_records() == [(title, record)]
+    ((restored_title, restored_record, _),) = reopened._collect_latest_fit_records()
+    assert (restored_title, restored_record) == (title, record)
 
     with patch.object(QFileDialog, "getSaveFileName", return_value=(str(report), "")):
         trigger_menu(shell, "Analysis", "Export fit report…")
     contents = report.read_text(encoding="utf-8")
     assert "Model:  StaticGKT_ZF + Constant" in contents
-    for name in ("A_1", "Delta", "A_bg"):
-        match = re.search(rf"^\s*{name}\s+=\s+(\S+)\s+\+/-\s+(\S+)$", contents, re.MULTILINE)
+    assert "Status: historical" not in contents
+    lines = [line.strip() for line in contents.splitlines()]
+    assert "Data:" in lines
+    assert f"Run: {run_number}" in lines
+    assert f"Source file: {source.name}" in lines
+    assert str(source) not in contents
+    for label in ("Pair", "t0", "First good bin", "Last good bin", "α", "Deadtime", "Background"):
+        assert any(line.startswith(f"{label}: ") and "not recorded" not in line for line in lines)
+    for name, unit in (("A_1", "%"), ("Delta", "µs⁻¹"), ("A_bg", "%")):
+        match = re.search(
+            rf"^ +{name} += (\S+) \+/- (\S+) {unit}$",
+            contents,
+            re.MULTILINE,
+        )
         assert match is not None
         assert float(match[1]) == pytest.approx(record["parameters"][name], rel=5e-6)
         assert float(match[2]) == pytest.approx(record["uncertainties"][name], rel=5e-6)
@@ -133,6 +146,9 @@ def test_report_preserves_each_producing_version_across_reopen(qapp, tmp_path, s
             trigger_menu(shell, "File", "Open Project…")
         return shell.current_page()
 
+    def records_from(page):
+        return {title: record for title, record, _ in page._collect_latest_fit_records()}
+
     def export_versions():
         report.unlink(missing_ok=True)
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(report), "")):
@@ -146,7 +162,7 @@ def test_report_preserves_each_producing_version_across_reopen(qapp, tmp_path, s
         )
 
     try:
-        ((title_a, original),) = shell.current_page()._collect_latest_fit_records()
+        ((title_a, original, _),) = shell.current_page()._collect_latest_fit_records()
         save_and_close()
         monkeypatch.setattr(asymmetry, "__version__", version_b)
         page = open_project()
@@ -160,7 +176,7 @@ def test_report_preserves_each_producing_version_across_reopen(qapp, tmp_path, s
         tab._new_fit_btn.click()
         tab._fit_btn.click()
         assert tab.wait_for_fit(timeout_ms=10_000)
-        ((_, record_a), (title_b, record_b)) = page._collect_latest_fit_records()
+        ((_, record_a, _), (title_b, record_b, _)) = page._collect_latest_fit_records()
         assert title_a != title_b
         assert record_a == original and record_b["success"]
         assert export_versions() == {title_a: version_a, title_b: version_b}
@@ -168,7 +184,7 @@ def test_report_preserves_each_producing_version_across_reopen(qapp, tmp_path, s
         save_and_close()
         page = open_project()
         assert export_versions() == {title_a: version_a, title_b: version_b}
-        records = dict(page._collect_latest_fit_records())
+        records = records_from(page)
         assert records[title_a] == original and records[title_b] == record_b
         assert original["computation_revision"] == computation.COMPUTATION_REVISION
 
@@ -181,11 +197,11 @@ def test_report_preserves_each_producing_version_across_reopen(qapp, tmp_path, s
 
         page = open_project()
         assert export_versions() == {title_a: "unknown", title_b: version_b}
-        assert dict(page._collect_latest_fit_records()) == {title_a: legacy, title_b: record_b}
+        assert records_from(page) == {title_a: legacy, title_b: record_b}
         save_and_close()
         page = open_project()
         assert export_versions() == {title_a: "unknown", title_b: version_b}
-        assert dict(page._collect_latest_fit_records()) == {title_a: legacy, title_b: record_b}
+        assert records_from(page) == {title_a: legacy, title_b: record_b}
     finally:
         for page in shell.pages():
             page._clear_dirty()

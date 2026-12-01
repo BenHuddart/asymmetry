@@ -181,9 +181,31 @@ recorded producer shows ``Asymmetry version: unknown``.
 When you want that record outside the project — to paste into a logbook or grep
 across runs — **Analysis ▸ Export fit report…** writes a human-readable block per
 saved single fit and spectral series member, titled with its run, view, and
-name. It gives the model, parameter estimates, available errors, the recorded
-fit statistic, and any applicable quality verdict. Spectral records also give
-the effective weighting.
+name. It gives the model, parameter estimates with their units where defined,
+available errors, the recorded fit statistic, and any applicable quality verdict.
+Spectral records also give the effective weighting.
+
+The ``Data:`` block describes the reduction recorded with the fit. ``Run:``
+and ``Source file:`` identify the run and give the file name. ``Data period:``
+and ``DAE period:`` appear when those selectors were recorded. ``Pair:`` lists
+the forward and backward detector indices. ``t0:``, ``First good bin:``, and
+``Last good bin:`` give zero-based aligned bin indices. ``t0:`` also gives the
+time in microseconds when recorded. ``α:``, ``Deadtime:``, and ``Background:``
+give the detector balance and correction modes. A ``Source term:`` line
+identifies a constituent or other source used in the reduction. The report gives
+file names alone. Missing values appear as ``not recorded``, and fits with no
+recorded reduction show ``Data: not recorded``.
+
+The report checks prepared observations using the same matching rules as the
+**Saved fits** row. Each spectral series member is checked against its own
+prepared spectrum and acquisition context. A fit with shared parameters also
+depends on the other participating observations. Historical includes inputs
+and source dependencies that the report cannot verify from the available data.
+Cancelling an input check stops export before the report is written.
+
+.. code-block:: text
+
+   Status: historical — observations, source context, or computation are different or unverified
 
 See also
 --------

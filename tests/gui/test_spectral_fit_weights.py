@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog
 
 import asymmetry
@@ -29,8 +30,9 @@ def computed_fft(qapp):
     return window, run, int(second_source.run_number), spectrum
 
 
+@pytest.mark.parametrize("shared", [False, True], ids=["batch", "global"])
 def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
-    computed_fft, qapp, monkeypatch, tmp_path
+    computed_fft, qapp, monkeypatch, tmp_path, shared
 ):
     window, run, other_run, spectrum = computed_fft
     assert not np.any(spectrum.error > 0)
@@ -75,6 +77,14 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
         run,
         other_run,
     }
+    if shared:
+        table = batch._param_table
+        (frequency_row,) = (
+            row
+            for row in range(table.rowCount())
+            if table.item(row, 0).data(Qt.ItemDataRole.UserRole) == "nu0"
+        )
+        table.cellWidget(frequency_row, 2).setCurrentText("Global")
     monkeypatch.setattr("asymmetry.gui.panels.fit.global_tab.os.cpu_count", lambda: 1)
     batches = []
     batch.global_fit_completed.connect(lambda results, _: batches.append(results))
@@ -91,6 +101,7 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     )
     series_id = window._project_model.active_series_id(FFT)
     assert series_id is not None
+    assert window._project_model.batch(series_id).is_global() == shared
     window._open_series_in_batch_tab(series_id)
     assert "Unit weights" in batch._results_card._meta.text()
 
@@ -115,6 +126,19 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     assert content.count("Unit weights on") == 3
     assert content.count("Residual sum of squares =") == 3
     assert "target" not in content
+
+    other_spectrum = window._cached_frequency_spectra(other_run, FFT)[0]
+    other_spectrum.asymmetry = other_spectrum.asymmetry + 0.125
+    window._on_export_fit_report()
+    series_blocks = [
+        block
+        for block in report.read_text().split("\n\n===")
+        if "Asymmetry version: 0.30.0" in block
+    ]
+    for member in (run, other_run):
+        block = next(body for body in series_blocks if body.startswith(f" Run {member} · "))
+        assert ("Status: historical" in block) == (shared or member == other_run)
+        assert "Data: not recorded" in block
 
 
 def test_gui_fft_weights_follow_positive_bins_when_window_changes(computed_fft, qapp):
