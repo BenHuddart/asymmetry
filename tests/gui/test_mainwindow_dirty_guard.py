@@ -309,16 +309,14 @@ def _shortcut_keys(win: MainWindow) -> set[str]:
 
 def test_standard_shortcuts_are_wired(win: MainWindow) -> None:
     keys = _shortcut_keys(win)
-    # Save / Open / New / SaveAs all resolve to non-empty bindings on this
-    # platform; assert by the portable text of the standard sequences.
     for std in (
         QKeySequence.StandardKey.Save,
         QKeySequence.StandardKey.Open,
         QKeySequence.StandardKey.New,
-        QKeySequence.StandardKey.SaveAs,
     ):
         expected = QKeySequence(std).toString(QKeySequence.SequenceFormat.PortableText)
         assert expected in keys, f"missing shortcut for {std}: {expected}"
+    assert "Ctrl+Shift+S" in keys, "Save As shortcut missing"
 
 
 def test_fit_and_quit_shortcuts_present(win: MainWindow) -> None:

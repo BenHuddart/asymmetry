@@ -1799,14 +1799,17 @@ and unit stay beside the upper bound, with the displayed precision retained.
 Keyboard shortcuts
 ------------------
 
-* **Ctrl+Shift+O**: Open data file(s)
-* **Ctrl+N**: New project
-* **Ctrl+O**: Open project
-* **Ctrl+S**: Save project
-* **Ctrl+Shift+S**: Save project as
-* **Ctrl+Return**: Run the fit
-* **Ctrl+W**: Close the current project tab
-* **Ctrl+Q**: Quit Asymmetry
+* **Ctrl+Shift+O** runs **Open Data File(s)…**.
+* **Ctrl+N** runs **New Project**.
+* **Ctrl+O** runs **Open Project…**.
+* **Ctrl+S** runs **Save Project**.
+* **Ctrl+Shift+S** runs **Save Project As…**.
+* **Ctrl+Return** runs the fit.
+* **Ctrl+W** runs **Close Project**. Windows also supports **Ctrl+F4**, and
+  macOS also supports **Command+F4**.
+* **Ctrl+Q** quits Asymmetry.
+
+On macOS, use Command in place of Ctrl.
 
 Tips and tricks
 ---------------
@@ -1846,7 +1849,8 @@ Closing that tab with **File → Close Project** or its **×** asks you to
 **Save**, **Discard**, or **Cancel**. **Save** writes the project before
 closing; **Cancel** keeps the tab open.
 
-**File → Exit** selects each modified tab in order and names the project in the
+When you choose **File → Exit**, or **Asymmetry → Quit Asymmetry** on macOS,
+Asymmetry selects each modified tab in order and names the project in the
 **Unsaved Changes** dialog. For an unsaved project without a filename, the
 dialog uses the tab position, for example ``Untitled (tab 3)``. Choose **Save**
 or **Discard** for the selected project. When several projects still need a
@@ -1905,12 +1909,13 @@ the active project, as it does today.
 * **Open Project…** and **Recent Projects** reuse the current tab only when
    it is untouched and empty; otherwise they open a new tab. Because of this,
    opening a project never raises the unsaved-changes prompt.
-* **Save Project** and **Save Project As…** act on the active tab only.
+* **Save Project** and **Save Project As…** act on the active tab.
+  Cancelling **Save Project As…** leaves the open tabs in place.
 * **Close Project** (``Ctrl+W``) and a tab's ``×`` close that project,
    running its **Save / Discard / Cancel** prompt if it has unsaved changes.
    Closing the last remaining tab leaves one empty ``Untitled`` tab open
    rather than quitting.
-* **Exit** (``Ctrl+Q``) and the window's close button both run the
+* The quit shortcut and the window's close button both run the
    :ref:`unsaved-changes guard <unsaved-changes-guard>` for modified tabs.
 * **View → UI Scale** is process-wide: a change applies to every open tab,
    not just the active one.
@@ -1918,11 +1923,14 @@ the active project, as it does today.
    a load in a second tab while another is still loading is refused, with the
    status bar reporting "Another project is loading files — wait for it to
    finish."
-* A dialog opened from a project — grouping, simulate, run info, global fit
-   setup — blocks the whole window while it is open, exactly as it does
-   today.
 * A fit started in one tab keeps running when you switch to another tab, and
    reports its result back into the tab it was started from.
+
+The project and quit shortcuts also work when a modeless window such as
+**Fitted parameters** has focus. **Open Project…**, **Save Project**,
+**Save Project As…**, and **Close Project** select that window's project tab
+before acting, even if another tab was visible. Modal dialogs block these
+shortcuts until the dialog closes.
 
 What is saved
 ~~~~~~~~~~~~~

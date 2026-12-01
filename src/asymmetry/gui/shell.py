@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from asymmetry.gui.mainwindow import MainWindow, _load_window_icon
+from asymmetry.gui.project_file_actions import ProjectFileCommand, project_file_actions
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
@@ -154,6 +155,14 @@ class ProjectShell(QWidget):
         # page's menus; each page's own bar stays hidden and non-native.
         self._menu_bar = QMenuBar()
         self._menu_bar.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        self.file_actions = project_file_actions(
+            self,
+            MainWindow,
+            self._dispatch_file_action,
+            context=Qt.ShortcutContext.ApplicationShortcut,
+        )
+        for group in self.file_actions:
+            self.addActions(group)
 
         self._tabs = QTabBar()
         self._tabs.setDocumentMode(True)
@@ -203,8 +212,7 @@ class ProjectShell(QWidget):
 
     def add_project(self) -> MainWindow:
         """Open an empty project in a new tab and make it current."""
-        page = MainWindow(self._pages, reduction_cache=self._reduction_cache)
-        page._shell = self
+        page = MainWindow(self._pages, reduction_cache=self._reduction_cache, shell=self)
         self._pages.addWidget(page)
         page.menuBar().hide()
         index = self._tabs.addTab("")
@@ -213,6 +221,23 @@ class ProjectShell(QWidget):
         self._tabs.setCurrentIndex(index)
         self._refresh_tab(page)
         return page
+
+    def _dispatch_file_action(self, command: ProjectFileCommand, targets_project: bool) -> None:
+        if QApplication.activeModalWidget() is not None:
+            return
+        page = self.current_page()
+        # Menu actions can fire while Qt is restoring window focus.
+        window = QApplication.activeWindow() or self
+        while window is not None and window is not self:
+            if targets_project and isinstance(window, MainWindow) and window._shell is self:
+                page = window
+            window = window.parentWidget()
+        if window is self and page is not None:
+            # A removed page remains a QObject child until deferred deletion.
+            index = self._pages.indexOf(page)
+            if index >= 0:
+                self._tabs.setCurrentIndex(index)
+                command(page)
 
     def open_project(self, path: str) -> None:
         """Open the project at *path*, in the current tab if it is still untouched."""

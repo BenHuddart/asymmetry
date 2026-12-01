@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Use project File shortcuts from modeless windows such as **Fitted parameters**.
+  Project-specific shortcuts select and act on the window's owning tab.
+
 - Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,
   and project dialogs remember their own folder.
 
