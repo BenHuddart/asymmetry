@@ -42,6 +42,9 @@ QLCR in copper*, ``Data/``) contains 74 NeXus ``.nxs`` runs from two campaigns: 
 76924–76961), both pulsed ISIS instruments. Between them they cover all three
 geometries.
 
+Load EMU runs 20882–20917 with **File → Load Run Range…**
+(:ref:`loading-a-run-range`).
+
 .. list-table::
    :header-rows: 1
    :widths: 26 20 54

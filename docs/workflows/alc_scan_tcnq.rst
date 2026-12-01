@@ -55,10 +55,11 @@ no hand entry.
 Building the integral scan
 --------------------------
 
-1. **Load the scan and select it.** Open the 31 runs of the 350 K scan and
-   multi-select them in the **Data Browser** by clicking the first row and
-   **Shift-click** the last. **Build Scan** uses the selected runs even when a
-   **Batch** series is open.
+1. **Load the scan and select it.** Load runs 19489–19519 of the 350 K scan
+   with **File → Load Run Range…** (:ref:`loading-a-run-range`). In the
+   **Data Browser**, click the first run and Shift-click the last to select
+   all 31. **Build Scan** uses the selected runs even when a **Batch** series
+   is open.
 2. **Enter the Integral scan representation.** Click **Integral scan** in the
    **Time domain** cluster of the main toolbar. The central plot area switches to
    the scan view; the fit dock's **ALC scan** tab shows the **Integral scan
@@ -314,8 +315,9 @@ The wide corannulene field scan
 The measurement is a **µLCR** (muon level-crossing resonance) field scan on the
 HiFi spectrometer, run at two temperatures whose measured sample values are the
 paper's **40 K** (setpoint 50 K) and **410 K** (setpoint 420 K). The 40 K wide
-scan contains **158 runs stepped from 0.5 to 3.0 T**. Select runs
-``118259``–``118416`` in the **Data Browser** and switch to **Integral scan**.
+scan contains **158 runs stepped from 0.5 to 3.0 T**. Load runs 118259–118416
+with **File → Load Run Range…** (:ref:`loading-a-run-range`). Select them
+in the **Data Browser** and switch to **Integral scan**.
 Keep the default **Integration window** covering the full good-bin interval
 (displayed as approximately 0.096–32.736 μs). Click **Build Scan** and plot
 against **B (G)**. The corannulene script commands use period 1,
