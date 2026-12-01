@@ -92,13 +92,9 @@ def test_adding_data_marks_dirty(win: MainWindow, qapp: QApplication) -> None:
     assert win.isWindowModified() is True
 
 
-def test_fit_completion_signals_wired_to_dirty(win: MainWindow) -> None:
-    # Verify _mark_dirty is connected to the fit-result signals without firing
-    # the heavy real handlers (which need a valid FitResult payload). disconnect
-    # raises RuntimeError if the slot was never connected, so a clean disconnect
-    # is the assertion.
+def test_single_and_grouped_fit_signals_wired_to_dirty(win: MainWindow) -> None:
+    # Qt raises RuntimeError if the dirty-tracking slot was never connected.
     win._fit_panel.fit_completed.disconnect(win._mark_dirty)
-    win._fit_panel.global_fit_completed.disconnect(win._mark_dirty)
     win._fit_panel.grouped_fit_completed.disconnect(win._mark_dirty)
 
 

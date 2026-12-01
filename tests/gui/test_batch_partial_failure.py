@@ -75,13 +75,17 @@ def _dataset(run_number: int) -> MuonDataset:
     ],
 )
 def test_batch_completion_names_failures_and_stores_converged_members(
-    mw, failures, successful, completion
+    mw, qapp, failures, successful, completion
 ):
+    mw.show()
+    qapp.processEvents()
     datasets = [_dataset(run) for run in (10, 11, 12)]
     for dataset in datasets:
         mw._data_browser.add_dataset(dataset)
     mw._plot_workspace.set_active_view("fb_asymmetry")
+    mw._data_browser.select_runs([10])
     mw._fit_panel.set_datasets(datasets)
+    qapp.processEvents()
     panel = mw._fit_panel._global_tab
     model = CompositeModel(["Exponential"])
     panel._set_composite_model(model)
@@ -118,10 +122,12 @@ def test_batch_completion_names_failures_and_stores_converged_members(
         assert set(recorded.results_by_run) == set(successful)
         assert panel._member_results == results_dict
         assert mw._last_fit_chi2 == 0.5
+        assert mw._status_chi2_label.text() == "χ²/ν = 0.50"
         assert mw._dirty
     else:
         assert not mw._project_model.batches
         assert mw._last_fit_chi2 == 1.25
+        assert mw._status_chi2_label.text() == "χ²/ν = 1.25"
         assert not mw._dirty
 
     log_messages = [
@@ -130,4 +136,17 @@ def test_batch_completion_names_failures_and_stores_converged_members(
     assert [message for message in log_messages if message.startswith("Batch fit completed")] == [
         completion
     ]
-    assert mw.statusBar().currentMessage() == completion
+    qapp.processEvents()
+    status = mw._status_sel_label
+    assert not status.visibleRegion().isEmpty()
+    assert status.text() == completion
+
+    status.setMaximumWidth(200)
+    qapp.processEvents()
+    assert 0 < status.width() < status.fontMetrics().horizontalAdvance(completion)
+    assert status.toolTip() == completion
+
+    mw._data_browser.select_runs([12])
+    qapp.processEvents()
+    assert status.text() == "Run 12 · F-B asymmetry view"
+    assert status.toolTip() != completion

@@ -390,15 +390,13 @@ class GlobalFitTab(FitTabBase):
 
     Signals
     -------
-    global_fit_completed : Signal(dict, ParameterSet)
-        Emitted with (results_dict, global_params) when global fit completes.
-        results_dict maps run_number -> (FitResult, fitted_curve_tuple).
+    global_fit_completed : Signal(dict, ParameterSet, str)
+        Converged results with curves, shared parameters, and a summary if any runs failed.
     """
 
-    # Use object/object to avoid Qt container coercion (which can alter key types).
     members_changed = Signal()
     global_fit_started = Signal(object)  # Analyzed fields for Wizard Apply, else None
-    global_fit_completed = Signal(object, object)  # (results_dict, global_params)
+    global_fit_completed = Signal(object, object, str)
     # (recommendation, partition_k) — the Global Fit Wizard's Transitions card
     # asked for its optimised partition to become phase data groups. The tab
     # cannot answer this alone: minting/reusing the *series* group is the main
@@ -4423,8 +4421,7 @@ class GlobalFitTab(FitTabBase):
         """
         results_with_curves = {}
         for dataset in datasets:
-            # A partial batch passes only the converged members here; a dataset
-            # whose fit failed has no entry, so skip it rather than KeyError.
+            # Failed members have no curve to sample.
             result = results_dict.get(int(dataset.run_number))
             if result is None:
                 continue
@@ -4445,9 +4442,9 @@ class GlobalFitTab(FitTabBase):
         successful: dict[int, FitResult],
         fitted_global: ParameterSet,
         detail_html: str,
+        failure_summary: str = "",
     ) -> None:
-        # The card shows every member (a failed run still gets a chip); only the
-        # converged ones are emitted as a series.
+        # The card shows every run; the series only contains converged members.
         self._render_fit_summary(results_dict, tag_prefix="Batch", detail_html=detail_html)
         emitted_results = successful
         emitted_global = fitted_global
@@ -4458,12 +4455,6 @@ class GlobalFitTab(FitTabBase):
                     result.parameters,
                     result.uncertainties,
                 )
-                # Override only the two fields that change (the field-derived
-                # parameters and their uncertainties); replace() carries every
-                # other FitResult field through, so dof, minos_errors, warnings,
-                # and any field added later survive instead of resetting to
-                # defaults (a hand-copied constructor silently dropped dof and
-                # minos_errors — see PR #108 follow-up).
                 emitted_results[run_number] = dataclasses.replace(
                     result,
                     parameters=params,
@@ -4476,6 +4467,7 @@ class GlobalFitTab(FitTabBase):
         self.global_fit_completed.emit(
             self._results_with_curves(launch.model, emitted_results, launch.datasets),
             emitted_global,
+            failure_summary,
         )
 
     def _apply_fit_wizard_assessment(
@@ -4611,6 +4603,7 @@ class GlobalFitTab(FitTabBase):
                 if run_number in coupled_runs
             },
             assessment.global_parameters,
+            "",
         )
 
     def _on_fit_wizard_apply_phases_requested(
@@ -4681,20 +4674,23 @@ class GlobalFitTab(FitTabBase):
             lines.extend(f"  {warning}" for warning in assessment.series_warnings)
         self._results_card.set_message("<br>".join(lines), tag="Fit ✓", tone="ok")
 
-    def _on_fit_finished(self, launch: FitLaunch, results_dict: dict, fitted_global: list) -> None:
-        """Handle successful fit completion."""
+    def _on_fit_finished(
+        self, launch: FitLaunch, results_dict: dict[int, FitResult], fitted_global: ParameterSet
+    ) -> None:
         self._fit_worker = None
         self._set_series_busy(False)
 
-        # A partial batch failure must not discard the runs that converged: build
-        # the series from the successful members and surface the failures as a
-        # non-blocking warning. Only an all-failed batch takes the abort branch.
         successful = {run: r for run, r in results_dict.items() if r.success}
         run_label_by_number = {ds.run_number: ds.run_label for ds in launch.datasets}
-
-        # Diagnose the per-run trend before anything is rendered: a near-transition
-        # collapse is advice the card's own body carries, and it is what arms the
-        # "Use as seeds" hand-off.
+        failure_clauses = [
+            f"run {run_label_by_number.get(run, run)} failed: {result.message}"
+            for run, result in results_dict.items()
+            if not result.success
+        ]
+        failure_summary = ""
+        if failure_clauses:
+            completion = f"Batch fit completed: {len(successful)} of {len(results_dict)} runs"
+            failure_summary = "; ".join([completion, *failure_clauses])
         advice_html = self._series_seeding_advice(launch, results_dict)
 
         if successful:
@@ -4710,6 +4706,7 @@ class GlobalFitTab(FitTabBase):
                     list(launch.global_params),
                     advice_html,
                 ),
+                failure_summary=failure_summary,
             )
         else:
             failures = "<br>".join(
@@ -4721,6 +4718,8 @@ class GlobalFitTab(FitTabBase):
                 tag="Error",
                 tone="error",
             )
+            if failure_summary:
+                self.global_fit_completed.emit({}, fitted_global, failure_summary)
         self._results_card.set_action_enabled(
             USE_AS_SEEDS_ACTION, bool(self._suggested_series_seeds)
         )

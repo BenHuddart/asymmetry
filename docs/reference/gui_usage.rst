@@ -1462,8 +1462,8 @@ was fitted on.
 
 After a batch or global fit completes:
 
-* Fit curves appear on the plot for all datasets. A run that already carried
-  another fit — its own single fit, or its place in a different series —
+* Fit curves appear on the plot for the converged datasets. A run that already
+  carried another fit — its own single fit, or its place in a different series —
   is covered by the plot toolbar's **Fits** button, which reads ``Fits · 2``
   for a run holding two fits and opens a menu listing them all — active
   series first (marked ``●``), the run's own **Single fit** last. Tick an
@@ -1487,7 +1487,13 @@ After a batch or global fit completes:
   this series already selected
 * The **Global Parameter Fit** window opens automatically when the fit has at
   least one **Global** parameter (see below)
-* The log panel shows a summary with average χ²ᵣ
+* The log panel reports the average reduced statistic for the converged fits
+  when available.
+  If any fit fails, the log and status bar name each failed run and give its
+  reason, for example
+  ``Batch fit completed: 2 of 3 runs; run 11 failed: call limit reached, invalid parameters``.
+  Hover over the status text to read the full message if it is shortened.
+  Only converged runs enter the recorded series.
 * The results are recorded onto the open series — the one named in the
   **Series** selector — and that series becomes the *active* one for this
   representation, so its overlay is what the plot draws by default on every

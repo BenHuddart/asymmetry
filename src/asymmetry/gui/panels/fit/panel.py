@@ -102,7 +102,7 @@ class FitPanel(QWidget):
     )  # (preview_result, fitted_curve, component_curves)
     members_changed = Signal()
     global_fit_started = Signal(object)
-    global_fit_completed = Signal(object, object)  # (results_dict, global_params)
+    global_fit_completed = Signal(object, object, str)
     grouped_fit_completed = Signal(object, object)  # (grouped_datasets, results_dict)
     apply_wizard_phases_requested = Signal(object, int, object)
     series_group_requested = Signal(object)  # forwarded from GlobalFitTab
@@ -201,8 +201,7 @@ class FitPanel(QWidget):
             self.apply_wizard_phases_requested.emit
         )
         self._global_tab.grouped_fit_completed.connect(self.grouped_fit_completed.emit)
-        # D8: the Batch tab's window edits its series, not the plot's range, so
-        # its commits reach the host as ``batch_fit_range_changed`` instead.
+        # Batch range edits apply to the series and leave the plot range alone.
         self._global_tab.batch_fit_range_changed.connect(self.batch_fit_range_changed.emit)
         self._global_tab.batch_seeding_mode_changed.connect(self.batch_seeding_mode_changed.emit)
         self._global_tab.trends_requested.connect(self.trends_requested.emit)
