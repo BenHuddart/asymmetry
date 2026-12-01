@@ -215,7 +215,7 @@ class LlzNuArrheniusScenario(CorpusScenario):
 
     name = "corpus_llz_nu_arrhenius"
     description = (
-        "Fit Parameters trend of ln(ν − plateau) against reciprocal setpoint "
+        "The ν trend card in Fit Parameters shows ln(ν − plateau) against reciprocal setpoint "
         "temperature, with a Linear fit to the eight setpoints from 264 to 404 K."
     )
     example = EXAMPLE
@@ -229,7 +229,8 @@ class LlzNuArrheniusScenario(CorpusScenario):
             window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
             window.show()
             self.settle(window)
-            pixmap = _grab_at_dpr(window._dock_fit_parameters, ctx.device_pixel_ratio)
+            card = window._fit_parameters_panel._card_stack.card("nu")
+            pixmap = _grab_at_dpr(card, ctx.device_pixel_ratio)
             path = ctx.output_dir / f"{self.name}.png"
             path.parent.mkdir(parents=True, exist_ok=True)
             if not pixmap.save(str(path), "PNG"):
@@ -306,7 +307,6 @@ class LlzNuArrheniusScenario(CorpusScenario):
         window._dock_data_browser.hide()
         window._dock_fit_parameters.show()
         window._dock_fit_parameters.raise_()
-        window.resizeDocks([window._dock_fit_parameters], [1120], Qt.Orientation.Horizontal)
         return window
 
     def settle(self, widget: QWidget) -> None:

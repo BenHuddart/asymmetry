@@ -92,6 +92,7 @@ from asymmetry.core.fitting.parameter_models import (
     effective_range_bounds,
     fit_parameter_model,
     parse_fit_windows,
+    set_included_intervals,
 )
 from asymmetry.core.fitting.parameters import (
     Parameter,
@@ -3822,6 +3823,10 @@ class FitParametersPanel(QWidget):
         """Snapshot *name*'s model fit for its :class:`FitResultsWindow`."""
         fit = self._model_fits[name]
         included = len(self._included_trend_rows(fit.x_key))
+        x_label = "Unknown fitted coordinate"
+        if fit.axis_transforms is not None:
+            symbol, unit = self._axis_symbol_and_unit(self._x_axis_display_label(fit.x_key))
+            x_label = fit.axis_transforms[0].describe_with_unit(symbol, unit)
         ranges = []
         for fit_range in fit.ranges:
             if fit_range.result is None or not fit_range.result.success:
@@ -3842,7 +3847,7 @@ class FitParametersPanel(QWidget):
         return FitResults(
             title=f"Fit results — {format_param_label(name)}",
             parameter_name=name,
-            x_label=self._x_axis_display_label(fit.x_key),
+            x_label=x_label,
             runs=f"{included} / {len(self._rows)} runs · {len(fit.ranges)} range(s)",
             ranges=tuple(ranges),
         )
@@ -4143,12 +4148,19 @@ class FitParametersPanel(QWidget):
         source_fits = self._model_fits
         source_fit = source_fits.get(param_name)
         existing_fit = deepcopy(source_fit)
-        stale_fit = existing_fit is not None and (
-            existing_fit.x_key != x_key or self._overlay_suppressed_for_transform(param_name)
+        changed_x = source_fit is not None and (
+            source_fit.x_key != x_key
+            or source_fit.axis_transforms is None
+            or source_fit.axis_transforms[0] != transforms[0]
         )
-        if stale_fit:
+        stale_fit = changed_x or self._overlay_suppressed_for_transform(param_name)
+        if existing_fit is not None and stale_fit:
+            finite_x = x_vals[np.isfinite(x_vals)]
+            bounds = (float(finite_x.min()), float(finite_x.max())) if finite_x.size else (0.0, 1.0)
             for fit_range in existing_fit.ranges:
                 fit_range.result = None
+                if changed_x:
+                    set_included_intervals(fit_range, [bounds])
 
         dialog = ModelFitDialog(
             parameter_name=param_name,
@@ -5977,34 +5989,21 @@ class FitParametersPanel(QWidget):
         return transform.describe_with_unit(symbol, unit)
 
     def _transformed_x_display_label(self, x_key: str) -> str:
-        """Plain-text transformed x label (for dialog titles / Model-Fit axis).
-
-        Symbol-only (no unit): units in a dialog title are noise; the plot axes
-        and exports carry the unit-aware form.
-        """
+        """Plain-text x label for the Model Fit dialog title."""
         base = self._x_axis_display_label(x_key)
         if self._x_transform.is_identity:
             return base
         return self._x_transform.describe(self._axis_symbol(base))
 
     def _x_axis_display_label(self, x_key: str) -> str:
-        """Friendly, plain-text label for an x-axis key (for dialog titles).
-
-        Unlike :meth:`_x_axis_label_mpl` this returns no mathtext, so a
-        ``custom:<id>`` key reads as its column name ("Current (A)") rather than
-        the raw internal id in the Model-Fit / cross-group dialogs.
-        """
+        """Plain-text quantity and unit for a trend abscissa."""
         name = _x_param_name(x_key)
         if name is not None:
             return format_param_label(name)
         labels = self._custom_x_labels()
         if x_key in labels:
             return labels[x_key]
-        # The field axis is labelled in gauss by app convention (the loaders store
-        # field in gauss); a transform squares/inverts that unit accordingly
-        # (``B² (G²)``). A dataset carrying field in tesla should be trended via a
-        # custom column with its own unit. (Reading the true unit from the file's
-        # units attribute is a loader-side follow-up.)
+        # Loaders store magnetic field in gauss.
         return {"field": "B (G)", "temperature": "T (K)", "run": "Run"}.get(x_key, "Run")
 
     def _x_axis_label_mpl(self, x_key: str) -> str:

@@ -9,7 +9,7 @@ pytestmark = pytest.mark.gui
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMessageBox
 
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
@@ -89,6 +89,80 @@ def test_accepted_fit_records_the_selected_x_quantity(fitted_panel, qapp, monkey
     assert fit.x_key == "temperature"
     assert fit.ranges[0].result.parameters["m"].value < 0
     assert panel._active_overlay_params() == ["Lambda"]
+
+
+def test_refit_resets_windows_to_the_reciprocal_temperature_domain(qapp, monkeypatch):
+    panel = FitParametersPanel()
+    temperatures = (264.0, 304.0, 344.0, 404.0)
+    rows = [
+        {
+            "run_number": run,
+            "temperature": temperature,
+            "values": {"Lambda": 0.2 + 100 / temperature},
+            "errors": {"Lambda": 0.01},
+        }
+        for run, temperature in enumerate(temperatures, start=1)
+    ]
+    panel.load_representation_series([("series", "Temperature series", rows)])
+    panel._x_combo.setCurrentText("𝑇 (K)")
+    _store_last_model_expression("Lambda", "temperature", "Linear", panel._trend_model_memory)
+
+    def fit_raw(dialog):
+        dialog._on_preview_exclude_region(0, 300.0, 320.0)
+        dialog._run_fit(0)
+        wait_for(lambda: not dialog._fit_in_progress, qapp)
+        assert dialog.get_model_fit().ranges[0].result.success
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ModelFitDialog, "exec", fit_raw)
+    card(panel, "Lambda").fit_button.click()
+    published = panel.get_state()["model_fits"]
+    old_windows = published["Lambda"]["ranges"][0]["windows"]
+    assert old_windows == [[264.0, 300.0], [320.0, 404.0]]
+    panel._set_y_transform("Lambda", AxisTransform.preset("log"))
+
+    def inspect_y_only(dialog):
+        fit_range = dialog.get_model_fit().ranges[0]
+        assert [list(window) for window in fit_range.windows] == old_windows
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ModelFitDialog, "exec", inspect_y_only)
+    card(panel, "Lambda").fit_button.click()
+    assert panel.get_state()["model_fits"] == published
+    panel._set_y_transform("Lambda", AxisTransform.identity())
+    panel._set_x_transform(AxisTransform.preset("reciprocal"))
+    _drive_linear_fit(monkeypatch, qapp, QDialogButtonBox.StandardButton.Ok)
+    card(panel, "Lambda").fit_button.click()
+    refit = panel._model_fits["Lambda"].ranges[0]
+    assert refit.windows is None
+    assert (refit.x_min, refit.x_max) == pytest.approx((1 / 404.0, 1 / 264.0))
+    assert refit.result.n_points == len(temperatures)
+    assert refit.result.parameters["m"].value == pytest.approx(100.0, rel=1e-4)
+    panel._set_x_transform(AxisTransform.identity())
+    card(panel, "Lambda").result_chip.click()
+    readout = panel._fit_results_windows["Lambda"]
+    assert any(
+        label.text().startswith("x: 1/T (K⁻¹) · fit range")
+        for label in readout.findChildren(QLabel)
+    )
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["retained", "unknown"])
+def test_fit_results_readout_uses_saved_coordinate(fitted_panel, known):
+    panel = fitted_panel
+    if not known:
+        state = panel.get_state()
+        del state["group_fit_results"]["series"]["model_fits"]["Lambda"]["axis_transforms"]
+        panel.restore_state(state)
+    panel._set_x_transform(AxisTransform.preset("reciprocal"))
+    card(panel, "Lambda").result_chip.click()
+    readout = panel._fit_results_windows["Lambda"]
+    footer = next(
+        label.text() for label in readout.findChildren(QLabel) if label.text().startswith("x: ")
+    )
+    assert footer.startswith(
+        "x: B² (G²) · fit range" if known else "x: Unknown fitted coordinate · fit range"
+    )
 
 
 @pytest.mark.parametrize("remove", [False, True], ids=["accept", "remove"])

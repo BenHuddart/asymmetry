@@ -349,11 +349,12 @@ belongs to the time-domain fit and has units of percent.
 
 .. figure:: /_generated/corpus_screenshots/corpus_llz_nu_arrhenius.png
    :width: 100%
-   :alt: The Fit Parameters panel plots ln of the plateau-subtracted
+   :alt: The ν trend card plots ln of the plateau-subtracted
       fluctuation rate against reciprocal setpoint temperature, with a linear
       fit to eight points from 264 to 404 K and five plateau points excluded.
 
-   Arrhenius fit in **Fit Parameters**. The ordinate is
+   The ν trend card in **Fit Parameters**, cropped to show the Arrhenius fit.
+   The ordinate is
    :math:`\ln[(\nu - 0.273517\,\mathrm{MHz})/(1\,\mathrm{MHz})]` and the
    abscissa is :math:`1/T` in K⁻¹. The line uses the eight setpoints at
    264, 284, 304, 324, 344, 364, 384, and 404 K. Three of the five excluded

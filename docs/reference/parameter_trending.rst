@@ -618,8 +618,11 @@ turn (see `Recursive Trending (Model-Fit Results as a Series)`_). **Remove Fit**
 discards the fit and drops that series.
 
 **Cancel** leaves the saved fit in place. When you reopen a fit on different
-axes, the preview shows the model seeds until a new fit succeeds. If the trend
-data changes while the dialog is open, reopen the fit for the updated series.
+axes, the preview shows the model seeds until a new fit succeeds. Changing
+the x-axis quantity or transform starts each range at the current x data
+extent. **Fit results** labels the ranges with the saved x coordinates. If
+the trend data changes while the dialog is open, reopen the fit for the
+updated series.
 
 For jointly fitting several detector groups or samples with shared and local
 parameters, the panel routes two or more selected group series to a cross-group
