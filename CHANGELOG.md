@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- The χ²ᵣ chip returns when the bound data again matches the open saved fit.
-
 - Use project File shortcuts from modeless windows such as **Fitted parameters**.
   Project-specific shortcuts select and act on the window's owning tab.
 
@@ -198,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The χ²ᵣ chip returns when the bound data again matches the open saved fit.
 - Quitting selects and names each unsaved project. **Discard All** skips the
   remaining prompts when several projects have unsaved changes.
 - χ² verdict chips use the same marginal-aware colour as the inline verdict,
