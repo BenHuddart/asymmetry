@@ -226,7 +226,8 @@ class ProjectShell(QWidget):
         if QApplication.activeModalWidget() is not None:
             return
         page = self.current_page()
-        window = QApplication.activeWindow()
+        # Menu actions can fire while Qt is restoring window focus.
+        window = QApplication.activeWindow() or self
         while window is not None and window is not self:
             if targets_project and isinstance(window, MainWindow) and window._shell is self:
                 page = window
