@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.engine import (
     CostFactory,
+    FitCancelledError,
     FitEngine,
     FitResult,
 )
@@ -329,6 +330,7 @@ def _fit_runs_parallel(
     error_oversampling: float,
     cancel_callback: Callable[[], bool] | None,
     workers: int,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> dict[int, FitResult]:
     """Fit every ``as_provided`` run, on a process pool once it pays; ``{run: result}``.
 
@@ -366,7 +368,11 @@ def _fit_runs_parallel(
         for run in run_order
     ]
     return map_when_a_pool_pays(
-        _series_run_worker, payloads, workers=workers, cancel_callback=cancel_callback
+        _series_run_worker,
+        payloads,
+        workers=workers,
+        cancel_callback=cancel_callback,
+        progress_callback=progress_callback,
     )
 
 
@@ -383,6 +389,7 @@ def fit_asymmetry_series(
     method: str = "migrad",
     minos: bool = False,
     cancel_callback: Callable[[], bool] | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
     cost_factory: CostFactory | None = None,
     seeding: str = "as_provided",
     order_key: dict[int, float] | None = None,
@@ -400,6 +407,12 @@ def fit_asymmetry_series(
     warm-starts from the previous good run and a converged-but-spurious run is
     reseeded from the good-run trend and refit. ``"auto"`` resolves to one of those via
     :func:`recommend_series_seeding` over the ``order_key``.
+
+    progress_callback
+        Optional callable receiving ``(done, total)`` on the calling thread after
+        each run's final result, including failed fits. A reseeded run counts once.
+        Independent runs may complete out of order; returned results follow the
+        series order. No further progress is reported once cancellation is observed.
 
     restart_params
         Per run, the parameters that start from their provided value even when the
@@ -457,8 +470,13 @@ def fit_asymmetry_series(
     if resolved == "chain" and order_key:
         run_order.sort(key=lambda r: (order_key.get(r, math.inf), r))
 
+    def raise_if_cancelled() -> None:
+        if cancel_callback is not None and cancel_callback():
+            raise FitCancelledError("Fit cancelled.")
+
     def _fit_one(run: int, seed: ParameterSet) -> FitResult:
-        return engine.fit(
+        raise_if_cancelled()
+        result = engine.fit(
             dataset_by_run[run],
             model_fn,
             seed,
@@ -470,6 +488,8 @@ def fit_asymmetry_series(
             cost_factory=cost_factory,
             error_oversampling=error_oversampling,
         )
+        raise_if_cancelled()
+        return result
 
     results: dict[int, FitResult] = {}
     reseeded: list[int] = []
@@ -505,6 +525,7 @@ def fit_asymmetry_series(
                 error_oversampling=error_oversampling,
                 cancel_callback=cancel_callback,
                 workers=workers,
+                progress_callback=progress_callback,
             )
 
     if parallel_results is not None:
@@ -518,7 +539,7 @@ def fit_asymmetry_series(
             results[run] = result
             final_points[run] = _summarize(run, order, result, amplitude_param, frequency_param)
     else:
-        for run in run_order:
+        for done, run in enumerate(run_order, start=1):
             provided = initial_params[run]
             order = float(order_key.get(run, run)) if order_key else float(run)
 
@@ -562,6 +583,9 @@ def fit_asymmetry_series(
             elif not result.success:
                 # Failed outright → do not chain a diverged fit into the next run.
                 last_good = None
+            if progress_callback is not None:
+                raise_if_cancelled()
+                progress_callback(done, len(run_order))
 
     # Batch-wide off-trend diagnosis over the final chosen points (independent of
     # seeding mode, so a plain block-separable batch is diagnosed too). Runs whose
@@ -581,6 +605,7 @@ def fit_asymmetry_series(
         for run, result in results.items()
     }
 
+    raise_if_cancelled()
     return AsymmetrySeriesResult(
         results=results,
         fitted_global=fitted_global,

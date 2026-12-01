@@ -79,8 +79,9 @@ import time
 import warnings
 from collections import deque
 from collections.abc import Callable, Hashable, Sequence
-from concurrent.futures import BrokenExecutor, ProcessPoolExecutor, as_completed
+from concurrent.futures import BrokenExecutor, Future, ProcessPoolExecutor
 from functools import lru_cache
+from queue import Empty, SimpleQueue
 
 from asymmetry._worker_env import blas_thread_pins, pin_worker_blas_threads
 from asymmetry.core.fitting.engine import FitCancelledError
@@ -250,6 +251,7 @@ def map_when_a_pool_pays(
     *,
     workers: int,
     cancel_callback: Callable[[], bool] | None,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> dict[Hashable, object]:
     """Run ``worker(payload)`` over *payloads*, return ``{key: result}`` from its pairs.
 
@@ -265,55 +267,86 @@ def map_when_a_pool_pays(
     *worker* is module-level so it survives ``spawn``. In-process it is called
     with ``cancel_callback=``; across the boundary cancellation is coarse — a
     requested cancel stops collecting and tears the pool down at once.
+    *progress_callback* receives the completed and total payload counts on the
+    calling thread as results arrive, including in-process and fallback results.
     """
     global _startup_estimate_s
     results: dict[Hashable, object] = {}
+    done = 0
+    total = len(payloads)
 
     def raise_if_cancelled() -> None:
         if cancel_callback is not None and cancel_callback():
             raise FitCancelledError("Fit cancelled.")
 
-    def run_here(payload: object) -> None:
+    def record_result(pair: tuple[Hashable, object]) -> None:
+        nonlocal done
         raise_if_cancelled()
-        key, result = worker(payload, cancel_callback=cancel_callback)
+        key, result = pair
         results[key] = result
+        done += 1
+        if progress_callback is not None:
+            progress_callback(done, total)
 
     pending = deque(payloads)
-    started = time.perf_counter()
+    elapsed = 0.0
     while pending:
-        if results:
-            per_item = (time.perf_counter() - started) / len(results)
+        if done:
+            per_item = elapsed / done
             left = len(pending)
             if per_item * (left - math.ceil(left / workers)) > _startup_estimate_s:
                 break
-        run_here(pending.popleft())
-    leftover = list(pending)
-    if leftover:
-        # A cancel asked for during the last in-process payload must not start a pool.
         raise_if_cancelled()
+        started = time.perf_counter()
+        pair = worker(pending.popleft(), cancel_callback=cancel_callback)
+        elapsed += time.perf_counter() - started
+        record_result(pair)
+
+    raise_if_cancelled()
     opened = time.perf_counter()
-    executor = open_spawn_pool(min(workers, len(leftover))) if leftover else None
+    executor = open_spawn_pool(min(workers, len(pending))) if pending else None
+    remaining = dict(enumerate(pending))
     if executor is not None:
-        futures = {executor.submit(worker, payload): payload for payload in leftover}
+        completed: SimpleQueue[Future] = SimpleQueue()
+        futures: dict[Future, int] = {}
+        timeout = 0.1 if cancel_callback is not None else None
+        pool_items = len(remaining)
         try:
-            for future in as_completed(futures):
-                if len(futures) == len(leftover):
+            for index, payload in remaining.items():
+                raise_if_cancelled()
+                try:
+                    future = executor.submit(worker, payload)
+                except BrokenExecutor:
+                    break
+                futures[future] = index
+                future.add_done_callback(completed.put)
+
+            while futures:
+                raise_if_cancelled()
+                try:
+                    future = completed.get(timeout=timeout)
+                except Empty:
+                    continue
+                index = futures.pop(future)
+                try:
+                    pair = future.result()
+                except BrokenExecutor:
+                    # A failed pool leaves these payloads for in-process fitting.
+                    continue
+                if len(remaining) == pool_items:
                     _startup_estimate_s = max(
                         POOL_STARTUP_S, time.perf_counter() - opened - per_item
                     )
-                if cancel_callback is not None and cancel_callback():
-                    terminate_spawn_pool(executor)
-                    raise FitCancelledError("Fit cancelled.")
-                key, result = future.result()
-                results[key] = result
-                del futures[future]
-        except BrokenExecutor:
-            # A worker died for an environmental reason (a failed fit returns
-            # success=False without raising); what it left runs in-process below.
-            pass
-        finally:
+                record_result(pair)
+                del remaining[index]
+        except BaseException:
+            terminate_spawn_pool(executor)
+            raise
+        else:
             executor.shutdown(wait=False, cancel_futures=True)
-        leftover = list(futures.values())
-    for payload in leftover:
-        run_here(payload)
+
+    for payload in remaining.values():
+        raise_if_cancelled()
+        record_result(worker(payload, cancel_callback=cancel_callback))
+    raise_if_cancelled()
     return results

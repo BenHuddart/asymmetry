@@ -292,8 +292,13 @@ def test_fit_panel_frequency_range_editable_with_placeholder_when_unset(qapp) ->
 
 
 @pytest.mark.gui
-def test_fit_panel_frequency_global_missing_spectra_status(qapp) -> None:
+def test_fit_panel_frequency_global_missing_spectra_status(qapp, monkeypatch) -> None:
+    from threading import Event
+
+    from asymmetry.core.fitting.engine import FitCancelledError
+    from asymmetry.gui.panels.fit import global_tab
     from asymmetry.gui.panels.fit_panel import FitPanel
+    from tests._qt_helpers import wait_for
 
     panel = FitPanel()
     panel.set_domain("frequency")
@@ -304,6 +309,27 @@ def test_fit_panel_frequency_global_missing_spectra_status(qapp) -> None:
     status = panel._global_tab._results_card.content_html()
     assert "2 cached frequency spectra selected" in status
     assert "Compute a Fourier spectrum for run(s) 3, 4" in status
+
+    release = Event()
+
+    def fit(*args, progress_callback, cancel_callback, **kwargs):
+        progress_callback(1, 2)
+        assert release.wait(15)
+        assert cancel_callback()
+        raise FitCancelledError("Fit cancelled.")
+
+    monkeypatch.setattr(global_tab, "fit_asymmetry_series", fit)
+    tab = panel._global_tab
+    tab._fit_btn.click()
+    message = "Fitting run 1 of 2"
+    try:
+        wait_for(lambda: tab._results_card.content_html() == message, qapp)
+        panel.set_frequency_missing_spectra_status([3, 4], cached_count=2)
+        assert tab._results_card.content_html() == message
+    finally:
+        tab._stop_btn.click()
+        release.set()
+    wait_for(lambda: tab._fit_worker is None, qapp)
 
 
 @pytest.mark.gui

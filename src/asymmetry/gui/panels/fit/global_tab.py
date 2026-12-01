@@ -12,7 +12,7 @@ from itertools import chain
 from types import MappingProxyType
 
 import numpy as np
-from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -1876,7 +1876,7 @@ class GlobalFitTab(FitTabBase):
         self, missing_run_numbers: list[int], cached_count: int
     ) -> None:
         """Show an actionable status for selected runs without cached spectra."""
-        if self._domain != "frequency" or not missing_run_numbers:
+        if self._fit_worker is not None or self._domain != "frequency" or not missing_run_numbers:
             return
         preview = ", ".join(str(run_number) for run_number in missing_run_numbers[:8])
         if len(missing_run_numbers) > 8:
@@ -3119,33 +3119,20 @@ class GlobalFitTab(FitTabBase):
         file_params = set(engine_inputs.file_params)
         initial_params = engine_inputs.initial_params
 
-        # Run the global fit on the shared TaskRunner; the GUI (and Stop
-        # button) stay live.
         self._results_card.set_message(
             "Fitting… This may take a moment for many datasets.", tag="Fitting"
         )
         self._set_series_busy(True)
-
-        # The context the completion is interpreted against (see FitLaunch).
         launch = FitLaunch(
-            model=model,
-            global_params=tuple(global_params),
-            datasets=tuple(self._datasets),
+            model=model, global_params=tuple(global_params), datasets=tuple(self._datasets)
         )
 
-        # The started signal lets listeners snapshot launch-time context (e.g.
-        # which frequency representation the datasets came from) before any UI
-        # refresh can change it; emit before the worker can produce a result.
-        # The F-B asymmetry batch is *block-separable* when no Global parameter is
-        # free (every free parameter is Local): each run is an independent
-        # minimisation, so the batch can chain from the previous good run and
-        # detect-and-reseed a run that lands on the spurious near-transition branch.
-        # A real simultaneous fit (a free Global ties the runs together) cannot chain
-        # and keeps the proven global_fit path.
+        # A free Global parameter couples all runs into one minimisation.
         free_global_params = [
             name for name in global_params if name not in fixed_params and name not in file_params
         ]
         self._series_seeding_meta = None
+        # Listeners snapshot the launch context before the worker can return.
         self.global_fit_started.emit(None)
         # Zero-padded FFT spectra carry correlated samples (frequency-domain
         # global fits); one scalar for the whole batch — members share a recipe
@@ -3158,51 +3145,48 @@ class GlobalFitTab(FitTabBase):
         )
         if oversampling > 1.0:
             fit_kwargs["error_oversampling"] = oversampling
+        args = (list(launch.datasets), model.function, global_params, local_params, initial_params)
         if not free_global_params:
             amplitude_param, frequency_param = resolve_series_params(model)
-            self._fit_worker = _start_fit_call(
-                self,
-                functools.partial(
-                    fit_asymmetry_series,
-                    list(launch.datasets),
-                    model.function,
-                    global_params,
-                    local_params,
-                    initial_params,
-                    fit_engine=self._fit_engine,
-                    minos=self._minos_checkbox.isChecked(),
-                    seeding=self._batch_seeding_mode,
-                    order_key=self._asymmetry_series_order_key(launch.datasets),
-                    amplitude_param=amplitude_param,
-                    frequency_param=frequency_param,
-                    # Independent (as_provided) batches are embarrassingly parallel; let
-                    # the engine fan the per-run fits across processes (no-op for chain).
-                    max_workers=os.cpu_count(),
-                    **fit_kwargs,
-                ),
-                on_finished=functools.partial(self._on_asymmetry_series_finished, launch),
-                on_error=self._on_fit_error,
-                on_cancelled=self._on_series_fit_cancelled,
+            call = functools.partial(
+                fit_asymmetry_series,
+                *args,
+                fit_engine=self._fit_engine,
+                minos=self._minos_checkbox.isChecked(),
+                seeding=self._batch_seeding_mode,
+                order_key=self._asymmetry_series_order_key(launch.datasets),
+                amplitude_param=amplitude_param,
+                frequency_param=frequency_param,
+                max_workers=os.cpu_count(),
+                **fit_kwargs,
             )
+            on_finished = functools.partial(self._on_asymmetry_series_finished, launch)
+            on_progress = self._on_series_fit_progress
         else:
-            # global_fit returns (results_dict, fitted_global) — unpack into the
-            # two-argument finished handler on the GUI thread.
-            self._fit_worker = _start_fit_call(
-                self,
-                functools.partial(
-                    self._fit_engine.global_fit,
-                    list(launch.datasets),
-                    model.function,
-                    global_params,
-                    local_params,
-                    initial_params,
-                    minos=self._minos_checkbox.isChecked(),
-                    **fit_kwargs,
-                ),
-                on_finished=lambda result, fit=launch: self._on_fit_finished(fit, *result),
-                on_error=self._on_fit_error,
-                on_cancelled=self._on_series_fit_cancelled,
+            call = functools.partial(
+                self._fit_engine.global_fit,
+                *args,
+                minos=self._minos_checkbox.isChecked(),
+                **fit_kwargs,
             )
+
+            def on_finished(result):
+                self._on_fit_finished(launch, *result)
+
+            on_progress = None
+
+        self._fit_worker = _start_fit_call(
+            self,
+            call,
+            on_finished=on_finished,
+            on_error=self._on_fit_error,
+            on_cancelled=self._on_series_fit_cancelled,
+            on_progress=on_progress,
+        )
+
+    @Slot(int, int, str)
+    def _on_series_fit_progress(self, done: int, total: int, _message: str) -> None:
+        self._results_card.set_message(f"Fitting run {done} of {total}", tag="Fitting")
 
     @staticmethod
     def _asymmetry_series_order_key(
@@ -3240,6 +3224,9 @@ class GlobalFitTab(FitTabBase):
         results box can report them, then routes the per-run results through the
         common :meth:`_on_fit_finished` path (which also runs the outlier signpost).
         """
+        if self._fit_worker is not None and self._fit_worker.is_cancelled():
+            self._on_series_fit_cancelled()
+            return
         member_quality = getattr(series, "member_quality", {}) or {}
         self._series_seeding_meta = {
             "seeding_used": getattr(series, "seeding_used", ""),
@@ -5382,7 +5369,7 @@ class GlobalFitTab(FitTabBase):
             )
         else:
             self._fit_wizard_btn.setToolTip(self._fit_block_reason if self._fit_blocked else "")
-        if preserve_result:
+        if preserve_result or not editable:
             return
         if n == 0:
             self._results_card.set_message(
