@@ -51,12 +51,7 @@ _GAUSS = CompositeModel(["Gaussian", "Constant"], operators=["+"])
 
 
 @pytest.fixture
-def app(qapp):
-    return qapp
-
-
-@pytest.fixture
-def mw(app):
+def mw(qapp):
     QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     run = Run(
@@ -727,6 +722,31 @@ def test_saved_verdict_tracks_bunch_and_project_reopen(
     if factor == 1:
         assert restored._chi2_chip.text() == expected
         assert restored._last_fit_snapshot.ranges[0].parameters == fresh.parameters
+    _assert_no_restored_execution(restored)
+
+
+def test_saved_zero_dof_fit_keeps_its_unavailable_verdict(unprofiled_run, tmp_path):
+    _, window, dataset = unprofiled_run
+    window._data_browser.select_runs({dataset.run_number})
+    tab = _tab(window)
+    tab._set_composite_model(CompositeModel(["Constant"]))
+    window._plot_panel.set_fit_range(float(dataset.time[0]), float(np.mean(dataset.time[:2])))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    original = window._project_model.representation(42, RepresentationType.TIME_FB_ASYMMETRY).fit
+    assert original.result["ndof"] == 0 and original.result["reduced_chi_squared"] is None
+    tooltip = tab._chi2_chip.toolTip()
+    assert original.result["quality_reason"] in tooltip
+    assert f"χ² = {original.result['chi_squared']:.6g}" in tooltip
+    project = tmp_path / "zero-dof.asymp"
+    save_project(window.collect_project_state(), project)
+    reopened = MainWindow()
+    assert reopened._open_project_file(str(project))
+    restored = _tab(reopened)
+    assert not reopened._saved_fit_catalogue().open_entry().stale_reason
+    assert not restored._chi2_chip.isHidden()
+    assert restored._chi2_chip.text() == "χ²ᵣ unavailable"
+    assert restored._chi2_chip.toolTip() == tooltip
     _assert_no_restored_execution(restored)
 
 
