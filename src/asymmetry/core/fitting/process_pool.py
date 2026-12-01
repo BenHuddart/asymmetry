@@ -339,10 +339,10 @@ def map_when_a_pool_pays(
                     )
                 record_result(pair)
                 del remaining[index]
-        except FitCancelledError:
+        except BaseException:
             terminate_spawn_pool(executor)
             raise
-        finally:
+        else:
             executor.shutdown(wait=False, cancel_futures=True)
 
     for payload in remaining.values():
