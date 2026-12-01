@@ -3274,8 +3274,6 @@ class MainWindow(QMainWindow):
             for ds in self._data_browser.all_datasets()
             if ds.run is not None and ds.run.histograms
         ]
-        # No loaded run is required: the dialog always offers built-in
-        # idealised instrument templates (File-menu teaching path).
         preselected = (
             self._current_dataset.run_number if self._current_dataset is not None else None
         )
@@ -3291,17 +3289,21 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
     def _on_synthetic_run_generated(self, run) -> None:
-        """Surface a generated synthetic run in the Data Browser."""
+        """Open the generated run via the Data Browser selection."""
         from asymmetry.core.simulate import reduce_run_to_dataset
 
         dataset = reduce_run_to_dataset(run)
         self._data_browser.add_dataset(dataset)
-        sim = run.metadata.get("simulation", {})
-        self._log_panel.log(
-            f"Generated synthetic run {dataset.run_label} from run "
-            f"{sim.get('template_run_number', '?')} (seed {sim.get('seed', '?')}).",
-            tag="load",
-        )
+        self._data_browser.select_runs({dataset.run_number})
+        if self._current_dataset is not dataset:
+            self._on_dataset_selected(dataset.run_number)
+        sim = run.metadata["simulation"]
+        if template_label := sim.get("template_label"):
+            source = f"the built-in template ‘{template_label}’"
+        else:
+            source = f"run {sim['template_run_number']}"
+        message = f"Generated synthetic run {dataset.run_label} from {source} (seed {sim['seed']})."
+        self._log_panel.log(message, tag="load")
 
     def _on_generate_multi_group(self) -> None:
         """Launch the multi-group synthetic-run dialog for the active run."""
@@ -3323,10 +3325,7 @@ class MainWindow(QMainWindow):
         seed = None
         if self._multi_group_fit_window is not None:
             seed = self._multi_group_fit_window.grouped_simulate_seed_for_run(run.run_number)
-        # Drop a stale seed whose groups no longer match the run's grouping
-        # (e.g. the run was re-grouped since the fit): its base parameters would
-        # describe a grouping that no longer exists. The dialog then falls back
-        # to template-default per-group specs.
+        # Per-group seeds describe the template only if detector groups still match.
         if isinstance(seed, dict):
             seed_gids = {int(s.get("group_id")) for s in seed.get("specs", [])}
             if seed_gids != set(_template_group_ids(run)):
