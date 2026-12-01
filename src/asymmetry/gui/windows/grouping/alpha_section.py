@@ -554,7 +554,7 @@ class AlphaSectionWidget(QWidget):
             if fit.uncertainty_status != "available":
                 errors += f" {fit.uncertainty_status}"
         else:
-            summary.append(f"{selected.n_bins_used} bins")
+            summary.append(f"{selected.n_bins_used} packed bins used")
             errors = "first-order errors" if outcome.method == "ratio" else "no error estimate"
         summary.append(errors)
         self._note_label.setText(" · ".join(summary))

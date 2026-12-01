@@ -199,6 +199,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Project-specific shortcuts select and act on the window's owning tab.
 - Opening a data file as a project explains how to open measurement data.
 - The χ²ᵣ chip returns when the bound data again matches the open saved fit.
+- The α card shows how many packed bins the quick method used.
 - Quitting selects and names each unsaved project. **Discard All** skips the
   remaining prompts when several projects have unsaved changes.
 - χ² verdict chips use the same marginal-aware colour as the inline verdict,
