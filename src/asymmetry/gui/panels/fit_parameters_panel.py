@@ -7,7 +7,6 @@ own input snapshots, results, and execution attribution."""
 from __future__ import annotations
 
 import csv
-import re
 from collections.abc import Iterable, Iterator, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
@@ -134,6 +133,7 @@ from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
     format_param_label,
     format_value_uncertainty,
+    split_axis_label,
 )
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
@@ -5909,19 +5909,7 @@ class FitParametersPanel(QWidget):
     def _series_y_arrays(self, rows: list[_FitRow], y_name: str) -> tuple[np.ndarray, np.ndarray]:
         return ParameterExportData._series_y_arrays(self, rows, y_name)
 
-    @staticmethod
-    def _axis_symbol(label: str) -> str:
-        """Strip a trailing ``(unit)`` so a transform wraps the bare symbol."""
-        return FitParametersPanel._axis_symbol_and_unit(label)[0]
-
-    @staticmethod
-    def _axis_symbol_and_unit(label: str) -> tuple[str, str]:
-        """Split ``"λ (µs⁻¹)"`` into ``("λ", "µs⁻¹")`` (unit ``""`` when absent)."""
-        text = label.strip()
-        match = re.match(r"^(.*?)\s*\(([^()]*)\)\s*$", text)
-        if match:
-            return (match.group(1).strip() or text), match.group(2).strip()
-        return text, ""
+    _axis_symbol_and_unit = staticmethod(split_axis_label)
 
     def _transformed_x_axis_label(self, x_key: str) -> str:
         base = self._x_axis_label_mpl(x_key)
@@ -5942,7 +5930,7 @@ class FitParametersPanel(QWidget):
         base = self._x_axis_display_label(x_key)
         if self._x_transform.is_identity:
             return base
-        return self._x_transform.describe(self._axis_symbol(base))
+        return self._x_transform.describe(split_axis_label(base)[0])
 
     def _x_axis_display_label(self, x_key: str) -> str:
         """Plain-text quantity and unit for a trend abscissa."""
@@ -6173,6 +6161,12 @@ class FitParametersPanel(QWidget):
                     else:
                         tsvfile.write(f"#   {label} = {param.value:.6g}\n")
 
+            active_series = next((group.name for group in series if group.is_active), "")
+            tsvfile.writelines(
+                ParameterExportData.trend_fit_tsv_comments(
+                    self, x_key, y_params, self._x_axis_display_label(x_key), active_series
+                )
+            )
             writer = csv.writer(tsvfile, delimiter="\t")
             writer.writerow(headers)
             fmt = self._export_float

@@ -47,6 +47,30 @@ def test_cross_group_projection_defaults_shape_factor_a_to_fixed() -> None:
     assert shape_factor.fixed is True
 
 
+def test_cross_group_projection_keeps_model_parentheses() -> None:
+    model = ParameterCompositeModel.from_expression("(Linear + Constant) * Constant")
+    parameters = ParameterSet(Parameter(name, value=2.0) for name in model.param_names)
+    fit = project_cross_group_fit(
+        parameter_name="Lambda",
+        x_key="temperature",
+        group_id="g1",
+        model=model,
+        fit_result=CrossGroupFitResult(
+            success=True,
+            chi_squared=0.0,
+            reduced_chi_squared=0.0,
+            local_parameters={"g1": parameters},
+        ),
+        fit_x_min=0.0,
+        fit_x_max=1.0,
+    )
+
+    fitted = fit.ranges[0]
+    assert fitted.model.component_expression_string() == "(Linear + Constant) * Constant"
+    coefficients = {parameter.name: parameter.value for parameter in fitted.parameters}
+    np.testing.assert_allclose(fitted.model.function(np.array([0.0, 1.0]), **coefficients), [8, 12])
+
+
 @pytest.mark.parametrize(
     ("mode", "expected", "standard_error", "effective_sigma"),
     [

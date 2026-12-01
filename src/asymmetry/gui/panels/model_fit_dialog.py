@@ -86,7 +86,7 @@ from asymmetry.gui.styles.widgets import (
     warning_html,
 )
 from asymmetry.gui.tasks import TaskRunner
-from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.formatting import format_fit_statistic, trend_coefficient_axis_unit
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
 from asymmetry.gui.widgets.function_builder.dialog import (
     FunctionBuilderDialog,
@@ -160,13 +160,6 @@ _PARAM_UNITS = {
     "lambda_0D": "us^-1",
 }
 
-# These coefficients multiply dimensionless factors or enter as offsets.
-_Y_UNIT_COMPONENTS = {
-    "a": {"Arrhenius", "ExponentialDecay", "Lorentzian"},
-    "b": {"Linear"},
-    "c": {"Constant", "CriticalDivergence", "ExponentialDecay", "Lorentzian", "PowerLaw"},
-}
-
 # The fixed-degree polynomial family reads as one group in *degree* order
 # (Linear, Quadratic, Cubic, …) rather than scattered alphabetically. Aliasing
 # each to ``Polynomial <n>`` sorts them together, in degree order, at the
@@ -193,28 +186,9 @@ def _base_param_name(name: str) -> str:
 def _format_model_param_label(
     model: ParameterCompositeModel, name: str, x_unit: str | None, y_unit: str | None
 ) -> str:
-    base = _base_param_name(name)
-    if base == "tau":
-        unit = x_unit or "(x units)"
-    elif base in {"a", "b", "c", "m"}:
-        if any(operator in {"*", "/"} for operator in model.operators):
-            return name
-        component_name = next(
-            (
-                component.name
-                for index, component in enumerate(model.components)
-                if base in component.param_names and model.component_param_name(index, base) == name
-            ),
-            "",
-        )
-        if component_name == "Linear" and base == "m":
-            unit = f"{y_unit} / {x_unit or 'x'}" if y_unit else "(y units / x unit)"
-        elif component_name in _Y_UNIT_COMPONENTS.get(base, ()):
-            unit = y_unit or "(y units)"
-        else:
-            unit = None
-    else:
-        unit = _PARAM_UNITS.get(base)
+    unit = _PARAM_UNITS.get(_base_param_name(name)) or trend_coefficient_axis_unit(
+        model, name, x_unit, y_unit, show_placeholders=True
+    )
     return f"{name} [{unit}]" if unit else name
 
 

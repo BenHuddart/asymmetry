@@ -325,10 +325,7 @@ def project_cross_group_fit(
     x_min_value: float | None = float(fit_x_min) if np.isfinite(fit_x_min) else None
     x_max_value: float | None = float(fit_x_max) if np.isfinite(fit_x_max) else None
 
-    model_snapshot = ParameterCompositeModel(
-        component_names=list(model.component_names),
-        operators=list(model.operators),
-    )
+    model_snapshot = ParameterCompositeModel.from_dict(model.to_dict())
     fit_range = ModelFitRange(
         x_min=x_min_value,
         x_max=x_max_value,

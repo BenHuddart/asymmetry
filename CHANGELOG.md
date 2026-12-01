@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at their file temperature setpoints, with saved source-fit provenance.
 - Keep fitted trend curves and range summaries in their fitted coordinates
   when switching series or reopening a project.
+- Include fitted trend models, ranges, coefficients, uncertainties, units and
+  fit statistics in the **Export TSV…** comments above the per-run observations.
 
 - A `Linear` trend model can fit a negative slope. Trend bounds follow each
   component's own domain.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,10 +20,19 @@ from asymmetry.core.fitting.parameters import (
     get_param_info,
 )
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
+from asymmetry.core.fitting.trend_result import (
+    ColumnErrorSource,
+    ErrorMode,
+    ParameterModelFitResult,
+)
 from asymmetry.core.utils.angles import wrap_angle_deg
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils import gle_export
-from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.formatting import (
+    format_fit_statistic,
+    split_axis_label,
+    trend_coefficient_axis_unit,
+)
 
 _PARAMETER_FIT_CURVE_SAMPLE_COUNT = 800
 
@@ -218,6 +227,39 @@ def execution_revision_comments(series_name: str, rows: list[_FitRow]):
         yield f"Computation revision [{series_name or 'active series'!r}, {row.source_label}]: {revision}"
 
 
+def _format_fitted_coefficient(label: str, value: float, error: float | None) -> str:
+    uncertainty = f" +/- {error:.4g}" if error is not None and np.isfinite(error) else ""
+    return f"{label} = {value:.8g}{uncertainty}"
+
+
+def _trend_statistic_comments(result: ParameterModelFitResult) -> tuple[str, str, str]:
+    effective_mode = result.effective_error_mode
+    mode = ErrorMode(effective_mode) if effective_mode is not None else None
+    if mode is None or (
+        result.column_error_source is ColumnErrorSource.ASSUMED_UNIT
+        and result.uses_effective_variance is None
+    ):
+        raw_label, reduced_label = "Fit objective", "Reduced fit objective"
+    elif result.uses_effective_variance:
+        raw_label, reduced_label = (
+            "Effective-variance objective",
+            "Reduced effective-variance objective",
+        )
+    elif mode in (ErrorMode.NONE, ErrorMode.SCATTER):
+        raw_label, reduced_label = "Residual sum of squares", "Residual mean square"
+    else:
+        raw_label, reduced_label = "Chi-squared", "Reduced chi-squared"
+
+    if result.shares_joint_parameters:
+        raw_label += " (group contribution to joint fit)"
+    reduced = None if result.shares_joint_parameters else result.reduced_chi_squared
+    return (
+        f"  {raw_label}: {format_fit_statistic(result.chi_squared, '.8g')}",
+        f"  {reduced_label}: {format_fit_statistic(reduced, '.8g')}",
+        f"  Effective y-error mode: {effective_mode or 'unknown'}",
+    )
+
+
 @dataclass(frozen=True)
 class PhaseDecoration:
     """Identity of the phase (Global Fit Wizard transitions) a series belongs to.
@@ -302,6 +344,70 @@ class ParameterExportData:
 
     def _transformed_y_export_header(self, name):
         return self.y_headers[name]
+
+    def trend_fit_tsv_comments(
+        self, x_key: str, y_params: list[str], x_label: str, series_name: str
+    ) -> Iterator[str]:
+        """Describe successful ranges in their recorded fitting coordinates."""
+        angle_x = x_key == self._angle_x_key()
+        x_symbol, x_unit = ("Angle", "°") if angle_x else split_axis_label(x_label)
+        series = f", series {series_name!r}" if series_name else ""
+        for name, index, fit_range in ParameterExportData._iter_active_fit_ranges(
+            self, x_key, y_params, visible_only=False
+        ):
+            result = fit_range.result
+            assert result is not None
+            model = fit_range.model
+            transforms = self._model_fits[name].axis_transforms
+            x_coordinate = y_coordinate = "unknown"
+            fitted_x_unit = fitted_y_unit = None
+            if transforms is not None:
+                x_transform, y_transform = transforms
+                observable = get_param_info(name)
+                y_symbol, y_unit = (
+                    (observable.unicode, observable.unit)
+                    if observable.unit
+                    else split_axis_label(observable.unicode)
+                )
+                x_coordinate = x_transform.describe_with_unit(x_symbol, x_unit)
+                y_coordinate = y_transform.describe_with_unit(y_symbol, y_unit)
+                fitted_x_unit = x_transform.transformed_unit(x_unit)
+                fitted_y_unit = y_transform.transformed_unit(y_unit)
+
+            if fit_range.windows:
+                bounds = " ∪ ".join(f"[{lo:.10g}, {hi:.10g}]" for lo, hi in fit_range.windows)
+            else:
+                lo, hi = fit_range.x_min, fit_range.x_max
+                lower = "(-inf" if lo is None else f"[{lo:.10g}"
+                upper = "inf)" if hi is None else f"{hi:.10g}]"
+                bounds = f"{lower}, {upper}"
+
+            model_lines = [f"  Model: {model.component_expression_string()}"]
+            if len(model.components) == 1:
+                model_lines.append(f"  Formula: {model.formula_string()}")
+            comments = (
+                f"Trend fit [{name}, range {index + 1}{series}]",
+                f"  X coordinate: {x_coordinate}",
+                f"  Y coordinate: {y_coordinate}",
+                f"  Fit range: {bounds}",
+                *model_lines,
+                *_trend_statistic_comments(result),
+            )
+            for comment in comments:
+                yield "# " + " ".join(comment.splitlines()) + "\n"
+            if angle_x:
+                yield "#   X angle fold: unknown\n"
+            for parameter in result.parameters:
+                info = model.param_info.get(parameter.name)
+                unit = info.unit if info is not None else None
+                unit = unit or trend_coefficient_axis_unit(
+                    model, parameter.name, fitted_x_unit, fitted_y_unit
+                )
+                label = f"{parameter.name} ({unit})" if unit else parameter.name
+                coefficient = _format_fitted_coefficient(
+                    label, parameter.value, result.uncertainties.get(parameter.name)
+                )
+                yield "#   " + " ".join(coefficient.splitlines()) + "\n"
 
     def _write_fit_files(
         self, gle_path: Path, x_key: str, y_params: list[str]
@@ -388,11 +494,10 @@ class ParameterExportData:
                 f.write("! fitted_parameters:\n")
                 for p in result.parameters:
                     self.check_cancelled()
-                    err = result.uncertainties.get(p.name, np.nan)
-                    if np.isfinite(err):
-                        f.write(f"!   {p.name} = {p.value:.8g} +/- {err:.4g}\n")
-                    else:
-                        f.write(f"!   {p.name} = {p.value:.8g}\n")
+                    coefficient = _format_fitted_coefficient(
+                        p.name, p.value, result.uncertainties.get(p.name)
+                    )
+                    f.write(f"!   {coefficient}\n")
                 for xv, yv in zip(x_vals, y_vals, strict=True):
                     self.check_cancelled()
                     f.write(f"{xv:.10g} {yv:.10g}\n")
@@ -640,7 +745,9 @@ class ParameterExportData:
         """The lens one y parameter is plotted through (identity by default)."""
         return self._y_transforms.get(name, _IDENTITY_TRANSFORM)
 
-    def _iter_active_fit_ranges(self, x_key: str, y_params: list[str] | None = None):
+    def _iter_active_fit_ranges(
+        self, x_key: str, y_params: list[str] | None = None, *, visible_only: bool = True
+    ):
         """Yield (parameter_name, range_index, fit_range) for successful active fits."""
         allowed = set(y_params or self._display_y_parameters())
         for pname, fit in self._model_fits.items():
@@ -648,10 +755,8 @@ class ParameterExportData:
                 continue
             if not fit.active or fit.x_key != x_key:
                 continue
-            # A fit computed under a different transform lives in the old
-            # coordinate; the screen suppresses its overlay, so the export must
-            # not write a `.fit` sidecar the plot deliberately hides.
-            if self._overlay_suppressed_for_transform(pname):
+            # A sampled sidecar must use the same coordinate as the exported plot.
+            if visible_only and self._overlay_suppressed_for_transform(pname):
                 continue
             for idx, fit_range in enumerate(fit.ranges):
                 if fit_range.result is None or not fit_range.result.success:
