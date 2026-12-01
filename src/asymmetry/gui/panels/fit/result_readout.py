@@ -72,10 +72,17 @@ def saved_fit_results_snapshot(slot: FitSlot, *, run: str) -> FitResults | None:
     _, reduced_label = fit_statistic_labels(record)
     raw = _recorded_number(record.get("chi_squared"))
     reduced = _recorded_number(record.get("reduced_chi_squared"))
-    if record.get("success") is False or (raw if reduced_label is None else reduced) is None:
-        return None
+    has_statistic = (raw if reduced_label is None else reduced) is not None
     dof = record.get("ndof", record.get("dof"))
     if reduced_label is not None and type(dof) is int and dof <= 0:
+        has_statistic = (
+            raw is not None
+            and reduced is None
+            and record.get("success") is True
+            and record.get("quality") is None
+            and bool(record.get("quality_reason"))
+        )
+    if record.get("success") is False or not has_statistic:
         return None
     payload = record.get("parameters")
     rows = _readout_parameter_rows(payload)
