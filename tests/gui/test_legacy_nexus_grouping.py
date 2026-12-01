@@ -12,6 +12,8 @@ from asymmetry.core.project import save_project
 from asymmetry.core.project.calibration import PreparedGrouping
 from asymmetry.core.workflow import apply_grouping_preset
 from asymmetry.gui.mainwindow import MainWindow
+from asymmetry.gui.windows.grouping.dialog import GroupingDialog
+from asymmetry.gui.windows.grouping.profile_bridge import payload_matches_preset
 from tests.io.test_nexus_grouping_declarations import grouping_file, legacy_zero_grouping_file
 
 pytestmark = pytest.mark.gui
@@ -28,6 +30,12 @@ def test_legacy_grouping_import_and_project_reopen(qapp, tmp_path, edit_grouping
         dataset = window._data_browser.get_dataset(42)
         message = "The file’s detector-grouping table contains only zeros. Applied the standard HiFi forward/backward grouping."
         assert message in window._log_panel.to_plain_text()
+        dialog = GroupingDialog([dataset], parent=window)
+        assert dialog._preset_combo.currentText() == "Longitudinal"
+        assert payload_matches_preset(
+            dataset.run.grouping, dialog._current_instrument_layout(), "Longitudinal"
+        )
+        dialog.close()
 
         if edit_grouping:
             edited = apply_grouping_preset(dataset, "Transverse (Vector)")
@@ -56,6 +64,7 @@ def test_legacy_grouping_import_and_project_reopen(qapp, tmp_path, edit_grouping
         expected_preset = "Transverse (Vector)" if edit_grouping else "Longitudinal"
         assert reopened.run.grouping["grouping_preset"] == expected_preset
         assert reopened.run.grouping["groups"] == grouping["groups"]
+        assert reopened.run.grouping["group_names"] == grouping["group_names"]
         assert reopened.run.grouping.get("grouping_provenance") == provenance
         assert (
             reopened.run.grouping["nexus_grouping_declaration"]
@@ -73,6 +82,41 @@ def test_legacy_grouping_import_and_project_reopen(qapp, tmp_path, edit_grouping
             np.testing.assert_array_equal(reopened.asymmetry, dataset.asymmetry)
             np.testing.assert_array_equal(reopened.error, dataset.error)
         np.testing.assert_array_equal([h.counts for h in reopened.run.histograms], raw)
+    finally:
+        window._clear_dirty()
+        window.close()
+
+
+@pytest.mark.parametrize("saved_override", [True, False])
+def test_legacy_grouping_replay_respects_saved_names(qapp, tmp_path, saved_override):
+    source = tmp_path / "synthetic.nxs"
+    legacy_zero_grouping_file(source, instrument="HiFi")
+    window = MainWindow()
+    try:
+        with pytest.warns(NexusGroupingWarning):
+            window._load_files([str(source)])
+        state = window.collect_project_state()
+        entry = state["datasets"][0]
+        if saved_override:
+            entry["grouping_overrides"].pop("group_names")
+        else:
+            entry.pop("grouping_overrides")
+        project = tmp_path / "legacy.asymp"
+        save_project(state, project)
+        window._clear_dirty()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", NexusGroupingWarning)
+            window._open_project_file(str(project))
+        dataset = window._data_browser.get_dataset(42)
+        dialog = GroupingDialog([dataset], parent=window)
+        if saved_override:
+            assert dialog._preset_combo.currentIndex() == -1
+            assert dialog._preset_combo.placeholderText() == "Custom"
+            assert "group_names" not in dataset.run.grouping
+        else:
+            assert dialog._preset_combo.currentText() == "Longitudinal"
+            assert dataset.run.grouping["group_names"] == {1: "Forward", 2: "Backward"}
+        dialog.close()
     finally:
         window._clear_dirty()
         window.close()

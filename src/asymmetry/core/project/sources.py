@@ -34,6 +34,8 @@ def sample_load_request(prepared, fact):
             source.run_number,
             source.period_number,
             defer_grouping=grouping is not None and "groups" in grouping.payload,
+            saved_grouping_omits_names=grouping is not None
+            and "group_names" not in grouping.payload,
         ),
     )
 
