@@ -78,6 +78,7 @@ from asymmetry.gui.styles.widgets import (
     error_html,
     fit_quality_chip_appearance,
     fit_quality_chip_html,
+    fit_quality_tooltip,
     info_html,
     make_formula_box,
     make_section,
@@ -140,18 +141,6 @@ _ERROR_MODE_TOOLTIP = (
     "Estimate from scatter: unit-weight fit whose parameter errors are\n"
     "rescaled by √(χ²/ν), i.e. errors estimated from the scatter of the\n"
     "points themselves. Use it when the trend has no trustworthy error bars."
-)
-
-_QUALITY_TOOLTIP = (
-    "For a correct model with correct error bars, χ² follows the chi-squared\n"
-    "distribution with ν = N − N_free degrees of freedom; at 95 % confidence a\n"
-    "good fit's reduced χ² falls inside the band shown (the band tightens\n"
-    "toward 1 as ν grows). Above the band (poor): the model misses real\n"
-    "structure, or the errors are underestimated. Below it (overdone): the fit\n"
-    "reproduces the data better than the errors allow — usually overestimated\n"
-    "errors or too many free parameters. The verdict requires calibrated errors;\n"
-    "unit weights, scatter-estimated errors, and an active column error floor\n"
-    "make the verdict unavailable."
 )
 
 _PARAM_UNITS = {
@@ -867,7 +856,6 @@ class ModelFitDialog(QDialog):
         self._quality_label = QLabel("")
         self._quality_label.setTextFormat(Qt.TextFormat.RichText)
         self._quality_label.setWordWrap(True)
-        self._quality_label.setToolTip(_QUALITY_TOOLTIP)
         result_box_layout.addWidget(self._quality_label)
 
         params_layout.addWidget(self._result_box)
@@ -1673,21 +1661,26 @@ class ModelFitDialog(QDialog):
         if self._active_range_idx == idx:
             self._chi2_label.setText(info_html("Fitting not yet run for selected range"))
             self._quality_label.setText("")
+            self._quality_label.setToolTip("")
             self._apply_result_box_style(None)
 
     def _quality_text_for_range(self, fit_range: ModelFitRange) -> str:
         """χ² quality verdict line for a fitted range (empty when not fitted)."""
         result = fit_range.result
         if result is None or not result.success:
+            self._quality_label.setToolTip("")
             return ""
         summary = fit_result_summary(result, confidence=fit_quality_confidence())
         quality = summary["quality"]
+        self._quality_label.setToolTip(
+            fit_quality_tooltip(quality, quality_reason=summary["quality_reason"])
+        )
         if quality is None:
             return info_html(summary["quality_reason"] or "No χ² quality verdict is available.")
-        _, (_, _, colour) = fit_quality_chip_appearance(quality)
+        label, (_, _, colour) = fit_quality_chip_appearance(quality)
         percentage = format_fit_confidence(quality["confidence"])
         return (
-            f'<span style="color:{colour};">Quality of fit: <b>{quality["verdict"]}</b> '
+            f'<span style="color:{colour};">Quality of fit: <b>{label}</b> '
             f"— χ²ᵣ target band {quality['band_low']:.3f} to {quality['band_high']:.3f} "
             f"(ν = {quality['dof']}, {percentage} confidence). "
             "Hover for what this means.</span>"
@@ -3385,6 +3378,7 @@ class ModelFitDialog(QDialog):
             f'<span style="color:{tokens.ACCENT};">Fitting not yet run for selected range</span>'
         )
         self._quality_label.setText("")
+        self._quality_label.setToolTip("")
         self._apply_result_box_style(None)
         self._request_preview_update()
 

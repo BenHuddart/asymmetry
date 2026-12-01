@@ -22,10 +22,12 @@ Asymmetry reports a two-sided band at confidence :math:`R` (99.9 % by default).
 * **overdone** — it lies in the lower tail, often indicating overestimated
   errors or excess model flexibility.
 
-When a tight band places a near-unity reduced statistic in the upper tail,
-the inline verdict reads "near-ideal (band-tight)". Every verdict chip for that
-fit uses the same amber colour, including the **χ²ᵣ** chips and Batch members.
-The recorded verdict is **poor**.
+When a near-unity reduced statistic exceeds the upper limit of the selected
+band, the amber verdict reads "poor (near 1 at high ν)". At fixed confidence
+the band narrows as :math:`\nu` increases, so even a small departure from
+1 can fall in the upper tail. The tooltip gives the band, confidence and
+degrees of freedom, and prompts you to inspect the residuals for systematic
+deviations and check the error estimates. The recorded verdict is **poor**.
 
 A Poisson fit reports **Poisson deviance/ν**, not a Gaussian χ² statistic.
 Its likelihood-ratio distribution approaches a χ² law at large expected

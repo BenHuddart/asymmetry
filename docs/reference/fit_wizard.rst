@@ -52,14 +52,13 @@ has already analysed (with nothing changed) skips straight to the result — no
 need to click Analyze again.
 
 .. image:: /_generated/screenshots/fit_wizard_result.png
-   :alt: Fit Wizard result page — answer card with the recommended fit above the Compare candidates section, with the recommendation as A and a second candidate pinned as B
+   :alt: Fit Wizard result with the recommended two-rate fit as A, an alternative pinned as B, and the disqualification reason for a three-rate fit
    :width: 100%
 
-*The wizard's result page on a synthetic ZF Gaussian-field dataset: the answer*
-*card gives the plain-language verdict, a confidence grade, and the data with*
-*the recommended fit overlaid. Below it, the Compare candidates section ranks*
-*every candidate and sets the recommendation (A) against a pinned alternative*
-*(B), above a decision trail whose steps expand to show the reasoning.*
+*The result for synthetic relaxation with two exponential rates. The wizard*
+*recommends the two-rate fit as A and compares it with an alternative pinned*
+*as B. The candidate list is scrolled to the three-rate fit, where the row*
+*shows why the data cannot resolve the extra rate.*
 
 The two-click path
 -------------------
@@ -255,10 +254,12 @@ reach from the welcome page, now populated with the finished analysis:
 4. **Candidates fitted, rejections with reasons** — how many candidate models
    were fitted successfully, how many reference baselines were also fitted,
    and, in plain terms, why any candidate was rejected. Expands to the full
-   comparison table (score, information-criterion values, residual-gate
-   status, reduced chi-squared, and parameter count for every candidate;
-   selecting a row makes it candidate A, exactly as clicking it in the
-   Compare candidates section does).
+   comparison table with score, information-criterion values,
+   **Residual gate**, reduced chi-squared, parameter count, and any
+   disqualification reasons. Click a column heading to sort the table, or
+   use **Ranking metric:** to change the score criterion. Both sort
+   directions keep disqualified rows below the other candidates.
+   Selecting a row makes it candidate A, as in **Compare candidates**.
 5. **Winner vs null baseline and checks** — the recommended candidate and
    whether it is decisively better than a plain-relaxation reference.
 6. **Confidence statement** — the same confidence sentence shown on the
@@ -330,16 +331,20 @@ page lets you set any candidate beside it. The **Compare candidates** section
 below the answer card is the same comparison panel the Global Fit Wizard uses
 in its Compare step (see :doc:`global_fit_wizard`), here with a single run.
 
-On the left, every candidate the wizard fitted is listed best first (the
-caption names the ranking metric, "Candidates · ΔAICc from best"), including
-the reference baselines and any disqualified candidate, marked "(baseline)"
-and "(disqualified)". Each row carries a bar for its difference from the best
-candidate on the ranking metric, its evidence weight — the Akaike weight
-:math:`w_i \propto \exp(-\Delta_i/2)` normalised over the list, read as a
-percentage — a ``Pass`` or ``Warn`` badge for the residual checks, with any
-failing check spelled out beneath, a "Fixed:" line naming parameters that
-were held fixed, and parameter flags ("at lower bound", "at upper bound",
-"not finite", or "poorly determined").
+The list follows the selected metric, with reference fits marked "(baseline)".
+Rows marked "(disqualified)" come below the other candidates and show the
+specific reason in muted text. The score difference and evidence weight
+still use the raw scores across the whole list, so a disqualified candidate
+can have a difference of 0.0 and a higher weight than the recommendation.
+The caption names the metric, for example "Candidates · ΔAICc from best".
+The weight is :math:`w_i \propto \exp(-\Delta_i/2)`, normalised over the
+list and shown as a percentage.
+
+The residual badge reports "Pass" or "Warn" independently of the physical
+checks. A disqualified row reads "Residuals: Pass" or "Residuals: Warn" to
+name the check explicitly. Failing residual checks appear beneath the badge.
+Rows also list any held parameters under "Fixed:" and flag poorly determined,
+non-finite or bound-limited parameters.
 
 Click a row to make it candidate **A**. A starts as the recommendation, and A
 is what the answer card draws and what **Apply this fit** hands off: picking
@@ -628,10 +633,10 @@ mode rather than general residual shape:
 - a **relaxation component the data do not resolve** — see
   :ref:`fit-wizard-component-resolution` below
 
-A disqualified candidate is still shown in the comparison table (step 4 of
-the trail), with its title suffixed "(disqualified)" and the specific reason
-available as a tooltip on that row, but the wizard moves on to the next
-candidate rather than recommending it.
+Both **Compare candidates** and the full comparison table in step 4
+show disqualified fits below the other candidates, with the specific
+reasons on their rows. A physical disqualification excludes the candidate
+from recommendation even when its **Residual gate** reads "Pass".
 
 A recommended oscillation that clears that floor but only just — completing
 somewhere around two to three cycles inside the informative part of the

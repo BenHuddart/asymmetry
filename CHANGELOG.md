@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show disqualified Fit Wizard candidates below the recommendation, with their
+  reasons on the row and residual checks labelled independently.
+- Label marginal poor fit verdicts "poor (near 1 at high ν)" in amber and
+  explain the confidence band on hover.
+
 - The Grouping window can be maximised and reopens at its last size.
 
 - Report small MaxEnt χ² changes as a plateau and retain the better finite

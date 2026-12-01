@@ -450,6 +450,7 @@ def test_fit_wizard_window_emits_cached_analysis_payload(
         "computation_revision": computation.COMPUTATION_REVISION,
         "observation": wizard_window_module.wizard_observation_identity(dataset),
         "run_number": int(dataset.run_number),
+        "field_gauss": None,
         "model": None,
         "scope": WizardScope().to_payload(),
         "user_peaks": [],
@@ -1118,40 +1119,6 @@ def test_fit_wizard_window_no_significant_structure_is_unmissable(
     assert "failed" not in verdict
     assert "failed" not in confidence
     assert "simple decay" in confidence
-
-
-def test_fit_wizard_window_marks_disqualified_and_null_in_compare_table(
-    qapp: QApplication,
-    dataset: MuonDataset,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    base = _fake_recommendation(dataset)
-    exp, gauss = base.assessments
-    # Turn the exp assessment into a null baseline, and disqualify the gauss one.
-    exp = dataclasses.replace(exp, is_null_baseline=True)
-    gauss = dataclasses.replace(
-        gauss, disqualification_reasons=("oscillation amplitude consistent with zero",)
-    )
-    rec = dataclasses.replace(base, assessments=(exp, gauss), recommended_key="exp_constant")
-
-    monkeypatch.setattr(
-        wizard_window_module,
-        "build_fit_wizard_recommendation",
-        lambda dataset, current_model=None, metric=SelectionMetric.AICC, **kwargs: rec,
-    )
-    window = FitWizardWindow()
-    window.set_analysis_context(dataset)
-    window._start_analysis()
-    wait_for(lambda: _analysis_complete(window), qapp)
-
-    titles = {
-        window._compare_table.item(r, 0).text(): r for r in range(window._compare_table.rowCount())
-    }
-    null_row = next(r for t, r in titles.items() if "baseline" in t)
-    disq_row = next(r for t, r in titles.items() if "disqualified" in t)
-    # The disqualified row carries its reasons as a tooltip.
-    assert "oscillation amplitude" in window._compare_table.item(disq_row, 0).toolTip()
-    assert window._compare_table.item(null_row, 0).text().endswith("(baseline)")
 
 
 def test_fit_wizard_window_default_tier_shows_model_not_no_recommendation(

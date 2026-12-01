@@ -41,6 +41,8 @@ def test_single_wizard_renders_unavailable_aicc_in_both_columns(qapp):
     window = FitWizardWindow()
     window._recommendation = replace(rec, assessments=(row,))
     window._populate_compare_table()
+    assert window._model_compare.a_key() is None
+    assert window._compare_table.selectedItems() == []
     for column in (1, 3):
         item = window._compare_table.item(0, column)
         assert item.text() == "—"

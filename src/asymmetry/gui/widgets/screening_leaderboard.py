@@ -78,12 +78,12 @@ _DELTA_COLUMN = 1
 _FIRST_RUN_COLUMN = 2
 
 
-def format_delta(delta: float) -> str:
-    """``"best"`` for Δ = 0, one decimal below the full bar, grouped integers beyond."""
+def format_delta(delta: float, *, zero_label: str = "best") -> str:
+    """Use the zero label at Δ = 0 and a precision suited to the bar elsewhere."""
     if not math.isfinite(delta):
         return "—"
     if delta == 0:
-        return "best"
+        return zero_label
     if delta < DELTA_BAR_FULL:
         return f"+{delta:.1f}"
     return "+" + f"{delta:,.0f}".replace(",", "\u202f")  # narrow no-break space
@@ -152,7 +152,14 @@ class _ChipDelegate(_RowDelegate):
         painter.restore()
 
 
-def paint_delta_bar(painter: QPainter, area: QRectF, delta: float, metrics: QFontMetrics) -> None:
+def paint_delta_bar(
+    painter: QPainter,
+    area: QRectF,
+    delta: float,
+    metrics: QFontMetrics,
+    *,
+    zero_label: str = "best",
+) -> None:
     """A track filling with Δ up to ``DELTA_BAR_FULL``, :func:`format_delta` right of it."""
     text_width = metrics.horizontalAdvance(format_delta(1e5))
     track = QRectF(area.left(), area.center().y() - 3, area.width() - text_width - 6, 6)
@@ -168,9 +175,11 @@ def paint_delta_bar(painter: QPainter, area: QRectF, delta: float, metrics: QFon
         3,
         3,
     )
-    painter.setPen(QColor(tokens.OK if delta == 0 else tokens.TEXT_MUTED))
+    painter.setPen(QColor(tokens.OK if delta == 0 and zero_label == "best" else tokens.TEXT_MUTED))
     painter.drawText(
-        area, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, format_delta(delta)
+        area,
+        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        format_delta(delta, zero_label=zero_label),
     )
     painter.restore()
 

@@ -11,7 +11,7 @@ from asymmetry.core.fitting.result_summary import fit_result_summary, fit_statis
 from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.fitting.spectral_weights import spectral_weighting_detail
 from asymmetry.gui.fit_settings import fit_quality_confidence
-from asymmetry.gui.styles.widgets import fit_quality_chip_appearance
+from asymmetry.gui.styles.widgets import fit_quality_chip_appearance, fit_quality_tooltip
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
 from asymmetry.gui.windows.fit_results_window import FitParameterRow, FitRangeResults, FitResults
 
@@ -31,7 +31,9 @@ def fit_statistic_text(
 
 
 def fit_quality_band_text(quality: Mapping) -> str:
-    """Describe the recorded verdict and its reference band."""
+    """Describe the verdict, its reference band and any marginal reading."""
+    if quality.get("marginal"):
+        return fit_quality_tooltip(quality)
     band = f"{quality['band_low']:.2g}–{quality['band_high']:.2g}"
     percentage = format_fit_confidence(quality["confidence"])
     return f"{quality['verdict']} fit (band {band} at {percentage})"

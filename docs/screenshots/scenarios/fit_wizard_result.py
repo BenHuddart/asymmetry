@@ -1,53 +1,28 @@
-"""Fit Wizard Result page on the generic ZF GKT dataset, with a candidate pinned as B.
-
-The single-spectrum Fit Wizard is a three-state window (Welcome → Running →
-Result). This scenario drives it straight to the **Result** state:
-``build_fit_wizard_recommendation`` is called synchronously (instead of via the
-GUI's background worker) and handed to ``set_cached_recommendation``, exactly
-as the fit-panel cache does when a previously analysed run is reopened. That
-populates the answer card — a plain-language verdict, a confidence grade, and
-the data-with-recommended-fit overlay — and the Compare candidates section
-beneath it, with the recommendation as candidate A. The wizard typically
-recommends ``StaticGKT_ZF + Constant`` for this generic ZF dataset, illustrating the static Gaussian-field model.
-
-The seeded detector histograms exceed the automatic point budget, exercising
-counts-first preparation and later on-demand curve reconstruction.
-
-All rows derive their criteria from their fitted objective, free columns and
-sample count. This scenario checks that the displayed AICc comes from the
-recorded criteria; unavailable values use the same cells with a reason tooltip.
-
-The candidates just behind it on this record are the same function reached
-through a nested model (a rate or width fitted at zero), so their curves would
-hide under A's. B is therefore the best candidate at least
-``SHORTLIST_MAX_DELTA`` behind A — one with "essentially no support" — so the
-dashed B and its structured grey residuals read at a glance. The build leaves
-that row without dense curves, so pinning it exercises the on-demand curve
-path; the scenario waits for the window's worker before the grab.
-
-Marked ``requires_fit = True`` because the underlying ``iminuit``-based
-fits trip on numpy ≥ 2.3 in dev environments; CI keeps numpy < 2.3.
-"""
+"""Fit Wizard Result with a resolved two-rate fit and a rejected third rate."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QWidget
+from typing import TYPE_CHECKING
+
+import numpy as np
+from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtWidgets import QLabel
 
 from ._base import Scenario, _process_events_for, register
+
+if TYPE_CHECKING:
+    from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 
 
 class FitWizardResultScenario(Scenario):
     name = "fit_wizard_result"
-    description = (
-        "Fit Wizard Result page (answer card + Compare candidates with A and a pinned B) "
-        "on the generic ZF GKT dataset."
-    )
+    description = "Fit Wizard Result with candidate A, a pinned B, and a disqualification reason."
     size = (1180, 1100)
     requires_fit = True
 
-    def build(self) -> QWidget:
-        from dataclasses import replace
-
+    def build(self) -> FitWizardWindow:
+        from asymmetry.core.data.dataset import MuonDataset
+        from asymmetry.core.fitting.component_tags import PhysicsClass
         from asymmetry.core.fitting.fit_wizard import (
             SelectionMetric,
             build_fit_wizard_recommendation,
@@ -56,55 +31,77 @@ class FitWizardResultScenario(Scenario):
             SHORTLIST_MAX_DELTA,
             summarise_single_candidates,
         )
-        from asymmetry.core.fitting.models import MODELS
-        from asymmetry.core.simulate import BUILTIN_TEMPLATES, reduce_run_to_dataset, simulate_run
+        from asymmetry.core.fitting.wizard_scope import WizardScope
         from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 
-        template = replace(
-            BUILTIN_TEMPLATES["ideal_pulsed_fb"],
-            n_detectors=2,
-            n_bins=20000,
-            bin_width_us=8 / 19999,
-            t0_bin=0,
-            forward_detectors=(1,),
-            backward_detectors=(2,),
-        ).build()
-        run = simulate_run(
-            template,
-            MODELS["StaticGKT_ZF"].function,
-            {"A0": 24.0, "Delta": 0.39, "baseline": 0.3},
-            total_events=1.2e8,
-            seed=23,
-            run_number=4101,
+        time = np.linspace(0.0, 8.0, 800)
+        truth = 0.075 * np.exp(-3.2 * time) + 0.025 * np.exp(-0.42 * time) + 0.012
+        noise = 0.0016
+        dataset = MuonDataset(
+            time=time,
+            asymmetry=truth + np.random.default_rng(3).normal(0.0, noise, time.size),
+            error=np.full_like(time, noise),
+            metadata={"run_number": 4101, "title": "Synthetic two-rate relaxation", "field": 0.0},
         )
-        run.metadata.update(title="Synthetic ZF Gaussian-field", field=0.0, temperature=20.0)
-        dataset = reduce_run_to_dataset(run)
         window = FitWizardWindow()
         window.set_analysis_context(dataset)
-        _process_events_for(milliseconds=60)
-
-        # Run the analysis synchronously instead of via the background worker,
-        # then hand the recommendation to the window the same way the fit-panel
-        # cache does when a previously analysed run is reopened.
         recommendation = build_fit_wizard_recommendation(
-            dataset, current_model=None, metric=SelectionMetric.AICC, max_workers=4
+            dataset,
+            metric=SelectionMetric.AICC,
+            scope=WizardScope(physics=frozenset({PhysicsClass.MAGNETISM})),
+            max_workers=1,
         )
-        assert recommendation.rebin_factor > 1
-        assert dataset.histogram_observation is not None
-        assert recommendation.recommended_assessment.aicc is not None
+        assert recommendation.recommended_key == "biexp_constant"
+        rejected = recommendation.assessment_for_key("triple_exp_constant")
+        assert rejected is not None
+        assert rejected.disqualification_reasons
         window.set_cached_recommendation(recommendation)
-        _process_events_for(milliseconds=150)
 
         summaries = summarise_single_candidates(recommendation, dataset, recommendation.metric)
-        b_key = next(s.key for s in summaries if s.delta >= SHORTLIST_MAX_DELTA)
-        window._model_compare.set_b(b_key)
-        # B's dense curve is built on the window's TaskRunner; wait for it.
+        panel = window._model_compare
+        table = window._compare_table
+        assert panel.a_key() == recommendation.recommended_key
+        assert list(panel._rows) == [summary.key for summary in summaries]
+        assert table.horizontalHeaderItem(5).text() == "Residual gate"
+        for row, summary in enumerate(summaries):
+            cell = table.item(row, 0)
+            assert cell.data(Qt.ItemDataRole.UserRole) == summary.key
+            assert all(reason in cell.text() for reason in summary.disqualification_reasons)
+            if summary.key == recommendation.recommended_key:
+                assert table.item(row, 1).data(Qt.ItemDataRole.DisplayRole) == summary.metric_value
+
+        b = min(
+            (
+                summary
+                for summary in summaries
+                if not summary.disqualification_reasons and summary.delta >= SHORTLIST_MAX_DELTA
+            ),
+            key=lambda summary: summary.delta,
+        )
+        panel.set_b(b.key)
         for _ in range(100):
             if not window._tasks.active_count:
                 break
             _process_events_for(milliseconds=50)
-        _process_events_for(milliseconds=150)
+        assert not window._tasks.active_count
         return window
+
+    def settle(self, widget: FitWizardWindow) -> None:
+        super().settle(widget)
+        panel = widget._model_compare
+        row = panel._rows["triple_exp_constant"]
+        assessment = widget.current_recommendation().assessment_for_key(row.key)
+        (label,) = [
+            label
+            for label in row.findChildren(QLabel)
+            if all(reason in label.text() for reason in assessment.disqualification_reasons)
+        ]
+        panel._scroll.ensureWidgetVisible(row, 0, 25)
+        widget._result_scroll.ensureWidgetVisible(label, 0, 10)
+        super().settle(widget)
+        for scroll in (panel._scroll, widget._result_scroll):
+            viewport = scroll.viewport()
+            assert viewport.rect().contains(QRect(label.mapTo(viewport, QPoint()), label.size()))
 
 
 register(FitWizardResultScenario())
