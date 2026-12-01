@@ -39,6 +39,7 @@ from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
 from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY  # noqa: E402
 from tests._qt_helpers import wait_for  # noqa: E402
+from tests.gui.bunch_helpers import histogram_run_dataset  # noqa: E402
 from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset  # noqa: E402
 from tests.io.test_nexus_grouping_declarations import grouping_file  # noqa: E402
 
@@ -161,6 +162,44 @@ def test_refitting_an_unchanged_setup_replaces_the_open_fit(mw) -> None:
     assert rep.fit.result["chi_squared"] == pytest.approx(60.0)
     assert (_count(mw), _hint(mw)) == ("1 on this run", "")
     assert not _tab(mw)._compare_fits_btn.isEnabled()
+
+
+def test_reselecting_runs_restores_only_their_recorded_verdict(mw):
+    other = _RUN + 1
+    browser = mw._data_browser
+    browser.add_dataset(
+        histogram_run_dataset(np.full(24, 200.0), np.full(24, 150.0), run_number=other)
+    )
+    browser.select_runs({_RUN})
+    _fit(mw, _EXP, chi_squared=60.0)
+    browser.select_runs({other})
+    _fit(mw, _GAUSS, chi_squared=120.0)
+    tab = _tab(mw)
+    for run_number, expected in ((_RUN, "χ²ᵣ 1"), (other, "χ²ᵣ 2")):
+        browser.select_runs({run_number})
+        slot = mw._project_model.representation(
+            run_number, RepresentationType.TIME_FB_ASYMMETRY
+        ).fit
+        assert tab._chi2_chip.text() == expected
+        assert not tab._chi2_chip.isHidden()
+        assert slot.result["reduced_chi_squared"] == float(expected[-1])
+        snapshot = tab._last_fit_snapshot.ranges[0]
+        assert {row.name: row.value for row in snapshot.parameters} == slot.result["parameters"]
+        _assert_no_restored_execution(tab)
+
+    for key in ("chi_squared", "reduced_chi_squared", "ndof", "quality"):
+        slot.result.pop(key)
+    browser.select_runs({_RUN})
+    browser.select_runs({other})
+    assert not mw._saved_fit_catalogue().open_entry().stale_reason
+    assert tab._chi2_chip.isHidden()
+    _assert_no_restored_execution(tab)
+
+
+def _assert_no_restored_execution(tab):
+    assert tab._last_fit_result is None
+    assert tab._pull_fit_input is None
+    assert not tab._results_card._actions["Diagnostic…"].isEnabled()
 
 
 def test_new_fit_saves_an_unchanged_setup_beside_the_open_fit(mw) -> None:
@@ -618,6 +657,45 @@ def _load_unprofiled_run(tmp_path):
     window._on_dataset_selected(42)
     window._plot_workspace.set_active_view("fb_asymmetry")
     return path, window, window._data_browser.get_dataset(42)
+
+
+@pytest.mark.parametrize("factor", [1, 4], ids=["matching", "historical"])
+def test_saved_verdict_tracks_bunch_and_project_reopen(unprofiled_run, tmp_path, factor):
+    _, window, dataset = unprofiled_run
+    window._data_browser.select_runs({dataset.run_number})
+    bunch = window._view_bunch_spin
+    bunch.setValue(1)
+    tab = _tab(window)
+    tab._set_composite_model(CompositeModel(["Constant"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    assert not tab._chi2_chip.isHidden()
+    expected = tab._chi2_chip.text()
+    original = window._project_model.representation(42, RepresentationType.TIME_FB_ASYMMETRY).fit
+
+    bunch.setValue(4)
+    assert _hint(window).startswith("Historical fit:")
+    assert tab._chi2_chip.isHidden()
+    _assert_no_restored_execution(tab)
+    if factor == 1:
+        bunch.setValue(1)
+        assert not _hint(window)
+        assert not tab._chi2_chip.isHidden()
+        assert tab._chi2_chip.text() == expected
+        _assert_no_restored_execution(tab)
+
+    project = tmp_path / "verdict.asymp"
+    save_project(window.collect_project_state(), project)
+    reopened = MainWindow()
+    assert reopened._open_project_file(str(project))
+    restored = _tab(reopened)
+    assert reopened._view_bunch_spin.value() == factor
+    assert reopened._saved_fit_catalogue().open_id == original.fit_id
+    assert bool(_hint(reopened)) == (factor == 4)
+    assert restored._chi2_chip.isHidden() == (factor == 4)
+    if factor == 1:
+        assert restored._chi2_chip.text() == expected
+    _assert_no_restored_execution(restored)
 
 
 def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypatch):
