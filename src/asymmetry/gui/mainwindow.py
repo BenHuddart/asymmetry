@@ -10740,9 +10740,7 @@ class MainWindow(QMainWindow):
         return f"Historical fit: {HISTORICAL_FIT_REASON}; the next fit is saved separately."
 
     def _saved_fit_catalogue(self) -> SavedFitCatalogue:
-        """What the Single tab's Saved fits row lists for the bound run."""
-        bound = self._bound_saved_fits()
-        if bound is None:
+        if (bound := self._bound_saved_fits()) is None:
             return SavedFitCatalogue()
         run_number, representation, projection = bound
         fit_set = representation.fit_set(projection)
@@ -10754,6 +10752,7 @@ class MainWindow(QMainWindow):
                     name=representation.fit_name(slot),
                     detail=_saved_fit_detail(slot),
                     identity=slot.identity(),
+                    slot=slot,
                     stale_reason=self._saved_fit_stale_reason(run_number, slot, observation),
                 )
                 for slot in fit_set.fits

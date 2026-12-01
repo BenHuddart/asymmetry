@@ -31,10 +31,12 @@ from asymmetry.core.fitting.engine import FitResult  # noqa: E402
 from asymmetry.core.fitting.input_attribution import fit_input_attribution  # noqa: E402
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations  # noqa: E402
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E402
+from asymmetry.core.fitting.result_payload import _serialize_fit_result  # noqa: E402
 from asymmetry.core.fitting.time_response import TimeResponse  # noqa: E402
 from asymmetry.core.project import GroupingProfile, save_project  # noqa: E402
 from asymmetry.core.project.profiles import profile_fingerprint_for_run  # noqa: E402
 from asymmetry.core.representation import FitSlot, RepresentationType  # noqa: E402
+from asymmetry.gui.fit_settings import set_fit_quality_confidence  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
 from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY  # noqa: E402
@@ -172,23 +174,35 @@ def test_reselecting_runs_restores_only_their_recorded_verdict(mw):
     )
     browser.select_runs({_RUN})
     _fit(mw, _EXP, chi_squared=60.0)
+    first = _tab(mw)._last_fit_snapshot.ranges[0]
     browser.select_runs({other})
     _fit(mw, _GAUSS, chi_squared=120.0)
     tab = _tab(mw)
-    for run_number, expected in ((_RUN, "χ²ᵣ 1"), (other, "χ²ᵣ 2")):
+    second = tab._last_fit_snapshot.ranges[0]
+    other_slot = mw._project_model.representation(other, RepresentationType.TIME_FB_ASYMMETRY).fit
+    summary = other_slot.result.copy()
+    other_slot.result = summary | _serialize_fit_result(
+        tab._last_fit_result, include_residuals=False
+    )
+    set_fit_quality_confidence(0.95)
+    for run_number, statistic, expected in ((_RUN, 1.0, first), (other, 2.0, second)):
         browser.select_runs({run_number})
         slot = mw._project_model.representation(
             run_number, RepresentationType.TIME_FB_ASYMMETRY
         ).fit
-        assert tab._chi2_chip.text() == expected
+        assert tab._chi2_chip.text() == expected.chi_squared
         assert not tab._chi2_chip.isHidden()
-        assert slot.result["reduced_chi_squared"] == float(expected[-1])
+        assert slot.result["reduced_chi_squared"] == statistic
         snapshot = tab._last_fit_snapshot.ranges[0]
-        assert {row.name: row.value for row in snapshot.parameters} == slot.result["parameters"]
+        assert snapshot.parameters == expected.parameters
+        assert snapshot.verdict == expected.verdict
+        assert snapshot.colours == expected.colours
         _assert_no_restored_execution(tab)
 
-    for key in ("chi_squared", "reduced_chi_squared", "ndof", "quality"):
-        slot.result.pop(key)
+    for key in ("chi_squared", "reduced_chi_squared", "ndof", "quality", "result_html"):
+        summary.pop(key)
+    other_slot.result = summary
+    other_slot.ui_state.clear()
     browser.select_runs({_RUN})
     browser.select_runs({other})
     assert not mw._saved_fit_catalogue().open_entry().stale_reason
@@ -691,7 +705,7 @@ def test_saved_verdict_tracks_bunch_and_project_reopen(unprofiled_run, tmp_path,
     restored = _tab(reopened)
     assert reopened._view_bunch_spin.value() == factor
     assert reopened._saved_fit_catalogue().open_id == original.fit_id
-    assert bool(_hint(reopened)) == (factor == 4)
+    assert _hint(reopened).startswith("Historical fit:") == (factor == 4)
     assert restored._chi2_chip.isHidden() == (factor == 4)
     if factor == 1:
         assert restored._chi2_chip.text() == expected

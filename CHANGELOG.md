@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The χ²ᵣ chip returns when the bound data again matches the open saved fit.
+
 - Use project File shortcuts from modeless windows such as **Fitted parameters**.
   Project-specific shortcuts select and act on the window's owning tab.
 

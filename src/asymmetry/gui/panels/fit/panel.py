@@ -454,10 +454,6 @@ class FitPanel(QWidget):
             self._single_tab.reseed()
             return
 
-        # The main window's restore mediator is authoritative when it has an
-        # opinion: a non-empty payload is this run's own recorded fit — the
-        # canonical store for single fits, reconstructed for a batch/global
-        # member when necessary. Consulting it first avoids restoring twice.
         payload = (
             self._single_fit_restore_provider(dataset)
             if self._single_fit_restore_provider is not None
@@ -471,6 +467,7 @@ class FitPanel(QWidget):
             self._refresh_confirmed_unfit_slot(run_number)
         else:
             self._refresh_single_fit_form(run_number, previous_source)
+        self._single_tab.restore_saved_fit_verdict()
 
     def _restore_protected_single_fit_form(self, run_number: int, payload: dict) -> None:
         """PROTECTED (D5): restore this run's own recorded fit verbatim."""
@@ -1219,6 +1216,7 @@ class FitPanel(QWidget):
         self._single_tab.set_has_recorded_fit(True)
         self._restore_protected_single_fit_form(self._active_single_run_number, payload)
         self._single_tab.refresh_saved_fits()
+        self._single_tab.restore_saved_fit_verdict()
 
     def batch_fit_range_text(self) -> str | None:
         """Active batch/global/grouped fit range as a provenance string."""

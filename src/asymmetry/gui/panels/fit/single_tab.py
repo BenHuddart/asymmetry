@@ -74,7 +74,7 @@ from asymmetry.gui.windows.fit_results_window import FitResults, FitResultsWindo
 from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 
 from .carry_forward import CarrySource
-from .result_readout import fit_statistic_text
+from .result_readout import fit_statistic_text, saved_fit_results_snapshot
 from .tab_base import (
     USER,
     FitParameterTable,
@@ -127,6 +127,7 @@ class SavedFitEntry:
     name: str
     detail: str
     identity: str
+    slot: FitSlot
     stale_reason: str = ""
 
 
@@ -583,16 +584,34 @@ class SingleFitTab(FitTabBase):
         )
 
     def _record_fit_verdict(self, result) -> None:
-        """Arm the χ²ᵣ chip (and refresh any open results window) for *result*."""
         run = self._run_label()
-        self._last_fit_snapshot = fit_results_snapshot(
-            result,
-            title=f"Fit results — {run}",
-            model=self._composite_model.formula_string(),
-            fit_range=self.current_fit_range_text() or "",
-            runs=run,
+        self._show_fit_verdict(
+            fit_results_snapshot(
+                result,
+                title=f"Fit results — {run}",
+                model=self._composite_model.formula_string(),
+                fit_range=self.current_fit_range_text() or "",
+                runs=run,
+            )
         )
-        solved = self._last_fit_snapshot.ranges[0]
+
+    def restore_saved_fit_verdict(self) -> None:
+        """Use the catalogue's Historical decision for the open slot's read-out."""
+        self._last_fit_result = self._pull_fit_input = None
+        self._update_card_actions()
+        entry = self._saved_fits.open_entry()
+        self._show_fit_verdict(
+            saved_fit_results_snapshot(entry.slot, run=self._run_label())
+            if entry is not None and not entry.stale_reason
+            else None
+        )
+
+    def _show_fit_verdict(self, snapshot: FitResults | None) -> None:
+        self._last_fit_snapshot = snapshot
+        if snapshot is None:
+            self._chi2_chip.hide()
+            return
+        solved = snapshot.ranges[0]
         self._chi2_chip.setText(solved.chi_squared)
         self._chi2_chip.setStyleSheet(verdict_chip_qss(solved.colours))
         self._chi2_chip.setToolTip(
@@ -608,7 +627,7 @@ class SingleFitTab(FitTabBase):
         )
         self._chi2_chip.show()
         if self._fit_results_window is not None:
-            self._fit_results_window.set_results(self._last_fit_snapshot)
+            self._fit_results_window.set_results(snapshot)
 
     def _show_fit_results_window(self) -> None:
         """Open (or raise) this tab's read-out of the recorded fit."""
@@ -643,25 +662,10 @@ class SingleFitTab(FitTabBase):
         self.set_dataset(self._current_dataset)
 
     def set_dataset(self, dataset: MuonDataset | None) -> None:
-        """Set the current dataset to fit.
-
-        Binding a record does not by itself re-seed the form: the host decides
-        what the form becomes for the new run — its own recorded fit restored
-        verbatim, a form carried from another run (:meth:`reseed_carried_form`),
-        or the domain default rebuilt from seeds — and re-seeding here would
-        run a spectrum peak search whose result the very next line discards. A
-        host that *keeps* the displayed form across a record change calls
-        :meth:`reseed`.
-        """
+        """Bind fit data and drop execution. The host decides how to seed the form."""
         self._current_dataset = dataset
-        # A fit result belongs to the dataset it was fit on; drop it on change.
-        self._last_fit_result = None
-        self._pull_fit_input = None
-        self._last_fit_snapshot = None
-        self._chi2_chip.hide()
-        # Reset to the safe default; FitPanel.set_dataset calls
-        # set_has_recorded_fit(True) right after this when the run's own
-        # persisted FitSlot (not just this session's in-memory result) is real.
+        self._last_fit_result = self._pull_fit_input = None
+        self._show_fit_verdict(None)
         self._has_recorded_fit = False
         enabled = dataset is not None and (not self._fit_blocked)
         self._fit_btn.setEnabled(enabled)
@@ -672,15 +676,7 @@ class SingleFitTab(FitTabBase):
         self.refresh_saved_fits()
 
     def set_has_recorded_fit(self, has_fit: bool) -> None:
-        """Track whether the active run has a persisted single fit (F18).
-
-        Distinct from ``_last_fit_result`` (this *session's* in-memory
-        ``FitResult``, cleared on every ``set_dataset``): reselecting a run
-        that was fitted earlier — this session or a prior one, restored from
-        the project model — must not wrongly disable "Add to Series...".
-        Driven by ``FitPanel.set_dataset``, which already resolves this via
-        its restore-mediator's ``own_slot`` provenance check.
-        """
+        """Allow a persisted fit to be added to a series without needing an execution."""
         self._has_recorded_fit = bool(has_fit)
         self._update_card_actions()
 
@@ -818,9 +814,8 @@ class SingleFitTab(FitTabBase):
     ) -> None:
         """Rebuild model rows while carrying component values and constraints."""
         if model.time_response != self._composite_model.time_response:
-            self._last_fit_result = self._last_fit_snapshot = None
-            self._pull_fit_input = None
-            self._chi2_chip.hide()
+            self._last_fit_result = self._pull_fit_input = None
+            self._show_fit_verdict(None)
             self._results_card.set_message(
                 "Time response changed; fit again to update results.", tag="Setup"
             )
