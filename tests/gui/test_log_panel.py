@@ -62,19 +62,25 @@ def test_log_panel_keyboard_navigation_and_selection(qapp: QApplication) -> None
     text = panel._text
     scroll = text.verticalScrollBar()
     control = Qt.KeyboardModifier.ControlModifier
-    scroll.setValue(scroll.minimum())
-    QTest.keyClick(text, Qt.Key.Key_End, control)
-    assert text.textCursor().atEnd()
-    assert scroll.value() == scroll.maximum()
-    QTest.keyClick(text, Qt.Key.Key_Home, control)
-    assert text.textCursor().atStart()
-    assert scroll.value() == scroll.minimum()
+    shift = Qt.KeyboardModifier.ShiftModifier
+    try:
+        scroll.setValue(scroll.minimum())
+        QTest.keyClick(text, Qt.Key.Key_End, control)
+        assert text.textCursor().atEnd()
+        assert scroll.value() == scroll.maximum()
+        QTest.keyClick(text, Qt.Key.Key_Home, control)
+        assert text.textCursor().atStart()
+        assert scroll.value() == scroll.minimum()
 
-    QTest.keyClick(text, Qt.Key.Key_End, control | Qt.KeyboardModifier.ShiftModifier)
-    assert text.textCursor().selectedText().endswith("entry 199")
-    QTest.keyClick(text, Qt.Key.Key_Home, control)
-    QTest.keyClick(text, Qt.Key.Key_Down, Qt.KeyboardModifier.ShiftModifier)
-    selected = text.textCursor().selectedText()
+        QTest.keyClick(text, Qt.Key.Key_End, control | shift)
+        assert text.textCursor().selectedText().endswith("entry 199")
+        QTest.keyClick(text, Qt.Key.Key_Home, control)
+        QTest.keyClick(text, Qt.Key.Key_Down, shift)
+        selected = text.textCursor().selectedText()
+    finally:
+        QTest.keyRelease(text, Qt.Key.Key_Shift)
+        QTest.keyRelease(text, Qt.Key.Key_Control)
+    assert qapp.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
     assert "entry 0" in selected
     position = scroll.value()
     panel.log("new entry while selecting")
