@@ -1282,7 +1282,9 @@ open fit after its function and window (for example
 named with a ``(2)`` suffix. Once the form no longer describes the open fit, a
 line under the name says what **Fit** will do: "Edited: the next Fit is saved
 as a new fit.", or "Edited: the next Fit replaces “*name*”." when the form
-matches another saved fit. The buttons below act on the run's fits:
+matches another saved fit. The **Fit** button stays in place when the hint
+appears. Hover a shortened hint to read the full text. The buttons below act
+on the run's fits:
 
 * Click the name to open another fit; its menu lists every fit on the run
   with its χ²ᵣ and the time it was fitted (``χ²ᵣ 1.024 · 14:32``), the open

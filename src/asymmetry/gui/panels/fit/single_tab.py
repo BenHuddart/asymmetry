@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -60,12 +61,12 @@ from asymmetry.gui.styles.widgets import (
     build_primary_button_qss,
     build_segmented_button_qss,
     fit_quality_chip_html,
-    make_provenance_label,
     make_section_header,
     verdict_chip_qss,
 )
 from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils.formatting import format_value_uncertainty
+from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.fit_results_card import FitCardSummary, FitResultsCard
 from asymmetry.gui.widgets.flow_layout import FlowLayout
 from asymmetry.gui.widgets.panel_section import PanelSection
@@ -255,9 +256,6 @@ class SingleFitTab(FitTabBase):
         layout.addWidget(fit_range_group)
 
         # ── Parameters ──────────────────────────────────────────────────────
-        # The shared Name·Value·Fix·Min·Max·Batch·Link·Tie widget (columns/
-        # delegates/Fix-Link-Tie wiring/fraction sync live in FitParameterTable).
-        # It self-connects itemChanged for fraction sync.
         param_group = PanelSection("Parameters")
         self._param_table = FitParameterTable()
         self._param_table.itemChanged.connect(self._refresh_saved_fits_row)
@@ -338,14 +336,7 @@ class SingleFitTab(FitTabBase):
         self._update_card_actions()
 
     def _build_saved_fits_section(self) -> PanelSection:
-        """The row above Model naming the bound run's open saved fit.
-
-        The selector opens another of the run's fits; ``New fit`` makes the next
-        Fit record beside the open one; ``Rename…``/``Delete…`` act on the open
-        fit and ``Compare…`` opens the comparison. The header counts the run's
-        fits; a line under the selector says what the next Fit will do, once
-        the form no longer describes the open fit.
-        """
+        """Name the open saved fit and provide the actions for its run."""
         section = PanelSection("Saved fits")
         self._saved_fits_section = section
         self._saved_fit_selector_btn = QPushButton()
@@ -354,11 +345,15 @@ class SingleFitTab(FitTabBase):
         )
         self._saved_fit_selector_btn.clicked.connect(self._show_saved_fits_menu)
         section.addWidget(self._saved_fit_selector_btn)
-        self._saved_fit_hint = make_provenance_label()
+        self._saved_fit_hint = ElidedLabel()
+        self._saved_fit_hint.set_pen_color(tokens.TEXT_MUTED)
+        policy = self._saved_fit_hint.sizePolicy()
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+        policy.setRetainSizeWhenHidden(True)
+        self._saved_fit_hint.setSizePolicy(policy)
         section.addWidget(self._saved_fit_hint)
 
         actions = QWidget()
-        # A wrapping row: four buttons side by side would widen the dock.
         actions_layout = FlowLayout(actions)
         actions_layout.setContentsMargins(0, 0, 0, 0)
         self._new_fit_btn = QPushButton("New fit")

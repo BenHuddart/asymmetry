@@ -668,7 +668,7 @@
     "src/asymmetry/gui/panels/data_browser.py": 5402,
     "src/asymmetry/gui/panels/fit/global_tab.py": 6105,
     "src/asymmetry/gui/panels/fit/panel.py": 1281,
-    "src/asymmetry/gui/panels/fit/single_tab.py": 1563,
+    "src/asymmetry/gui/panels/fit/single_tab.py": 1558,
     "src/asymmetry/gui/panels/fit/tab_base.py": 2407,
     "src/asymmetry/gui/panels/fit_parameters_panel.py": 6608,
     "src/asymmetry/gui/panels/fourier_panel.py": 1737,

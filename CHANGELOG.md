@@ -202,6 +202,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The α card shows how many packed bins the quick method used.
 - Quitting selects and names each unsaved project. **Discard All** skips the
   remaining prompts when several projects have unsaved changes.
+- The Fit button stays in place when the save hint appears.
 - χ² verdict chips use the same marginal-aware colour as the inline verdict,
   and the band's confidence level prints as 99.9 % instead of 100 %.
 - Switching between the MaxEnt and FFT views no longer keeps the other view's Y
