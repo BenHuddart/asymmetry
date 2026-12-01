@@ -1909,7 +1909,7 @@ the active project, as it does today.
    it is untouched and empty; otherwise they open a new tab. Because of this,
    opening a project never raises the unsaved-changes prompt.
 * **Save Project** and **Save Project As…** act on the active tab.
-   Cancelling **Save Project As…** leaves the open tabs in place.
+  Cancelling **Save Project As…** leaves the open tabs in place.
 * **Close Project** (``Ctrl+W``) and a tab's ``×`` close that project,
    running its **Save / Discard / Cancel** prompt if it has unsaved changes.
    Closing the last remaining tab leaves one empty ``Untitled`` tab open

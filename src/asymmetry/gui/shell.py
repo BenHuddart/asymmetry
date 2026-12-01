@@ -232,8 +232,11 @@ class ProjectShell(QWidget):
                 page = window
             window = window.parentWidget()
         if window is self and page is not None:
-            self._tabs.setCurrentIndex(self._pages.indexOf(page))
-            command(page)
+            # A removed page remains a QObject child until deferred deletion.
+            index = self._pages.indexOf(page)
+            if index >= 0:
+                self._tabs.setCurrentIndex(index)
+                command(page)
 
     def open_project(self, path: str) -> None:
         """Open the project at *path*, in the current tab if it is still untouched."""

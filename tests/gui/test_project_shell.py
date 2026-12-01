@@ -453,6 +453,7 @@ def test_file_shortcut_new_from_fitted_parameters(qapp, shell):
     assert shell.pages() == [owner, shell.current_page()]
 
 
+@pytest.mark.real_save_guard
 @pytest.mark.parametrize("command", ["save", "close"])
 @pytest.mark.parametrize("dialog_kind", ["fitted_parameters", "model_fit"])
 def test_file_shortcut_targets_modeless_dialog_owner(
@@ -523,7 +524,7 @@ def test_file_shortcuts_follow_active_tab_without_ambiguity(qapp, shell, monkeyp
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", cancel_project("data"))
 
     key = QKeySequence.StandardKey
-    _press_file_shortcut(shell, key.SaveAs)
+    _press_file_shortcut(shell, "Ctrl+Shift+S")
     assert calls == [("save", second)]
     assert shell.pages() == [first, second]
     assert shell.current_page() is second
@@ -563,7 +564,7 @@ def test_file_shortcuts_respect_modal_dialog(qapp, shell, monkeypatch):
     assert QApplication.activeModalWidget() is dialog
 
     key = QKeySequence.StandardKey
-    for sequence in (key.New, key.Open, key.Save, key.SaveAs, key.Close, "Ctrl+Q"):
+    for sequence in (key.New, key.Open, key.Save, "Ctrl+Shift+S", key.Close, "Ctrl+Q"):
         _press_file_shortcut(dialog, sequence)
 
     assert not calls

@@ -24,8 +24,9 @@ def project_file_actions(
 ) -> tuple[list[QAction], list[QAction]]:
     """Build the document and closing groups of the File menu."""
     key = QKeySequence.StandardKey
-    # Qt has no standard Quit binding on Windows.
-    quit_bindings = QKeySequence.keyBindings(key.Quit) or [QKeySequence("Ctrl+Q")]
+    # Qt's standard Save As and Quit bindings vary across versions and platforms.
+    save_as_bindings = [QKeySequence("Ctrl+Shift+S")]
+    quit_bindings = [QKeySequence("Ctrl+Q")]
 
     def actions(
         *entries: tuple[
@@ -50,7 +51,7 @@ def project_file_actions(
             ("&New Project", key.New, window_type._on_new_project, False),
             ("Open Project…", key.Open, window_type._on_open_project, True),
             ("&Save Project", key.Save, window_type._on_save_project, True),
-            ("Save Project &As…", key.SaveAs, window_type._on_save_project_as, True),
+            ("Save Project &As…", save_as_bindings, window_type._on_save_project_as, True),
         ),
         actions(
             ("Close Project", key.Close, window_type._on_close_project, True),
