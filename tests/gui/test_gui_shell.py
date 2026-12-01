@@ -17,11 +17,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QSplashScreen, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplashScreen, QWidget
 
 import asymmetry.gui.app as app_module
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.gui.shell import ProjectShell
 
 
 class _DummySignal:
@@ -715,3 +716,100 @@ def test_startup_logo_falls_back_to_package_resources(monkeypatch, qapp):
 
     assert logo is not None
     assert not logo.isNull()
+
+
+@pytest.mark.real_save_guard
+@pytest.mark.parametrize(
+    ("first_name", "answers", "quits"),
+    [
+        ("Beamtime", ("Discard", "Discard"), True),
+        (None, ("Discard", "Discard"), True),
+        ("Beamtime", ("Discard All",), True),
+        ("Beamtime", ("Cancel",), False),
+        ("Beamtime", ("Discard", "Cancel"), False),
+        ("Beamtime", ("Discard", "Save"), False),
+    ],
+    ids=["named", "two-untitled", "discard-all", "cancel-first", "cancel-late", "cancel-save-as"],
+)
+def test_quit_unsaved_projects(qapp, monkeypatch, tmp_path, first_name, answers, quits):
+    shell = ProjectShell()
+    pages = [shell.add_project() for _ in range(3)]
+    first, clean, last = pages
+    if first_name is not None:
+        first._current_project_path = str(tmp_path / f"{first_name}.asymp")
+        first._update_window_title()
+    first._mark_dirty()
+    last._mark_dirty()
+    shell._tabs.setCurrentIndex(1)
+    shell.show()
+    assert shell.current_page() is clean
+
+    standard = QMessageBox.StandardButton
+    prompts = []
+    save_dialogs = []
+    shutdown = []
+
+    def answer(title, text, buttons):
+        index = len(prompts)
+        prompts.append((shell.current_page(), title, text, buttons))
+        return answers[index] if index < len(answers) else "Discard"
+
+    def exec_prompt(box):
+        buttons = {
+            box.standardButton(button).name
+            if box.standardButton(button) != standard.NoButton
+            else button.text(): button
+            for button in box.buttons()
+        }
+        buttons[answer(box.windowTitle(), box.text(), set(buttons))].click()
+
+    def previous_prompt(parent, title, text, buttons, default):
+        names = {
+            button.name
+            for button in (standard.Save, standard.Discard, standard.Cancel)
+            if buttons & button
+        }
+        choice = answer(title, text, names)
+        return standard.Discard if choice == "Discard All" else standard[choice]
+
+    def cancel_save_as(parent, caption, *_args):
+        save_dialogs.append((shell.current_page(), parent, caption))
+        return "", ""
+
+    def record_shutdown(page):
+        shutdown.append(page)
+        shutdown_workers(page)
+
+    shutdown_workers = mw_module.MainWindow._shutdown_workers
+    monkeypatch.setattr(mw_module.MainWindow, "_shutdown_workers", record_shutdown)
+    monkeypatch.setattr(QMessageBox, "warning", previous_prompt)
+    monkeypatch.setattr(QMessageBox, "exec", exec_prompt)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", cancel_save_as)
+    try:
+        assert shell.close() is quits
+        assert shell.isVisible() is not quits
+        assert shell.pages() == pages
+        choices = {"Save", "Discard", "Cancel"}
+        expected = [
+            (
+                first,
+                "Unsaved Changes",
+                f"{first_name or 'Untitled (tab 1)'} has unsaved changes.\n\n"
+                "Save the project before quitting?",
+                choices | {"Discard All"},
+            ),
+            (
+                last,
+                "Unsaved Changes",
+                "Untitled (tab 3) has unsaved changes.\n\nSave the project before quitting?",
+                choices,
+            ),
+        ]
+        assert prompts == expected[: len(answers)]
+        assert shutdown == (pages if quits else [])
+        assert save_dialogs == ([(last, last, "Save Project As")] if "Save" in answers else [])
+    finally:
+        if shell.isVisible():
+            first._clear_dirty()
+            last._clear_dirty()
+            shell.close()
