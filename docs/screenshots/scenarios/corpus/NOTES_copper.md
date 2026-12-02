@@ -27,8 +27,8 @@ per GT §3; set-temperatures used where read-T is flagged (GT §9).
 
 | Quantity | Asymmetry (this module) | GT anchor | Verdict |
 |---|---|---|---|
-| ZF static-KT Δ (ARGUS 40 K, 76935) | **0.394 µs⁻¹** (χ²ᵣ 1.41) | 0.38–0.39 µs⁻¹ (textbook, GT §6/§10) | ✓ on the anchor |
-| TF Abragam Δ (EMU 100 K, 20885) | **0.385 µs⁻¹**, ν 0.267 µs⁻¹, f 1.395 MHz (χ²ᵣ 1.01) | Δ cross-checks ZF; TF-derived ~10% lower (GT §10) | ✓ consistent with ZF Δ |
+| ZF static-KT Δ (ARGUS 40 K, 76935) | **0.394 µs⁻¹** (χ²ᵣ 1.45) | 0.38–0.39 µs⁻¹ (textbook, GT §6/§10) | ✓ on the anchor |
+| TF Abragam Δ (EMU 100 K, 20885) | **0.385 µs⁻¹**, ν 0.267 MHz, f 1.395 MHz (χ²ᵣ 1.12, ndof 1523) | Δ cross-checks ZF; TF-derived ~10% lower (GT §10) | ✓ consistent with ZF Δ |
 | ZF dynamic-KT Δ (EMU series) | ~0.37 µs⁻¹, stable to ~180 K | 0.37 µs⁻¹ (program, GT §7) | ✓ |
 | ZF dynamic-KT ν(T) | 0.10 (5 K) → **min ~0.018 (60 K)** → 2.27 µs⁻¹ (200 K) | ν ~0.01–0.06 (<90 K) → 2.15 MHz (200 K) (program, GT §7) | ✓ matches; low-T rise present |
 | Arrhenius E_a (high-T, 90–200 K) | **73 meV** (a 161, c 0.06) | 62 ± 3 meV (program, GT §7); method-dependent | ✓ same ballpark; higher fit window ⇒ higher E_a |
@@ -71,8 +71,8 @@ target numbers (GT §6, §9), so grading is against the loose literature anchors
   Abragam single-fit uses 20885 (100 K), where Δ is still near-static and cleanly
   cross-checks the ZF width. ARGUS 20 G TF fits poorly (0.27 MHz precession, ~2
   cycles in window; χ²ᵣ 4–10) so it was not used.
-- **Static-KT χ²ᵣ = 1.41 flags "poor"** in the GUI quality badge, but the fit is
-  visually excellent (2010 ndof); the label is the program's strict threshold.
+- **Static-KT χ²ᵣ = 1.45** exceeds the expected band for 1599 degrees of freedom,
+  so the **RESULTS** card rates the fit **poor**.
 - `set_bunch_factor(8)` was needed on the quantum-diffusion overlay — the raw ZF
   error fan buries the tail contrast otherwise (README noise lesson).
 

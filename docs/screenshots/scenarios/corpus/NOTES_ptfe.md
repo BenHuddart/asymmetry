@@ -48,16 +48,16 @@ not ground truth. Grade on producing a physically sensible FµF fit.
 
 | Quantity | This capture (17294, 20 K) | Guidance / context | Verdict |
 |---|---|---|---|
-| **r_µF** | **1.296(1) Å** | 1.1–1.2 Å literature band (§6/§10); refprog 1.30 Å (§7) | Lands at ~1.30 Å — **above** the 1.1–1.2 band, but reproduces the prior Asymmetry result exactly. |
+| **r_µF** | **1.297(1) Å** | 1.1–1.2 Å literature band (§6/§10); refprog 1.30 Å (§7) | Above the 1.1–1.2 Å band and consistent with the reference result at its quoted precision. |
 | σ (Gaussian damping) | 0.396(3) µs⁻¹ | none prescribed (§9) | Envelope needed to fit (§7). |
-| A₁ (amplitude) | 14.68(5) % | — | ~15 % initial ZF asymmetry. |
+| A₁ (amplitude) | 14.67(5) % | — | ~15 % initial ZF asymmetry. |
 | A_bg | 0.51(3) % | — | Small residual baseline. |
-| χ²ᵣ | **1.42** (ndof 1956; panel flags "poor") | refprog ≈ 1.8 (§7) | ✓ comparable, slightly better. |
+| χ²ᵣ | **1.44** (ndof 1862, rated "poor" in the panel) | refprog ≈ 1.8 (§7) | ✓ comparable, slightly better. |
 | Implied ν_d | ≈ 0.16 MHz → lines ~0.10/0.28/0.39 MHz | ~0.14/0.39/0.53 MHz at r=1.17 (§6) | FFT cluster peaks ~0.47 MHz — right sub-MHz regime. |
 
-**Honest read on r:** the fit sits at **r_µF ≈ 1.30 Å**, ~8–15 % above the
-literature 1.1–1.2 Å band, exactly matching the previous Asymmetry analysis
-(§7). This is a real model/geometry effect, not a fluke — see caveats.
+**Fitted distance:** **r_µF ≈ 1.30 Å** is ~8–18 % above the literature band
+of 1.1–1.2 Å and agrees with the reference result at its quoted precision
+(§7). The model caveats below discuss possible sources of this difference.
 
 ## Model-choice caveats (honest)
 
@@ -73,7 +73,7 @@ literature 1.1–1.2 Å band, exactly matching the previous Asymmetry analysis
 - **Gaussian vs Exponential envelope.** The synthetic PbF₂ scenario
   (`muon_fluorine_pbf2`) uses `FmuF_Linear * Exponential + Constant` (λ = 0.3
   µs⁻¹); this corpus example follows the reference-program's `* Gaussian`
-  (GT §7), which fits PTFE better (χ²ᵣ 1.42). The envelope choice is **not**
+  (GT §7), which gives χ²ᵣ 1.44 on PTFE. The envelope choice is **not**
   prescribed by the guide (§9) — it is a modelling decision that follows the
   refprog note.
 - **Single run, not a T-trend.** The guide poses no temperature-dependence

@@ -50,7 +50,7 @@ asymmetry offset. The fitted width ``Delta`` (Δ) is about 0.394 μs⁻¹, with 
 estimated standard uncertainty of about 0.0012 μs⁻¹. Click the **χ²ᵣ**
 indicator beside **Fit** to see the parameter estimates and uncertainties.
 The fit converges and Asymmetry rates it **poor** because the reduced χ² of
-about 1.45 is above the expected band for this fit.
+about 1.45 is above the expected band for 1599 degrees of freedom.
 
 Inspect the fit
 ---------------

@@ -257,6 +257,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Describe the corannulene dips, EuO FFT settings and fit bounds, and the copper bunch reset.
 - Workflow pages now name the GUI controls for batch fits, run-range loading, the
   LiFeAs Up/Down reduction, the automatic background seed and multi-run MaxEnt.
+- Workflow captions for Ca₃Co₂O₆, PTFE and copper now quote the fit values the
+  current version reports.
 
 ## [0.29.0] - 2026-11-25
 
