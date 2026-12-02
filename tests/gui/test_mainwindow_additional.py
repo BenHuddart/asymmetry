@@ -5290,33 +5290,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(7711, with_grouping=False)
-        ds2 = _make_dataset(7712, with_grouping=False)
-        for dataset in (ds1, ds2):
-            assert dataset.run is not None
-            dataset.run.grouping.update(
-                {
-                    "groups": {
-                        1: [1],
-                        2: [2],
-                        3: [1],
-                        4: [2],
-                        5: [1],
-                        6: [2],
-                    },
-                    "group_names": {
-                        1: "Pz Forward",
-                        2: "Pz Backward",
-                        3: "Py Top",
-                        4: "Py Bottom",
-                        5: "Px Left",
-                        6: "Px Right",
-                    },
-                    "forward_group": 1,
-                    "backward_group": 2,
-                    "vector_axis": "P_z",
-                }
-            )
+        ds1, ds2 = _make_vector_dataset(7711), _make_vector_dataset(7712)
 
         mainwindow._current_dataset = ds1
         mainwindow._data_browser.get_selected_datasets = lambda: [ds1, ds2]
@@ -5345,9 +5319,13 @@ class TestMainWindowBasic:
 
         # Once a subplot is selected as the fit target, fitting is allowed and
         # acts on that projection.
+        plotted = mainwindow._build_vector_axis_datasets([ds1, ds2], ["P_x"])
+        assert plotted is not None
+        mainwindow._plot_panel._vector_subplot_datasets = plotted
         mainwindow._plot_panel.fit_target_projection = lambda: "P_x"
         mainwindow._update_selected_datasets()
         assert mainwindow._fit_panel._single_tab._fit_btn.isEnabled()
+        assert mainwindow._fit_panel.single_dataset().metadata["projection"] == "P_x"
 
         if hasattr(mainwindow._plot_panel, "get_current_polarization_axis"):
             mainwindow._plot_panel.get_current_polarization_axis = lambda: "P_x"
