@@ -36,7 +36,9 @@ def restore_saved_fit_overlay(
             saved_fit_observations(slot, dataset) if restore_window or may_widen else None
         )
         if restore_window:
-            window = saved_fit_time_window(slot, record, model, observations)
+            window = saved_fit_time_window(
+                slot, record, model, observations, close_open_bounds=True
+            )
         bounds = saved_fit_curve_bounds(model, dataset or record, observations, window)
     if bounds is None:
         if displayed is not None or fit_id == SINGLE_FIT_ID:

@@ -168,3 +168,76 @@ def test_historical_fit_open_uses_literal_window(qapp, tmp_path, monkeypatch, so
     nominal = tuple(original.fit_range[key] for key in ("min", "max"))
     assert window._plot_panel.get_fit_range() == nominal
     assert time[2] not in tab._current_dataset.time
+
+
+@pytest.mark.parametrize(
+    ("first", "last"), [(None, None), (2, None), (None, -2)], ids=["full", "from", "until"]
+)
+def test_verified_open_ended_saved_fit_restores_observations(
+    saved_window_project, monkeypatch, first, last
+):
+    from asymmetry.core.fitting.engine import FitEngine
+    from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+    from asymmetry.core.fitting.result_summary import fit_result_summary
+
+    project, _, original, time = saved_window_project
+    window = _reopen_saved_window(project)
+    tab, panel = window._fit_panel._single_tab, window._plot_panel
+    record = window._bound_record()
+    lower = None if first is None else time[first]
+    upper = None if last is None else time[last]
+    model = CompositeModel(["Constant"])
+    parameters = ParameterSet([Parameter(model.param_names[0], 0.0)])
+    result = FitEngine().fit(record, model.function, parameters, t_min=lower, t_max=upper)
+    slot = window._saved_fit_catalogue().open_entry().slot
+    slot.fit_range = None if first is None and last is None else {"min": lower, "max": upper}
+    slot.result = fit_result_summary(result)
+
+    _choose_fit(tab, monkeypatch, checked=False)
+    assert window._saved_fit_catalogue().open_id != original.fit_id
+    previous = panel.get_fit_range()
+    _choose_fit(tab, monkeypatch, checked=False)
+    assert window._saved_fit_catalogue().open_id == original.fit_id
+    assert not window._saved_fit_catalogue().open_entry().stale_reason
+    np.testing.assert_array_equal(tab._current_dataset.time, result.residual_time)
+    x, _y, *_ = panel._fit_curves_by_key[_RUN, None, SINGLE_FIT_ID]
+    assert (x[0], x[-1]) == (result.residual_time[0], result.residual_time[-1])
+
+    slot.result["computation_revision"] = None
+    _choose_fit(tab, monkeypatch, checked=False)
+    _choose_fit(tab, monkeypatch, checked=False)
+    assert window._saved_fit_catalogue().open_entry().stale_reason.startswith("Historical fit:")
+    assert panel.get_fit_range() == previous
+
+
+def test_restored_legacy_window_keeps_fit_identity(saved_window_project, monkeypatch):
+    from asymmetry.core.fitting.engine import FitEngine
+    from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+
+    project, _, original, time = saved_window_project
+    window = _reopen_saved_window(project)
+    record = window._bound_record()
+    model = CompositeModel(["Constant"])
+    parameters = ParameterSet([Parameter(model.param_names[0], 0.0)])
+    lower, upper = time[2], time[-1] - 0.00002
+    result = FitEngine().fit(record, model.function, parameters, t_min=lower, t_max=upper)
+    slot = window._saved_fit_catalogue().open_entry().slot
+    slot.fit_range = {"min": round(lower, 3), "max": round(upper, 3)}
+    slot.result = window._fit_result_summary(result)
+    nominal = slot.fit_range.copy()
+    identity = slot.identity()
+    tab = window._fit_panel._single_tab
+    _choose_fit(tab, monkeypatch, checked=False)
+    _choose_fit(tab, monkeypatch, checked=False)
+    assert tab.fit_window() == nominal
+    np.testing.assert_array_equal(tab._current_dataset.time, result.residual_time)
+
+    tab._run_fit()
+    assert tab.wait_for_fit()
+    catalogue = window._saved_fit_catalogue()
+    repeated = catalogue.open_entry().slot
+    assert repeated.identity() == identity
+    assert repeated.result["ndof"] == result.dof
+    assert repeated.result["input_attribution"]["identity"] == result.input_attribution["identity"]
+    assert len(catalogue.entries) == 2
+    assert repeated.fit_id == original.fit_id

@@ -897,8 +897,9 @@ def test_saved_fit_residuals_use_only_verified_recorded_support(time, lower, dis
     [
         (np.array([0.0996, 0.1004, 0.1008, 0.1014]), (0.0996, 0.1014), (0.100, 0.101)),
         (np.array([0.1000, 0.1004, 0.1008, 0.1010]), (0.1004, 0.1008), (0.100, 0.101)),
+        (np.array([0.1002, 0.1202, 0.1402, 0.1602]), (0.1004, 0.170), (0.100, 0.170)),
     ],
-    ids=["omitted-centres", "extra-centres"],
+    ids=["omitted-centres", "extra-centres", "sparse-extra-centre"],
 )
 def test_saved_time_window_recovers_verified_support_without_a_crop_recipe(time, bounds, display):
     data = MuonDataset(time, np.full(time.size, 3.0), np.ones(time.size))
@@ -912,7 +913,9 @@ def test_saved_time_window_recovers_verified_support_without_a_crop_recipe(time,
     )
     observations = saved_fit_observations(slot, data)
     assert observations is not None
-    assert saved_fit_time_window(slot, data, model, observations) == bounds
+    restored = saved_fit_time_window(slot, data, model, observations)
+    np.testing.assert_array_equal(data.time[data.window_mask(*restored)], observations.support.time)
+    assert tuple(round(value, 3) for value in restored) == display
     assert saved_fit_time_window(slot, data, model, None) == display
 
 

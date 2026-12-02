@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 import numpy as np
 from numpy.typing import NDArray
 
+from asymmetry.core.data.time_window import TIME_WINDOW_ATOL_US
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.fit_curves import dense_fit_curve
 from asymmetry.core.fitting.information_criteria import (
@@ -406,6 +407,8 @@ def saved_fit_time_window(
     dataset: MuonDataset,
     model: CompositeModel,
     observations: GaussianObservations | None,
+    *,
+    close_open_bounds: bool = False,
 ) -> tuple[float | None, float | None]:
     """Recover a time request whose support is exactly the verified saved support."""
     nominal = slot.fit_range or {"min": None, "max": None}
@@ -416,23 +419,46 @@ def saved_fit_time_window(
     attribution = slot.result["input_attribution"]
     if source_context_status(attribution, dataset) not in {"matched", "in_memory"}:
         return window
+    support_start = model.time_response.first_arrival_us
+    for lower, upper in _saved_time_window_candidates(dataset, attribution, window, support_start):
+        if close_open_bounds:
+            if lower is None:
+                record_min = float(dataset.time.min())
+                lower = record_min if upper is None else min(record_min, upper)
+            if upper is None:
+                upper = max(float(dataset.time.max()), lower)
+        mask = dataset.window_mask(lower, upper, support_start=support_start)
+        if np.array_equal(dataset.time[mask], observations.support.time):
+            return lower, upper
+    return window
+
+
+def _saved_time_window_candidates(dataset, attribution, window, support_start):
     saved_recipe = attribution.get("effective_recipe") or {}
     steps = saved_recipe.get("curve_operations", [])
     recipe = dataset.effective_recipe
     live_steps = recipe.to_dict().get("curve_operations", []) if recipe is not None else []
-    lower, upper = attribution["min"], attribution["max"]
-    candidates = [window, (lower, window[1]), (window[0], upper), (lower, upper)]
     # The last crop is the authored request only when it follows the live record's preparation.
     if steps and steps[:-1] == live_steps and steps[-1].get("operation") == "select_time_centres":
         step = steps[-1]
         if {"t_min", "t_max"} <= step.keys():
-            candidates.insert(0, (step["t_min"], step["t_max"]))
+            yield step["t_min"], step["t_max"]
+    yield window
 
-    for candidate in candidates:
-        mask = dataset.window_mask(*candidate, support_start=model.time_response.first_arrival_us)
-        if np.array_equal(dataset.time[mask], observations.support.time):
-            return candidate
-    return window
+    first, last = attribution["min"], attribution["max"]
+    time = dataset.time
+    previous = np.max(time[time < first], initial=-np.inf)
+    following = np.min(time[time > last], initial=np.inf)
+    # Leave a rounded request as close as possible to the omitted neighbours.
+    left_margin = TIME_WINDOW_ATOL_US if support_start is None or previous >= support_start else 0
+    right_margin = TIME_WINDOW_ATOL_US if support_start is None or following >= support_start else 0
+    lower, upper = window
+    if lower is not None:
+        lower = max(min(lower, first), np.nextafter(previous + left_margin, np.inf))
+    if upper is not None:
+        upper = min(max(upper, last), np.nextafter(following - right_margin, -np.inf))
+    yield lower, upper
+    yield first, last
 
 
 def saved_fit_curve_bounds(
