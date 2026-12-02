@@ -2363,13 +2363,7 @@ class FitTabBase(QWidget):
             self._fit_btn.setEnabled(False)
 
     def _apply_fit_range_domain(self, domain: str) -> None:
-        """Apply the shared domain-dependent labels + spin decimals/ranges.
-
-        Covers the pieces identical to both tabs' ``set_domain``: the formula
-        row label, fit-range mid/unit labels, and the spin decimals/ranges.
-        Tab-specific domain behaviour (wizard enable, composite model, refresh)
-        stays in each subclass's ``set_domain``.
-        """
+        """Set the fit-range labels, precision and bounds for the active domain."""
         if domain == "frequency":
             self._formula_row_label.setText("S(ν):")
             self._fit_range_mid_label.setText("≤ <i>ν</i> ≤")
@@ -2394,10 +2388,10 @@ class FitTabBase(QWidget):
         )
 
     def _on_fit_range_spinbox_committed(self) -> None:
-        """Emit fit_range_edit_committed when the user finishes editing a spinbox."""
+        """Commit the edited bound while preserving the other bound's precision."""
         self.fit_range_edit_committed.emit(
-            self._fit_range_min_spin.value(),
-            self._fit_range_max_spin.value(),
+            self._fit_range_min_spin.committed_value(),
+            self._fit_range_max_spin.committed_value(),
         )
 
     def current_fit_range_text(self) -> str | None:

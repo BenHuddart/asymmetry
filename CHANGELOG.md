@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the exact time bins when opening and refitting a saved single fit on
+  matching inputs, even when the displayed fit bounds are rounded.
+
 - Fix a Qt error when switching to **MaxEnt** after opening **Fit**.
 
 - Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,

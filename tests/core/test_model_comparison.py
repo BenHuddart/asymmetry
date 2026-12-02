@@ -11,6 +11,7 @@ import pytest
 from asymmetry.core import computation
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.data.ratio_validity import RatioReason, RatioValidity
+from asymmetry.core.data.time_window import TIME_WINDOW_ATOL_US
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.engine import FitEngine, FitResult
 from asymmetry.core.fitting.experiment_design import aic_weights
@@ -25,7 +26,11 @@ from asymmetry.core.fitting.global_fit_wizard import (
     GlobalCandidateAssessment,
     RunResidualDiagnostic,
 )
-from asymmetry.core.fitting.input_attribution import fit_input_attribution, saved_fit_matches
+from asymmetry.core.fitting.input_attribution import (
+    fit_input_attribution,
+    saved_fit_matches,
+    saved_fit_observations,
+)
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations
 from asymmetry.core.fitting.model_comparison import (
     AT_BOUND_RELATIVE_TOLERANCE,
@@ -43,6 +48,7 @@ from asymmetry.core.fitting.model_comparison import (
     parameter_flags,
     saved_fit_curves,
     saved_fit_model,
+    saved_fit_time_window,
     score_deltas,
     shortlist,
     summarise_candidates,
@@ -885,6 +891,43 @@ def test_saved_fit_residuals_use_only_verified_recorded_support(time, lower, dis
     curves = saved_fit_curves(slot, data)
     np.testing.assert_array_equal(curves.residuals[0], time[first:])
     np.testing.assert_array_equal(curves.residuals[1], fit.residuals)
+
+
+@pytest.mark.parametrize(
+    ("time", "bounds", "display"),
+    [
+        (np.array([0.0996, 0.1004, 0.1008, 0.1014]), (0.0996, 0.1014), (0.100, 0.101)),
+        (np.array([0.1000, 0.1004, 0.1008, 0.1010]), (0.1004, 0.1008), (0.100, 0.101)),
+        (np.array([0.1002, 0.1202, 0.1402, 0.1602]), (0.1004, 0.170), (0.100, 0.170)),
+        (np.array([-TIME_WINDOW_ATOL_US, 0.02, 0.04]), (0.0002, 0.05), (0.0, 0.05)),
+        (np.array([-0.04, -0.02, TIME_WINDOW_ATOL_US]), (-0.05, -0.0002), (-0.05, 0.0)),
+        (np.array([0, 1, 2]), (0.0002, 2.1), (0.0, 2.1)),
+    ],
+    ids=[
+        "omitted-centres",
+        "extra-centres",
+        "sparse-extra-centre",
+        "zero-lower",
+        "zero-upper",
+        "integer-grid",
+    ],
+)
+def test_saved_time_window_recovers_verified_support_without_a_crop_recipe(time, bounds, display):
+    data = MuonDataset(time, np.full(time.size, 3.0), np.ones(time.size))
+    model = CompositeModel(["Constant"])
+    parameters = ParameterSet([Parameter(model.param_names[0], 2.0, fixed=True)])
+    fit = FitEngine().fit(data, model.function, parameters, t_min=bounds[0], t_max=bounds[1])
+    slot = FitSlot(
+        model=model.to_dict(),
+        result=fit_result_summary(fit),
+        fit_range={"min": display[0], "max": display[1]},
+    )
+    observations = saved_fit_observations(slot, data)
+    assert observations is not None
+    restored = saved_fit_time_window(slot, data, model, observations)
+    np.testing.assert_array_equal(data.time[data.window_mask(*restored)], observations.support.time)
+    assert tuple(round(value, 3) for value in restored) == display
+    assert saved_fit_time_window(slot, data, model, None) == display
 
 
 def test_legacy_saved_fits_without_structured_results_are_listed_unranked() -> None:

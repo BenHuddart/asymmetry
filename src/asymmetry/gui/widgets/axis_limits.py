@@ -199,7 +199,9 @@ class FloatLimitField(QLineEdit):
             self._unset = True
             return
         self._unset = False
-        self.setText(self._format(self.value()))
+        if self.isModified() or self.text() != self._format(self._value):
+            self._value = self.value()
+        self.setText(self._format(self._value))
 
     def _commit(self) -> None:
         """Normalise the text and fire ``editingFinished`` unconditionally.
@@ -245,6 +247,10 @@ class FloatLimitField(QLineEdit):
             return self._clamp(float(self.text()))
         except ValueError:
             return self._value
+
+    def committed_value(self) -> float:
+        """Return the precise value underlying the rounded display."""
+        return self._clamp(self._value)
 
     def setValue(self, value: float) -> None:  # noqa: N802 — spinbox-API shim
         self._value = self._clamp(value)
