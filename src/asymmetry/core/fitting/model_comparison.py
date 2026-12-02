@@ -30,6 +30,7 @@ from asymmetry.core.fitting.input_attribution import (
     saved_fit_matches,
     saved_fit_observations,
     source_context_key,
+    source_context_status,
 )
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations
 from asymmetry.core.fitting.parameters import Parameter
@@ -400,15 +401,48 @@ def saved_fit_model(slot: FitSlot) -> tuple[CompositeModel, dict[str, float]] | 
     return model, {name: values[name] for name in model.param_names}
 
 
-def saved_fit_curve_bounds(
-    model: CompositeModel,
+def saved_fit_time_window(
     slot: FitSlot,
     dataset: MuonDataset,
+    model: CompositeModel,
     observations: GaussianObservations | None,
+) -> tuple[float | None, float | None]:
+    """Recover a time request whose support is exactly the verified saved support."""
+    nominal = slot.fit_range or {"min": None, "max": None}
+    window = (nominal["min"], nominal["max"])
+    if observations is None or dataset.metadata.get("plot_domain") == "frequency":
+        return window
+
+    attribution = slot.result["input_attribution"]
+    if source_context_status(attribution, dataset) not in {"matched", "in_memory"}:
+        return window
+    saved_recipe = attribution.get("effective_recipe") or {}
+    steps = saved_recipe.get("curve_operations", [])
+    recipe = dataset.effective_recipe
+    live_steps = recipe.to_dict().get("curve_operations", []) if recipe is not None else []
+    lower, upper = attribution["min"], attribution["max"]
+    candidates = [window, (lower, window[1]), (window[0], upper), (lower, upper)]
+    # The last crop is the authored request only when it follows the live record's preparation.
+    if steps and steps[:-1] == live_steps and steps[-1].get("operation") == "select_time_centres":
+        step = steps[-1]
+        if {"t_min", "t_max"} <= step.keys():
+            candidates.insert(0, (step["t_min"], step["t_max"]))
+
+    for candidate in candidates:
+        mask = dataset.window_mask(*candidate, support_start=model.time_response.first_arrival_us)
+        if np.array_equal(dataset.time[mask], observations.support.time):
+            return candidate
+    return window
+
+
+def saved_fit_curve_bounds(
+    model: CompositeModel,
+    dataset: MuonDataset,
+    observations: GaussianObservations | None,
+    window: tuple[float | None, float | None],
 ) -> tuple[float, float] | None:
     """Include verified centres and omit windows before the model's first arrival."""
-    window = slot.fit_range or {"min": None, "max": None}
-    lower, upper = window["min"], window["max"]
+    lower, upper = window
     x_min = float(np.min(dataset.time)) if lower is None else lower
     x_max = float(np.max(dataset.time)) if upper is None else upper
     if observations is not None:
@@ -437,7 +471,8 @@ def saved_fit_curves(slot: FitSlot, dataset: MuonDataset) -> RunCurves | None:
         return None
     model, values = drawable
     observations = saved_fit_observations(slot, dataset)
-    bounds = saved_fit_curve_bounds(model, slot, dataset, observations)
+    window = saved_fit_time_window(slot, dataset, model, observations)
+    bounds = saved_fit_curve_bounds(model, dataset, observations, window)
     if bounds is None:
         return None
     curve = dense_fit_curve(model, values, *bounds)

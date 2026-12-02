@@ -1313,7 +1313,10 @@ on the run's fits:
 * Click the name to open another fit; its menu lists every fit on the run
   with its χ²ᵣ and the time it was fitted (``χ²ᵣ 1.024 · 14:32``), the open
   one ticked. Opening a fit restores its function, parameter table and
-  results card, sets the fit range to its window, and draws its curve.
+  results card, sets the fit range to its window, and draws its curve. When
+  the saved inputs still match, **Fit** uses the same time bins even if the
+  displayed bounds are rounded. Edit either **Fit range** bound to change the
+  window.
 * **New fit** keeps the open fit and saves the next **Fit** beside it even
   when nothing has changed ("New fit: the next Fit is saved beside this run's
   other fits.") — the way to keep a second minimum of the same function

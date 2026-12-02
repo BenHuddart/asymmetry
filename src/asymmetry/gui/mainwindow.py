@@ -10413,24 +10413,10 @@ class MainWindow(QMainWindow):
         return axis if axis is not None else None
 
     def _single_fit_restore_payload(self, dataset) -> dict | None:
-        """Resolve the persisted single-fit form payload for *dataset*'s active slot.
+        """Restore the bound saved single or series form, with projection isolation.
 
-        Mediator for ``FitPanel.set_dataset`` (installed via
-        ``set_single_fit_restore_provider``). Returns the active ``(run,
-        representation, projection)`` slot's ``ui_state`` when present; a
-        payload *reconstructed* from the slot's ``model``/``parameters``/
-        ``result`` when it has no ``ui_state`` but does carry a recorded
-        result (a legacy project's slot — only the single-fit GUI path ever
-        writes ``ui_state``); a payload reconstructed from the **active
-        series'** result for this run when the slot is empty but that series
-        fitted it (D5); an empty dict to force a blank form for a
-        genuine-but-unfit *projection* (so projections never inherit each
-        other's fit); or ``None`` to defer to the panel's run-keyed restore
-        (the default slot and legacy projects with nothing stored at all).
-
-        A non-empty return here is what ``FitPanel.set_dataset`` treats as
-        "protected" (D5): reconstructing from the slot keeps that decision
-        purely mediator-driven, with no separate "has a result" probe needed.
+        A nonempty payload protects the saved form. An empty dict blanks an unfit
+        projection, while None lets the panel restore its run-keyed form.
         """
         if dataset is None:
             return None
@@ -10811,14 +10797,21 @@ class MainWindow(QMainWindow):
         fit_set.open(fit_id)
         slot = fit_set.open_fit()
         panel = self._plot_panel_for_rep(representation.rep_type)
-        restore_saved_fit_overlay(
-            panel, self._bound_record(), projection, projection, slot, "Fit", SINGLE_FIT_ID
+        window = restore_saved_fit_overlay(
+            panel,
+            self._bound_record(),
+            projection,
+            projection,
+            slot,
+            "Fit",
+            SINGLE_FIT_ID,
+            restore_window=slot.frame_snapshot is None
+            or not self._fitted_in_old_frame(run_number, slot.frame_snapshot),
         )
         panel.set_shown_fits(run_number, [SINGLE_FIT_ID])
         self._sync_saved_fit_overlays()
-        window = slot.fit_range
-        if window is not None and None not in window.values():
-            panel.set_fit_range(window["min"], window["max"])
+        if None not in window:
+            panel.set_fit_range(*window)
         form = self._single_fit_restore_payload(
             self._current_dataset
         ) or self._fit_panel.build_single_fit_payload_from_slot(

@@ -25,7 +25,11 @@ from asymmetry.core.fitting.global_fit_wizard import (
     GlobalCandidateAssessment,
     RunResidualDiagnostic,
 )
-from asymmetry.core.fitting.input_attribution import fit_input_attribution, saved_fit_matches
+from asymmetry.core.fitting.input_attribution import (
+    fit_input_attribution,
+    saved_fit_matches,
+    saved_fit_observations,
+)
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations
 from asymmetry.core.fitting.model_comparison import (
     AT_BOUND_RELATIVE_TOLERANCE,
@@ -43,6 +47,7 @@ from asymmetry.core.fitting.model_comparison import (
     parameter_flags,
     saved_fit_curves,
     saved_fit_model,
+    saved_fit_time_window,
     score_deltas,
     shortlist,
     summarise_candidates,
@@ -885,6 +890,30 @@ def test_saved_fit_residuals_use_only_verified_recorded_support(time, lower, dis
     curves = saved_fit_curves(slot, data)
     np.testing.assert_array_equal(curves.residuals[0], time[first:])
     np.testing.assert_array_equal(curves.residuals[1], fit.residuals)
+
+
+@pytest.mark.parametrize(
+    ("time", "bounds", "display"),
+    [
+        (np.array([0.0996, 0.1004, 0.1008, 0.1014]), (0.0996, 0.1014), (0.100, 0.101)),
+        (np.array([0.1000, 0.1004, 0.1008, 0.1010]), (0.1004, 0.1008), (0.100, 0.101)),
+    ],
+    ids=["omitted-centres", "extra-centres"],
+)
+def test_saved_time_window_recovers_verified_support_without_a_crop_recipe(time, bounds, display):
+    data = MuonDataset(time, np.full(time.size, 3.0), np.ones(time.size))
+    model = CompositeModel(["Constant"])
+    parameters = ParameterSet([Parameter(model.param_names[0], 2.0, fixed=True)])
+    fit = FitEngine().fit(data, model.function, parameters, t_min=bounds[0], t_max=bounds[1])
+    slot = FitSlot(
+        model=model.to_dict(),
+        result=fit_result_summary(fit),
+        fit_range={"min": display[0], "max": display[1]},
+    )
+    observations = saved_fit_observations(slot, data)
+    assert observations is not None
+    assert saved_fit_time_window(slot, data, model, observations) == bounds
+    assert saved_fit_time_window(slot, data, model, None) == display
 
 
 def test_legacy_saved_fits_without_structured_results_are_listed_unranked() -> None:
