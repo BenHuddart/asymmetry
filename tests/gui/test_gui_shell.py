@@ -225,6 +225,12 @@ class _StubPlotPanel(QWidget):
         self.last_grouped_datasets = list(datasets)
         return
 
+    def set_projections(self, projections, selected=None, *, memory_key=None):
+        assert not projections
+
+    def get_current_polarization_axis(self):
+        return None
+
     def current_time_view_mode(self):
         return self._time_view_mode
 

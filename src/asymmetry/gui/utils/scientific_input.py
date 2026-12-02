@@ -107,6 +107,7 @@ def search_t0_with_progress(histograms, metadata, *, parent, pulsed=None, **_opt
     """Search acquired channels on a cancellable worker."""
     from functools import partial
 
+    from asymmetry.core.project.grouping_timing import TimeZeroDetectionCancelledError
     from asymmetry.core.transform.t0 import find_t0_for_run
     from asymmetry.gui.tasks import check_task_cancelled
 
@@ -121,5 +122,5 @@ def search_t0_with_progress(histograms, metadata, *, parent, pulsed=None, **_opt
     finally:
         dialog.deleteLater()
     if result is None:
-        raise ValueError("Time-zero detection canceled.")
+        raise TimeZeroDetectionCancelledError("Time-zero detection canceled.")
     return result

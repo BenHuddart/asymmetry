@@ -4086,7 +4086,9 @@ class TestMainWindowBasic:
         np.testing.assert_array_equal(dataset.error, original_error[2:4])
         assert dataset.run.grouping["first_good_bin"] == 2
 
-    def test_vector_axis_pairs_detected_from_group_names(self, mainwindow: MainWindow) -> None:
+    def test_vector_axis_pairs_detected_from_group_names(self) -> None:
+        from asymmetry.core.instrument import active_projection_pairs
+
         groups = {
             1: [1],
             2: [2],
@@ -4104,11 +4106,9 @@ class TestMainWindowBasic:
             6: "Px Right",
         }
 
-        pairs = mainwindow._vector_axis_pairs_for_grouping(groups, names)
+        pairs = active_projection_pairs({"groups": groups, "group_names": names})
 
-        assert pairs["P_z"] == (1, 2)
-        assert pairs["P_y"] == (3, 4)
-        assert pairs["P_x"] == (5, 6)
+        assert pairs == {"P_x": (5, 6), "P_y": (3, 4), "P_z": (1, 2)}
 
     def test_apply_grouping_vector_axis_overrides_forward_backward(
         self,
@@ -5290,33 +5290,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(7711, with_grouping=False)
-        ds2 = _make_dataset(7712, with_grouping=False)
-        for dataset in (ds1, ds2):
-            assert dataset.run is not None
-            dataset.run.grouping.update(
-                {
-                    "groups": {
-                        1: [1],
-                        2: [2],
-                        3: [1],
-                        4: [2],
-                        5: [1],
-                        6: [2],
-                    },
-                    "group_names": {
-                        1: "Pz Forward",
-                        2: "Pz Backward",
-                        3: "Py Top",
-                        4: "Py Bottom",
-                        5: "Px Left",
-                        6: "Px Right",
-                    },
-                    "forward_group": 1,
-                    "backward_group": 2,
-                    "vector_axis": "P_z",
-                }
-            )
+        ds1, ds2 = _make_vector_dataset(7711), _make_vector_dataset(7712)
 
         mainwindow._current_dataset = ds1
         mainwindow._data_browser.get_selected_datasets = lambda: [ds1, ds2]
@@ -5345,9 +5319,13 @@ class TestMainWindowBasic:
 
         # Once a subplot is selected as the fit target, fitting is allowed and
         # acts on that projection.
+        plotted = mainwindow._build_vector_axis_datasets([ds1, ds2], ["P_x"])
+        assert plotted is not None
+        mainwindow._plot_panel._vector_subplot_datasets = plotted
         mainwindow._plot_panel.fit_target_projection = lambda: "P_x"
         mainwindow._update_selected_datasets()
         assert mainwindow._fit_panel._single_tab._fit_btn.isEnabled()
+        assert mainwindow._fit_panel.single_dataset().metadata["projection"] == "P_x"
 
         if hasattr(mainwindow._plot_panel, "get_current_polarization_axis"):
             mainwindow._plot_panel.get_current_polarization_axis = lambda: "P_x"
@@ -7466,7 +7444,8 @@ def test_apply_profile_assignments_reresolves_moved_runs(
         "assignments": {7104: "Sample A", 7105: "Sample B"},
         "newly_assigned": {7105: "Sample B"},
     }
-    updated = mainwindow._apply_profile_assignments([ds_a, ds_b], profile_result)
+    updated, failures = mainwindow._apply_profile_assignments([ds_a, ds_b], profile_result)
+    assert not failures
 
     assert updated == [7105]
     assert ds_a.metadata.get("grouping_profile") == "Sample A"
@@ -7596,22 +7575,6 @@ def test_reconcile_grouping_overrides_flags_metadata(mainwindow: MainWindow) -> 
     assert ds_b.metadata.get("grouping_overrides") is True
     # The released run records the profile it was released from (its base).
     assert ds_b.metadata.get("grouping_profile") == "P"
-
-
-def test_reconcile_reattach_assigns_run_back_to_profile(mainwindow: MainWindow) -> None:
-    """Reattach clears the override flag and records the profile assignment."""
-    ds = _make_dataset(7503, with_grouping=True)
-    ds.metadata["grouping_overrides"] = True
-    ds.metadata["grouping_profile"] = "Old"
-    profile = _grouping_profile_from(ds, "P")
-    profile_result = {
-        "profile": profile,
-        "newly_released": set(),
-        "newly_reattached": {7503},
-    }
-    mainwindow._reconcile_grouping_overrides([ds], profile_result)
-    assert ds.metadata.get("grouping_overrides") in (None, False)
-    assert ds.metadata.get("grouping_profile") == "P"
 
 
 def test_apply_grouping_override_edits_writes_only_that_run(mainwindow: MainWindow) -> None:

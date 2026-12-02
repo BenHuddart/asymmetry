@@ -237,7 +237,7 @@ def restore_grouping_request(dataset, entry, prepared, *, reference_resolver, ch
                     period_timing_search=search,
                     constituent_timing_search=search,
                 )
-                apply(dataset, PreparedGrouping(request))
+                apply(dataset, PreparedGrouping(request), authored_pair=True)
             elif profile_name:
                 retained = next(
                     (

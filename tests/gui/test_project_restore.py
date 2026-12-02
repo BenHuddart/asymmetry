@@ -98,12 +98,12 @@ class TestProjectRestore:
         heartbeats = []
         real_selection = grouping.grouping_selection
 
-        def held_selection(*args):
+        def held_selection(*args, **kwargs):
             if not entered.is_set():
                 reduction_threads.append(get_ident())
                 entered.set()
                 release.wait(1)
-            return real_selection(*args)
+            return real_selection(*args, **kwargs)
 
         def inspect_pending_open():
             if entered.is_set() and not release.is_set():

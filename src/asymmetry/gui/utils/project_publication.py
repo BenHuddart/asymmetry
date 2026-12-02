@@ -151,6 +151,14 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     )
     if current_dataset is not None:
         window._current_dataset = current_dataset
+    # A saved workspace axis is an explicit request. Ordinary restore callbacks
+    # can repaint without applying any provisional axis to a run's reduction.
+    axis = window._normalize_vector_axis(plot_state.get("polarization_axis"))
+    chips = plot_state.get("projection_selection") or ()
+    if axis is None and len(chips) == 1:
+        axis = window._normalize_vector_axis(chips[0])
+    if axis is not None and axis != "ALL":
+        window._select_projection(window._selected_or_current_datasets(), axis)
     window._plot_panel.restore_state(plot_state, current_dataset)
     window._auto_enable_rrf_for_active_project()
     yield "Restoring views…"
@@ -184,12 +192,11 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
         window._fit_panel.set_dataset(window._single_fit_dataset(current_dataset))
     window._update_selected_datasets()
 
-    restored_axis = window._normalize_vector_axis(plot_state.get("polarization_axis"))
     rotating = (
         window._plot_workspace.active_view() == "fb_asymmetry"
         and window._plot_panel.frame_rotating()
     )
-    if restored_axis == "ALL" or rotating:
+    if axis == "ALL" or rotating:
         # The ordinary plot restore cannot render a vector cohort before its chips are bound.
         window._render_current_selection_plot()
         window._refresh_vector_axis_selector()

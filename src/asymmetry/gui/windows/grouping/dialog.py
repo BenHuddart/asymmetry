@@ -343,12 +343,12 @@ class GroupingDialog(TimingControls, QDialog):
         self._initial_assignments: dict[int, str] = {}
         self._session_assignments: dict[int, str] = {}
         #: Stored profile names deleted this session (committed on Apply).
-        self._deleted_profiles: list[str] = []
+        self._deleted_profiles: dict[ProfileFingerprint, dict[str, str]] = {}
         #: Names of profiles created this session (New…/Duplicate…). They are
         #: registered in ``self._project_profiles`` immediately so they persist
         #: in the selector and Assign-to menu; Apply commits them, Cancel
         #: drops them with the dialog.
-        self._session_created: list[str] = []
+        self._session_created: set[tuple[ProfileFingerprint, str]] = set()
         #: The stored name of the draft before an in-session rename, if any.
         self._renamed_from: str | None = None
         #: Pending per-fingerprint default-profile choice, keyed by fingerprint
@@ -1349,18 +1349,17 @@ class GroupingDialog(TimingControls, QDialog):
         return out
 
     def _profiles_for_fingerprint(self) -> list[GroupingProfile]:
-        """Project profiles matching the editor's current fingerprint.
-
-        Profiles deleted this session are filtered out — the deletion is
-        committed on Apply, but the editor must stop offering them at once.
-        """
-        if self._fingerprint is None:
-            return []
-        return [
-            p
-            for p in self._project_profiles
-            if p.fingerprint.matches(self._fingerprint) and p.name not in self._deleted_profiles
-        ]
+        """Offer the current fingerprint's profiles until their staged deletion."""
+        return (
+            [
+                p
+                for p in self._project_profiles
+                if p.fingerprint.matches(self._fingerprint)
+                and p.name not in self._deleted_profiles.get(self._fingerprint, {})
+            ]
+            if self._fingerprint is not None
+            else []
+        )
 
     # -- run→profile assignment + default profile (schema v17) -----------
 
@@ -1554,9 +1553,8 @@ class GroupingDialog(TimingControls, QDialog):
         # A pending rename belongs to the outgoing fingerprint's draft; the
         # switch already confirmed discarding uncommitted edits.
         self._renamed_from = None
-        # Re-seed every form control, scope panel, preset list, and preview; the
-        # scope panel is repopulated for the new instrument's runs by
-        # _reseed_form_from_draft → _refresh_scope_panel below.
+        # The override seed belongs to the incoming scope's selected run.
+        self._refresh_scope_panel()
         self._reseed_form_from_draft()
         self._rebuild_instrument_combo()
         # Select the new instrument's first run in the scope panel (drives the
@@ -1903,7 +1901,7 @@ class GroupingDialog(TimingControls, QDialog):
             # as a session profile in its current form state — so no prompt.
             self._sync_draft_from_form()
             self._project_profiles.append(GroupingProfile.from_dict(self._draft.to_dict()))
-            self._session_created.append(self._draft_name)
+            self._session_created.add((self._fingerprint_key(), self._draft_name))
         elif not self._confirm_discard_before_switch():
             self._select_profile_in_combo(self._draft_name)
             return
@@ -1929,7 +1927,7 @@ class GroupingDialog(TimingControls, QDialog):
         # the existing default keeps the ★ (see _stored_default_name).
         registered.active = not self._profiles_for_fingerprint()
         self._project_profiles.append(registered)
-        self._session_created.append(name)
+        self._session_created.add((self._fingerprint_key(), name))
         # The creation itself is registered (and guarded via the structural
         # check), so the draft starts clean; edits dirty it as usual.
         self._draft_dirty = False
@@ -1963,26 +1961,23 @@ class GroupingDialog(TimingControls, QDialog):
             )
             return
         old_name = self._draft_name
-        if old_name in self._session_created:
-            # A session-created profile renames in place — nothing is stored
-            # in the project yet, so there is no rename to record.
-            assert self._fingerprint is not None
-            self._session_created[self._session_created.index(old_name)] = name
+        key = self._fingerprint_key()
+        if (key, old_name) in self._session_created:
+            self._session_created.remove((key, old_name))
+            self._session_created.add((key, name))
             for profile in self._project_profiles:
-                if profile.fingerprint.matches(self._fingerprint) and profile.name == old_name:
+                if profile.fingerprint.matches(key) and profile.name == old_name:
                     profile.name = name
         elif self._renamed_from is None and old_name in self._stored_names_for_fingerprint():
             # Chained renames keep the original stored name.
             self._renamed_from = old_name
         self._draft_name = name
         self._draft.name = name
-        key = self._fingerprint_key()
         if self._default_names.get(key) == old_name or self._current_default_name() == old_name:
             self._default_names[key] = name
-        # Carry every reference to the old name across the working maps.
         for mapping in (self._initial_assignments, self._session_assignments):
-            for rn, assigned in list(mapping.items()):
-                if assigned == old_name:
+            for rn in self._scope_panel.assignments():
+                if mapping.get(rn) == old_name:
                     mapping[rn] = name
         self._scope_panel.rename_profile(old_name, name)
         self._draft_dirty = True
@@ -2029,7 +2024,9 @@ class GroupingDialog(TimingControls, QDialog):
             )
             return
         affected = sorted(
-            rn for rn, assigned in self._session_assignments.items() if assigned == display_name
+            rn
+            for rn, assigned in self._scope_panel.assignments().items()
+            if assigned == display_name
         )
         if affected:
             noun = "run" if len(affected) == 1 else "runs"
@@ -2055,23 +2052,19 @@ class GroupingDialog(TimingControls, QDialog):
             if answer != QMessageBox.StandardButton.Yes:
                 return
             target = others[0]
-        if stored_name in self._session_created:
-            # Never stored in the project: dropping it from the working list
-            # is the whole deletion.
-            assert self._fingerprint is not None
-            self._session_created.remove(stored_name)
+        key = self._fingerprint_key()
+        if (key, stored_name) in self._session_created:
+            self._session_created.remove((key, stored_name))
             self._project_profiles = [
                 p
                 for p in self._project_profiles
-                if not (p.fingerprint.matches(self._fingerprint) and p.name == stored_name)
+                if not (p.fingerprint.matches(key) and p.name == stored_name)
             ]
         else:
-            self._deleted_profiles.append(stored_name)
+            self._deleted_profiles.setdefault(key, {})[stored_name] = target
         self._renamed_from = None
-        for rn, assigned in list(self._session_assignments.items()):
-            if assigned == display_name:
-                self._session_assignments[rn] = target
-        key = self._fingerprint_key()
+        for rn in affected:
+            self._session_assignments[rn] = target
         if self._current_default_name() == display_name:
             self._default_names[key] = target
         self._scope_panel.remove_profile(display_name, target)
@@ -5229,7 +5222,7 @@ class GroupingDialog(TimingControls, QDialog):
         # A session-created profile that is the current draft carries its live
         # edits in the draft, not the registered working copy — sync it back so
         # ``created_profiles`` below reports the edited state.
-        if self._draft_name in self._session_created and self._fingerprint is not None:
+        if (self._fingerprint, self._draft_name) in self._session_created:
             for index, profile in enumerate(self._project_profiles):
                 if profile.fingerprint.matches(self._fingerprint) and (
                     profile.name == self._draft_name
@@ -5286,11 +5279,13 @@ class GroupingDialog(TimingControls, QDialog):
             "newly_assigned": {int(rn): str(name) for rn, name in self._newly_assigned().items()},
             "default_profile": self._current_default_name(),
             "renamed_from": self._renamed_from,
-            "deleted_profiles": list(self._deleted_profiles),
+            "deleted_profiles": {
+                key: dict(deleted) for key, deleted in self._deleted_profiles.items()
+            },
             "created_profiles": [
                 GroupingProfile.from_dict(p.to_dict())
                 for p in self._project_profiles
-                if p.name in self._session_created
+                if (p.fingerprint, p.name) in self._session_created
             ],
         }
 

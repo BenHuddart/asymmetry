@@ -126,13 +126,12 @@ def saved_fit_observations(
         return ()
     bunch = window._plot_panel.get_bunch_factor()
     snapshot = window._frame_snapshot(source) if projection in ROTATED_PROJECTIONS else None
-    if (
+    if bunch == 1 and projection not in ROTATED_PROJECTIONS and binding == active:
+        current = window._single_fit_source(source, projection)
+    elif (
         bunch == 1
         and projection not in ROTATED_PROJECTIONS
-        and (
-            binding == active
-            or projection in (None, window._vector_axis_state_for_dataset(source)[1])
-        )
+        and projection in (None, window._vector_axis_state_for_dataset(source)[1])
     ):
         current = source
     else:

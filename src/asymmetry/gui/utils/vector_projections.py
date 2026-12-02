@@ -4,7 +4,13 @@ from dataclasses import replace
 from functools import partial
 
 from asymmetry.core import computation
-from asymmetry.core.instrument import derive_projection_pairs
+from asymmetry.core.instrument import (
+    PROJECTION_TINTS,
+    TRANSVERSE_PROJECTION_TINTS,
+    active_projection_pairs,
+    projection_memberships,
+)
+from asymmetry.core.project.profiles import profile_fingerprint_for_run
 from asymmetry.core.transform.background import resolve_background_mode, resolve_facility
 from asymmetry.core.transform.corrections import CorrectionUnavailableError
 from asymmetry.core.transform.preparation import observation_histograms
@@ -21,6 +27,42 @@ from asymmetry.gui.utils.reduction_cache import prepare_histogram_operation
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
 
 
+def view_projection_memberships(datasets):
+    """Use the recorded instrument and applied pair to place each run in the view."""
+    return projection_memberships(
+        [
+            dict(ds.run.grouping, instrument=profile_fingerprint_for_run(ds.run).instrument)
+            if ds.run is not None
+            else {}
+            for ds in datasets
+        ]
+    )
+
+
+def projection_specs(datasets, labels):
+    """Choose view colours from the active runs, then the instrument palette."""
+    tints = {}
+    for ds in datasets:
+        if ds.run is not None:
+            for projection in ds.run.grouping.get("projections") or ():
+                if (
+                    isinstance(projection, dict)
+                    and projection.get("label")
+                    and projection.get("tint")
+                ):
+                    tints.setdefault(str(projection["label"]), str(projection["tint"]))
+    specs = [{"label": label} for label in labels]
+    for spec in specs:
+        label = spec["label"]
+        if (
+            tint := tints.get(label)
+            or PROJECTION_TINTS.get(label)
+            or TRANSVERSE_PROJECTION_TINTS.get(label)
+        ):
+            spec["tint"] = tint
+    return specs
+
+
 def vector_axis_datasets(
     datasets, labels, memberships, reference_resolver, parent, *, prepare_project=None
 ):
@@ -33,9 +75,7 @@ def vector_axis_datasets(
             continue
         run = dataset.run
         grouping = run.grouping
-        pairs = derive_projection_pairs(
-            grouping["groups"], grouping.get("group_names"), grouping.get("projections")
-        )
+        pairs = active_projection_pairs(grouping)
         if len(pairs) < 2:
             axis_map[selected[0]].append(dataset)
             continue

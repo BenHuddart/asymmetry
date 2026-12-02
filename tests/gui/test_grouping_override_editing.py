@@ -445,7 +445,7 @@ def test_delete_profile_reassigns_runs_and_switches_draft(
 
     assert dialog._draft_name == "Sample B"
     profile_result = dialog.get_profile_result()
-    assert profile_result["deleted_profiles"] == ["Sample A"]
+    assert profile_result["deleted_profiles"] == {dialog._fingerprint: {"Sample A": "Sample B"}}
     assert profile_result["assignments"] == {1: "Sample B", 2: "Sample B"}
     assert profile_result["newly_assigned"] == {1: "Sample B", 2: "Sample B"}
     assert profile_result["default_profile"] == "Sample B"
@@ -469,7 +469,7 @@ def test_delete_refuses_the_last_profile(
     dialog._on_delete_profile()
 
     assert warnings and "only profile" in warnings[0]
-    assert dialog.get_profile_result()["deleted_profiles"] == []
+    assert dialog.get_profile_result()["deleted_profiles"] == {}
 
 
 def test_released_run_chip_names_its_base_profile(qapp: QApplication) -> None:
@@ -501,7 +501,7 @@ def test_created_profile_persists_in_selector(
     assert dialog._load_stored_profile_into_draft("Sample C")
     result = dialog.get_profile_result()
     assert [p.name for p in result["created_profiles"]] == ["Sample C"]
-    assert result["deleted_profiles"] == []
+    assert result["deleted_profiles"] == {}
 
 
 def test_created_profile_edits_are_reported_on_apply(
@@ -537,7 +537,7 @@ def test_created_profile_delete_leaves_no_deletion_record(
     dialog._on_delete_profile()
 
     result = dialog.get_profile_result()
-    assert result["deleted_profiles"] == []
+    assert result["deleted_profiles"] == {}
     assert result["created_profiles"] == []
     names = [dialog._profile_combo.itemData(i) for i in range(dialog._profile_combo.count())]
     assert "Sample C" not in names

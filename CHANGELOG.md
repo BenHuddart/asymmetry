@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Reassigning a run to a grouping profile applies that profile's detector
+  pair and the run's timing for those channels. A failed or canceled move
+  keeps the prior assignment and reduction.
+
 - Keep the exact time bins when opening and refitting a saved single fit on
   matching inputs, even when the displayed fit bounds are rounded.
 

@@ -215,6 +215,7 @@ def apply_grouping_to_dataset(
     reference_resolver,
     timing_search,
     constituent_timing_search,
+    authored_pair=False,
     capture_observation=histogram_observation,
     cancel_check=None,
 ) -> tuple[bool, dict[str, CorrectionOutcomes]]:
@@ -236,7 +237,7 @@ def apply_grouping_to_dataset(
         return True, {str(PeriodMode.RED): CorrectionOutcomes()}
     existing_grouping = dict(run.grouping) if isinstance(run.grouping, dict) else {}
 
-    selection = grouping_selection(candidate, grouping_result)
+    selection = grouping_selection(candidate, grouping_result, authored_pair=authored_pair)
     if selection is None:
         return False, {}
     groups = selection.groups
@@ -244,7 +245,9 @@ def apply_grouping_to_dataset(
     forward_idx, backward_idx = selection.indices
     group_names_for_axis, projections_to_store = selection.group_names, selection.projections
     axis_pairs, vector_axis = selection.axis_pairs, selection.axis
-    vector_alphas = resolve_vector_alpha_values(grouping_result, existing_grouping)
+    vector_alphas = resolve_vector_alpha_values(
+        grouping_result, None if authored_pair else existing_grouping
+    )
 
     if not run.histograms:
         source_time, source_asymmetry, source_error = _grouping_source_arrays(dataset)
