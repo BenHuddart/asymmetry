@@ -103,7 +103,11 @@ def grouping_selection(
     projections = request.get("projections")
     axes = derive_projection_pairs(groups, names, projections)
     axis = normalize_grouping_axis(request.get("vector_axis", existing.get("vector_axis")))
-    if axes and not authored_pair:
+    if authored_pair:
+        matching = [label for label, projected in axes.items() if projected == pair]
+        if axis not in matching:
+            axis = matching[0] if len(matching) == 1 else None
+    elif axes:
         if axis not in axes:
             axis = "P_z" if "P_z" in axes else next(iter(axes))
         pair = axes[axis]
@@ -275,16 +279,37 @@ def _acquired_timing(run, grouping, period):
     return run.histograms, metadata
 
 
+class TimeZeroDetectionCancelledError(ValueError):
+    """The user canceled preparation of acquired-channel timing."""
+
+
+def profile_followers_to_reassign(result):
+    """Run numbers and destinations that require a successful new reduction."""
+    moved = set(result.get("newly_assigned", {})) | set(result.get("newly_reattached", ()))
+    assignments = result.get("assignments", {})
+    return {
+        number: assignments.get(number) or result["profile"].name
+        for number in moved.difference(result.get("released", ()))
+    }
+
+
+def prepare_profile_reassignment_timing(run, profile, search):
+    """Prepare the target profile's clock using its authored pair on this run."""
+    request = profile_grouping_request(profile, run, retain_acquired=False)
+    searches = GroupingTimingSearches()
+    searches.prepare(run, request, search, authored_pair=True)
+    return searches
+
+
 def prepare_dialog_grouping_timing(
     datasets, request, result, profiles, *, search, mapping, all_datasets
 ):
     """Prepare all the accepted dialog's timing consumers against their own raw acquisitions."""
     result = result or {}
-    assigned = result.get("assignments", {})
-    moved = set(result.get("newly_assigned", {})) | set(result.get("newly_reattached", []))
+    moved = profile_followers_to_reassign(result)
     overrides = result.get("override_edits", {})
     edited = result.get("profile")
-    available = [*(result.get("created_profiles") or ()), *profiles]
+    available = [*([edited] if edited else ()), *(result.get("created_profiles") or ()), *profiles]
     selected = request.get("run_numbers")
     if selected is not None:
         selected = set(map(int, selected))
@@ -297,30 +322,25 @@ def prepare_dialog_grouping_timing(
         if number == result.get("instrument_choice_run_number"):
             run = replace(run, instrument_choice=result["instrument_choice"])
         requests = []
-        named_request = None
+        if number in moved:
+            profile = named_profile_for_run(available, moved[number], run)
+            if profile is not None:
+                try:
+                    timing[number] = prepare_profile_reassignment_timing(run, profile, search)
+                except TimeZeroDetectionCancelledError:
+                    raise
+                except (ValueError, OSError) as exc:
+                    timing[number] = exc
+            continue
         if selected is None or number in selected:
             requests.append(request)
         if number in overrides:
             requests.append(overrides[number])
-        name = assigned.get(number)
-        if (
-            edited is not None
-            and name
-            and number in moved
-            and number not in result.get("released", ())
-            and name != edited.name
-        ):
-            profile = named_profile_for_run(available, name, run)
-            if profile is not None:
-                named_request = profile_grouping_request(profile, run, retain_acquired=False)
-                requests.append(named_request)
         typed = [item for item in requests if "t0_policy" in item]
         if typed:
             searches = GroupingTimingSearches()
             for item in typed:
                 searches.prepare(run, item, search)
-            if named_request is not None:
-                searches.prepare(run, named_request, search, authored_pair=True)
             timing[number] = searches
     mapped = (
         prepare_mapped_grouping_timing(

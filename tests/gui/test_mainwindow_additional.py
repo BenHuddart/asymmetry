@@ -7466,7 +7466,8 @@ def test_apply_profile_assignments_reresolves_moved_runs(
         "assignments": {7104: "Sample A", 7105: "Sample B"},
         "newly_assigned": {7105: "Sample B"},
     }
-    updated = mainwindow._apply_profile_assignments([ds_a, ds_b], profile_result)
+    updated, failures = mainwindow._apply_profile_assignments([ds_a, ds_b], profile_result)
+    assert not failures
 
     assert updated == [7105]
     assert ds_a.metadata.get("grouping_profile") == "Sample A"
@@ -7596,22 +7597,6 @@ def test_reconcile_grouping_overrides_flags_metadata(mainwindow: MainWindow) -> 
     assert ds_b.metadata.get("grouping_overrides") is True
     # The released run records the profile it was released from (its base).
     assert ds_b.metadata.get("grouping_profile") == "P"
-
-
-def test_reconcile_reattach_assigns_run_back_to_profile(mainwindow: MainWindow) -> None:
-    """Reattach clears the override flag and records the profile assignment."""
-    ds = _make_dataset(7503, with_grouping=True)
-    ds.metadata["grouping_overrides"] = True
-    ds.metadata["grouping_profile"] = "Old"
-    profile = _grouping_profile_from(ds, "P")
-    profile_result = {
-        "profile": profile,
-        "newly_released": set(),
-        "newly_reattached": {7503},
-    }
-    mainwindow._reconcile_grouping_overrides([ds], profile_result)
-    assert ds.metadata.get("grouping_overrides") in (None, False)
-    assert ds.metadata.get("grouping_profile") == "P"
 
 
 def test_apply_grouping_override_edits_writes_only_that_run(mainwindow: MainWindow) -> None:

@@ -215,6 +215,7 @@ def apply_grouping_to_dataset(
     reference_resolver,
     timing_search,
     constituent_timing_search,
+    authored_pair=False,
     capture_observation=histogram_observation,
     cancel_check=None,
 ) -> tuple[bool, dict[str, CorrectionOutcomes]]:
@@ -236,7 +237,7 @@ def apply_grouping_to_dataset(
         return True, {str(PeriodMode.RED): CorrectionOutcomes()}
     existing_grouping = dict(run.grouping) if isinstance(run.grouping, dict) else {}
 
-    selection = grouping_selection(candidate, grouping_result)
+    selection = grouping_selection(candidate, grouping_result, authored_pair=authored_pair)
     if selection is None:
         return False, {}
     groups = selection.groups

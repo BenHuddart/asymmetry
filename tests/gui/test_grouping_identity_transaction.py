@@ -485,6 +485,7 @@ def test_auto_timing_broadcast_uses_each_followers_acquisition(qapp):
 @pytest.mark.parametrize("during_broadcast", [False, True])
 def test_grouping_timing_cancel_leaves_all_existing_state(qapp, monkeypatch, during_broadcast):
     import asymmetry.gui.mainwindow as mainwindow_module
+    from asymmetry.core.project.grouping_timing import TimeZeroDetectionCancelledError
 
     first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
     window = MainWindow()
@@ -492,10 +493,6 @@ def test_grouping_timing_cancel_leaves_all_existing_state(qapp, monkeypatch, dur
         window._data_browser.add_dataset(dataset)
     first.metadata["grouping_profile"] = "GPS"
     second.metadata.update(grouping_profile="GPS", grouping_overrides=True)
-    profile = profile_from_payload(
-        first.run.grouping, "GPS", profile_fingerprint_for_run(first.run), active=True
-    )
-    window._grouping_profiles = [profile]
     request = {
         "run_numbers": [4700, 4701],
         "groups": first.run.grouping["groups"],
@@ -504,6 +501,10 @@ def test_grouping_timing_cancel_leaves_all_existing_state(qapp, monkeypatch, dur
         "t0_policy": {"mode": "auto_detect"},
         "good_window_policy": {"mode": "from_file"},
     }
+    profile = profile_from_payload(
+        request, "GPS", profile_fingerprint_for_run(first.run), active=True
+    )
+    window._grouping_profiles = [profile]
 
     class AcceptedDialog:
         DialogCode = QDialog.DialogCode
@@ -534,7 +535,7 @@ def test_grouping_timing_cancel_leaves_all_existing_state(qapp, monkeypatch, dur
     def search(histograms, metadata, **kwargs):
         calls.append(metadata["run_number"])
         if len(calls) == 2:
-            raise ValueError("Time-zero detection canceled.")
+            raise TimeZeroDetectionCancelledError("Time-zero detection canceled.")
         return find_t0_for_run(histograms, metadata)
 
     monkeypatch.setattr(mainwindow_module, "GroupingDialog", AcceptedDialog)

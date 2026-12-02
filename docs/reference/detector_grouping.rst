@@ -199,18 +199,25 @@ the run's fingerprint matches a profile.
 Assigning runs to profiles
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Which profile a run follows is an explicit, per-run **assignment**. It can be
-changed in two places, and both apply the target profile's settings to the
-moved runs immediately:
+Which profile a run follows is an explicit, per-run **assignment**. Change it
+in either of these places:
 
-* **Grouping window** — select runs in the scope panel and press
-  **Assign to ▸**, which lists every profile of the instrument. Assigning a
-  *released* run does not drop its override; it only retargets the base
-  profile that Reattach returns it to.
-* **Data Browser** — select any number of runs and choose **Assign Grouping
-  Profile** from the context menu; the runs' current profile is checked. The
-  submenu appears once the selected runs' instrument has at least two
-  profiles.
+* **Grouping** — select runs in the scope panel, choose a profile under
+  **Assign to ▸**, then click **Apply**.
+* **Data Browser** — select runs and choose a profile under **Assign Grouping
+  Profile** in the context menu. The current profile is checked when all
+  selected runs follow the same profile. The submenu appears once the selected
+  runs' instrument has at least two compatible profiles.
+
+For each following run, reassignment applies the target profile's Forward and
+Backward groups and resolves time zero from the selected channels of that run's
+acquisition using the target profile's timing policy. A successful move saves
+the new assignment with the project. If the pair cannot be applied or timing
+preparation is canceled, the run keeps its prior assignment and reduction.
+The status bar shows the reason and the log lists failed assignments.
+
+Reassigning a *released* run changes the base profile used by **Reattach**.
+Its current reduction continues to use its own grouping and timing overrides.
 
 Every **non-default** profile of a multi-profile instrument carries its own
 **identity colour**, assigned from a fixed palette when the profile is first

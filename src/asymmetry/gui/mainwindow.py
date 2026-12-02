@@ -181,9 +181,12 @@ from asymmetry.core.project.grouping_request import (
     persistent_grouping_for_run,
 )
 from asymmetry.core.project.grouping_timing import (
+    TimeZeroDetectionCancelledError,
     mapping_siblings,
     normalize_grouping_axis,
     prepare_dialog_grouping_timing,
+    prepare_profile_reassignment_timing,
+    profile_followers_to_reassign,
     timing_search_options,
 )
 from asymmetry.core.project.profiles import (
@@ -2232,7 +2235,7 @@ class MainWindow(QMainWindow):
             specs.append(spec)
         return specs
 
-    def _refresh_vector_axis_selector(self, *, redraw: bool = True) -> None:
+    def _refresh_vector_axis_selector(self, *, redraw: bool = True, reassigned=None) -> None:
         """Show/hide and synchronize the projection chip bar."""
         if not hasattr(self._plot_panel, "set_projections"):
             return
@@ -2290,7 +2293,10 @@ class MainWindow(QMainWindow):
             for lbl in self._plot_panel.remembered_projection_selection(memory_key)
             if lbl in labels
         ]
-        if remembered:
+        if reassigned and any(ds.run_number in reassigned for ds in targets):
+            reduced = {ds.run.grouping.get("vector_axis") for ds in targets if ds.run is not None}
+            chosen = [first_axis] if reduced == {first_axis} else labels
+        elif remembered:
             chosen = remembered
         elif prior:
             chosen = prior
@@ -2305,9 +2311,9 @@ class MainWindow(QMainWindow):
 
         self._plot_panel.set_projections(specs, chosen, memory_key=memory_key)
         axis = self._normalize_vector_axis(self._plot_panel.get_current_polarization_axis())
-        if axis == current_axis:
-            return
-        if self._select_projection(targets, axis) is not None and redraw:
+        if reassigned is None and axis != current_axis:
+            if self._select_projection(targets, axis) is None or not redraw:
+                return
             self._render_current_selection_plot()
 
     def _refresh_time_view_selector(self) -> None:
@@ -3672,8 +3678,8 @@ class MainWindow(QMainWindow):
                     )
                     if inherited_profile is not None:
                         try:
-                            resolved = self._resolve_named_profile_for_run(
-                                inherited_profile.name, dataset.run
+                            resolved = self._resolve_grouping_profile(
+                                inherited_profile, dataset.run
                             )
                             self._apply_grouping_settings_to_dataset(dataset, resolved)
                         except InvalidGroupingError as exc:
@@ -4153,8 +4159,8 @@ class MainWindow(QMainWindow):
         for warning in dialog.t0_apply_warnings:
             self._log_panel.log(f"Time zero: {warning}", tag="grouping")
 
-        override_updated_runs: list[int] = []
-        reassigned_runs: list[int] = []
+        override_updated_runs, reassigned_runs, assignment_failures = [], [], []
+        moved_followers = {}
         if profile_result is not None:
             edited_profile = profile_result["profile"]
             # Referenced new profiles exist before assignments are applied.
@@ -4169,12 +4175,6 @@ class MainWindow(QMainWindow):
                 default_profile=profile_result.get("default_profile"),
                 renamed_from=profile_result.get("renamed_from"),
             )
-            deleted_profiles = profile_result.get("deleted_profiles") or []
-            if deleted_profiles:
-                self._delete_grouping_profiles(
-                    deleted_profiles,
-                    fingerprint=profile_result["profile"].fingerprint,
-                )
             identity_edit = profile_result.get("instrument_choice")
             if identity_edit is not None:
                 selected_dataset = next(
@@ -4187,9 +4187,13 @@ class MainWindow(QMainWindow):
             override_updated_runs = self._apply_grouping_override_edits(
                 dialog_datasets, profile_result, timing
             )
-            reassigned_runs = self._apply_profile_assignments(
+            moved_followers = profile_followers_to_reassign(profile_result)
+            reassigned_runs, assignment_failures = self._apply_profile_assignments(
                 dialog_datasets, profile_result, timing
             )
+            retained = {self._dataset_assigned_profile_name(ds) for ds in dialog_datasets}
+            if deleted := set(profile_result.get("deleted_profiles", ())) - retained:
+                self._delete_grouping_profiles(deleted, fingerprint=edited_profile.fingerprint)
 
         # An empty authored run list applies the shared profile to no runs.
         raw_run_numbers = grouping_result.get("run_numbers")
@@ -4210,7 +4214,8 @@ class MainWindow(QMainWindow):
         skip_reasons: list[str] = []
 
         for dataset in dialog_datasets:
-            if run_numbers is not None and int(dataset.run_number) not in run_numbers:
+            number = int(dataset.run_number)
+            if number in moved_followers or (run_numbers is not None and number not in run_numbers):
                 continue
             try:
                 applied, outcomes = self._apply_grouping_settings_to_dataset(
@@ -4248,8 +4253,9 @@ class MainWindow(QMainWindow):
                 mapping, grouping_result, timing_searches=mapped_timing
             )
 
+        reduced_moves = set(reassigned_runs) & moved_followers.keys()
         if (
-            updated > 0
+            (updated or reduced_moves)
             and combined_target_run_number is not None
             and hasattr(
                 self._data_browser,
@@ -4266,23 +4272,14 @@ class MainWindow(QMainWindow):
                     self._current_dataset = rebuilt_combined_dataset
                     self._fit_panel.set_dataset(self._single_fit_dataset(rebuilt_combined_dataset))
 
-        if profile_result is not None and (updated == 0 and not override_updated_runs):
-            # Structural-only apply (rename/delete/default/assignments with no
-            # payload change): the project still changed.
+        if profile_result is not None or updated:
             self._mark_dirty()
-        if updated > 0 or override_updated_runs or reassigned_runs:
-            self._mark_dirty()
-            self._data_browser._rebuild_table()
-            self._render_current_selection_plot()
-            self._refresh_vector_axis_selector()
+        if updated or override_updated_runs or reassigned_runs:
+            self._refresh_after_grouping(
+                reduced_moves if moved_followers or reassigned_runs else None
+            )
             self._invalidate_fft_after_regroup(
-                sorted(
-                    {
-                        *updated_run_numbers,
-                        *(int(r) for r in (override_updated_runs or [])),
-                        *(int(r) for r in (reassigned_runs or [])),
-                    }
-                )
+                sorted(set(updated_run_numbers + override_updated_runs) | reduced_moves)
             )
 
         deadtime_msg = "off"
@@ -4308,15 +4305,15 @@ class MainWindow(QMainWindow):
             overridden = len(profile_result.get("released", set()))
             parts = [f"Grouping profile '{profile_name}' applied to {updated} run(s)"]
             if override_updated_runs:
-                runs = ", ".join(str(r) for r in override_updated_runs)
-                noun = "override" if len(override_updated_runs) == 1 else "overrides"
-                parts.append(f"updated {len(override_updated_runs)} {noun} (run(s) {runs})")
+                runs = ", ".join(map(str, override_updated_runs))
+                parts.append(f"updated grouping overrides on run(s) {runs}")
             if reassigned_runs:
                 runs = ", ".join(str(r) for r in reassigned_runs)
                 parts.append(f"reassigned run(s) {runs} to their new profile")
             if overridden and not override_updated_runs:
                 parts[0] += f" ({overridden} overridden run(s) unchanged)"
             self.statusBar().showMessage("; ".join(parts), 8000)
+        self._report_profile_assignment_failures(assignment_failures)
 
     def _dataset_has_grouping_override(self, dataset) -> bool:
         """An explicit override stays authoritative while its base profile is unavailable."""
@@ -4346,28 +4343,18 @@ class MainWindow(QMainWindow):
         it to. Absent for runs predating v17; resolution then falls back to
         the fingerprint's default profile.
         """
-        metadata = getattr(dataset, "metadata", None)
-        if isinstance(metadata, dict):
-            name = metadata.get("grouping_profile")
-            if name:
-                return str(name)
-        return None
+        name = dataset.metadata.get("grouping_profile")
+        return str(name) if name else None
 
     def _assign_dataset_profile(self, dataset, name: str | None) -> None:
         """Record (or, with ``None``, clear) *dataset*'s profile assignment."""
-        metadata = getattr(dataset, "metadata", None)
-        if not isinstance(metadata, dict):
-            return
         if name:
-            metadata["grouping_profile"] = str(name)
+            dataset.metadata["grouping_profile"] = str(name)
         else:
-            metadata.pop("grouping_profile", None)
+            dataset.metadata.pop("grouping_profile", None)
 
-    def _resolve_named_profile_for_run(self, name, run, *, timing_searches=None):
-        """Resolve the named profile belonging to this run’s fingerprint."""
-        profile = named_profile_for_run(self._grouping_profiles, name, run)
-        if profile is None:
-            return None
+    def _resolve_grouping_profile(self, profile, run, *, timing_searches=None):
+        """Resolve a compatible profile on the run's acquired counts and timing."""
         return resolve_effective_grouping(
             profile,
             run,
@@ -4455,14 +4442,8 @@ class MainWindow(QMainWindow):
             )
         )
 
-    def _delete_grouping_profiles(self, names: list[str], *, fingerprint) -> None:
-        """Remove the *names*d profiles of *fingerprint* from the project.
-
-        Runs assigned to a deleted profile were already reassigned by the
-        grouping dialog (its result's assignment map). Should the deletion
-        remove the fingerprint's default, the first remaining profile is
-        promoted so one default always exists.
-        """
+    def _delete_grouping_profiles(self, names, *, fingerprint) -> None:
+        """Remove profiles after their runs move, retaining a default per fingerprint."""
         doomed = {str(n) for n in names}
         if not doomed:
             return
@@ -4475,68 +4456,44 @@ class MainWindow(QMainWindow):
         if remaining and not any(p.active for p in remaining):
             remaining[0].active = True
 
-    def _apply_profile_assignments(self, datasets, profile_result, timing=None) -> list[int]:
-        """Record assignments and re-resolve moved followers outside the edited profile."""
-        assignments = {
-            int(rn): str(name) for rn, name in (profile_result.get("assignments") or {}).items()
-        }
-        if not assignments:
-            return []
-        edited_name = profile_result["profile"].name
-        released = {int(v) for v in profile_result.get("released", set())}
-        newly_assigned = {int(rn) for rn in (profile_result.get("newly_assigned") or {})}
-        newly_reattached = {int(v) for v in profile_result.get("newly_reattached", set())}
-        by_run = {int(ds.run_number): ds for ds in datasets}
-        for rn, name in assignments.items():
-            dataset = by_run.get(rn)
-            if dataset is not None:
+    def _apply_profile_assignments(self, datasets, result, timing=None):
+        """Apply moved followers and report each rejected reduction."""
+        assignments = result.get("assignments", {})
+        moved = profile_followers_to_reassign(result)
+        reattached = result.get("newly_reattached", ())
+        updated, failures = [], []
+        for dataset in datasets:
+            number = int(dataset.run_number)
+            if name := moved.get(number):
+                prepared = (timing or {}).get(number)
+                if isinstance(prepared, Exception):
+                    failures.append((number, str(prepared)))
+                    continue
+                try:
+                    self._reassign_profile(dataset, name, timing_searches=prepared)
+                except (ValueError, OSError) as exc:
+                    failures.append((number, str(exc)))
+                    continue
+                if number in reattached:
+                    dataset.metadata.pop("grouping_overrides", None)
+                updated.append(number)
+            elif name := assignments.get(number):
                 self._assign_dataset_profile(dataset, name)
-        updated: list[int] = []
-        for rn in sorted(newly_assigned | newly_reattached):
-            if rn in released:
-                continue  # a released run keeps its override payload
-            name = assignments.get(rn)
-            if not name or name == edited_name:
-                continue  # the main apply loop covers the edited profile's runs
-            dataset = by_run.get(rn)
-            if dataset is None or dataset.run is None:
-                continue
-            options = timing_search_options(timing, rn)
-            payload = self._resolve_named_profile_for_run(name, dataset.run, **options)
-            if payload is None:
-                continue
-            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, payload, **options)
-            if not applied:
-                continue
-            if dataset is self._current_dataset:
-                self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
-            updated.append(rn)
-        return sorted(updated)
+                if number in result.get("newly_assigned", ()):
+                    updated.append(number)
+        return sorted(updated), failures
 
-    def _reconcile_grouping_overrides(self, datasets, profile_result: dict) -> None:
-        """Record releases and reattachments without replacing their retained base profile."""
-        profile = profile_result.get("profile")
-        profile_name = profile.name if profile is not None else None
-        assignments = {
-            int(rn): str(name) for rn, name in (profile_result.get("assignments") or {}).items()
-        }
-        newly_released = {int(v) for v in profile_result.get("newly_released", set())}
-        newly_reattached = {int(v) for v in profile_result.get("newly_reattached", set())}
-        by_run = {int(ds.run_number): ds for ds in datasets}
-        for run_number in newly_released:
-            dataset = by_run.get(run_number)
-            if dataset is not None and isinstance(dataset.metadata, dict):
+    def _reconcile_grouping_overrides(self, datasets, result: dict) -> None:
+        """Release selected runs while preserving their chosen base profile."""
+        newly_released = result.get("newly_released", ())
+        assignments = result.get("assignments", {})
+        for dataset in datasets:
+            number = int(dataset.run_number)
+            if number in newly_released:
                 dataset.metadata["grouping_overrides"] = True
-                base = assignments.get(run_number) or profile_name
-                if base:
-                    self._assign_dataset_profile(dataset, base)
-        for run_number in newly_reattached:
-            dataset = by_run.get(run_number)
-            if dataset is not None and isinstance(dataset.metadata, dict):
-                dataset.metadata.pop("grouping_overrides", None)
-                base = assignments.get(run_number) or profile_name
-                if base:
-                    self._assign_dataset_profile(dataset, base)
+                self._assign_dataset_profile(
+                    dataset, assignments.get(number) or result["profile"].name
+                )
 
     def _apply_grouping_override_edits(self, datasets, profile_result, timing=None) -> list[int]:
         """Apply each released run's captured override and return the updated runs."""
@@ -4562,48 +4519,78 @@ class MainWindow(QMainWindow):
             applied_runs.append(int(run_number))
         return sorted(applied_runs)
 
-    def _on_assign_profile_requested(self, run_numbers, profile_name: str) -> None:
-        """Assign *run_numbers* to *profile_name* (Data Browser context menu).
+    def _reassign_profile(self, dataset, name, *, timing_searches=None):
+        """Publish the named profile only after its authored reduction succeeds."""
+        run = dataset.run
+        profile = named_profile_for_run(self._grouping_profiles, name, run) if run else None
+        if profile is None:
+            raise ValueError(f"Grouping profile '{name}' is unavailable for this run.")
+        if timing_searches is None:
+            timing_searches = prepare_profile_reassignment_timing(
+                run, profile, partial(search_t0_with_progress, parent=self)
+            )
+        payload = self._resolve_grouping_profile(profile, run, timing_searches=timing_searches)
+        applied, _ = self._apply_grouping_settings_to_dataset(
+            dataset, PreparedGrouping(payload), timing_searches=timing_searches, authored_pair=True
+        )
+        if not applied:
+            raise ValueError(
+                f"Grouping profile '{name}' does not select two usable detector groups."
+            )
+        self._assign_dataset_profile(dataset, name)
+        if dataset is self._current_dataset:
+            self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
 
-        Following (non-released) runs are re-resolved against the named
-        profile immediately; a released run only retargets the base profile
-        Reattach returns it to — its override payload stays authoritative.
-        """
-        name = str(profile_name)
-        updated: list[int] = []
-        changed = False
-        for rn in run_numbers or []:
+    def _report_profile_assignment_failures(self, failures):
+        if failures:
+            messages = [f"run {number}: {message}" for number, message in failures]
+            for message in messages:
+                self._log_panel.log(f"Grouping profile not assigned for {message}", tag="grouping")
+            self.statusBar().showMessage(f"Grouping profile not assigned for {messages[0]}", 10000)
+
+    def _refresh_after_grouping(self, reassigned):
+        if reassigned is None:
+            self._data_browser._rebuild_table()
+            self._render_current_selection_plot()
+            self._refresh_vector_axis_selector()
+            return
+        # Rebuilding the table preserves its selection and cannot authorize a new projection.
+        with QSignalBlocker(self._data_browser), QSignalBlocker(self._plot_panel):
+            self._data_browser._rebuild_table()
+            self._update_selected_datasets(reassigned=reassigned)
+            self._render_current_selection_plot()
+            self._rebind_single_fit_to_active_projection()
+
+    def _on_assign_profile_requested(self, run_numbers, profile_name: str) -> None:
+        updated, assigned, failures = [], [], []
+        for rn in run_numbers:
             dataset = self._data_browser.get_dataset(int(rn))
             if dataset is None or dataset.run is None:
                 continue
-            if self._dataset_assigned_profile_name(dataset) == name:
+            if self._dataset_assigned_profile_name(dataset) == profile_name:
                 continue
-            self._assign_dataset_profile(dataset, name)
-            changed = True
             if self._dataset_has_grouping_override(dataset):
-                continue
-            payload = self._resolve_named_profile_for_run(name, dataset.run)
-            if payload is None:
-                continue
-            applied, _dt = self._apply_grouping_settings_to_dataset(dataset, payload)
-            if not applied:
-                continue
-            if dataset is self._current_dataset:
-                self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
-            updated.append(int(rn))
-        if not changed:
-            return
-        self._mark_dirty()
-        self._data_browser._rebuild_table()
+                self._assign_dataset_profile(dataset, profile_name)
+            else:
+                try:
+                    self._reassign_profile(dataset, profile_name)
+                except (ValueError, OSError) as exc:
+                    failures.append((int(rn), str(exc)))
+                    if isinstance(exc, TimeZeroDetectionCancelledError):
+                        break
+                    continue
+                updated.append(int(rn))
+            assigned.append(str(rn))
+        if assigned:
+            self._mark_dirty()
+            self._refresh_after_grouping(updated)
+            self._log_panel.log(
+                f"Assigned run(s) {', '.join(assigned)} to grouping profile '{profile_name}'",
+                tag="grouping",
+            )
         if updated:
-            self._render_current_selection_plot()
             self._invalidate_fft_after_regroup(sorted(updated))
-        runs_txt = ", ".join(str(int(r)) for r in run_numbers)
-        suffix = f"; re-resolved {len(updated)} run(s)" if updated else ""
-        self._log_panel.log(
-            f"Assigned run(s) {runs_txt} to grouping profile '{name}'{suffix}",
-            tag="grouping",
-        )
+        self._report_profile_assignment_failures(failures)
 
     def _resolve_grouping_dialog_context(
         self,
@@ -4683,7 +4670,12 @@ class MainWindow(QMainWindow):
     _PER_RUN_NORMALISER_KEYS = PER_RUN_NORMALISER_KEYS
 
     def _apply_grouping_settings_to_dataset(
-        self, dataset, grouping_result: dict | PreparedGrouping, *, timing_searches=None
+        self,
+        dataset,
+        grouping_result: dict | PreparedGrouping,
+        *,
+        timing_searches=None,
+        authored_pair=False,
     ) -> tuple[bool, dict[str, CorrectionOutcomes]]:
         """Apply an interactive edit and publish its result."""
 
@@ -4701,6 +4693,7 @@ class MainWindow(QMainWindow):
             constituent_timing_search=(
                 fallback if timing_searches is None else timing_searches.for_original
             ),
+            authored_pair=authored_pair,
             capture_observation=capture_observation,
         )
         if applied:
@@ -13943,12 +13936,16 @@ class MainWindow(QMainWindow):
                 self._data_browser.custom_values_by_run()
             )
 
-    def _update_selected_datasets(self, *_args, preserve_batch: bool = False) -> None:
+    def _update_selected_datasets(
+        self, *_args, preserve_batch: bool = False, reassigned=None
+    ) -> None:
         """Update the fit panel with currently selected datasets."""
         self._grouped_display.invalidate_stale()
         self._moment_batch.invalidate()
         selected = self._data_browser.get_selected_datasets()
-        updated = self._select_projection(selected, self._current_single_fit_projection())
+        updated = 0
+        if reassigned is None:
+            updated = self._select_projection(selected, self._current_single_fit_projection())
         if updated:
             self._data_browser._rebuild_table()
             selected = self._data_browser.get_selected_datasets()
@@ -13991,7 +13988,7 @@ class MainWindow(QMainWindow):
 
         # Multi-selection render mode depends on the plot-panel Overlay toggle.
         if len(selected) > 1:
-            if updated is not None:
+            if reassigned is None and updated is not None:
                 self._render_current_selection_plot()
             # The frequency view tracks the selection too, so extending/shrinking
             # the selection on the frequency tab refreshes the overlay (the time
@@ -14005,7 +14002,9 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage(self._selection_status_message(selected))
             elif self._current_dataset is not None:
                 self.statusBar().showMessage(f"Viewing run {self._current_dataset.run_label}")
-        if len(selected) > 1 or self._current_dataset is not None:
+        if reassigned is not None:
+            self._refresh_vector_axis_selector(reassigned=reassigned)
+        elif len(selected) > 1 or self._current_dataset is not None:
             self._refresh_vector_axis_selector()
         self._update_status_selection()
         # FFT acts on the selection and the active run.

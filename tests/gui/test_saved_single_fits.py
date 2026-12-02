@@ -879,9 +879,9 @@ def test_reopened_released_run_can_reattach_to_its_profile(unprofiled_run, tmp_p
     restored = reopened._data_browser.get_dataset(42)
     assert restored.metadata["grouping_overrides"]
     assert "Custom grouping" in reopened._data_browser._table.item(0, 0).toolTip()
-    reopened._reconcile_grouping_overrides(
+    assert reopened._apply_profile_assignments(
         [restored], {"profile": profile, "newly_reattached": {42}}
-    )
+    ) == ([42], [])
     assert not restored.metadata.get("grouping_overrides")
     entry = reopened.collect_project_state()["datasets"][0]
     assert "grouping_overrides" not in entry
