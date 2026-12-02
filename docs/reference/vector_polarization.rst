@@ -110,8 +110,10 @@ run matches no projection (a MuSR **Longitudinal** run beside the
 **Transverse (Vector)** grouping, whose detector split differs), the overlay
 falls back to one plain plot without chips.
 
-A fit on a single-pair run always belongs to the run's own asymmetry, even
-when it is selected from a shared projection subplot.
+For a vector run, **Single** and **Fit Wizard** use the plotted detector
+pair and binning of the fit target. Choosing a run in an overlay can restore
+several subplots when the runs' applied pairs differ. A fit on a single-pair
+run uses the run's own asymmetry, including on a shared projection subplot.
 
 The rotating frame
 ~~~~~~~~~~~~~~~~~~

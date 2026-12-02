@@ -4002,16 +4002,11 @@ class PlotPanel(QWidget):
         return None
 
     def set_fit_target_projection(self, label: str | None, *, emit: bool = True) -> None:
-        """Mark *label*'s subplot as the single-fit target and redraw its box.
-
-        The fit target is also the focus for the manual Y-limit controls, so a
-        change re-mirrors the incoming subplot's held limits into the Y fields.
-        """
-        if label is not None and label not in self._subplot_axes_by_polarization:
+        """Select the fit subplot and focus its manual Y limits."""
+        if label == self._fit_target_projection or (
+            label is not None and label not in self._subplot_axes_by_polarization
+        ):
             return
-        changed = label != self._fit_target_projection
-        if not changed:
-            return  # no-op re-click: skip the tight-bbox recompute and redraw
         in_subplots = bool(self._subplot_axes_by_polarization)
         self._fit_target_projection = label
         if in_subplots:
@@ -4026,20 +4021,27 @@ class PlotPanel(QWidget):
         inaxes = getattr(event, "inaxes", None)
         if inaxes is None:
             return None
-        for label, axis in self._subplot_axes_by_polarization.items():
-            if axis is inaxes:
-                return label
-        return None
+        return next(
+            (label for label, ax in self._subplot_axes_by_polarization.items() if ax is inaxes),
+            None,
+        )
 
     def _default_fit_target(self) -> str | None:
-        """Pick a sensible default target: the active single axis, else the first."""
-        order = self._all_mode_axes_order()
-        if not order:
-            return None
+        """Prefer the active axis among displayed subplots."""
+        labels = self._all_mode_axes_order()
         axis = self._current_polarization_axis
-        if axis in order:
-            return axis
-        return order[0]
+        return axis if axis in labels else next(iter(labels), None)
+
+    def plotted_projection_dataset(self, run_number: int, projection: str) -> MuonDataset | None:
+        """Return the run's native observation in the currently displayed subplot."""
+        return next(
+            (
+                ds
+                for ds in self._vector_subplot_datasets.get(projection, ())
+                if ds.run_number == run_number
+            ),
+            None,
+        )
 
     def _clear_fit_target_decoration(self) -> None:
         for artist in self._fit_target_artists:
@@ -4050,11 +4052,7 @@ class PlotPanel(QWidget):
         self._fit_target_artists = []
 
     def _refresh_fit_target_decoration(self) -> None:
-        """Draw a neutral focus ring + 'fit target' pill on the active subplot.
-
-        The ring/pill is *selection* state and is deliberately distinct from the
-        per-projection frame tint (which encodes projection identity).
-        """
+        """Mark the selected subplot with the neutral fit-target ring and pill."""
         if not self._has_mpl:
             return
         self._clear_fit_target_decoration()

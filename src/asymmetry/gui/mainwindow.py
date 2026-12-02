@@ -2209,7 +2209,7 @@ class MainWindow(QMainWindow):
         elif len(passive) < len(targets) or focused_move:
             shared = len(applied) == 1 and len(memberships[first_axis]) == len(targets)
             chosen = [first_axis] if shared else labels
-            if not focused_move and first_axis in remembered:
+            if not focused_move and first_axis in remembered and (shared or len(remembered) > 1):
                 chosen = remembered
         else:
             fallback = current_axis if current_axis in labels else first_axis
@@ -2848,17 +2848,17 @@ class MainWindow(QMainWindow):
 
     def _plot_fit_projections(self, sources, axes) -> None:
         context = self._view_render_context()
-        with (
-            QSignalBlocker(self._plot_panel)
-            if self._restoring_project
-            or (len(sources) > 1 and len(self._passive_projection_targets(sources)) < len(sources))
-            else nullcontext()
-        ):
+        passive = self._restoring_project or (
+            len(sources) > 1 and len(self._passive_projection_targets(sources)) < len(sources)
+        )
+        with QSignalBlocker(self._plot_panel) if passive else nullcontext():
             analyses = self._plot_panel.plot_vector_subplots(axes)
         if analyses is not None and self._view_render_context() == context:
             fit_inputs.remember_plotted_projections(
                 self._fit_dataset_memo, sources, analyses, self._plot_panel.get_bunch_factor()
             )
+            if passive:
+                self._rebind_single_fit_to_active_projection()
 
     def _on_plot_frame_changed(self, _rotating: bool) -> None:
         """Redraw in the chosen frame; Lab returns the runs to the projection shown."""
@@ -10344,14 +10344,7 @@ class MainWindow(QMainWindow):
         self._refresh_global_fit_study_staleness()
 
     def _current_single_fit_projection(self) -> str | None:
-        """Return the projection a single fit should be keyed under, or ``None``.
-
-        A single-axis vector view (``P_x``/``P_y``/``P_z``) keys the fit onto
-        that projection; the ``ALL`` aggregate, a non-vector view, and the
-        frequency domain all key onto the default slot (``None``). Reading the
-        main time plot's axis only in the time domain avoids mis-keying a
-        frequency fit onto a stale polarization axis.
-        """
+        """Key a vector fit by its displayed projection and other fits by the default."""
         if self._plot_workspace.active_domain() != "time":
             return None
         if not hasattr(self._plot_panel, "get_current_polarization_axis"):
@@ -10367,7 +10360,7 @@ class MainWindow(QMainWindow):
             if hasattr(self._plot_panel, "fit_target_projection"):
                 return self._plot_panel.fit_target_projection()
             return None
-        return axis if axis is not None else None
+        return axis
 
     def _single_fit_restore_payload(self, dataset) -> dict | None:
         """Restore the bound saved single or series form, with projection isolation.
@@ -14148,7 +14141,18 @@ class MainWindow(QMainWindow):
 
     def _single_fit_dataset(self, dataset):
         """*dataset*'s crop on the projection the Single tab fits."""
-        return self._get_fit_dataset(dataset, projection=self._current_single_fit_projection())
+        projection = self._current_single_fit_projection()
+        return self._get_fit_dataset(
+            self._single_fit_source(dataset, projection), projection=projection
+        )
+
+    def _single_fit_source(self, dataset, projection):
+        """Read the visible lab subplot when its curve was prepared independently."""
+        panel = self._plot_panel
+        if dataset is not None and projection and projection not in ROTATED_PROJECTIONS:
+            if panel.get_current_polarization_axis() == "ALL" or panel.frame_rotating():
+                return panel.plotted_projection_dataset(dataset.run_number, projection)
+        return dataset
 
     def _get_fit_dataset(
         self,
@@ -14206,17 +14210,10 @@ class MainWindow(QMainWindow):
         )
 
     def _get_full_fit_context(self):
-        """Return the current analysis dataset **uncropped**, plus the fit range.
-
-        The fit panel is only ever handed the crop (``_get_fit_dataset``); this
-        is the accessor the fit wizard uses to analyse the whole record while
-        still knowing what the user's fit range would exclude. A rotated fit
-        target analyses the run's rotated curve; the wizard opens only while the
-        target is fittable, so the run has a frame.
-        """
+        """Give the wizard the same observation as Single with its uncropped range."""
         current = self._current_dataset
         projection = self._current_single_fit_projection()
-        source = current
+        source = self._single_fit_source(current, projection)
         if projection in ROTATED_PROJECTIONS:
             curves = self._rotated_curves(current, self._frame_snapshot(current))
             source = None if curves is None else curves[projection]

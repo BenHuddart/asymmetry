@@ -596,3 +596,96 @@ def test_ordinary_named_mixed_vector_view_keeps_a_cohort(profile_project):
         "Vertical",
     }
     assert (first.effective_recipe, second.effective_recipe) == before
+
+
+@pytest.mark.parametrize("reopen", [False, True])
+def test_single_fit_binds_the_plotted_pair_in_named_all_view(
+    profile_project, monkeypatch, tmp_path, reopen
+):
+    from asymmetry.core.representation import RepresentationType
+    from asymmetry.gui.utils import fit_report
+    from asymmetry.gui.utils.reduction_cache import histogram_array_fingerprints
+
+    first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    for dataset in (first, second):
+        path = tmp_path / f"gps_{dataset.run_number}.bin"
+        path.write_bytes(str(dataset.run_number).encode())
+        dataset.run.source_file = dataset.metadata["source_file"] = str(path)
+    _, target = gps_profiles(profile_project, first, second)
+    sources = {ds.run.source_file: deepcopy(ds) for ds in (first, second)}
+    profile_project._on_assign_profile_requested([second.run_number], target.name)
+    profile_project._data_browser.select_runs([second.run_number])
+    profile_project._plot_panel.set_overlay_enabled(True)
+    profile_project._data_browser.select_runs([first.run_number, second.run_number])
+
+    window = profile_project
+    if reopen:
+        project = tmp_path / "named-all.asymp"
+        state = profile_project.collect_project_state()
+        assert state["plot_state"]["polarization_axis"] == "ALL"
+        save_project(state, project)
+        window = MainWindow()
+        monkeypatch.setattr(
+            window, "_load_file", sample_decoder(lambda path: deepcopy(sources[path]))
+        )
+    try:
+        if reopen:
+            assert window._open_project_file(str(project))
+        assert window._current_dataset.run_number == second.run_number
+        assert window._current_single_fit_projection() == "Longitudinal"
+        plotted = next(
+            ds
+            for ds in window._plot_panel._vector_subplot_datasets["Longitudinal"]
+            if ds.run_number == second.run_number
+        )
+        bound = window._fit_panel.single_dataset()
+        assert bound.metadata["projection"] == "Longitudinal"
+        assert bound.histogram_observation.source.grouping["forward_group"] == 2
+        expected = window._plot_panel.get_fit_dataset(
+            window._plot_panel.get_analysis_dataset(plotted)
+        )
+        assert bound.effective_recipe.identity == expected.effective_recipe.identity
+        for actual, original in zip(observations(bound), observations(expected), strict=True):
+            np.testing.assert_array_equal(actual, original)
+        full, _ = window._get_full_fit_context()
+        assert full.effective_recipe.identity == plotted.effective_recipe.identity
+        live = window._data_browser.get_dataset(second.run_number)
+        representation = window._project_model.representation(
+            live.run_number, RepresentationType.TIME_FB_ASYMMETRY
+        )
+        binding = (live.run_number, representation, "Longitudinal")
+        (reported,) = fit_report.saved_fit_observations(
+            window,
+            binding,
+            active=binding,
+            runs=(live.run,),
+            verification=fit_report.ReportVerification(histogram_array_fingerprints),
+        )
+        assert reported.effective_recipe.identity == plotted.effective_recipe.identity
+        assert_target_pair(live, target.name)
+    finally:
+        if reopen:
+            window._clear_dirty()
+            window.close()
+
+
+def test_remembered_single_axis_does_not_override_different_applied_pairs(profile_project):
+    first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    _, target = gps_profiles(profile_project, first, second)
+    target.forward_group, target.backward_group = 2, 1
+    profile_project._on_assign_profile_requested([second.run_number], target.name)
+    browser, panel = profile_project._data_browser, profile_project._plot_panel
+    panel.set_overlay_enabled(True)
+    browser.select_runs([first.run_number, second.run_number])
+    assert panel.selected_projection_labels() == ["Longitudinal"]
+
+    browser.select_runs([second.run_number])
+    bar = panel._projection_bar
+    bar.set_selected(["Vertical"])
+    bar.selection_changed.emit(bar.selected_labels())
+    assert second.run.grouping["vector_axis"] == "Vertical"
+    browser.select_runs([first.run_number, second.run_number])
+
+    assert panel.selected_projection_labels() == ["Longitudinal", "Vertical"]
+    assert first.run.grouping["vector_axis"] == "Longitudinal"
+    assert second.run.grouping["vector_axis"] == "Vertical"
