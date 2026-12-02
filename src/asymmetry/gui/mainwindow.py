@@ -1145,8 +1145,9 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addActions(closing)
 
-        # Analysis
-        analysis_menu = mb.addMenu("&Analysis")
+        # Python-created menus keep their owned actions valid after QAction.menu() access.
+        analysis_menu = QMenu("&Analysis", mb)
+        mb.addMenu(analysis_menu)
         # So the disabled Global Parameter Fit action's prerequisite tooltip
         # (P2-4) actually shows; QMenu hides action tooltips by default.
         analysis_menu.setToolTipsVisible(True)
@@ -1201,7 +1202,8 @@ class MainWindow(QMainWindow):
         analysis_menu.addAction("Export fit report…", self._on_export_fit_report)
 
         # View
-        view_menu = mb.addMenu("&View")
+        view_menu = QMenu("&View", mb)
+        mb.addMenu(view_menu)
         self._plot_display_menu = view_menu.addMenu("Plot display")
         view_menu.addAction("Reset layout", self._reset_layout)
         scale_menu = view_menu.addMenu("UI Scale")
@@ -1213,8 +1215,6 @@ class MainWindow(QMainWindow):
         view_menu.addSeparator()
         view_menu.addAction("Show Data", self._on_show_data)
         view_menu.addAction("Show Fit", self._on_fit)
-        # Disabled while the active representation has no spectrum-processing
-        # tab (time-domain views); see _apply_inspector_for_domain.
         self._show_fourier_action = view_menu.addAction("Show Fourier", self._on_fourier)
         view_menu.addAction("Show Fit Parameters", self._on_fit_parameters)
         view_menu.addAction("Show Log", self._on_show_log)
@@ -5162,10 +5162,8 @@ class MainWindow(QMainWindow):
         # spectrum tab — otherwise the dock they open would be reclaimed on
         # the next view switch.
         fourier_available = "fourier" in visible_keys
-        for action_name in ("_show_fourier_action", "_fourier_analysis_action"):
-            action = getattr(self, action_name, None)
-            if action is not None:
-                action.setEnabled(fourier_available)
+        self._show_fourier_action.setEnabled(fourier_available)
+        self._fourier_analysis_action.setEnabled(fourier_available)
 
         # Sync _fit_stack page: groups domain surfaces mgfit when grouped data is present,
         # all other domains revert to single-fit so the dock title reads "Fit".

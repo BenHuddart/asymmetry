@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix a Qt error when switching to **MaxEnt** after opening **Fit**.
+
 - Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,
   and project dialogs remember their own folder.
 

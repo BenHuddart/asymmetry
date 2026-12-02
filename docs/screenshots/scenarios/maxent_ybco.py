@@ -4,9 +4,9 @@ Companion to :mod:`docs.screenshots.scenarios.fourier_tf`: the *same*
 vortex-state dataset reconstructed with the maximum-entropy method instead of
 the FFT, for the side-by-side comparison in ``reference/fourier_analysis.rst``.
 
-The scenario loads the YBCO vortex-lattice run, switches to the **MaxEnt**
-domain, and waits for the worker to finish so the screenshot shows the
-retained spectrum and its cycle diagnostics. It
+The scenario loads the YBCO vortex-lattice run, opens **Fit**, clicks
+**MaxEnt** in the toolbar, and waits for the worker to finish. The screenshot
+shows the retained spectrum and its cycle diagnostics. The scenario
 then frames the reconstructed line (excluding the spectral-leakage spikes at
 the transform boundary) and raises the **MaxEnt** inspector tab — the
 reconstruction's own cycle/convergence controls, which are what the
@@ -37,16 +37,15 @@ class MaxEntYbcoScenario(Scenario):
         from asymmetry.gui.mainwindow import MainWindow
 
         window = MainWindow()
-        window._on_fourier()
         window.resizeDocks([window._dock_data_browser], [320], Qt.Orientation.Horizontal)
 
         dataset = with_unused_saturated_detector(make_ybco_vortex_lattice())
         window._data_browser.add_dataset(dataset)
-        window._on_dataset_selected(dataset.run_number)
+        window._data_browser.select_runs([dataset.run_number])
         _process_events_for(milliseconds=120)
 
-        # Enter the MaxEnt domain (enabled once the dataset supports it).
-        window._on_domain_button_clicked("maxent")
+        window._on_fit()
+        window._domain_buttons_by_token["maxent"].click()
         _process_events_for(milliseconds=120)
 
         # Capture the retained iterate and its stop status after refinement.
