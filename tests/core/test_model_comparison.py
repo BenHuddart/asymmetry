@@ -11,6 +11,7 @@ import pytest
 from asymmetry.core import computation
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.data.ratio_validity import RatioReason, RatioValidity
+from asymmetry.core.data.time_window import TIME_WINDOW_ATOL_US
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.engine import FitEngine, FitResult
 from asymmetry.core.fitting.experiment_design import aic_weights
@@ -898,8 +899,18 @@ def test_saved_fit_residuals_use_only_verified_recorded_support(time, lower, dis
         (np.array([0.0996, 0.1004, 0.1008, 0.1014]), (0.0996, 0.1014), (0.100, 0.101)),
         (np.array([0.1000, 0.1004, 0.1008, 0.1010]), (0.1004, 0.1008), (0.100, 0.101)),
         (np.array([0.1002, 0.1202, 0.1402, 0.1602]), (0.1004, 0.170), (0.100, 0.170)),
+        (np.array([-TIME_WINDOW_ATOL_US, 0.02, 0.04]), (0.0002, 0.05), (0.0, 0.05)),
+        (np.array([-0.04, -0.02, TIME_WINDOW_ATOL_US]), (-0.05, -0.0002), (-0.05, 0.0)),
+        (np.array([0, 1, 2]), (0.0002, 2.1), (0.0, 2.1)),
     ],
-    ids=["omitted-centres", "extra-centres", "sparse-extra-centre"],
+    ids=[
+        "omitted-centres",
+        "extra-centres",
+        "sparse-extra-centre",
+        "zero-lower",
+        "zero-upper",
+        "integer-grid",
+    ],
 )
 def test_saved_time_window_recovers_verified_support_without_a_crop_recipe(time, bounds, display):
     data = MuonDataset(time, np.full(time.size, 3.0), np.ones(time.size))

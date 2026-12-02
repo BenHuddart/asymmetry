@@ -446,12 +446,13 @@ def _saved_time_window_candidates(dataset, attribution, window, support_start):
     yield window
 
     first, last = attribution["min"], attribution["max"]
-    time = dataset.time
+    time = np.asarray(dataset.time, dtype=float)
     previous = np.max(time[time < first], initial=-np.inf)
     following = np.min(time[time > last], initial=np.inf)
-    # Leave a rounded request as close as possible to the omitted neighbours.
-    left_margin = TIME_WINDOW_ATOL_US if support_start is None or previous >= support_start else 0
-    right_margin = TIME_WINDOW_ATOL_US if support_start is None or following >= support_start else 0
+    # Round the margin out first so cancellation near 0 µs cannot retain the omitted centre.
+    margin = np.nextafter(TIME_WINDOW_ATOL_US, np.inf)
+    left_margin = margin if support_start is None or previous >= support_start else 0
+    right_margin = margin if support_start is None or following >= support_start else 0
     lower, upper = window
     if lower is not None:
         lower = max(min(lower, first), np.nextafter(previous + left_margin, np.inf))
