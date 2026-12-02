@@ -1309,8 +1309,10 @@ signals and count-domain errors required by the forward model.
 GUI workflow
 ~~~~~~~~~~~~
 
-Open the MaxEnt panel from **Frequency-domain → MaxEnt**: first select the run
-in the F–B asymmetry / time view, then click the **MaxEnt** toolbar button.
+Select the run in **F-B asymmetry**, then click **MaxEnt** in the toolbar's
+**Frequency domain** section. The inspector shows the **MaxEnt** controls even
+when you switch directly from **Fit**. Click **FFT** to show the **Fourier**
+controls, or **F-B asymmetry** to return to the time-domain inspector.
 
 The panel groups its controls as follows:
 
