@@ -148,18 +148,23 @@ Step 2 — Fit each run with a single exponential
 -----------------------------------------------
 
 .. figure:: /_generated/corpus_screenshots/corpus_plateau_exp_fit.png
-   :alt: Converged Exponential + Constant fit on the Ca₃Co₂O₆ 1.0 T run 9044
+   :alt: The Exponential + Constant fit for Ca₃Co₂O₆ run 9044 at 1.0 T,
+      with the decay and background visible over 0–10 µs and the fit range
+      set to 0–16 µs in the Single tab.
    :width: 100%
 
-   A converged ``Exponential + Constant`` fit on the 1.0 T run (9044),
-   displayed bunched ×5 over 0–10 µs. The model line
-   ``A_1*exp(-Lambda*t) + A_bg`` gives an initial asymmetry
-   :math:`A_1 = 8.72\,\%`, a relaxation rate :math:`\lambda = 1.33\;\mu
-   \mathrm{s}^{-1}`, and a background :math:`A_{bg} = 7.23\,\%`. The fit runs
-   on the unbinned 0–16 µs data and converges cleanly.
+   The ``Exponential + Constant`` fit on the 1.0 T run (9044) gives an
+   exponential amplitude :math:`A_1 = 8.66\,\%`, a relaxation rate
+   :math:`\lambda = 1.33\;\mu\mathrm{s}^{-1}`, and a background
+   :math:`A_{bg} = 7.23\,\%`. The toolbar shows **Bunch:** 1, the setting used
+   to fit 0–16 µs. For the screenshot, the plot combines five bins per point
+   and shows 0–10 µs. Changing the plot bunching after the fit marks the saved
+   result **Historical fit**.
 
-Open **Analysis → Fit** and use **Single** for run 9044. Set
-**Fit range** to 0–16 µs and fit ``Exponential + Constant``,
+Load run 9044 and select it in the **Data Browser**. Keep the default
+forward/backward grouping for this longitudinal-field fit and set **Bunch:**
+to 1. Open **Analysis → Fit** and use **Single**. Set **Fit range** to
+0–16 µs and fit ``Exponential + Constant``,
 :math:`A(t) = A_1\,\exp(-\lambda t) + A_{bg}`, consistent with the single-exponential limit
 of the Redfield picture with an additive background. Seed :math:`\lambda`
 high (~9 µs⁻¹) at low field and carry it downward from run to run in field
@@ -170,13 +175,12 @@ baseline from positron spiralling. Each converged run contributes one
 
 .. note::
 
-   The fit-results panel tags this fit's :math:`\chi^2_r = 1.25` (npar = 3,
-   ndof = 991) with the wording *poor*. The verdict is the panel's two-sided
-   goodness-of-fit band (:doc:`/reference/parameter_trending`); with nearly a
-   thousand degrees of freedom, :math:`\chi^2_r=1.25` is a statistically
-   significant excess over unity. Inspect residual structure, model adequacy,
-   and the uncertainty assumptions. Late-time noise alone does not establish
-   why the fit fails the goodness-of-fit criterion.
+   The **RESULTS** card shows :math:`\chi^2_r = 1.2536` and rates the fit
+   **poor**. The fit uses 995 observations and three free parameters, leaving
+   992 degrees of freedom. The reduced χ² exceeds the upper end of the
+   two-sided goodness-of-fit band
+   (:doc:`/reference/assessing_a_fit`). Inspect residual structure, model
+   adequacy, and the uncertainty assumptions.
 
 Step 3 — Build the λ(B) trend
 -----------------------------

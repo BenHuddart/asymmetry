@@ -108,12 +108,11 @@ local field pointing along their initial spin and do not depolarise.
    :math:`A_1 = 21.5` %, a static width :math:`\Delta = 0.394` µs⁻¹, and a
    background :math:`A_{bg} = 5.5` %. That width lands squarely on the
    literature anchor for octahedral muons in copper,
-   :math:`\Delta \approx 0.38`–:math:`0.39` µs⁻¹. The **FIT RESULTS** badge
-   reads *poor* at :math:`\chi^2/\nu = 1.41` (npar = 3, ndof = 2010): the badge
-   applies a strict threshold, but the fit is visually excellent over the whole
-   window. The view is framed to the first 13 µs because past there the
-   zero-field forward/backward asymmetry ratio diverges as its denominator runs
-   down — the noise fan filling the right of the panel.
+   :math:`\Delta \approx 0.38`–:math:`0.39` µs⁻¹. The **χ²ᵣ** indicator
+   beside **Fit** shows 1.45. The **RESULTS** card rates the fit **poor**
+   because the reduced χ² exceeds the expected band for 1599 degrees of
+   freedom. The plot shows the first 13 µs. The noise fan at the right widens
+   as the denominator of the forward/backward asymmetry ratio falls.
 
 The width :math:`\Delta` is a property of the *lattice* — the geometry and
 magnitude of the ⁶³Cu/⁶⁵Cu dipolar fields at the muon site — not of temperature,
@@ -241,6 +240,9 @@ To isolate the hop rate in run 20917 (200 K), the script uses
 ``FitEngine.fit`` with the static width and the baseline fixed. The
 separate temperature-series figure lets both vary. For another sample,
 determine the fixed width from its own static reference.
+
+The script uses the core model's parameter names, ``A0`` and ``baseline``, for
+the quantities the **Fit** panel calls ``A_1`` and ``A_bg``.
 
 .. code-block:: python
 
@@ -384,10 +386,10 @@ components, so the composite collapses to a single amplitude
    The ``Oscillatory × Abragam + Constant`` fit to the EMU 100 G transverse-field
    run ``20885`` (100 K), framed to the first 6 µs so the ~1.4 MHz precession and
    its damping envelope are both resolved. The **PARAMETERS** table reports
-   :math:`f = 1.395` MHz (the expected Larmor frequency at 100 G),
+   :math:`f = 1.395` MHz (near the expected Larmor frequency at 100 G),
    :math:`\varphi = 0.22` rad, a width :math:`\Delta = 0.385` µs⁻¹, and a hop
-   rate :math:`\nu = 0.267` MHz, with :math:`\chi^2/\nu = 1.01`. The fitted
-   :math:`\Delta = 0.385` µs⁻¹ cross-checks the zero-field static width to within
+   rate :math:`\nu = 0.267` MHz. The **χ²ᵣ** indicator beside **Fit** shows
+   1.12. The fitted width cross-checks the zero-field static width to within
    a few percent — the same nuclear-dipolar distribution, seen in a different
    geometry — and the transverse-field hop rate is consistent with the ZF
    dynamic-KT rate at the same temperature, the consistency the guide asks for.

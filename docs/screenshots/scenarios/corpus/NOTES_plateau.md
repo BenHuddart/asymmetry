@@ -15,7 +15,7 @@ internal fields inside it.
 | name | render | intended docs use | requires_fit |
 |---|---|---|---|
 | `corpus_plateau_lf_overlay` | Raw LF spectra at ZF / 0.5 / 1.5 / 3.5 T (runs 9031/9039/9045/9050) overlaid, 0–12 µs. The 3.5 T trace is flat and high (~40 %); low-field traces relax fast and sit lower — the decoupling + asymmetry-recovery picture. | Data-handling / overlay feature; qualitative decoupling. | no |
-| `corpus_plateau_exp_fit` | Converged `Exponential + Constant` fit on the 1.0 T run (9044): **A = 8.72 %, λ = 1.332 µs⁻¹, A_bg = 7.23 %, χ²ᵣ = 1.25**. Display bunched ×5, framed 0–10 µs so the decay + fit dominate. | Core analysis step — the per-run λ that feeds the trend. | **yes** |
+| `corpus_plateau_exp_fit` | Converged `Exponential + Constant` fit on the 1.0 T run (9044): **A₁ = 8.66 %, λ = 1.332 µs⁻¹, A_bg = 7.23 %, χ²ᵣ = 1.2536**. Fit at **Bunch:** 1 over 0–16 µs. The capture bunches the plot ×5 and frames it to 0–10 µs. | Core analysis step — the per-run λ that feeds the trend. | **yes** |
 | `corpus_plateau_lambda_field` | λ(µ₀H) trend in the parameter-trending panel (paper Fig. 2(a)): three-regime falloff, ~4.2 µs⁻¹ at 0.2 T → ~0.3 µs⁻¹ at 3.8 T. B on the panel's native "B (G)" axis. | Trend-building step; the λ(B) shape. | **yes** |
 | `corpus_plateau_redfield` | **Headline.** λ⁻¹ vs µ₀²H² (paper Fig. 2(b)) **in the real trending panel** (PR 248 axis transforms): Y→`reciprocal` (1/λ), X→`square` (B²), a `Linear` model fit on the plateau; the 0.4 T and 3.8 T points are `include_in_trend=False` (ringed grey, off the line). Provenance chip "8/10 members in trend · 2 excluded (0.4 T, 3.8 T)". | Parameter-trending → Redfield linearity; the Δ/τ result. **The axis-transform showcase.** | **yes** |
 

@@ -192,19 +192,18 @@ to zero. Click **Fit** with the default good-time range.
    :width: 100%
    :align: center
    :alt: The converged FmuF_Linear times Gaussian plus Constant fit on PTFE run
-      17294, with the red fit curve tracing the dip and recovery and the
-      parameter table showing r_µF = 1.296 Å and a reduced chi-squared of 1.42
-      flagged "poor".
+      17294, with the red fit curve tracing the dip and recovery. The
+      parameter table shows r_µF = 1.297 Å, and the indicator beside Fit
+      shows a reduced chi-squared of 1.44.
 
    The converged ``FmuF_Linear * Gaussian + Constant`` fit on run ``17294``,
-   framed over the first 10 µs where the beats and the fit overlay both read.
-   The red **Fit** curve traces the dip and recovery cleanly. The
-   **Parameters** table reports the fitted amplitude :math:`A_1 = 14.68(5)` %,
-   the muon–fluorine distance :math:`r_{\mu F} = 1.296(1)` Å, the Gaussian
+   framed over the first 10 µs to show the beats and the fit overlay.
+   The red **Fit** curve traces the dip and recovery. The
+   **PARAMETERS** table reports the fitted amplitude :math:`A_1 = 14.67(5)` %,
+   the muon–fluorine distance :math:`r_{\mu F} = 1.297(1)` Å, the Gaussian
    damping :math:`\sigma = 0.396(3)` µs⁻¹, and a small residual background
-   :math:`A_{bg} = 0.51(3)` %. The **Fit results** chip reads *Fit converged*,
-   ``χ²/ν = 1.4160 · npar = 4 · ndof = 1956``, with a quality verdict of
-   **poor** — a point taken up below.
+   :math:`A_{bg} = 0.51(3)` %. The **χ²ᵣ** indicator beside **Fit** shows
+   1.44. The **RESULTS** card records ``ndof 1862 · npar 4``.
 
 The fitted separation is about 1.30 Å. The 0.001 Å standard error
 is conditional on the linear three-spin model and Gaussian envelope.
@@ -265,12 +264,11 @@ Assumptions and limitations
   is the right *first* model and the excess distance is the signal to try the
   more general ones (see :ref:`fit-fmuf-general` and :ref:`fit-fmuf-triangle`).
 
-- **A "poor" χ² verdict is itself a teaching point.** The reduced
-  :math:`\chi^2_\nu = 1.42` is flagged **poor** not because the fit is wrong but
-  because, over ~1956 degrees of freedom, the systematic mismatch between a
-  collinear model and a bent centre is statistically resolvable. The chip is
-  reporting a real inadequacy of the *model*, and reading it that way — rather
-  than tuning seeds to chase a smaller number — is the correct response.
+- **Interpreting the "poor" χ² verdict.** A reduced :math:`\chi^2_\nu = 1.44`
+  over 1862 degrees of freedom is a statistically significant excess over
+  unity. A mismatch between the collinear model and a bent centre can
+  contribute to the excess. Inspect the residuals for evidence of model
+  mismatch before changing seeds.
 
 - **The damping envelope is a modelling choice, not a prescribed term.** The
   guide names only "the FmuF relaxation function"; the Gaussian envelope is added
