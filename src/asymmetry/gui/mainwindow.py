@@ -17,6 +17,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import cache, partial
+from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -134,7 +135,7 @@ from asymmetry.core.fourier.spectrum import precompute_group_fourier_inputs
 from asymmetry.core.instrument import (
     PROJECTION_TINTS,
     TRANSVERSE_PROJECTION_TINTS,
-    derive_projection_pairs,
+    active_projection_pairs,
     projection_memberships,
     recommend_grouping_preset_for_run,
 )
@@ -2111,20 +2112,6 @@ class MainWindow(QMainWindow):
 
     _resolve_vector_alpha_values = staticmethod(resolve_vector_alpha_values)
 
-    def _vector_axis_pairs_for_grouping(
-        self,
-        groups: dict[int, list[int]],
-        group_names: dict[int, str] | None,
-        projections: object = None,
-    ) -> dict[str, tuple[int, int]]:
-        """Return projection pair mapping for a grouping.
-
-        Prefers an explicit ``projections`` declaration and falls back to the
-        legacy canonical vector group names; see
-        :func:`asymmetry.core.instrument.derive_projection_pairs`.
-        """
-        return derive_projection_pairs(groups, group_names, projections)
-
     def _vector_axis_state_for_dataset(
         self, dataset
     ) -> tuple[dict[str, tuple[int, int]], str | None]:
@@ -2134,28 +2121,7 @@ class MainWindow(QMainWindow):
         if not isinstance(grouping, dict):
             return {}, None
 
-        groups_raw = grouping.get("groups")
-        if not isinstance(groups_raw, dict):
-            return {}, None
-        groups: dict[int, list[int]] = {}
-        for k, vals in groups_raw.items():
-            try:
-                gid = int(k)
-            except (TypeError, ValueError):
-                continue
-            if isinstance(vals, list) and vals:
-                det_ids: list[int] = []
-                for v in vals:
-                    try:
-                        det_ids.append(int(v))
-                    except (TypeError, ValueError):
-                        continue
-                if det_ids:
-                    groups[gid] = det_ids
-
-        pairs = self._vector_axis_pairs_for_grouping(
-            groups, grouping.get("group_names"), grouping.get("projections")
-        )
+        pairs = active_projection_pairs(grouping)
         if not pairs:
             return {}, None
 
@@ -2237,28 +2203,17 @@ class MainWindow(QMainWindow):
 
     def _refresh_vector_axis_selector(self, *, redraw: bool = True, reassigned=None) -> None:
         """Show/hide and synchronize the projection chip bar."""
-        if not hasattr(self._plot_panel, "set_projections"):
-            return
-
-        if hasattr(self, "_plot_workspace") and self._plot_workspace.active_domain() != "time":
-            self._plot_panel.set_projections([])
-            return
+        panel = self._plot_panel
         if (
-            hasattr(self._plot_panel, "current_time_view_mode")
-            and self._plot_panel.current_time_view_mode() != "fb_asymmetry"
+            self._plot_workspace.active_domain() != "time"
+            or panel.current_time_view_mode() != "fb_asymmetry"
         ):
-            self._plot_panel.set_projections([])
+            panel.set_projections([])
             return
 
-        selected = list(self._data_browser.get_selected_datasets())
-        if len(selected) > 1 and self._overlay_enabled():
-            targets = selected
-        else:
-            targets = [self._current_dataset] if self._current_dataset else []
-        targets = [ds for ds in targets if ds is not None]
-        if not targets:
-            self._plot_panel.set_projections([])
-            return
+        targets = self._data_browser.get_selected_datasets()
+        if len(targets) <= 1 or not self._overlay_enabled():
+            targets = [self._current_dataset] if self._current_dataset is not None else []
 
         # Overlaid runs from different groupings share the union of their
         # projections; a single-pair run sits only on the projection it measures.
@@ -2275,46 +2230,29 @@ class MainWindow(QMainWindow):
         specs = self._projection_specs(targets, list(memberships))
         labels = [spec["label"] for spec in specs]
 
-        # Reopen this grouping with the selection it last showed (each profile
-        # keeps its own, across runs with fewer projections); else keep
-        # the live chips where they still apply, honour a restored ``ALL``/single
-        # axis, then fall back to the dataset's active single axis.
-        prior: list[str] = []
-        if hasattr(self._plot_panel, "selected_projection_labels"):
-            prior = [lbl for lbl in self._plot_panel.selected_projection_labels() if lbl in labels]
-        current_axis = None
-        if hasattr(self._plot_panel, "get_current_polarization_axis"):
-            current_axis = self._normalize_vector_axis(
-                self._plot_panel.get_current_polarization_axis()
-            )
+        current_axis = self._normalize_vector_axis(panel.get_current_polarization_axis())
         memory_key = self._projection_memory_key(targets) or ",".join(labels)
         remembered = [
-            lbl
-            for lbl in self._plot_panel.remembered_projection_selection(memory_key)
-            if lbl in labels
+            label for label in panel.remembered_projection_selection(memory_key) if label in labels
         ]
-        if reassigned and any(ds.run_number in reassigned for ds in targets):
+        passive = self._passive_projection_targets(targets)
+        focused_move = reassigned and any(ds.run_number in reassigned for ds in targets)
+        if len(passive) < len(targets) or focused_move:
             reduced = {ds.run.grouping.get("vector_axis") for ds in targets if ds.run is not None}
-            chosen = [first_axis] if reduced == {first_axis} else labels
-        elif remembered:
-            chosen = remembered
-        elif prior:
-            chosen = prior
-        elif current_axis == "ALL":
-            chosen = list(labels)
-        elif current_axis in labels:
-            chosen = [current_axis]
-        elif first_axis in labels:
-            chosen = [first_axis]
-        else:
-            chosen = labels[:1]
-
-        self._plot_panel.set_projections(specs, chosen, memory_key=memory_key)
-        axis = self._normalize_vector_axis(self._plot_panel.get_current_polarization_axis())
-        if reassigned is None and axis != current_axis:
-            if self._select_projection(targets, axis) is None or not redraw:
+            if reduced != {first_axis}:
+                panel.set_projections([])
                 return
-            self._render_current_selection_plot()
+            chosen = remembered if not focused_move and first_axis in remembered else [first_axis]
+        else:
+            prior = [label for label in panel.selected_projection_labels() if label in labels]
+            fallback = current_axis if current_axis in labels else first_axis
+            chosen = remembered or prior or (labels if current_axis == "ALL" else [fallback])
+
+        panel.set_projections(specs, chosen, memory_key=memory_key)
+        axis = self._normalize_vector_axis(panel.get_current_polarization_axis())
+        if reassigned is None and axis != current_axis:
+            if self._select_projection(passive, axis) is not None and redraw:
+                self._render_current_selection_plot()
 
     def _refresh_time_view_selector(self) -> None:
         """Keep the top-level plot tabs and internal time-view state in sync."""
@@ -2539,11 +2477,7 @@ class MainWindow(QMainWindow):
             payload = self._extract_grouping_overrides(dataset)
             if not isinstance(payload, dict):
                 continue
-            pairs = self._vector_axis_pairs_for_grouping(
-                payload.get("groups", {}),
-                payload.get("group_names"),
-                payload.get("projections"),
-            )
+            pairs = active_projection_pairs(payload)
             if axis not in pairs:
                 continue
 
@@ -2557,6 +2491,12 @@ class MainWindow(QMainWindow):
                 updated += 1
 
         return updated
+
+    def _passive_projection_targets(self, datasets):
+        """Only unassigned runs inherit view axes during passive GUI updates."""
+        if self._restoring_project:
+            return datasets
+        return [ds for ds in datasets if not self._dataset_assigned_profile_name(ds)]
 
     def _select_projection(
         self, targets: list[MuonDataset], axis: str | None, *, recompute: bool = False
@@ -3681,7 +3621,9 @@ class MainWindow(QMainWindow):
                             resolved = self._resolve_grouping_profile(
                                 inherited_profile, dataset.run
                             )
-                            self._apply_grouping_settings_to_dataset(dataset, resolved)
+                            self._apply_grouping_settings_to_dataset(
+                                dataset, PreparedGrouping(resolved), authored_pair=True
+                            )
                         except InvalidGroupingError as exc:
                             dataset.run.grouping = dict(dataset.run.grouping) | exc.grouping
                             dataset.metadata["correction_error"] = str(exc)
@@ -4144,6 +4086,13 @@ class MainWindow(QMainWindow):
             profile_result = (
                 dialog.get_profile_result() if hasattr(dialog, "get_profile_result") else None
             )
+            if profile_result is not None:
+                released = set(overridden_run_numbers) - set(
+                    profile_result.get("newly_reattached", ())
+                )
+                profile_result["released"] = released.union(
+                    profile_result.get("released", ()), profile_result.get("newly_released", ())
+                )
             timing, mapped_timing = prepare_dialog_grouping_timing(
                 dialog_datasets,
                 grouping_result,
@@ -4163,6 +4112,8 @@ class MainWindow(QMainWindow):
         moved_followers = {}
         if profile_result is not None:
             edited_profile = profile_result["profile"]
+            deleted = set(profile_result.get("deleted_profiles", ()))
+            deletion_owners = self._grouping_profile_deletion_owners(deleted, edited_profile)
             # Referenced new profiles exist before assignments are applied.
             for created in profile_result.get("created_profiles") or []:
                 if created.name == edited_profile.name and created.fingerprint.matches(
@@ -4191,8 +4142,11 @@ class MainWindow(QMainWindow):
             reassigned_runs, assignment_failures = self._apply_profile_assignments(
                 dialog_datasets, profile_result, timing
             )
-            retained = {self._dataset_assigned_profile_name(ds) for ds in dialog_datasets}
-            if deleted := set(profile_result.get("deleted_profiles", ())) - retained:
+            for ds, prior_name in deletion_owners:
+                if self._dataset_assigned_profile_name(ds) in (None, prior_name):
+                    self._assign_dataset_profile(ds, prior_name)
+                    deleted.discard(prior_name)
+            if deleted:
                 self._delete_grouping_profiles(deleted, fingerprint=edited_profile.fingerprint)
 
         # An empty authored run list applies the shared profile to no runs.
@@ -4243,17 +4197,20 @@ class MainWindow(QMainWindow):
             background_applied += int(use_background and bg_applied)
             background_missing += int(use_background and not bg_applied)
 
-            if dataset is self._current_dataset:
-                self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
             updated_run_numbers.append(int(dataset.run_number))
             updated += 1
+
+        reduced_moves = set(reassigned_runs) & moved_followers.keys()
+        if profile_result is not None or updated:
+            self._mark_dirty()
+        if changed_runs := set(updated_run_numbers + override_updated_runs) | reduced_moves:
+            self._invalidate_fft_after_regroup(sorted(changed_runs))
 
         if mapping:
             self._create_period_mapped_dataset(
                 mapping, grouping_result, timing_searches=mapped_timing
             )
 
-        reduced_moves = set(reassigned_runs) & moved_followers.keys()
         if (
             (updated or reduced_moves)
             and combined_target_run_number is not None
@@ -4270,16 +4227,10 @@ class MainWindow(QMainWindow):
                     self._current_dataset.run_number
                 ) == int(combined_target_run_number):
                     self._current_dataset = rebuilt_combined_dataset
-                    self._fit_panel.set_dataset(self._single_fit_dataset(rebuilt_combined_dataset))
 
-        if profile_result is not None or updated:
-            self._mark_dirty()
-        if updated or override_updated_runs or reassigned_runs:
+        if changed_runs or reassigned_runs:
             self._refresh_after_grouping(
                 reduced_moves if moved_followers or reassigned_runs else None
-            )
-            self._invalidate_fft_after_regroup(
-                sorted(set(updated_run_numbers + override_updated_runs) | reduced_moves)
             )
 
         deadtime_msg = "off"
@@ -4442,6 +4393,25 @@ class MainWindow(QMainWindow):
             )
         )
 
+    def _grouping_profile_deletion_owners(self, deleted, edited_profile):
+        """Capture consumers before changing the default or moving released and following runs."""
+        owners = []
+        if not deleted:
+            return owners
+        sources = self._data_browser._combined_source_datasets.values()
+        for ds in chain(self._data_browser.get_all_datasets(), chain.from_iterable(sources)):
+            run = ds.run
+            if run is None or not profile_fingerprint_for_run(run).matches(
+                edited_profile.fingerprint
+            ):
+                continue
+            profile = assigned_profile_for_run(
+                self._grouping_profiles, run, self._dataset_assigned_profile_name(ds)
+            )
+            if profile is not None and profile.name in deleted:
+                owners.append((ds, profile.name))
+        return owners
+
     def _delete_grouping_profiles(self, names, *, fingerprint) -> None:
         """Remove profiles after their runs move, retaining a default per fingerprint."""
         doomed = {str(n) for n in names}
@@ -4538,8 +4508,6 @@ class MainWindow(QMainWindow):
                 f"Grouping profile '{name}' does not select two usable detector groups."
             )
         self._assign_dataset_profile(dataset, name)
-        if dataset is self._current_dataset:
-            self._fit_panel.set_dataset(self._single_fit_dataset(dataset))
 
     def _report_profile_assignment_failures(self, failures):
         if failures:
@@ -4557,9 +4525,14 @@ class MainWindow(QMainWindow):
         # Rebuilding the table preserves its selection and cannot authorize a new projection.
         with QSignalBlocker(self._data_browser), QSignalBlocker(self._plot_panel):
             self._data_browser._rebuild_table()
-            self._update_selected_datasets(reassigned=reassigned)
-            self._render_current_selection_plot()
-            self._rebind_single_fit_to_active_projection()
+            try:
+                self._update_selected_datasets(reassigned=reassigned)
+                self._render_current_selection_plot()
+                self._rebind_single_fit_to_active_projection()
+            except (ValueError, OSError) as exc:
+                self._fit_panel.set_dataset(None)
+                self._plot_panel.show_message(str(exc))
+                self._log_panel.log(f"Grouping applied. View refresh failed: {exc}", tag="grouping")
 
     def _on_assign_profile_requested(self, run_numbers, profile_name: str) -> None:
         updated, assigned, failures = [], [], []
@@ -4583,13 +4556,13 @@ class MainWindow(QMainWindow):
             assigned.append(str(rn))
         if assigned:
             self._mark_dirty()
+            if updated:
+                self._invalidate_fft_after_regroup(sorted(updated))
             self._refresh_after_grouping(updated)
             self._log_panel.log(
                 f"Assigned run(s) {', '.join(assigned)} to grouping profile '{profile_name}'",
                 tag="grouping",
             )
-        if updated:
-            self._invalidate_fft_after_regroup(sorted(updated))
         self._report_profile_assignment_failures(failures)
 
     def _resolve_grouping_dialog_context(
@@ -8902,9 +8875,10 @@ class MainWindow(QMainWindow):
                 self._refresh_fourier_compute_scope()
                 if hasattr(self._frequency_plot_panel, "update_frequency_reference"):
                     self._frequency_plot_panel.update_frequency_reference(dataset)
-                projected = self._select_projection(
-                    [dataset], self._current_single_fit_projection()
-                )
+                passive = self._passive_projection_targets([dataset])
+                if not passive:
+                    self._refresh_vector_axis_selector(redraw=False)
+                projected = self._select_projection(passive, self._current_single_fit_projection())
                 if projected is not None:
                     self._render_current_selection_plot()
                 self._sync_frequency_plot_for_current_dataset()
@@ -13945,7 +13919,9 @@ class MainWindow(QMainWindow):
         selected = self._data_browser.get_selected_datasets()
         updated = 0
         if reassigned is None:
-            updated = self._select_projection(selected, self._current_single_fit_projection())
+            updated = self._select_projection(
+                self._passive_projection_targets(selected), self._current_single_fit_projection()
+            )
         if updated:
             self._data_browser._rebuild_table()
             selected = self._data_browser.get_selected_datasets()

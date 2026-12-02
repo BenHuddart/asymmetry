@@ -102,7 +102,8 @@ def grouping_selection(
         names = existing.get("group_names")
     projections = request.get("projections")
     axes = derive_projection_pairs(groups, names, projections)
-    axis = normalize_grouping_axis(request.get("vector_axis", existing.get("vector_axis")))
+    inherited_axis = None if authored_pair else existing.get("vector_axis")
+    axis = normalize_grouping_axis(request.get("vector_axis", inherited_axis))
     if authored_pair:
         matching = [label for label, projected in axes.items() if projected == pair]
         if axis not in matching:

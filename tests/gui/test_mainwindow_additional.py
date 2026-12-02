@@ -4086,7 +4086,9 @@ class TestMainWindowBasic:
         np.testing.assert_array_equal(dataset.error, original_error[2:4])
         assert dataset.run.grouping["first_good_bin"] == 2
 
-    def test_vector_axis_pairs_detected_from_group_names(self, mainwindow: MainWindow) -> None:
+    def test_vector_axis_pairs_detected_from_group_names(self) -> None:
+        from asymmetry.core.instrument import active_projection_pairs
+
         groups = {
             1: [1],
             2: [2],
@@ -4104,11 +4106,9 @@ class TestMainWindowBasic:
             6: "Px Right",
         }
 
-        pairs = mainwindow._vector_axis_pairs_for_grouping(groups, names)
+        pairs = active_projection_pairs({"groups": groups, "group_names": names})
 
-        assert pairs["P_z"] == (1, 2)
-        assert pairs["P_y"] == (3, 4)
-        assert pairs["P_x"] == (5, 6)
+        assert pairs == {"P_x": (5, 6), "P_y": (3, 4), "P_z": (1, 2)}
 
     def test_apply_grouping_vector_axis_overrides_forward_backward(
         self,

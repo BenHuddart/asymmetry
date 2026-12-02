@@ -245,7 +245,9 @@ def apply_grouping_to_dataset(
     forward_idx, backward_idx = selection.indices
     group_names_for_axis, projections_to_store = selection.group_names, selection.projections
     axis_pairs, vector_axis = selection.axis_pairs, selection.axis
-    vector_alphas = resolve_vector_alpha_values(grouping_result, existing_grouping)
+    vector_alphas = resolve_vector_alpha_values(
+        grouping_result, None if authored_pair else existing_grouping
+    )
 
     if not run.histograms:
         source_time, source_asymmetry, source_error = _grouping_source_arrays(dataset)

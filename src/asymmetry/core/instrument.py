@@ -62,6 +62,7 @@ __all__ = [
     "PROJECTION_TINTS",
     "TRANSVERSE_PROJECTION_TINTS",
     "derive_projection_pairs",
+    "active_projection_pairs",
     "projection_memberships",
     "get_instrument_layout",
     "generic_layout",
@@ -191,21 +192,33 @@ def derive_projection_pairs(
     return legacy_pairs
 
 
+def active_projection_pairs(grouping: dict) -> dict[str, tuple[int, int]]:
+    """Return projection choices when the applied detector pair belongs to them."""
+    pairs = derive_projection_pairs(
+        grouping.get("groups"), grouping.get("group_names"), grouping.get("projections")
+    )
+    forward, backward = grouping.get("forward_group"), grouping.get("backward_group")
+    if forward is None or backward is None:
+        return pairs
+    try:
+        pair = (int(forward), int(backward))
+    except (TypeError, ValueError):
+        return {}
+    return pairs if pair in pairs.values() else {}
+
+
 def projection_memberships(groupings: list[dict]) -> dict[str, list[int]]:
     """Place several runs' groupings on shared projection subplots.
 
-    Returns ordered ``{label: [index into groupings]}``. A grouping resolving two
-    or more projections joins each of them. A single-pair grouping measures one
+    Returns ordered ``{label: [index into groupings]}``. A grouping with an active
+    pair in a multi-projection set joins each projection. A single-pair grouping measures one
     polarization component, so it joins the projection whose forward/backward
     groups hold exactly its own detectors on the same instrument — EMU
     ``Longitudinal`` is the ``Vector Polarization`` ``P_z`` pair, GPS
     ``Longitudinal`` the WEP ``FB`` pair. ``{}`` when no grouping has projections
     or a single-pair grouping matches none: the runs then share one plain pane.
     """
-    resolved = [
-        derive_projection_pairs(g.get("groups"), g.get("group_names"), g.get("projections"))
-        for g in groupings
-    ]
+    resolved = list(map(active_projection_pairs, groupings))
     detectors: dict[tuple[str, frozenset[int], frozenset[int]], str] = {}
     memberships: dict[str, list[int]] = {}
     for index, (grouping, pairs) in enumerate(zip(groupings, resolved)):
