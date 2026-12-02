@@ -447,3 +447,152 @@ def test_profile_deletion_considers_consumers_of_the_same_fingerprint_only(
     assert consumer.metadata["grouping_profile"] == source.name
     (remaining,) = [p for p in profile_project._grouping_profiles if p.name == source.name]
     assert remaining.fingerprint.matches(source.fingerprint) == hidden
+
+
+def test_ambiguous_default_import_keeps_recoverable_reload_and_other_file(
+    profile_project, monkeypatch, tmp_path
+):
+    from PySide6.QtWidgets import QMessageBox
+
+    existing = gps_pair_timing_dataset(4700)
+    source, default = gps_profiles(profile_project, existing)
+    default.projections = [
+        {"label": label, "forward_group": 3, "backward_group": 4, "alpha": alpha}
+        for label, alpha in [("Vertical", 1.0), ("Alias", 2.0)]
+    ]
+    profile_project._grouping_profiles = [source.with_active(False), default.with_active(True)]
+    raw, peer = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    peer.run.metadata["instrument"] = peer.metadata["instrument"] = "DOLLY"
+    for dataset in (raw, peer, existing):
+        path = tmp_path / f"run_{dataset.run_number}.bin"
+        path.write_bytes(str(dataset.run_number).encode())
+        dataset.run.source_file = dataset.metadata["source_file"] = str(path)
+    inputs = {ds.run.source_file: ds for ds in (raw, peer)}
+    prior = tuple(array.copy() for array in observations(raw))
+    monkeypatch.setattr(
+        profile_project, "_prompt_overwrite_existing_dataset", lambda _: QMessageBox.Yes
+    )
+    monkeypatch.setattr(
+        profile_project,
+        "_load_paths_with_progress",
+        lambda requests: {request: inputs[request[1]] for request in requests},
+    )
+
+    profile_project._load_files(list(inputs))
+
+    assert profile_project._data_browser.get_dataset(raw.run_number) is raw
+    assert profile_project._data_browser.get_dataset(peer.run_number) is peer
+    assert raw.metadata["grouping_profile"] == default.name
+    assert "unambiguous projection alpha" in raw.metadata["correction_error"]
+    assert raw.run.grouping["projections"] == default.projections
+    for actual, expected in zip(observations(raw), prior, strict=True):
+        np.testing.assert_array_equal(actual, expected)
+    profile_project._data_browser.select_runs([raw.run_number])
+    assert profile_project._fit_panel.single_dataset() is None
+
+
+def test_named_single_pair_and_vector_run_keep_their_shared_projection(profile_project):
+    vector, plain = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    gps_profiles(profile_project, vector, plain)
+    scalar = dict(plain.run.grouping, projections=[])
+    assert profile_project._apply_grouping_settings_to_dataset(plain, scalar)[0]
+    plain.metadata["grouping_profile"] = "Scalar"
+    panel = profile_project._plot_panel
+    panel.set_overlay_enabled(True)
+    profile_project._data_browser.select_runs([vector.run_number, plain.run_number])
+
+    assert panel.selected_projection_labels() == ["Longitudinal"]
+    assert list(panel._projection_bar._chips) == ["Longitudinal", "Vertical"]
+
+
+def test_deleting_profile_after_other_instrument_visit_uses_fingerprint(
+    profile_project, monkeypatch
+):
+    gps, dolly = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    source, target = gps_profiles(profile_project, gps)
+    dolly.run.metadata["instrument"] = dolly.metadata["instrument"] = "DOLLY"
+    other = profile_from_payload(
+        dolly.run.grouping, source.name, profile_fingerprint_for_run(dolly.run)
+    )
+    profile_project._grouping_profiles.append(other)
+    dolly.metadata.update(grouping_profile=other.name, grouping_overrides=True)
+    profile_project._data_browser.add_dataset(dolly)
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *_: (target.name, True))
+
+    def accept(dialog):
+        monkeypatch.setattr(dialog, "_confirm_discard_before_switch", lambda: True)
+        for item in (1, 0):
+            dialog._on_instrument_combo_activated(item)
+        dialog._on_delete_profile()
+        dialog._on_instrument_combo_activated(1)
+        return QDialog.Accepted
+
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    profile_project._open_shared_grouping_dialog(selected_run_number=gps.run_number)
+
+    assert_target_pair(gps, target.name)
+    assert dolly.metadata["grouping_profile"] == other.name
+    assert [
+        profile.fingerprint
+        for profile in profile_project._grouping_profiles
+        if profile.name == source.name
+    ] == [other.fingerprint]
+
+
+def test_mixed_assignment_reopens_without_applying_a_provisional_axis(
+    profile_project, monkeypatch, tmp_path
+):
+    failed, moved = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    for dataset in (failed, moved):
+        path = tmp_path / f"gps_{dataset.run_number}.bin"
+        path.write_bytes(str(dataset.run_number).encode())
+        dataset.run.source_file = dataset.metadata["source_file"] = str(path)
+    source, target = gps_profiles(profile_project, failed, moved)
+    for key in ("detector_first_good_bins", "detector_last_good_bins"):
+        failed.run.grouping[key][2:4] = [140, 130]
+    loaded = {ds.run.source_file: deepcopy(ds) for ds in (failed, moved)}
+    profile_project._plot_panel.set_overlay_enabled(True)
+    reassign(
+        profile_project, monkeypatch, "browser", [failed.run_number, moved.run_number], target.name
+    )
+    profile_project._view_bunch_spin.setValue(2)
+    state = profile_project.collect_project_state()
+    assert state["plot_state"]["polarization_axis"] is None
+    assert state["plot_state"]["projection_selection"] == []
+    project = tmp_path / "mixed.asymp"
+    save_project(state, project)
+
+    reopened = MainWindow()
+    try:
+        monkeypatch.setattr(
+            reopened, "_load_file", sample_decoder(lambda path: deepcopy(loaded[path]))
+        )
+        assert reopened._open_project_file(str(project))
+        for original, profile in ((failed, source), (moved, target)):
+            restored = reopened._data_browser.get_dataset(original.run_number)
+            assert restored.metadata["grouping_profile"] == profile.name
+            assert restored.effective_recipe.identity == original.effective_recipe.identity
+            for actual, expected in zip(
+                observations(restored), observations(original), strict=True
+            ):
+                np.testing.assert_array_equal(actual, expected)
+        assert reopened._plot_panel.selected_projection_labels() == []
+    finally:
+        reopened._clear_dirty()
+        reopened.close()
+
+
+def test_ordinary_named_mixed_vector_view_keeps_a_cohort(profile_project):
+    first, second = gps_pair_timing_dataset(4700), gps_pair_timing_dataset(4701)
+    _, target = gps_profiles(profile_project, first, second)
+    profile_project._on_assign_profile_requested([second.run_number], target.name)
+    before = first.effective_recipe, second.effective_recipe
+    profile_project._plot_panel.set_overlay_enabled(True)
+    profile_project._data_browser.select_runs([first.run_number, second.run_number])
+
+    assert profile_project._plot_panel.selected_projection_labels() == ["Longitudinal", "Vertical"]
+    assert profile_project._plot_panel._vector_subplot_datasets.keys() == {
+        "Longitudinal",
+        "Vertical",
+    }
+    assert (first.effective_recipe, second.effective_recipe) == before

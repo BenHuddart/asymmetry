@@ -648,7 +648,9 @@ def grouping_balances(
         values = projection_alphas(dict(grouping, alpha=balances[0]))
         alphas = {values[label] for label in labels}
         if len(alphas) > 1:
-            raise ValueError("Selected F/B pair requires an unambiguous projection alpha")
+            raise InvalidGroupingError(
+                "Selected F/B pair requires an unambiguous projection alpha", grouping
+            )
         alpha = alphas.pop()
         balances[0] = alpha if np.isfinite(alpha) and alpha > 0 else 1.0
         balances[1] = 1.0

@@ -215,7 +215,8 @@ acquisition using the target profile's timing policy. A successful move saves
 the new assignment with the project. If the pair cannot be applied or timing
 preparation is canceled, the run keeps its prior assignment and reduction.
 The status bar shows the reason and the log lists failed assignments.
-The same profile settings govern a newly loaded run and its reduction when
+When an overlaid run fails to move, **F-B asymmetry** shows each run's
+applied curve. The same profile settings govern a newly loaded run and its reduction when
 the project reopens. A saved workspace projection can select another pair for
 its display. An unlabelled pair appears directly in **F-B asymmetry** and
 **Single** fitting. When two projection labels use the same pair with
