@@ -626,7 +626,7 @@ class FitParametersPanel(QWidget):
         self._x_auto_hint = QLabel("")
         x_row.addWidget(self._x_auto_hint)
 
-        self._x_transform_button = ElidedToolButton()
+        self._x_transform_button = ElidedToolButton(minimum_caption="1/x")
         self._x_transform_button.clicked.connect(self._show_x_transform_menu)
         x_row.addWidget(self._x_transform_button)
 

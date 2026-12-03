@@ -274,7 +274,7 @@ class ParameterCard(QFrame):
         self.log_check.toggled.connect(self._on_log_toggled)
         header_layout.addWidget(self.log_check)
 
-        self.transform_button = ElidedToolButton(self._header)
+        self.transform_button = ElidedToolButton(self._header, minimum_caption="1/y")
         self.transform_button.setText(_IDENTITY_TRANSFORM_LABEL)
         self.transform_button.setToolTip("Transform this parameter's y axis")
         self.transform_button.clicked.connect(self._on_transform_clicked)

@@ -19,18 +19,23 @@ _PREFERRED_CAPTION_CHARS = 12
 class ElidedToolButton(QToolButton):
     """Keep the full button text and draw only what fits in the assigned width."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, minimum_caption: str = "…") -> None:
         super().__init__(parent)
+        self._minimum_caption = minimum_caption
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt override
+        font = self.fontMetrics()
+        width = max(
+            font.horizontalAdvance(self._minimum_caption),
+            font.horizontalAdvance("…") + 2 * font.horizontalAdvance(" "),
+        )
+        return self._styled_size(QSize(width, font.height()))
+
+    def _styled_size(self, content: QSize) -> QSize:
         option = QStyleOptionToolButton()
         self.initStyleOption(option)
-        option.text = "…"
-        font = self.fontMetrics()
-        content = font.size(Qt.TextFlag.TextShowMnemonic, option.text)
-        content.setWidth(content.width() + 2 * font.horizontalAdvance(" "))
         option.rect.setSize(content)
         return self.style().sizeFromContents(
             QStyle.ContentsType.CT_ToolButton, option, content, self
@@ -46,11 +51,13 @@ class ElidedToolButton(QToolButton):
         return hint
 
     def _elided_text(self) -> str:
-        margin = self.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin, None, self)
-        return self.fontMetrics().elidedText(
+        font = self.fontMetrics()
+        content = QSize(self.width(), font.height())
+        chrome = self._styled_size(content).width() - content.width()
+        return font.elidedText(
             self.text(),
             Qt.TextElideMode.ElideRight,
-            max(0, self.width() - margin),
+            max(0, self.width() - max(0, chrome)),
             Qt.TextFlag.TextShowMnemonic,
         )
 

@@ -9,15 +9,43 @@ pytestmark = [pytest.mark.gui]
 pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QToolButton, QWidget
 
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.gui.app import _load_bench_stylesheet
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.axis_transform_dialog import AxisTransformDialog
+from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.palette import apply_bench_style
 from asymmetry.gui.ui_manager import _APP_BASE_STYLESHEET_PROP, set_base_stylesheet
+from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
 from tests.gui._trend_panel import card
+
+
+def _assert_matches_native_button(button, caption):
+    reference = QToolButton(button.parentWidget())
+    reference.setFont(button.font())
+    reference.setPalette(button.palette())
+    reference.setStyleSheet(button.styleSheet())
+    reference.setToolButtonStyle(button.toolButtonStyle())
+    reference.setText(caption)
+    reference.resize(button.size())
+    assert button.grab().toImage() == reference.grab().toImage()
+    reference.deleteLater()
+
+
+def test_custom_caption_uses_the_button_content_width(qapp):
+    parent = QWidget()
+    button = ElidedToolButton(parent)
+    button.setFont(mono_font())
+    button.setStyleSheet("QToolButton { padding: 4px 12px; border: 3px solid palette(mid); }")
+    button.setText("abcdefghijklmno")
+    caption = "abcdefgh…"
+    font = button.fontMetrics()
+    width = font.horizontalAdvance(caption) + font.horizontalAdvance("0") // 2
+    button.resize(width + 2 * (12 + 3), button.sizeHint().height())
+    assert button._elided_text() == caption
+    _assert_matches_native_button(button, caption)
 
 
 @pytest.mark.parametrize("ui_scale", [1.0, 1.2])
@@ -151,3 +179,8 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
         QApplication.processEvents()
         assert_header_in_view()
         assert (x_button._elided_text(), y_button._elided_text()) == labels
+        if choice == "reciprocal":
+            QTest.mouseMove(viewport, viewport.rect().bottomLeft())
+            for button, label in zip((x_button, y_button), labels, strict=True):
+                button.clearFocus()
+                _assert_matches_native_button(button, label)
