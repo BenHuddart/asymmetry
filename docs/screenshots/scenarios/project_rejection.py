@@ -1,4 +1,4 @@
-"""A malformed owned project is rejected beside an intact unsaved Gaussian-field analysis."""
+"""Project open rejects a measurement file and a malformed project."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from ..data import make_generic_zf_gkt
 from ._base import Scenario, register
@@ -15,7 +16,7 @@ from ._base import Scenario, register
 
 class ProjectRejectionScenario(Scenario):
     name = "project_rejection"
-    description = "Malformed project rejection with unsaved synthetic Gaussian-field data retained."
+    description = "Project open errors with unsaved synthetic Gaussian-field data retained."
     size = (1200, 760)
 
     def build(self):
@@ -23,12 +24,28 @@ class ProjectRejectionScenario(Scenario):
         from asymmetry.gui.mainwindow import MainWindow
 
         window = MainWindow()
-        dataset = make_generic_zf_gkt()
-        window._data_browser.add_dataset(dataset)
-        window._on_dataset_selected(dataset.run_number)
-        window._mark_dirty()
         errors = []
-        with TemporaryDirectory() as directory:
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(QMessageBox, "critical", side_effect=lambda *args: errors.append(args)),
+        ):
+            measurement = Path(directory) / "MUSR00001276.nxs"
+            measurement.write_bytes(b"\x89HDF\r\n\x1a\n")
+            action = next(
+                action
+                for action in window.findChildren(QAction)
+                if action.text() == "Open Project…"
+            )
+            with patch.object(
+                QFileDialog, "getOpenFileName", return_value=(str(measurement), "All files (*)")
+            ):
+                action.trigger()
+            assert "To load measurement data, use File → Open Data File(s)…" in errors[0][-1]
+
+            dataset = make_generic_zf_gkt()
+            window._data_browser.add_dataset(dataset)
+            window._on_dataset_selected(dataset.run_number)
+            window._mark_dirty()
             path = Path(directory) / "malformed.asymp"
             path.write_text(
                 json.dumps(
@@ -38,13 +55,10 @@ class ProjectRejectionScenario(Scenario):
                     }
                 )
             )
-            with patch.object(
-                QMessageBox, "critical", side_effect=lambda *args: errors.append(args)
-            ):
-                window._open_project_file(str(path))
+            window._open_project_file(str(path))
         assert window._data_browser.get_dataset(dataset.run_number) is dataset
         assert window._dirty
-        assert "source_file: expected str" in errors[0][-1]
+        assert "source_file: expected str" in errors[1][-1]
         return window
 
 

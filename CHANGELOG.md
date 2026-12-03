@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,
   and project dialogs remember their own folder.
 
+- **Open Project…** defaults to **All files (*)**. Synthetic generation confirms
+  its template, and MaxEnt reconstruction shows its source run and detector groups.
+
 - Exported fit reports give parameter units, the data file and its reduction
   settings, and mark fits that no longer match their data as historical.
 

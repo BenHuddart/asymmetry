@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.project import save_project
@@ -115,6 +116,44 @@ def test_text_exports_remember_only_successful_destinations(
 
 
 @pytest.mark.gui
+def test_open_project_defaults_to_all_files_and_diagnoses_measurement_file(
+    mainwindow, tmp_path, monkeypatch
+):
+    settings = QSettings()
+    projects = tmp_path / "projects"
+    projects.mkdir()
+    settings.setValue("io/last_project_dir", str(projects))
+    measurement = tmp_path / "MUSR00001276.nxs"
+    measurement.write_bytes(b"\x89HDF\r\n\x1a\n")
+    chooser_calls = []
+    errors = []
+
+    def choose_measurement(parent, title, directory, file_filter):
+        chooser_calls.append((title, directory, file_filter))
+        return str(measurement), "All files (*)"
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", choose_measurement)
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: errors.append(args[1:]))
+    action = next(
+        action for action in mainwindow.findChildren(QAction) if action.text() == "Open Project…"
+    )
+    action.trigger()
+
+    assert chooser_calls == [
+        ("Open Project", str(projects), "All files (*);;Asymmetry projects (*.asymp)")
+    ]
+    assert errors == [
+        (
+            "Could Not Open Project",
+            "Failed to read project file:\nMUSR00001276.nxs is not an Asymmetry project "
+            "(.asymp) file. To load measurement data, use File → Open Data File(s)…",
+        )
+    ]
+    assert mainwindow._current_project_path is None
+    assert settings.value("io/last_project_dir", "", str) == str(projects)
+
+
+@pytest.mark.gui
 def test_projects_keep_their_folder_across_data_open_and_recent_project(
     mainwindow, qapp, tmp_path, monkeypatch
 ):
@@ -130,8 +169,9 @@ def test_projects_keep_their_folder_across_data_open_and_recent_project(
     suggestions = []
 
     def choose_save(parent, title, suggested, file_filter):
+        assert file_filter == "Asymmetry projects (*.asymp);;All files (*)"
         suggestions.append(suggested)
-        return (str(active) if len(suggestions) == 1 else ""), file_filter
+        return (str(active.with_suffix("")) if len(suggestions) == 1 else ""), file_filter
 
     def cancel_open(parent, title, suggested, file_filter):
         suggestions.append(suggested)

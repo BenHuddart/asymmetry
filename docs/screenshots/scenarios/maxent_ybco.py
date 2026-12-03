@@ -32,6 +32,7 @@ class MaxEntYbcoScenario(Scenario):
     description = "MaxEnt reconstruction of a YBCO vortex-lattice TF μSR signal."
     size = (1500, 920)
     requires_fit = True  # MaxEnt uses the numba-backed solver (numpy < 2.3)
+    show_time_domain = False
 
     def build(self) -> QWidget:
         from asymmetry.gui.mainwindow import MainWindow
@@ -54,6 +55,16 @@ class MaxEntYbcoScenario(Scenario):
         window._on_compute_maxent(50)
         self._wait_for_maxent(window, run_number, timeout_s=120)
         _process_events_for(milliseconds=250)
+
+        if self.show_time_domain:
+            panel = window._maxent_panel
+            panel._show_reconstruction_check.click()
+            panel._combine_reconstruction_check.click()
+            assert window._plot_workspace.active_view() == "reconstruction"
+            assert window._plot_panel._header_title_label.text() == (
+                f"MaxEnt reconstruction — run {run_number} · 2 detector groups"
+            )
+            return window
 
         # The reconstructed spectrum's own transform-boundary bins carry sharp
         # spectral-leakage spikes (≈4x the physical line's height) right at
@@ -86,7 +97,12 @@ class MaxEntYbcoScenario(Scenario):
         _raise_inspector_tab(widget, widget._dock_fourier.windowTitle())
         super().settle(widget)
         panel = widget._maxent_panel
-        panel.findChild(QScrollArea).ensureWidgetVisible(panel._pulse_separation_edit, 0, 120)
+        control = (
+            panel._combine_reconstruction_check
+            if self.show_time_domain
+            else panel._pulse_separation_edit
+        )
+        panel.findChild(QScrollArea).ensureWidgetVisible(control, 0, 120)
         _process_events_for(milliseconds=80)
 
     def _wait_for_maxent(self, window, run_number: int, timeout_s: int = 120) -> None:
@@ -98,3 +114,12 @@ class MaxEntYbcoScenario(Scenario):
 
 
 register(MaxEntYbcoScenario())
+
+
+class MaxEntTimeReconstructionScenario(MaxEntYbcoScenario):
+    name = "maxent_time_reconstruction"
+    description = "Combined MaxEnt time-domain reconstruction of a YBCO vortex-lattice run."
+    show_time_domain = True
+
+
+register(MaxEntTimeReconstructionScenario())

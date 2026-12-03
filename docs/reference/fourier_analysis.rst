@@ -1759,6 +1759,20 @@ single colour-coded panel above one shared residuals strip, instead of the
 per-group stack. The combined view is the quicker read when you only want to see
 whether the whole fit holds together; the per-group stack is better for tracing
 left-over structure to a particular detector. Both report the same total χ².
+In both layouts the heading names the source run and counts the detector
+groups, for example ``MaxEnt reconstruction — run 7301 · 2 detector groups``.
+A single group is labelled ``1 detector group``. Selecting another run switches
+the overlay to that run's cached reconstruction. If the run has none, the
+workspace returns to the last available time-domain data view. When a Data
+Browser group header is selected, the MaxEnt panel and reconstruction use the
+current run if it belongs to the group, or the first run in that group.
+With **Overlay** off, MaxEnt uses the same representative run as
+**F-B asymmetry** for an ungrouped multi-run selection. Selecting **FFT**
+returns to the Fourier spectrum heading.
+
+.. image:: /_generated/screenshots/maxent_time_reconstruction.png
+   :alt: Combined MaxEnt time-domain reconstruction with the source run and two detector groups in the heading.
+   :width: 100%
 
 This is the strongest single check of fit quality:
 

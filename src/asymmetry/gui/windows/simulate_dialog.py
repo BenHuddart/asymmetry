@@ -28,7 +28,9 @@ one already running.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
+from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -73,6 +75,13 @@ from asymmetry.gui.tasks import TaskRunner
 
 #: Synthetic runs are numbered from here, clear of real ISIS/PSI run series.
 _SYNTHETIC_RUN_SERIES = 90001
+
+
+def simulation_template_description(provenance: Mapping[str, Any]) -> str:
+    """Name the template recorded by the generated run."""
+    if template_label := provenance.get("template_label"):
+        return f"the built-in template ‘{template_label}’"
+    return f"run {provenance['template_run_number']}"
 
 
 def _carry_simulate_values(
@@ -530,7 +539,6 @@ class SimulateDialog(_SimulateDialogBase):
         self._param_values = self._table_parameters()
         seed = self._resolve_seed()
         events = self._events_spin.value() * 1.0e6
-        events_display = self._events_spin.value()
         background = self._background_spin.value()
         mode = str(self._mode_combo.currentData())
         run_number = self._next_run_number()
@@ -541,7 +549,6 @@ class SimulateDialog(_SimulateDialogBase):
         # the dialog open and tweak things) cannot race the in-flight call.
         model = self._model
         params = dict(self._param_values)
-        template_run_number = template.run_number
         two_period_specs = self._two_period_specs() if mode == "two_period" else None
 
         def _generate(worker: object, *, mode: str = mode) -> Run:
@@ -577,23 +584,21 @@ class SimulateDialog(_SimulateDialogBase):
         self._set_generate_busy(True)
         self._tasks.start(
             _generate,
-            on_finished=lambda run, m=mode, ev=events_display, trn=template_run_number, sd=seed: (
-                self._on_generate_finished(run, m, ev, trn, sd)
-            ),
+            on_finished=partial(self._on_generate_finished, mode=mode),
             on_error=lambda message, rn=run_number: self._on_generate_error(message, rn),
         )
 
-    def _on_generate_finished(
-        self, run: Run, mode: str, events_display: float, template_run_number: int, seed: int
-    ) -> None:
+    def _on_generate_finished(self, run: Run, *, mode: str) -> None:
         """Apply a completed Generate (GUI thread, via the TaskRunner relay)."""
         self._set_generate_busy(False)
         self._last_run = run
         self._save_button.setEnabled(True)
         mode_note = {"count": " count histograms", "two_period": " two-period"}.get(mode, "")
+        provenance = run.metadata["simulation"]
+        source = simulation_template_description(provenance)
         self._status_label.setText(
-            f"Generated SIM {run.run_number}{mode_note} from run {template_run_number} "
-            f"({events_display:g} MEv, seed {seed})."
+            f"Generated SIM {run.run_number}{mode_note} from {source} "
+            f"({provenance['total_events'] / 1.0e6:g} MEv, seed {provenance['seed']})."
         )
         self.run_generated.emit(run)
 

@@ -1924,8 +1924,8 @@ for the tab controls.
 Opening a project
 ~~~~~~~~~~~~~~~~~~
 
-* **File → Open Project…** opens a file dialog so you can locate an
-   ``.asymp`` file.
+* **File → Open Project…** opens with **All files (*)** selected. Choose
+   **Asymmetry projects (\*.asymp)** to show only project files.
 * **File → Recent Projects** lists up to the 10 most recently opened projects
    for one-click access.
 
