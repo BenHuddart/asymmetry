@@ -87,7 +87,6 @@ class FitWizardResultScenario(Scenario):
         return window
 
     def settle(self, widget: FitWizardWindow) -> None:
-        super().settle(widget)
         panel = widget._model_compare
         row = panel._rows["triple_exp_constant"]
         assessment = widget.current_recommendation().assessment_for_key(row.key)
@@ -97,22 +96,39 @@ class FitWizardResultScenario(Scenario):
             if all(reason in label.text() for reason in assessment.disqualification_reasons)
         ]
         board_scroll = panel._scroll
-        board_width = board_scroll.widget().minimumSizeHint().width()
-        if board_scroll.viewport().width() < board_width:
-            # Reserve the board's minimum content width plus the scrollbar.
-            viewport_inset = board_scroll.width() - board_scroll.viewport().width()
-            board_scroll.setMinimumWidth(board_width + viewport_inset)
+        board_minimum = board_scroll.minimumWidth()
+        for width, height in ((1000, 800), self.size):
+            board_scroll.setMinimumWidth(board_minimum)
+            widget.resize(width, height)
             super().settle(widget)
-        board_scroll.ensureWidgetVisible(row, 0, 25)
-        widget._result_scroll.ensureWidgetVisible(label, 0, 10)
-        super().settle(widget)
-        for name, scroll in (("candidate board", board_scroll), ("Results", widget._result_scroll)):
-            viewport = scroll.viewport()
-            bounds = QRect(label.mapTo(viewport, QPoint()), label.size())
-            if not viewport.rect().contains(bounds):
+            board_width = board_scroll.widget().minimumSizeHint().width()
+            if board_scroll.viewport().width() < board_width:
+                # Reserve the board's minimum content width plus the scrollbar.
+                viewport_inset = board_scroll.width() - board_scroll.viewport().width()
+                board_scroll.setMinimumWidth(board_width + viewport_inset)
+                super().settle(widget)
+            board_scroll.ensureWidgetVisible(row, 0, 25)
+            widget._result_scroll.ensureWidgetVisible(label, 0, 10)
+            super().settle(widget)
+            actual_width, actual_height = widget.width(), widget.height()
+            if (actual_width, actual_height) != (width, height):
                 raise RuntimeError(
-                    f"Fit Wizard reason {bounds} is clipped in {name} {viewport.rect()}"
+                    f"Fit Wizard window size: requested {width} × {height}, "
+                    f"got {actual_width} × {actual_height}"
                 )
+            for name, scroll in (
+                ("candidate board", board_scroll),
+                ("Results", widget._result_scroll),
+            ):
+                viewport = scroll.viewport()
+                bounds = QRect(label.mapTo(viewport, QPoint()), label.size())
+                geometry = (
+                    f"reason {bounds} in {name} viewport {viewport.rect()} "
+                    f"at {actual_width} × {actual_height}"
+                )
+                print(f"[screenshots] Fit Wizard {geometry}", flush=True)
+                if not viewport.rect().contains(bounds):
+                    raise RuntimeError(f"Fit Wizard reason is clipped: {geometry}")
 
 
 register(FitWizardResultScenario())
