@@ -3,7 +3,7 @@
 A plain non-wrapping ``QLabel``'s minimum size hint is its full text width, so
 one long status line ("10.000 ns × 4 detectors · max correction at t=0: …")
 can force a whole scroll column into a horizontal scrollbar. ``ElidedLabel``
-reports a zero minimum width and paints elided ("…") when squeezed, showing
+defaults to a zero minimum width and paints elided ("…") when squeezed, showing
 the full text as a tooltip only while elided (:meth:`set_hover_text` replaces
 that tooltip with a fixed one). The pen colour is held directly
 (:meth:`set_pen_color`) because the custom paint bypasses QSS colour rules;
@@ -16,14 +16,19 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QLabel, QWidget
 
+from asymmetry.gui.styles.metrics import char_width
+
 __all__ = ["ElidedLabel"]
 
 
 class ElidedLabel(QLabel):
-    """A right-eliding label that never widens its layout (see module doc)."""
+    """A right-eliding label with an optional font-relative minimum width."""
 
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+    def __init__(
+        self, text: str = "", parent: QWidget | None = None, *, minimum_chars: int = 0
+    ) -> None:
         super().__init__(text, parent)
+        self._minimum_chars = minimum_chars
         self._pen_color: QColor | None = None
         self._hover_text = ""
 
@@ -49,8 +54,9 @@ class ElidedLabel(QLabel):
         return self.palette().color(self.foregroundRole())
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt override
-        # Width 0: the layout may shrink the label freely; paint elides.
-        return QSize(0, super().minimumSizeHint().height())
+        hint = super().minimumSizeHint()
+        width = char_width(self._minimum_chars, self.font()) if self._minimum_chars else 0
+        return QSize(min(width, self.sizeHint().width()), hint.height())
 
     def _elided_text(self) -> str:
         return self.fontMetrics().elidedText(

@@ -46,14 +46,11 @@ class ElidedToolButton(QToolButton):
         return hint
 
     def _elided_text(self) -> str:
-        font = self.fontMetrics()
-        text = self.text()
-        text_width = font.size(Qt.TextFlag.TextShowMnemonic, text).width()
-        padding = super().sizeHint().width() - text_width
-        return font.elidedText(
-            text,
+        margin = self.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin, None, self)
+        return self.fontMetrics().elidedText(
+            self.text(),
             Qt.TextElideMode.ElideRight,
-            max(0, self.width() - padding),
+            max(0, self.width() - margin),
             Qt.TextFlag.TextShowMnemonic,
         )
 

@@ -15,6 +15,7 @@ from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.gui.app import _load_bench_stylesheet
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.axis_transform_dialog import AxisTransformDialog
+from asymmetry.gui.styles.palette import apply_bench_style
 from asymmetry.gui.ui_manager import _APP_BASE_STYLESHEET_PROP, set_base_stylesheet
 from tests.gui._trend_panel import card
 
@@ -36,6 +37,9 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
             _APP_BASE_STYLESHEET_PROP, previous
         )
     )
+    request.addfinalizer(lambda previous=qapp.palette(): qapp.setPalette(previous))
+    request.addfinalizer(lambda previous=qapp.style().objectName(): qapp.setStyle(previous))
+    apply_bench_style(qapp)
     set_base_stylesheet(qapp, _load_bench_stylesheet())
     window = MainWindow()
     window._ui_manager.set_ui_scale(ui_scale)
@@ -68,11 +72,13 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
     window.show()
     dock.raise_()
     QApplication.processEvents()
-    window.resizeDocks([dock], [window._inspector_default_width()], Qt.Orientation.Horizontal)
+    default_width = window._inspector_default_width()
+    window.resizeDocks([dock], [default_width], Qt.Orientation.Horizontal)
     QApplication.processEvents()
 
+    parameter_card = card(panel, "Lambda")
     x_button = panel._x_transform_button
-    y_button = card(panel, "Lambda").transform_button
+    y_button = parameter_card.transform_button
     transform_button = {"x": x_button, "y": y_button}[axis]
     other_button = {"x": y_button, "y": x_button}[axis]
     assert x_button.text() == y_button.text() == "ƒ"
@@ -99,12 +105,17 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
     QTest.mouseClick(transform_button, Qt.MouseButton.LeftButton)
     QApplication.processEvents()
     assert seen_expressions == [""]
-    assert area.horizontalScrollBar().value() == 0
     viewport = area.viewport()
-    for button in (panel._more_button, x_button, y_button):
-        assert button.isVisibleTo(viewport)
-        for point in (button.rect().topLeft(), button.rect().bottomRight()):
-            assert viewport.rect().contains(button.mapTo(viewport, point))
+
+    def assert_header_in_view():
+        assert area.horizontalScrollBar().maximum() == area.horizontalScrollBar().value() == 0
+        for button in (panel._more_button, x_button, y_button):
+            assert button.isVisibleTo(viewport)
+            for point in (button.rect().topLeft(), button.rect().bottomRight()):
+                assert viewport.rect().contains(button.mapTo(viewport, point))
+        assert parameter_card._name_label._elided_text().startswith("λ")
+
+    assert_header_in_view()
     assert panel.minimumSizeHint().width() == minimum_width
     assert transform_button.minimumSizeHint().width() == button_minimum_width
     assert transform_button._elided_text().endswith("…")
@@ -128,11 +139,15 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
     QTest.mouseClick(panel._more_button, Qt.MouseButton.LeftButton)
     assert "Export TSV…" in export_options
 
-    selected = "reciprocal"
-    QTest.mouseClick(transform_button, Qt.MouseButton.LeftButton)
+    dock_width = dock.width()
+    window.resizeDocks([dock], [default_width - 10], Qt.Orientation.Horizontal)
     QApplication.processEvents()
-    assert transform_button._elided_text() == f"1/{axis}"
-    selected = "identity"
-    QTest.mouseClick(transform_button, Qt.MouseButton.LeftButton)
-    QApplication.processEvents()
-    assert transform_button._elided_text() == other_button._elided_text() == "ƒ"
+    assert dock.width() < dock_width
+    assert_header_in_view()
+    for choice, labels in (("reciprocal", ("1/x", "1/y")), ("identity", ("ƒ", "ƒ"))):
+        selected = choice
+        for button in (x_button, y_button):
+            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        QApplication.processEvents()
+        assert_header_in_view()
+        assert (x_button._elided_text(), y_button._elided_text()) == labels
