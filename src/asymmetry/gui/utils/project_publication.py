@@ -239,6 +239,9 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
             window._fit_panel.set_dataset(window._active_frequency_fit_dataset())
             window._set_frequency_fit_datasets_for_selection()
 
+    # The restored plot owns the Single fit window, including any unsaved fit edits.
+    window._sync_fit_range_from_active_plot()
+
     yield "Restoring fit trends…"
 
     fit_parameters_state = state.get("fit_parameters_state")

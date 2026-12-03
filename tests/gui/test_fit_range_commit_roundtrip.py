@@ -22,15 +22,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.project import save_project
 from asymmetry.core.representation import RepresentationType
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.fit_panel import GlobalFitTab
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
+from tests.gui.test_saved_single_fits import _hint, _load_unprofiled_run
 
 
 @pytest.fixture
@@ -158,6 +160,120 @@ def test_range_guides_follow_the_visible_tab(win: MainWindow, qapp: QApplication
     win._fit_panel._tabs.setCurrentWidget(win._fit_panel._single_tab)
     qapp.processEvents()
     assert win._plot_panel._fit_guide_window() == pytest.approx((0.10, 5.00))
+
+
+def test_project_open_binds_single_to_the_saved_plot_range(qapp, tmp_path, monkeypatch):
+    _, window, dataset = _load_unprofiled_run(tmp_path)
+    run = dataset.run_number
+    window._data_browser.select_runs({run})
+    window._on_fit()
+    tab = window._fit_panel._single_tab
+    tab._set_composite_model(CompositeModel(["Constant"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    kind = RepresentationType.TIME_FB_ASYMMETRY
+    full = window._project_model.representation(run, kind).fit
+    full_range = window._plot_panel.get_fit_range()
+    full_text = tab.current_fit_range_text()
+
+    # The requested upper bound is between acquired bin centres.
+    end = dataset.n_points // 2
+    short_max = round(float(np.mean(dataset.time[end - 1 : end + 1])), 3)
+    tab._fit_range_max_spin.setValue(short_max)
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    short = window._project_model.representation(run, kind).fit
+    short_range = (full_range[0], short_max)
+    short_text = tab.current_fit_range_text()
+    assert full.result["input_attribution"]["n"] == dataset.n_points
+    assert short.result["input_attribution"]["n"] == end
+    assert short.result["input_attribution"]["max"] == pytest.approx(dataset.time[end - 1])
+    assert short.result["ndof"] == end - 1
+    assert short.fit_range == pytest.approx({"min": short_range[0], "max": short_range[1]})
+    assert short.fit_id != full.fit_id
+    project = tmp_path / "two-fits.asymp"
+    save_project(window.collect_project_state(), project)
+
+    reopened = MainWindow()
+    reopened.show()
+    assert reopened._open_project_file(str(project))
+    qapp.processEvents()
+    tab = reopened._fit_panel._single_tab
+    rep = reopened._project_model.representation(run, kind)
+    fit_set = rep.fit_set(None)
+    assert fit_set.open_id == short.fit_id
+    assert reopened._saved_fit_catalogue().open_id == short.fit_id
+    assert reopened._plot_panel.get_fit_range() == pytest.approx(short_range)
+    assert (tab._fit_range_min_spin.value(), tab._fit_range_max_spin.value()) == pytest.approx(
+        short_range
+    )
+    assert not _hint(reopened)
+    reopened._fit_panel.set_batch_fit_range(0.12, 0.18)
+    crop = reopened._fit_panel.single_dataset()
+    assert crop.metadata["fit_range"] == pytest.approx(short_range)
+    np.testing.assert_array_equal(crop.time, dataset.time[:end])
+
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    repeated = fit_set.open_fit()
+    assert repeated.fit_id == short.fit_id
+    assert len(fit_set.fits) == 2
+    assert repeated.fit_range == short.fit_range
+    assert repeated.result["input_attribution"] == short.result["input_attribution"]
+    assert repeated.result["ndof"] == short.result["ndof"]
+    assert repeated.result["fit_range"] == short_text
+    curves = reopened._plot_panel._shown_fit_curves_for_dataset(
+        reopened._data_browser.get_dataset(run)
+    )
+    ((_, (curve_time, _, *_)),) = curves
+    assert curve_time[[0, -1]] == pytest.approx(short_range)
+
+    # The edit is a draft until Fit is pressed, including across project open.
+    tab._fit_range_max_spin.setValue(full_range[1])
+    assert _hint(reopened).startswith("Edited:")
+    assert reopened._fit_panel.batch_fit_range() == pytest.approx((0.12, 0.18))
+    edited_project = tmp_path / "edited.asymp"
+    save_project(reopened.collect_project_state(), edited_project)
+    edited = MainWindow()
+    assert edited._open_project_file(str(edited_project))
+    qapp.processEvents()
+    tab = edited._fit_panel._single_tab
+    fit_set = edited._project_model.representation(run, kind).fit_set(None)
+    assert fit_set.open_id == short.fit_id
+    assert tab._fit_range_max_spin.value() == pytest.approx(full_range[1])
+    assert edited._plot_panel.get_fit_range() == pytest.approx(full_range)
+    assert _hint(edited).startswith("Edited:")
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    expanded = fit_set.open_fit()
+    assert expanded.fit_id == full.fit_id
+    assert expanded.result["input_attribution"] == full.result["input_attribution"]
+    assert expanded.result["ndof"] == dataset.n_points - 1
+    assert expanded.fit_range == full.fit_range
+    assert expanded.result["fit_range"] == full_text
+    curves = edited._plot_panel._shown_fit_curves_for_dataset(edited._data_browser.get_dataset(run))
+    ((_, (curve_time, _, *_)),) = curves
+    assert curve_time[[0, -1]] == pytest.approx(full_range)
+    assert curve_time[-1] > short_max
+
+    report = tmp_path / "report.txt"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(report), ""))
+    edited._on_export_fit_report()
+    ranges = [
+        line.split(maxsplit=1)[1]
+        for line in report.read_text().splitlines()
+        if line.startswith("Range:")
+    ]
+    assert ranges == [full_text, short_text]
+
+    tab._compare_fits_btn.click()
+    compare = edited._saved_fit_compare_window
+    compare.panel.set_a(short.fit_id)
+    compare.panel.continue_requested.emit(compare.panel.a_key())
+    assert fit_set.open_id == short.fit_id
+    assert edited._plot_panel.get_fit_range() == pytest.approx(short_range)
+    assert tab._fit_range_max_spin.value() == pytest.approx(short_max)
+    assert not _hint(edited)
 
 
 @pytest.mark.parametrize(

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Keep the exact time bins when opening and refitting a saved single fit on
   matching inputs, even when the displayed fit bounds are rounded.
+- Restore the **Single** fit range when reopening a project so the editor,
+  refit and exported fit report agree.
 
 - Fix a Qt error when switching to **MaxEnt** after opening **Fit**.
 

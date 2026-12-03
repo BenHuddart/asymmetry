@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import math
 import os
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -998,7 +997,7 @@ class TestProjectIO:
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset
 
@@ -1526,6 +1525,7 @@ from tests.gui.test_gui_shell import (
     _StubFitParams,
     _StubFourier,
     _StubLogPanel,
+    _StubMultiGroupFitWindow,
     _StubPlotPanel,
 )
 
@@ -1645,29 +1645,11 @@ class _StubFitPanelWithState(_StubFitPanel):
             self._ui_state = state.get("fit_ui_state", {})
 
 
-class _StubMultiGroupFitWindowWithState(QWidget):
+class _StubMultiGroupFitWindowWithState(_StubMultiGroupFitWindow):
     def __init__(self, *_args, **_kwargs):
         super().__init__()
-        self.grouped_fit_completed = SimpleNamespace(connect=lambda _callback: None)
-        self.grouped_preview_requested = SimpleNamespace(connect=lambda _callback: None)
-        self.count_fit_completed = SimpleNamespace(connect=lambda _callback: None)
-        self.count_grouping_promoted = SimpleNamespace(connect=lambda _callback: None)
-        self.trends_requested = SimpleNamespace(connect=lambda _callback: None)
-        self.set_trends_available = lambda _available: None
         self._state = {"model_name": "Composite", "parameters": [], "result_html": ""}
         self.restored_state = None
-
-    def set_dataset(self, dataset):
-        self._dataset = dataset
-
-    def set_fit_blocked(self, blocked, reason=""):
-        self._blocked = (blocked, reason)
-
-    def dock_title(self):
-        return "Multi-Group Fit"
-
-    def grouped_fit_formula_string(self):
-        return "A(t)"
 
     def get_state(self):
         return dict(self._state)
