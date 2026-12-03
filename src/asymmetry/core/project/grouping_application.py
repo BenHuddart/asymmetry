@@ -71,6 +71,7 @@ REDUCTION_SETTING_KEYS = (
     "beta",
 )
 DEADTIME_SETTING_KEYS = (
+    "deadtime_errors_us",
     "deadtime_manual_us",
     "deadtime_estimated_us",
     "deadtime_reference_run",

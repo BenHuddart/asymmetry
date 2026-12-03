@@ -20,8 +20,10 @@ from tests.gui.test_grouping_preview_pane import _wait_until
 pytestmark = [pytest.mark.gui]
 
 pytest.importorskip("PySide6")
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 
 
@@ -117,8 +119,7 @@ def test_apply_writes_only_the_overridden_run(qapp: QApplication) -> None:
     grouping_result = dialog.get_grouping_result()
     profile_result = dialog.get_profile_result()
 
-    # Only run 1 inherits; run 2 (overridden) is not broadcast to.
-    assert grouping_result["run_numbers"] == [1]
+    assert grouping_result["run_numbers"] == []
     assert set(profile_result["override_edits"].keys()) == {2}
     assert profile_result["override_edits"][2]["alpha"] == pytest.approx(3.5)
     assert 1 not in profile_result["override_edits"]
@@ -162,10 +163,10 @@ def test_apply_label_shows_override_blast_radius(qapp: QApplication) -> None:
     assert dialog._apply_btn.text() == "Apply"
     _select_run(dialog, 1)
     dialog._alpha_spin.setValue(1.25)
-    assert dialog._apply_btn.text() == "Apply (profile + 1 override)"
+    assert dialog._apply_btn.text() == "Apply (1 override)"
     _select_run(dialog, 2)
     dialog._alpha_spin.setValue(2.75)
-    assert dialog._apply_btn.text() == "Apply (profile + 2 overrides)"
+    assert dialog._apply_btn.text() == "Apply (2 overrides)"
 
 
 def test_editing_strip_accent_for_inheriting_run(qapp: QApplication) -> None:
@@ -363,7 +364,6 @@ def test_assignments_survive_switching_the_edited_profile(qapp: QApplication) ->
     """Assign to B, then switch the combo to edit B: the assignment holds."""
     dialog = _two_profile_dialog()
     dialog._scope_panel.assign_runs([2], "Sample B")
-    dialog._draft_dirty = False  # the scope change armed the guard; disarm to switch
 
     assert dialog._load_stored_profile_into_draft("Sample B")
     assert dialog._draft_name == "Sample B"
@@ -663,3 +663,127 @@ def test_created_profile_gets_a_fresh_identity_color(
     # The colourless default (Sample A) occupies no slot; Sample B occupies
     # the first palette colour, leaving the second as first unused.
     assert created["Sample C"].color == tokens.PROFILE_COLORS[1]
+
+
+@pytest.mark.parametrize(
+    "operation", ["offset", "typed-last-bin", "deadtime", "profile", "mixed", "release", "reattach"]
+)
+def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
+    followers = [_dataset(number) for number in (1278, 1279)]
+    overridden = _dataset(1277)
+    datasets = [*followers, overridden]
+    for dataset in datasets:
+        for histogram in dataset.run.histograms:
+            histogram.counts = np.resize(histogram.counts, 32)
+            histogram.t0_bin = 3
+        dataset.run.grouping.update(
+            t0_bin=3, first_good_bin=9, last_good_bin=28, bin_index_base=1, good_frames=100
+        )
+    overridden.run.grouping.update(
+        deadtime_correction=True,
+        deadtime_mode="manual",
+        deadtime_method="maxent_fit",
+        deadtime_reference_run=1277,
+        dead_time_us=[0.001, 0.002],
+        deadtime_errors_us=[0.0001, None],
+    )
+
+    window = MainWindow()
+    fingerprint = profile_fingerprint_for_run(followers[0].run)
+    profile = profile_from_payload(followers[0].run.grouping, "Default", fingerprint, active=True)
+    window._grouping_profiles = [profile]
+    apply = window._apply_grouping_settings_to_dataset
+    for dataset in datasets:
+        assert apply(dataset, dataset.run.grouping)[0]
+        dataset.metadata["grouping_profile"] = profile.name
+        window._data_browser.add_dataset(dataset)
+    overridden.metadata["grouping_overrides"] = True
+    originals = {dataset.run_number: dataset.asymmetry for dataset in datasets}
+    calls = []
+
+    def record(dataset, request, **kwargs):
+        calls.append(dataset.run_number)
+        return apply(dataset, request, **kwargs)
+
+    def accept(dialog):
+        if operation in {"profile", "mixed"}:
+            _select_run(dialog, 1278)
+            dialog._alpha_spin.setValue(1.4)
+        if operation in {"offset", "typed-last-bin", "mixed"}:
+            _select_run(dialog, 1277)
+            assert "this run only" in dialog._editing_strip.text()
+            assert dialog._t_good_offset_spin.value() == 6
+            assert dialog._last_good_spin.value() == 29
+        if operation in {"offset", "mixed"}:
+            dialog._t_good_offset_spin.setValue(7)
+        if operation in {"typed-last-bin", "mixed"}:
+            dialog._last_good_spin.setKeyboardTracking(False)
+            editor = dialog._last_good_spin.lineEdit()
+            editor.selectAll()
+            QTest.keyClicks(editor, "28")
+            dialog._last_good_spin.interpretText()
+        if operation == "deadtime":
+            dialog._deadtime_section._table.item(0, 1).setText("1.5")
+        if operation in {"release", "reattach"}:
+            number = 1278 if operation == "release" else 1277
+            dialog._scope_panel.set_released(number, operation == "release")
+            dialog._on_scope_changed()
+        _wait_until(dialog._apply_btn.isEnabled)
+        dialog._apply_btn.click()
+        assert dialog.result() == dialog.DialogCode.Accepted
+        return dialog.result()
+
+    monkeypatch.setattr(window, "_apply_grouping_settings_to_dataset", record)
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    selected = 1278 if operation in {"profile", "release"} else 1277
+    window._open_shared_grouping_dialog(selected_run_number=selected)
+    expected = {
+        "offset": {1277},
+        "typed-last-bin": {1277},
+        "deadtime": {1277},
+        "profile": {1278, 1279},
+        "mixed": {1277, 1278, 1279},
+        "release": set(),
+        "reattach": {1277},
+    }[operation]
+    assert sorted(calls) == sorted(expected)
+    for dataset in datasets:
+        assert (dataset.asymmetry is originals[dataset.run_number]) == (
+            dataset.run_number not in expected
+        )
+    if operation in {"offset", "typed-last-bin", "mixed"}:
+        first = 9 if operation == "typed-last-bin" else 10
+        last = 28 if operation == "offset" else 27
+        grouping = overridden.run.grouping
+        assert grouping["t0_bin"] == 3
+        assert grouping["first_good_bin"] == first
+        assert grouping["last_good_bin"] == last
+        assert grouping["bin_index_base"] == 1
+        assert overridden.time[0] == pytest.approx((first - 3) * 0.01)
+        saved = window._grouping_persistence_for_dataset(overridden)["grouping_overrides"]
+        assert saved["first_good_bin"] == first
+        assert saved["last_good_bin"] == last
+        assert saved["deadtime_method"] == "maxent_fit"
+        assert saved["deadtime_reference_run"] == 1277
+        assert saved["deadtime_errors_us"] == [0.0001, None]
+        reopened = GroupingDialog(datasets, overridden_run_numbers=[1277], selected_run_number=1277)
+        assert reopened._t_good_offset_spin.value() == first - 3
+        assert reopened._last_good_spin.value() == last + 1
+        log = window._log_panel.to_plain_text()
+        assert "Updated grouping overrides on 1 run(s): 1277" in log
+    if operation in {"offset", "typed-last-bin"}:
+        assert "Applied grouping to" not in window._log_panel.to_plain_text()
+        assert window._grouping_profiles == [profile]
+    if operation in {"profile", "mixed"}:
+        assert "Applied grouping to 2 dataset(s)" in window._log_panel.to_plain_text()
+        assert all(dataset.run.grouping["alpha"] == pytest.approx(1.4) for dataset in followers)
+    if operation == "deadtime":
+        grouping = overridden.run.grouping
+        assert grouping["dead_time_us"] == [0.0015, 0.002]
+        assert grouping["deadtime_method"] == "manual"
+        assert "deadtime_reference_run" not in grouping
+        assert "deadtime_errors_us" not in grouping
+    if operation == "release":
+        assert followers[0].metadata["grouping_overrides"] is True
+    if operation == "reattach":
+        assert "grouping_overrides" not in overridden.metadata

@@ -378,6 +378,8 @@ class GroupingDialog(TimingControls, QDialog):
         #: overridden runs whose edits were committed by the last Apply (read by
         #: get_profile_result after the dirty set is cleared).
         self._committed_override_runs: set[int] = set()
+        self._committed_followers: set[int] | None = None
+        self._committed_profile = False
         self._current_run: int | None = None
 
         # Off-thread worker for the background-configure preview grouping (the
@@ -1812,8 +1814,8 @@ class GroupingDialog(TimingControls, QDialog):
             self._refresh_default_checkbox()
             return
         self._default_names[self._fingerprint_key()] = self._draft_name
-        self._mark_dirty()
         self._rebuild_profile_combo()
+        self._update_apply_enabled()
 
     def _on_profile_combo_activated(self, index: int) -> None:
         """Switch the active draft, or create a new / duplicated profile.
@@ -1980,9 +1982,9 @@ class GroupingDialog(TimingControls, QDialog):
                 if mapping.get(rn) == old_name:
                     mapping[rn] = name
         self._scope_panel.rename_profile(old_name, name)
-        self._draft_dirty = True
         self._rebuild_profile_combo()
         self._refresh_editing_strip()
+        self._update_apply_enabled()
 
     def _on_delete_profile(self) -> None:
         """Delete the edited profile, reassigning its runs to another profile.
@@ -2069,9 +2071,6 @@ class GroupingDialog(TimingControls, QDialog):
             self._default_names[key] = target
         self._scope_panel.remove_profile(display_name, target)
         self._load_stored_profile_into_draft(target)
-        # The deletion (and its forced reassignments) commit on Apply; keep the
-        # dirty flag armed so the close guard covers them.
-        self._draft_dirty = True
         self._update_apply_enabled()
 
     def _unique_profile_name(self, base: str) -> str:
@@ -2093,7 +2092,7 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _confirm_discard_before_switch(self) -> bool:
         """Ask to discard unsaved draft edits before switching profiles."""
-        if not self._draft_dirty:
+        if not (self._draft_dirty or self._renamed_from):
             return True
         answer = QMessageBox.question(
             self,
@@ -2291,16 +2290,7 @@ class GroupingDialog(TimingControls, QDialog):
             )
 
     def _on_scope_changed(self) -> None:
-        """React to a release/reattach in the scope panel.
-
-        A release/reattach is a profile-scope decision, so it marks the profile
-        draft dirty. It can also flip the current run's editing target: releasing
-        the selected run turns it into an override target (seeded on demand from
-        its current effective settings), and reattaching flips it back to the
-        profile. Reattaching a run whose override draft has uncommitted edits
-        confirms first; on cancel the reattach is undone. The form is re-seeded
-        from the (new) target so what is shown matches what edits go to.
-        """
+        """Reseed the form after release, reattach or reassignment."""
         # Reattach discards pending override edits — confirm for any run that
         # went override → inheriting with a dirty override draft. On cancel,
         # re-release it (undo the reattach) and stop.
@@ -2314,7 +2304,6 @@ class GroupingDialog(TimingControls, QDialog):
         # Sync the authoritative assignment map from the panel (an Assign-to
         # action lands here through the same ``changed`` signal).
         self._session_assignments.update(self._scope_panel.assignments())
-        self._draft_dirty = True
         # Drop override drafts for any run that is now inheriting.
         for rn in list(self._override_drafts):
             if not self._run_is_overridden(int(rn)):
@@ -2668,10 +2657,14 @@ class GroupingDialog(TimingControls, QDialog):
         self._refresh_preview()
 
     def _on_manual_good_window_edited(self, *args: object) -> None:
-        """A good-window spin edit only dirties the draft while Manual mode is active."""
+        """Record scalar override edits and authored Manual profile offsets."""
         if self._suppress_dirty:
             return
-        if self._current_good_window_mode() == "manual" and self._editing_target() == "profile":
+        if self._editing_target() != "profile":
+            if args and isinstance(args[0], int):
+                self._mark_dirty()
+            return
+        if self._current_good_window_mode() == "manual":
             policy = self._current_good_window_policy()
             first = self.sender() in (self._t_good_offset_spin, self._t_good_offset_spin.lineEdit())
             spin = self._t_good_offset_spin if first else self._last_good_spin
@@ -2951,9 +2944,7 @@ class GroupingDialog(TimingControls, QDialog):
     def _initial_manual_deadtime_method(self, grouping: dict[str, Any]) -> str:
         """Return provenance for explicit manual deadtime values."""
         method = str(grouping.get("deadtime_method", "manual")).strip().lower()
-        if method == "calibrate":
-            return "calibrate"
-        return "manual"
+        return method if method in {"calibrate", "count_fit", "maxent_fit"} else "manual"
 
     def _histogram_deadtime_count(self) -> int:
         """Return the detector count for the current reference run."""
@@ -3035,8 +3026,12 @@ class GroupingDialog(TimingControls, QDialog):
                     "dead_time_us": values_us,
                 }
             )
-            if self._deadtime_manual_method == "calibrate":
-                payload["deadtime_reference_run"] = int(self._reference_dataset.run_number)
+            if self._deadtime_manual_method != "manual" and self._deadtime_source_run is not None:
+                payload["deadtime_reference_run"] = self._deadtime_source_run
+            if self._deadtime_manual_method in {"count_fit", "maxent_fit"}:
+                errors = self._run.grouping.get("deadtime_errors_us")
+                if errors is not None:
+                    payload["deadtime_errors_us"] = list(errors)
             return payload
 
         if mode == "estimate":
@@ -3236,11 +3231,11 @@ class GroupingDialog(TimingControls, QDialog):
                 self._preview_pane._incomplete_banner.text() or self._preview_pane._status.text(),
             )
             return
-        # Diagnostic timing disagreements are advisory; failed requested searches
-        # are gated by the preview. Commit only the validated current form state.
         self.t0_apply_warnings = list(self._current_t0_verdict().messages)
         self._sync_draft_from_form()
         self._committed_override_runs = set(self._pending_override_runs())
+        self._committed_followers = self._profile_follower_scope()
+        self._committed_profile = self._draft_dirty or bool(self._committed_followers)
         self._draft_dirty = False
         self._override_dirty_runs.clear()
         self.accept()
@@ -3258,13 +3253,9 @@ class GroupingDialog(TimingControls, QDialog):
         self._bin0_spin.valueChanged.connect(self._mark_dirty)
         self._bin10_spin.valueChanged.connect(self._mark_dirty)
         self._exclude_edit.textEdited.connect(self._on_exclusions_edited)
-        # The t0 mode selector is a *shareable* profile choice, so it dirties the
-        # draft (unlike the per-run t0/t_good spins). A manual t0 value likewise
-        # dirties the draft, but only while Manual mode is selected.
+        # The t0 spin authors settings only in Manual mode.
         self._t0_mode_combo.currentIndexChanged.connect(self._mark_dirty)
         self._t0_spin.valueChanged.connect(self._on_manual_t0_edited)
-        # Same rule for the good window: the selector is shareable, and the two
-        # spins carry profile offsets only while Manual is selected.
         self._good_window_mode_combo.currentIndexChanged.connect(self._mark_dirty)
         self._t_good_offset_spin.valueChanged.connect(self._on_manual_good_window_edited)
         self._last_good_spin.valueChanged.connect(self._on_manual_good_window_edited)
@@ -3837,23 +3828,20 @@ class GroupingDialog(TimingControls, QDialog):
         return sorted(rn for rn in self._override_dirty_runs if self._run_is_overridden(int(rn)))
 
     def _has_structural_changes(self) -> bool:
-        """Whether Apply must commit profile-level changes beyond run payloads.
-
-        Covers reassignments, deletions, a pending rename, a brand-new (never
-        stored) profile, and a moved default — each meaningful even when no run
-        currently follows the edited profile.
-        """
-        if self._newly_assigned() or self._deleted_profiles or self._session_created:
+        """Whether Apply must commit changes outside the reduction settings."""
+        if (
+            self._newly_assigned()
+            or self._scope_panel.newly_released()
+            or self._scope_panel.newly_reattached()
+            or self._deleted_profiles
+            or self._session_created
+            or self._instrument_edit is not None
+            or self.period_mapping_request is not None
+        ):
             return True
-        if self._renamed_from is not None:
-            return True
-        stored = self._stored_names_for_fingerprint()
-        # A user-created (New/Duplicate) profile not yet stored is structural;
-        # the auto-synthesized initial draft of a profile-less fingerprint is
-        # not — it only becomes worth saving once a run follows it.
-        if stored and self._draft_name not in stored:
-            return True
-        return self._current_default_name() != self._stored_default_name()
+        return self._renamed_from is not None or (
+            self._current_default_name() != self._stored_default_name()
+        )
 
     def _show_per_run_alpha(self, alpha: float) -> None:
         """Show the alpha delivered by a complete current preview."""
@@ -3866,37 +3854,45 @@ class GroupingDialog(TimingControls, QDialog):
                 self._alpha_spin.setValue(alpha)
             self._refresh_alpha_provenance_label()
 
+    def _profile_follower_scope(self) -> set[int]:
+        """A clean profile can be applied explicitly from the profile editor."""
+        if self._draft_dirty or (
+            self._editing_target() == "profile"
+            and not self._pending_override_runs()
+            and not self._has_structural_changes()
+        ):
+            return self._scope_panel.runs_following(self._draft_name)
+        return set()
+
     def _update_apply_enabled(self) -> None:
-        """Apply requires pending changes and a complete preview."""
-        followers = self._scope_panel.runs_following(self._draft_name)
+        followers = self._profile_follower_scope()
         pending = self._pending_override_runs()
-        enabled = (
-            bool(followers) or bool(pending) or self._has_structural_changes()
-        ) and self._preview_pane.corrections_complete
-        self._apply_btn.setEnabled(enabled)
+        structural = self._has_structural_changes()
+        enabled = bool(followers or pending or structural or self._draft_dirty)
+        complete = self._preview_pane.corrections_complete
+        self._apply_btn.setEnabled(enabled and complete)
+        label = "Apply"
         if pending:
             noun = "override" if len(pending) == 1 else "overrides"
-            self._apply_btn.setText(f"Apply (profile + {len(pending)} {noun})")
-        else:
-            self._apply_btn.setText("Apply")
-        if not self._preview_pane.corrections_complete:
-            self._apply_btn.setToolTip("Wait for a complete current preview before applying.")
-            return
-        if not enabled:
-            self._apply_btn.setToolTip(
-                "No run of this instrument follows this profile (all released "
-                "or assigned elsewhere) and no override has pending edits. "
-                "Reattach or assign a run to apply."
-            )
-            return
-        parts: list[str] = []
+            prefix = "profile + " if self._draft_dirty else ""
+            label = f"Apply ({prefix}{len(pending)} {noun})"
+        self._apply_btn.setText(label)
+        actions = []
         if followers:
-            parts.append(f"save profile '{self._draft_name}' to {len(followers)} run(s)")
-        elif self._has_structural_changes():
-            parts.append(f"save profile '{self._draft_name}'")
+            actions.append(f"apply profile '{self._draft_name}' to {len(followers)} run(s)")
+        elif self._draft_dirty:
+            actions.append(f"save profile '{self._draft_name}'")
         if pending:
-            parts.append(f"apply override edits to run(s) {', '.join(str(r) for r in pending)}")
-        self._apply_btn.setToolTip("Apply will " + " and ".join(parts) + ".")
+            actions.append(f"apply override edits to run(s) {', '.join(map(str, pending))}")
+        if structural:
+            actions.append("commit pending project changes")
+        if not complete:
+            tooltip = "Wait for a complete current preview before applying."
+        elif actions:
+            tooltip = "Apply will " + " and ".join(actions) + "."
+        else:
+            tooltip = "Select a following run to apply its profile, or edit a run override."
+        self._apply_btn.setToolTip(tooltip)
 
     def _clear_dirty(self) -> None:
         """Disarm the unsaved-draft guard (used by the test teardown fixture)."""
@@ -3906,22 +3902,18 @@ class GroupingDialog(TimingControls, QDialog):
         self._session_created.clear()
         self._renamed_from = None
         self._session_assignments = dict(self._initial_assignments)
+        self._default_names.clear()
+        self.period_mapping_request = None
+        self._instrument_edit = None
+        if self._fingerprint is not None:
+            self._refresh_scope_panel()
 
     def _guard_discard(self) -> bool:
-        """Return whether it is safe to close (prompting on any uncommitted edit).
-
-        The single close-time guard for the unified model. It covers a dirty
-        profile draft *and* every run with uncommitted override edits, and the
-        prompt names both parts — e.g. "profile 'Default (GPS)' and overrides for
-        runs 12, 15" — so nothing can be lost silently.
-        """
+        """Confirm before closing with uncommitted edits."""
+        if self.result() == QDialog.DialogCode.Accepted:
+            return True
         pending = self._pending_override_runs()
-        structural = (
-            bool(self._deleted_profiles)
-            or bool(self._session_created)
-            or self._renamed_from is not None
-            or bool(self._newly_assigned())
-        )
+        structural = self._has_structural_changes()
         if not self._draft_dirty and not pending and not structural:
             return True
         lost: list[str] = []
@@ -4491,6 +4483,7 @@ class GroupingDialog(TimingControls, QDialog):
             "source_run_number": metadata.get("source_run_number", metadata.get("run_number")),
             "period_run_numbers": [int(ds.run_number) for ds in siblings],
         }
+        self._update_apply_enabled()
         self._alpha_section._note_label.setText(
             "Period mapping recorded — a combined red/green dataset is created "
             "when you press Apply."
@@ -5192,9 +5185,12 @@ class GroupingDialog(TimingControls, QDialog):
         """Return the shared-profile request and its explicit following-run scope."""
         if self._run is None or not self._run.histograms:
             return None
+        followers = self._committed_followers
+        if followers is None:
+            followers = self._scope_panel.runs_following(self._draft_name)
+        elif not followers and not self.period_mapping_request:
+            return {"run_numbers": []}
         payload = self._profile_broadcast_payload()
-        # A profile edit reaches only its following runs.
-        followers = self._scope_panel.runs_following(self._draft_name)
         if self._instrument_edit is not None:
             original_run = next(
                 item.run
@@ -5215,13 +5211,9 @@ class GroupingDialog(TimingControls, QDialog):
         """Return shared profile changes, per-run edits and the separately confirmed identity."""
         if self._run is None or not self._run.histograms:
             return None
-        # The current target was synced by _on_apply; re-sync defensively in case
-        # a caller reads this without going through Apply. This captures the live
-        # form into whichever draft it is currently editing.
-        self._sync_draft_from_form()
-        # A session-created profile that is the current draft carries its live
-        # edits in the draft, not the registered working copy — sync it back so
-        # ``created_profiles`` below reports the edited state.
+        if self._committed_followers is None:
+            self._sync_draft_from_form()
+        # Created profiles are registered before they can be assigned to a run.
         if (self._fingerprint, self._draft_name) in self._session_created:
             for index, profile in enumerate(self._project_profiles):
                 if profile.fingerprint.matches(self._fingerprint) and (
@@ -5229,8 +5221,6 @@ class GroupingDialog(TimingControls, QDialog):
                 ):
                     self._project_profiles[index] = GroupingProfile.from_dict(self._draft.to_dict())
                     break
-        # Report every override edited this session: the still-dirty ones plus
-        # any Apply just committed (Apply clears the dirty set before this runs).
         override_edits: dict[int, dict[str, Any]] = {}
         run_numbers = set(self._pending_override_runs()) | self._committed_override_runs
         for run_number in sorted(run_numbers):
@@ -5262,6 +5252,11 @@ class GroupingDialog(TimingControls, QDialog):
                 newly_released = {*newly_released, number}
         return {
             "profile": GroupingProfile.from_dict(profile.to_dict()),
+            "store_profile": (
+                self._committed_followers is None
+                or self._committed_profile
+                or self._has_structural_changes()
+            ),
             "instrument_choice": self._instrument_edit.choice
             if self._instrument_edit is not None
             else None,

@@ -158,11 +158,11 @@ def prepare_project_acquisitions(
 def project_reference(
     application, grouping, *, datasets: Iterable, cache, checkpoint, source_request=None
 ):
-    """Resolve and verify the exact reference owner before taking a timing snapshot."""
+    """Resolve reference timing, verifying persisted source ownership during project replay."""
     payload = grouping.get("background_run")
     indices = (
         application.reference_inputs(payload if source_request is None else source_request)
-        if payload
+        if application is not None and payload
         else ()
     )
     reference = resolve_background_reference(
@@ -172,7 +172,8 @@ def project_reference(
         cache=cache,
         reference_loader=partial(load_background_run, checkpoint=checkpoint),
     )
-    application.check_reference_capture(indices, reference)
+    if application is not None:
+        application.check_reference_capture(indices, reference)
     return prepare_reference_timing(reference, grouping, cancel_check=checkpoint)
 
 
@@ -181,7 +182,7 @@ def _search_project_t0(histograms, metadata, *, checkpoint, pulsed=None, **_opti
 
 
 def prepare_workspace_grouping(dataset, request, reference_resolver, *, cancel_check):
-    """Apply a view-derived projection to a detached copy of the visible acquisition."""
+    """Apply a reduction to a detached copy of the visible acquisition."""
     search = partial(_search_project_t0, checkpoint=cancel_check)
     applied, outcomes = apply_grouping_to_dataset(
         dataset,

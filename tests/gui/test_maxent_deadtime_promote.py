@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -12,13 +13,15 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QThread
 from PySide6.QtWidgets import QApplication
 
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.project.schema import save_project
 from asymmetry.core.transform.deadtime import DeadtimeCalibration
 from asymmetry.gui.mainwindow import MainWindow
+from tests.gui.source_replay import sample_decoder
 
 
 @pytest.fixture
@@ -45,6 +48,9 @@ def _dataset(run_number: int = 7) -> MuonDataset:
         metadata={},
         grouping={
             "groups": {1: [1], 2: [2]},
+            "forward_group": 1,
+            "backward_group": 2,
+            "good_frames": 100.0,
             "first_good_bin": 0,
             "last_good_bin": n - 1,
             "deadtime_correction": False,
@@ -73,8 +79,8 @@ def test_maxent_apply_deadtime_writes_grouping_keys(win, qapp) -> None:
     assert saved["deadtime_errors_us"] == [None, None]
 
 
-def test_maxent_apply_deadtime_shows_before_after_and_reduce_message(win, qapp) -> None:
-    """The rerouted handler gains a before/after display and the re-reduce hint."""
+def test_maxent_apply_deadtime_shows_before_after_and_reduced_run(win, qapp) -> None:
+    """Report the before/after mean and the completed reduction."""
     ds = _dataset(run_number=7)
     ds.run.grouping["dead_time_us"] = [0.0, 0.0]
     win._current_dataset = ds
@@ -89,7 +95,7 @@ def test_maxent_apply_deadtime_shows_before_after_and_reduce_message(win, qapp) 
 
     text = str(captured["text"])
     assert "→" in text  # before → after disclosed
-    assert "Re-reduce" in text
+    assert "Re-reduced run 7" in text
     assert captured["can_apply"] is False
 
 
@@ -137,3 +143,78 @@ def test_obsolete_calibration_completions_do_not_change_the_panel(win, monkeypat
     win._on_maxent_deadtime_error("other run", generation=2, source_run=9)
     assert win._maxent_fitted_deadtime is None
     assert messages == []
+
+
+def test_promotion_reduces_only_the_active_run_and_reopens(win, monkeypatch, tmp_path):
+    measured = {}
+    active, control = _dataset(1277), _dataset(1278)
+    for dataset in (active, control):
+        run = dataset.run
+        source = tmp_path / f"run_{run.run_number}.bin"
+        source.write_bytes(b"synthetic acquisition")
+        run.source_file = dataset.metadata["source_file"] = str(source)
+        measured[str(source)] = deepcopy(dataset)
+        assert win._apply_grouping_settings_to_dataset(dataset, run.grouping)[0]
+        win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs([1277])
+    assert win._current_dataset is active
+    control_recipe = control.effective_recipe
+    control_curve = control.asymmetry
+    taus = (0.012, 0.018)
+    win._maxent_fitted_deadtime = DeadtimeCalibration(taus, (None, None), "maxent_fit", 1277)
+    reductions = []
+    apply = mw_module.prepare_workspace_grouping
+
+    def record(dataset, request, *args, **kwargs):
+        assert QThread.currentThread() != win.thread()
+        reductions.append(dataset.run_number)
+        return apply(dataset, request, *args, **kwargs)
+
+    monkeypatch.setattr(mw_module, "prepare_workspace_grouping", record)
+    win._on_maxent_apply_deadtime()
+
+    assert reductions == [1277]
+    assert control.effective_recipe is control_recipe
+    assert control.asymmetry is control_curve
+
+    def assert_correction(dataset):
+        # The raw count per bin is 100 and each bin spans 0.04 µs over 100 frames.
+        forward, backward = [100 / (1 - 100 * tau / (0.04 * 100)) for tau in taus]
+        np.testing.assert_allclose(
+            dataset.asymmetry_fraction, (forward - backward) / (forward + backward), atol=1e-12
+        )
+        grouping = dataset.histogram_observation.source.grouping
+        assert grouping["deadtime_correction"] is True
+        assert grouping["deadtime_method"] == "maxent_fit"
+        assert grouping["deadtime_reference_run"] == 1277
+        assert grouping["dead_time_us"] == list(taus)
+        for histogram in dataset.run.histograms:
+            np.testing.assert_array_equal(histogram.counts, 100)
+
+    assert_correction(active)
+    project = tmp_path / "maxent.asymp"
+    save_project(win.collect_project_state(), project)
+    reopened = MainWindow()
+    monkeypatch.setattr(
+        reopened, "_load_file", sample_decoder(lambda path: deepcopy(measured[path]))
+    )
+    assert reopened._open_project_file(str(project))
+    restored = reopened._data_browser.get_dataset(1277)
+    assert_correction(restored)
+    assert restored.effective_recipe.identity == active.effective_recipe.identity
+    np.testing.assert_array_equal(reopened._data_browser.get_dataset(1278).asymmetry, control_curve)
+
+
+def test_invalid_fitted_deadtime_keeps_the_live_reduction(win):
+    dataset = _dataset()
+    assert win._apply_grouping_settings_to_dataset(dataset, dataset.run.grouping)[0]
+    win._current_dataset = dataset
+    grouping = dataset.run.grouping
+    curve = dataset.asymmetry
+    win._maxent_fitted_deadtime = DeadtimeCalibration((0.05, 0.018), (None, None), "maxent_fit", 7)
+
+    win._on_maxent_apply_deadtime()
+
+    assert dataset.run.grouping is grouping
+    assert dataset.asymmetry is curve
+    assert "grouping_overrides" not in dataset.metadata
