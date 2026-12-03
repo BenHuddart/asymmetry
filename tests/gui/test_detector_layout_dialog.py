@@ -78,14 +78,35 @@ class TestConstruction:
         dlg = DetectorLayoutDialog(layout, groups={})
         assert len(dlg._group_name_edits) == _MAX_GROUPS
 
-    def test_group_button_default_geometry_preserves_text_width(self, qapp):
-        layout = get_instrument_layout("HiFi")
-        dlg = DetectorLayoutDialog(layout, groups={})
+    @pytest.mark.parametrize("body_size", [None, 16])
+    def test_group_controls_fit_the_styled_text(self, qapp, body_size):
+        from PySide6.QtWidgets import QStyle, QStyleOptionButton, QStyleOptionFrame
 
-        button = dlg._group_buttons[1]
-        assert button.minimumWidth() == dlg._button_text_min_width(button)
-        assert dlg._group_name_edits[1].width() == 100
-        assert "border-radius: 13px;" in button.styleSheet()
+        if body_size is not None:
+            font = qapp.font()
+            font.setPointSize(body_size)
+            qapp.setFont(font)
+
+        layout = get_instrument_layout("HiFi")
+        dialog = DetectorLayoutDialog(layout, groups={}, group_names={1: "Backward"})
+        dialog.show()
+        qapp.processEvents()
+        button = dialog._group_buttons[1]
+        edit = dialog._group_name_edits[1]
+
+        button_option = QStyleOptionButton()
+        button_option.initFrom(button)
+        button_option.text = button.text()
+        edit_option = QStyleOptionFrame()
+        edit.initStyleOption(edit_option)
+        assert button.height() >= edit.sizeHint().height()
+        for widget, option, element in (
+            (button, button_option, QStyle.SubElement.SE_PushButtonContents),
+            (edit, edit_option, QStyle.SubElement.SE_LineEditContents),
+        ):
+            room = widget.style().subElementRect(element, option, widget)
+            assert room.width() >= widget.fontMetrics().horizontalAdvance(widget.text())
+            assert room.height() >= widget.fontMetrics().height()
 
     def test_instrument_combo_has_all_names(self, qapp):
         layout = get_instrument_layout("HiFi")

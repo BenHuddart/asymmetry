@@ -58,7 +58,7 @@ from asymmetry.core.instrument import (
 from asymmetry.core.instruments.readouts import layout_for_readout_set, readout_presets
 from asymmetry.core.transform.grouping import format_detector_list, parse_group_detectors
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.styles.metrics import row_height
+from asymmetry.gui.styles.metrics import field_width_for, row_height
 from asymmetry.gui.widgets.detector_schematic import _GROUP_COLOURS, DetectorSchematicWidget
 
 __all__ = ["DetectorLayoutDialog"]
@@ -205,8 +205,6 @@ class DetectorLayoutDialog(QDialog):
             btn.setCheckable(True)
             btn.setAutoDefault(False)
             btn.setDefault(False)
-            # Preferred (not Fixed) horizontally so setMinimumWidth can grow the
-            # button to fit its label; height stays pinned via setFixedHeight.
             btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             self._group_btn_group.addButton(btn, gid)
             self._group_buttons[gid] = btn
@@ -221,6 +219,8 @@ class DetectorLayoutDialog(QDialog):
             row.addWidget(btn)
             row.addWidget(name_edit)
             group_layout.addWidget(row_widget)
+            name_edit.setFixedWidth(field_width_for(14, name_edit))
+            btn.setMinimumHeight(name_edit.sizeHint().height())
 
             # Hovering a group's row temporarily highlights that group's
             # detectors in the schematic (edge emphasis); purely visual.
@@ -366,7 +366,6 @@ class DetectorLayoutDialog(QDialog):
         main_layout.addWidget(buttons)
 
         # Initial schematic state
-        self._apply_group_button_metrics()
         self._apply_group_button_styles()
         self._sync_schematic()
         self._update_preset_status_label()
@@ -407,14 +406,7 @@ class DetectorLayoutDialog(QDialog):
             button.fontMetrics().boundingRect(button.text()).size(),
             button,
         )
-        return max(68, text_width + 16, content_size.width())
-
-    def _apply_group_button_metrics(self) -> None:
-        for button in self._group_buttons.values():
-            button.setMinimumWidth(self._button_text_min_width(button))
-            button.setFixedHeight(28)
-        for edit in self._group_name_edits.values():
-            edit.setFixedWidth(100)
+        return max(field_width_for(9, button), text_width + 16, content_size.width())
 
     def _apply_group_button_styles(self) -> None:
         for gid, button in self._group_buttons.items():
