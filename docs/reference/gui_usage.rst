@@ -102,6 +102,21 @@ The main window has four main areas:
 A panel's **↗** button floats it or docks it again. Drag the divider above
 the **Log Panel** to adjust its height.
 
+The permanent status bar shows the run selection and the active view. It
+also shows the statistic for the open **Single** fit when the fit still
+matches the active run and representation. The label identifies the objective,
+for example ``χ²/ν`` or ``Residual sum of squares``. For a time-domain χ² fit
+with zero residual degrees of freedom, the label reads ``χ²/ν = unavailable``.
+Switching to an unfitted run or changing **Bunch** so the fit becomes
+**Historical** clears the statistic. Returning to matching data restores it.
+In a frequency view the statistic clears when there is no spectrum or when
+the plot overlays multiple runs.
+Batch completion summaries appear in the log and transient status messages.
+
+.. image:: /_generated/screenshots/single_fit_status.png
+   :alt: Permanent status bar showing a fit statistic for the fitted run and an empty statistic for the unfitted run
+   :width: 100%
+
 Analysis workflows
 ------------------
 
@@ -1535,7 +1550,7 @@ After a batch or global fit completes:
   If any fit fails, the log and status bar name each failed run and give its
   reason, for example
   ``Batch fit completed: 2 of 3 runs; run 11 failed: call limit reached, invalid parameters``.
-  Hover over the status text to read the full message if it is shortened.
+  The log retains the full message.
   Only converged runs enter the recorded series.
 * The results are recorded onto the open series — the one named in the
   **Series** selector — and that series becomes the *active* one for this

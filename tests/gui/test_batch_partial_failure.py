@@ -99,8 +99,6 @@ def test_batch_completion_names_failures_and_stores_converged_members(
     mw, qapp, monkeypatch, failures, successful, completion
 ):
     panel, model = _batch_ready(mw, qapp)
-    mw._last_fit_chi2 = 1.25
-    mw._set_status_chi2(1.25)
     mw._clear_dirty()
 
     results_dict = {
@@ -149,6 +147,7 @@ def test_batch_completion_names_failures_and_stores_converged_members(
                 qapp.processEvents()
                 assert {dataset.run_number for dataset in panel.batch_datasets()} == {10, 11}
                 assert panel._results_card.content_html() == message
+                selection_text = mw._status_sel_label.text()
             gate.set()
     finally:
         for gate in release:
@@ -163,14 +162,11 @@ def test_batch_completion_names_failures_and_stores_converged_members(
         } == dict.fromkeys(successful, 110.0)
         assert set(recorded.results_by_run) == set(successful)
         assert panel._member_results == results_dict
-        assert mw._last_fit_chi2 == 0.5
-        assert mw._status_chi2_label.text() == "χ²/ν = 0.50"
         assert mw._dirty
     else:
         assert not mw._project_model.batches
-        assert mw._last_fit_chi2 == 1.25
-        assert mw._status_chi2_label.text() == "χ²/ν = 1.25"
         assert not mw._dirty
+    assert not mw._status_chi2_label.text()
 
     log_messages = [
         line.partition("[FIT]  ")[2] for line in mw._log_panel.to_plain_text().splitlines()
@@ -181,17 +177,44 @@ def test_batch_completion_names_failures_and_stores_converged_members(
     qapp.processEvents()
     status = mw._status_sel_label
     assert not status.visibleRegion().isEmpty()
-    assert status.text() == completion
+    assert status.text() == selection_text
+    assert mw.statusBar().currentMessage() == completion
+    message = mw._status_batch_message_label
+    assert not message.visibleRegion().isEmpty()
+    assert status.geometry().right() < message.geometry().left()
+    assert message.text() == completion
 
-    status.setMaximumWidth(200)
+    message.setMaximumWidth(200)
     qapp.processEvents()
-    assert 0 < status.width() < status.fontMetrics().horizontalAdvance(completion)
-    assert status.toolTip() == completion
+    assert 0 < message.width() < message.fontMetrics().horizontalAdvance(completion)
+    assert message.toolTip() == completion
 
+    mw._plot_workspace.set_active_view("integral_scan")
+    qapp.processEvents()
+    assert status.text().endswith("integral scan view")
+    assert not mw.statusBar().currentMessage()
+    assert message.isHidden()
+
+    mw._plot_workspace.set_active_view("fb_asymmetry")
     mw._data_browser.select_runs([12])
     qapp.processEvents()
     assert status.text() == "Run 12 · F-B asymmetry view"
-    assert status.toolTip() != completion
+    assert mw.statusBar().currentMessage() != completion
+
+
+def test_batch_with_no_results_shows_a_transient_status(mw, qapp):
+    _batch_ready(mw, qapp)
+    mw._on_global_fit_started()
+    selection_text = mw._status_sel_label.text()
+    mw._fit_panel.global_fit_completed.emit({}, ParameterSet(), "")
+    qapp.processEvents()
+
+    assert mw._status_sel_label.text() == selection_text
+    message = mw._status_batch_message_label
+    assert not message.visibleRegion().isEmpty()
+    assert message.text() == "Batch fit completed with no successful results"
+    assert not mw._status_chi2_label.text()
+    assert not mw._project_model.batches
 
 
 def test_batch_queued_progress_does_not_override_stop(mw, qapp, monkeypatch):

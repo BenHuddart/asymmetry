@@ -45,7 +45,8 @@ from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
 from .global_tab import NO_UNAVAILABLE, GlobalFitTab
 from .result_readout import fit_readout_html, recorded_fit_parameter_values
-from .single_tab import SavedFitCatalogue, SingleFitTab
+from .saved_fit_catalogue import SavedFitCatalogue
+from .single_tab import SingleFitTab
 from .wizard_cache import (
     WizardCacheEntry,
     persisted_single_fit_form_state,
@@ -107,11 +108,12 @@ class FitPanel(QWidget):
     apply_wizard_phases_requested = Signal(object, int, object)
     series_group_requested = Signal(object)  # forwarded from GlobalFitTab
     add_single_fit_to_series_requested = Signal()
-    # Forwarded from the Single tab's Saved fits row (single-fit plan D1/D2).
+    # Forwarded from the Single tab's Saved fits row.
     saved_fit_open_requested = Signal(str)
     saved_fit_rename_requested = Signal(str, str)
     saved_fit_delete_requested = Signal(str)
     saved_fit_compare_requested = Signal()
+    saved_fit_statistic_changed = Signal(str)
     #: A record was bound to the Single tab — the host draws its saved fits.
     single_dataset_bound = Signal()
     fit_range_edit_committed = Signal(float, float)  # forwarded from SingleFitTab
@@ -151,11 +153,7 @@ class FitPanel(QWidget):
         self._single_fit_provenance: str | None = None
         self._single_fit_carry_source: CarrySource | None = None
         self._last_fitted_single_form: tuple[CarrySource, dict] | None = None
-        # Optional mediator that supplies a per-(run, representation, projection)
-        # single-fit restore payload, installed by the main window.  It keeps the
-        # panel decoupled from the project model: ``set_dataset`` asks it for the
-        # form payload to show, falling back to the run-keyed blob when unset or
-        # when it returns ``None``.  See ``set_single_fit_restore_provider``.
+        # The host supplies the form for the current run, representation and projection.
         self._single_fit_restore_provider: Callable[[MuonDataset | None], dict | None] | None = None
         # Active single-fit projection (driven by the main window via
         # ``set_active_projection_label``); part of the binding identity that
@@ -190,6 +188,7 @@ class FitPanel(QWidget):
         self._single_tab.saved_fit_rename_requested.connect(self.saved_fit_rename_requested.emit)
         self._single_tab.saved_fit_delete_requested.connect(self.saved_fit_delete_requested.emit)
         self._single_tab.saved_fit_compare_requested.connect(self.saved_fit_compare_requested.emit)
+        self._single_tab.saved_fit_statistic_changed.connect(self.saved_fit_statistic_changed.emit)
         self._single_tab.field_direction_answered.connect(self.field_direction_answered.emit)
         self._tabs.addTab(self._single_tab, "Single")
 

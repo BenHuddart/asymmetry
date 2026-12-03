@@ -1715,37 +1715,31 @@ class MainWindow(QMainWindow):
         _sb = self.statusBar()
         _sb.setContentsMargins(4, 0, 4, 0)
 
-        # Design-handoff status line: ● state · selection/view · cursor · χ²/ν.
         self._status_state_label = QLabel("● Idle")
-        self._status_state_label.setFont(status_font())
-        # Right padding separates the state tracker from the run-number /
-        # selection text that follows it, which otherwise read as cramped.
         self._status_state_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; padding-right: 10px;")
         _sb.addPermanentWidget(self._status_state_label)
 
         self._status_sel_label = ElidedLabel()
-        self._status_sel_label.setFont(status_font())
         _sb.addPermanentWidget(self._status_sel_label, 1)
-
+        # Native messages have no paint area beside a row of permanent widgets.
+        self._status_batch_message_label = ElidedLabel()
+        _sb.addPermanentWidget(self._status_batch_message_label, 2)
+        self._status_batch_message_label.hide()
+        _sb.messageChanged.connect(self._status_batch_message_label.hide)
         self._status_coords_label = QLabel("")
-        self._status_coords_label.setFont(status_font())
         self._status_coords_label.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
         _sb.addPermanentWidget(self._status_coords_label)
 
         self._status_chi2_label = QLabel("")
-        self._status_chi2_label.setFont(status_font())
         _sb.addPermanentWidget(self._status_chi2_label)
 
-        #: Status-bar labels carrying an explicit mono font that QSS cannot reach
-        #: cleanly; _on_ui_scale_changed re-derives them from status_font().
         self._status_labels = (
             self._status_state_label,
             self._status_sel_label,
+            self._status_batch_message_label,
             self._status_coords_label,
             self._status_chi2_label,
         )
-
-        self._last_fit_chi2: float | None = None
 
         # Seed the dock widths before the first visible layout.
         inspector_width = self._inspector_default_width()
@@ -1920,6 +1914,7 @@ class MainWindow(QMainWindow):
         self._fit_panel.saved_fit_delete_requested.connect(self._on_saved_fit_delete_requested)
         self._fit_panel.single_dataset_bound.connect(self._sync_saved_fit_overlays)
         self._fit_panel.saved_fit_compare_requested.connect(self._on_saved_fit_compare_requested)
+        self._fit_panel.saved_fit_statistic_changed.connect(self._set_single_fit_status)
         self._fit_panel.batch_fit_range_changed.connect(self._on_batch_fit_range_changed)
         for _panel in (self._plot_panel, self._frequency_plot_panel):
             _panel.fit_range_guide_changed.connect(self._on_batch_fit_guide_changed)
@@ -2690,7 +2685,7 @@ class MainWindow(QMainWindow):
     def _current_fit_block_state(self) -> tuple[bool, str]:
         """Return whether the current plot context should block fitting."""
         if hasattr(self, "_plot_workspace") and self._plot_workspace.active_domain() == "frequency":
-            if getattr(self, "_frequency_overlay_active", False):
+            if self._frequency_overlay_active:
                 # A multi-run overlay has no single fit target; binding to one of
                 # the overlaid runs would silently mis-attribute the result.
                 return (
@@ -6109,20 +6104,13 @@ class MainWindow(QMainWindow):
         # This is the single-run render path; any prior multi-run overlay is gone.
         self._frequency_overlay_active = False
         if run_number is None:
-            # Record that nothing is displayed so an async recompute completing
-            # for a switched-away run does not redraw over the current view.
             self._frequency_display_key = None
-            # A blank canvas never touches the panel's held axis limits, so
-            # browsing onto a run with no spectrum keeps the user's window for
-            # the next compute.
             self._frequency_plot_panel.clear()
             self._refresh_spectral_moments()
             return
 
         rep_type = self._active_frequency_rep_type()
-        # Record the displayed (run, rep) so a completing recompute for a
-        # switched-away run *or representation* (e.g. FFT finishing after the
-        # user toggled to MaxEnt) does not redraw over the current view.
+        # Only a recompute for the requested run and representation may redraw.
         self._frequency_display_key = (int(run_number), rep_type)
         target = self._frequency_recompute_target(int(run_number), rep_type)
         if target is None:
@@ -6135,19 +6123,13 @@ class MainWindow(QMainWindow):
                 and rep_type == RepresentationType.FREQ_FFT
                 and self._frequency_domain_is_active()
             ):
-                # Compute-on-view: a run with neither cache nor recipe gets a
-                # recipe synthesized from the current settings and computed
-                # off-thread like any other recipe recompute. MaxEnt keeps its
-                # explicit-run-only contract. Gated on the frequency domain
-                # actually being VISIBLE: dataset selection also syncs this
-                # (hidden) panel to keep it warm, and a time-domain selection
-                # must not start FFTs.
+                # Seed an FFT recipe on view entry. MaxEnt requires explicit computation.
                 target = self._seed_fft_recipe_for_view(int(run_number))
             if target is None:
                 self._render_frequency_spectra(int(run_number), rep_type, spectra)
                 return
-        # A recipe recompute (an FFT) is due: run it off the GUI thread behind
-        # the panel overlay so the window stays responsive on project open.
+        if self._frequency_domain_is_active():
+            self._fit_panel.set_dataset(None)
         self._start_async_frequency_recompute(int(run_number), rep_type, target)
 
     def _render_frequency_spectra(
@@ -6163,11 +6145,11 @@ class MainWindow(QMainWindow):
                 rep.result_metadata if rep is not None else {}
             )
         if not spectra:
-            # Transient empty-spectrum render (e.g. a run whose recipe produced
-            # nothing): the prompt is a blank canvas, which leaves the panel's
-            # held limits alone, so a later compute inherits the user's window.
+            # An empty view leaves the held axis limits available to the next spectrum.
             self._frequency_plot_panel.clear(message=self._frequency_empty_prompt(rep_type))
             if self._frequency_domain_is_active():
+                self._fit_panel.set_dataset(None)
+                self._update_fit_block_state()
                 self._set_fourier_status(
                     f"No {self._frequency_status_name(rep_type)} computed for run {run_number}."
                 )
@@ -6909,12 +6891,14 @@ class MainWindow(QMainWindow):
         self._set_fourier_status(note)
 
     def _sync_frequency_plot_for_current_dataset(self) -> None:
-        """Render the cached frequency spectra for the current dataset selection.
-
-        With the overlay toggle on and more than one run selected, the selected
-        runs' cached spectra are overlaid on one axis; otherwise the active run
-        is rendered on its own (the single-run path, which can still recompute).
-        """
+        """Render the current spectrum or the enabled multi-run overlay."""
+        if (
+            (key := self._frequency_display_key) is not None
+            and key[1] != self._active_frequency_rep_type()
+            and self._frequency_domain_is_active()
+        ):
+            self._frequency_display_key = None
+            self._fit_panel.set_dataset(None)
         if self._frequency_overlay_enabled():
             run_numbers = self._selected_frequency_run_numbers()
             if len(run_numbers) > 1:
@@ -6973,15 +6957,9 @@ class MainWindow(QMainWindow):
     def _render_frequency_overlay(self, run_numbers: list[int]) -> None:
         """Overlay the spectra of every selected run on one axis, computing as needed.
 
-        FFT overlays auto-compute their missing members: an overlay that
-        silently rendered a subset of the selection read as a complete answer
-        (the user multi-selected and toggled Overlay — a stronger intent signal
-        than a tab click), so missing runs are computed off-thread in waves of
-        :data:`_OVERLAY_AUTO_COMPUTE_BATCH` and the overlay re-renders after
-        each wave. Runs that cannot compute (no groups, failed recipe) are
-        skipped and reported as before. MaxEnt overlays keep the skip-and-report
-        behaviour. If fewer than two runs have a spectrum, fall back to the
-        single-run render of the active dataset.
+        FFT overlays recompute missing members in waves. MaxEnt overlays use
+        available spectra. If fewer than two runs have spectra, render a
+        single run.
         """
         rep_type = self._active_frequency_rep_type()
         spectra: list = []
@@ -8948,6 +8926,7 @@ class MainWindow(QMainWindow):
         self._grouped_display.cancel()
         self._frequency_overlay.hide()
         self.statusBar().clearMessage()
+        self._status_chi2_label.clear()
         view = self._plot_workspace.active_view()
         restored_fb = view == "fb_asymmetry" and self._activate_saved_fb_view()
         self._moment_readout.invalidate()
@@ -9007,6 +8986,8 @@ class MainWindow(QMainWindow):
         self._sync_raw_counts_action(view)
         self._apply_inspector_for_domain(view)
         self._update_status_selection()
+        if view == "fb_asymmetry":
+            self._fit_panel.refresh_saved_fits()
         time_views = {
             "fb_asymmetry": "Viewing run",
             "groups": "Viewing individual groups for run",
@@ -9112,12 +9093,9 @@ class MainWindow(QMainWindow):
             # run the active series also covers (D5).
             panel.set_shown_fits(run_number, ["single"])
         if panel is self._frequency_plot_panel:
-            self._last_fit_chi2 = None
             statistic = fit_statistic_text(fit_result_summary(fit_result), ".4f")
         else:
-            self._last_fit_chi2 = float(fit_result.reduced_chi_squared)
-            statistic = f"χ²ᵣ = {format_fit_statistic(self._last_fit_chi2, '.4f')}"
-        self._set_status_chi2(self._last_fit_chi2)
+            statistic = f"χ²ᵣ = {format_fit_statistic(fit_result.reduced_chi_squared, '.4f')}"
         self._record_single_fit_slot(fit_result, source)
         self._log_panel.log(f"Fit completed: {statistic}", tag="fit")
 
@@ -10602,7 +10580,10 @@ class MainWindow(QMainWindow):
         """Locate saved fits for the run and projection bound to Single."""
         rep_type = self._active_representation_type()
         run_number = self._single_fit_run_number()
-        if rep_type is None or run_number is None or self._fit_panel.single_dataset() is None:
+        if rep_type is None or run_number is None:
+            return None
+        dataset = self._fit_panel.single_dataset()
+        if dataset is None or dataset.run_number != run_number:
             return None
         representation = self._project_model.representation(run_number, rep_type)
         if representation is None:
@@ -12106,20 +12087,17 @@ class MainWindow(QMainWindow):
             self._log_panel.log(
                 "Batch fit completed but no successful dataset results were available"
             )
-            self.statusBar().showMessage("Batch fit completed with no successful results")
+            self._show_batch_completion("Batch fit completed with no successful results")
             return
 
         if is_frequency_fit:
-            self._last_fit_chi2 = None
             summaries = [fit_result_summary(payload[0]) for payload in successful_results]
             statistic = reduced_statistic_summary(summaries, mean=True)
         else:
             avg_chi2r = (
                 sum(payload[0].reduced_chi_squared for payload in successful_results) / n_datasets
             )
-            self._last_fit_chi2 = float(avg_chi2r)
             statistic = f"average χ²ᵣ = {format_fit_statistic(avg_chi2r, '.3f')}"
-        self._set_status_chi2(self._last_fit_chi2)
         if failure_summary:
             if statistic:
                 self._log_panel.log(statistic, tag="fit")
@@ -12128,12 +12106,18 @@ class MainWindow(QMainWindow):
             self._log_panel.log(
                 f"Batch fit completed: {n_datasets} datasets, {statistic}", tag="fit"
             )
-            self.statusBar().showMessage(f"Batch fit completed for {n_datasets} datasets")
+            self._show_batch_completion(f"Batch fit completed for {n_datasets} datasets")
         self._mark_dirty()
 
     def _report_batch_fit_failures(self, summary: str) -> None:
         self._log_panel.log(summary, tag="fit")
-        self._status_sel_label.setText(summary)
+        self._show_batch_completion(summary)
+
+    def _show_batch_completion(self, summary: str) -> None:
+        status_bar = self.statusBar()
+        status_bar.showMessage(summary, 10000)
+        self._status_batch_message_label.setText(status_bar.currentMessage())
+        self._status_batch_message_label.show()
 
     def _grouped_fit_completion_summary(self, grouped_datasets, results_dict) -> str:
         """Name completed runs, groups and the recorded likelihood statistic."""
@@ -14049,12 +14033,12 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_browser_dock_header"):
             self._browser_dock_header.set_meta(f"{n_sel} of {n_total} selected" if n_total else "")
 
-    def _set_status_chi2(self, value: float | None) -> None:
-        """Show the latest reduced χ² on the status bar (design handoff)."""
-        label = getattr(self, "_status_chi2_label", None)
-        if label is None:
-            return
-        label.setText("" if value is None else f"χ²/ν = {format_fit_statistic(value, '.2f')}")
+    def _set_single_fit_status(self, statistic: str) -> None:
+        """Show the bound Single fit's statistic in views with a Single fit surface."""
+        view = self._plot_workspace.active_view()
+        self._status_chi2_label.setText(
+            statistic if view in {"fb_asymmetry", "frequency", "maxent"} else ""
+        )
 
     def _set_status_state(self, text: str) -> None:
         """Update the status-bar state dot (● Idle / ● Computing …)."""
@@ -14096,8 +14080,6 @@ class MainWindow(QMainWindow):
         if domain == "frequency":
             text = f"ν = {x:.3f} MHz  |F| = {y:.4g}"
         else:
-            # χ²/ν lives in its own permanent label (_status_chi2_label);
-            # appending it here would show it twice.
             text = f"t = {x:.3f} µs  A = {y:.2f} %"
         snr = payload.get("snr")
         if snr is not None:
@@ -14193,14 +14175,17 @@ class MainWindow(QMainWindow):
         return self._plot_panel.get_full_fit_context(analysis_dataset)
 
     def _active_frequency_fit_dataset(self) -> MuonDataset | None:
-        """Return the currently displayed Fourier spectrum clipped to its fit range."""
-        if not hasattr(self, "_frequency_plot_panel"):
+        """Return a spectrum cropped to the Single fit range when one run is shown."""
+        panel = self._frequency_plot_panel
+        if (
+            (key := self._frequency_display_key) is None
+            or key[1] != self._active_frequency_rep_type()
+            or key in self._frequency_recompute_inflight
+            or (dataset := panel._current_dataset) is None
+            or not any(dataset is spectrum for spectrum in self._cached_frequency_spectra(*key))
+        ):
             return None
-        dataset = getattr(self._frequency_plot_panel, "_current_dataset", None)
-        if dataset is None:
-            return None
-        analysis_dataset = self._frequency_plot_panel.get_analysis_dataset(dataset)
-        return self._frequency_plot_panel.get_fit_dataset(analysis_dataset)
+        return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))
 
     def _frequency_fit_datasets_for_selected_runs(self) -> list[MuonDataset]:
         """Return the **cached** spectra for selected runs (pure; no side effects).
@@ -15259,8 +15244,7 @@ class MainWindow(QMainWindow):
         # A fresh/cleared session is complete by definition; a later cancelled
         # restore re-sets this before any save can see it.
         self._project_load_incomplete = False
-        self._last_fit_chi2 = None
-        self._set_status_chi2(None)
+        self._status_chi2_label.clear()
         self._frequency_spectra_by_run = {}
         self._frequency_spectra_by_rep = {
             RepresentationType.FREQ_FFT: self._frequency_spectra_by_run,

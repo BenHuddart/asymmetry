@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reasons on the row and residual checks labelled independently.
 - Label marginal poor fit verdicts "poor (near 1 at high ν)" in amber and
   explain the confidence band on hover.
+- Show the applicable Single fit's statistic in the status bar and clear it
+  when the active run or representation has no matching fit.
 
 - The Grouping window can be maximised and reopens at its last size.
 

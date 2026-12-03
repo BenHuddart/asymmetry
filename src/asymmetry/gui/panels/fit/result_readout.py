@@ -23,14 +23,19 @@ from asymmetry.gui.windows.fit_results_window import FitParameterRow, FitRangeRe
 
 
 def fit_statistic_text(
-    summary: Mapping, precision: str, *, short: bool = False, include_raw: bool = False
+    summary: Mapping,
+    precision: str,
+    *,
+    short: bool = False,
+    include_raw: bool = False,
+    separator: str = " ",
 ) -> str:
     raw_label, label = fit_statistic_labels(summary)
     if label is None:
-        return f"{raw_label} {format(summary['chi_squared'], precision)}"
+        return f"{raw_label}{separator}{summary['chi_squared']:{precision}}"
     reduced = summary.get("reduced_chi_squared")
     label = "χ²ᵣ" if short and label == "χ²/ν" else label
-    text = f"{label} {format_fit_statistic(reduced, precision)}"
+    text = f"{label}{separator}{format_fit_statistic(reduced, precision)}"
     if include_raw and reduced is None and summary.get("chi_squared") is not None:
         text += f" · {raw_label} {summary['chi_squared']:.6g}"
     return text
@@ -66,8 +71,8 @@ def fit_results_snapshot(
     )
 
 
-def saved_fit_results_snapshot(slot: FitSlot, *, run: str) -> FitResults | None:
-    """Read a verified slot using its recorded statistic and quality assessment."""
+def saved_fit_result_summary(slot: FitSlot) -> dict | None:
+    """Read a verified slot with either a statistic or its explicit unavailability."""
     record = slot.result or {}
     _, reduced_label = fit_statistic_labels(record)
     raw = _recorded_number(record.get("chi_squared"))
@@ -84,10 +89,20 @@ def saved_fit_results_snapshot(slot: FitSlot, *, run: str) -> FitResults | None:
         )
     if record.get("success") is False or not has_statistic:
         return None
+    return record | {"chi_squared": raw, "reduced_chi_squared": reduced}
+
+
+def saved_fit_results_snapshot(slot: FitSlot, *, run: str) -> FitResults | None:
+    """Read a verified slot using its recorded statistic and quality assessment."""
+    record = saved_fit_result_summary(slot)
+    if record is None:
+        return None
     payload = record.get("parameters")
     rows = _readout_parameter_rows(payload)
     uncertainties = _recorded_numbers(record.get("uncertainties"))
-    result = _deserialize_readout_result(record, rows, raw, reduced, uncertainties)
+    result = _deserialize_readout_result(
+        record, rows, record["chi_squared"], record["reduced_chi_squared"], uncertainties
+    )
     summary_fixed = set()
     if result is not None and result.parameters:
         parameters = result.parameters
@@ -99,7 +114,7 @@ def saved_fit_results_snapshot(slot: FitSlot, *, run: str) -> FitResults | None:
         summary_fixed = set(record.get("fixed_parameters") or ())
     model = CompositeModel.from_dict(slot.model, allow_missing=True) if slot.model else None
     return _fit_results_snapshot(
-        record | {"chi_squared": raw, "reduced_chi_squared": reduced},
+        record,
         values,
         uncertainties,
         _held_parameter_names(parameters) | summary_fixed,

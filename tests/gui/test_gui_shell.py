@@ -103,6 +103,7 @@ class _StubFitPanel(QWidget):
         self.saved_fit_rename_requested = _DummySignal()
         self.saved_fit_delete_requested = _DummySignal()
         self.saved_fit_compare_requested = _DummySignal()
+        self.saved_fit_statistic_changed = _DummySignal()
         self.single_dataset_bound = _DummySignal()
         self.set_trends_available = lambda _available: None
         self.last_dataset = None
@@ -170,6 +171,7 @@ class _StubPlotPanel(QWidget):
 
         self._fit_curve = None
         self._fit_curves = {}
+        self._current_dataset = None
         self._vector_subplot_datasets = {}
         self.bunch_factor_changed = _DummySignal()
         self.view_limits_edited = _DummySignal()

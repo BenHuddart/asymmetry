@@ -374,6 +374,7 @@ def _import_scenarios() -> None:
         simulate_dialog,
         single_fit_cross_field_carry,
         single_fit_saved_fits,
+        single_fit_status,
         spectral_fit_errors,
         spectral_moments_readout,
         startup,
