@@ -6891,12 +6891,14 @@ class MainWindow(QMainWindow):
         self._set_fourier_status(note)
 
     def _sync_frequency_plot_for_current_dataset(self) -> None:
-        """Render the cached frequency spectra for the current dataset selection.
-
-        With the overlay toggle on and more than one run selected, the selected
-        runs' cached spectra are overlaid on one axis; otherwise the active run
-        is rendered on its own (the single-run path, which can still recompute).
-        """
+        """Render the current spectrum or the enabled multi-run overlay."""
+        if (
+            (key := self._frequency_display_key) is not None
+            and key[1] != self._active_frequency_rep_type()
+            and self._frequency_domain_is_active()
+        ):
+            self._frequency_display_key = None
+            self._fit_panel.set_dataset(None)
         if self._frequency_overlay_enabled():
             run_numbers = self._selected_frequency_run_numbers()
             if len(run_numbers) > 1:
@@ -6955,15 +6957,9 @@ class MainWindow(QMainWindow):
     def _render_frequency_overlay(self, run_numbers: list[int]) -> None:
         """Overlay the spectra of every selected run on one axis, computing as needed.
 
-        FFT overlays auto-compute their missing members: an overlay that
-        silently rendered a subset of the selection read as a complete answer
-        (the user multi-selected and toggled Overlay — a stronger intent signal
-        than a tab click), so missing runs are computed off-thread in waves of
-        :data:`_OVERLAY_AUTO_COMPUTE_BATCH` and the overlay re-renders after
-        each wave. Runs that cannot compute (no groups, failed recipe) are
-        skipped and reported as before. MaxEnt overlays keep the skip-and-report
-        behaviour. If fewer than two runs have a spectrum, fall back to the
-        single-run render of the active dataset.
+        FFT overlays recompute missing members in waves. MaxEnt overlays use
+        available spectra. If fewer than two runs have spectra, render a
+        single run.
         """
         rep_type = self._active_frequency_rep_type()
         spectra: list = []
@@ -14181,10 +14177,11 @@ class MainWindow(QMainWindow):
     def _active_frequency_fit_dataset(self) -> MuonDataset | None:
         """Return a spectrum cropped to the Single fit range when one run is shown."""
         panel = self._frequency_plot_panel
-        if self._frequency_overlay_active or (dataset := panel._current_dataset) is None:
-            return None
-        if (key := self._frequency_display_key) is not None and (
-            key in self._frequency_recompute_inflight
+        if (
+            (key := self._frequency_display_key) is None
+            or key[1] != self._active_frequency_rep_type()
+            or key in self._frequency_recompute_inflight
+            or (dataset := panel._current_dataset) is None
             or not any(dataset is spectrum for spectrum in self._cached_frequency_spectra(*key))
         ):
             return None

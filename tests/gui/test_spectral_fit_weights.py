@@ -79,8 +79,9 @@ def test_fft_single_status_clears_when_the_active_view_has_no_single_spectrum(
     assert window._status_chi2_label.text() == expected_status
 
 
-def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, monkeypatch):
-    window, run, _, spectrum = computed_fft
+@pytest.mark.parametrize("overlay", [False, True], ids=["single", "overlay"])
+def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, monkeypatch, overlay):
+    window, run, other, spectrum = computed_fft
     plot = window._frequency_plot_panel
     plot._set_fit_range(2.2, 3.15, emit_signal=True, redraw=False)
     single = window._fit_panel._single_tab
@@ -91,6 +92,9 @@ def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, mo
     fft_fit = fft.fit
     fft.cache_datasets([])
     window._frequency_cache(FFT).pop(run)
+    if overlay:
+        window._project_model.representation(other, FFT).cache_datasets([])
+        window._frequency_cache(FFT).pop(other)
 
     maxent = RepresentationType.FREQ_MAXENT
     window._store_frequency_spectra_for_run(
@@ -107,6 +111,15 @@ def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, mo
     workspace = window._plot_workspace
     window._domain_buttons_by_token["maxent"].click()
     assert workspace.active_view() == "maxent"
+    if overlay:
+        window._plot_panel.set_overlay_enabled(False, emit_signal=True)
+        plot.set_overlay_enabled(True, emit_signal=True)
+        window._data_browser.select_runs([run, other])
+        assert workspace.active_view() == "maxent"
+        assert {ds.run_number for ds in window._data_browser.get_selected_datasets()} == {
+            run,
+            other,
+        }
     single._fit_btn.click()
     assert single.wait_for_fit()
     assert window._status_chi2_label.text().startswith("Residual sum of squares = ")
@@ -137,6 +150,8 @@ def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, mo
         window._domain_buttons_by_token["frequency"].click()
         assert workspace.active_view() == "frequency"
         wait_for(fft_started.is_set, qapp)
+        if overlay:
+            assert {(run, FFT), (other, FFT)} <= window._frequency_recompute_inflight
         release_fit.set()
         assert single.wait_for_fit()
         assert fft.fit is fft_fit
@@ -146,10 +161,19 @@ def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, mo
         assert not single._fit_btn.isEnabled()
         assert single._chi2_chip.isHidden()
         assert not window._status_chi2_label.text()
+        if overlay:
+            assert window._frequency_display_key is None
     finally:
         release_fit.set()
         release_fft.set()
         wait_for(lambda: not window._frequency_recompute_active, qapp)
+
+    if overlay:
+        assert window._frequency_overlay_active
+        assert {dataset.run_number for dataset in plot._current_datasets} == {run, other}
+        assert window._fit_panel.single_dataset() is None
+        assert window._status_chi2_label.text() == ""
+        window._data_browser.select_runs([run])
 
     bound = window._fit_panel.single_dataset()
     assert bound is not maxent_input
