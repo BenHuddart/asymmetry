@@ -1971,6 +1971,20 @@ reports the mean deadtime before and after the change. The project keeps the
 fitted coefficients and their MaxEnt provenance when you save it. Changing
 the active run clears the pending calibration.
 
+**Apply to grouping** is available when **Fit deadtime** succeeds for every
+detector. If calibration cannot finish, the panel gives the reason and identifies
+the first detector that cannot be fitted, using the one-based numbering in
+**Grouping**. The fit uses at least three bins and at least three bins with positive
+counts per detector. Missing histograms, a shorter fit window, too few positive
+bins, and an invalid fit each produce a specific message.
+
+.. figure:: /_generated/screenshots/maxent_deadtime_failure.png
+   :alt: MaxEnt Calibration showing a deadtime fit failure for detector 3 and a disabled Apply to grouping button.
+
+   For this synthetic run, the panel reads **Deadtime fit failed for detector 3
+   because only 0 of 400 bins in the fit window have positive counts (at least
+   3 required).** **Apply to grouping** stays disabled.
+
 **ZF/LF mode.** In zero or longitudinal field the two detectors (forward and
 backward) measure the same relaxation with opposite phase. Select **ZF / LF
 (two-group)** as the mode: include exactly two groups, and MaxEnt pins their

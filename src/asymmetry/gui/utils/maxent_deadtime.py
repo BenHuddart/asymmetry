@@ -4,7 +4,11 @@ from concurrent.futures import CancelledError
 from functools import partial
 
 from asymmetry.core.project.profiles import grouping_request_payload
-from asymmetry.core.transform.deadtime import DeadtimeCalibration, fit_deadtime_calibration
+from asymmetry.core.transform.deadtime import (
+    DeadtimeCalibration,
+    DeadtimeCalibrationFailure,
+    diagnose_deadtime_calibration,
+)
 from asymmetry.core.transform.t0 import effective_detector_t0_bins
 from asymmetry.gui.tasks import TaskWorker
 
@@ -59,7 +63,7 @@ class MaxEntDeadtimeFit:
         grouping = grouping_request_payload(dataset.run.grouping)
         self._panel.set_deadtime_text("Fitting deadtime…")
         self._worker = self._tasks.start(
-            lambda worker: fit_deadtime_calibration(
+            lambda worker: diagnose_deadtime_calibration(
                 histograms,
                 num_good_frames=grouping.get("good_frames"),
                 t_good_offset=int(grouping.get("t_good_offset", 0)),
@@ -83,17 +87,21 @@ class MaxEntDeadtimeFit:
             return False
         return True
 
-    def _finished(self, calibration, *, generation, source_run):
+    def _finished(
+        self, result: DeadtimeCalibration | DeadtimeCalibrationFailure, *, generation, source_run
+    ):
         if not self._completion_is_current(generation):
             return
-        if calibration is None:
-            self._panel.set_deadtime_text("Deadtime fit failed.")
+        if isinstance(result, DeadtimeCalibrationFailure):
+            detector = result.detector_index
+            location = "" if detector is None else f" for detector {detector + 1}"
+            self._panel.set_deadtime_text(f"Deadtime fit failed{location} because {result.reason}.")
             return
-        if calibration.source_run != source_run:
+        if result.source_run != source_run:
             raise ValueError("MaxEnt deadtime calibration must belong to the requested acquisition")
-        self._calibration = calibration
-        count = len(calibration.tau_us)
-        mean_ns = 1000.0 * sum(calibration.tau_us) / count
+        self._calibration = result
+        count = len(result.tau_us)
+        mean_ns = 1000.0 * sum(result.tau_us) / count
         self._panel.set_deadtime_text(
             f"Fitted deadtime: mean {mean_ns:.2f} ns across {count} detector(s).",
             can_apply=True,

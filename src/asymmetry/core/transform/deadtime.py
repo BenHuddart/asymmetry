@@ -278,6 +278,14 @@ class DeadtimeCalibration:
         return cls(tuple(values), tuple(errors), "count_fit", source_run)
 
 
+@dataclass(frozen=True)
+class DeadtimeCalibrationFailure:
+    """Why a complete calibration is unavailable, with the first zero-based detector index."""
+
+    detector_index: int | None
+    reason: str
+
+
 def fit_deadtime_calibration(
     histograms: list[Histogram],
     *,
@@ -290,15 +298,43 @@ def fit_deadtime_calibration(
     method: str = "calibrate",
     cancel_callback: Callable[[], bool] | None = None,
 ) -> DeadtimeCalibration | None:
+    """Fit a complete signed calibration, returning None if any fit is unavailable."""
+    result = diagnose_deadtime_calibration(
+        histograms,
+        num_good_frames=num_good_frames,
+        t_good_offset=t_good_offset,
+        last_good_bin=last_good_bin,
+        max_bins=max_bins,
+        detector_t0_bins=detector_t0_bins,
+        source_run=source_run,
+        method=method,
+        cancel_callback=cancel_callback,
+    )
+    return result if isinstance(result, DeadtimeCalibration) else None
+
+
+def diagnose_deadtime_calibration(
+    histograms: list[Histogram],
+    *,
+    num_good_frames: float,
+    t_good_offset: int = 0,
+    last_good_bin: int | None = None,
+    max_bins: int = 400,
+    detector_t0_bins: list[int] | None = None,
+    source_run: int | None = None,
+    method: str = "calibrate",
+    cancel_callback: Callable[[], bool] | None = None,
+) -> DeadtimeCalibration | DeadtimeCalibrationFailure:
     """Fit independent signed coefficients using RUMDA (RAL-94-080), §4's mean.
 
+    Return the complete calibration or the first fit failure.
     M = N/(1 + N d/(Δt F)); d and Δt are in µs, F is dimensionless.
     This nonlinear weighted fit uses raw-count Poisson standard deviations;
     the published transformed regression supplies a signed starting point.
     """
     frames = _deadtime_number(num_good_frames, "good frames", positive=True)
     if not histograms:
-        return None
+        return DeadtimeCalibrationFailure(None, "no detector histograms are available")
     offset, window_limit = int(t_good_offset), int(max_bins)
     if offset < 0 or window_limit < 3:
         raise ValueError(
@@ -320,8 +356,17 @@ def fit_deadtime_calibration(
         start = max(0, int(t0) + offset)
         end = counts.size if last_good_bin is None else min(counts.size, int(last_good_bin) + 1)
         observed = counts[start : min(end, start + window_limit)]
-        if observed.size < 3 or np.count_nonzero(observed) < 3:
-            return None
+        if observed.size < 3:
+            return DeadtimeCalibrationFailure(
+                i, f"at least 3 bins are required in the fit window (found {observed.size})"
+            )
+        positive_bins = np.count_nonzero(observed)
+        if positive_bins < 3:
+            return DeadtimeCalibrationFailure(
+                i,
+                f"only {positive_bins} of {observed.size} bins in the fit window "
+                "have positive counts (at least 3 required)",
+            )
         times = np.arange(observed.size, dtype=float) * width
         fitted = _fit_deadtime_tau(
             times,
@@ -331,7 +376,9 @@ def fit_deadtime_calibration(
             cancel_callback=cancel_callback,
         )
         if fitted is None:
-            return None
+            return DeadtimeCalibrationFailure(
+                i, "the optimiser did not return a valid coefficient and uncertainty"
+            )
         coefficient, error = fitted
         coefficients.append(coefficient)
         errors.append(error)
@@ -365,9 +412,12 @@ def _fit_deadtime_tau(times_us, observed, sigma, frame_scale, *, cancel_callback
     fit.tol = 1e-8
     fit.migrad()
     fit.hesse()
-    if not fit.valid or not np.isfinite(fit.values["tau_us"]):
+    if not fit.valid:
         return None
-    return float(fit.values["tau_us"]), float(fit.errors["tau_us"])
+    coefficient, error = float(fit.values["tau_us"]), float(fit.errors["tau_us"])
+    if not np.isfinite([coefficient, error]).all() or error < 0:
+        return None
+    return coefficient, error
 
 
 def parse_deadtime_calibration_text(text: str, *, n_histograms: int | None = None) -> list[float]:
