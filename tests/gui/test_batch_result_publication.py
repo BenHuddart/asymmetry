@@ -8,7 +8,6 @@ from threading import Event
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.fitting.composite import CompositeModel
@@ -20,7 +19,6 @@ from asymmetry.core.project.schema import load_project, save_project
 from asymmetry.core.representation import RepresentationType
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.fit import global_tab
-from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 from asymmetry.gui.utils import series_trends
 from asymmetry.gui.windows.global_fit_wizard_window import _ModelTarget
 from tests._qt_helpers import wait_for
@@ -32,7 +30,6 @@ pytestmark = pytest.mark.gui
 
 @pytest.fixture
 def batch_editor(qapp):
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     window.show()
     window._on_generate_preset("ag_lf_decoupling")
