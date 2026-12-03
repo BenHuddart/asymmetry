@@ -297,7 +297,8 @@ def test_single_fit_wizard_reopen_with_changed_run_does_not_serve_cache(
 class _FakeGlobalWizard:
     """Stand-in for GlobalFitWizardWindow: records calls, spawns no threads."""
 
-    def __init__(self, _parent) -> None:
+    def __init__(self, _parent, *, apply_available) -> None:
+        assert apply_available() is True
         self.apply_assessment_requested = SimpleNamespace(connect=lambda _cb: None)
         self.apply_phases_requested = SimpleNamespace(connect=lambda _cb: None)
         self.analysis_cached = SimpleNamespace(connect=lambda _cb: None)
