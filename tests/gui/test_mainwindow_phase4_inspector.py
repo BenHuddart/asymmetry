@@ -15,6 +15,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QTabBar
 
 from asymmetry.gui.mainwindow import MainWindow
+from tests.gui.test_run_switch_responsiveness import _grouped_dataset
 
 
 @pytest.fixture
@@ -213,14 +214,13 @@ def test_maxent_domain_makes_all_three_visible(win: MainWindow) -> None:
     assert win._dock_fit_parameters.isVisible()
 
 
-def test_spectrum_dock_returns_to_fft_controls_on_time_view(
-    win: MainWindow, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_spectrum_dock_returns_to_fft_controls_on_time_view(win: MainWindow) -> None:
     """Regression: maxent → time-view switches skipped the spectrum-stack sync,
     leaving MaxEnt controls (and the 'MaxEnt' dock title) in the dock while FFT
     status messages were routed to the hidden Fourier page."""
-    monkeypatch.setattr(win, "_dataset_supports_maxent", lambda _dataset: True)
-    win._sync_available_views()
+    dataset = _grouped_dataset(7)
+    win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs({dataset.run_number})
     win._plot_workspace.set_active_view("maxent")
     assert win._spectrum_stack.currentWidget() is win._maxent_panel
     assert win._dock_fourier.windowTitle() == "MaxEnt"
