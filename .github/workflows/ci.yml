@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      screenshots: ${{ github.event_name == 'pull_request' && steps.filter.outputs.screenshots == 'true' }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v4
@@ -51,6 +52,14 @@ jobs:
               - 'pyproject.toml'
               - 'constraints.txt'
               - '.github/workflows/**'
+            screenshots:
+              - 'src/**'
+              - 'docs/screenshots/**'
+              - 'docs/requirements.txt'
+              - 'pyproject.toml'
+              - 'constraints.txt'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/docs-pages.yml'
 
   # Fast lint + structural checks. Always run (cheap, and structural validates
   # repo shape such as the retired-docs baseline, which docs changes can touch).
@@ -139,6 +148,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  screenshot-capture:
+    name: Capture
+    needs: changes
+    if: needs.changes.outputs.screenshots == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          activate-environment: true
+      - name: Install capture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0 libdbus-1-3 fonts-dejavu-core
+          uv pip install -c constraints.txt -e . -r docs/requirements.txt
+      - name: Capture synthetic screenshots
+        timeout-minutes: 7
+        env:
+          QT_QPA_PLATFORM: offscreen
+          RAYON_NUM_THREADS: "2"
+        run: >-
+          python -m docs.screenshots.capture_sweep --pr
+          --out "$RUNNER_TEMP/screenshot-capture/images"
+          --logs "$RUNNER_TEMP/screenshot-capture/logs"
+      - name: Retain capture evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-capture
+          path: ${{ runner.temp }}/screenshot-capture
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Always run: README/license/package-data changes can alter a distribution even
   # when the editable test selection reports no code change.
   install-smoke:
@@ -175,13 +221,11 @@ jobs:
             ${{ runner.temp }}/distribution-smoke/manifest.json
           retention-days: 7
 
-  # Single required status check that aggregates the checks + test jobs, so the
-  # branch ruleset only needs to require this one status. Passes when checks
-  # succeeded and tests succeeded (or were skipped for a non-code change).
+  # The branch ruleset requires this aggregate status.
   ci-success:
     name: CI success
     if: always()
-    needs: [changes, checks, test, install-smoke]
+    needs: [changes, checks, test, screenshot-capture, install-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs
@@ -190,6 +234,7 @@ jobs:
           echo "checks:  ${{ needs.checks.result }}"
           echo "test:    ${{ needs.test.result }}"
           echo "install-smoke: ${{ needs.install-smoke.result }}"
+          echo "screenshot-capture: ${{ needs.screenshot-capture.result }}"
           if [ "${{ needs.install-smoke.result }}" != "success" ]; then
             echo "::error::Wheel installation smoke failed"
             exit 1
@@ -210,4 +255,11 @@ jobs:
             echo "::error::Test suite failed"
             exit 1
           fi
-          echo "All required CI jobs passed (tests skipped only for non-code changes)."
+          case "${{ needs.changes.outputs.screenshots }}:${{ needs.screenshot-capture.result }}" in
+            true:success|false:skipped) ;;
+            *)
+              echo "::error::Capture did not match the PR screenshot selection"
+              exit 1
+              ;;
+          esac
+          echo "All required CI jobs passed."

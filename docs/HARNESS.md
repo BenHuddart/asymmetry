@@ -61,9 +61,26 @@ prepared ordinary GUI assets. Every embedded corpus figure needs a PNG.
 `capture_corpus --stubs-missing` supplies labelled placeholders when needed.
 
 Use `python3 tools/harness.py docs --mode pages` for the publication gate.
-The workflow verifies the pinned corpus archive and runs the referenced
-scenarios in separate processes by module. The gate checks a valid PNG and
-its capture checksum for every corpus figure referenced by Sphinx.
+The workflow runs ordinary scenarios serially in separate processes, with
+two minutes per scenario and 25 minutes for the sweep. A crash or timeout
+names the scenario and the sweep continues within that budget. The
+`ordinary-capture-logs` artifact keeps each scenario's output for seven
+days. Publication requires both a successful ordinary sweep and the full
+ordinary PNG set.
+
+The trusted build verifies the pinned corpus archive and runs the referenced
+corpus scenarios in separate processes by module. The Pages gate checks a
+valid PNG and its capture checksum for every corpus figure referenced by
+Sphinx.
+
+The **Capture** PR job runs three synthetic scenarios when source, screenshot
+code, capture dependencies or the capture workflows change. It checks Fit
+Wizard reason visibility at both 1000 × 800 and the publication size and
+exercises Fourier and Auto Phase rendering. The job uses public dependencies
+and uploads its PNGs and per-scenario logs. **CI success** requires **Capture**
+to pass whenever selected and requires it to be skipped otherwise. The source
+Sphinx smoke runs independently. Run the same capture cases locally with
+`python -m docs.screenshots.capture_sweep --pr --out /tmp/capture-pngs --logs /tmp/capture-logs`.
 
 Every gate rereads all sources (`-E -a`), including repeated builds and mode
 switches sharing output/doctree paths. It never relies on cached warnings or

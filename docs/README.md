@@ -290,9 +290,10 @@ pip install -c constraints.txt -e ".[hdf4,hdf5,root]" # screenshot file loaders
 python3 tools/harness.py docs --mode publish --screenshots # ordinary capture + local preview
 ```
 
-A docs-only PR gets the cheap CI smoke; the published site rebuilds (with
-fresh screenshots) on merges to main that touch documentation, source, the shared
-gate, or its dependency/workflow configuration.
+Documentation PRs run the source Sphinx smoke. Changes that affect screenshot
+capture also run the **Capture** job in required CI. The published site rebuilds
+with fresh screenshots on merges to main that affect documentation, source,
+the shared gate, or its dependency and workflow configuration.
 
 ## Writing Documentation
 
@@ -372,10 +373,18 @@ The site is built and deployed to GitHub Pages on release tags (`v*`) and on
 pushes to `main` that affect docs, source, the shared gate/harness, relevant tooling
 tests, dependency configuration, or the docs workflow. Source changes can alter
 both autodoc output and the captured GUI images.
-PRs touching documentation, source, tooling, tooling tests, dependency configuration,
-or the docs workflow run the source gate without captures or corpus secrets.
-Both CI jobs use the same harness gate; a failed Pages gate prevents artifact
-upload and deployment.
+PRs touching documentation, source, tooling, tooling tests, dependency
+configuration, or the docs workflow run the source Sphinx smoke. PRs that change
+source, screenshot code, capture dependencies, or the capture workflows also
+run **Capture**, which uses public synthetic inputs and uploads PNGs and logs.
+To reproduce it locally, install the documentation dependencies and run
+`python -m docs.screenshots.capture_sweep --pr --out /tmp/capture-pngs --logs /tmp/capture-logs`.
+
+Pages runs the full ordinary sweep with one process per scenario. The
+`ordinary-capture-logs` artifact gives each scenario its own log. An
+unsuccessful scenario lets the remaining captures run within the sweep budget
+and prevents deployment. The trusted build captures the corpus figures from
+the pinned archive and validates their PNGs and receipts before upload.
 
 If screenshot capture, completeness, or Sphinx fails, repair the build before rerunning.
 A Pages deployment failure after a successful build is separate: rerun the failed

@@ -298,6 +298,24 @@ def test_docs_modes_share_gate_and_failed_build_cannot_upload() -> None:
     assert 'if [ -z "$GH_TOKEN" ]; then' in provision["run"]
     assert "exit 1" in provision["run"]
     assert not provision.get("continue-on-error", False)
+    capture_index, ordinary = next(
+        (i, step) for i, step in enumerate(steps) if step.get("id") == "ordinary-capture"
+    )
+    corpus_index = next(
+        i for i, step in enumerate(steps) if step["name"] == "Generate corpus screenshots"
+    )
+    capture_logs_index = next(
+        i
+        for i, step in enumerate(steps)
+        if step.get("with", {}).get("name") == "ordinary-capture-logs"
+    )
+    complete_index = next(
+        i for i, step in enumerate(steps) if step["name"] == "Verify GUI screenshot completeness"
+    )
+    assert "python -m docs.screenshots.capture_sweep" in ordinary["run"]
+    assert ordinary["continue-on-error"] is True
+    assert steps[capture_logs_index]["if"] == "always()"
+    assert capture_index < capture_logs_index < corpus_index < complete_index < gate_index
     assert gate_index < upload_index
     assert not steps[gate_index].get("continue-on-error", False)
     assert "if" not in steps[upload_index]  # GitHub's default success() applies.
@@ -320,6 +338,32 @@ def test_docs_modes_share_gate_and_failed_build_cannot_upload() -> None:
     assert "docs/conf.py" in filters and "docs/_ext/**" in filters
 
 
+@pytest.mark.parametrize(
+    ("outcome", "complete", "passes"),
+    [
+        ("success", True, True),
+        ("success", False, False),
+        ("failure", True, False),
+        ("cancelled", True, False),
+        ("skipped", True, False),
+    ],
+)
+def test_pages_requires_complete_and_successful_ordinary_capture(
+    tmp_path: Path, outcome: str, complete: bool, passes: bool
+) -> None:
+    steps = _workflow("docs-pages.yml")["jobs"]["build-docs"]["steps"]
+    gate = next(step for step in steps if step["name"] == "Verify GUI screenshot completeness")
+    script = gate["run"].replace("${{ steps.ordinary-capture.outcome }}", outcome)
+    result = subprocess.run(
+        ["bash", "-e", "-c", f"python() {{ return {int(not complete)}; }}\n{script}"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
+
+
 def test_docs_smoke_installs_qt_import_runtime_before_sphinx() -> None:
     steps = _workflow("docs-pages.yml")["jobs"]["docs-smoke"]["steps"]
     gate = next(
@@ -333,6 +377,48 @@ def test_docs_smoke_installs_qt_import_runtime_before_sphinx() -> None:
     assert install is not None, "GUI autodoc imports require Linux Qt runtime libraries"
     assert "libegl1" in install["run"]
     assert not install.get("continue-on-error", False)
+
+
+def test_pr_capture_routes_screenshot_affecting_changes_without_corpus() -> None:
+    from fnmatch import fnmatch
+
+    workflow = _workflow("ci.yml")
+    jobs = workflow["jobs"]
+    changes = jobs["changes"]
+    filters = yaml.safe_load(
+        next(step for step in changes["steps"] if step.get("id") == "filter")["with"]["filters"]
+    )
+    paths = filters["screenshots"]
+    for changed in (
+        "docs/screenshots/capture.py",
+        "docs/screenshots/scenarios/fit_wizard_result.py",
+        "docs/screenshots/scenarios/fourier_tf.py",
+        "src/asymmetry/gui/windows/fit_wizard_window.py",
+        "src/asymmetry/core/fourier/fft.py",
+        "docs/requirements.txt",
+        "pyproject.toml",
+        "constraints.txt",
+        ".github/workflows/ci.yml",
+        ".github/workflows/docs-pages.yml",
+    ):
+        assert any(fnmatch(changed, pattern) for pattern in paths), changed
+    for changed in ("README.md", "docs/reference/fitting.rst", "tests/core/test_fourier.py"):
+        assert not any(fnmatch(changed, pattern) for pattern in paths), changed
+    selection = changes["outputs"]["screenshots"]
+    assert selection == (
+        "${{ github.event_name == 'pull_request' && steps.filter.outputs.screenshots == 'true' }}"
+    )
+    capture = jobs["screenshot-capture"]
+    assert capture["needs"] == "changes"
+    assert capture["if"] == "needs.changes.outputs.screenshots == 'true'"
+    assert 0 < capture["timeout-minutes"] <= 10
+    details = yaml.safe_dump(capture)
+    assert "secrets." not in details
+    assert "CORPUS" not in details
+    assert "capture_sweep" in details
+    assert "--pr" in details
+    assert not any(step.get("continue-on-error") for step in capture["steps"])
+    assert "screenshot-capture" in jobs["ci-success"]["needs"]
 
 
 def test_wheel_job_is_always_required_and_separate_from_editable_tests() -> None:
@@ -363,22 +449,39 @@ def test_wheel_job_is_always_required_and_separate_from_editable_tests() -> None
     assert job["timeout-minutes"] <= 15
 
 
-@pytest.mark.parametrize("smoke_result", ["success", "failure", "cancelled", "skipped"])
-def test_required_ci_rejects_missing_core_wheel_success(tmp_path: Path, smoke_result: str) -> None:
+@pytest.mark.parametrize(
+    ("smoke", "selected", "capture", "passes"),
+    [
+        ("success", "true", "success", True),
+        ("success", "true", "failure", False),
+        ("success", "true", "cancelled", False),
+        ("success", "true", "skipped", False),
+        ("success", "false", "skipped", True),
+        ("success", "false", "failure", False),
+        ("success", "", "skipped", False),
+        ("failure", "false", "skipped", False),
+        ("cancelled", "false", "skipped", False),
+        ("skipped", "false", "skipped", False),
+    ],
+)
+def test_required_ci_gates_wheels_and_selected_captures(
+    tmp_path: Path, smoke: str, selected: str, capture: str, passes: bool
+) -> None:
     job = _workflow("ci.yml")["jobs"]["ci-success"]
-    script = job["steps"][0]["run"]
+    script = job["steps"][0]["run"].replace("${{ needs.changes.outputs.screenshots }}", selected)
     for name, result in {
         "changes": "success",
         "checks": "success",
         "test": "skipped",
-        "install-smoke": smoke_result,
+        "install-smoke": smoke,
+        "screenshot-capture": capture,
     }.items():
         script = script.replace("${{ needs." + name + ".result }}", result)
     assert "${{" not in script
     result = subprocess.run(
         ["bash", "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=10
     )
-    assert (result.returncode == 0) is (smoke_result == "success"), result.stdout + result.stderr
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(

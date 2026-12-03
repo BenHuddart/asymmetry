@@ -23,11 +23,8 @@ import sys
 import time
 from pathlib import Path
 
-# Hard cap on the entire capture process — if any scenario deadlocks or a fit
-# stalls, the watchdog dumps every thread's stack and exits rather than blocking
-# the CI job indefinitely.  ``continue-on-error: true`` on the workflow step
-# means the Sphinx build proceeds even when we exit with a non-zero code.
-_CAPTURE_TIMEOUT_S = 10 * 60  # 10 minutes
+_CAPTURE_TIMEOUT_S = 10 * 60
+CAPTURE_WATCHDOG_ENV = "ASYMMETRY_CAPTURE_WATCHDOG_S"
 
 DOCS_DIR = Path(__file__).resolve().parents[1]
 SCENARIOS_DIR = Path(__file__).resolve().parent / "scenarios"
@@ -446,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_complete:
         return run_completeness_check(args.out)
 
-    _start_watchdog()
+    _start_watchdog(int(os.environ.get(CAPTURE_WATCHDOG_ENV, _CAPTURE_TIMEOUT_S)))
     _ensure_offscreen_default()
     _boot_qapplication()
     _import_scenarios()

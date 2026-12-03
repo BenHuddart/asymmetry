@@ -1,9 +1,4 @@
-"""The screenshot-capture watchdog must survive GIL starvation.
-
-Native fits can hold the GIL, so termination and stack dumps must use the
-C-level faulthandler timer. The whole suite has a ten-minute budget, below
-its twelve-minute CI backstop.
-"""
+"""The screenshot-capture watchdog must survive GIL starvation."""
 
 from __future__ import annotations
 
@@ -12,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from docs.screenshots import capture
+from docs.screenshots import capture, capture_sweep
 
 
 def test_watchdog_uses_faulthandler_timer(monkeypatch):
@@ -56,12 +51,15 @@ def test_watchdog_does_not_spawn_a_python_daemon_thread(monkeypatch):
     assert created == [], "watchdog must not rely on a Python daemon thread"
 
 
-def test_default_capture_budget_precedes_ci_backstop(monkeypatch):
+def test_default_capture_budget(monkeypatch):
     calls = []
     monkeypatch.setattr(faulthandler, "enable", lambda: None)
     monkeypatch.setattr(faulthandler, "dump_traceback_later", lambda *a, **k: calls.append((a, k)))
     capture._start_watchdog()
     assert calls == [((600,), {"exit": True})]
+
+
+def test_sweep_budget_precedes_ci_backstop():
     workflow = yaml.safe_load(
         (Path(__file__).resolve().parents[2] / ".github/workflows/docs-pages.yml").read_text()
     )
@@ -70,5 +68,5 @@ def test_default_capture_budget_precedes_ci_backstop(monkeypatch):
         for step in workflow["jobs"]["build-docs"]["steps"]
         if step["name"] == "Generate GUI screenshots"
     )
-    assert step["timeout-minutes"] == 12
-    assert calls[0][0][0] < step["timeout-minutes"] * 60
+    assert capture_sweep._CASE_TIMEOUT_S < capture_sweep._SWEEP_TIMEOUT_S
+    assert capture_sweep._SWEEP_TIMEOUT_S < step["timeout-minutes"] * 60
