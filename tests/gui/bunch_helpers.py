@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.transform.preparation import histogram_observation
 from asymmetry.core.transform.rebin import binned_fb_asymmetry, binning_spec
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 from tests.counts import aligned_counts
 
 BIN_WIDTH_US = 0.016
@@ -20,8 +18,6 @@ BIN_WIDTH_US = 0.016
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
     """Create a mainwindow for testing."""
-    settings = QSettings()
-    settings.setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
 

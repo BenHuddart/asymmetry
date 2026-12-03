@@ -15,10 +15,8 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # type: ignore  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # type: ignore  # noqa: E402
 
-import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.core import computation  # noqa: E402
 from asymmetry.core.fitting.parameter_models import (  # noqa: E402
     CrossGroupFitResult,
@@ -36,8 +34,6 @@ from tests._qt_helpers import wait_for  # noqa: E402
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
 

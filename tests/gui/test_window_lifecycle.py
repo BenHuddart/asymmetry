@@ -9,7 +9,6 @@ from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtWidgets import QDockWidget, QMainWindow
 
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.ui_manager import _ui_scale_broadcast
 from tests._qt_helpers import dispose_qt_widgets, flush_deferred_deletes
 
 pytestmark = pytest.mark.gui
@@ -59,10 +58,10 @@ def test_lifecycle_probe(qapp, mode: str) -> None:
         def eventFilter(self, watched, event):  # noqa: N802
             return False
 
-    for index in range(25):
+    stylesheet = qapp.styleSheet()
+    for _ in range(25):
         window = MainWindow() if mode == "main" else SyntheticWindow()
-        if mode == "main":
-            window._ui_manager.set_ui_scale(0.9 if index % 2 else 1.1)
+        qapp.setStyleSheet(stylesheet)
         window.show()
         qapp.processEvents()
         assert window.close()
@@ -105,18 +104,13 @@ def test_no_callbacks_after_window_deletion(qapp) -> None:
         def tick(self):
             events.append("late timer")
 
-    signal = "2ui_scale_broadcast(double)"
-    baseline = _ui_scale_broadcast.receivers(signal)
     window = MainWindow()
-    assert _ui_scale_broadcast.receivers(signal) > baseline
     window._schedule_memory_settle()
     receiver = Receiver(window)
     QTimer.singleShot(0, receiver, receiver.tick)
     assert window.close()
     window.deleteLater()
     flush_deferred_deletes(qapp)
-    assert _ui_scale_broadcast.receivers(signal) == baseline
-    _ui_scale_broadcast.ui_scale_broadcast.emit(1.1)
     qapp.processEvents()
     assert events == []
 

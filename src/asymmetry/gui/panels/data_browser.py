@@ -89,7 +89,7 @@ from asymmetry.core.utils.constants import CELSIUS_ZERO_K
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.palette import is_dark_surface
-from asymmetry.gui.styles.typography import header_font
+from asymmetry.gui.styles.typography import footer_font, header_font
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
 from asymmetry.gui.utils.persist_run import save_histogram_run
 from asymmetry.gui.utils.phase_colors import (
@@ -187,7 +187,7 @@ class NumericTableWidgetItem(QTableWidgetItem):
 
     def __init__(self, value: float | int | str):
         super().__init__(str(value))
-        self.setFont(mono_font(11.0))
+        self.setFont(mono_font())
         try:
             self._numeric_value = float(value)
         except (ValueError, TypeError):
@@ -860,7 +860,7 @@ class DataBrowserPanel(QWidget):
 
         self._table.verticalHeader().hide()
 
-        self._table.setFont(mono_font(11.0))
+        self._table.setFont(mono_font())
         self._table.horizontalHeader().setFont(header_font())
 
         self._row_delegate = _RowHighlightDelegate(self._table)
@@ -1747,7 +1747,7 @@ class DataBrowserPanel(QWidget):
                 count_text = f"{count_text}{_INFO_INDICATOR}"
             count_item = QTableWidgetItem(count_text)
             count_item.setFlags(count_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            count_item.setFont(mono_font(10.0))
+            count_item.setFont(footer_font())
             count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             count_item.setForeground(QColor(tokens.TEXT_MUTED))
             count_item.setBackground(header_bg)
@@ -1814,7 +1814,7 @@ class DataBrowserPanel(QWidget):
         count_text = f"{n} run" if n == 1 else f"{n} runs"
         count_item = QTableWidgetItem(f"{count_text}{_INFO_INDICATOR}")
         count_item.setFlags(count_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        count_item.setFont(mono_font(10.0))
+        count_item.setFont(footer_font())
         count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         count_item.setForeground(QColor(tokens.TEXT_MUTED))
         count_item.setBackground(member_bg)
@@ -2388,8 +2388,7 @@ class DataBrowserPanel(QWidget):
         """Re-apply two-line row heights when fonts change.
 
         The heights are explicit pixels computed from the table font at
-        rebuild time; a font change (UI scale) would otherwise leave the
-        comment line clipped until the next rebuild.
+        rebuild time. A font change can otherwise leave the comment line clipped.
         """
         super().changeEvent(event)
         if event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange):

@@ -11,12 +11,12 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QTabWidget
 
-import asymmetry.gui.mainwindow as mw_module
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.styles.typography import status_font
 from asymmetry.gui.styles.widgets import (
     build_primary_button_qss,
     build_segmented_cell_qss,
@@ -27,8 +27,6 @@ from asymmetry.gui.widgets.dock_header import DockHeader
 
 @pytest.fixture
 def win(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     w = MainWindow()
     w.show()
     qapp.processEvents()
@@ -130,7 +128,17 @@ def test_panel_primary_actions_carry_the_treatment(win: MainWindow) -> None:
 def test_status_bar_has_state_dot_and_chi2_slot(win: MainWindow) -> None:
     assert win._status_state_label.text() == "● Idle"
     assert win._status_chi2_label.text() == ""
-    assert win._status_chi2_label in win._status_labels
+    font = status_font()
+    for label in (
+        win._status_state_label,
+        win._status_sel_label,
+        win._status_batch_message_label,
+        win._status_coords_label,
+        win._status_chi2_label,
+    ):
+        assert label.parentWidget() is win.statusBar()
+        assert label.font().pointSizeF() == pytest.approx(font.pointSizeF())
+        assert label.font().families() == font.families()
     win._set_status_state("Computing MaxEnt…")
     assert win._status_state_label.text() == "● Computing MaxEnt…"
     win._set_status_state("Idle")

@@ -12,10 +12,8 @@ import dataclasses
 import numpy as np
 import pytest
 from matplotlib.colors import to_hex
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.project.profiles import profile_fingerprint_for_run, profile_from_payload
 from asymmetry.gui.mainwindow import MainWindow
@@ -32,7 +30,6 @@ _VECTOR_PROJECTIONS = [
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings().setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
 

@@ -7,6 +7,8 @@ from pathlib import Path
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
+from asymmetry.gui.styles.tokens import SIZE_NUMERIC
+
 _FONTS_DIR = Path(__file__).parent.parent.parent / "resources" / "fonts"
 _FAMILY = "IBM Plex Mono"
 
@@ -23,38 +25,6 @@ _GLYPH_FALLBACKS = ["DejaVu Sans Mono", "Noto Sans Mono"]
 # Platform monospace fallbacks (used when IBM Plex Mono itself is unavailable),
 # followed by the scientific-glyph fallbacks above.
 _FALLBACKS = ["Menlo", "Consolas", "Liberation Mono", *_GLYPH_FALLBACKS]
-
-# ── UI-scale knob ─────────────────────────────────────────────────────────────
-# The active UI scale, owned by ui_manager.UIManager (which calls
-# set_ui_font_scale on every apply_ui_scale). Font builders consult it so chrome
-# and value fonts built *after* a scale change (dialogs, wizards, rebuilt
-# sections) are born at the active scale. Existing widgets are re-scaled by the
-# UIManager font-metric scan. Defaults to 1.0 so non-GUI/unit contexts and tests
-# get the unscaled design sizes.
-_ui_scale = 1.0
-_MIN_POINT_SIZE = 6.0
-
-
-def set_ui_font_scale(scale: float) -> None:
-    """Set the process-wide UI font scale consulted by the font builders."""
-    global _ui_scale
-    try:
-        _ui_scale = max(0.1, float(scale))
-    except (TypeError, ValueError):
-        _ui_scale = 1.0
-
-
-def ui_font_scale() -> float:
-    """Return the active UI font scale (1.0 = design size)."""
-    return _ui_scale
-
-
-def scaled_point_size(base: float) -> float:
-    """Return *base* point size multiplied by the active UI font scale.
-
-    Clamped to a small floor so an aggressive down-scale never collapses text.
-    """
-    return max(_MIN_POINT_SIZE, float(base) * _ui_scale)
 
 
 def register_bundled_fonts() -> None:
@@ -96,14 +66,12 @@ def register_glyph_fallbacks() -> None:
         QFont.insertSubstitutions(_FAMILY, to_add)
 
 
-def mono_font(point_size: float = 11.0, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
-    """Return a QFont for tabular numeric display using IBM Plex Mono with system fallbacks.
-
-    The point size is multiplied by the active UI font scale (see
-    :func:`set_ui_font_scale`) so value text tracks the UI-scale setting.
-    """
+def mono_font(
+    point_size: float = SIZE_NUMERIC, weight: QFont.Weight = QFont.Weight.Normal
+) -> QFont:
+    """Return the IBM Plex Mono value font with system fallbacks."""
     font = QFont([_FAMILY, *_FALLBACKS])
-    font.setPointSizeF(scaled_point_size(point_size))
+    font.setPointSizeF(point_size)
     font.setWeight(weight)
     return font
 
@@ -139,7 +107,7 @@ def configure_plot_fonts() -> None:
     - Sets sans-serif as the default family (closest to the platform UI font).
     - Uses 'dejavusans' mathtext so $...$ italic symbols use a consistent
       sans-serif face that matches the surrounding label text.
-    - Sizes are aligned with the BENCH type scale (11 pt body, 10 pt small).
+    - Sets default point sizes for plot text.
 
     Call once during application startup, after QApplication is created.
     Safe to call multiple times.

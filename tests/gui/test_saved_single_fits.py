@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings, QThread  # noqa: E402
+from PySide6.QtCore import QThread  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from asymmetry.core import computation  # noqa: E402
@@ -39,7 +39,6 @@ from asymmetry.core.representation import FitSlot, RepresentationType  # noqa: E
 from asymmetry.gui.fit_settings import set_fit_quality_confidence  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
-from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY  # noqa: E402
 from tests._qt_helpers import wait_for  # noqa: E402
 from tests.gui.bunch_helpers import histogram_run_dataset  # noqa: E402
 from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset  # noqa: E402
@@ -52,7 +51,6 @@ _GAUSS = CompositeModel(["Gaussian", "Constant"], operators=["+"])
 
 @pytest.fixture
 def mw(qapp):
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     run = Run(
         run_number=_RUN,
@@ -661,7 +659,6 @@ def unprofiled_run(qapp, tmp_path):
 
 
 def _load_unprofiled_run(tmp_path):
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     path = tmp_path / "run.nxs"
     grouping_file(path, "v1", instrument="Unknown", count=4, table=[1, 1, 2, 2])
     with h5py.File(path, "r+") as handle:
@@ -910,7 +907,6 @@ def test_unprofiled_hal_quick_reduction_reopens(qapp, tmp_path):
     from tests.io.test_psi_hal_grouping import _HAL_FORWARD_LABELS
     from tests.io.test_psi_loader import _write_psi_mdu
 
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     path = tmp_path / "tdc_hifi_00686.mdu"
     _write_psi_mdu(path, run_number=686, labels=_HAL_FORWARD_LABELS)
     window = MainWindow()
@@ -931,7 +927,6 @@ def test_unprofiled_hal_quick_reduction_reopens(qapp, tmp_path):
 def test_unprofiled_two_period_quick_reduction_reopens(qapp, tmp_path):
     from tests.io.test_nexus_loader import _write_v2_file
 
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     path = tmp_path / "periods.nxs"
     _write_v2_file(path, multiperiod=True, time_zero_us=0.04)
     window = MainWindow()

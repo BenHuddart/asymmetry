@@ -38,6 +38,14 @@ def qapp() -> object:
     app = qt_widgets.QApplication.instance()
     if app is None:
         app = qt_widgets.QApplication([])
+
+    from asymmetry.gui.styles.fonts import register_bundled_fonts
+    from asymmetry.gui.styles.palette import apply_bench_style
+    from asymmetry.gui.styles.stylesheet import render_bench_stylesheet
+
+    apply_bench_style(app)
+    register_bundled_fonts()
+    app.setStyleSheet(render_bench_stylesheet())
     return app
 
 
@@ -90,7 +98,6 @@ def _isolated_gui_state(qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     """Keep preferences, app data, and cached fit times inside this test's directory."""
     from PySide6.QtCore import QCoreApplication, QSettings
 
-    from asymmetry.gui.styles import fonts
     from asymmetry.gui.utils import app_data, fit_times
 
     application_font = qapp.font()
@@ -102,10 +109,8 @@ def _isolated_gui_state(qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         QSettings.setPath(QSettings.Format.IniFormat, scope, str(tmp_path / "qt-settings"))
     monkeypatch.setattr(app_data, "app_data_dir", lambda: tmp_path / "app-data")
     fit_times.shared_fit_time_store.cache_clear()
-    fonts.set_ui_font_scale(1.0)
     yield
     fit_times.shared_fit_time_store.cache_clear()
-    fonts.set_ui_font_scale(1.0)
     qapp.setFont(application_font)
     qapp.setStyleSheet(application_stylesheet)
 

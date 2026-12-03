@@ -24,7 +24,7 @@ pytestmark = [pytest.mark.gui, pytest.mark.real_save_guard]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
@@ -39,8 +39,6 @@ from asymmetry.gui.panels.fit.single_tab import SingleFitTab  # noqa: E402
 
 @pytest.fixture
 def win(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     w = MainWindow()
     w.show()
     qapp.processEvents()

@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplashScreen, QWidget
 
@@ -386,12 +386,6 @@ class _StubMultiGroupFitWindow(QWidget):
 
     def grouped_fit_formula_string(self):
         return "A(t)"
-
-
-@pytest.fixture(autouse=True)
-def _set_default_ui_scale() -> None:
-    settings = QSettings()
-    settings.setValue("ui/scale", 1.0)
 
 
 def test_mainwindow_smoke_paths(

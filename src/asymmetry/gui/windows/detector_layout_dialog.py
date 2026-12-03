@@ -21,10 +21,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QColor, QFontMetrics
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QApplication,
     QButtonGroup,
     QComboBox,
     QDialog,
@@ -58,7 +57,7 @@ from asymmetry.core.instrument import (
 from asymmetry.core.instruments.readouts import layout_for_readout_set, readout_presets
 from asymmetry.core.transform.grouping import format_detector_list, parse_group_detectors
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.styles.metrics import row_height
+from asymmetry.gui.styles.metrics import field_width_for, row_height
 from asymmetry.gui.widgets.detector_schematic import _GROUP_COLOURS, DetectorSchematicWidget
 
 __all__ = ["DetectorLayoutDialog"]
@@ -147,8 +146,6 @@ class DetectorLayoutDialog(QDialog):
         )
 
         self._active_group: int = 1
-        self._group_button_scale = 1.0
-        self._ui_scale_sync_connected = False
 
         # Build UI -------------------------------------------------------
         # Root: vertical stack of [panel row] + [button box]
@@ -207,8 +204,6 @@ class DetectorLayoutDialog(QDialog):
             btn.setCheckable(True)
             btn.setAutoDefault(False)
             btn.setDefault(False)
-            # Preferred (not Fixed) horizontally so setMinimumWidth can grow the
-            # button to fit its label; height stays pinned via setFixedHeight.
             btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             self._group_btn_group.addButton(btn, gid)
             self._group_buttons[gid] = btn
@@ -223,6 +218,7 @@ class DetectorLayoutDialog(QDialog):
             row.addWidget(btn)
             row.addWidget(name_edit)
             group_layout.addWidget(row_widget)
+            name_edit.setFixedWidth(field_width_for(14, name_edit))
 
             # Hovering a group's row temporarily highlights that group's
             # detectors in the schematic (edge emphasis); purely visual.
@@ -368,17 +364,12 @@ class DetectorLayoutDialog(QDialog):
         main_layout.addWidget(buttons)
 
         # Initial schematic state
-        self._apply_group_button_metrics()
         self._apply_group_button_styles()
         self._sync_schematic()
         self._update_preset_status_label()
         # Seed the TF nudge once: pre-select the recommended preset in the combo
         # so applying it is one click (no auto-apply).
         self._update_grouping_recommendation(preselect=True)
-
-    def showEvent(self, event) -> None:  # noqa: N802
-        super().showEvent(event)
-        self._ensure_ui_scale_sync()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
         """Highlight a group's detectors in the schematic while its row is hovered."""
@@ -394,76 +385,19 @@ class DetectorLayoutDialog(QDialog):
                     break
         return super().eventFilter(watched, event)
 
-    def _ensure_ui_scale_sync(self) -> None:
-        if self._ui_scale_sync_connected:
-            return
-        parent = self.parentWidget()
-        while parent is not None:
-            manager = getattr(parent, "_ui_manager", None)
-            if manager is not None:
-                manager.ui_scale_changed.connect(self._on_ui_scale_changed)
-                self._ui_scale_sync_connected = True
-                self._on_ui_scale_changed(manager.ui_scale, manager.effective_scale)
-                return
-            parent = parent.parentWidget()
-
-    def _on_ui_scale_changed(self, _ui_scale: float, effective_scale: float) -> None:
-        self._group_button_scale = max(0.8, float(effective_scale))
-        self._apply_group_button_metrics()
-        self._apply_group_button_styles()
-
-    def _button_text_min_width(self, button: QPushButton) -> int:
-        """Return the narrowest width that shows *button*'s full text unclipped.
-
-        Uses the button's font-advance for its current text plus the style's
-        contents margins (the same inputs Qt's own ``sizeHint`` combines), so
-        this stays consistent whether the text or a UI-scale change is what
-        triggered the recompute.
-        """
-        fm = QFontMetrics(button.font())
-        text_width = fm.horizontalAdvance(button.text())
-        option = QStyleOptionButton()
-        option.initFrom(button)
-        option.text = button.text()
-        style = button.style() or QApplication.style()
-        # sizeFromContents adds the style's frame/padding around the raw text
-        # extent (mirrors what setFixedWidth previously ignored).
-        content_size = style.sizeFromContents(
-            QStyle.ContentsType.CT_PushButton,
-            option,
-            button.fontMetrics().boundingRect(button.text()).size(),
-            button,
-        )
-        return max(text_width + 16, content_size.width())
-
-    def _apply_group_button_metrics(self) -> None:
-        scale = max(0.8, float(self._group_button_scale))
-        button_width_floor = max(68, round(76 * scale))
-        button_height = max(28, round(28 * scale))
-        edit_width = max(100, round(110 * scale))
-        for button in self._group_buttons.values():
-            button.setMinimumWidth(max(button_width_floor, self._button_text_min_width(button)))
-            button.setFixedHeight(button_height)
-        for edit in self._group_name_edits.values():
-            edit.setFixedWidth(edit_width)
-
     def _apply_group_button_styles(self) -> None:
-        scale = max(0.8, float(self._group_button_scale))
-        border_radius = max(12, round(14 * scale))
-        padding_v = max(2, round(2 * scale))
-        padding_h = max(8, round(10 * scale))
         for gid, button in self._group_buttons.items():
             colour = _colour_css(gid)
             button.setStyleSheet(
                 "QPushButton {"
                 f" border: 1px solid {tokens.BORDER_STRONG};"
-                f" border-radius: {border_radius}px;"
-                f" padding: {padding_v}px {padding_h}px;"
+                " border-radius: 13px;"
+                " padding: 2px 9px;"
                 f" background-color: {tokens.SURFACE_ALT};"
                 "}"
                 f"QPushButton:checked {{ border: 2px solid {colour}; "
-                f"border-radius: {border_radius}px; "
-                f"padding: {padding_v}px {padding_h}px; "
+                "border-radius: 13px; "
+                "padding: 2px 9px; "
                 f"background-color: {tokens.ACCENT_SOFT}; font-weight: bold; }}"
             )
 
@@ -670,27 +604,30 @@ class DetectorLayoutDialog(QDialog):
     def _refresh_group_button_labels(self) -> None:
         """Update each group button's text to show its member count, e.g. "Top (18)"."""
         for gid, btn in self._group_buttons.items():
-            name = self._group_name_edits[gid].text().strip()
-            base = name if name else f"Group {gid}"
+            edit = self._group_name_edits[gid]
+            base = edit.text().strip() or f"Group {gid}"
             count = len(self._groups.get(gid, ()))
             full_text = f"{base} ({count})" if count else base
             btn.setToolTip(full_text)
 
-            fm = QFontMetrics(btn.font())
-            if fm.horizontalAdvance(full_text) > self._MAX_GROUP_BUTTON_TEXT_WIDTH:
-                display_text = fm.elidedText(
+            btn.ensurePolished()
+            font = btn.fontMetrics()
+            btn.setText(
+                font.elidedText(
                     full_text, Qt.TextElideMode.ElideRight, self._MAX_GROUP_BUTTON_TEXT_WIDTH
                 )
-            else:
-                display_text = full_text
-            btn.setText(display_text)
-
-            # Text changed independently of any UI-scale change, so the
-            # minimum width needs recomputing here too (not only from
-            # _apply_group_button_metrics).
-            scale = max(0.8, float(self._group_button_scale))
-            button_width_floor = max(68, round(76 * scale))
-            btn.setMinimumWidth(max(button_width_floor, self._button_text_min_width(btn)))
+            )
+            option = QStyleOptionButton()
+            btn.initStyleOption(option)
+            option.rect = QRect(QPoint(), btn.sizeHint())
+            content = btn.style().subElementRect(
+                QStyle.SubElement.SE_PushButtonContents, option, btn
+            )
+            chrome = option.rect.size() - content.size()
+            btn.setMinimumSize(
+                max(field_width_for(9, btn), font.horizontalAdvance(btn.text()) + chrome.width()),
+                max(edit.sizeHint().height(), font.height() + chrome.height()),
+            )
 
     def _current_group_names_from_edits(self) -> dict[int, str]:
         """Return normalized group-name mapping from the editable name fields."""
@@ -772,6 +709,7 @@ class DetectorLayoutDialog(QDialog):
         """Switch the active group."""
         self._active_group = gid
         self._schematic.set_active_group(gid)
+        self._refresh_group_button_labels()
 
     # ------------------------------------------------------------------
     # Slot: detector toggled from schematic

@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QItemSelectionModel, QSettings
+from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import QApplication
 
 import asymmetry.gui.mainwindow as mw_module
@@ -73,7 +73,6 @@ def _single_pair(run_number: int) -> MuonDataset:
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings().setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     window.resize(1600, 1000)
     return window

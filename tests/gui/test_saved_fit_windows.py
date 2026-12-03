@@ -7,14 +7,13 @@ import pytest
 pytestmark = pytest.mark.gui
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from asymmetry.core.fitting.composite import CompositeModel  # noqa: E402
 from asymmetry.core.project import save_project  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID  # noqa: E402
-from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY  # noqa: E402
 from tests.io.test_nexus_grouping_declarations import grouping_file  # noqa: E402
 
 _RUN = 42
@@ -26,7 +25,6 @@ def saved_window_project(qapp, tmp_path):
 
 
 def _save_window_project(tmp_path, *, verified):
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     path = tmp_path / "rounded-window.nxs"
     grouping_file(path, "v1", instrument="Unknown", count=4, table=[1, 1, 2, 2])
     with h5py.File(path, "r+") as handle:

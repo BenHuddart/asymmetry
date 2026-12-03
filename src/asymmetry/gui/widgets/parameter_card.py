@@ -77,8 +77,7 @@ _UNFOCUS_GLYPH = "⤡"
 _IDENTITY_TRANSFORM_LABEL = "ƒ"
 _HEADER_TITLE_MIN_CHARS = 6
 
-#: Collapsed-card sparkline width, in average characters of the live application
-#: font (its height is one table row), so the glyph tracks the UI zoom.
+#: Sparkline width in average font characters and height in one table row.
 _SPARKLINE_CHARS = 14
 _SPARKLINE_PAD = 2.0
 _SPARKLINE_PEN_WIDTH = 1.2

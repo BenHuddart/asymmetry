@@ -1839,25 +1839,16 @@ Both global-fit export buttons use the same foldered layout, so the exported
 Both global and local export dialogs remember the last export directory and use
 it as the default location next time.
 
-UI scale
---------
+Display scaling
+---------------
 
-The interface density can be adjusted from **View → UI Scale**. Five preset
-scales are available: 80 %, 90 %, 100 %, 110 %, and 120 %. The selection is
-persisted between sessions. The default is 90 %.
-
-The scale is *font-driven*: it multiplies the application font (and the derived
-chrome font sizes) rather than resizing whole widgets. Everything sized from the
-font metrics then follows automatically, so a scale change adjusts:
-
-* base font size across panels and dialogs;
-* table row heights and character-based column widths;
-* dock minimum widths, keeping the fit table's columns readable at every scale.
+The interface follows the operating system's display scaling through Qt.
+The plot's **Zoom** control changes the visible axis range.
 
 Fourier **X Units:**, **Axis:**, and **Ref.:** controls wrap as labelled groups
 when the plot is narrow. The reference field retains its two decimal places and
-``G`` unit; compact numeric limits, including spectral-moment bounds, reserve
-space from their current numeric font when the scale changes.
+``G`` unit. Compact numeric limits, including spectral-moment bounds, reserve
+space using the numeric font metrics.
 The **Fit range** bounds also wrap when the inspector is narrow; the coordinate
 and unit stay beside the upper bound, with the displayed precision retained.
 
@@ -1982,8 +1973,7 @@ the active project, as it does today.
    rather than quitting.
 * The quit shortcut and the window's close button both run the
    :ref:`unsaved-changes guard <unsaved-changes-guard>` for modified tabs.
-* **View → UI Scale** is process-wide: a change applies to every open tab,
-   not just the active one.
+* All project tabs use the same interface density.
 * Only one bulk file load can run at a time across the whole window. Starting
    a load in a second tab while another is still loading is refused, with the
    status bar reporting "Another project is loading files — wait for it to

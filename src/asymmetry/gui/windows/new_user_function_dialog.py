@@ -356,9 +356,9 @@ class NewUserFunctionDialog(QDialog):
 
     def _apply_mono_font(self, editor: QPlainTextEdit) -> None:
         try:
-            from asymmetry.gui.styles.fonts import mono_font
+            from asymmetry.gui.styles.typography import footer_font
 
-            editor.setFont(mono_font(10.0))
+            editor.setFont(footer_font())
         except Exception:
             # Font styling is cosmetic; never let it break the dialog.
             pass

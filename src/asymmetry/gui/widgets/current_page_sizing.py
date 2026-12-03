@@ -35,7 +35,21 @@ class CurrentPageSizingMixin:
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         # Page swaps change the (current-page-derived) hints and height cap.
-        self.currentChanged.connect(lambda _index: self._sync_to_current_page())
+        self.currentChanged.connect(self._on_current_page_changed)
+
+    def _on_current_page_changed(self, _index: int) -> None:
+        page = self.currentWidget()
+        if page is not None:
+            page.installEventFilter(self)
+        self._sync_to_current_page()
+        self.updateGeometry()
+
+    def eventFilter(self, watched, event: QEvent) -> bool:  # noqa: N802 — Qt override
+        if event.type() == QEvent.Type.LayoutRequest and watched is self.currentWidget():
+            # The page belongs to Qt's inner stack, so its size hints can
+            # change without invalidating the enclosing tab widget's layout item.
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
 
     def _page_extra(self) -> QSize:
         """Extra size added around the current page (e.g. a tab bar). Default none."""

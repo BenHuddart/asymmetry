@@ -11,6 +11,7 @@ palette built from the BENCH tokens makes rendering identical everywhere.
 from __future__ import annotations
 
 from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
 
 from asymmetry.gui.styles import tokens
 
@@ -78,9 +79,11 @@ def is_dark_surface(palette: QPalette) -> bool:
     return palette.color(QPalette.ColorRole.Base).lightness() < 128
 
 
-def apply_bench_style(app) -> None:
-    """Force the Fusion style and the BENCH palette on the application."""
-    if hasattr(app, "setStyle"):
-        app.setStyle("Fusion")
-    if hasattr(app, "setPalette"):
-        app.setPalette(build_bench_palette())
+def apply_bench_style(app: QApplication) -> None:
+    """Set the startup palette and default body font using the platform family."""
+    app.setStyle("Fusion")
+    app.setPalette(build_bench_palette())
+    font = app.font()
+    platform_size = font.pointSizeF()
+    font.setPointSizeF(max(8.0, (platform_size if platform_size > 0 else 12.0) * 0.9))
+    app.setFont(font)

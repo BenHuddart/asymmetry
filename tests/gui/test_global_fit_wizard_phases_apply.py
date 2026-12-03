@@ -22,7 +22,6 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings
 
 from asymmetry.core import computation
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
@@ -58,9 +57,7 @@ _MODEL = CompositeModel(["Exponential", "Constant"], operators=["+"])
 @pytest.fixture
 def mw(qapp):
     from asymmetry.gui.mainwindow import MainWindow
-    from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     for run_number, temperature in zip(_RUNS, _TEMPERATURES, strict=True):
         window._data_browser.add_dataset(_dataset(run_number, temperature))

@@ -1,4 +1,4 @@
-"""Scientific numeric controls retain a readable text area through UI scaling."""
+"""Scientific numeric controls retain a readable text area at startup."""
 
 import pytest
 from PySide6.QtCore import QEventLoop, QTimer
@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QStyle, QStyleOptionFrame
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.fit_panel import GlobalFitTab, SingleFitTab
 from asymmetry.gui.styles.metrics import char_width
+from asymmetry.gui.styles.typography import SIZE_NUMERIC
 
 pytestmark = pytest.mark.gui
 
@@ -26,11 +27,7 @@ def text_width(field):
     return area.width() - margins.left() - margins.right() - 4
 
 
-@pytest.mark.parametrize("initial_scale", [1.0, 1.2])
-def test_frequency_and_moment_values_fit_at_launch_and_live_scale(qapp, initial_scale):
-    from PySide6.QtCore import QSettings
-
-    QSettings().setValue("ui/scale", initial_scale)
+def test_frequency_and_moment_values_fit_at_launch(qapp):
     window = MainWindow()
     window.resize(1280, 800)
     window.show()
@@ -44,18 +41,16 @@ def test_frequency_and_moment_values_fit_at_launch_and_live_scale(qapp, initial_
     fit_limit = window._fit_panel._single_tab._fit_range_min_spin
     fit_limit.setValue(-1000)
     try:
-        for scale in (initial_scale, 0.8, 0.9, 1.0, 1.1, 1.2, 1.0):
-            window._ui_manager.set_ui_scale(scale)
-            settle()
-            edit = spin.lineEdit()
-            assert edit.text() == "95.94 G"
-            assert text_width(edit) >= edit.fontMetrics().horizontalAdvance(edit.text())
-            assert spin.font().pointSizeF() == pytest.approx(11 * scale)
-            for field in (*fields, fit_limit):
-                field.resize(field.minimumWidth(), field.sizeHint().height())
-                assert text_width(field) >= field.fontMetrics().horizontalAdvance(field.text())
-                assert field.font().pointSizeF() == pytest.approx(11 * scale)
-            assert window.width() <= 1305
+        settle()
+        edit = spin.lineEdit()
+        assert edit.text() == "95.94 G"
+        assert text_width(edit) >= edit.fontMetrics().horizontalAdvance(edit.text())
+        assert spin.font().pointSizeF() == pytest.approx(SIZE_NUMERIC)
+        for field in (*fields, fit_limit):
+            field.resize(field.minimumWidth(), field.sizeHint().height())
+            assert text_width(field) >= field.fontMetrics().horizontalAdvance(field.text())
+            assert field.font().pointSizeF() == pytest.approx(SIZE_NUMERIC)
+        assert window.width() <= 1305
     finally:
         window.close()
 

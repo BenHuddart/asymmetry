@@ -11,18 +11,14 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.simulate_presets import ARCHETYPE_PRESETS
 from asymmetry.gui.mainwindow import MainWindow
 
 
 @pytest.fixture
 def win(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     w = MainWindow()
     w.show()
     qapp.processEvents()

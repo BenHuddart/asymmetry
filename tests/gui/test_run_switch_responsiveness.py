@@ -20,10 +20,9 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt, QTimer  # noqa: E402
+from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget  # noqa: E402
 
-import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 import asymmetry.gui.panels.fit.grouped_preparation as grouped_fit_module  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
 from asymmetry.core.fitting import grouped_time_domain  # noqa: E402
@@ -37,8 +36,6 @@ pytestmark = [pytest.mark.gui]
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     qapp.processEvents()
     yield window

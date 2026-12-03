@@ -6,10 +6,8 @@ import math
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.transform.projections import reduce_run_projections
 from asymmetry.core.transform.rotating_frame import RotatingFrame
@@ -22,7 +20,6 @@ pytestmark = pytest.mark.gui
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings().setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
 

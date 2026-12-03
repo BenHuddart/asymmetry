@@ -5,7 +5,7 @@ Each tab is a whole ``MainWindow`` constructed as a plain child widget (see
 responsible for: per-tab isolation with a shared reduction-cache budget, tab
 routing for new/open/close, the quit-time multi-project guard, tab-label and
 menu-bar mirroring of the active project, the process-wide bulk-load /
-recent-projects / UI-scale broadcasts reaching every tab, and floating-dock
+recent-projects broadcasts reaching every tab, and floating-dock
 visibility across a tab switch.
 """
 
@@ -21,10 +21,18 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, QPoint, QSettings, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QMessageBox,
+    QStyle,
+    QStyleOptionViewItem,
+    QWidget,
+)
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
@@ -304,23 +312,6 @@ def test_bulk_load_gate_blocks_other_tab(
     assert len(shell.pages()) == 2
 
 
-# ── window() resolves the shell's UI manager for an embedded page ────────
-
-
-def test_embedded_widget_window_resolves_shell_ui_manager(
-    shell: ProjectShell, qapp: QApplication
-) -> None:
-    page1 = shell.add_project()
-    shell.add_project()
-    shell._tabs.setCurrentIndex(0)
-    qapp.processEvents()
-
-    widget = page1._fit_parameters_panel
-    assert widget.window() is shell
-    assert widget.window()._ui_manager is page1._ui_manager
-    assert widget._ui_scale_sync_connected is True
-
-
 # ── recent-projects broadcast reaches every tab ───────────────────────────
 
 
@@ -349,23 +340,32 @@ def test_recent_projects_broadcast_survives_menu_action_lookup(
         assert not empty_action.isEnabled()
 
 
-# ── UI-scale broadcast reaches every tab ──────────────────────────────────
+def test_distinct_six_digit_run_ids_fit_in_both_tabs(
+    shell: ProjectShell, qapp: QApplication
+) -> None:
+    shell.resize(1280, 800)
+    pages = (shell.add_project(), shell.add_project())
+    for tab_index, page in enumerate(pages):
+        shell._tabs.setCurrentIndex(tab_index)
+        run_ids = (118401, 118402)
+        browser = page._data_browser
+        for run_id in run_ids:
+            browser.add_dataset(_ds(run_id))
+        qapp.processEvents()
 
-
-def test_ui_scale_broadcast_reaches_other_tabs(shell: ProjectShell) -> None:
-    settings = QSettings()
-    previous = settings.value(mw_module._UI_SCALE_SETTINGS_KEY)
-    page1 = shell.add_project()
-    page2 = shell.add_project()
-    try:
-        page1._ui_manager.set_ui_scale(1.1)
-        assert page2._ui_manager.ui_scale == 1.1
-        assert page2._ui_scale_actions[1.1].isChecked()
-    finally:
-        if previous is None:
-            settings.remove(mw_module._UI_SCALE_SETTINGS_KEY)
-        else:
-            settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, previous)
+        table = browser._table
+        assert table.rowCount() == len(run_ids)
+        for row, run_id in enumerate(run_ids):
+            index = table.model().index(row, 0)
+            option = QStyleOptionViewItem()
+            option.initFrom(table)
+            table.itemDelegate().initStyleOption(option, index)
+            option.rect = table.visualRect(index)
+            text_rect = table.style().subElementRect(
+                QStyle.SubElement.SE_ItemViewItemText, option, table
+            )
+            assert option.text == str(run_id)
+            assert option.fontMetrics.horizontalAdvance(option.text) <= text_rect.width()
 
 
 # ── floating docks follow the active tab ──────────────────────────────────

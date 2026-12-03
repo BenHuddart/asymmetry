@@ -36,7 +36,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QScrollArea, QStyle, QTextEdit
 
@@ -61,7 +61,6 @@ def app(qapp) -> QApplication:
 @pytest.fixture
 def shown_window(app: QApplication):
     """A MainWindow shown at a maximised-like width with its layout settled."""
-    QSettings().setValue("ui/scale", 1.0)
     window = MainWindow()
     window.resize(1600, 850)  # room for the full default deck width
     window.show()

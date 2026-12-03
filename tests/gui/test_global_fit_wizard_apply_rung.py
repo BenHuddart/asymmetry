@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
 from asymmetry.core.fitting.global_fit_wizard import (
@@ -181,9 +181,7 @@ def test_the_wizard_result_is_cached_under_the_series_it_analysed(qapp, hopping)
 @pytest.fixture
 def mw(qapp, hopping):
     from asymmetry.gui.mainwindow import MainWindow
-    from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     series, _recommendation = hopping
     for dataset in series.datasets:

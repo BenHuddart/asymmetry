@@ -229,26 +229,23 @@ def _boot_qapplication():
     if app is None:
         app = QApplication(sys.argv)
 
-    from asymmetry.gui import app as app_module
     from asymmetry.gui.styles.fonts import (
         configure_plot_fonts,
         register_bundled_fonts,
     )
-    from asymmetry.gui.ui_manager import set_base_stylesheet
+    from asymmetry.gui.styles.palette import apply_bench_style
+    from asymmetry.gui.styles.stylesheet import render_bench_stylesheet
 
     # Use a dedicated org/app so we never read or write the user's QSettings.
     app.setApplicationName("AsymmetryScreenshots")
     app.setOrganizationName("Asymmetry")
     settings = QSettings()
     settings.clear()
-    settings.setValue("ui/scale", 1.0)
 
+    apply_bench_style(app)
     register_bundled_fonts()
     configure_plot_fonts()
-
-    # Mirrors app.main: registered as the base the first MainWindow composes and
-    # applies once its widget tree is built.
-    set_base_stylesheet(app, app_module._load_bench_stylesheet())
+    app.setStyleSheet(render_bench_stylesheet())
 
     _apply_determinism_patches()
 

@@ -19,7 +19,6 @@ pytestmark = [pytest.mark.gui]
 
 @pytest.fixture
 def window(qapp, monkeypatch):
-    QSettings().setValue("ui/scale", 1.0)
     QSettings().setValue(_RRF_ADVANCED_SETTINGS_KEY, False)
     win = mw_module.MainWindow()
     yield win

@@ -27,10 +27,8 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.core.fitting.parameter_models import (  # noqa: E402
     CrossGroupFitResult,
     ModelFitRange,
@@ -46,8 +44,6 @@ from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 
 
 def _new_window() -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     win = MainWindow()
     # Force a representation so the cross-group fit's results series is recorded
     # (and so the restored project model carries the matching batch).

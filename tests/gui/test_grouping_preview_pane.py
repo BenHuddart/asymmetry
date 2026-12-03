@@ -440,13 +440,9 @@ def test_reduce_grouped_asymmetry_matches_hand_sums(bunch: int, alpha: float) ->
 
 
 def test_grouping_apply_matches_the_core_reducer(qapp: QApplication) -> None:
-    from PySide6.QtCore import QSettings
 
-    import asymmetry.gui.mainwindow as mw_module
     from asymmetry.gui.mainwindow import MainWindow
 
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     try:
         dataset = _histogram_dataset()

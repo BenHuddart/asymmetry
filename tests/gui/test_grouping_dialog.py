@@ -23,7 +23,6 @@ from asymmetry.core.instruments.resolution import accept_instrument_choice, choi
 from asymmetry.core.transform.t0 import T0Assessment
 from asymmetry.core.utils.constants import MUON_LIFETIME_US, PeriodMode
 from asymmetry.gui.styles import metrics, tokens
-from asymmetry.gui.styles.fonts import set_ui_font_scale
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
 
@@ -339,16 +338,8 @@ def test_estimate_alpha_updates_spinbox(
     assert dialog._alpha_spin.value() == pytest.approx(2.0)
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.5])
 @pytest.mark.parametrize("opener", ["header", "pipeline"])
-def test_expanding_alpha_card_reveals_calibration_controls(
-    qapp: QApplication, scale: float, opener: str
-) -> None:
-    set_ui_font_scale(scale)
-    scaled_font = qapp.font()
-    scaled_font.setPointSizeF(scaled_font.pointSizeF() * scale)
-    qapp.setFont(scaled_font)
-
+def test_expanding_alpha_card_reveals_calibration_controls(qapp: QApplication, opener: str) -> None:
     dataset = _dataset_with_histograms()
     assert dataset.run is not None
     if opener == "pipeline":
@@ -443,9 +434,8 @@ def test_default_width_fits_the_t0_line_on_a_fifteen_detector_run(
     """Phase 7: the t0 row's single-line file/detected/Δ label must not scroll.
 
     A 15-detector PSI run with four-digit bins is the shape that made the line
-    long. With the label no longer wrapping, the grouping column has to be wide
-    enough for it at the base UI scale — otherwise the whole column scrolls
-    sideways and the t0 controls go out of reach.
+    long. The grouping column must fit the unwrapped label to keep the t0
+    controls reachable without horizontal scrolling.
 
     The dialog also carries a second, calibration-shaped run with a long title.
     Once the α card is expanded with the calibration-run combo showing that

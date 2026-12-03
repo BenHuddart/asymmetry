@@ -13,7 +13,6 @@ import os
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
     QAbstractEventDispatcher,
@@ -53,9 +52,6 @@ from asymmetry.gui.utils.untitled_autosave import (
     recoverable_autosaves,
     untitled_autosave_directory,
 )
-
-if TYPE_CHECKING:
-    from asymmetry.gui.ui_manager import UIManager
 
 _AutosaveScan = tuple[list[RecoverableAutosave], list[str]]
 
@@ -205,12 +201,6 @@ class ProjectShell(QWidget):
         self._tabs.tabCloseRequested.connect(
             lambda index: self.close_page(self._pages.widget(index))
         )
-
-    @property
-    def _ui_manager(self) -> UIManager:
-        # Panels resolve the UI manager through self.window(), which is this
-        # shell once a page is embedded; answer for the visible project.
-        return self.current_page()._ui_manager
 
     def pages(self) -> list[MainWindow]:
         """Return the open projects in tab order."""

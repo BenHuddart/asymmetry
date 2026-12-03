@@ -19,9 +19,7 @@ from PySide6.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QPushButton, QWi
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.typography import footer_font, header_font
 
-# Font-size is intentionally omitted: the glyph buttons inherit the (UI-scaled)
-# footer font set in __init__, so they track the UI-scale setting rather than
-# pinning a fixed 11px.
+# Glyph buttons use the shared footer font.
 _BUTTON_QSS = (
     "QPushButton { border: none; background: transparent; padding: 0 4px;"
     f" color: {tokens.TEXT_MUTED}; }}"
@@ -64,8 +62,6 @@ class DockHeader(QWidget):
         layout.setSpacing(4)
 
         self._title_label = QLabel(title or dock.windowTitle().upper())
-        # objectName lets the UI-scale QSS block re-size this label live; the
-        # explicit header_font() still supplies family/weight/letter-spacing.
         self._title_label.setObjectName("dockHeaderTitle")
         self._title_label.setFont(header_font())
         self._title_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; background: transparent;")

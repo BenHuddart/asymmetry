@@ -25,7 +25,6 @@ from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # type: ignore
 from PySide6.QtWidgets import QApplication  # type: ignore
 
 import asymmetry.gui.mainwindow as mw_module
@@ -38,8 +37,6 @@ _FB = RepresentationType.TIME_FB_ASYMMETRY
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
 

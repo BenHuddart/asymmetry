@@ -53,7 +53,7 @@ from asymmetry.core.transform.rebin import BINNING_POLICY
 from asymmetry.gui.panels.fit_function_builder import FitFunctionBuilderDialog
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.fonts import mono_font
-from asymmetry.gui.styles.metrics import char_width
+from asymmetry.gui.styles.metrics import char_width, row_height
 from asymmetry.gui.styles.typography import SIZE_NUMERIC
 from asymmetry.gui.styles.widgets import (
     VERDICT_CHIP_OBJECT_NAME,
@@ -329,6 +329,8 @@ class SingleFitTab(FitTabBase):
         policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
         policy.setRetainSizeWhenHidden(True)
         self._saved_fit_hint.setSizePolicy(policy)
+        # Reserve one row even when a name uses fallback glyphs with taller metrics.
+        self._saved_fit_hint.setFixedHeight(row_height(self._saved_fit_hint.font()))
         section.addWidget(self._saved_fit_hint)
 
         actions = QWidget()
@@ -402,10 +404,7 @@ class SingleFitTab(FitTabBase):
         ).identity()
 
     def _refresh_saved_fits_row(self, *_args) -> None:
-        """Re-render the selector, its header suffix and the buttons.
-
-        Model and window edits refresh the selector without rebuilding its table.
-        """
+        """Refresh the saved-fit selector without rebuilding the parameter table."""
         if self._param_table.is_updating:
             return
         catalogue = self._saved_fits

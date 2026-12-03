@@ -536,7 +536,7 @@ class MaxEntPanel(QWidget):
         """
         edit = QLineEdit(text)
         edit.setAlignment(Qt.AlignmentFlag.AlignRight)
-        edit.setFont(mono_font(11.0))
+        edit.setFont(mono_font())
         edit.setValidator(QDoubleValidator(minimum, maximum, decimals, self))
         edit.setMinimumWidth(field_width_for(9, edit))
         if tooltip:
