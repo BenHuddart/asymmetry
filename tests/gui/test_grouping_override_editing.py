@@ -280,7 +280,8 @@ def test_profile_change_blocked_when_all_released(qapp: QApplication) -> None:
 # Multi-profile assignment model (schema v17, M2)
 # --------------------------------------------------------------------------- #
 
-from asymmetry.core.project.profiles import (  # noqa: E402
+from asymmetry.core.project.profiles import (
+    T0Policy,  # noqa: E402
     profile_fingerprint_for_run,
     profile_from_payload,
 )
@@ -666,7 +667,17 @@ def test_created_profile_gets_a_fresh_identity_color(
 
 
 @pytest.mark.parametrize(
-    "operation", ["offset", "typed-last-bin", "deadtime", "profile", "mixed", "release", "reattach"]
+    "operation",
+    [
+        "offset",
+        "legacy-offset",
+        "typed-last-bin",
+        "deadtime",
+        "profile",
+        "mixed",
+        "release",
+        "reattach",
+    ],
 )
 def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
     followers = [_dataset(number) for number in (1278, 1279)]
@@ -680,6 +691,9 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
             t0_bin=3, first_good_bin=9, last_good_bin=28, bin_index_base=1, good_frames=100
         )
     overridden.run.grouping.update(
+        t0_bin=6,
+        first_good_bin=12,
+        t0_policy={"mode": "manual", "offset_bins": 3},
         deadtime_correction=True,
         deadtime_mode="manual",
         deadtime_method="maxent_fit",
@@ -691,6 +705,7 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
     window = MainWindow()
     fingerprint = profile_fingerprint_for_run(followers[0].run)
     profile = profile_from_payload(followers[0].run.grouping, "Default", fingerprint, active=True)
+    profile.t0_policy = T0Policy(mode="manual", offset_bins=1)
     window._grouping_profiles = [profile]
     apply = window._apply_grouping_settings_to_dataset
     for dataset in datasets:
@@ -698,6 +713,8 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
         dataset.metadata["grouping_profile"] = profile.name
         window._data_browser.add_dataset(dataset)
     overridden.metadata["grouping_overrides"] = True
+    if operation == "legacy-offset":
+        overridden.run.grouping.pop("t0_policy")
     originals = {dataset.run_number: dataset.asymmetry for dataset in datasets}
     calls = []
 
@@ -709,13 +726,17 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
         if operation in {"profile", "mixed"}:
             _select_run(dialog, 1278)
             dialog._alpha_spin.setValue(1.4)
-        if operation in {"offset", "typed-last-bin", "mixed"}:
+        if operation in {"offset", "legacy-offset", "typed-last-bin", "mixed"}:
             _select_run(dialog, 1277)
             assert "this run only" in dialog._editing_strip.text()
+            assert dialog._t0_spin.value() == 7
             assert dialog._t_good_offset_spin.value() == 6
             assert dialog._last_good_spin.value() == 29
-        if operation in {"offset", "mixed"}:
-            dialog._t_good_offset_spin.setValue(7)
+        if operation in {"offset", "legacy-offset", "mixed"}:
+            offset = dialog._t_good_offset_spin
+            offset.lineEdit().selectAll()
+            QTest.keyClicks(offset.lineEdit(), "7")
+            offset.interpretText()
         if operation in {"typed-last-bin", "mixed"}:
             dialog._last_good_spin.setKeyboardTracking(False)
             editor = dialog._last_good_spin.lineEdit()
@@ -739,6 +760,7 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
     window._open_shared_grouping_dialog(selected_run_number=selected)
     expected = {
         "offset": {1277},
+        "legacy-offset": {1277},
         "typed-last-bin": {1277},
         "deadtime": {1277},
         "profile": {1278, 1279},
@@ -751,15 +773,15 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
         assert (dataset.asymmetry is originals[dataset.run_number]) == (
             dataset.run_number not in expected
         )
-    if operation in {"offset", "typed-last-bin", "mixed"}:
-        first = 9 if operation == "typed-last-bin" else 10
-        last = 28 if operation == "offset" else 27
+    if operation in {"offset", "legacy-offset", "typed-last-bin", "mixed"}:
+        first = 12 if operation == "typed-last-bin" else 13
+        last = 28 if operation in {"offset", "legacy-offset"} else 27
         grouping = overridden.run.grouping
-        assert grouping["t0_bin"] == 3
+        assert grouping["t0_bin"] == 6
         assert grouping["first_good_bin"] == first
         assert grouping["last_good_bin"] == last
         assert grouping["bin_index_base"] == 1
-        assert overridden.time[0] == pytest.approx((first - 3) * 0.01)
+        assert overridden.time[0] == pytest.approx((first - 6) * 0.01)
         saved = window._grouping_persistence_for_dataset(overridden)["grouping_overrides"]
         assert saved["first_good_bin"] == first
         assert saved["last_good_bin"] == last
@@ -767,11 +789,11 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
         assert saved["deadtime_reference_run"] == 1277
         assert saved["deadtime_errors_us"] == [0.0001, None]
         reopened = GroupingDialog(datasets, overridden_run_numbers=[1277], selected_run_number=1277)
-        assert reopened._t_good_offset_spin.value() == first - 3
+        assert reopened._t_good_offset_spin.value() == first - 6
         assert reopened._last_good_spin.value() == last + 1
         log = window._log_panel.to_plain_text()
         assert "Updated grouping overrides on 1 run(s): 1277" in log
-    if operation in {"offset", "typed-last-bin"}:
+    if operation in {"offset", "legacy-offset", "typed-last-bin"}:
         assert "Applied grouping to" not in window._log_panel.to_plain_text()
         assert window._grouping_profiles == [profile]
     if operation in {"profile", "mixed"}:
@@ -785,5 +807,11 @@ def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
         assert "deadtime_errors_us" not in grouping
     if operation == "release":
         assert followers[0].metadata["grouping_overrides"] is True
+        table = window._data_browser._table
+        assert any(
+            table.item(row, 0).text().startswith("1278") and table.item(row, 0).text().endswith("⊗")
+            for row in range(table.rowCount())
+            if table.item(row, 0) is not None
+        )
     if operation == "reattach":
         assert "grouping_overrides" not in overridden.metadata

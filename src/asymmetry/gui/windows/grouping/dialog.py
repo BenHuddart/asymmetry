@@ -1639,9 +1639,7 @@ class GroupingDialog(TimingControls, QDialog):
             except InvalidGroupingError as exc:
                 payload = exc.grouping
 
-        # Cache the resolved payload so the read-only auto-detect t0 display can
-        # reuse the consensus t0 (and strategy/spread) the resolve just derived,
-        # rather than running a second full-detector scan on the GUI thread.
+        # Auto-detect displays the consensus without repeating the detector scan.
         self._last_resolved_seed = payload
 
         class _SeedSource:
@@ -1655,13 +1653,7 @@ class GroupingDialog(TimingControls, QDialog):
     # -- editing-target resolution --------------------------------------
 
     def _editing_target(self) -> str | int:
-        """Return the current editing target: ``"profile"`` or an overridden run number.
-
-        The selection is the selector: an inheriting run (or no selection) edits
-        the profile draft; an overridden run edits that run's own override draft.
-        Resolved from ``self._current_run`` against the scope panel's live
-        released-run set so a release/reattach flips the target immediately.
-        """
+        """Return the selected run's override number or the shared profile target."""
         run = self._current_run
         if run is not None and self._run_is_overridden(int(run)):
             return int(run)
@@ -2695,22 +2687,29 @@ class GroupingDialog(TimingControls, QDialog):
             self._t0_mode_combo.blockSignals(blocked)
 
     def _seed_t0_mode_from_draft(self) -> None:
-        """Display the selected request as file common t0 plus its signed bin offset."""
-        policy = self._draft.t0_policy
+        """Display the current target's authored timing against the acquired t0."""
+        target = self._editing_target()
+        max_bin = self._max_bin_index_for_reference_dataset()
+        if target == "profile":
+            policy = self._draft.t0_policy
+        else:
+            draft = self._override_draft_for(target)
+            policy = T0Policy.from_dict(draft.get("t0_policy"))
+            if draft.get("t0_policy") is None and draft.get("t0_bin") is not None:
+                policy = T0Policy.from_legacy_value(
+                    self._default_t0_bin(draft, max_bin), self._timing_base_for_preview_run()
+                )
         self._set_t0_mode_combo(policy.mode)
         if policy.mode == "manual":
-            base = self._bin_index_base()
-            max_bin = self._max_bin_index_for_reference_dataset()
             resolved = (
                 policy.legacy_value
                 if policy.legacy_value is not None
                 else self._timing_base_for_preview_run() + int(policy.offset_bins)
             )
-            blocked = self._t0_spin.blockSignals(True)
-            try:
-                self._t0_spin.setValue(display_bin_number(max(0, min(max_bin, resolved)), base))
-            finally:
-                self._t0_spin.blockSignals(blocked)
+            with QSignalBlocker(self._t0_spin):
+                self._t0_spin.setValue(
+                    display_bin_number(max(0, min(max_bin, resolved)), self._bin_index_base())
+                )
         self._apply_t0_mode_to_controls()
 
     def _current_t0_mode(self) -> str:
@@ -2865,8 +2864,6 @@ class GroupingDialog(TimingControls, QDialog):
         self._t0_spin.setValue(display_bin_number(default_t0_internal, index_base))
         self._t_good_offset_spin.setValue(default_t_good)
         self._on_t0_changed()
-        # Re-assert the t0 mode gating so from_file/auto_detect show the correct
-        # per-run value and the spinbox read-only state survives the reseed.
         self._seed_t0_mode_from_draft()
         default_last_good = int(grouping.get("last_good_bin", max_bin))
         self._last_good_spin.setValue(display_bin_number(default_last_good, index_base))

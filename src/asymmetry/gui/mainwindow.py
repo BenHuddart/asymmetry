@@ -7,12 +7,12 @@ from __future__ import annotations
 import copy
 import functools
 import hashlib
+import json
 import os
 import time
 import weakref
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from concurrent.futures import CancelledError
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -187,11 +187,13 @@ from asymmetry.core.project.grouping_timing import (
     profile_followers_to_reassign,
     timing_search_options,
 )
+from asymmetry.core.project.json_values import json_default
 from asymmetry.core.project.profiles import (
     GroupingProfile,
     assigned_profile_for_run,
     choose_instrument_for_run,
     default_profile_for_run,
+    grouping_request_payload,
     named_profile_for_run,
     profile_fingerprint_for_run,
     resolve_effective_grouping,
@@ -231,7 +233,6 @@ from asymmetry.core.transform import (
     FieldScan,
     available_background_modes,
     differentiate_scan,
-    effective_detector_t0_bins,
     effective_group_indices,
     resolve_background_mode,
 )
@@ -242,11 +243,7 @@ from asymmetry.core.transform.corrections import (
     CorrectionUnavailableError,
     correction_warnings,
 )
-from asymmetry.core.transform.deadtime import (
-    DeadtimeCalibration,
-    fit_deadtime_calibration,
-    promote_deadtime_to_grouping,
-)
+from asymmetry.core.transform.deadtime import promote_deadtime_to_grouping
 from asymmetry.core.transform.grouping import InvalidGroupingError
 from asymmetry.core.transform.preparation import prepare_wizard_dataset
 from asymmetry.core.transform.projections import reduce_run_projections, reduction_identity
@@ -338,6 +335,7 @@ from asymmetry.gui.utils.grouped_display import (
     grouped_display_datasets,
 )
 from asymmetry.gui.utils.joint_publication import joint_source_publication
+from asymmetry.gui.utils.maxent_deadtime import MaxEntDeadtimeFit
 from asymmetry.gui.utils.memory import settle_memory
 from asymmetry.gui.utils.phase_colors import phase_color
 from asymmetry.gui.utils.profile_colors import next_profile_color, used_profile_colors
@@ -793,7 +791,7 @@ class MainWindow(QMainWindow):
 
         self._settings = QSettings()
         self._last_open_dir = self._settings.value("io/last_open_dir", "", str)
-        self._current_dataset = None  # Track currently selected dataset
+        self._active_dataset: MuonDataset | None = None
         #: Transverse-field grouping-hint dismissal state. ``_dismissed_grouping_hints``
         #: holds ``(run_number, recommended_preset)`` keys the user has closed so
         #: the nudge stays hidden for that run; ``_active_grouping_hint_key`` is
@@ -882,9 +880,6 @@ class MainWindow(QMainWindow):
         self._maxent_state_by_run: dict[int, MaxEntState] = {}
         # The most recent full result + config per run, for spectrum/log export.
         self._maxent_result_by_run: dict[int, tuple] = {}
-        # The last fitted per-detector deadtime (run_number, [µs per detector]).
-        self._maxent_fitted_deadtime: DeadtimeCalibration | None = None
-        self._maxent_deadtime_generation = 0
         self._maxent_panel_state_by_run: dict[int, dict] = {}
         # MaxEnt runs on the shared TaskRunner (self._tasks); _maxent_worker is
         # the live TaskWorker handle (for the Stop button), and _maxent_active
@@ -1645,6 +1640,13 @@ class MainWindow(QMainWindow):
         # Right dock — spectrum controls (FFT / MaxEnt, tabbed with fit)
         self._fourier_panel = FourierPanel()
         self._maxent_panel = MaxEntPanel()
+        self._maxent_deadtime = MaxEntDeadtimeFit(
+            self._tasks,
+            self._maxent_panel,
+            lambda: self._current_dataset,
+            self._grouping_reduction_context,
+            self._set_fourier_status,
+        )
         self._spectrum_stack = _InspectorStack(self)
         self._spectrum_stack.addWidget(self._fourier_panel)
         self._spectrum_stack.addWidget(self._maxent_panel)
@@ -2044,7 +2046,7 @@ class MainWindow(QMainWindow):
             self._maxent_panel.send_phases_to_fit_requested.connect(
                 self._on_maxent_send_phases_to_fit
             )
-            self._maxent_panel.fit_deadtime_requested.connect(self._on_maxent_fit_deadtime)
+            self._maxent_panel.fit_deadtime_requested.connect(self._maxent_deadtime.fit)
             self._maxent_panel.apply_deadtime_requested.connect(self._on_maxent_apply_deadtime)
             self._maxent_panel.export_spectrum_requested.connect(self._on_maxent_export_spectrum)
             self._maxent_panel.export_log_requested.connect(self._on_maxent_export_log)
@@ -3955,6 +3957,8 @@ class MainWindow(QMainWindow):
             else None
         )
         dataset.run, released = choose_instrument_for_run(run, choice, following)
+        if dataset is self._current_dataset:
+            self._maxent_deadtime.discard_stale()
         if released or "grouping_overrides" in dataset.metadata:
             dataset.metadata["grouping_overrides"] = self._run_has_grouping_profile(dataset.run)
         if dataset.metadata.get("correction_error") is not None:
@@ -4211,6 +4215,10 @@ class MainWindow(QMainWindow):
                 reduced_moves if moved_followers or reassigned_runs else None,
                 failed={number for number, _ in assignment_failures},
             )
+
+        elif profile_result and profile_result.get("newly_released"):
+            with QSignalBlocker(self._data_browser):
+                self._data_browser._rebuild_table()
 
         if updated or skipped:
             stages = {
@@ -4643,6 +4651,23 @@ class MainWindow(QMainWindow):
                 self._capture_time_results([dataset])
         return applied, outcomes
 
+    def _grouping_reduction_context(self, dataset):
+        """Identify the live request and reduction, including in-place grouping edits."""
+        run = dataset.run
+        return (
+            id(self._project_model),
+            id(dataset),
+            id(self._data_browser.get_dataset(dataset.run_number)),
+            id(run),
+            id(run.grouping),
+            id(run.instrument_choice),
+            id(run.source_binding),
+            run.source_file,
+            id(dataset.effective_recipe),
+            tuple(id(hist.counts) for hist in run.histograms),
+            json.dumps(grouping_request_payload(run.grouping), default=json_default),
+        )
+
     def _apply_detached_grouping(self, dataset, request, *, label="Preparing saved projection…"):
         """Prepare the reduction on a worker and retain the live acquisition identity."""
         run = dataset.run
@@ -4654,7 +4679,7 @@ class MainWindow(QMainWindow):
             request = dict(request, background_run=copy.deepcopy(request["background_run"]))
         resolve_reference = partial(
             project_reference,
-            self._project_source_application,
+            self._project_source_application if self._restoring_project else None,
             datasets=tuple(self._data_browser.get_all_datasets()),
             cache=dict(self._background_run_cache),
             source_request=source_request,
@@ -4673,17 +4698,23 @@ class MainWindow(QMainWindow):
             if result is None:
                 return False, {}
         else:
+            context = self._grouping_reduction_context(dataset)
             dialog = ScientificInputDialog(self, label, "Reduction")
             try:
                 result = dialog.run(
                     lambda worker: prepare(partial(check_task_cancelled, worker)),
-                    is_current=lambda: dataset is self._current_dataset,
                     show_after_ms=400,
                 )
             finally:
                 dialog.deleteLater()
             if result is None:
                 raise ValueError("Reduction canceled.")
+            if (
+                dataset is not self._current_dataset
+                or dataset.run is None
+                or context != self._grouping_reduction_context(dataset)
+            ):
+                raise ValueError("The run or its reduction changed while applying deadtime.")
 
         updated, applied, outcomes = result
         if applied:
@@ -8099,95 +8130,40 @@ class MainWindow(QMainWindow):
         self._maxent_panel.set_phase_provenance(f"Phases sent to grouped fit · {stamp}")
         self._set_fourier_status("Sent MaxEnt phases to the grouped fit.", success=True)
 
-    def _on_maxent_fit_deadtime(self) -> None:
-        """Estimate per-detector deadtime from the active run's histograms."""
-        run_number = self._maxent_active_run_number_or_none()
-        if run_number is None or self._current_dataset is None or self._current_dataset.run is None:
-            self._set_fourier_status("Select a grouped run before fitting deadtime.")
-            return
-        run = self._current_dataset.run
-        grouping = run.grouping if isinstance(run.grouping, dict) else {}
-        self._maxent_deadtime_generation += 1
-        generation = self._maxent_deadtime_generation
-        self._maxent_fitted_deadtime = None
-        self._maxent_panel.set_deadtime_text("Fitting deadtime…", can_apply=False)
-        self._tasks.start(
-            lambda worker: fit_deadtime_calibration(
-                list(run.histograms),
-                num_good_frames=grouping.get("good_frames"),
-                t_good_offset=int(grouping.get("t_good_offset", 0)),
-                last_good_bin=grouping.get("last_good_bin"),
-                detector_t0_bins=effective_detector_t0_bins(list(run.histograms), grouping),
-                source_run=int(run_number),
-                method="maxent_fit",
-                cancel_callback=worker.is_cancelled,
-            ),
-            on_finished=functools.partial(
-                self._on_maxent_deadtime_fitted, generation=generation, source_run=int(run_number)
-            ),
-            on_error=functools.partial(
-                self._on_maxent_deadtime_error, generation=generation, source_run=int(run_number)
-            ),
-            cancel_exceptions=(CancelledError,),
-        )
+    @property
+    def _current_dataset(self) -> MuonDataset | None:
+        return self._active_dataset
 
-    def _on_maxent_deadtime_fitted(
-        self, calibration: DeadtimeCalibration | None, *, generation: int, source_run: int
-    ) -> None:
-        if (
-            generation != self._maxent_deadtime_generation
-            or source_run != self._maxent_active_run_number_or_none()
-        ):
-            return
-        if calibration is None:
-            self._maxent_panel.set_deadtime_text("Deadtime fit failed.", can_apply=False)
-            return
-        if calibration.source_run != source_run:
-            raise ValueError("MaxEnt deadtime calibration must belong to its requested source run")
-        self._maxent_fitted_deadtime = calibration
-        mean_us = float(np.mean(calibration.tau_us))
-        self._maxent_panel.set_deadtime_text(
-            f"Fitted deadtime: mean {mean_us * 1000.0:.2f} ns across {len(calibration.tau_us)} detector(s).",
-            can_apply=True,
-        )
-        self._set_fourier_status(
-            f"Fitted deadtime for run {calibration.source_run} (mean {mean_us * 1000.0:.2f} ns).",
-            success=True,
-        )
-
-    def _on_maxent_deadtime_error(self, message: str, *, generation: int, source_run: int) -> None:
-        if (
-            generation != self._maxent_deadtime_generation
-            or source_run != self._maxent_active_run_number_or_none()
-        ):
-            return
-        self._maxent_panel.set_deadtime_text(f"Deadtime fit failed: {message}", can_apply=False)
+    @_current_dataset.setter
+    def _current_dataset(self, dataset: MuonDataset | None) -> None:
+        if dataset is not self._active_dataset:
+            self._active_dataset = dataset
+            self._maxent_deadtime.cancel()
+        else:
+            self._maxent_deadtime.discard_stale()
 
     def _on_maxent_apply_deadtime(self) -> None:
         """Apply the fitted deadtime to the active run's grouping correction."""
-        run_number = self._maxent_active_run_number_or_none()
-        if (
-            run_number is None
-            or self._maxent_fitted_deadtime is None
-            or self._maxent_fitted_deadtime.source_run != int(run_number)
-            or self._current_dataset is None
-            or self._current_dataset.run is None
-        ):
+        calibration = self._maxent_deadtime.current_calibration()
+        if calibration is None:
             self._set_fourier_status("Fit deadtime for this run before applying it.")
             return
         dataset = self._current_dataset
+        run_number = dataset.run_number
         grouping = dict(dataset.run.grouping)
-        change = promote_deadtime_to_grouping(grouping, self._maxent_fitted_deadtime)
+        change = promote_deadtime_to_grouping(grouping, calibration)
         try:
             applied, _ = self._apply_detached_grouping(
                 dataset, grouping, label=f"Re-reducing run {run_number}…"
             )
         except (ValueError, OSError) as exc:
+            self._maxent_deadtime.discard_stale()
             self._set_fourier_status(f"Could not apply fitted deadtime: {exc}")
             return
         if not applied:
             self._set_fourier_status("Choose two usable detector groups before applying deadtime.")
             return
+        self._maxent_deadtime.cancel()
         dataset.metadata["grouping_overrides"] = True
         self._capture_time_results([dataset])
         self._mark_dirty()

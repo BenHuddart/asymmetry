@@ -1968,7 +1968,8 @@ information. **Fit deadtime** estimates a per-detector deadtime from the
 early-time count decay. Click **Apply to grouping** to save the coefficients as
 a grouping override and re-reduce the active run with those values. The panel
 reports the mean deadtime before and after the change. The project keeps the
-fitted coefficients and their MaxEnt provenance when you save it.
+fitted coefficients and their MaxEnt provenance when you save it. Changing
+the active run clears the pending calibration.
 
 **ZF/LF mode.** In zero or longitudinal field the two detectors (forward and
 backward) measure the same relaxation with opposite phase. Select **ZF / LF
