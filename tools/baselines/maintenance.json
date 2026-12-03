@@ -695,7 +695,7 @@
     "tests/gui/test_cross_group_fit_dialog.py": 1241,
     "tests/gui/test_data_browser_panel.py": 2552,
     "tests/gui/test_fit_panel_tabs.py": 4371,
-    "tests/gui/test_fit_parameters_panel.py": 3935,
+    "tests/gui/test_fit_parameters_panel.py": 3931,
     "tests/gui/test_fit_wizard_window.py": 1999,
     "tests/gui/test_global_fit_window_redesign.py": 1034,
     "tests/gui/test_global_fit_wizard_window.py": 1754,

@@ -7,9 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Keep the Fit Parameters transform buttons and **⋯** export menu accessible
-  in a narrow inspector when an axis uses a long custom expression.
-
 - Walk through the desktop static LF-KT preset fit and identify the separate
   simulated inputs used for the illustrated result.
 
@@ -44,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when switching series or reopening a project.
 - Include fitted trend models, ranges, coefficients, uncertainties, units and
   fit statistics in the **Export TSV…** comments above the per-run observations.
+- Keep Fit Parameters card titles, transform buttons and the **⋯** export menu
+  visible in a narrow inspector when an axis uses a long custom expression.
 - Report fitted polynomial minima and maxima with available location errors
   in the trend dialog and CLI.
 
