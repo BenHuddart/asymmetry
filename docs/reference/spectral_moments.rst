@@ -17,7 +17,7 @@ the line, and the readout updates live; **Send to trend** records the moments of
 every selected run as a trendable series.
 
 **Range from:** and **Range to:** retain three decimal places. Their compact
-numeric fields follow the UI scale so bounds such as ``1918.270`` remain readable.
+numeric fields use font metrics to fit bounds such as ``1918.270``.
 
 The current point estimates remain visible while **Calculating approximate
 errors…** is shown. Approximate error calculation runs in the background;

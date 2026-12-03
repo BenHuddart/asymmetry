@@ -33,8 +33,7 @@ _A_MU, _A_P, _NU_RF = 515.0, 124.0, 218.5
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     return MainWindow()
 
 
@@ -207,8 +206,7 @@ def test_rf_scan_persists_and_restores(mainwindow: MainWindow) -> None:
     assert saved["extra"]["rf_mode"] is True
     assert "rf" in saved["extra"]["fit_history"]["active"]
 
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)

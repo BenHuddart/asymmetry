@@ -1,16 +1,7 @@
 """Font-metric-relative sizing helpers for the BENCH UI.
 
-Panels historically hard-coded pixel widths (``setFixedWidth(70)``, dialog
-minimums, table row heights) that were tuned for one font size and then drift
-once the font-driven UI zoom scales everything else. These helpers derive the
-same figures from the *current* application font at call time, so a widget sized
-through them tracks the active zoom instead of freezing at design size.
-
-Deliberately QtGui-only (``QGuiApplication`` lives in QtGui) and free of any
-``ui_manager`` import, so the helpers stay usable from plain widget code and
-from unit contexts without pulling in the whole GUI stack. Every helper reads
-the live font via :func:`QGuiApplication.font` unless a font is passed
-explicitly, and raises a clear error when no ``QGuiApplication`` exists yet.
+Read the application font at call time, or use the explicit widget font.
+Measurements are in Qt logical pixels.
 """
 
 from __future__ import annotations
@@ -104,7 +95,7 @@ def row_height(font: QFont | None = None) -> int:
     """Return a table row height in px: font line height plus vertical padding.
 
     Tracks the live application font (or *font* when given) so rows grow with the
-    UI scale rather than clipping taller glyphs at a frozen height.
+    active font rather than clipping taller glyphs at a frozen height.
     """
     metrics = QFontMetrics(_resolve_font(font))
     return metrics.height() + _ROW_PADDING

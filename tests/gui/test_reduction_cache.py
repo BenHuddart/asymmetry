@@ -132,8 +132,7 @@ BIN_WIDTH_US = 0.016
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     return MainWindow()
 
 

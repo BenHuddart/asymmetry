@@ -15,7 +15,6 @@ import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -81,6 +80,7 @@ from asymmetry.gui.styles.plots import (
     style_figure,
     style_legend,
 )
+from asymmetry.gui.styles.typography import status_font
 from asymmetry.gui.styles.widgets import build_nav_button_qss
 from asymmetry.gui.utils.gle_export import (
     dedup_export_token,
@@ -818,14 +818,13 @@ class PlotPanel(QWidget):
                 self._on_frequency_reference_mode_changed
             )
 
-            self._frequency_reference_spin = NoScrollDoubleSpinBox()
-            self._frequency_reference_spin.setRange(0.0, 1_000_000.0)
-            self._frequency_reference_spin.setDecimals(2)
-            self._frequency_reference_spin.setSuffix(" G")
-            self._frequency_reference_spin.setValue(0.0)
-            self._refresh_frequency_reference_metrics()
-            QApplication.instance().fontChanged.connect(self._refresh_frequency_reference_metrics)
-            self._frequency_reference_spin.setEnabled(False)
+            spin = self._frequency_reference_spin = NoScrollDoubleSpinBox()
+            spin.setRange(0.0, 1_000_000.0)
+            spin.setDecimals(2)
+            spin.setSuffix(" G")
+            spin.setFont(mono_font())
+            spin.setMinimumWidth(spin_width_for(8, spin))
+            spin.setEnabled(False)
             self._frequency_reference_spin.editingFinished.connect(
                 self._on_frequency_reference_spin_committed
             )
@@ -852,12 +851,6 @@ class PlotPanel(QWidget):
                     layout.addWidget(control)
                 row1.addWidget(group)
             self._limit_toolbar.addWidget(row1_widget)
-
-    def _refresh_frequency_reference_metrics(self) -> None:
-        self._frequency_reference_spin.setFont(mono_font(11.0))
-        self._frequency_reference_spin.setMinimumWidth(
-            spin_width_for(8, self._frequency_reference_spin)
-        )
 
     def _is_frequency_plot_panel(self) -> bool:
         """Return True when this panel is dedicated to frequency-domain viewing."""
@@ -892,7 +885,7 @@ class PlotPanel(QWidget):
         row.addWidget(self._frame_status_label)
 
         self._header_meta_label = QLabel()
-        self._header_meta_label.setFont(mono_font(10.5))
+        self._header_meta_label.setFont(status_font())
         self._header_meta_label.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )

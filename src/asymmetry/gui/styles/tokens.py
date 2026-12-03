@@ -200,3 +200,10 @@ PLOT_LOW_COUNT = "0.6"  # matplotlib grey shorthand for low-count data points
 LOG_TAG_ACCENT = ACCENT
 LOG_TAG_OK = OK
 LOG_TAG_WARN = WARN
+
+# BENCH point sizes shared by Qt font builders and the application stylesheet.
+SIZE_BODY = 10.35
+SIZE_NUMERIC = 9.9
+SIZE_HEADER = 8.55
+SIZE_STATUS = 9.45
+SIZE_FOOTER = 9.0

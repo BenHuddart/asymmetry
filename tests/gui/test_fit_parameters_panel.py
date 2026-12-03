@@ -1877,31 +1877,6 @@ def test_group_button_styles_distinguish_single_active_from_multi_highlight(
     assert "1px solid #a8332a" in panel._group_button_map["g_b"].styleSheet()
 
 
-def test_group_button_styles_refresh_after_scale_change(panel: FitParametersPanel) -> None:
-    panel._group_fit_results = {
-        "g_a": _GroupFitData(
-            group_id="g_a",
-            group_name="Group A",
-            rows=list(panel._rows),
-            global_params=None,
-            varying_params=list(panel._varying_params),
-            inferred_x_key="field",
-            model_fits={},
-            plot_annotations=[],
-        )
-    }
-    panel._rebuild_group_buttons()
-    panel._set_selected_group_ids(["g_a"], emit=False)
-    panel._apply_group_selection_to_view(sync_active=False)
-
-    panel._on_ui_scale_changed(1.0, 1.1)
-
-    style = panel._group_button_map["g_a"].styleSheet()
-    # Series buttons use the red accent palette (ACCENT_RED = #a8332a).
-    assert "2px solid #a8332a" in style
-    assert "border-radius: 13px;" in style
-
-
 def test_shift_click_highlights_group_without_changing_active_selection(
     panel: FitParametersPanel, monkeypatch: pytest.MonkeyPatch
 ) -> None:

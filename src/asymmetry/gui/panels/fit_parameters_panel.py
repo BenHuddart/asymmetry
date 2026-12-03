@@ -512,8 +512,6 @@ class FitParametersPanel(QWidget):
         #: re-opening the Custom… dialog pre-fills it (project-scoped, not
         #: QSettings).
         self._axis_transform_custom_memory: dict[str, str] = {}
-        self._group_button_style_scale = 1.0
-        self._ui_scale_sync_connected = False
         #: Run numbers to highlight in the browser for the active series (used by
         #: :meth:`load_representation_series` + ``series_selection_changed``).
         self._series_run_numbers: dict[str, list[int]] = {}
@@ -861,31 +859,6 @@ class FitParametersPanel(QWidget):
         self._update_empty_state_hint()
         self._update_row_dependent_controls()
         self._sync_transform_buttons()
-
-    def showEvent(self, event) -> None:  # noqa: N802
-        super().showEvent(event)
-        self._ensure_ui_scale_sync()
-
-    def _ensure_ui_scale_sync(self) -> None:
-        if self._ui_scale_sync_connected:
-            return
-        manager = getattr(self.window(), "_ui_manager", None)
-        if manager is None:
-            return
-        manager.ui_scale_changed.connect(self._on_ui_scale_changed)
-        self._ui_scale_sync_connected = True
-        self._on_ui_scale_changed(manager.ui_scale, manager.effective_scale)
-
-    def _on_ui_scale_changed(self, _ui_scale: float, effective_scale: float) -> None:
-        self._group_button_style_scale = max(0.8, float(effective_scale))
-        self._refresh_group_button_styles()
-        # The fitted-parameter table carries an explicit mono cell font (and
-        # explicit row height) that ignore the (now re-scaled) application font,
-        # and QSS cannot reach a per-cell font, so re-derive them from the
-        # builders at the active scale. apply_param_table_style rebuilds the cell
-        # font via mono_font() and the row height via metrics.row_height(), both
-        # of which read the scale the UIManager has just published.
-        apply_param_table_style(self._table)
 
     def _update_row_dependent_controls(self) -> None:
         """Gate every control that only means something once rows are loaded.
@@ -1899,21 +1872,7 @@ class FitParametersPanel(QWidget):
         elif selected_ids:
             active_gid = next(iter(selected_ids))
 
-        scale = max(0.8, float(self._group_button_style_scale))
-        border_radius = max(10, round(12 * scale))
-        padding_v = max(4, round(6 * scale))
-        padding_h = max(10, round(14 * scale))
-
-        base = (
-            "QPushButton {"
-            f" border-radius: {border_radius}px;"
-            f" padding: {padding_v}px {padding_h}px;"
-            " }"
-            "QPushButton:checked {"
-            f" border-radius: {border_radius}px;"
-            f" padding: {padding_v}px {padding_h}px;"
-            " }"
-        )
+        base = "QPushButton, QPushButton:checked { border-radius: 11px; padding: 5px 13px; }"
 
         for gid, button in self._group_button_map.items():
             if gid == active_gid:

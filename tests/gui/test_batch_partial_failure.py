@@ -13,7 +13,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 import numpy as np
-from PySide6.QtCore import QSettings
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.composite import CompositeModel
@@ -22,13 +21,11 @@ from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.fit import global_tab
-from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 from tests._qt_helpers import wait_for
 
 
 @pytest.fixture
 def mw(qapp):
-    QSettings().setValue(UI_SCALE_SETTINGS_KEY, 1.0)
     return MainWindow()
 
 

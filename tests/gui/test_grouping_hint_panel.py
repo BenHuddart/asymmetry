@@ -20,15 +20,13 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings  # type: ignore
 from PySide6.QtWidgets import QApplication  # type: ignore
 
-import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.gui.mainwindow import MainWindow
 
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     return MainWindow()
 
 

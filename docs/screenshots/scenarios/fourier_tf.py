@@ -95,8 +95,6 @@ class FourierTfScenario(Scenario):
         # Auto-Y collapses to degenerate limits on non-negative data (its
         # masking is tuned for signed time-domain asymmetry), so the spectrum
         # is read back and framed explicitly from its in-window peak below.
-        window._fourier_panel._conditioning_section.setExpanded(True)
-        window._fourier_panel._pulse_width_edit.setText("0.05")
         window._on_compute_fourier()
 
         # The recompute runs on a worker thread and its render lands via a
@@ -124,27 +122,11 @@ class FourierTfScenario(Scenario):
         return window
 
     def settle(self, widget: QWidget) -> None:
-        self._original_ui_scale = widget._ui_manager.ui_scale
-        widget._ui_manager.set_ui_scale(1.2)
-        # Bring the Fourier tab of the inspector deck to the front so the
-        # screenshot shows the transform's own controls (apodisation,
-        # padding, phase, units) — the settings the embedding pages actually
-        # discuss — not the Fit tab, whose carried-over model state ("Model
-        # carried — not fitted for this run") is irrelevant to these pages.
-        # Done here, not in build(): the deck's tab bar only exists once the
-        # window is shown and laid out. QDockWidget.raise_() is a silent
-        # no-op for tabified docks on the offscreen platform, so the deck's
-        # QTabBar is driven directly (see _raise_inspector_tab).
         _process_events_for(milliseconds=100)
         _raise_inspector_tab(widget, widget._dock_fourier.windowTitle())
         super().settle(widget)
-        panel = widget._fourier_panel
-        panel.findChild(QScrollArea).ensureWidgetVisible(panel._pulse_width_edit, 0, 120)
+        widget._fourier_panel.findChild(QScrollArea).verticalScrollBar().setValue(0)
         _process_events_for(milliseconds=80)
-
-    def teardown(self, widget: QWidget) -> None:
-        widget._ui_manager.set_ui_scale(self._original_ui_scale)
-        super().teardown(widget)
 
 
 # Local import alias kept inside the module to avoid leaking constants from
@@ -236,12 +218,9 @@ class FourierAutoPhaseScenario(FourierTfScenario):
         return window
 
     def settle(self, widget: QWidget) -> None:
-        from PySide6.QtWidgets import QScrollArea
-
         super().settle(widget)
-        widget._fourier_panel.findChild(QScrollArea).ensureWidgetVisible(
-            widget._fourier_panel._phase_fit_summary
-        )
+        panel = widget._fourier_panel
+        panel.findChild(QScrollArea).ensureWidgetVisible(panel._auto_phase_section, 0, 24)
         _process_events_for(milliseconds=100)
 
 

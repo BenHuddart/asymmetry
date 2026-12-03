@@ -1,12 +1,4 @@
-"""Render the BENCH application stylesheet from ``bench.qss`` + design tokens.
-
-``bench.qss`` is a *template*: every colour is written as an ``@TOKEN@``
-placeholder that names a constant in :mod:`asymmetry.gui.styles.tokens`. This
-module substitutes the token values at load time so the stylesheet has a single
-source of truth (the tokens) rather than a parallel set of hardcoded hex
-literals that could drift. Scale-dependent metrics and chrome font-sizes are
-appended separately by :meth:`UIManager.build_stylesheet`.
-"""
+"""Render the BENCH application stylesheet from shared style definitions."""
 
 from __future__ import annotations
 
@@ -16,24 +8,30 @@ from pathlib import Path
 from asymmetry.gui.styles import tokens
 
 _TEMPLATE_NAME = "bench.qss"
-#: Matches an ``@TOKEN@`` placeholder (upper-snake-case identifier).
 _PLACEHOLDER = re.compile(r"@([A-Z][A-Z0-9_]*)@")
+
+_RESOURCE_DIR = Path(__file__).resolve().parents[2] / "resources"
+_STYLESHEET_VALUES = {
+    "HEADER_PT": str(tokens.SIZE_HEADER),
+    "STATUS_PT": str(tokens.SIZE_STATUS),
+    "SPIN_UP_ARROW": (_RESOURCE_DIR / "spin_up_arrow.svg").as_posix(),
+    "SPIN_DOWN_ARROW": (_RESOURCE_DIR / "spin_down_arrow.svg").as_posix(),
+    "CHECKMARK": (_RESOURCE_DIR / "checkmark.svg").as_posix(),
+}
 
 
 def substitute_tokens(template: str) -> str:
-    """Replace every ``@TOKEN@`` placeholder with its ``tokens`` colour value.
+    """Replace every ``@TOKEN@`` placeholder with its theme value.
 
     Raises:
-        KeyError: if a placeholder names a token that does not exist or is not a
-            string colour — a templating typo that should fail loudly in tests
-            rather than ship a broken stylesheet.
+        KeyError: if a placeholder names an unknown theme value.
     """
 
     def _sub(match: re.Match[str]) -> str:
         name = match.group(1)
-        value = getattr(tokens, name, None)
+        value = _STYLESHEET_VALUES.get(name, getattr(tokens, name, None))
         if not isinstance(value, str):
-            raise KeyError(f"bench.qss references unknown colour token @{name}@")
+            raise KeyError(f"bench.qss references unknown theme token @{name}@")
         return value
 
     return _PLACEHOLDER.sub(_sub, template)
@@ -65,7 +63,7 @@ def load_template() -> str:
 
 
 def render_bench_stylesheet() -> str:
-    """Return the colour-substituted BENCH stylesheet, or ``""`` if unavailable.
+    """Return the rendered BENCH stylesheet, or ``""`` if unavailable.
 
     A templating typo (a placeholder naming a missing token) makes
     :func:`substitute_tokens` raise — which a test catches loudly — but at

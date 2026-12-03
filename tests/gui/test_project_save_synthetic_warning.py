@@ -27,8 +27,7 @@ from tests._qt_helpers import wait_for
 
 @pytest.fixture
 def win(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     w = MainWindow()
     w.show()
     qapp.processEvents()

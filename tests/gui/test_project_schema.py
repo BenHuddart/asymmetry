@@ -996,16 +996,9 @@ class TestProjectIO:
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset
-
-
-@pytest.fixture(autouse=True)
-def _set_default_ui_scale():
-    settings = QSettings()
-    settings.setValue("ui/scale", 1.0)
 
 
 def _make_dataset(run_number: int = 42) -> MuonDataset:

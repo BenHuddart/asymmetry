@@ -28,19 +28,15 @@ literal in `gui/` outside `styles/`.
 
 ## Typography
 
-The type scale lives in `gui/styles/typography.py` (`SIZE_BODY`, `SIZE_HEADER`,
-`SIZE_NUMERIC`, `SIZE_STATUS`, `SIZE_FOOTER`) with letter-spacing constants.
-Build fonts through the **builders** — `header_font()`, `section_label_font()`,
-`status_font()`, `footer_font()`, and `mono_font()` from `gui/styles/fonts.py` —
-never with a literal `QFont(..., point_size)`. The builders bake in the scaled
-point size, weight, letter-spacing, and family so a widget's text matches the
-rest of the app and tracks the UI zoom. Uppercase section headers come from
-`make_section_header()` (also used inside `PanelSection`).
+BENCH point sizes live in `gui/styles/tokens.py`. Use the typography builders
+`header_font()`, `section_label_font()`, `status_font()`, and `footer_font()`,
+or `mono_font()` from `gui/styles/fonts.py`. Uppercase section headers come
+from `make_section_header()`, which `PanelSection` also uses.
 
 ## Sizing
 
 Derive pixel sizes from `gui/styles/metrics.py`, which measures the **live**
-application font at call time so sizes track the zoom:
+application font at call time:
 
 - `field_width_for(chars, widget)` — min-width for a line edit / spinbox holding
   N characters (frame padding included). Use `dialog_width(chars)` for dialogs.
@@ -56,39 +52,13 @@ canvas/table/scroll-area that metrics cannot derive may be allowlisted in
 letting layouts size themselves (e.g. `QComboBox.setMinimumContentsLength(N)` is
 font-relative and needs no pixel width).
 
-## The UI zoom
+## Display scaling
 
-UI scale is **font-driven**, not per-widget tracked. `UIManager` performs a
-scale change in exactly three publish steps (see `gui/ui_manager.py`):
-
-1. Publish the scale to the font builders (`set_ui_font_scale`) so any widget
-   *built after* the change is born at the active scale.
-2. Set the `QApplication` font to `base × scale` so every widget inheriting the
-   application font re-scales live (the baseline is cached on a QApplication
-   dynamic property so repeated `MainWindow` construction never compounds).
-3. Regenerate **one** scale-derived QSS block carrying the scaled *chrome* font
-   sizes, selected by `objectName` (`#benchSectionHeader`,
-   `QHeaderView::section`, `QGroupBox::title`, `QDockWidget::title`).
-
-On `MainWindow` construction, steps 1–2 run before the widget tree is built and
-step 3 runs once after it: while an application sheet is active, every reparent
-re-polishes the moved subtree. The BENCH base sheet is therefore registered with
-`set_base_stylesheet`, never set on the `QApplication` directly. Widgets built
-during construction measure an unstyled `sizeHint`; anything that must fit its
-styled size re-derives on show or on `ui_scale_changed`.
-
-**What a new widget must do to be scale-safe: usually nothing.** If it inherits
-the application font and sizes through the builders/metrics, it re-scales for
-free. Two cases need a hook:
-
-- **Fonts QSS cannot reach** — per-item `QTableWidgetItem.setFont` cells or an
-  explicit mono panel font. Re-derive the font from the builders inside the
-  *owning* widget on the `UIManager.ui_scale_changed` signal (connect in the
-  owner, then call the handler once to apply the initial scale). There is no
-  central per-widget tracking layer — the owner owns its re-derivation.
-- **Chrome fonts set explicitly** — give the widget an `objectName` and add a
-  size-only `font-size` rule to the QSS block so the builders' weight/family
-  survive.
+Qt scales logical coordinates and point-sized fonts for the current display.
+Use the shared typography builders and size content from font metrics. The
+application applies the BENCH palette and body font before building the first
+project, then applies the stylesheet before showing the window. Widgets that
+depend on the styled size can measure it when they are shown.
 
 ## Panel anatomy
 

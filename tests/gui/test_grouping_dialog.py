@@ -443,9 +443,8 @@ def test_default_width_fits_the_t0_line_on_a_fifteen_detector_run(
     """Phase 7: the t0 row's single-line file/detected/Δ label must not scroll.
 
     A 15-detector PSI run with four-digit bins is the shape that made the line
-    long. With the label no longer wrapping, the grouping column has to be wide
-    enough for it at the base UI scale — otherwise the whole column scrolls
-    sideways and the t0 controls go out of reach.
+    long. The grouping column must fit the unwrapped label to keep the t0
+    controls reachable without horizontal scrolling.
 
     The dialog also carries a second, calibration-shaped run with a long title.
     Once the α card is expanded with the calibration-run combo showing that

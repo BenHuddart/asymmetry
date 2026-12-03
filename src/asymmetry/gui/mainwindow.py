@@ -30,6 +30,7 @@ from PySide6.QtCore import (
     QObject,
     QSettings,
     QSignalBlocker,
+    QSize,
     Qt,
     QThread,
     QTimer,
@@ -322,11 +323,7 @@ from asymmetry.gui.styles.widgets import (
     build_segmented_container_qss,
 )
 from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
-from asymmetry.gui.ui_manager import (
-    UI_SCALE_OPTIONS,
-    UI_SCALE_SETTINGS_KEY,
-    UIManager,
-)
+from asymmetry.gui.ui_manager import UIManager
 from asymmetry.gui.utils import fit_inputs, fit_report
 from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.grouped_display import (
@@ -462,8 +459,6 @@ _BULK_LOAD_ABANDON_GRACE_MS = 5000
 _bulk_load_owner: MainWindow | None = None
 _BULK_LOAD_BUSY_MESSAGE = "Another project is loading files — wait for it to finish."
 _COMPACT_MODE_SETTINGS_KEY = "ui/compact_mode"
-_UI_SCALE_SETTINGS_KEY = UI_SCALE_SETTINGS_KEY
-_UI_SCALE_OPTIONS = UI_SCALE_OPTIONS
 _PERF_LOGGING_SETTINGS_KEY = "debug/perf_logging"
 _PERF_LOGGING_ENV_VAR = "ASYMMETRY_PERF_LOGGING"
 #: Coalescing window for mid-drag spectral-moments recomputes (C1): each
@@ -652,12 +647,8 @@ class _InspectorStack(CurrentPageSizingMixin, QStackedWidget):
     """
 
 
-#: Inspector/browser dock minimum widths, expressed in characters of the live UI
-#: font (via :func:`metrics.char_width`) so they track the UI-scale setting
-#: instead of freezing at a design-size pixel count. ``_INSPECTOR_DOCK_MIN_CHARS``
-#: floors the tabified inspector deck at the compacted Single-fit tab width;
-#: ``_BROWSER_DOCK_MIN_CHARS`` floors the data-browser dock. Historically 236 /
-#: 220 px at the design font.
+#: Minimum dock widths in application-font characters. The inspector floor
+#: accommodates the compact single-fit page.
 _INSPECTOR_DOCK_MIN_CHARS = 34
 _BROWSER_DOCK_MIN_CHARS = 32
 #: Upper bound (in characters) on the adaptive inspector default width — a wide
@@ -951,9 +942,6 @@ class MainWindow(QMainWindow):
         self._study_staleness_cache: dict[str, tuple[tuple, tuple[bool, str]]] = {}
         self._multi_group_fit_window: MultiGroupFitWindow | None = None
         self._fit_stack: QStackedWidget | None = None
-        self._ui_scale_action_group = QActionGroup(self)
-        self._ui_scale_action_group.setExclusive(True)
-        self._ui_scale_actions: dict[float, object] = {}
         self._view_modes: list[dict | None] = [None] * VIEW_MODE_COUNT
         self._active_view_mode_index = 0
         self._applying_inspector_domain = False
@@ -963,23 +951,11 @@ class MainWindow(QMainWindow):
         # clears the flag. Reset layout clears the whole memory.
         self._inspector_closed_docks: dict[str, set[str]] = {}
 
-        # Fonts are published before the tree is built so widgets are born at
-        # scale; the app stylesheet is applied once after it is built
-        # (apply_ui_scale below), since every reparent under a live sheet
-        # re-polishes the moved subtree.
+        self._settings.remove(_COMPACT_MODE_SETTINGS_KEY)
         self._ui_manager = UIManager(self)
-        self._ui_manager.restore_settings()
         self._setup_menus()
         self._create_toolbars()
         self._create_docks()
-        # The status-bar labels set an explicit mono font that ignores the
-        # (UI-scaled) application font and that QSS cannot reach cleanly without
-        # a broad QLabel rule, so this owned hook re-derives them from the
-        # builders on every scale change. Connected before apply_ui_scale so
-        # the initial emit reaches it.
-        self._ui_manager.ui_scale_changed.connect(self._on_ui_scale_changed)
-        self._connect_actions()
-        self._ui_manager.apply_ui_scale()
         # Surface the inspector deck for the initial representation (the app
         # lands in the default F-B view without firing a view-change signal).
         self._sync_workspace_view()
@@ -1208,12 +1184,6 @@ class MainWindow(QMainWindow):
         mb.addMenu(view_menu)
         self._plot_display_menu = view_menu.addMenu("Plot display")
         view_menu.addAction("Reset layout", self._reset_layout)
-        scale_menu = view_menu.addMenu("UI Scale")
-        for scale in _UI_SCALE_OPTIONS:
-            action = scale_menu.addAction(f"{int(round(scale * 100))}%")
-            action.setCheckable(True)
-            self._ui_scale_action_group.addAction(action)
-            self._ui_scale_actions[scale] = action
         view_menu.addSeparator()
         view_menu.addAction("Show Data", self._on_show_data)
         view_menu.addAction("Show Fit", self._on_fit)
@@ -1294,6 +1264,8 @@ class MainWindow(QMainWindow):
         """Create the primary toolbar."""
         self._main_toolbar = QToolBar("Main")
         self._main_toolbar.setMovable(False)
+        icon_side = max(12, round(self._main_toolbar.fontMetrics().height() * 0.9))
+        self._main_toolbar.setIconSize(QSize(icon_side, icon_side))
         self.addToolBar(self._main_toolbar)
 
         # A little air before the first action so Open doesn't sit flush
@@ -1634,8 +1606,7 @@ class MainWindow(QMainWindow):
         # widths), so all three floor at the compacted Single-fit tab width
         # (~34 chars) to let the deck get as narrow as a 13" screen wants; a
         # denser current page (grouped count fit, ALC scan) still grows it via
-        # the per-page sizing mixin. The char-based minimums are applied (and
-        # re-applied on a UI-scale change) by _apply_dock_min_widths.
+        # the per-page sizing mixin.
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_fit)
 
         # Right dock — spectrum controls (FFT / MaxEnt, tabbed with fit)
@@ -1667,10 +1638,10 @@ class MainWindow(QMainWindow):
         self._dock_fit_parameters = QDockWidget("Parameters", self)
         self._dock_fit_parameters.setWidget(_inspector_scroll_area(self._parameters_stack))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_fit_parameters)
-        # Apply the char-based dock minimums now that all four docks exist; they
-        # are re-applied on a UI-scale change (see _on_ui_scale_changed) so the
-        # floors track the live font instead of freezing at construction scale.
-        self._apply_dock_min_widths()
+        self._dock_data_browser.setMinimumWidth(metrics.char_width(_BROWSER_DOCK_MIN_CHARS))
+        inspector_min = metrics.char_width(_INSPECTOR_DOCK_MIN_CHARS)
+        for dock in self._inspector_deck_docks():
+            dock.setMinimumWidth(inspector_min)
         # Canonical inspector tab order, left to right: processing (Spectrum)
         # first, then Fit, then Parameters — the user works through the deck in
         # that order. Time-domain views simply hide the Spectrum tab, so one
@@ -1715,32 +1686,30 @@ class MainWindow(QMainWindow):
         # ── Structured status bar ──────────────────────────────────────────
         _sb = self.statusBar()
         _sb.setContentsMargins(4, 0, 4, 0)
+        font = status_font()
 
         self._status_state_label = QLabel("● Idle")
+        self._status_state_label.setFont(font)
         self._status_state_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; padding-right: 10px;")
         _sb.addPermanentWidget(self._status_state_label)
 
         self._status_sel_label = ElidedLabel()
+        self._status_sel_label.setFont(font)
         _sb.addPermanentWidget(self._status_sel_label, 1)
         # Native messages have no paint area beside a row of permanent widgets.
         self._status_batch_message_label = ElidedLabel()
+        self._status_batch_message_label.setFont(font)
         _sb.addPermanentWidget(self._status_batch_message_label, 2)
         self._status_batch_message_label.hide()
         _sb.messageChanged.connect(self._status_batch_message_label.hide)
         self._status_coords_label = QLabel("")
+        self._status_coords_label.setFont(font)
         self._status_coords_label.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
         _sb.addPermanentWidget(self._status_coords_label)
 
         self._status_chi2_label = QLabel("")
+        self._status_chi2_label.setFont(font)
         _sb.addPermanentWidget(self._status_chi2_label)
-
-        self._status_labels = (
-            self._status_state_label,
-            self._status_sel_label,
-            self._status_batch_message_label,
-            self._status_coords_label,
-            self._status_chi2_label,
-        )
 
         # Seed the dock widths before the first visible layout.
         inspector_width = self._inspector_default_width()
@@ -2077,10 +2046,6 @@ class MainWindow(QMainWindow):
     def _setup_panels(self) -> None:
         """Backward-compatible wrapper for older tests/tools."""
         self._create_docks()
-
-    def _connect_actions(self) -> None:
-        """Connect actions created in menu/toolbar setup methods."""
-        self._ui_manager.bind_actions()
 
     def _show_panel(self, panel_key: str) -> None:
         """Show a panel in the standard dock layout.
@@ -5160,29 +5125,6 @@ class MainWindow(QMainWindow):
             self._default_dock_sizes_applied = True
             QTimer.singleShot(0, self, self._apply_default_dock_sizes)
 
-    def _on_ui_scale_changed(self, _ui_scale: float, _effective_scale: float) -> None:
-        """Re-derive explicit-font chrome the QSS/app-font paths cannot reach.
-
-        The status-bar labels set an explicit mono ``status_font()`` that ignores
-        the re-scaled application font. The font builders already have the new
-        scale published (UIManager sets it before emitting this signal), so
-        re-calling the builder rebuilds each label's font at the active scale.
-        """
-        font = status_font()
-        for label in getattr(self, "_status_labels", ()):
-            label.setFont(font)
-        # Re-derive the char-based dock minimums from the now-scaled font so the
-        # floors track the UI scale (they are set once at construction against
-        # whatever font was live then). setMinimumWidth is a floor: a smaller
-        # scale lowers it without forcing a resize; a larger scale only widens a
-        # dock currently below the new floor — a user-dragged wider width is a
-        # no-op against a lower minimum, so persistence is preserved.
-        self._apply_dock_min_widths()
-        # Deliberately do NOT re-apply the inspector default width here: a live
-        # scale change must not clobber a width the user has dragged. The
-        # adaptive default is applied only at launch (showEvent) and Reset
-        # Layout, matching "persist user-dragged widths".
-
     def _apply_default_dock_sizes(self) -> None:
         """Request the log height and adaptive inspector width after layout."""
         dock = self._dock_log
@@ -5200,11 +5142,9 @@ class MainWindow(QMainWindow):
     def _inspector_default_width(self) -> int:
         """Return the adaptive default width (px) for the right inspector deck.
 
-        Clamped to ``[char_width(min), char_width(max)]`` and set to a fraction
-        of the window width in between, all read from the live UI font so the
-        deck tracks the UI-scale setting. On a laptop the fraction lands near the
-        minimum (plot stays dominant); on a 27-inch monitor it opens wider so the
-        FFT/MaxEnt panels are not cramped.
+        Clamp a fraction of the window width to the character-based limits.
+        The dock opens near its minimum on a laptop and grows on a large
+        display to give the FFT and MaxEnt controls more room.
 
         The floor is raised again to what the Parameters panel itself needs plus
         the dock scroll area's vertical scrollbar: it is the widest pane in the
@@ -5221,26 +5161,6 @@ class MainWindow(QMainWindow):
         scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
         parameters_width = self._fit_parameters_panel.minimumSizeHint().width() + scrollbar
         return max(minimum, parameters_width, min(maximum, fraction))
-
-    def _apply_dock_min_widths(self) -> None:
-        """Set the char-based minimum widths on the browser and inspector docks.
-
-        Read from the live UI font (:func:`metrics.char_width`) so the floors
-        track the UI scale. Called at construction and re-called on a UI-scale
-        change; each ``setMinimumWidth`` is an independent floor set, so a
-        missing/deleted dock (defensive ``getattr``) never skips the others.
-        """
-        browser_min = metrics.char_width(_BROWSER_DOCK_MIN_CHARS)
-        inspector_min = metrics.char_width(_INSPECTOR_DOCK_MIN_CHARS)
-        specs = (
-            (getattr(self, "_dock_data_browser", None), browser_min),
-            (getattr(self, "_dock_fit", None), inspector_min),
-            (getattr(self, "_dock_fourier", None), inspector_min),
-            (getattr(self, "_dock_fit_parameters", None), inspector_min),
-        )
-        for dock, width in specs:
-            if dock is not None:
-                dock.setMinimumWidth(width)
 
     def _refresh_inspector_tab_bar(self) -> None:
         """Relayout the inspector tab bar while preserving the region width.

@@ -23,7 +23,6 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform  # noqa: E402
 from asymmetry.core.fitting.parameter_models import (  # noqa: E402
     CrossGroupFitResult,
@@ -38,8 +37,7 @@ from tests.gui._trend_panel import forbid_trend_optimization  # noqa: E402
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     win = MainWindow()
     # Force a representation so the trend panel accepts recorded series.
     win._active_representation_type = lambda: RepresentationType.TIME_FB_ASYMMETRY

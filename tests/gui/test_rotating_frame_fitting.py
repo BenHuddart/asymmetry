@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 import asymmetry.gui.mainwindow as mw_module
@@ -49,7 +49,6 @@ _NU1 = W1 / (2.0 * math.pi)
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings().setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
     window = MainWindow()
     window.resize(1600, 1000)
     return window

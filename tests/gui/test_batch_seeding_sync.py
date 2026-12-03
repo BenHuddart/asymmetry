@@ -17,14 +17,12 @@ pyside6 = pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings  # type: ignore  # noqa: E402
 from PySide6.QtWidgets import QApplication  # type: ignore  # noqa: E402
 
-import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     win = MainWindow()
     yield win
     win.close()

@@ -29,8 +29,7 @@ _FB = RepresentationType.TIME_FB_ASYMMETRY
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     return MainWindow()
 
 
@@ -574,8 +573,7 @@ def test_alc_persistence_round_trip(mainwindow: MainWindow, monkeypatch):
     assert saved["extra"]["mode_active"] is True  # ALC mode was on at save
 
     # Load into a fresh window: scan points + analysis reconstructed, captured fits restored.
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)
@@ -866,8 +864,7 @@ def test_alc_exclusions_persist_and_survive_rebuild(mainwindow: MainWindow, monk
     mw._sync_alc_series_extra()
     saved = mw._project_model.batch(mw._alc_scan_series_id).to_dict()
     assert saved["extra"]["excluded_runs"] == [12]
-    settings = QSettings()
-    settings.setValue(mw_module._UI_SCALE_SETTINGS_KEY, 1.0)
+    QSettings()
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)

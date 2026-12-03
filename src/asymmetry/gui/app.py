@@ -48,7 +48,7 @@ def _resource_file_path(filename: str) -> str:
 
 
 def _load_bench_stylesheet() -> str:
-    """Return the BENCH stylesheet with design-token colours substituted in.
+    """Return the BENCH stylesheet with shared style values substituted in.
 
     ``bench.qss`` is a template whose colours are ``@TOKEN@`` placeholders;
     :func:`~asymmetry.gui.styles.stylesheet.render_bench_stylesheet` loads it
@@ -159,8 +159,7 @@ def _create_splash_screen(app, logo=None):
                     QTimer.singleShot(0, window, continue_startup)
             return False
 
-    # Literal px here are intentional: the splash paints before QSettings /
-    # QApplication font are read, so there is no UI scale to derive from yet.
+    # The splash uses logical pixels and paints at the display pixel ratio.
     width, height = 420, 300
     dpr = max(2.0, app.devicePixelRatio())
     canvas = QPixmap(round(width * dpr), round(height * dpr))
@@ -235,7 +234,6 @@ def _start_project_window(
     from PySide6.QtCore import Qt, QTimer
 
     from asymmetry.gui.tasks import TaskCancelledError, TaskRunner
-    from asymmetry.gui.ui_manager import set_base_stylesheet
 
     startup = TaskRunner(app)
     shell = None
@@ -269,10 +267,12 @@ def _start_project_window(
             except Exception:
                 pass
             shell_type, stylesheet = prepared
-            set_base_stylesheet(app, stylesheet)
             shell = shell_type()
             shell.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             shell.add_project()
+            # Applying the stylesheet after building the first page avoids
+            # polishing each subtree as it is attached to the window.
+            app.setStyleSheet(stylesheet)
             splash.finish_when_painted(
                 shell, None if smoke_test else shell.recover_untitled_autosaves
             )

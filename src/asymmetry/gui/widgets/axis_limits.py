@@ -84,7 +84,7 @@ class FloatLimitField(QLineEdit):
         Display precision. Defaults to 3 (fit_panel's default).
     minimum_width, maximum_width:
         Pixel width bounds. The default minimum fits a sign, four integer digits,
-        and the configured decimal places at the live UI scale; it also raises
+        and the configured decimal places in the configured font. It also raises
         a smaller maximum to preserve that text budget. ``maximum_width=None``
         leaves the field unbounded above.
     value_range:
@@ -147,7 +147,7 @@ class FloatLimitField(QLineEdit):
 
     def _refresh_font(self) -> None:
         """Reserve the compact numeric budget in the field's current mono font."""
-        self.setFont(mono_font(11.0))
+        self.setFont(mono_font())
         minimum = self._minimum_width
         if minimum is None:
             option = QStyleOptionFrame()

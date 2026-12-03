@@ -142,9 +142,9 @@ class ALCFitPanel(QWidget):
         spin.setDecimals(3)
         spin.setRange(-1000.0, 1000.0)
         spin.setSingleStep(0.1)
-        spin.setFont(mono_font(11.0))
-        spin.setMinimumWidth(field_width_for(8, spin))  # ~90px at the mono field font
-        spin.setEnabled(False)  # enabled once the plot has a fit-range
+        spin.setFont(mono_font())
+        spin.setMinimumWidth(field_width_for(8, spin))
+        spin.setEnabled(False)
         return spin
 
     def set_fit_range_display(self, x_min: float | None, x_max: float | None) -> None:
@@ -652,14 +652,13 @@ class ALCScanView(QWidget):
 
     @staticmethod
     def _make_mhz_spin(default: float) -> QDoubleSpinBox:
-        """A compact MHz spinbox for the RF seed inputs."""
         spin = NoScrollDoubleSpinBox()
         spin.setDecimals(2)
         spin.setRange(0.0, 100000.0)
         spin.setSingleStep(1.0)
         spin.setValue(float(default))
-        spin.setFont(mono_font(11.0))
-        spin.setMinimumWidth(field_width_for(7, spin))  # ~80px at the mono field font
+        spin.setFont(mono_font())
+        spin.setMinimumWidth(field_width_for(7, spin))
         return spin
 
     def rf_nu(self) -> float:

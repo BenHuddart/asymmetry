@@ -173,8 +173,8 @@ def test_typography_module_constants() -> None:
         section_label_font,
     )
 
-    assert SIZE_HEADER == 9.5
-    assert SIZE_NUMERIC == 11.0
+    assert SIZE_HEADER == 8.55
+    assert SIZE_NUMERIC == 9.9
     assert LETTER_SPACING_HEADER == 0.3
     assert LETTER_SPACING_LABEL == 0.4
     assert callable(header_font)

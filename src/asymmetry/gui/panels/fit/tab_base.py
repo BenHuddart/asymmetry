@@ -367,7 +367,7 @@ def _ensure_derived_fraction_rows_in_table(
         table.setItem(row, 0, name_item)
 
         value_item = QTableWidgetItem("")
-        value_item.setFont(mono_font(11.0))
+        value_item.setFont(mono_font())
         value_item.setFlags(value_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         value_item.setForeground(muted)
         value_item.setToolTip(_DERIVED_FRACTION_TOOLTIP)
@@ -648,13 +648,7 @@ VALUE_COL_CHARS = 12
 
 
 def param_name_col_width() -> int:
-    """Return the shared "Name"/"Parameter" column width at the current UI scale.
-
-    Derived from the live application font (via :func:`metrics.char_width`) so
-    the column tracks the font-driven UI zoom instead of freezing at the old
-    fixed 92 px. Computed on demand — never at import time, so importing this
-    module before a ``QGuiApplication`` exists stays safe.
-    """
+    """Measure the shared "Name"/"Parameter" column in the application font."""
     return char_width(_PARAM_NAME_COL_CHARS)
 
 
@@ -903,7 +897,7 @@ def _make_param_name_item(label: str, raw_name: str) -> QTableWidgetItem:
     item.setData(Qt.ItemDataRole.UserRole, raw_name)
     item.setToolTip(label)
     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-    nf = mono_font(11.0)
+    nf = mono_font()
     nf.setBold(True)
     item.setFont(nf)
     return item
@@ -1672,7 +1666,7 @@ class FitParameterTable(ElasticTable):
 
                 seed = resolved_seeds[pname]
                 value_item = QTableWidgetItem()
-                value_item.setFont(mono_font(11.0))
+                value_item.setFont(mono_font())
                 self.setItem(i, self.COL_VALUE, value_item)
                 _write_seed_value(value_item, seed)
 
@@ -1687,11 +1681,11 @@ class FitParameterTable(ElasticTable):
                 self.setCellWidget(i, self.COL_FIX, fix_widget)
 
                 min_item = QTableWidgetItem(_format_bound(seed.min, "-inf"))
-                min_item.setFont(mono_font(11.0))
+                min_item.setFont(mono_font())
                 self.setItem(i, self.COL_MIN, min_item)
 
                 max_item = QTableWidgetItem(_format_bound(seed.max, "inf"))
-                max_item.setFont(mono_font(11.0))
+                max_item.setFont(mono_font())
                 self.setItem(i, self.COL_MAX, max_item)
 
                 _set_param_batch_role_cell(self, i, None)

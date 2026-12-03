@@ -78,23 +78,14 @@ class TestConstruction:
         dlg = DetectorLayoutDialog(layout, groups={})
         assert len(dlg._group_name_edits) == _MAX_GROUPS
 
-    def test_group_button_styles_scale_geometry(self, qapp):
+    def test_group_button_default_geometry_preserves_text_width(self, qapp):
         layout = get_instrument_layout("HiFi")
         dlg = DetectorLayoutDialog(layout, groups={})
 
-        dlg._on_ui_scale_changed(1.0, 1.1)
-
-        # Buttons are no longer fixed-width (that clipped longer labels — see
-        # TestGroupButtonSizing below); the scaled floor is now a *minimum*
-        # that never undercuts the style's fitted content width. Font metrics
-        # differ across platforms, so assert the invariant rather than a pixel
-        # value: minimum = max(scaled floor, style-fitted text width).
         button = dlg._group_buttons[1]
-        scaled_floor = max(68, round(76 * 1.1))
-        expected = max(scaled_floor, dlg._button_text_min_width(button))
-        assert button.minimumWidth() == expected
-        assert dlg._group_name_edits[1].width() == 121
-        assert "border-radius: 15px;" in dlg._group_buttons[1].styleSheet()
+        assert button.minimumWidth() == dlg._button_text_min_width(button)
+        assert dlg._group_name_edits[1].width() == 100
+        assert "border-radius: 13px;" in button.styleSheet()
 
     def test_instrument_combo_has_all_names(self, qapp):
         layout = get_instrument_layout("HiFi")

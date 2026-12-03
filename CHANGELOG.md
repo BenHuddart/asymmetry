@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Use the operating system’s display scaling throughout the desktop app and
+  remove **View → UI Scale**.
+
 - Walk through the desktop static LF-KT preset fit and identify the separate
   simulated inputs used for the illustrated result.
 

@@ -116,10 +116,8 @@ class TestDomainButtonsOnMainWindow:
         from PySide6.QtCore import QSettings
 
         from asymmetry.gui.mainwindow import MainWindow
-        from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 
-        s = QSettings()
-        s.setValue(UI_SCALE_SETTINGS_KEY, 1.0)
+        QSettings()
         return MainWindow()
 
     def test_domain_buttons_use_centralised_qss(self, mainwindow) -> None:
@@ -152,18 +150,18 @@ class TestDomainButtonsOnMainWindow:
             assert tokens.ACCENT in ss
             assert tokens.ACCENT_SOFT in ss
 
-    def test_checkbox_indicators_are_explicitly_styled(self, mainwindow) -> None:
+    def test_checkbox_indicators_are_explicitly_styled(self, qapp) -> None:
         """Checkbox/item-view indicators must be explicitly styled.
 
         A global QSS suppresses the native indicator on Windows, leaving an
         unstyled box. Both QCheckBox widgets and item-view check states must be
         covered, with an accent fill + checkmark image when checked.
         """
-        qss = mainwindow._ui_manager.build_stylesheet(1.0)
+        qss = qapp.styleSheet()
         assert "QCheckBox::indicator" in qss
         assert "QAbstractItemView::indicator" in qss
         # The checked indicator rule body uses the accent fill + checkmark image.
-        checked_body = qss.split("indicator:checked {")[1].split("}")[0]
+        checked_body = qss.split("QAbstractItemView::indicator:checked {")[1].split("}")[0]
         assert tokens.ACCENT in checked_body
         assert "checkmark.svg" in checked_body
 
