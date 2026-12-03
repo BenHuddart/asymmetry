@@ -21,10 +21,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QColor, QFontMetrics
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QApplication,
     QButtonGroup,
     QComboBox,
     QDialog,
@@ -220,7 +219,6 @@ class DetectorLayoutDialog(QDialog):
             row.addWidget(name_edit)
             group_layout.addWidget(row_widget)
             name_edit.setFixedWidth(field_width_for(14, name_edit))
-            btn.setMinimumHeight(name_edit.sizeHint().height())
 
             # Hovering a group's row temporarily highlights that group's
             # detectors in the schematic (edge emphasis); purely visual.
@@ -386,27 +384,6 @@ class DetectorLayoutDialog(QDialog):
                     self._schematic.set_group_highlight(None)
                     break
         return super().eventFilter(watched, event)
-
-    def _button_text_min_width(self, button: QPushButton) -> int:
-        """Return the narrowest width that shows *button*'s full text unclipped.
-
-        Include the style's frame and padding around the text.
-        """
-        fm = QFontMetrics(button.font())
-        text_width = fm.horizontalAdvance(button.text())
-        option = QStyleOptionButton()
-        option.initFrom(button)
-        option.text = button.text()
-        style = button.style() or QApplication.style()
-        # sizeFromContents adds the style's frame/padding around the raw text
-        # extent (mirrors what setFixedWidth previously ignored).
-        content_size = style.sizeFromContents(
-            QStyle.ContentsType.CT_PushButton,
-            option,
-            button.fontMetrics().boundingRect(button.text()).size(),
-            button,
-        )
-        return max(field_width_for(9, button), text_width + 16, content_size.width())
 
     def _apply_group_button_styles(self) -> None:
         for gid, button in self._group_buttons.items():
@@ -627,22 +604,30 @@ class DetectorLayoutDialog(QDialog):
     def _refresh_group_button_labels(self) -> None:
         """Update each group button's text to show its member count, e.g. "Top (18)"."""
         for gid, btn in self._group_buttons.items():
-            name = self._group_name_edits[gid].text().strip()
-            base = name if name else f"Group {gid}"
+            edit = self._group_name_edits[gid]
+            base = edit.text().strip() or f"Group {gid}"
             count = len(self._groups.get(gid, ()))
             full_text = f"{base} ({count})" if count else base
             btn.setToolTip(full_text)
 
-            fm = QFontMetrics(btn.font())
-            if fm.horizontalAdvance(full_text) > self._MAX_GROUP_BUTTON_TEXT_WIDTH:
-                display_text = fm.elidedText(
+            btn.ensurePolished()
+            font = btn.fontMetrics()
+            btn.setText(
+                font.elidedText(
                     full_text, Qt.TextElideMode.ElideRight, self._MAX_GROUP_BUTTON_TEXT_WIDTH
                 )
-            else:
-                display_text = full_text
-            btn.setText(display_text)
-
-            btn.setMinimumWidth(self._button_text_min_width(btn))
+            )
+            option = QStyleOptionButton()
+            btn.initStyleOption(option)
+            option.rect = QRect(QPoint(), btn.sizeHint())
+            content = btn.style().subElementRect(
+                QStyle.SubElement.SE_PushButtonContents, option, btn
+            )
+            chrome = option.rect.size() - content.size()
+            btn.setMinimumSize(
+                max(field_width_for(9, btn), font.horizontalAdvance(btn.text()) + chrome.width()),
+                max(edit.sizeHint().height(), font.height() + chrome.height()),
+            )
 
     def _current_group_names_from_edits(self) -> dict[int, str]:
         """Return normalized group-name mapping from the editable name fields."""
@@ -724,6 +709,7 @@ class DetectorLayoutDialog(QDialog):
         """Switch the active group."""
         self._active_group = gid
         self._schematic.set_active_group(gid)
+        self._refresh_group_button_labels()
 
     # ------------------------------------------------------------------
     # Slot: detector toggled from schematic

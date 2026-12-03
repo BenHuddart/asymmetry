@@ -78,14 +78,19 @@ class TestConstruction:
         dlg = DetectorLayoutDialog(layout, groups={})
         assert len(dlg._group_name_edits) == _MAX_GROUPS
 
+    @pytest.mark.parametrize("family", [None, "DejaVu Sans", "IBM Plex Mono"])
     @pytest.mark.parametrize("body_size", [None, 16])
-    def test_group_controls_fit_the_styled_text(self, qapp, body_size):
+    def test_group_controls_fit_the_styled_text(self, qapp, family, body_size):
+        from PySide6.QtGui import QFont
         from PySide6.QtWidgets import QStyle, QStyleOptionButton, QStyleOptionFrame
 
+        font = qapp.font()
+        if family is not None:
+            font.setFamily(family)
         if body_size is not None:
-            font = qapp.font()
             font.setPointSize(body_size)
-            qapp.setFont(font)
+            font.setStretch(QFont.Stretch.Expanded)
+        qapp.setFont(font)
 
         layout = get_instrument_layout("HiFi")
         dialog = DetectorLayoutDialog(layout, groups={}, group_names={1: "Backward"})
@@ -94,19 +99,21 @@ class TestConstruction:
         button = dialog._group_buttons[1]
         edit = dialog._group_name_edits[1]
 
-        button_option = QStyleOptionButton()
-        button_option.initFrom(button)
-        button_option.text = button.text()
-        edit_option = QStyleOptionFrame()
-        edit.initStyleOption(edit_option)
-        assert button.height() >= edit.sizeHint().height()
-        for widget, option, element in (
-            (button, button_option, QStyle.SubElement.SE_PushButtonContents),
-            (edit, edit_option, QStyle.SubElement.SE_LineEditContents),
-        ):
-            room = widget.style().subElementRect(element, option, widget)
-            assert room.width() >= widget.fontMetrics().horizontalAdvance(widget.text())
-            assert room.height() >= widget.fontMetrics().height()
+        for active_group in (1, 2):
+            dialog._group_buttons[active_group].click()
+            qapp.processEvents()
+            button_option = QStyleOptionButton()
+            button.initStyleOption(button_option)
+            edit_option = QStyleOptionFrame()
+            edit.initStyleOption(edit_option)
+            assert button.height() >= edit.sizeHint().height()
+            for widget, option, element in (
+                (button, button_option, QStyle.SubElement.SE_PushButtonContents),
+                (edit, edit_option, QStyle.SubElement.SE_LineEditContents),
+            ):
+                room = widget.style().subElementRect(element, option, widget)
+                assert room.width() >= widget.fontMetrics().horizontalAdvance(widget.text())
+                assert room.height() >= widget.fontMetrics().height()
 
     def test_instrument_combo_has_all_names(self, qapp):
         layout = get_instrument_layout("HiFi")
