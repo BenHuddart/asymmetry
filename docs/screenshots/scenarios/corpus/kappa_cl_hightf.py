@@ -389,23 +389,46 @@ class KappaClMaxEntScenario(CorpusScenario):
         _process_events_for(milliseconds=60)
 
         run_number = int(ordered.run_number)
-        window._on_compute_maxent(8)
+        panel._converge_btn.click()
         deadline = time.monotonic() + 240
         while time.monotonic() < deadline:
             _process_events_for(milliseconds=150)
             if run_number in window._maxent_result_by_run:
                 break
         _process_events_for(milliseconds=250)
-        stored = window._maxent_export_result(run_number)
-        if stored is None or not stored[0].converged:
-            raise RuntimeError("κ-Cl MaxEnt capture requires a converged reconstruction")
+        stored = window._maxent_result_by_run.get(run_number)
+        if stored is None:
+            raise RuntimeError("κ-Cl MaxEnt capture did not produce a reconstruction")
+        result, _ = stored
+        if (result.stop_reason, result.stopping_cycle, result.state.cycle) != ("plateau", 8, 8):
+            raise RuntimeError(
+                "κ-Cl MaxEnt caption requires a χ² plateau at cycle 8 with that cycle retained. "
+                f"Got {result.stop_reason} at cycle {result.stopping_cycle}, "
+                f"retaining cycle {result.state.cycle}."
+            )
 
         freq_panel = window._frequency_plot_panel
-        x = np.asarray(freq_panel._last_plot_time, dtype=float)
-        y = np.asarray(freq_panel._last_plot_asymmetry, dtype=float)
-        if x.ndim != 1 or x.size < 2 or not np.all(np.isfinite(y)) or np.ptp(y) <= 0:
-            raise RuntimeError("κ-Cl MaxEnt capture requires a plotted spectrum")
-        peak = float(np.max(y))
+        x, y = result.frequencies_mhz, result.spectrum
+        if (
+            x.ndim != 1
+            or x.size < 2
+            or y.shape != x.shape
+            or not np.isfinite(x).all()
+            or not np.isfinite(y).all()
+            or np.ptp(y) <= 0
+            or not np.array_equal(x, freq_panel._last_plot_time)
+            or not np.array_equal(y, freq_panel._last_plot_asymmetry)
+        ):
+            raise RuntimeError("κ-Cl MaxEnt capture requires the plotted finite retained spectrum")
+        peak_index = np.argmax(y)
+        peak_mhz = float(x[peak_index])
+        marker_mhz = freq_panel._frequency_reference_for_dataset(ordered)
+        if marker_mhz is None or not marker_mhz < peak_mhz or round(peak_mhz, 1) != 813.6:
+            raise RuntimeError(
+                "κ-Cl MaxEnt caption requires a peak near 813.6 MHz above the applied-field "
+                f"marker. Got {peak_mhz} MHz with marker at {marker_mhz} MHz."
+            )
+        peak = float(y[peak_index])
         freq_panel.set_view_limits(float(x.min()), float(x.max()), -0.04 * peak, 1.10 * peak)
         _process_events_for(milliseconds=120)
         return window

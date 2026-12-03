@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Restore the κ-Cl MaxEnt figure in the Fourier guide and show its χ² plateau
+  outcome. Keep the full rejected-candidate reason visible in the Fit Wizard figure.
+
 - Use the operating system’s display scaling throughout the desktop app and
   remove **View → UI Scale**.
 

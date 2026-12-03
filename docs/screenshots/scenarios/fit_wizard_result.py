@@ -96,12 +96,23 @@ class FitWizardResultScenario(Scenario):
             for label in row.findChildren(QLabel)
             if all(reason in label.text() for reason in assessment.disqualification_reasons)
         ]
-        panel._scroll.ensureWidgetVisible(row, 0, 25)
+        board_scroll = panel._scroll
+        board_width = board_scroll.widget().minimumSizeHint().width()
+        if board_scroll.viewport().width() < board_width:
+            # Reserve the board's minimum content width plus the scrollbar.
+            viewport_inset = board_scroll.width() - board_scroll.viewport().width()
+            board_scroll.setMinimumWidth(board_width + viewport_inset)
+            super().settle(widget)
+        board_scroll.ensureWidgetVisible(row, 0, 25)
         widget._result_scroll.ensureWidgetVisible(label, 0, 10)
         super().settle(widget)
-        for scroll in (panel._scroll, widget._result_scroll):
+        for name, scroll in (("candidate board", board_scroll), ("Results", widget._result_scroll)):
             viewport = scroll.viewport()
-            assert viewport.rect().contains(QRect(label.mapTo(viewport, QPoint()), label.size()))
+            bounds = QRect(label.mapTo(viewport, QPoint()), label.size())
+            if not viewport.rect().contains(bounds):
+                raise RuntimeError(
+                    f"Fit Wizard reason {bounds} is clipped in {name} {viewport.rect()}"
+                )
 
 
 register(FitWizardResultScenario())
