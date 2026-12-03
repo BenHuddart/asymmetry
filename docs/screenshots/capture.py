@@ -332,6 +332,7 @@ def _import_scenarios() -> None:
         grouping_membership,
         grouping_window_counts_view,
         grouping_window_good_window_row,
+        grouping_window_override_apply,
         grouping_window_profile_editor,
         grouping_window_t0_row,
         hifi_transverse_layout,

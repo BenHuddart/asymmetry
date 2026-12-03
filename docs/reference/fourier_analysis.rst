@@ -1965,9 +1965,11 @@ A provenance line records the direction and time of the exchange.
 **Deadtime.** At a pulsed source the detectors lose counts at early times where
 the rate is highest, distorting the signal that carries the high-frequency
 information. **Fit deadtime** estimates a per-detector deadtime from the
-early-time count decay; **Apply to grouping** then promotes it to the run's
-deadtime correction. The fit never changes the grouping on its own — you apply
-it explicitly, so the provenance is clear.
+early-time count decay. Click **Apply to grouping** to save the coefficients as
+a grouping override and re-reduce the active run with those values. The panel
+reports the mean deadtime before and after the change. The project keeps the
+fitted coefficients and their MaxEnt provenance when you save it. Changing
+the active run clears the pending calibration.
 
 **ZF/LF mode.** In zero or longitudinal field the two detectors (forward and
 backward) measure the same relaxation with opposite phase. Select **ZF / LF

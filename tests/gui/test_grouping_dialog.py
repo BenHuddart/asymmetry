@@ -2859,17 +2859,12 @@ def test_reattach_run_returns_it_to_inheriting(qapp: QApplication) -> None:
     assert profile_result["newly_reattached"] == {6402}
 
 
-def test_apply_disabled_when_no_run_inherits(qapp: QApplication) -> None:
+def test_apply_disabled_for_unchanged_override(qapp: QApplication) -> None:
     dataset = _dataset_with_ratio(6501, ratio=2.0)
-    dialog = GroupingDialog([dataset])
-    _wait_until(lambda: dialog._preview_pane.corrections_complete)
-    assert dialog._apply_btn.isEnabled()
-
-    dialog._scope_panel._released[6501] = True
-    dialog._on_scope_changed()
+    dialog = GroupingDialog([dataset], overridden_run_numbers=[6501])
     _wait_until(lambda: dialog._preview_pane.corrections_complete)
     assert not dialog._apply_btn.isEnabled()
-    assert "released" in dialog._apply_btn.toolTip().lower()
+    assert "edit a run override" in dialog._apply_btn.toolTip()
 
 
 def test_unsaved_draft_guard_blocks_reject_on_keep_editing(qapp: QApplication, monkeypatch) -> None:

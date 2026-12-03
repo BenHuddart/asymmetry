@@ -397,11 +397,9 @@ settings to every run following the profile.
   run's effective settings in the form, drives the live preview, and seeds
   the status rows with its per-run facts (:math:`t_0`, good-bin window, file
   deadtime, period tables). What your edits change follows the selected run's
-  status (`Editing target follows selection`_ below). Apply waits for a complete
-  current preview and is also disabled when nothing would be committed:
-  no run follows the edited profile, no
-  override has pending edits, and no reassignment, rename, deletion, new
-  profile, or default change waits.
+  status (`Editing target follows selection`_ below). **Apply** waits for a
+  complete current preview and an edited override, a profile to apply, or
+  pending project changes.
 * **Editing-target strip** — right-aligned in the dialog's top row, a
   persistent strip states
   what your edits currently apply to: **"Editing profile '<name>' — applies
@@ -473,12 +471,13 @@ settings to every run following the profile.
   **α (detector balance)**.
 
 Editing never touches a saved profile or run until you press **Apply**.
-**Apply commits everything you have changed in one pass** — the profile to
-every run following it, any reassignments (each moved run re-resolved
-against its new profile), renames, deletions, and the default choice, plus
-each edited override to its own run. When any
-override has pending edits the button names the blast radius, e.g. **"Apply
-(profile + 2 overrides)"**. Switching selection between runs never prompts:
+**Apply** commits all pending changes. Profile edits reach runs following that
+profile, and each edited override reaches its own run. Reassigning or
+reattaching re-reduces the affected follower using its assigned profile.
+Releasing a run keeps its current reduction as its starting override. The
+button reads **"Apply (1 override)"** for a single override edit, or
+**"Apply (profile + 2 overrides)"** when both the profile and two overrides
+have edits. Switching selection between runs never prompts:
 each target keeps its own draft, so you can move freely between the profile and
 several overrides and edit each in turn. The only guard is closing the window
 with uncommitted changes, which prompts and lists exactly what would be lost —
@@ -651,10 +650,17 @@ to edit and the change is refused.
 Override drafts **accumulate** across a session: switching selection between the
 profile and one or more overridden runs never prompts, and each keeps its own
 in-progress edits. A run with uncommitted override edits shows an "override *"
-marker in the scope list. **Apply** commits everything at once — the profile to
-its following runs and every edited override to its own run — and the status
-bar names both parts. Each edited run stays marked overridden (the edit *is* its
-new override).
+marker in the scope list. **Apply** re-reduces each edited override on its own
+run. The log names the updated runs. Followers are re-reduced when you edit
+their profile or apply it from the profile editor.
+
+For an override, **t_good Offset** is relative to that run's :math:`t_0`, and
+**Last Good Bin** uses the displayed bin-number convention. Editing the window
+keeps the run's detector time-zero alignment and the source of any estimated
+deadtime. The project saves these values with the run.
+
+.. image:: /_generated/screenshots/grouping_window_override_apply.png
+   :alt: Grouping with a run override selected and the Apply (1 override) button.
 
 To create an override, **Release** a run; releasing the currently selected run
 immediately flips the editing target to a fresh override draft seeded from that

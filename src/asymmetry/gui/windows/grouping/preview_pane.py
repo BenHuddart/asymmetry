@@ -164,7 +164,6 @@ class _PreviewRequest:
     grouping: dict[str, Any] | None = None
     profile: GroupingProfile | None = None
     run: Run | None = None
-    #: The ghost omits one stage; the solid always uses the full correction path.
     compare_stage: str | None = None
     resolved_reference: BackgroundReference | None = None
     timing_searches: dict[int, RunT0Search] = field(default_factory=dict)
@@ -278,7 +277,6 @@ class GroupingPreviewPane(QWidget):
                 button.setAutoRaise(True)
                 button.setIconSize(QSize(14, 14))
                 if key == "home":
-                    # Home = back to the solid-only autoscale contract.
                     action.triggered.connect(self._on_home_triggered)
                 status_row.addWidget(button)
         layout.addLayout(status_row)
@@ -293,13 +291,13 @@ class GroupingPreviewPane(QWidget):
         compare_stage: str | None = None,
         resolved_reference: BackgroundReference | None = None,
         run: Run | None = None,
+        pulse_check: PreviewPulseCheck | None = None,
     ) -> None:
-        """Queue a resolved draft and its reference snapshot for worker reduction."""
         if not histograms:
             self.show_unavailable()
             return
         if self._canvas is None:
-            return  # matplotlib missing; fallback label already shown
+            return
 
         self.setVisible(True)
         self._queue_request(
@@ -312,6 +310,7 @@ class GroupingPreviewPane(QWidget):
                 facts=facts,
                 compare_stage=compare_stage,
                 resolved_reference=resolved_reference,
+                pulse_check=pulse_check,
             )
         )
 
@@ -327,13 +326,12 @@ class GroupingPreviewPane(QWidget):
         timing_searches: dict[int, RunT0Search] | None = None,
         pulse_check: PreviewPulseCheck | None = None,
     ) -> None:
-        """Queue worker resolution of a copied profile and run snapshot."""
-        histograms = list(run.histograms) if run is not None and run.histograms else []
+        histograms = list(run.histograms) if run is not None else []
         if not histograms:
             self.show_unavailable()
             return
         if self._canvas is None:
-            return  # matplotlib missing; fallback label already shown
+            return
 
         self.setVisible(True)
         self._queue_request(
@@ -877,7 +875,7 @@ class GroupingPreviewPane(QWidget):
 
 
 def _run_reduction(worker: TaskWorker, request: _PreviewRequest) -> _PreviewResult:
-    """Reduce immutable request snapshots off-thread, with cooperative cancellation."""
+    """Reduce the request off-thread."""
     check_task_cancelled(worker)
 
     def resolve_reference(grouping):

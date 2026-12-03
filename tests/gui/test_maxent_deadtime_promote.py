@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -12,13 +13,15 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QThread
 from PySide6.QtWidgets import QApplication
 
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.project.schema import save_project
 from asymmetry.core.transform.deadtime import DeadtimeCalibration
 from asymmetry.gui.mainwindow import MainWindow
+from tests.gui.source_replay import sample_decoder
 
 
 @pytest.fixture
@@ -45,6 +48,9 @@ def _dataset(run_number: int = 7) -> MuonDataset:
         metadata={},
         grouping={
             "groups": {1: [1], 2: [2]},
+            "forward_group": 1,
+            "backward_group": 2,
+            "good_frames": 100.0,
             "first_good_bin": 0,
             "last_good_bin": n - 1,
             "deadtime_correction": False,
@@ -58,7 +64,10 @@ def test_maxent_apply_deadtime_writes_grouping_keys(win, qapp) -> None:
     ds = _dataset(run_number=7)
     win._data_browser.add_dataset(ds)
     win._current_dataset = ds
-    win._maxent_fitted_deadtime = DeadtimeCalibration((0.012, 0.018), (None, None), "maxent_fit", 7)
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.012, 0.018), (None, None), "maxent_fit", 7
+    )
 
     win._on_maxent_apply_deadtime()
 
@@ -73,12 +82,15 @@ def test_maxent_apply_deadtime_writes_grouping_keys(win, qapp) -> None:
     assert saved["deadtime_errors_us"] == [None, None]
 
 
-def test_maxent_apply_deadtime_shows_before_after_and_reduce_message(win, qapp) -> None:
-    """The rerouted handler gains a before/after display and the re-reduce hint."""
+def test_maxent_apply_deadtime_shows_before_after_and_reduced_run(win, qapp) -> None:
+    """Report the before/after mean and the completed reduction."""
     ds = _dataset(run_number=7)
     ds.run.grouping["dead_time_us"] = [0.0, 0.0]
     win._current_dataset = ds
-    win._maxent_fitted_deadtime = DeadtimeCalibration((0.012, 0.018), (None, None), "maxent_fit", 7)
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.012, 0.018), (None, None), "maxent_fit", 7
+    )
 
     captured: dict[str, object] = {}
     win._maxent_panel.set_deadtime_text = (  # type: ignore[method-assign]
@@ -89,7 +101,7 @@ def test_maxent_apply_deadtime_shows_before_after_and_reduce_message(win, qapp) 
 
     text = str(captured["text"])
     assert "→" in text  # before → after disclosed
-    assert "Re-reduce" in text
+    assert "Re-reduced run 7" in text
     assert captured["can_apply"] is False
 
 
@@ -99,7 +111,10 @@ def test_maxent_apply_deadtime_summarises_across_detectors(win, qapp) -> None:
     win._current_dataset = ds
     # Detector 0 fits ~0, detector 1 fits a real value — a det-0 readout would
     # wrongly say "0.00 → 0.00".
-    win._maxent_fitted_deadtime = DeadtimeCalibration((0.0, 0.018), (None, None), "maxent_fit", 7)
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.0, 0.018), (None, None), "maxent_fit", 7
+    )
 
     captured: dict[str, object] = {}
     win._maxent_panel.set_deadtime_text = (  # type: ignore[method-assign]
@@ -112,28 +127,199 @@ def test_maxent_apply_deadtime_summarises_across_detectors(win, qapp) -> None:
     assert "2 detector(s)" in text
 
 
-def test_maxent_apply_deadtime_requires_matching_run(win, qapp) -> None:
-    """A fitted deadtime for a different run must not touch the grouping."""
-    ds = _dataset(run_number=7)
-    win._current_dataset = ds
-    win._maxent_fitted_deadtime = DeadtimeCalibration((0.012, 0.018), (None, None), "maxent_fit", 9)
+def test_maxent_apply_deadtime_requires_matching_acquisition(win, qapp) -> None:
+    dataset = _dataset(7)
+    win._current_dataset = dataset
+    win._maxent_deadtime._context = win._grouping_reduction_context(dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.012, 0.018), (None, None), "maxent_fit", 7
+    )
+    dataset.run = _dataset(7).run
 
     win._on_maxent_apply_deadtime()
 
-    assert "dead_time_us" not in ds.run.grouping
+    assert "dead_time_us" not in dataset.run.grouping
 
 
 def test_obsolete_calibration_completions_do_not_change_the_panel(win, monkeypatch):
     win._current_dataset = _dataset(7)
-    win._maxent_deadtime_generation = 2
+    win._maxent_deadtime._generation = 2
     messages = []
     monkeypatch.setattr(
         win._maxent_panel, "set_deadtime_text", lambda *args, **kwargs: messages.append(args)
     )
     obsolete = DeadtimeCalibration((0.01, 0.02), (None, None), "maxent_fit", 7)
-    win._on_maxent_deadtime_fitted(obsolete, generation=1, source_run=7)
-    win._on_maxent_deadtime_error("obsolete", generation=1, source_run=7)
-    win._on_maxent_deadtime_fitted(None, generation=2, source_run=9)
-    win._on_maxent_deadtime_error("other run", generation=2, source_run=9)
-    assert win._maxent_fitted_deadtime is None
+    win._maxent_deadtime._finished(obsolete, generation=1, source_run=7)
+    win._maxent_deadtime._error("obsolete", generation=1)
+    win._maxent_deadtime._finished(None, generation=2, source_run=9)
+    win._maxent_deadtime._error("other run", generation=2)
+    assert win._maxent_deadtime._calibration is None
     assert messages == []
+
+
+def test_promotion_reduces_only_the_active_run_and_reopens(win, monkeypatch, tmp_path):
+    measured = {}
+    active, control = _dataset(1277), _dataset(1278)
+    for dataset in (active, control):
+        run = dataset.run
+        source = tmp_path / f"run_{run.run_number}.bin"
+        source.write_bytes(b"synthetic acquisition")
+        run.source_file = dataset.metadata["source_file"] = str(source)
+        measured[str(source)] = deepcopy(dataset)
+        assert win._apply_grouping_settings_to_dataset(dataset, run.grouping)[0]
+        win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs([1277])
+    assert win._current_dataset is active
+    control_recipe = control.effective_recipe
+    control_curve = control.asymmetry
+    taus = (0.012, 0.018)
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(taus, (None, None), "maxent_fit", 1277)
+    reductions = []
+    apply = mw_module.prepare_workspace_grouping
+
+    def record(dataset, request, *args, **kwargs):
+        assert QThread.currentThread() != win.thread()
+        reductions.append(dataset.run_number)
+        return apply(dataset, request, *args, **kwargs)
+
+    monkeypatch.setattr(mw_module, "prepare_workspace_grouping", record)
+    win._on_maxent_apply_deadtime()
+
+    assert reductions == [1277]
+    assert control.effective_recipe is control_recipe
+    assert control.asymmetry is control_curve
+
+    def assert_correction(dataset):
+        # The raw count per bin is 100 and each bin spans 0.04 µs over 100 frames.
+        forward, backward = [100 / (1 - 100 * tau / (0.04 * 100)) for tau in taus]
+        np.testing.assert_allclose(
+            dataset.asymmetry_fraction, (forward - backward) / (forward + backward), atol=1e-12
+        )
+        grouping = dataset.histogram_observation.source.grouping
+        assert grouping["deadtime_correction"] is True
+        assert grouping["deadtime_method"] == "maxent_fit"
+        assert grouping["deadtime_reference_run"] == 1277
+        assert grouping["dead_time_us"] == list(taus)
+        for histogram in dataset.run.histograms:
+            np.testing.assert_array_equal(histogram.counts, 100)
+
+    assert_correction(active)
+    assert "Re-reduced run 1277" in win._maxent_panel._deadtime_label.text()
+    win._data_browser.select_runs([1278])
+    assert win._maxent_panel._deadtime_label.text() == ""
+    win._data_browser.select_runs([1277])
+    project = tmp_path / "maxent.asymp"
+    save_project(win.collect_project_state(), project)
+    reopened = MainWindow()
+    monkeypatch.setattr(
+        reopened, "_load_file", sample_decoder(lambda path: deepcopy(measured[path]))
+    )
+    assert reopened._open_project_file(str(project))
+    restored = reopened._data_browser.get_dataset(1277)
+    assert_correction(restored)
+    assert restored.effective_recipe.identity == active.effective_recipe.identity
+    np.testing.assert_array_equal(reopened._data_browser.get_dataset(1278).asymmetry, control_curve)
+
+
+def test_invalid_fitted_deadtime_keeps_the_live_reduction(win):
+    dataset = _dataset()
+    assert win._apply_grouping_settings_to_dataset(dataset, dataset.run.grouping)[0]
+    win._current_dataset = dataset
+    grouping = dataset.run.grouping
+    curve = dataset.asymmetry
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.05, 0.018), (None, None), "maxent_fit", 7
+    )
+
+    win._on_maxent_apply_deadtime()
+
+    assert dataset.run.grouping is grouping
+    assert dataset.asymmetry is curve
+    assert "grouping_overrides" not in dataset.metadata
+
+
+def test_maxent_clears_deadtime_on_source_switch_and_project_reset(win, monkeypatch):
+    from types import SimpleNamespace
+
+    first = _dataset(7)
+    second = _dataset(8)
+    for dataset in (first, second):
+        win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs([7])
+    callbacks = []
+    cancelled = []
+    monkeypatch.setattr(
+        win._tasks,
+        "start",
+        lambda _task, **signals: (
+            callbacks.append(signals),
+            SimpleNamespace(cancel=lambda: cancelled.append(True)),
+        )[1],
+    )
+    calibration = DeadtimeCalibration((0.01, 0.02), (None, None), "maxent_fit", 7)
+
+    win._maxent_panel._fit_deadtime_btn.click()
+    callbacks[-1]["on_finished"](calibration)
+    assert win._maxent_panel._apply_deadtime_btn.isEnabled()
+    win._data_browser.select_runs([8])
+    assert not win._maxent_panel._apply_deadtime_btn.isEnabled()
+    win._data_browser.select_runs([7])
+    win._maxent_panel._fit_deadtime_btn.click()
+    pending = callbacks[-1]
+    win._clear_all_state()
+    assert cancelled
+    replacement = _dataset(7)
+    win._data_browser.add_dataset(replacement)
+    win._data_browser.select_runs([7])
+    pending["on_finished"](calibration)
+    assert not win._maxent_panel._apply_deadtime_btn.isEnabled()
+
+    win._on_maxent_apply_deadtime()
+    assert "grouping_overrides" not in replacement.metadata
+
+
+def test_maxent_promotion_leaves_queued_grouping_edits_intact(win, monkeypatch):
+    from PySide6.QtCore import QTimer
+
+    dataset = _dataset()
+    win._current_dataset = dataset
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.01, 0.02), (None, None), "maxent_fit", 7
+    )
+    run = mw_module.ScientificInputDialog.run
+
+    def run_with_edit(dialog, task, **kwargs):
+        QTimer.singleShot(0, lambda: dataset.run.grouping.update(first_good_bin=1))
+        return run(dialog, task, **kwargs)
+
+    monkeypatch.setattr(mw_module.ScientificInputDialog, "run", run_with_edit)
+    win._on_maxent_apply_deadtime()
+    assert dataset.run.grouping["first_good_bin"] == 1
+    assert "grouping_overrides" not in dataset.metadata
+
+
+def test_maxent_promotion_uses_live_reference_context_after_open(win):
+    dataset = _dataset()
+    reference = _dataset(8)
+    for histogram in reference.run.histograms:
+        histogram.counts[:] = 20
+    win._data_browser.add_dataset(reference)
+    win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs([dataset.run_number])
+    dataset.run.grouping.update(
+        background_mode="reference_run",
+        background_correction=True,
+        background_run={"run_number": 8},
+    )
+    win._maxent_deadtime._context = win._grouping_reduction_context(win._current_dataset)
+    win._maxent_deadtime._calibration = DeadtimeCalibration(
+        (0.01, 0.02), (None, None), "maxent_fit", 7
+    )
+    win._project_source_application = object()
+
+    win._on_maxent_apply_deadtime()
+
+    assert dataset.metadata["grouping_overrides"] is True

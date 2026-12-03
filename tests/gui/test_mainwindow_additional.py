@@ -7424,19 +7424,18 @@ def test_delete_grouping_profiles_removes_and_promotes_default(
     assert [p.name for p in same if p.active] == ["B"]
 
 
-def test_apply_profile_assignments_reresolves_moved_runs(
-    mainwindow: MainWindow,
-) -> None:
-    """A run reassigned to a non-edited profile gets that profile's payload."""
-    ds_a = _make_dataset(7104, with_grouping=True)
-    ds_b = _make_dataset(7105, with_grouping=True)
-    mainwindow._data_browser.add_dataset(ds_a)
-    mainwindow._data_browser.add_dataset(ds_b)
+def test_apply_profile_assignments_reresolves_moved_runs(mainwindow: MainWindow) -> None:
+    ds_a, ds_b = (_make_dataset(number, with_grouping=True) for number in (7104, 7105))
     profile_a = _grouping_profile_from(ds_a, "Sample A", alpha=1.1)
-    profile_b = _grouping_profile_from(ds_a, "Sample B", alpha=3.3)
-    mainwindow._store_grouping_profile(profile_a)
-    mainwindow._store_grouping_profile(profile_b)
-
+    profile_b = _grouping_profile_from(
+        ds_a, "Sample B", alpha=3.3, forward_group=2, backward_group=1
+    )
+    for profile in (profile_a, profile_b):
+        mainwindow._store_grouping_profile(profile)
+    for dataset in (ds_a, ds_b):
+        mainwindow._assign_dataset_profile(dataset, profile_a.name)
+        mainwindow._data_browser.add_dataset(dataset)
+    prior_request, prior_curve = ds_a.run.grouping, ds_a.asymmetry
     profile_result = {
         "profile": profile_a,
         "released": set(),
@@ -7444,16 +7443,13 @@ def test_apply_profile_assignments_reresolves_moved_runs(
         "assignments": {7104: "Sample A", 7105: "Sample B"},
         "newly_assigned": {7105: "Sample B"},
     }
-    updated, failures = mainwindow._apply_profile_assignments([ds_a, ds_b], profile_result)
-    assert not failures
 
-    assert updated == [7105]
-    assert ds_a.metadata.get("grouping_profile") == "Sample A"
-    assert ds_b.metadata.get("grouping_profile") == "Sample B"
-    # The moved run's grouping now carries Sample B's alpha.
+    assert mainwindow._apply_profile_assignments([ds_a, ds_b], profile_result) == ([7105], [])
+    assert ds_a.metadata["grouping_profile"] == "Sample A"
+    assert ds_a.run.grouping is prior_request and ds_a.asymmetry is prior_curve
+    assert ds_b.metadata["grouping_profile"] == "Sample B"
+    assert (ds_b.run.grouping["forward_group"], ds_b.run.grouping["backward_group"]) == (2, 1)
     assert ds_b.run.grouping["alpha"] == pytest.approx(3.3)
-    # The edited profile's run is left for the main apply loop.
-    assert ds_a.run.grouping["alpha"] == pytest.approx(1.0)
 
 
 def test_assign_profile_from_browser_reresolves_following_runs(

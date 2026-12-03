@@ -20,8 +20,10 @@ from tests.gui.test_grouping_preview_pane import _wait_until
 pytestmark = [pytest.mark.gui]
 
 pytest.importorskip("PySide6")
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 
 
@@ -117,8 +119,7 @@ def test_apply_writes_only_the_overridden_run(qapp: QApplication) -> None:
     grouping_result = dialog.get_grouping_result()
     profile_result = dialog.get_profile_result()
 
-    # Only run 1 inherits; run 2 (overridden) is not broadcast to.
-    assert grouping_result["run_numbers"] == [1]
+    assert grouping_result["run_numbers"] == []
     assert set(profile_result["override_edits"].keys()) == {2}
     assert profile_result["override_edits"][2]["alpha"] == pytest.approx(3.5)
     assert 1 not in profile_result["override_edits"]
@@ -162,10 +163,10 @@ def test_apply_label_shows_override_blast_radius(qapp: QApplication) -> None:
     assert dialog._apply_btn.text() == "Apply"
     _select_run(dialog, 1)
     dialog._alpha_spin.setValue(1.25)
-    assert dialog._apply_btn.text() == "Apply (profile + 1 override)"
+    assert dialog._apply_btn.text() == "Apply (1 override)"
     _select_run(dialog, 2)
     dialog._alpha_spin.setValue(2.75)
-    assert dialog._apply_btn.text() == "Apply (profile + 2 overrides)"
+    assert dialog._apply_btn.text() == "Apply (2 overrides)"
 
 
 def test_editing_strip_accent_for_inheriting_run(qapp: QApplication) -> None:
@@ -279,7 +280,8 @@ def test_profile_change_blocked_when_all_released(qapp: QApplication) -> None:
 # Multi-profile assignment model (schema v17, M2)
 # --------------------------------------------------------------------------- #
 
-from asymmetry.core.project.profiles import (  # noqa: E402
+from asymmetry.core.project.profiles import (
+    T0Policy,  # noqa: E402
     profile_fingerprint_for_run,
     profile_from_payload,
 )
@@ -363,7 +365,6 @@ def test_assignments_survive_switching_the_edited_profile(qapp: QApplication) ->
     """Assign to B, then switch the combo to edit B: the assignment holds."""
     dialog = _two_profile_dialog()
     dialog._scope_panel.assign_runs([2], "Sample B")
-    dialog._draft_dirty = False  # the scope change armed the guard; disarm to switch
 
     assert dialog._load_stored_profile_into_draft("Sample B")
     assert dialog._draft_name == "Sample B"
@@ -663,3 +664,328 @@ def test_created_profile_gets_a_fresh_identity_color(
     # The colourless default (Sample A) occupies no slot; Sample B occupies
     # the first palette colour, leaving the second as first unused.
     assert created["Sample C"].color == tokens.PROFILE_COLORS[1]
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "offset",
+        "legacy-offset",
+        "estimate-source",
+        "estimate-legacy",
+        "typed-last-bin",
+        "deadtime",
+        "profile",
+        "mixed",
+        "release",
+        "reattach",
+    ],
+)
+def test_apply_reduces_only_the_intended_runs(qapp, monkeypatch, operation):
+    followers = [_dataset(number) for number in (1278, 1279)]
+    overridden = _dataset(1277)
+    datasets = [*followers, overridden]
+    for dataset in datasets:
+        for histogram in dataset.run.histograms:
+            histogram.counts = np.resize(histogram.counts, 32)
+            histogram.t0_bin = 3
+        dataset.run.grouping.update(
+            t0_bin=3, first_good_bin=9, last_good_bin=28, bin_index_base=1, good_frames=100
+        )
+    overridden.run.grouping.update(
+        t0_bin=6,
+        first_good_bin=12,
+        t0_policy={"mode": "manual", "offset_bins": 3},
+        deadtime_correction=True,
+        deadtime_mode="manual",
+        deadtime_method="maxent_fit",
+        deadtime_reference_run=1277,
+        dead_time_us=[0.001, 0.002],
+        deadtime_errors_us=[0.0001, None],
+    )
+
+    estimated = operation in {"estimate-source", "estimate-legacy"}
+    estimate_source = 1278 if operation == "estimate-source" else None
+    if estimated:
+        grouping = overridden.run.grouping
+        grouping.update(
+            deadtime_mode="estimate",
+            deadtime_method="estimate",
+            deadtime_estimated_us=0.001,
+            dead_time_us=[0.001, 0.001],
+        )
+        grouping.pop("deadtime_errors_us")
+        grouping.pop("deadtime_reference_run")
+        if estimate_source is not None:
+            grouping["deadtime_reference_run"] = estimate_source
+
+    window = MainWindow()
+    fingerprint = profile_fingerprint_for_run(followers[0].run)
+    profile = profile_from_payload(followers[0].run.grouping, "Default", fingerprint, active=True)
+    profile.t0_policy = T0Policy(mode="manual", offset_bins=1)
+    window._grouping_profiles = [profile]
+    apply = window._apply_grouping_settings_to_dataset
+    for dataset in datasets:
+        assert apply(dataset, dataset.run.grouping)[0]
+        dataset.metadata["grouping_profile"] = profile.name
+        window._data_browser.add_dataset(dataset)
+    overridden.metadata["grouping_overrides"] = True
+    if operation == "legacy-offset":
+        overridden.run.grouping.pop("t0_policy")
+    originals = {dataset.run_number: dataset.asymmetry for dataset in datasets}
+    calls = []
+
+    def record(dataset, request, **kwargs):
+        calls.append(dataset.run_number)
+        return apply(dataset, request, **kwargs)
+
+    def accept(dialog):
+        if operation in {"profile", "mixed"}:
+            _select_run(dialog, 1278)
+            dialog._alpha_spin.setValue(1.4)
+        if estimated or operation in {"offset", "legacy-offset", "typed-last-bin", "mixed"}:
+            _select_run(dialog, 1277)
+            assert "this run only" in dialog._editing_strip.text()
+            assert dialog._t0_spin.value() == 7
+            assert dialog._t_good_offset_spin.value() == 6
+            assert dialog._last_good_spin.value() == 29
+        if estimated or operation in {"offset", "legacy-offset", "mixed"}:
+            offset = dialog._t_good_offset_spin
+            offset.lineEdit().selectAll()
+            QTest.keyClicks(offset.lineEdit(), "7")
+            offset.interpretText()
+        if operation in {"typed-last-bin", "mixed"}:
+            dialog._last_good_spin.setKeyboardTracking(False)
+            editor = dialog._last_good_spin.lineEdit()
+            editor.selectAll()
+            QTest.keyClicks(editor, "28")
+            dialog._last_good_spin.interpretText()
+        if operation == "deadtime":
+            dialog._deadtime_section._table.item(0, 1).setText("1.5")
+        if operation in {"release", "reattach"}:
+            number = 1278 if operation == "release" else 1277
+            dialog._scope_panel.set_released(number, operation == "release")
+            dialog._on_scope_changed()
+        _wait_until(dialog._apply_btn.isEnabled)
+        dialog._apply_btn.click()
+        assert dialog.result() == dialog.DialogCode.Accepted
+        return dialog.result()
+
+    monkeypatch.setattr(window, "_apply_grouping_settings_to_dataset", record)
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    selected = 1278 if operation in {"profile", "release"} else 1277
+    window._open_shared_grouping_dialog(selected_run_number=selected)
+    expected = {
+        "offset": {1277},
+        "legacy-offset": {1277},
+        "estimate-source": {1277},
+        "estimate-legacy": {1277},
+        "typed-last-bin": {1277},
+        "deadtime": {1277},
+        "profile": {1278, 1279},
+        "mixed": {1277, 1278, 1279},
+        "release": set(),
+        "reattach": {1277},
+    }[operation]
+    assert sorted(calls) == sorted(expected)
+    for dataset in datasets:
+        assert (dataset.asymmetry is originals[dataset.run_number]) == (
+            dataset.run_number not in expected
+        )
+    if estimated or operation in {"offset", "legacy-offset", "typed-last-bin", "mixed"}:
+        first = 12 if operation == "typed-last-bin" else 13
+        last = 28 if estimated or operation in {"offset", "legacy-offset"} else 27
+        grouping = overridden.run.grouping
+        assert grouping["t0_bin"] == 6
+        assert grouping["first_good_bin"] == first
+        assert grouping["last_good_bin"] == last
+        assert grouping["bin_index_base"] == 1
+        assert overridden.time[0] == pytest.approx((first - 6) * 0.01)
+        saved = window._grouping_persistence_for_dataset(overridden)["grouping_overrides"]
+        assert saved["first_good_bin"] == first
+        assert saved["last_good_bin"] == last
+        if estimated:
+            assert grouping["deadtime_method"] == saved["deadtime_method"] == "estimate"
+            assert grouping.get("deadtime_reference_run") == estimate_source
+            assert saved.get("deadtime_reference_run") == estimate_source
+        else:
+            assert saved["deadtime_method"] == "maxent_fit"
+            assert saved["deadtime_reference_run"] == 1277
+            assert saved["deadtime_errors_us"] == [0.0001, None]
+        reopened = GroupingDialog(datasets, overridden_run_numbers=[1277], selected_run_number=1277)
+        assert reopened._t_good_offset_spin.value() == first - 6
+        assert reopened._last_good_spin.value() == last + 1
+        log = window._log_panel.to_plain_text()
+        assert "Updated grouping overrides on 1 run(s): 1277" in log
+    if operation in {"offset", "legacy-offset", "typed-last-bin"}:
+        assert "Applied grouping to" not in window._log_panel.to_plain_text()
+        assert window._grouping_profiles == [profile]
+    if operation in {"profile", "mixed"}:
+        assert "Applied grouping to 2 dataset(s)" in window._log_panel.to_plain_text()
+        assert all(dataset.run.grouping["alpha"] == pytest.approx(1.4) for dataset in followers)
+    if operation == "deadtime":
+        grouping = overridden.run.grouping
+        assert grouping["dead_time_us"] == [0.0015, 0.002]
+        assert grouping["deadtime_method"] == "manual"
+        assert "deadtime_reference_run" not in grouping
+        assert "deadtime_errors_us" not in grouping
+    if operation == "release":
+        assert followers[0].metadata["grouping_overrides"] is True
+        table = window._data_browser._table
+        assert any(
+            table.item(row, 0).text().startswith("1278") and table.item(row, 0).text().endswith("⊗")
+            for row in range(table.rowCount())
+            if table.item(row, 0) is not None
+        )
+    if operation == "reattach":
+        assert "grouping_overrides" not in overridden.metadata
+
+
+@pytest.mark.parametrize("operation", ["rename", "default"])
+def test_profile_identity_changes_refresh_the_browser_without_reduction(
+    qapp, monkeypatch, operation
+):
+    from PySide6.QtWidgets import QInputDialog, QPushButton
+
+    window = MainWindow()
+    datasets = [_dataset(number) for number in (1278, 1279)]
+    fingerprint = profile_fingerprint_for_run(datasets[0].run)
+    window._grouping_profiles = [
+        profile_from_payload(ds.run.grouping, name, fingerprint, active=(name == "Default"))
+        for ds, name in zip(datasets, ("Default", "Sample"), strict=True)
+    ]
+    for ds, profile in zip(datasets, window._grouping_profiles, strict=True):
+        assert window._apply_grouping_settings_to_dataset(ds, ds.run.grouping)[0]
+        ds.metadata["grouping_profile"] = profile.name
+        window._data_browser.add_dataset(ds)
+    table = window._data_browser._table
+
+    def row(number):
+        return next(
+            item
+            for index in range(table.rowCount())
+            if (item := table.item(index, 0)) is not None and item.text() == str(number)
+        )
+
+    assert "Grouping profile: Sample" in row(1279).toolTip()
+    old_color = row(1279).foreground().color()
+
+    def accept(dialog):
+        if operation == "rename":
+            monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_k: ("Renamed", True))
+            next(b for b in dialog.findChildren(QPushButton) if b.text() == "Rename…").click()
+        else:
+            dialog._default_check.click()
+        _wait_until(dialog._apply_btn.isEnabled)
+        dialog._apply_btn.click()
+        assert dialog.result() == dialog.DialogCode.Accepted
+        return dialog.result()
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("A profile identity change must preserve the run reductions")
+
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    monkeypatch.setattr(window, "_apply_grouping_settings_to_dataset", unexpected)
+    window._open_shared_grouping_dialog(selected_run_number=1279)
+    if operation == "rename":
+        assert "Grouping profile: Renamed" in row(1279).toolTip()
+    else:
+        assert row(1279).foreground().color() != old_color
+
+
+@pytest.mark.parametrize("mode", ["manual", "from_file", "legacy-switch"])
+def test_explicit_override_clock_and_preview_match_applied_reduction(
+    qapp, monkeypatch, tmp_path, mode
+):
+    from copy import deepcopy
+
+    from asymmetry.core.project.schema import save_project
+    from tests.gui.source_replay import sample_decoder
+
+    dataset = _dataset(1277)
+    for index, histogram in enumerate(dataset.run.histograms):
+        histogram.counts = np.arange(32, dtype=float) * (index + 1) + 50
+        histogram.t0_bin = 3
+    grouping = dataset.run.grouping
+    grouping.update(t0_bin=3, first_good_bin=9, last_good_bin=28, bin_index_base=1)
+    source = tmp_path / "run_1277.bin"
+    source.write_bytes(b"synthetic acquisition")
+    dataset.run.source_file = dataset.metadata["source_file"] = str(source)
+    measured = deepcopy(dataset)
+    clock = {
+        "t0_bin": 6,
+        "effective_detector_t0_bins": [4, 6],
+        "effective_t0_sources": ["manual", "manual"],
+        "t0_search_strategy": "prompt peak",
+        "t0_search_spread_bins": 2,
+    }
+    legacy_switch = mode == "legacy-switch"
+    policy = {"mode": "manual", "offset_bins": 3} if legacy_switch else {"mode": mode}
+    if mode == "manual":
+        policy["offset_bins"] = 3
+    window = MainWindow()
+    assert window._apply_grouping_settings_to_dataset(
+        dataset,
+        grouping
+        | clock
+        | {
+            "t0_policy": policy,
+            "first_good_bin": 12,
+            "beta": 1.3,
+            "binning_mode": "variable",
+            "bin0_us": 0.02,
+            "bin10_us": 0.02,
+        },
+    )[0]
+    dataset.metadata["grouping_overrides"] = True
+    if legacy_switch:
+        dataset.run.grouping.pop("t0_policy")
+    window._data_browser.add_dataset(dataset)
+    preview = []
+
+    def accept(dialog):
+        assert dialog._t_good_offset_spin.value() == 6
+        if legacy_switch:
+            assert dialog._current_t0_mode() == "manual"
+            combo = dialog._t0_mode_combo
+            combo.setCurrentIndex(combo.findData("from_file"))
+            assert dialog._t0_spin.value() == 4
+        dialog._t_good_offset_spin.setValue(7)
+        dialog._beta_section.set_value(1.0)
+        dialog._set_binning_mode("fixed")
+        _wait_until(dialog._apply_btn.isEnabled)
+        result = dialog._preview_pane._last_result
+        preview.append((result.time, result.asymmetry, result.error))
+        assert result.beta == 1.0
+        dialog._apply_btn.click()
+        assert dialog.result() == dialog.DialogCode.Accepted
+        return dialog.result()
+
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    window._open_shared_grouping_dialog(selected_run_number=1277)
+
+    for observed, applied in zip(
+        preview[0], (dataset.time, dataset.asymmetry, dataset.error), strict=True
+    ):
+        np.testing.assert_allclose(observed, applied)
+
+    def assert_clock(run):
+        if legacy_switch:
+            assert run.grouping["t0_bin"] == 3
+            assert run.grouping["t0_policy"] == {"mode": "from_file"}
+            assert "effective_detector_t0_bins" not in run.grouping
+        else:
+            for key, value in clock.items():
+                assert run.grouping[key] == value
+        assert run.grouping["first_good_bin"] == (10 if legacy_switch else 13)
+        assert {"beta", "binning_mode", "bin0_us", "bin10_us"}.isdisjoint(run.grouping)
+
+    assert_clock(dataset.run)
+    saved = tmp_path / "clock.asymp"
+    save_project(window.collect_project_state(), saved)
+    reopened = MainWindow()
+    monkeypatch.setattr(reopened, "_load_file", sample_decoder(lambda _: deepcopy(measured)))
+    assert reopened._open_project_file(str(saved))
+    restored = reopened._data_browser.get_dataset(1277)
+    assert_clock(restored.run)
+    np.testing.assert_array_equal(restored.asymmetry, dataset.asymmetry)

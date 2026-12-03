@@ -124,14 +124,11 @@ run's own override draft, which profile edits never touch. Override drafts
 **accumulate** across the session — switching selection between the profile and
 several overrides never prompts, and each keeps its own in-progress edits.
 
-Press **Apply** to commit everything you have changed in one pass — the profile
-to every run following the profile, plus each edited override to its own run. When an
-override has pending edits the button names the blast radius, e.g.
-**"Apply (profile + 2 overrides)"**, and the **LOG** reports how many
-following runs the profile reached and which overrides were updated, for
-example::
-
-   Applied profile 'Silver TF' to 5 dataset(s); 1 override(s) untouched.
+Press **Apply** to commit the pending edits in one pass. Each override
+re-reduces its own run. A profile edit re-reduces that profile's followers.
+When the edits affect one override, the button reads **"Apply (1 override)"**.
+When the edits affect the profile and two overrides, it reads
+**"Apply (profile + 2 overrides)"**. The **LOG** reports which runs were updated.
 
 The only guard is closing the window with uncommitted changes, which prompts
 and lists exactly what would be lost. For the full editing model — the
@@ -161,9 +158,8 @@ Once released, a run's override is **edited in place**: select it in the scope
 panel and the editing-target strip switches to "Editing override for run N —
 this run only", the form seeds from that run's own grouping, and your edits go
 to a separate override draft. You can move freely between the profile and
-several overrides in one session, editing each in turn, and a single **Apply**
-commits them all — the profile to its following runs and every edited override
-to its own run.
+several overrides in one session. **Apply** commits your edits to those
+targets.
 
 .. _grouping-layout-editor:
 

@@ -29,7 +29,7 @@ _FILE_LAST_GOOD_BIN = 32
 _MANUAL_OFFSET = -3
 
 
-def _make_two_detector_run(seed: int = 2026) -> MuonDataset:
+def _make_two_detector_run(seed: int = 2026, *, run_number: int = 9002) -> MuonDataset:
     """Load physical good times on a seeded synthetic acquisition grid."""
     import h5py
 
@@ -49,7 +49,7 @@ def _make_two_detector_run(seed: int = 2026) -> MuonDataset:
         with h5py.File(path, "w") as handle:
             entry = handle.create_group("raw_data_1")
             entry.create_dataset("definition", data=b"muonTD")
-            entry.create_dataset("run_number", data=9002)
+            entry.create_dataset("run_number", data=run_number)
             entry.create_dataset("title", data=b"NeXus good-window calibration")
             detector = entry.create_group("instrument/detector_1")
             detector.create_dataset("counts", data=counts)

@@ -406,15 +406,18 @@ def timing_search_options(timing, run_number):
     )
 
 
-_STAGED_TIMING_FACTS = (
+_EFFECTIVE_CLOCK_FACTS = (
     EFFECTIVE_DETECTOR_T0_KEY,
-    "detector_t0_bins",
-    "detector_first_good_bins",
-    "detector_last_good_bins",
     "effective_t0_sources",
     "effective_t0_period",
     "t0_search_strategy",
     "t0_search_spread_bins",
+)
+_STAGED_TIMING_FACTS = (
+    *_EFFECTIVE_CLOCK_FACTS,
+    "detector_t0_bins",
+    "detector_first_good_bins",
+    "detector_last_good_bins",
     "t0_time_us",
 )
 RUN_TIMING_FACTS = (
@@ -424,6 +427,27 @@ RUN_TIMING_FACTS = (
     "period_t0_sources",
     "period_detector_t0_sources",
 )
+
+
+def retained_override_clock(source: dict, request: dict, *, source_policy: T0Policy) -> dict:
+    """Reuse the recorded detector clock on the same pair, period and anchor."""
+    if EFFECTIVE_DETECTOR_T0_KEY not in source or any(
+        source.get(key, default) != request.get(key, default)
+        for key, default in (
+            ("t0_bin", None),
+            ("groups", {}),
+            ("forward_group", 1),
+            ("backward_group", 2),
+            ("excluded_detectors", []),
+            ("period_mode", PeriodMode.RED),
+        )
+    ):
+        return {}
+    if source_policy.mode != T0Policy.from_dict(request.get("t0_policy")).mode:
+        return {}
+    return {key: source[key] for key in _EFFECTIVE_CLOCK_FACTS if key in source} | {
+        "t0_policy": source_policy.to_dict()
+    }
 
 
 def profile_broadcast_request(payload):
