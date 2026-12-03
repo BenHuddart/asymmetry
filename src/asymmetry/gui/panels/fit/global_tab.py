@@ -338,6 +338,7 @@ class FitLaunch:
     time_span: tuple[float, float] | None = None
     run_number: int | None = None
     batch_editor: BatchEditorIdentity | None = None
+    editor_pool: list[MuonDataset] | None = None  # Repooling replaces this list.
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1203,24 +1204,22 @@ class GlobalFitTab(FitTabBase):
             return SeriesCatalogue()
         return self._series_catalogue_provider()
 
-    def _tab_signature(self) -> str:
-        """Compare the current form with the recipe opened from a series."""
-        return json.dumps(
-            {
-                "model": self._composite_model.to_dict(),
-                "recipe": self.current_recipe(),
-                "members": sorted(int(ds.run_number) for ds in self._datasets),
-                "group": self._bound_group_id,
-            },
-            sort_keys=True,
-            default=str,
-        )
+    def _tab_signature(self, *, include_members: bool = True) -> str:
+        """Compare the form and, for series edits, its checked members."""
+        signature = {
+            "model": self._composite_model.to_dict(),
+            "recipe": self.current_recipe(),
+            "group": self._bound_group_id,
+        }
+        if include_members:
+            signature["members"] = sorted(int(ds.run_number) for ds in self._datasets)
+        return json.dumps(signature, sort_keys=True, default=str)
 
     def batch_editor_identity(self) -> BatchEditorIdentity:
         return BatchEditorIdentity(
             self._domain,
             self._open_series_id,
-            self._tab_signature(),
+            self._tab_signature(include_members=False),
             {int(ds.run_number): batch_input_key(ds) for ds in self._datasets},
         )
 
@@ -2684,7 +2683,9 @@ class GlobalFitTab(FitTabBase):
             return
 
         if self._fit_wizard_window is None:
-            self._fit_wizard_window = GlobalFitWizardWindow(self)
+            self._fit_wizard_window = GlobalFitWizardWindow(
+                self, apply_available=lambda: self._fit_worker is None
+            )
             self._fit_wizard_window.apply_assessment_requested.connect(
                 self._apply_fit_wizard_assessment
             )
@@ -3121,6 +3122,7 @@ class GlobalFitTab(FitTabBase):
             global_params=tuple(global_params),
             datasets=tuple(self._datasets),
             batch_editor=self.batch_editor_identity(),
+            editor_pool=self._datasets,
         )
 
         # A free Global parameter couples all runs into one minimisation.
@@ -3183,9 +3185,14 @@ class GlobalFitTab(FitTabBase):
     def _on_series_fit_progress(
         self, launch: FitLaunch, done: int, total: int, _message: str
     ) -> None:
+        editor = launch.batch_editor
         if (
-            self._results_card.tag_text() == "Fitting"
-            and launch.batch_editor == self.batch_editor_identity()
+            editor is not None
+            and self._results_card.tag_text() == "Fitting"
+            and self._datasets is launch.editor_pool
+            and self._domain == editor.domain
+            and self._open_series_id == editor.open_series_id
+            and self._tab_signature(include_members=False) == editor.recipe_key
         ):
             self._results_card.set_message(f"Fitting run {done} of {total}", tag="Fitting")
 

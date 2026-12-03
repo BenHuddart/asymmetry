@@ -1541,6 +1541,8 @@ After a batch or global fit completes:
   *M* **converged** and the reasons, and no series is recorded. A different
   Batch draft or saved series opened during the fit keeps its own setup and
   Results card, including a draft that follows the plot to another projection.
+  A fit that finishes after another saved series becomes active leaves that
+  series active on the plot and in the parameter trends.
   See :ref:`group-bound-series-staleness` in :doc:`parameter_trending`.
 * **Use as seeds** — enabled when the batch's own diagnostics find a cleaner
   descending-frequency ordering across the runs that fitted well — fills the

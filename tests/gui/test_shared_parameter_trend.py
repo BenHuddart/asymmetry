@@ -291,9 +291,10 @@ def test_batch_publication_remembers_launch_when_another_saved_series_opens(qapp
     fit_panel._global_tab._fit_btn.click()
     assert fit_panel._global_tab.wait_for_fit()
 
-    published_id = window._project_model.active_series_id(_FB)
-    assert published_id != alternate
-    published = window._project_model.batch(published_id)
+    assert window._project_model.active_series_id(_FB) == alternate
+    (published,) = [
+        series for series in window._project_model.batches.values() if series.batch_id != alternate
+    ]
     assert published.group_id == expected_group
     assert published.param_roles["Lambda"] == "global"
     assert published.fit_publication_id

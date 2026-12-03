@@ -1426,6 +1426,7 @@ class FitParametersPanel(QWidget):
         highlight_runs_by_id: dict[str, list[int]] | None = None,
         short_names_by_id: dict[str, str] | None = None,
         select_id: str | None = None,
+        preserve_selection: bool = False,
         global_params_by_id: dict[str, dict[str, dict[str, float]]] | None = None,
         file_params_by_id: dict[str, frozenset[str]] | None = None,
         knight_observables_by_id: dict[str, dict[str, str]] | None = None,
@@ -1460,10 +1461,7 @@ class FitParametersPanel(QWidget):
             absent from the map — and every caller that omits the argument —
             keeps its full name on the pill.
         select_id:
-            Optional ``batch_id`` to make the active selection (e.g. the
-            just-computed batch series). When present and still in the reloaded
-            set it overrides the "keep prior selection / fall back to newest"
-            default, so a freshly-recorded series is surfaced immediately.
+            Series to activate. With preserve_selection, keep surviving checked chips.
         phase_by_id:
             Optional ``batch_id → PhaseDecoration`` map for series bound to a
             phase group (Global Fit Wizard transitions, D1/D4); a series absent
@@ -1609,9 +1607,10 @@ class FitParametersPanel(QWidget):
         elif not self._group_fit_results:
             self._active_group_id = None
 
+        checked = self._selected_group_ids_from_buttons() if preserve_selection else []
         self._rebuild_group_buttons()
         if self._active_group_id:
-            self._set_selected_group_ids([self._active_group_id], emit=False)
+            self._set_selected_group_ids([self._active_group_id, *checked], emit=False)
         self._apply_group_selection_to_view(sync_active=False)
         # A custom/Angle x-axis left selected from a previous dataset has no values
         # for these rows; fall back to Auto so the new data gets a sensible axis.
