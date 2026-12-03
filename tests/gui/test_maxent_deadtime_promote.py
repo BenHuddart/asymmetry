@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from copy import deepcopy
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -19,9 +20,12 @@ from PySide6.QtWidgets import QApplication
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.project.schema import save_project
-from asymmetry.core.transform.deadtime import DeadtimeCalibration
+from asymmetry.core.transform import deadtime
+from asymmetry.core.transform.deadtime import DeadtimeCalibration, DeadtimeCalibrationFailure
+from asymmetry.core.utils.constants import MUON_LIFETIME_US
 from asymmetry.gui.mainwindow import MainWindow
 from tests.gui.source_replay import sample_decoder
+from tests.gui.test_gui_tasks import _wait_until
 
 
 @pytest.fixture
@@ -141,20 +145,104 @@ def test_maxent_apply_deadtime_requires_matching_acquisition(win, qapp) -> None:
     assert "dead_time_us" not in dataset.run.grouping
 
 
-def test_obsolete_calibration_completions_do_not_change_the_panel(win, monkeypatch):
-    win._current_dataset = _dataset(7)
-    win._maxent_deadtime._generation = 2
-    messages = []
-    monkeypatch.setattr(
-        win._maxent_panel, "set_deadtime_text", lambda *args, **kwargs: messages.append(args)
-    )
-    obsolete = DeadtimeCalibration((0.01, 0.02), (None, None), "maxent_fit", 7)
-    win._maxent_deadtime._finished(obsolete, generation=1, source_run=7)
-    win._maxent_deadtime._error("obsolete", generation=1)
-    win._maxent_deadtime._finished(None, generation=2, source_run=9)
-    win._maxent_deadtime._error("other run", generation=2)
-    assert win._maxent_deadtime._calibration is None
-    assert messages == []
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("empty", "Deadtime fit failed because no detector histograms are available."),
+        (
+            "short",
+            "Deadtime fit failed for detector 1 because at least 3 bins are required "
+            "in the fit window (found 2).",
+        ),
+        (
+            "no-positive",
+            "Deadtime fit failed for detector 2 because only 0 of 64 bins in the fit window "
+            "have positive counts (at least 3 required).",
+        ),
+        (
+            "invalid-optimiser",
+            "Deadtime fit failed for detector 1 because the optimiser did not return "
+            "a valid coefficient and uncertainty.",
+        ),
+        (
+            "validation",
+            "Deadtime fit failed: Deadtime correction rejected: good frames must be finite and > 0",
+        ),
+        ("success", "Fitted deadtime: mean 10.00 ns across 2 detector(s)."),
+    ],
+)
+def test_maxent_deadtime_displays_worker_outcome(win, monkeypatch, case, message):
+    dataset = _dataset()
+    win._current_dataset = dataset
+    run = dataset.run
+    true = 100 * np.exp(-dataset.time / MUON_LIFETIME_US)
+    coefficient_us = 0.01
+    for histogram in run.histograms:
+        scale = histogram.bin_width * run.grouping["good_frames"]
+        histogram.counts[:] = true / (1 + true * coefficient_us / scale)
+    if case == "empty":
+        run.histograms.clear()
+    elif case == "short":
+        run.grouping["last_good_bin"] = 1
+    elif case == "no-positive":
+        run.histograms[1].counts.fill(0)
+    elif case == "invalid-optimiser":
+        monkeypatch.setattr(deadtime, "_fit_deadtime_tau", lambda *args, **kwargs: None)
+    elif case == "validation":
+        run.grouping["good_frames"] = 0
+
+    panel = win._maxent_panel
+    panel._fit_deadtime_btn.click()
+    assert not panel._apply_deadtime_btn.isEnabled()
+    _wait_until(lambda: win._tasks.active_count == 0)
+
+    assert panel._deadtime_label.text() == message
+    assert panel._apply_deadtime_btn.isEnabled() is (case == "success")
+    calibration = win._maxent_deadtime.current_calibration()
+    if case == "success":
+        assert calibration.tau_us == pytest.approx((coefficient_us, coefficient_us), abs=1e-9)
+    else:
+        assert calibration is None
+
+
+@pytest.mark.parametrize("next_run", [7, 8], ids=["new-request", "new-run"])
+def test_obsolete_calibration_completions_do_not_change_the_panel(win, monkeypatch, next_run):
+    for run_number in (7, 8):
+        win._data_browser.add_dataset(_dataset(run_number))
+    win._data_browser.select_runs([7])
+    callbacks = []
+
+    def defer_fit(_task, **signals):
+        callbacks.append(signals)
+        return SimpleNamespace(cancel=lambda: None)
+
+    monkeypatch.setattr(win._tasks, "start", defer_fit)
+    panel = win._maxent_panel
+    panel._fit_deadtime_btn.click()
+    obsolete = callbacks[-1]
+    diagnostic = DeadtimeCalibrationFailure(1, "the fit window contains no positive counts")
+    old_calibration = DeadtimeCalibration((0.01, 0.02), (None, None), "maxent_fit", 7)
+    if next_run == 8:
+        win._data_browser.select_runs([next_run])
+        obsolete["on_finished"](diagnostic)
+        obsolete["on_finished"](old_calibration)
+        assert panel._deadtime_label.text() == ""
+        assert not panel._apply_deadtime_btn.isEnabled()
+
+    panel._fit_deadtime_btn.click()
+    current = callbacks[-1]
+    obsolete["on_finished"](diagnostic)
+    obsolete["on_finished"](old_calibration)
+    obsolete["on_error"]("obsolete input error")
+    assert panel._deadtime_label.text() == "Fitting deadtime…"
+    assert not panel._apply_deadtime_btn.isEnabled()
+
+    calibration = DeadtimeCalibration((0.02, 0.04), (None, None), "maxent_fit", next_run)
+    current["on_finished"](calibration)
+    obsolete["on_finished"](diagnostic)
+    assert win._maxent_deadtime.current_calibration() is calibration
+    assert panel._deadtime_label.text() == "Fitted deadtime: mean 30.00 ns across 2 detector(s)."
+    assert panel._apply_deadtime_btn.isEnabled()
 
 
 def test_promotion_reduces_only_the_active_run_and_reopens(win, monkeypatch, tmp_path):
@@ -241,8 +329,6 @@ def test_invalid_fitted_deadtime_keeps_the_live_reduction(win):
 
 
 def test_maxent_clears_deadtime_on_source_switch_and_project_reset(win, monkeypatch):
-    from types import SimpleNamespace
-
     first = _dataset(7)
     second = _dataset(8)
     for dataset in (first, second):

@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restore the **Single** fit range when reopening a project so the editor,
   refit and exported fit report agree.
 
+- **Fit deadtime** in MaxEnt explains why calibration failed and identifies
+  the first affected detector when available.
+
 - Fix a Qt error when switching to **MaxEnt** after opening **Fit**.
 
 - Fit-report, MaxEnt and NeXus save dialogs open in the last export folder,

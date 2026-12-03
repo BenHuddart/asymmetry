@@ -344,6 +344,7 @@ def _import_scenarios() -> None:
         lf_kt_series_plot,
         logbook_view,
         main_window,
+        maxent_deadtime_failure,
         maxent_ybco,
         muon_fluorine_pbf2,
         muonium_lf_component_info,
