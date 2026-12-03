@@ -99,8 +99,6 @@ def test_batch_completion_names_failures_and_stores_converged_members(
     mw, qapp, monkeypatch, failures, successful, completion
 ):
     panel, model = _batch_ready(mw, qapp)
-    mw._last_fit_chi2 = 1.25
-    mw._set_status_chi2(1.25)
     mw._clear_dirty()
 
     results_dict = {
@@ -163,14 +161,11 @@ def test_batch_completion_names_failures_and_stores_converged_members(
         } == dict.fromkeys(successful, 110.0)
         assert set(recorded.results_by_run) == set(successful)
         assert panel._member_results == results_dict
-        assert mw._last_fit_chi2 == 0.5
-        assert mw._status_chi2_label.text() == "χ²/ν = 0.50"
         assert mw._dirty
     else:
         assert not mw._project_model.batches
-        assert mw._last_fit_chi2 == 1.25
-        assert mw._status_chi2_label.text() == "χ²/ν = 1.25"
         assert not mw._dirty
+    assert not mw._status_chi2_label.text()
 
     log_messages = [
         line.partition("[FIT]  ")[2] for line in mw._log_panel.to_plain_text().splitlines()

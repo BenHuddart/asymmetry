@@ -1745,8 +1745,6 @@ class MainWindow(QMainWindow):
             self._status_chi2_label,
         )
 
-        self._last_fit_chi2: float | None = None
-
         # Seed the dock widths before the first visible layout.
         inspector_width = self._inspector_default_width()
         self.resizeDocks([self._dock_data_browser], [330], Qt.Orientation.Horizontal)
@@ -1920,6 +1918,7 @@ class MainWindow(QMainWindow):
         self._fit_panel.saved_fit_delete_requested.connect(self._on_saved_fit_delete_requested)
         self._fit_panel.single_dataset_bound.connect(self._sync_saved_fit_overlays)
         self._fit_panel.saved_fit_compare_requested.connect(self._on_saved_fit_compare_requested)
+        self._fit_panel.saved_fit_statistic_changed.connect(self._set_single_fit_status)
         self._fit_panel.batch_fit_range_changed.connect(self._on_batch_fit_range_changed)
         for _panel in (self._plot_panel, self._frequency_plot_panel):
             _panel.fit_range_guide_changed.connect(self._on_batch_fit_guide_changed)
@@ -8948,6 +8947,7 @@ class MainWindow(QMainWindow):
         self._grouped_display.cancel()
         self._frequency_overlay.hide()
         self.statusBar().clearMessage()
+        self._status_chi2_label.clear()
         view = self._plot_workspace.active_view()
         restored_fb = view == "fb_asymmetry" and self._activate_saved_fb_view()
         self._moment_readout.invalidate()
@@ -9007,6 +9007,8 @@ class MainWindow(QMainWindow):
         self._sync_raw_counts_action(view)
         self._apply_inspector_for_domain(view)
         self._update_status_selection()
+        if view == "fb_asymmetry":
+            self._fit_panel.refresh_saved_fits()
         time_views = {
             "fb_asymmetry": "Viewing run",
             "groups": "Viewing individual groups for run",
@@ -9112,12 +9114,9 @@ class MainWindow(QMainWindow):
             # run the active series also covers (D5).
             panel.set_shown_fits(run_number, ["single"])
         if panel is self._frequency_plot_panel:
-            self._last_fit_chi2 = None
             statistic = fit_statistic_text(fit_result_summary(fit_result), ".4f")
         else:
-            self._last_fit_chi2 = float(fit_result.reduced_chi_squared)
-            statistic = f"χ²ᵣ = {format_fit_statistic(self._last_fit_chi2, '.4f')}"
-        self._set_status_chi2(self._last_fit_chi2)
+            statistic = f"χ²ᵣ = {format_fit_statistic(fit_result.reduced_chi_squared, '.4f')}"
         self._record_single_fit_slot(fit_result, source)
         self._log_panel.log(f"Fit completed: {statistic}", tag="fit")
 
@@ -10602,7 +10601,10 @@ class MainWindow(QMainWindow):
         """Locate saved fits for the run and projection bound to Single."""
         rep_type = self._active_representation_type()
         run_number = self._single_fit_run_number()
-        if rep_type is None or run_number is None or self._fit_panel.single_dataset() is None:
+        if rep_type is None or run_number is None:
+            return None
+        dataset = self._fit_panel.single_dataset()
+        if dataset is None or dataset.run_number != run_number:
             return None
         representation = self._project_model.representation(run_number, rep_type)
         if representation is None:
@@ -12110,16 +12112,13 @@ class MainWindow(QMainWindow):
             return
 
         if is_frequency_fit:
-            self._last_fit_chi2 = None
             summaries = [fit_result_summary(payload[0]) for payload in successful_results]
             statistic = reduced_statistic_summary(summaries, mean=True)
         else:
             avg_chi2r = (
                 sum(payload[0].reduced_chi_squared for payload in successful_results) / n_datasets
             )
-            self._last_fit_chi2 = float(avg_chi2r)
             statistic = f"average χ²ᵣ = {format_fit_statistic(avg_chi2r, '.3f')}"
-        self._set_status_chi2(self._last_fit_chi2)
         if failure_summary:
             if statistic:
                 self._log_panel.log(statistic, tag="fit")
@@ -14049,12 +14048,12 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_browser_dock_header"):
             self._browser_dock_header.set_meta(f"{n_sel} of {n_total} selected" if n_total else "")
 
-    def _set_status_chi2(self, value: float | None) -> None:
-        """Show the latest reduced χ² on the status bar (design handoff)."""
-        label = getattr(self, "_status_chi2_label", None)
-        if label is None:
-            return
-        label.setText("" if value is None else f"χ²/ν = {format_fit_statistic(value, '.2f')}")
+    def _set_single_fit_status(self, statistic: str) -> None:
+        """Show the bound Single fit's statistic in views with a Single fit surface."""
+        view = self._plot_workspace.active_view()
+        self._status_chi2_label.setText(
+            statistic if view in {"fb_asymmetry", "frequency", "maxent"} else ""
+        )
 
     def _set_status_state(self, text: str) -> None:
         """Update the status-bar state dot (● Idle / ● Computing …)."""
@@ -15259,8 +15258,7 @@ class MainWindow(QMainWindow):
         # A fresh/cleared session is complete by definition; a later cancelled
         # restore re-sets this before any save can see it.
         self._project_load_incomplete = False
-        self._last_fit_chi2 = None
-        self._set_status_chi2(None)
+        self._status_chi2_label.clear()
         self._frequency_spectra_by_run = {}
         self._frequency_spectra_by_rep = {
             RepresentationType.FREQ_FFT: self._frequency_spectra_by_run,

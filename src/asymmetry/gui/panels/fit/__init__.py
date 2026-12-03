@@ -16,7 +16,8 @@ from .global_tab import (
     SeriesMenuEntry,
 )
 from .panel import FitPanel
-from .single_tab import SavedFitCatalogue, SavedFitEntry, SingleFitTab
+from .saved_fit_catalogue import SavedFitCatalogue, SavedFitEntry
+from .single_tab import SingleFitTab
 from .tab_base import (
     _PARAM_BATCH_ROLE_DATA,
     _SINGLE_PARAM_BATCH_COLUMN,

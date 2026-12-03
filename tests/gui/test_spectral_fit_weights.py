@@ -68,6 +68,10 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     )
     assert "Unit weights" in single._results_card.content_html()
     assert "Residual sum of squares" in single._results_card.content_html()
+    assert single._chi2_chip.text().startswith("Residual sum of squares ")
+    assert window._status_chi2_label.text() == (
+        f"Residual sum of squares = {single_result.chi_squared:.2f}"
+    )
 
     monkeypatch.setattr(asymmetry, "__version__", "0.30.0")
     window._fit_panel.restore_ui_state({"active_tab_index": 1})
@@ -175,7 +179,12 @@ def test_gui_fft_weights_follow_positive_bins_when_window_changes(computed_fft, 
         expected = np.sum((fit.residuals / positive[wanted]) ** 2)
         assert fit.chi_squared == pytest.approx(expected / spectrum.metadata["fourier_padding"])
         assert fit.input_attribution["spectral_weighting"]["policy"] == expected_policy
-        assert fit_result_summary(fit)["quality"] is None
+        summary = fit_result_summary(fit)
+        assert summary["quality"] is None
+        reduced = summary["reduced_chi_squared"]
+        expected_status = "unavailable" if reduced is None else f"{reduced:.2f}"
+        assert single._chi2_chip.text().startswith("Approximate χ²/ν ")
+        assert window._status_chi2_label.text() == f"Approximate χ²/ν = {expected_status}"
         assert fit.uncertainties["nu0"] > 0
         used_weights = dict(zip(fit.residual_time, fit.residual_sigma, strict=True))
         if prior_weights is not None:

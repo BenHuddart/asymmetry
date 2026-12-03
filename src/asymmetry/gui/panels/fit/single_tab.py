@@ -5,7 +5,6 @@ import functools
 import html
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QSettings, Qt, Signal
@@ -76,6 +75,7 @@ from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 
 from .carry_forward import CarrySource
 from .result_readout import fit_statistic_text, saved_fit_results_snapshot
+from .saved_fit_catalogue import SavedFitCatalogue, SavedFitEntry
 from .tab_base import (
     USER,
     FitParameterTable,
@@ -120,29 +120,6 @@ SEND_TO_BATCH_ACTION = "Send to Batch →"
 _SAVED_FIT_SELECTOR_MAX_CHARS = 34
 
 
-@dataclass(frozen=True)
-class SavedFitEntry:
-    """One saved fit on the bound run, as the Saved fits row lists it."""
-
-    fit_id: str
-    name: str
-    detail: str
-    identity: str
-    slot: FitSlot
-    stale_reason: str = ""
-
-
-@dataclass(frozen=True)
-class SavedFitCatalogue:
-    """The bound run's saved fits and the open one, as the host answers them."""
-
-    entries: tuple[SavedFitEntry, ...] = ()
-    open_id: str | None = None
-
-    def open_entry(self) -> SavedFitEntry | None:
-        return next((entry for entry in self.entries if entry.fit_id == self.open_id), None)
-
-
 class SingleFitTab(FitTabBase):
     """Single dataset fitting interface.
 
@@ -173,6 +150,7 @@ class SingleFitTab(FitTabBase):
     saved_fit_rename_requested = Signal(str, str)
     saved_fit_delete_requested = Signal(str)
     saved_fit_compare_requested = Signal()
+    saved_fit_statistic_changed = Signal(str)
     field_direction_answered = Signal(object, object)
 
     def __init__(
@@ -397,6 +375,7 @@ class SingleFitTab(FitTabBase):
             else SavedFitCatalogue()
         )
         self._refresh_saved_fits_row()
+        self.saved_fit_statistic_changed.emit(self._saved_fits.statistic_text())
 
     def note_fit_saved(self) -> None:
         """The host saved this tab's fit: ``New fit`` is spent, the list has changed."""
@@ -594,11 +573,9 @@ class SingleFitTab(FitTabBase):
         """Use the catalogue's Historical decision for the open slot's read-out."""
         self._last_fit_result = self._pull_fit_input = None
         self._update_card_actions()
-        entry = self._saved_fits.open_entry()
+        slot = self._saved_fits.applicable_slot()
         self._show_fit_verdict(
-            saved_fit_results_snapshot(entry.slot, run=self._run_label())
-            if entry is not None and not entry.stale_reason
-            else None
+            saved_fit_results_snapshot(slot, run=self._run_label()) if slot is not None else None
         )
 
     def _show_fit_verdict(self, snapshot: FitResults | None) -> None:

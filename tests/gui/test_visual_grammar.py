@@ -130,10 +130,7 @@ def test_panel_primary_actions_carry_the_treatment(win: MainWindow) -> None:
 def test_status_bar_has_state_dot_and_chi2_slot(win: MainWindow) -> None:
     assert win._status_state_label.text() == "● Idle"
     assert win._status_chi2_label.text() == ""
-    win._set_status_chi2(1.0432)
-    assert win._status_chi2_label.text() == "χ²/ν = 1.04"
-    win._set_status_chi2(None)
-    assert win._status_chi2_label.text() == ""
+    assert win._status_chi2_label in win._status_labels
     win._set_status_state("Computing MaxEnt…")
     assert win._status_state_label.text() == "● Computing MaxEnt…"
     win._set_status_state("Idle")
@@ -142,7 +139,7 @@ def test_status_bar_has_state_dot_and_chi2_slot(win: MainWindow) -> None:
 
 def test_cursor_coords_do_not_duplicate_chi2(win: MainWindow) -> None:
     """χ²/ν lives in its own label; the coords read-out must not repeat it."""
-    win._last_fit_chi2 = 1.23
+    win._status_chi2_label.setText("χ²/ν = 1.23")
     win._on_cursor_coords_changed({"x": 3.4, "y": 12.8})
     assert "χ²" not in win._status_coords_label.text()
 
@@ -169,13 +166,6 @@ def test_cursor_readout_clears_on_none(win: MainWindow) -> None:
     assert win._status_coords_label.text()
     win._on_cursor_coords_changed(None)
     assert win._status_coords_label.text() == ""
-
-
-def test_clear_all_state_resets_chi2(win: MainWindow) -> None:
-    win._set_status_chi2(2.5)
-    win._clear_all_state()
-    assert win._status_chi2_label.text() == ""
-    assert win._last_fit_chi2 is None
 
 
 def test_sync_available_views_preserves_reconstruction(win: MainWindow, qapp: QApplication) -> None:
