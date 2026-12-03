@@ -101,6 +101,7 @@ from asymmetry.core.transform.corrections import reference_observation_metadata
 from asymmetry.core.transform.deadtime import file_deadtime_table
 from asymmetry.core.transform.grouping import InvalidGroupingError, independent_pair_indices
 from asymmetry.core.transform.reference_scale import ReferenceExposure
+from asymmetry.core.transform.t0 import EFFECTIVE_DETECTOR_T0_KEY
 from asymmetry.core.utils.constants import PeriodMode
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.widgets import (
@@ -1722,16 +1723,7 @@ class GroupingDialog(TimingControls, QDialog):
         self._override_drafts[int(run_number)] = payload
 
     def _sync_draft_from_form(self) -> None:
-        """Lift the current form payload back into the current target's payload.
-
-        Called before the target is read (Apply, preset refresh, profile
-        switch). Also refreshes the preset dropdown / clears a stale preset
-        marker when the groups have drifted from the named preset.
-
-        When an overridden run is the editing target the profile draft is left
-        untouched: the form payload is captured into that run's override draft so
-        Apply can write it back to the overridden run alone.
-        """
+        """Save the live form into its draft and clear any stale preset marker."""
         self._refresh_preset_selection()
         payload = self._current_grouping_payload()
         target = self._editing_target()
@@ -1929,13 +1921,7 @@ class GroupingDialog(TimingControls, QDialog):
         self._reseed_form_from_draft()
 
     def _on_rename_profile(self) -> None:
-        """Rename the current draft profile (first-class, committed on Apply).
-
-        When the draft corresponds to a stored profile, the original stored
-        name is remembered in ``_renamed_from`` so Apply replaces the stored
-        profile in place and the main window rewrites every run's assignment —
-        rather than saving a second profile under the new name.
-        """
+        """Rename the draft and retain the stored name for assignment updates on Apply."""
         from PySide6.QtWidgets import QInputDialog
 
         name, accepted = QInputDialog.getText(
@@ -2730,12 +2716,11 @@ class GroupingDialog(TimingControls, QDialog):
         mode = self._current_t0_mode()
         self._t0_spin.setReadOnly(mode != "manual")
         self._find_t0_btn.setEnabled(mode == "manual")
-        if mode == "from_file":
-            self._seed_t0_spin_from_preview()
-        elif mode == "auto_detect":
-            self._seed_t0_spin_from_detection()
-        # Manual leaves the spin alone: it already holds the resolved absolute
-        # bin (_seed_t0_mode_from_draft) or the user's own edit.
+        if not self._retained_override_clock():
+            if mode == "from_file":
+                self._seed_t0_spin_from_preview()
+            elif mode == "auto_detect":
+                self._seed_t0_spin_from_detection()
         self._refresh_t0_line()
 
     def _file_common_t0_for_preview_run(self) -> int:
@@ -3045,10 +3030,11 @@ class GroupingDialog(TimingControls, QDialog):
                 {
                     "deadtime_method": "estimate",
                     "deadtime_estimated_us": tau_us,
-                    "deadtime_reference_run": int(self._reference_dataset.run_number),
-                    "dead_time_us": [] if tau_us is None else [tau_us] * n_histograms,
+                    "dead_time_us": [tau_us] * n_histograms,
                 }
             )
+            if self._deadtime_source_run is not None:
+                payload["deadtime_reference_run"] = self._deadtime_source_run
             return payload
 
         return None
@@ -3071,7 +3057,7 @@ class GroupingDialog(TimingControls, QDialog):
             manual_values_us=list(self._deadtime_manual_values_us),
             manual_method=self._deadtime_manual_method,
             estimated_us=self._deadtime_estimated_us,
-            source_run=self._deadtime_source_run or reference_run_number,
+            source_run=self._deadtime_source_run,
             source_runs=self._deadtime_source_runs(),
             reference_run_number=reference_run_number,
             peak_rates_per_us=peak_rates,
@@ -3779,29 +3765,27 @@ class GroupingDialog(TimingControls, QDialog):
             metadata=metadata, grouping=run.grouping, instrument_choice=run.instrument_choice
         )
         self._sync_compare_surfaces()
-        searches = self._preview_timing_searches(automatic=profile.t0_policy.mode == "auto_detect")
-        if searches is None:
-            pane.show_error("Automatic t0 pending raw-channel search.")
-            return
-        pane.request_preview_from_profile(
-            timing_searches=searches,
-            pulse_check=self._preview_pulse_check(),
-            profile=profile,
+        preview = dict(
             run=run,
             facility=facility,
             facts=self._preview_facts(payload),
             compare_stage=self._compare_stage,
             resolved_reference=reference,
+            pulse_check=self._preview_pulse_check(),
         )
+        if EFFECTIVE_DETECTOR_T0_KEY in payload:
+            pane.request_preview(
+                histograms=run.histograms, grouping=run.grouping | payload, **preview
+            )
+            return
+        searches = self._preview_timing_searches(automatic=profile.t0_policy.mode == "auto_detect")
+        if searches is None:
+            pane.show_error("Automatic t0 pending raw-channel search.")
+            return
+        pane.request_preview_from_profile(timing_searches=searches, profile=profile, **preview)
 
     def _preview_facts(self, payload: dict[str, Any]) -> PreviewFacts:
-        """What the preview's status strip states about the curve it draws (D1).
-
-        Read from the *same* payload the previewed profile is built from, so the
-        strip can never name a different pair or binning than the curve beside
-        it. In vector mode only the primary projection — the pair the payload's
-        forward/backward groups resolve to — is previewed, so the strip says which.
-        """
+        """Describe the preview using the same pair and binning as its reduction."""
         names = payload["group_names"]
         pair = (int(payload["forward_group"]), int(payload["backward_group"]))
         return PreviewFacts(
@@ -5005,7 +4989,7 @@ class GroupingDialog(TimingControls, QDialog):
             if self._alpha_correction_digest is not None:
                 alpha_provenance["alpha_correction_digest"] = self._alpha_correction_digest
 
-        return (
+        payload = (
             {
                 "groups": {
                     gid: shift_channel_entries(values, 1) for gid, values in self._groups.items()
@@ -5052,6 +5036,8 @@ class GroupingDialog(TimingControls, QDialog):
             | {"projections": self._projection_payload(canonical)}
             | deadtime_payload
         )
+
+        return payload | self._retained_override_clock(payload)
 
     def _good_window_policy_payload(self) -> dict[str, Any]:
         """Carry the profile policy alongside its resolved preview coordinates."""

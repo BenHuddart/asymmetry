@@ -4215,8 +4215,7 @@ class MainWindow(QMainWindow):
                 reduced_moves if moved_followers or reassigned_runs else None,
                 failed={number for number, _ in assignment_failures},
             )
-
-        elif profile_result and profile_result.get("newly_released"):
+        elif profile_result and profile_result.get("store_profile", True):
             with QSignalBlocker(self._data_browser):
                 self._data_browser._rebuild_table()
 

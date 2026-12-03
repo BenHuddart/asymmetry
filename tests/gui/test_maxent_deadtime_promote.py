@@ -205,6 +205,10 @@ def test_promotion_reduces_only_the_active_run_and_reopens(win, monkeypatch, tmp
             np.testing.assert_array_equal(histogram.counts, 100)
 
     assert_correction(active)
+    assert "Re-reduced run 1277" in win._maxent_panel._deadtime_label.text()
+    win._data_browser.select_runs([1278])
+    assert win._maxent_panel._deadtime_label.text() == ""
+    win._data_browser.select_runs([1277])
     project = tmp_path / "maxent.asymp"
     save_project(win.collect_project_state(), project)
     reopened = MainWindow()

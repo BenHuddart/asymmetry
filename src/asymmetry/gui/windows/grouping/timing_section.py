@@ -19,6 +19,7 @@ from asymmetry.core.io.periods import (
     select_period_grouping,
     selected_period_index,
 )
+from asymmetry.core.project.grouping_timing import retained_override_clock
 from asymmetry.core.project.profiles import run_file_good_window
 from asymmetry.core.transform.constituent_counts import active_acquisitions
 from asymmetry.core.transform.corrections import reference_observation_metadata
@@ -79,6 +80,26 @@ class TimingControls:
             ),
         )
 
+    def _retained_override_clock(self, grouping: dict | None = None) -> dict:
+        if (
+            self._editing_target() == "profile"
+            or EFFECTIVE_DETECTOR_T0_KEY not in self._run.grouping
+        ):
+            return {}
+        if grouping is None:
+            grouping = self._t0_assessment_grouping(
+                excluded=self._exclusion_payload()["excluded_detectors"]
+            )
+        return retained_override_clock(
+            self._run.grouping,
+            {
+                "t0_bin": self._effective_t0_for_preview_run(),
+                "t0_policy": {"mode": self._current_t0_mode()},
+                "period_mode": self._current_period_mode(),
+                **grouping,
+            },
+        )
+
     def _good_window_grouping(self, *, inspect_file: bool = False) -> dict[str, Any]:
         """Map the live selected channels using acquired facts and cached timing."""
         run = self._t0_preview_run()
@@ -101,6 +122,8 @@ class TimingControls:
         for key in ("t0_source", "detector_t0_sources"):
             if key in run_grouping:
                 grouping[key] = run_grouping[key]
+        if clock := self._retained_override_clock(grouping):
+            return grouping | clock | {"t0_bin": self._effective_t0_for_preview_run()}
         try:
             resolve_selected_timing(
                 run.histograms,
@@ -411,14 +434,15 @@ class TimingControls:
         )
         self._t0_search_cache[key] = result
         if key in {self._t0_cache_key(mode) for mode in self._timing_period_modes()}:
-            if self._current_t0_mode() == "auto_detect":
-                self._seed_t0_spin_from_detection()
-            elif self._current_t0_mode() == "from_file":
-                self._seed_t0_spin_from_preview()
-            elif unchanged_manual:
-                self._set_t0_spin_bin(
-                    self._timing_base_for_preview_run() + int(policy.offset_bins or 0)
-                )
+            if not self._retained_override_clock():
+                if self._current_t0_mode() == "auto_detect":
+                    self._seed_t0_spin_from_detection()
+                elif self._current_t0_mode() == "from_file":
+                    self._seed_t0_spin_from_preview()
+                elif unchanged_manual:
+                    self._set_t0_spin_bin(
+                        self._timing_base_for_preview_run() + int(policy.offset_bins or 0)
+                    )
             self._refresh_preview()
         else:
             self._refresh_t0_line()

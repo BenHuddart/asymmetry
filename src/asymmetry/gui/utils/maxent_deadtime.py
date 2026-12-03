@@ -28,7 +28,7 @@ class MaxEntDeadtimeFit:
         if self._context is not None:
             self._generation += 1
             self._context = self._calibration = None
-            self._panel.set_deadtime_text("")
+        self._panel.set_deadtime_text("")
 
     def _is_current(self):
         dataset = self._active_dataset()
@@ -75,7 +75,7 @@ class MaxEntDeadtimeFit:
         )
 
     def _completion_is_current(self, generation):
-        if generation != self._generation:
+        if generation != self._generation or self._context is None:
             return False
         self._worker = None
         if not self._is_current():

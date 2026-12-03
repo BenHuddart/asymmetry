@@ -655,8 +655,9 @@ run. The log names the updated runs. Followers are re-reduced when you edit
 their profile or apply it from the profile editor.
 
 For an override, **t_good Offset** is relative to that run's :math:`t_0`, and
-**Last Good Bin** uses the displayed bin-number convention. Both values stay
-with the run when you save the project.
+**Last Good Bin** uses the displayed bin-number convention. Editing the window
+keeps the run's detector time-zero alignment and the source of any estimated
+deadtime. The project saves these values with the run.
 
 .. image:: /_generated/screenshots/grouping_window_override_apply.png
    :alt: Grouping with a run override selected and the Apply (1 override) button.
