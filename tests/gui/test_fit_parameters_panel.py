@@ -869,22 +869,18 @@ def test_copy_table_tsv_writes_the_data_columns(panel: FitParametersPanel, qapp)
 
 def test_long_parameter_name_does_not_widen_the_rail(panel: FitParametersPanel) -> None:
     long_name = "A_extremely_long_parameter_name_that_would_overflow_the_dock"
-    panel._rows = [
-        _FitRow(
-            run_number=1,
-            run_label="1",
-            field=100.0,
-            temperature=10.0,
-            values={long_name: 0.2},
-            errors={long_name: 0.01},
-        ),
-    ]
-    panel._varying_params = [long_name]
-    panel._rebuild_y_controls()
-    # The chip carries the full label on hover, and the card's name label elides
-    # rather than imposing its text width as a minimum.
+    widths = []
+    for name in ("ControlParameter", long_name):
+        for row in panel._rows:
+            row.values[name] = row.values["Lambda"]
+            row.errors[name] = row.errors["Lambda"]
+        panel._varying_params = [name]
+        panel._rebuild_y_controls()
+        title_width = card(panel, name)._name_label.minimumSizeHint().width()
+        assert title_width > 0
+        widths.append((title_width, panel.minimumSizeHint().width()))
+    assert widths[0] == widths[1]
     assert panel._y_chips[long_name].toolTip() == _format_param_label(long_name)
-    assert card(panel, long_name)._name_label.minimumSizeHint().width() == 0
 
 
 def _accept_message_box(

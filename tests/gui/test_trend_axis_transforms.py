@@ -23,6 +23,7 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterModelFitResult,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
 from asymmetry.gui.panels.fit_parameters_panel import (
     FitParametersPanel,
     _FitRow,
@@ -426,6 +427,66 @@ def test_tsv_export_transformed_columns_and_provenance(qapp, tmp_path, monkeypat
     assert float(body[0][b2_col]) == pytest.approx(1.0)
 
 
+def test_saved_custom_transforms_export_full_headings_and_uncertainties(
+    qapp, tmp_path, monkeypatch
+):
+    panel = _panel_with_rows(_lambda_series([100.0, 200.0], [0.3, 0.2]))
+    x_expression = "log(1 + x**2 / 123456.789) + sqrt(1 + x / 98765.4321)"
+    y_expression = "8.9*((x-(0.0))/0.2123456789012345)**(1/0.8765432109876543)"
+    panel._set_x_transform(AxisTransform.custom(x_expression))
+    panel._set_y_transform("Lambda", AxisTransform.custom(y_expression))
+    before = _export_tsv(panel, tmp_path / "original.tsv", monkeypatch)
+    comments, header, body = before
+    assert f"# X transform: {x_expression}" in comments
+    assert f"# Y transform [Lambda]: {y_expression}" in comments
+    x_header = "log(1 + [B (G)]**2 / 123456.789) + sqrt(1 + [B (G)] / 98765.4321)"
+    y_header = "8.9*(([λ (µs⁻¹)]-(0.0))/0.2123456789012345)**(1/0.8765432109876543)"
+    assert header == [
+        "Run",
+        "B (G)",
+        "T (K)",
+        "Lambda (µs⁻¹)",
+        "err_Lambda (µs⁻¹)",
+        "reduced_chi2",
+        "chi2",
+        x_header,
+        y_header,
+        f"err_{y_header}",
+    ]
+    fields = np.array([100.0, 200.0])
+    rates = np.array([0.3, 0.2])
+    np.testing.assert_array_equal(
+        [row[:5] for row in body],
+        [
+            ["1", "100", "10", "0.3", "0.02"],
+            ["2", "200", "10", "0.2", "0.02"],
+        ],
+    )
+    transformed_field = np.log1p(fields**2 / 123456.789) + np.sqrt(1 + fields / 98765.4321)
+    density = 8.9 * (rates / 0.2123456789012345) ** (1 / 0.8765432109876543)
+    density_error = 0.02 * density / (0.8765432109876543 * rates)
+    np.testing.assert_allclose(
+        np.array([row[-3:] for row in body], dtype=float),
+        np.column_stack((transformed_field, density, density_error)),
+        rtol=5e-6,
+    )
+
+    path = tmp_path / "trend.asymp"
+    save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": [],
+            "fit_parameters_state": panel.get_state(),
+        },
+        path,
+    )
+    restored = FitParametersPanel()
+    restored.restore_state(load_project(path)["fit_parameters_state"])
+    assert restored._x_transform.expression_text == x_expression
+    assert restored._y_transform_for("Lambda").expression_text == y_expression
+    assert _export_tsv(restored, tmp_path / "reopened.tsv", monkeypatch) == before
+
+
 def test_tsv_export_carries_one_column_pair_and_comment_per_lens(qapp, tmp_path, monkeypatch):
     panel = _two_param_panel()
     panel._set_y_transform("Lambda", AxisTransform.preset("reciprocal"))
@@ -814,8 +875,6 @@ def test_width_history_survives_changed_lens_and_restore_without_fitting(
     panel._set_y_transform("Lambda", AxisTransform.identity())
     state = panel.get_state()
     forbid_trend_optimization(monkeypatch)
-    from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
-
     path = tmp_path / "width-history.asymp"
     save_project(
         {"schema_version": CURRENT_SCHEMA_VERSION, "datasets": [], "fit_parameters_state": state},

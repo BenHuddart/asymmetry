@@ -49,6 +49,7 @@ from asymmetry.gui.styles.widgets import (
     verdict_chip_qss,
 )
 from asymmetry.gui.widgets.elided_label import ElidedLabel
+from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 
 __all__ = [
@@ -74,6 +75,7 @@ _FOCUS_GLYPH = "⤢"
 _UNFOCUS_GLYPH = "⤡"
 #: Transform button's resting label — the identity lens has no formula to show.
 _IDENTITY_TRANSFORM_LABEL = "ƒ"
+_HEADER_TITLE_MIN_CHARS = 6
 
 #: Collapsed-card sparkline width, in average characters of the live application
 #: font (its height is one table row), so the glyph tracks the UI zoom.
@@ -248,7 +250,7 @@ class ParameterCard(QFrame):
         self._swatch.setFixedSize(_SWATCH_SIZE, _SWATCH_SIZE)
         header_layout.addWidget(self._swatch)
 
-        self._name_label = ElidedLabel(label, self._header)
+        self._name_label = ElidedLabel(label, self._header, minimum_chars=_HEADER_TITLE_MIN_CHARS)
         # ElidedLabel paints its own text, so its colour comes from the pen, not
         # from a QSS `color:` rule; the weight still rides on the widget font.
         self._name_label.set_pen_color(tokens.TEXT)
@@ -272,7 +274,7 @@ class ParameterCard(QFrame):
         self.log_check.toggled.connect(self._on_log_toggled)
         header_layout.addWidget(self.log_check)
 
-        self.transform_button = QToolButton(self._header)
+        self.transform_button = ElidedToolButton(self._header, minimum_caption="1/y")
         self.transform_button.setText(_IDENTITY_TRANSFORM_LABEL)
         self.transform_button.setToolTip("Transform this parameter's y axis")
         self.transform_button.clicked.connect(self._on_transform_clicked)
