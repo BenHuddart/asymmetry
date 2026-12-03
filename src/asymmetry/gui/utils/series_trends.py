@@ -8,6 +8,7 @@ import numpy as np
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.project.grouping_timing import normalize_grouping_axis
+from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.representation.series import PARAM_ROLES, FitSeries
 from asymmetry.core.transform.preparation import wizard_observation_identity
 
@@ -41,6 +42,7 @@ class BatchEditorIdentity:
     """Snapshot of the Batch editor and the represented inputs it describes."""
 
     domain: str
+    representation: RepresentationType | None
     open_series_id: str | None
     recipe_key: str
     inputs: Mapping[int, tuple[str | None, str]]

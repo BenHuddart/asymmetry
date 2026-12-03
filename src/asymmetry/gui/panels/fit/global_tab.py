@@ -93,6 +93,7 @@ from asymmetry.core.fitting.spectral import (
 )
 from asymmetry.core.fitting.spectral_weights import spectral_weighting_detail
 from asymmetry.core.fitting.strong_collision import EvaluationWorkLimitError
+from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.representation.naming import format_run_range
 from asymmetry.core.representation.series import FitSeries, normalise_recipe
 from asymmetry.core.transform.preparation import wizard_observation_identity
@@ -461,13 +462,10 @@ class GlobalFitTab(FitTabBase):
 
         self._fit_engine = FitEngine()
         self._domain = "time"
+        self._batch_representation_provider: Callable[[], RepresentationType | None] = lambda: None
         self._datasets = []  # Will be set by parent (the *included* member subset)
         self._current_dataset: MuonDataset | None = None
-        # Batch-member pool + per-member exclusions (D1). ``_member_pool`` is the
-        # full candidate set shown in the member list; ``_datasets`` is the pool
-        # minus the runs the user has unchecked (``_excluded_runs``) — the fit runs
-        # over ``_datasets`` only. On the runs surface these track the member list;
-        # the groups surface (D8) ignores them entirely.
+        # Run fits use the members in the pool whose checkboxes remain selected.
         self._member_pool: list[MuonDataset] = []
         self._excluded_runs: set[int] = set()
         #: Runs listed in the member list but unable to join, by why — a run
@@ -1215,9 +1213,15 @@ class GlobalFitTab(FitTabBase):
             signature["members"] = sorted(int(ds.run_number) for ds in self._datasets)
         return json.dumps(signature, sort_keys=True, default=str)
 
+    def set_batch_representation_provider(
+        self, provider: Callable[[], RepresentationType | None]
+    ) -> None:
+        self._batch_representation_provider = provider
+
     def batch_editor_identity(self) -> BatchEditorIdentity:
         return BatchEditorIdentity(
             self._domain,
+            self._batch_representation_provider(),
             self._open_series_id,
             self._tab_signature(include_members=False),
             {int(ds.run_number): batch_input_key(ds) for ds in self._datasets},
@@ -1549,12 +1553,7 @@ class GlobalFitTab(FitTabBase):
     # ── The selection hint (D7) ────────────────────────────────────────────
 
     def note_selection_differs(self, run_numbers: Sequence[int]) -> None:
-        """Say that the browser selection is not what this tab is fitting (D7).
-
-        A selection change never rewrites an open series, so the hint offers the
-        three ways out instead. A selection that matches the open series' members
-        is not a difference and takes the hint down again.
-        """
+        """Offer actions when the selection differs from the open series."""
         selected = sorted({int(run) for run in run_numbers})
         members = sorted(int(ds.run_number) for ds in self._datasets)
         if not selected or selected == members:
@@ -1708,13 +1707,7 @@ class GlobalFitTab(FitTabBase):
         datasets: list[MuonDataset],
         unavailable: Mapping[int, str] = NO_UNAVAILABLE,
     ) -> None:
-        """Set the datasets for global fitting.
-
-        On the runs surface this becomes the batch-member *pool*: every member
-        starts included, prior exclusions are cleared (a new member set is a fresh
-        ad-hoc batch), and the include-checkbox list is repopulated, with the
-        *unavailable* runs listed disabled.
-        """
+        """Start an ad-hoc batch with all available members included."""
         self.members_changed.emit()
         self._datasets = list(datasets or [])
         if self._member_kind == "runs":
@@ -1868,7 +1861,12 @@ class GlobalFitTab(FitTabBase):
         self, missing_run_numbers: list[int], cached_count: int
     ) -> None:
         """Show an actionable status for selected runs without cached spectra."""
-        if self._fit_worker is not None or self._domain != "frequency" or not missing_run_numbers:
+        if (
+            self._fit_worker is not None
+            or self._open_series_id is not None
+            or self._domain != "frequency"
+            or not missing_run_numbers
+        ):
             return
         preview = ", ".join(str(run_number) for run_number in missing_run_numbers[:8])
         if len(missing_run_numbers) > 8:
@@ -3191,6 +3189,7 @@ class GlobalFitTab(FitTabBase):
             and self._results_card.tag_text() == "Fitting"
             and self._datasets is launch.editor_pool
             and self._domain == editor.domain
+            and self._batch_representation_provider() == editor.representation
             and self._open_series_id == editor.open_series_id
             and self._tab_signature(include_members=False) == editor.recipe_key
         ):

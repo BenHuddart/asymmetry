@@ -39,6 +39,7 @@ from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.fitting.spectral import (
     default_frequency_model,
 )
+from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.transform.rebin import BINNING_POLICY
 from asymmetry.gui.utils.series_trends import BatchEditorIdentity
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
@@ -699,14 +700,7 @@ class FitPanel(QWidget):
         self._global_tab.set_fit_blocked(blocked, reason)
 
     def set_fit_range_display(self, x_min: float | None, x_max: float | None) -> None:
-        """Echo the plot's (project-wide) fit range into the Single tab.
-
-        The Batch tab's window is the open series' own (D8), so the plot never
-        rewrites a window the tab already has. A draft that has *no* window yet
-        (the fields still blank) takes the project range the first time one
-        exists, so it shows the window a run would actually use rather than an
-        empty 0–0.
-        """
+        """Refresh Single's window and initialize an unset Batch window from it."""
         self._single_tab.set_fit_range_display(x_min, x_max)
         if (
             x_min is not None
@@ -722,6 +716,11 @@ class FitPanel(QWidget):
     def batch_tab_visible(self) -> bool:
         """``True`` when the Batch tab is the page the user is looking at."""
         return self._tabs.currentWidget() is self._global_tab
+
+    def set_batch_representation_provider(
+        self, provider: Callable[[], RepresentationType | None]
+    ) -> None:
+        self._global_tab.set_batch_representation_provider(provider)
 
     def batch_editor_identity(self) -> BatchEditorIdentity:
         return self._global_tab.batch_editor_identity()

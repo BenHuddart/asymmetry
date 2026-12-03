@@ -424,7 +424,6 @@ _MEMBERSHIP_STALE = "Membership changed since last fit — re-run to refresh."
 class _GlobalFitLaunch:
     """Fit ownership, projection frames and member fields at Batch launch."""
 
-    rep_type: RepresentationType | None = None
     editor: BatchEditorIdentity | None = None
     projection: str | None = None
     member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
@@ -439,6 +438,10 @@ class _GlobalFitLaunch:
     bound_group: str | None = None
     group_members: frozenset[int] = frozenset()
     prior_series: tuple[str | None, str | None] = (None, None)
+
+    @property
+    def rep_type(self) -> RepresentationType | None:
+        return self.editor.representation if self.editor is not None else None
 
     @property
     def is_frequency(self) -> bool:
@@ -1898,6 +1901,8 @@ class MainWindow(QMainWindow):
         # The Batch tab's series row (D1/D7/D8): the tab asks, this window
         # resolves ids into members, groups and results.
         self._fit_panel.set_series_catalogue_provider(self._batch_series_catalogue)
+        if isinstance(self._fit_panel, fit_panel_module.FitPanel):
+            self._fit_panel.set_batch_representation_provider(self._active_representation_type)
         self._fit_panel.series_open_requested.connect(self._open_series_in_batch_tab)
         self._fit_panel.series_new_from_selection_requested.connect(
             self._on_new_series_from_selection
@@ -8960,6 +8965,7 @@ class MainWindow(QMainWindow):
                 self._rebind_single_fit_to_active_projection()
                 self._update_selected_datasets()
         else:
+            self._refresh_frequency_fit_datasets()
             self._sync_frequency_plot_for_current_dataset()
         if view == "integral_scan":
             # Echo the current integration window into the scan-build panel
@@ -10071,10 +10077,14 @@ class MainWindow(QMainWindow):
 
     def _batch_members_for_runs(self, runs, fit_range, rep_type, projection):
         """Prepare an editable Batch pool and list its unavailable runs."""
+        runs = list(runs)
         unavailable = self._unavailable_members(runs, projection)
         datasets = self._batch_datasets_for_runs(
             runs, fit_range, rep_type, projection, unavailable=unavailable
         )
+        if rep_type is not None and rep_type.domain == "frequency":
+            missing = set(runs).difference(int(dataset.run_number) for dataset in datasets)
+            unavailable.update(dict.fromkeys(missing, "No spectrum in the fit range."))
         return datasets, unavailable
 
     def _batch_datasets_for_runs(
@@ -10217,7 +10227,10 @@ class MainWindow(QMainWindow):
 
     def _on_new_series_from_selection(self) -> None:
         """Start a draft over the current browser selection."""
-        self._fit_panel.set_datasets(*self._selected_time_batch_inputs())
+        if self._frequency_domain_is_active():
+            self._fit_panel.set_datasets(self._frequency_fit_datasets_for_selected_runs())
+        else:
+            self._fit_panel.set_datasets(*self._selected_time_batch_inputs())
         self._fit_panel.clear_bound_group()
         self._sync_batch_fit_range_guide()
 
@@ -11931,12 +11944,11 @@ class MainWindow(QMainWindow):
         self._update_status_selection()
         pool = self._fit_panel.batch_datasets()
         state = self._fit_panel.get_global_state()
-        rep_type = self._active_representation_type()
         group = self._fit_panel.bound_group_id()
         rotated = [dataset for dataset in pool if FRAME_METADATA_KEY in dataset.metadata]
         editor = self._fit_panel.batch_editor_identity()
+        rep_type = editor.representation
         self._global_fit_launch = _GlobalFitLaunch(
-            rep_type=rep_type,
             editor=editor,
             projection=None
             if editor.domain == "frequency"
@@ -13926,9 +13938,7 @@ class MainWindow(QMainWindow):
         new_draft = open_series is None and not preserve_batch
         grouped = self._grouped_fit_surface_active()
         analysis_datasets, unavailable = [], {}
-        if is_frequency_domain:
-            analysis_datasets = self._frequency_fit_datasets_for_selected_runs()
-        elif new_draft or grouped:
+        if not is_frequency_domain and (new_draft or grouped):
             analysis_datasets, unavailable = self._selected_time_batch_inputs()
 
         # Refresh the single-fit tab with the currently active dataset so that
@@ -13953,16 +13963,14 @@ class MainWindow(QMainWindow):
             self._fit_panel.set_dataset(fit_dataset)
 
         self._update_fit_block_state()
-        if new_draft:
-            # A new browser selection replaces the draft's member pool.
-            self._fit_panel.set_datasets(analysis_datasets, unavailable)
-            self._fit_panel.clear_bound_group()
-        else:
-            self._refresh_fb_batch_inputs()
-        if open_series is not None:
-            self._fit_panel.note_selection_differs(
-                [int(dataset.run_number) for dataset in selected]
-            )
+        if not is_frequency_domain:
+            if new_draft:
+                self._fit_panel.set_datasets(analysis_datasets, unavailable)
+                self._fit_panel.clear_bound_group()
+            else:
+                self._refresh_fb_batch_inputs()
+                if open_series is not None:
+                    self._fit_panel.note_selection_differs([int(ds.run_number) for ds in selected])
         # The grouped surface fits a *series* across the selected runs.
         if grouped and hasattr(self._multi_group_fit_window, "set_member_datasets"):
             self._multi_group_fit_window.set_member_datasets(analysis_datasets)
@@ -13970,10 +13978,7 @@ class MainWindow(QMainWindow):
         # may have changed under them (D8). Two tuple compares when it has not.
         self._sync_batch_fit_range_guide()
         if is_frequency_domain:
-            self._apply_frequency_missing_spectra_status(len(analysis_datasets))
-            # The prep above is a pure cached read; fill any uncached recipe-backed
-            # runs off-thread (refreshes the fit datasets when they land).
-            self._kick_frequency_fit_recompute()
+            self._set_frequency_fit_datasets_for_selection()
 
     def _selection_status_message(self, selected: list) -> str:
         """Return a compact status message for multi-run selections."""
@@ -14177,16 +14182,7 @@ class MainWindow(QMainWindow):
         return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))
 
     def _frequency_fit_datasets_for_selected_runs(self) -> list[MuonDataset]:
-        """Return the **cached** spectra for selected runs (pure; no side effects).
-
-        A cached-only read so multi-run frequency selection never blocks the GUI
-        thread. Recomputable-but-uncached runs are *recorded* in
-        ``_pending_frequency_fit_recompute`` (the off-thread fill is kicked
-        separately by :meth:`_kick_frequency_fit_recompute`, never from here — so
-        this method can be re-entered freely by the fill's completion without
-        re-triggering it). Genuinely non-recomputable runs (no recipe) land in
-        ``_last_frequency_fit_missing_run_numbers`` for the manual-compute status.
-        """
+        """Read cached spectra and classify misses for the off-thread fill."""
         run_numbers: list[int] = []
         for source in self._data_browser.get_selected_datasets():
             try:
@@ -14233,16 +14229,16 @@ class MainWindow(QMainWindow):
         return datasets
 
     def _refresh_frequency_fit_datasets(self) -> list[MuonDataset]:
-        """Read the (cached) spectra and push them to the fit panel + status.
-
-        Terminal: it does **not** kick a recompute, so it is safe as the
-        completion callback of the async fill — a run that still has no spectrum
-        (compute returned nothing, or failed) is simply reported as missing
-        rather than re-queued, which would loop.
-        """
+        """Refresh cached members without scheduling another recompute."""
         datasets = self._frequency_fit_datasets_for_selected_runs()
         if self._frequency_domain_is_active():
-            self._fit_panel.set_datasets(datasets)
+            series = self._project_model.batch(self._fit_panel.open_series_id() or "")
+            if series is not None and series.rep_type == self._active_frequency_rep_type():
+                self._repool_batch(series.projection, series.rep_type)
+                self._fit_panel.note_selection_differs(self._selected_frequency_run_numbers())
+            else:
+                self._fit_panel.set_datasets(datasets)
+                self._fit_panel.clear_bound_group()
             self._apply_frequency_missing_spectra_status(len(datasets))
         return datasets
 

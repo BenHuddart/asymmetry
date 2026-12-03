@@ -467,6 +467,23 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     assert panel._single_fit_provenance == "own_slot"
     assert (runs[0], None, recorded.batch_id) in window._frequency_plot_panel._fit_curves_by_key
 
+    card = tab._results_card
+    outcome = (card.tag_text(), card._headline.text(), card._members_layout.count())
+    assert outcome[1:] == ("4 of 4 converged", 4)
+    for selection in (runs[-1:], runs[:2]):
+        window._data_browser.select_runs(selection)
+        qapp.processEvents()
+        assert tab.open_series_id() == recorded.batch_id
+        assert (card.tag_text(), card._headline.text(), card._members_layout.count()) == outcome
+        assert set(tab._member_results) == set(runs)
+        assert {dataset.run_number for dataset in tab.batch_datasets()} == set(runs)
+        assert not tab._selection_hint.isHidden()
+    window._frequency_plot_panel.set_overlay_enabled(True, emit_signal=True)
+    assert window._frequency_overlay_active
+    assert tab.open_series_id() == recorded.batch_id
+    assert (card.tag_text(), card._headline.text(), card._members_layout.count()) == outcome
+    window._frequency_plot_panel.set_overlay_enabled(False, emit_signal=True)
+
     path = tmp_path / "frequency-series.asymp"
     legacy = window.collect_project_state()
     legacy["schema_version"] = 46
@@ -590,6 +607,40 @@ def test_delayed_fft_batch_does_not_take_over_the_maxent_plot(batch_editor, qapp
     window._plot_workspace.set_active_view("frequency")
     assert frequency_plot.active_fit_id() == recorded
     assert frequency_plot.shown_fit_ids(runs[0]) == [recorded]
+
+
+def test_delayed_fft_does_not_fill_the_uncached_maxent_batch_editor(
+    batch_editor, qapp, monkeypatch
+):
+    window, tab, runs = batch_editor
+    fft = _prepare_vector_spectra(window, runs, RepresentationType.FREQ_FFT)
+    _configure_frequency_batch(window, "frequency", fft)
+    release = Event()
+
+    def fit(*args, **kwargs):
+        assert release.wait(15)
+        return _fit_spectra(*args, **kwargs)
+
+    monkeypatch.setattr(tab._fit_engine, "global_fit", fit)
+    tab._fit_btn.click()
+    try:
+        assert tab._fit_worker is not None
+        window._plot_workspace.set_active_view("maxent")
+        assert window._active_representation_type() == RepresentationType.FREQ_MAXENT
+        assert not window._frequency_cache(RepresentationType.FREQ_MAXENT)
+        assert not tab.batch_datasets()
+        assert tab.open_series_id() is None
+    finally:
+        release.set()
+    wait_for(lambda: tab._fit_worker is None, qapp)
+
+    assert tab._results_card.tag_text() == "No fit yet"
+    assert tab._results_card._members_layout.count() == 0
+    assert not tab._fit_btn.isEnabled()
+    assert not tab.batch_datasets()
+    (published,) = window._project_model.batches.values()
+    assert published.rep_type == RepresentationType.FREQ_FFT
+    assert set(published.results_by_run) == set(runs)
 
 
 def test_worker_progress_does_not_hash_member_arrays(batch_editor, qapp, monkeypatch):
