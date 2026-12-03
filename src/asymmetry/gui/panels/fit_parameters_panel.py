@@ -152,7 +152,7 @@ from asymmetry.gui.utils.parameter_export_data import (
     execution_revision_comments,
     fit_parameter_columns,
     infer_fit_trend_axis,
-    recorded_warning_comments,
+    recorded_fit_comments,
     varying_fit_parameters,
 )
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
@@ -188,13 +188,6 @@ _CHIP_MAX_CHARS = 14
 _TABLE_DIALOG_SCREEN_FRACTION = 0.9
 #: The ⋯ and + rail buttons are their glyph; Qt's menu-indicator arrow would double it.
 _MENU_BUTTON_QSS = "QToolButton::menu-indicator { image: none; }"
-
-#: The lens of a y parameter with no transform of its own.
-
-#: Sentinel distinguishing "x_domain not provided" (GUI callers — read it live
-#: from the rows) from an explicitly-passed snapshot that may itself be ``None``
-#: (the off-thread worker — must never read ``self`` for it).
-
 
 #: Human-readable labels for the advisory member-quality flags (Phase 2).
 _QUALITY_FLAG_LABELS = {
@@ -6080,7 +6073,7 @@ class FitParametersPanel(QWidget):
             if model_label:
                 tsvfile.write(f"# Model: {model_label}\n")
             for plot_series in series:
-                tsvfile.writelines(recorded_warning_comments(plot_series.rows, "#"))
+                tsvfile.writelines(recorded_fit_comments(plot_series.rows, "#"))
                 for comment in execution_revision_comments(plot_series.name, plot_series.rows):
                     tsvfile.write(f"# {comment}\n")
             if x_active:

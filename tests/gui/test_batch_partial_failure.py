@@ -153,6 +153,10 @@ def test_batch_completion_names_failures_and_stores_converged_members(
         for gate in release:
             gate.set()
     wait_for(lambda: panel._fit_worker is None, qapp)
+    assert panel._results_card.tag_text() == "No fit yet"
+    assert panel._member_results == {}
+    assert {dataset.run_number for dataset in panel.batch_datasets()} == {10, 11}
+    assert panel.open_series_id() is None
 
     if successful:
         (recorded,) = mw._project_model.batches.values()
@@ -161,7 +165,6 @@ def test_batch_completion_names_failures_and_stores_converged_members(
             run: result["producing_field_gauss"] for run, result in recorded.results_by_run.items()
         } == dict.fromkeys(successful, 110.0)
         assert set(recorded.results_by_run) == set(successful)
-        assert panel._member_results == results_dict
         assert mw._dirty
     else:
         assert not mw._project_model.batches

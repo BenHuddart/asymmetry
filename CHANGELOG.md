@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report small MaxEnt χ² changes as a plateau and retain the better finite
   spectrum and its diagnostics when a cycle is rejected.
 
+- Keep Batch results and member warnings visible after recording, and include
+  per-member quality flags in parameter trend exports.
 - Collect a shared Batch-fit parameter and its standard error across series
   at their file temperature setpoints, with saved source-fit provenance.
 - Keep fitted trend curves and range summaries in their fitted coordinates

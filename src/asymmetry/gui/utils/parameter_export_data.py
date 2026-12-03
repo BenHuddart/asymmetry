@@ -195,13 +195,14 @@ def infer_fit_trend_axis(rows: list[_FitRow]) -> str:
     return "run"
 
 
-def recorded_warning_comments(rows, prefix):
-    """Carry captured fit/moment caveats into each exported member's provenance."""
-    return [
-        f"{prefix} Warning [{row.source_label}]: " + " ".join(warning.splitlines()) + "\n"
-        for row in rows
-        for warning in row.warnings
-    ]
+def recorded_fit_comments(rows, prefix):
+    """Export the warnings and quality flags associated with each fitted member."""
+    for row in rows:
+        for warning in row.warnings:
+            message = " ".join(warning.splitlines())
+            yield f"{prefix} Warning [{row.source_label}]: {message}\n"
+        if row.quality_flags:
+            yield f"{prefix} Quality flags [{row.source_label}]: {', '.join(row.quality_flags)}\n"
 
 
 def _coerce_abscissa(raw: object) -> float:
@@ -555,7 +556,7 @@ class ParameterExportData:
 
         with open(data_path, "w", encoding="utf-8") as f:
             f.write("! Fit parameter data for GLE export\n")
-            f.writelines(recorded_warning_comments(rows, "!"))
+            f.writelines(recorded_fit_comments(rows, "!"))
 
             model_label = self._export_model_label()
             if model_label:

@@ -324,21 +324,11 @@ def _finite_time_span(time_values) -> tuple[float, float]:
 
 @dataclasses.dataclass(frozen=True)
 class FitLaunch:
-    """The launch-time context a fit completion is interpreted against.
+    """The model, inputs and editor that owned the fit at launch.
 
-    A worker fit lands after an arbitrary delay, and the form it was launched
-    from is a live widget tree. Every completion handler therefore reads the
-    model, roles, members and fit span *that were fitted* off this object
-    instead of the tab's current state, so a result can never be rendered,
-    emitted or persisted under a function the user meanwhile switched to.
-
-    ``model`` is the model handed to the engine — for the grouped paths that is
-    already ``with_default_fraction_groups()``-applied, so a handler uses
-    ``launch.model.param_names`` directly. ``time_span`` and ``run_number``
-    describe the active run of a single grouped fit (the only completion that
-    needs them); the other paths leave them ``None``. ``time_span`` is the
-    literal fit range stamped onto the active dataset (see
-    ``_fit_curve_time_bounds``), not that dataset's own surviving-bin extent.
+    Grouped models already include their default fraction groups. For a single
+    grouped fit, the time span is the literal window stamped on the dataset,
+    which can extend beyond the centres of the surviving bins.
     """
 
     model: CompositeModel
@@ -346,6 +336,7 @@ class FitLaunch:
     datasets: tuple[MuonDataset, ...]
     time_span: tuple[float, float] | None = None
     run_number: int | None = None
+    batch_editor: tuple[str, str | None, str] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -993,7 +984,8 @@ class GlobalFitTab(FitTabBase):
             n_converged += converged
             n_clean += clean
             summary = _fit_summary(result)
-            summaries.append(summary)
+            if converged:
+                summaries.append(summary)
             quality = summary["quality"]
             _, colours = fit_quality_chip_appearance(quality)
             statistic = format_fit_statistic(summary["reduced_chi_squared"], ".3g")
@@ -1025,13 +1017,12 @@ class GlobalFitTab(FitTabBase):
             )
         )
         noun = "groups" if self._member_kind == "groups" else "runs"
-        # Counts only — the chip shares the run row with the buttons, and the
-        # "N runs" prefix cost the row more width than a 13-inch dock has. The
-        # sentence it stands for is on the tooltip.
         text = f"{n_clean} ✓" + (f" {warned} ⚠" if warned else "")
         sentence = f"{n_clean} converged without flags"
-        if warned:
-            sentence += f", {warned} flagged"
+        if n_converged > n_clean:
+            sentence += f", {n_converged - n_clean} flagged"
+        if n_converged < total:
+            sentence += f", {total - n_converged} failed"
         self._outcome_chip.setToolTip(f"{total} {noun}: {sentence}")
         self._outcome_chip.setText(text)
         self._outcome_chip.setStyleSheet(
@@ -1898,7 +1889,7 @@ class GlobalFitTab(FitTabBase):
         self._current_dataset = dataset
         if self.is_grouped_time_domain_mode():
             self._reseed_grouped_model_table()
-        self._update_mode_ui(preserve_result=False)
+        self._update_mode_ui(preserve_result=self._open_series_id is not None)
 
     def _seed_member_datasets(self) -> list[MuonDataset]:
         """Return included run members, or the grouped surface's member runs."""
@@ -3124,7 +3115,10 @@ class GlobalFitTab(FitTabBase):
         )
         self._set_series_busy(True)
         launch = FitLaunch(
-            model=model, global_params=tuple(global_params), datasets=tuple(self._datasets)
+            model=model,
+            global_params=tuple(global_params),
+            datasets=tuple(self._datasets),
+            batch_editor=(self._domain, self._open_series_id, self._tab_signature()),
         )
 
         # A free Global parameter couples all runs into one minimisation.
@@ -4013,11 +4007,7 @@ class GlobalFitTab(FitTabBase):
             if not self._grouped_single:
                 self._results_card.set_action_enabled(USE_AS_SEEDS_ACTION, False)
         else:
-            # Re-derive the form, Fit and Preview enabled state from the real
-            # gating contract (member count, grouped readiness, _fit_blocked)
-            # rather than force-enable — the selection may have changed while
-            # the fit ran. Callers clear their worker handle first, so this
-            # sees no fit in flight.
+            # The cleared worker handle lets the current selection govern readiness.
             self._update_mode_ui(preserve_result=True)
 
     def _on_stop_fit(self) -> None:
@@ -4430,12 +4420,14 @@ class GlobalFitTab(FitTabBase):
         fitted_global: ParameterSet,
         detail_html: str,
         failure_summary: str = "",
+        show_outcome: bool = True,
     ) -> None:
-        # The card shows every run; the series only contains converged members.
-        self._render_fit_summary(results_dict, tag_prefix="Batch", detail_html=detail_html)
+        if show_outcome:
+            self._render_fit_summary(results_dict, tag_prefix="Batch", detail_html=detail_html)
         emitted_results = successful
         emitted_global = fitted_global
-        if self._domain == "frequency":
+        domain = launch.batch_editor[0] if launch.batch_editor is not None else self._domain
+        if domain == "frequency":
             emitted_results = {}
             for run_number, result in successful.items():
                 params, uncertainties = append_frequency_field_derived_parameters(
@@ -4678,7 +4670,13 @@ class GlobalFitTab(FitTabBase):
         if failure_clauses:
             completion = f"Batch fit completed: {len(successful)} of {len(results_dict)} runs"
             failure_summary = "; ".join([completion, *failure_clauses])
-        advice_html = self._series_seeding_advice(launch, results_dict)
+        show_outcome = launch.batch_editor is None or launch.batch_editor == (
+            self._domain,
+            self._open_series_id,
+            self._tab_signature(),
+        )
+        if not show_outcome and self._results_card.tag_text() == "Fitting":
+            self._update_mode_ui(preserve_result=False)
 
         if successful:
             self._emit_global_fit_success(
@@ -4691,25 +4689,24 @@ class GlobalFitTab(FitTabBase):
                     successful,
                     run_label_by_number,
                     list(launch.global_params),
-                    advice_html,
+                    self._series_seeding_advice(launch, results_dict) if show_outcome else "",
                 ),
                 failure_summary=failure_summary,
+                show_outcome=show_outcome,
             )
         else:
-            failures = "<br>".join(
-                html.escape(f"{run_label_by_number.get(run, run)}: {result.message}")
-                for run, result in results_dict.items()
-            )
-            self._results_card.set_message(
-                f"<b>Batch fit failed</b><br>{failures}",
-                tag="Error",
-                tone="error",
-            )
+            if show_outcome:
+                self._render_fit_summary(
+                    results_dict,
+                    tag_prefix="Batch",
+                    detail_html=warning_html(html.escape(failure_summary or "Batch fit failed")),
+                )
             if failure_summary:
                 self.global_fit_completed.emit({}, fitted_global, failure_summary)
-        self._results_card.set_action_enabled(
-            USE_AS_SEEDS_ACTION, bool(self._suggested_series_seeds)
-        )
+        if show_outcome:
+            self._results_card.set_action_enabled(
+                USE_AS_SEEDS_ACTION, bool(self._suggested_series_seeds)
+            )
 
     def last_batch_member_flags(self) -> dict[int, list[str]]:
         """Per-run advisory quality flags from the most recent F-B series fit.
@@ -5296,8 +5293,7 @@ class GlobalFitTab(FitTabBase):
         return self._member_kind == "groups"
 
     def _update_mode_ui(self, *, preserve_result: bool) -> None:
-        # A fit in flight owns the form (see _set_form_enabled); a selection
-        # change while it runs must not hand the model back to the user.
+        # Selection changes leave the form locked until its worker finishes.
         editable = self._fit_worker is None and self._count_fit_worker is None
         self._set_form_enabled(editable)
         grouped = self.is_grouped_time_domain_mode()

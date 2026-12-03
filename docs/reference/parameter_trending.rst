@@ -315,6 +315,11 @@ TSV and GLE data comments record ``Computation revision`` separately for each
 series and run. ``unknown`` identifies errors with no captured execution
 revision; exporting never upgrades historical errors to current marginals.
 
+**Member quality flags in exports.** ``Export TSV…``, ``Export GLE (PDF)…``
+and ``Export GLE (EPS)…`` include a ``Quality flags`` comment for each
+flagged member, identified by run. A converged fit keeps its fitted values
+and errors alongside these flags.
+
 **Fitted trends in TSV.** The ``# Trend fit`` comments in ``Export TSV…``
 describe each successful fit range on the exported x-axis for the active series.
 They give the recorded model expression, the fitted x and y coordinates,

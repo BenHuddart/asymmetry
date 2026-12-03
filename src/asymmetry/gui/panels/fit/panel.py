@@ -642,17 +642,9 @@ class FitPanel(QWidget):
         return persisted_single_fit_form_state(self._single_tab.get_state())
 
     def restore_single_fit_ui(self, payload: dict | None) -> None:
-        """Restore (or blank) the single-fit form from a slot ``ui_state`` payload.
-
-        A populated dict restores the form verbatim; an empty dict (or ``None``)
-        blanks it — an unfit projection must never inherit another projection's
-        fit. The run-keyed blob is deliberately *not* touched: it stays the
-        per-run store that global seeding reads, while the per-projection slot
-        is the source of truth for the single-fit form.
-        """
+        """Restore the projection's form without changing its run's cached seeds."""
         if isinstance(payload, dict) and payload:
             self._single_tab.restore_state(payload)
-            # A recorded fit supersedes the active binding's form snapshot.
             if self._single_form_snapshot_state() is not None:
                 self._single_form_snapshot = None
         else:
@@ -868,12 +860,7 @@ class FitPanel(QWidget):
         source: str,
         roles: dict[str, str] | None = None,
     ) -> dict:
-        """Return single-tab state populated from a fitted model result.
-
-        ``roles`` maps parameter names to their batch role (global/local/fixed);
-        each is recorded on the param entry so the single tab can annotate how the
-        parameter was classified in the batch fit.
-        """
+        """Populate the Single tab's fit state and parameter role annotations."""
         roles = roles or {}
         values_by_name: dict[str, object] = {}
         for param in getattr(fit_result, "parameters", []):
@@ -1017,18 +1004,25 @@ class FitPanel(QWidget):
         self,
         results_by_run: dict[int, tuple[object, object, object]],
         member_fields_gauss: Mapping[int, float | None] | None = None,
+        *,
+        model_config: dict | None = None,
+        roles: dict[str, str] | None = None,
+        update_batch_seeds: bool = True,
     ) -> None:
-        """Cache successful Batch members with their launch-time fields."""
+        """Cache successful Batch members using the recipe that produced them."""
         model = self._global_tab._composite_model
+        if model_config is not None:
+            model = CompositeModel.from_dict(model_config, allow_missing=True)
         active_run = self._active_single_run_number
-        roles = self._global_tab.param_role_map()
+        roles = self._global_tab.param_role_map() if roles is None else roles
         for run_number, payload in results_by_run.items():
             if not isinstance(payload, tuple) or not payload:
                 continue
             fit_result = payload[0]
             if getattr(fit_result, "success", False) is not True:
                 continue
-            self._global_tab.register_single_fit_seed(run_number, model, fit_result)
+            if update_batch_seeds:
+                self._global_tab.register_single_fit_seed(run_number, model, fit_result)
             run_state = self._single_state_from_fit_result(
                 model, fit_result, source="Batch fit", roles=roles
             )

@@ -10212,14 +10212,7 @@ class MainWindow(QMainWindow):
         self._show_panel("fit")
 
     def _adopt_recorded_series(self, batch_id: str | None, previously_open: str | None) -> None:
-        """Leave the Batch tab open on the series its run just recorded (D3).
-
-        An identical re-run comes back with the id that was already open, so
-        the tab stays where it was and says the results were replaced; anything
-        else recorded a new series beside it, and the tab moves onto that one.
-        The form is not restored — the recorder read it, so it already *is* the
-        recorded recipe.
-        """
+        """Adopt the recorded series while retaining the editor's fit recipe."""
         series = self._project_model.batch(batch_id) if batch_id else None
         if series is None:
             return
@@ -10813,7 +10806,9 @@ class MainWindow(QMainWindow):
             )
         )
         batch_id = self._next_batch_id()
-        group_id = self._resolve_batch_group(member_runs, launch.bound_group)
+        # An auto-group rebuilds the same run selection while it moves the rows.
+        with QSignalBlocker(self._data_browser):
+            group_id = self._resolve_batch_group(member_runs, launch.bound_group)
         excluded_runs = (
             sorted(launch.group_members.difference(member_runs))
             if group_id == launch.bound_group
@@ -10828,15 +10823,10 @@ class MainWindow(QMainWindow):
             canonical_model=launch.model,
             param_roles=param_roles,
             results_by_run=results_by_run,
-            # Structural ownership (D1) plus the legacy provenance pointer kept in
-            # sync for backward-compatible reads; exclusions + last-fitted snapshot
-            # drive live-membership derivation and staleness.
             group_id=group_id,
             source_group_id=group_id,
             excluded_run_numbers=excluded_runs,
             last_fitted_members=list(member_runs),
-            # The Batch tab's setup *is* the series' recipe (D2), and its
-            # identity is what decides replace-or-new on the next run (D3).
             recipe=launch.recipe,
             projection=launch.projection,
             member_frames=dict(launch.member_frames),
@@ -12012,18 +12002,13 @@ class MainWindow(QMainWindow):
             self._report_batch_fit_failures(failure_summary)
             return
 
-        # Normalize run-number keys first (Qt signal transport can coerce key types).
-        normalized_results = {}
+        # Qt can coerce run keys, and a curve payload can omit its components.
+        normalized_payloads = {}
         for run_key, payload in results_dict.items():
             try:
                 run_number = int(run_key)
             except (TypeError, ValueError):
                 continue
-            normalized_results[run_number] = payload
-
-        # A curve payload may omit its additive components.
-        normalized_payloads = {}
-        for run_number, payload in normalized_results.items():
             if isinstance(payload, tuple) and len(payload) >= 2:
                 component_curves = payload[2] if len(payload) >= 3 else []
                 normalized_payloads[run_number] = (*payload[:2], component_curves)
@@ -12055,7 +12040,13 @@ class MainWindow(QMainWindow):
             )
 
         same_editor = matches_batch_editor(self._fit_panel, launch)
-        self._fit_panel.register_global_fit_results(normalized_payloads, launch.member_fields_gauss)
+        self._fit_panel.register_global_fit_results(
+            normalized_payloads,
+            launch.member_fields_gauss,
+            model_config=launch.model,
+            roles=launch.roles,
+            update_batch_seeds=same_editor,
+        )
         editor_recipe = self._fit_panel.batch_recipe() if same_editor else None
         new_batch_id = self._record_global_fit_batch(
             normalized_payloads, global_params, launch, editor_recipe
@@ -12066,10 +12057,10 @@ class MainWindow(QMainWindow):
 
         # Key overlays by series to preserve each run's other fits.
         panel = self._frequency_plot_panel if is_frequency_fit else self._plot_panel
-        if new_batch_id is None:
+        series = self._project_model.batch(new_batch_id) if new_batch_id else None
+        if series is None:
             panel.set_global_fits(fit_curves)
         else:
-            series = self._project_model.batch(new_batch_id)
             name = series.label or self._series_fallback_name(series)
             fit_curves = {
                 run: (curve[0], curve[1], name, *curve[3:]) for run, curve in fit_curves.items()
@@ -12098,13 +12089,19 @@ class MainWindow(QMainWindow):
                 sum(payload[0].reduced_chi_squared for payload in successful_results) / n_datasets
             )
             statistic = f"average χ²ᵣ = {format_fit_statistic(avg_chi2r, '.3f')}"
+        flagged = (
+            sum(bool(row["quality_flags"]) for row in series.results_by_run.values())
+            if series
+            else 0
+        )
+        details = " · ".join(filter(None, (statistic, f"{flagged} flagged")))
         if failure_summary:
-            if statistic:
-                self._log_panel.log(statistic, tag="fit")
+            self._log_panel.log(details, tag="fit")
             self._report_batch_fit_failures(failure_summary)
         else:
             self._log_panel.log(
-                f"Batch fit completed: {n_datasets} datasets, {statistic}", tag="fit"
+                f"Batch fit completed: {n_datasets} of {n_datasets} runs converged · {details}",
+                tag="fit",
             )
             self._show_batch_completion(f"Batch fit completed for {n_datasets} datasets")
         self._mark_dirty()
