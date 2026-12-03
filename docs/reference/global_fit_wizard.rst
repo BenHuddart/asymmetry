@@ -504,6 +504,10 @@ immediately without rerunning the fit. Afterwards the step's summary reads
 "Applied: *title*". To apply a different row, go back to Compare, make it A,
 and continue again.
 
+If a Batch fit is running, clicking Apply shows
+**Wait for the running Batch fit to finish before applying.** The model or
+phase selection remains available to apply when the fit finishes.
+
 A rung is applied as it was fitted. When it shares one total amplitude and
 leaves the fractions local (see :ref:`global-fit-wizard-trend-objective`), the
 tab receives the model written that way — its signal terms in a fraction

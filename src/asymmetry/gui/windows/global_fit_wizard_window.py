@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
 
@@ -446,15 +447,12 @@ class GlobalFitWizardWindow(WizardWindowBase):
     #: direction for the runs whose files record none.
     field_direction_answered = Signal(object, object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        # WizardWindowBase.__init__ builds the shared frame and calls
-        # _build_central() before this body resumes.
+    def __init__(
+        self, parent: QWidget | None = None, *, apply_available: Callable[[], bool] | None = None
+    ) -> None:
         super().__init__(parent)
+        self._apply_available = apply_available
         self.setWindowTitle("Global Fit Wizard")
-        # Cap the default to the available screen so the title bar never opens
-        # clipped above the menu bar on a 13-inch laptop; the step views scroll
-        # so the spacious preferred size applies only when the display fits it
-        # (P1-5).
         resize_to_available(self, 1180, 740)
 
         self._heading_label.setText("Global Fit Wizard")
@@ -470,11 +468,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
     # ------------------------------------------------------------------
 
     def _build_central(self) -> QWidget:
-        """Build the stepper and the five step views.
-
-        Runs during ``WizardWindowBase.__init__``, before this subclass body
-        resumes, so it initialises the analysis state too.
-        """
+        """Initialize the wizard state before building its step views."""
         self._datasets: list[MuonDataset] = []
         self._current_model: CompositeModel | None = None
         self._current_parameter_types: dict[str, str] = {}
@@ -2054,6 +2048,11 @@ class GlobalFitWizardWindow(WizardWindowBase):
 
     def _apply_chosen(self) -> None:
         """Hand the chosen assessment or phase partition to the global fit tab."""
+        if self._apply_available is not None and not self._apply_available():
+            self.statusBar().showMessage(
+                "Wait for the running Batch fit to finish before applying."
+            )
+            return
         recommendation = self._recommendation
         if (
             recommendation is None

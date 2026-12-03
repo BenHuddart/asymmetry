@@ -1,48 +1,66 @@
-"""Global fit setup for a generic LF Kubo–Toyabe field-decoupling series.
-
-Loads four longitudinal-field generic datasets (B_L = 0, 15, 50, 100 G against
-Δ=0.39 μs⁻¹, spanning the textbook decoupling units γ_μB_L/Δ ∈ {0, 3, 9, 19}),
-groups them, switches the fit panel to the Global tab, and captures the main
-window so the docs show the typical pre-fit setup users see before running a
-global optimisation. The Δ parameter is shared across all four runs; LF
-field B_L is the local parameter that scans (Hayano PRB 20, 850, 1979).
-"""
+"""Batch results after recording a synthetic longitudinal-field decoupling series."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget
+from typing import TYPE_CHECKING
 
-from ..data import make_generic_lf_decoupling
-from ._base import Scenario, register
+from PySide6.QtCore import Qt
+
+from asymmetry.core.fitting.composite import CompositeModel
+
+from ._base import Scenario, _process_events_for, register
+
+if TYPE_CHECKING:
+    from asymmetry.gui.mainwindow import MainWindow
 
 
 class GlobalFitLfktScenario(Scenario):
     name = "global_fit_lfkt"
-    description = "Global fit tab populated with a generic LF-KT decoupling series."
-    size = (1500, 920)
+    description = "Recorded Batch fit with a warning chip for each converged member."
+    size = (1500, 1150)
+    requires_fit = True
 
-    def build(self) -> QWidget:
+    def build(self) -> MainWindow:
         from asymmetry.gui.mainwindow import MainWindow
 
         window = MainWindow()
+        window._on_generate_preset("ag_lf_decoupling")
+        runs = [int(dataset.run_number) for dataset in window._data_browser.get_all_datasets()]
+        window._on_dataset_selected(runs[0])
+        window._plot_workspace.set_active_view("fb_asymmetry")
+        window._data_browser.select_runs(runs)
         window._on_fit()
-        window.resizeDocks([window._dock_data_browser], [340], Qt.Orientation.Horizontal)
-
-        datasets = make_generic_lf_decoupling(fields_g=(0.0, 15.0, 50.0, 100.0))
-        for dataset in datasets:
-            window._data_browser.add_dataset(dataset)
-
-        run_numbers = [int(ds.run_number) for ds in datasets]
-        window._data_browser.create_data_group(run_numbers, name="LF decoupling — generic fields")
-
-        # Surface the Global tab of the fit panel.
-        window._fit_panel._tabs.setCurrentWidget(window._fit_panel._global_tab)
-        window._fit_panel.set_datasets(datasets)
-
-        # Select the first run so the central plot shows the series in context.
-        window._on_dataset_selected(run_numbers[0])
+        tab = window._fit_panel._global_tab
+        window._fit_panel._tabs.setCurrentWidget(tab)
         return window
+
+    def settle(self, window: MainWindow) -> None:
+        tab = window._fit_panel._global_tab
+        _process_events_for(milliseconds=150)
+        model = CompositeModel(["LongitudinalFieldKT", "Constant"])
+        tab._set_composite_model(
+            model, seed_values={"A_1": "24", "Delta": "0.4", "B_L": "0", "A_bg": "0.3"}
+        )
+        for row, name in enumerate(model.param_names):
+            tab._param_table.cellWidget(row, 2).setCurrentText(
+                "File" if name == "B_L" else "Global"
+            )
+        tab._fit_range_min_spin.setValue(0.0)
+        tab._fit_range_max_spin.setValue(10.0)
+        tab._on_fit_range_spinbox_committed()
+        tab._fit_btn.click()
+        if not tab.wait_for_fit() or tab._results_card.tag_text() != "Batch ⚠":
+            raise RuntimeError("The LF decoupling Batch fit did not record a series.")
+        window._show_panel("fit")
+        window.resizeDocks(
+            [window._dock_data_browser, window._dock_fit], [340, 520], Qt.Orientation.Horizontal
+        )
+        plot = window._plot_panel
+        _, _, y_min, y_max = plot.get_view_limits()
+        plot.set_view_limits(0.0, 10.0, y_min, y_max)
+        super().settle(window)
+        window._dock_fit.widget().ensureWidgetVisible(tab._results_card)
+        _process_events_for(milliseconds=50)
 
 
 register(GlobalFitLfktScenario())

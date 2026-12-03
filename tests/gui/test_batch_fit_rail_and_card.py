@@ -212,7 +212,7 @@ def test_a_converged_batch_renders_one_chip_per_member(qapp, settings) -> None:
         assert tab._outcome_chip.isVisibleTo(tab)
         # Counts only on the chip; the sentence they stand for is on the tooltip.
         assert tab._outcome_chip.text() == "2 ✓ 1 ⚠"
-        assert tab._outcome_chip.toolTip() == "3 runs: 2 converged without flags, 1 flagged"
+        assert tab._outcome_chip.toolTip() == "3 runs: 2 converged without flags, 1 failed"
     finally:
         tab.close()
         tab.deleteLater()

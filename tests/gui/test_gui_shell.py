@@ -159,7 +159,7 @@ class _StubFitPanel(QWidget):
     def is_grouped_time_domain_mode(self):
         return bool(self._grouped_mode)
 
-    def register_global_fit_results(self, results_by_run, _member_fields_gauss):
+    def register_global_fit_results(self, results_by_run, _member_fields_gauss, **_recipe):
         self.last_global_results = results_by_run
 
 

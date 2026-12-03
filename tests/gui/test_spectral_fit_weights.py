@@ -188,6 +188,9 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     computed_fft, qapp, monkeypatch, tmp_path, shared
 ):
     window, run, other_run, spectrum = computed_fft
+    other_spectrum = window._cached_frequency_spectra(other_run, FFT)[0]
+    for member in (spectrum, other_spectrum):
+        member.metadata["projection"] = "P_x"
     assert not np.any(spectrum.error > 0)
     fit_range = (2.2, 3.15)
     expected_time = spectrum.time[(spectrum.time >= fit_range[0]) & (spectrum.time <= fit_range[1])]
@@ -286,19 +289,34 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     assert content.count("Unit weights on") == 3
     assert content.count("Residual sum of squares =") == 3
     assert "target" not in content
+    assert "Status: historical" not in content
 
-    other_spectrum = window._cached_frequency_spectra(other_run, FFT)[0]
-    other_spectrum.asymmetry = other_spectrum.asymmetry + 0.125
-    window._on_export_fit_report()
-    series_blocks = [
-        block
-        for block in report.read_text().split("\n\n===")
+    recorded_statistics = {
+        int(block.split()[1]): next(
+            line for line in block.splitlines() if line.startswith("Residual sum of squares =")
+        )
+        for block in content.split("\n\n===")
         if "Asymmetry version: 0.30.0" in block
-    ]
-    for member in (run, other_run):
-        block = next(body for body in series_blocks if body.startswith(f" Run {member} · "))
-        assert ("Status: historical" in block) == (shared or member == other_run)
-        assert "Data: not recorded" in block
+    }
+    for replacement in (
+        replace(other_spectrum, asymmetry=other_spectrum.asymmetry + 0.125),
+        replace(other_spectrum, metadata={**other_spectrum.metadata, "projection": "P_y"}),
+        other_spectrum,
+    ):
+        if replacement is other_spectrum:
+            series.results_by_run[other_run].pop("spectrum_source_projection")
+        window._store_frequency_spectra_for_run(other_run, [replacement], rep_type=FFT)
+        window._on_export_fit_report()
+        series_blocks = [
+            block
+            for block in report.read_text().split("\n\n===")
+            if "Asymmetry version: 0.30.0" in block
+        ]
+        for member in (run, other_run):
+            block = next(body for body in series_blocks if body.startswith(f" Run {member} · "))
+            assert ("Status: historical" in block) == (shared or member == other_run)
+            assert recorded_statistics[member] in block.splitlines()
+            assert "Data: not recorded" in block
 
 
 def test_gui_fft_weights_follow_positive_bins_when_window_changes(computed_fft, qapp):

@@ -70,6 +70,38 @@ def migrate_historical_spectral_weights(data: dict) -> None:
                     _mark_unknown(result)
 
 
+def migrate_frequency_series_projections(data: dict) -> None:
+    """Keep the historical plot binding at series scope and restore the default slot."""
+    batches = data.get("batches")
+    if not isinstance(batches, list):
+        return
+    moved = set()
+    for series in batches:
+        if not isinstance(series, dict) or series.get("rep_type") not in FREQUENCY_REPRESENTATIONS:
+            continue
+        if not (projection := series.get("projection")):
+            continue
+        series["projection"] = None
+        moved.add(str(series.get("batch_id", "")))
+        # The shared overlay key came from the first member, not each spectrum.
+        extra = series.get("extra")
+        series["extra"] = dict(extra) if isinstance(extra, dict) else {}
+        series["extra"]["legacy_frequency_plot_projection"] = projection
+
+    plot = data.get("plot_state")
+    frequency = plot.get("frequency_plot_state") if isinstance(plot, dict) else None
+    if not isinstance(frequency, dict):
+        return
+    for kind in ("fit_curves_by_key", "fit_components_by_key", "fit_metadata_by_key"):
+        entries = frequency.get(kind)
+        if not isinstance(entries, dict):
+            continue
+        for key in tuple(entries):
+            parts = str(key).split("|", 2)
+            if len(parts) == 3 and parts[1] and parts[2] in moved:
+                entries.setdefault(f"{parts[0]}||{parts[2]}", entries.pop(key))
+
+
 def runs_with_cached_spectra(spectra_state: object) -> set[int]:
     """Return the run numbers with a generated FFT spectrum in schema v5."""
     runs = set()

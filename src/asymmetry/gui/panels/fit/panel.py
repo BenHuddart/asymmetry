@@ -39,7 +39,9 @@ from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.fitting.spectral import (
     default_frequency_model,
 )
+from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.transform.rebin import BINNING_POLICY
+from asymmetry.gui.utils.series_trends import BatchEditorIdentity
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
 from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
@@ -628,31 +630,13 @@ class FitPanel(QWidget):
         self._single_tab.set_full_fit_context_provider(provider)
 
     def get_single_form_state(self) -> dict:
-        """Return the single-fit *form* payload (no per-run/domain wrapping).
-
-        This is exactly what :meth:`restore_single_fit_ui` consumes, so it is the
-        payload the main window stores as a slot's ``ui_state``.
-
-        A slot's ``ui_state`` is written to the project file, so this is a
-        persistence boundary: the cached wizard analysis is converted from its
-        session handle to the compact JSON payload here (see
-        ``wizard_cache``). Session-only snapshots take
-        ``SingleFitTab.get_state()`` directly instead, and pay nothing.
-        """
+        """Persist the Single form with a compact wizard payload."""
         return persisted_single_fit_form_state(self._single_tab.get_state())
 
     def restore_single_fit_ui(self, payload: dict | None) -> None:
-        """Restore (or blank) the single-fit form from a slot ``ui_state`` payload.
-
-        A populated dict restores the form verbatim; an empty dict (or ``None``)
-        blanks it — an unfit projection must never inherit another projection's
-        fit. The run-keyed blob is deliberately *not* touched: it stays the
-        per-run store that global seeding reads, while the per-projection slot
-        is the source of truth for the single-fit form.
-        """
+        """Restore the projection's form without changing its run's cached seeds."""
         if isinstance(payload, dict) and payload:
             self._single_tab.restore_state(payload)
-            # A recorded fit supersedes the active binding's form snapshot.
             if self._single_form_snapshot_state() is not None:
                 self._single_form_snapshot = None
         else:
@@ -716,14 +700,7 @@ class FitPanel(QWidget):
         self._global_tab.set_fit_blocked(blocked, reason)
 
     def set_fit_range_display(self, x_min: float | None, x_max: float | None) -> None:
-        """Echo the plot's (project-wide) fit range into the Single tab.
-
-        The Batch tab's window is the open series' own (D8), so the plot never
-        rewrites a window the tab already has. A draft that has *no* window yet
-        (the fields still blank) takes the project range the first time one
-        exists, so it shows the window a run would actually use rather than an
-        empty 0–0.
-        """
+        """Refresh Single's window and initialize an unset Batch window from it."""
         self._single_tab.set_fit_range_display(x_min, x_max)
         if (
             x_min is not None
@@ -739,6 +716,14 @@ class FitPanel(QWidget):
     def batch_tab_visible(self) -> bool:
         """``True`` when the Batch tab is the page the user is looking at."""
         return self._tabs.currentWidget() is self._global_tab
+
+    def set_batch_representation_provider(
+        self, provider: Callable[[], RepresentationType | None]
+    ) -> None:
+        self._global_tab.set_batch_representation_provider(provider)
+
+    def batch_editor_identity(self) -> BatchEditorIdentity:
+        return self._global_tab.batch_editor_identity()
 
     def batch_fit_range(self) -> tuple[float | None, float | None]:
         """The Batch tab's window as ``(min, max)``, ``(None, None)`` when unset."""
@@ -868,12 +853,7 @@ class FitPanel(QWidget):
         source: str,
         roles: dict[str, str] | None = None,
     ) -> dict:
-        """Return single-tab state populated from a fitted model result.
-
-        ``roles`` maps parameter names to their batch role (global/local/fixed);
-        each is recorded on the param entry so the single tab can annotate how the
-        parameter was classified in the batch fit.
-        """
+        """Populate the Single tab's fit state and parameter role annotations."""
         roles = roles or {}
         values_by_name: dict[str, object] = {}
         for param in getattr(fit_result, "parameters", []):
@@ -1017,25 +997,33 @@ class FitPanel(QWidget):
         self,
         results_by_run: dict[int, tuple[object, object, object]],
         member_fields_gauss: Mapping[int, float | None] | None = None,
+        *,
+        model_config: dict | None = None,
+        roles: dict[str, str] | None = None,
+        update_batch_seeds: bool = True,
+        restore_single: bool = True,
     ) -> None:
-        """Cache successful Batch members with their launch-time fields."""
+        """Cache successful Batch members using the recipe that produced them."""
         model = self._global_tab._composite_model
+        if model_config is not None:
+            model = CompositeModel.from_dict(model_config, allow_missing=True)
         active_run = self._active_single_run_number
-        roles = self._global_tab.param_role_map()
+        roles = self._global_tab.param_role_map() if roles is None else roles
         for run_number, payload in results_by_run.items():
             if not isinstance(payload, tuple) or not payload:
                 continue
             fit_result = payload[0]
             if getattr(fit_result, "success", False) is not True:
                 continue
-            self._global_tab.register_single_fit_seed(run_number, model, fit_result)
+            if update_batch_seeds:
+                self._global_tab.register_single_fit_seed(run_number, model, fit_result)
             run_state = self._single_state_from_fit_result(
                 model, fit_result, source="Batch fit", roles=roles
             )
             self._single_state_by_run[run_number] = run_state
             field_gauss = member_fields_gauss.get(run_number) if member_fields_gauss else None
             self._note_last_fitted_single_state(CarrySource(run_number, field_gauss), run_state)
-            if run_number == active_run:
+            if restore_single and run_number == active_run:
                 self.restore_single_fit_ui(run_state)
                 self._set_single_fit_provenance("own_slot")
 

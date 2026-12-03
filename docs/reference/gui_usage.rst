@@ -1532,12 +1532,22 @@ After a batch or global fit completes:
   while the run has none, so an empty plot row is no wider than before.
 * The Results card carries a **Batch ✓**/**Batch ⚠** tag, an "*N* of *M*
   converged" headline, and one verdict chip per run (for example
-  ``3001 ✓ 0.98``, coloured by that run's own fit quality); click a run's
-  chip to open its fitted-parameter window
-* The tab's own notice says what the run did to the record: "Re-ran
-  *<name>* — results replaced." for an identical re-run, or "Saved as a new
-  series: *<name>*." otherwise (see :ref:`group-bound-series-staleness` in
-  :doc:`parameter_trending`)
+  ``3001 ✓ 0.98``, coloured by that run's own fit quality). Flagged runs
+  still count as converged. Hover over a failed run's chip for its reason,
+  or click a converged run's chip to open its fitted-parameter window.
+* The card keeps this outcome beside **Saved as a new series:**
+  after a first recording, or **Re-ran** *<name>* **— results replaced.**
+  after an identical rerun. If every run fails, the card shows **0 of**
+  *M* **converged** and the reasons, and no series is recorded. A different
+  Batch draft or saved series opened during the fit keeps its own setup and
+  Results card, including a draft that follows the plot to another projection.
+  A fit that finishes after another saved series becomes active leaves that
+  series active on the plot and in the parameter trends. FFT and MaxEnt
+  fits retain their recorded results when the browser selection changes.
+  Switching between FFT and MaxEnt loads that view's fit inputs. Fit reports
+  mark spectral Batch results historical when the source projection differs
+  or is unrecorded. For a shared fit, this applies to every member.
+  See :ref:`group-bound-series-staleness` in :doc:`parameter_trending`.
 * **Use as seeds** — enabled when the batch's own diagnostics find a cleaner
   descending-frequency ordering across the runs that fitted well — fills the
   per-run seed table with values interpolated from that ordering and re-runs
@@ -1545,13 +1555,14 @@ After a batch or global fit completes:
   this series already selected
 * The **Global Parameter Fit** window opens automatically when the fit has at
   least one **Global** parameter (see below)
-* The log panel reports the average reduced statistic for the converged fits
-  when available.
+* The log panel reports how many runs converged, how many of those are
+  flagged, and the average reduced statistic when available.
   If any fit fails, the log and status bar name each failed run and give its
   reason, for example
   ``Batch fit completed: 2 of 3 runs; run 11 failed: call limit reached, invalid parameters``.
-  The log retains the full message.
-  Only converged runs enter the recorded series.
+  The log retains the full message after the status message clears.
+  Only converged runs enter the recorded series, the parameter trends and
+  **Export TSV…**, with their quality flags retained.
 * The results are recorded onto the open series — the one named in the
   **Series** selector — and that series becomes the *active* one for this
   representation, so its overlay is what the plot draws by default on every
@@ -1663,11 +1674,12 @@ Global parameter fit window
 ---------------------------
 
 .. image:: /_generated/screenshots/global_fit_lfkt.png
-   :alt: Global fit setup for a generic LF Kubo–Toyabe field-decoupling series
+   :alt: Batch Results card showing all four LF fits converged with warnings,
+      beside the notice that a new series was saved
    :width: 100%
 
-*Global-fit setup on a synthetic generic LF-KT decoupling series, B_L = 0, 15,*
-*50, and 100 G with shared Δ ≈ 0.39 μs⁻¹. The longitudinal field decouples*
+*Recorded global fit of a synthetic LF-KT decoupling series with B_L = 0,*
+*10, 25 and 50 G and shared Δ ≈ 0.39 μs⁻¹. The longitudinal field decouples*
 *the nuclear dipolar broadening as γ_μB_L/Δ grows past unity (Hayano et al.,*
 *Phys. Rev. B 20, 850 (1979); cf. Blundell et al. 2022, Fig. 5.6).*
 

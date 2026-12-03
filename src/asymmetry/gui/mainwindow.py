@@ -369,9 +369,10 @@ from asymmetry.gui.utils.scientific_input import (
     search_t0_with_progress,
 )
 from asymmetry.gui.utils.series_trends import (
+    BatchEditorIdentity,
+    batch_input_key,
     batch_parameter_roles,
     fraction_weights_for_series,
-    matches_batch_editor,
     shared_parameter_trend_stale_reason,
 )
 from asymmetry.gui.utils.untitled_autosave import UntitledAutosave
@@ -423,14 +424,11 @@ _MEMBERSHIP_STALE = "Membership changed since last fit — re-run to refresh."
 class _GlobalFitLaunch:
     """Fit ownership, projection frames and member fields at Batch launch."""
 
-    rep_type: RepresentationType | None = None
-    frequency_rep_type: RepresentationType | None = None
-    domain: str = "time"
+    editor: BatchEditorIdentity | None = None
     projection: str | None = None
     member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
     member_fields_gauss: Mapping[int, float | None] = field(default_factory=dict)
     member_setpoints_k: Mapping[int, float | None] = field(default_factory=dict)
-    members: frozenset[int] = frozenset()
     member_sources: Mapping[int, tuple] = field(default_factory=dict)
     model: dict | None = None
     roles: dict[str, str] = field(default_factory=dict)
@@ -442,9 +440,13 @@ class _GlobalFitLaunch:
     prior_series: tuple[str | None, str | None] = (None, None)
 
     @property
+    def rep_type(self) -> RepresentationType | None:
+        return self.editor.representation if self.editor is not None else None
+
+    @property
     def is_frequency(self) -> bool:
         """Whether the fit was launched against the frequency domain."""
-        return self.domain == "frequency"
+        return self.editor is not None and self.editor.domain == "frequency"
 
 
 _MAX_RECENT_PROJECTS = 10
@@ -908,7 +910,6 @@ class MainWindow(QMainWindow):
         # launch.  The async completion handler reads the LAUNCH snapshot: the
         # collection pin and the active view are refreshed by view/selection
         # changes and would otherwise drift mid-fit.
-        self._last_frequency_fit_rep_type: RepresentationType | None = None
         self._global_fit_launch = _GlobalFitLaunch()
         self._fourier_group_phase_state_by_run: dict[int, dict[str, object]] = {}
         # Runs whose FFT group inclusion has been seeded from the grouping
@@ -1900,6 +1901,8 @@ class MainWindow(QMainWindow):
         # The Batch tab's series row (D1/D7/D8): the tab asks, this window
         # resolves ids into members, groups and results.
         self._fit_panel.set_series_catalogue_provider(self._batch_series_catalogue)
+        if isinstance(self._fit_panel, fit_panel_module.FitPanel):
+            self._fit_panel.set_batch_representation_provider(self._active_representation_type)
         self._fit_panel.series_open_requested.connect(self._open_series_in_batch_tab)
         self._fit_panel.series_new_from_selection_requested.connect(
             self._on_new_series_from_selection
@@ -8962,6 +8965,7 @@ class MainWindow(QMainWindow):
                 self._rebind_single_fit_to_active_projection()
                 self._update_selected_datasets()
         else:
+            self._refresh_frequency_fit_datasets()
             self._sync_frequency_plot_for_current_dataset()
         if view == "integral_scan":
             # Echo the current integration window into the scan-build panel
@@ -9444,32 +9448,12 @@ class MainWindow(QMainWindow):
         select_batch_id: str | None = None,
         surface: bool = True,
         group_id: str | None = None,
+        preserve_selection: bool = False,
     ) -> bool:
         """Reload the trend panel from the project model for the active representation.
 
-        This is the *pull*-based entry point called after every fit that records
-        a ``FitSeries`` and whenever the active representation changes.  It
-        replaces the old per-fit UUID push.
-
-        ``select_batch_id`` requests that the trend panel make that series the
-        active selection (used after a batch completes so the just-computed
-        series is surfaced rather than left behind a stale prior selection).
-        Without one the representation's active series (D5) is selected, so a
-        reloaded project reopens on the series the user left active.
-
-        ``surface`` raises the fit-parameters dock when the representation has
-        series. A *single* grouped fit passes ``surface=False`` so it stays on
-        the plot/fit view like an ordinary single fit (the series is still loaded
-        into the panel, just not brought to the front).
-
-        ``group_id`` narrows the reload to series recorded from that data group
-        ("Show series from this group", Phase 7/D1) — series whose
-        ``FitSeries.source_group_id`` doesn't match are left out entirely, rather
-        than shown and merely highlighted differently.
-
-        Returns ``True`` when it re-derived and refreshed the panel (i.e. reached
-        ``load_representation_series``), ``False`` on an early no-op — the latter
-        lets project restore know it must draw a deferred panel refresh itself.
+        Use the representation's active series by default. The caller can
+        raise the dock or restrict the view to one data group.
         """
         if not hasattr(self, "_fit_parameters_panel"):
             return False
@@ -9636,6 +9620,7 @@ class MainWindow(QMainWindow):
                 highlight_runs_by_id=highlight_map,
                 short_names_by_id=short_names_by_id,
                 select_id=select_batch_id,
+                preserve_selection=preserve_selection,
                 global_params_by_id=global_params_by_id,
                 file_params_by_id=file_params_by_id,
                 knight_observables_by_id=knight_observables_by_id,
@@ -9780,14 +9765,13 @@ class MainWindow(QMainWindow):
             panel.set_trends_available(bool(batch_ids))
 
     def _on_trends_requested(self, surface: str) -> None:
-        """Bring the Parameters panel forward on *surface*'s last recorded batch.
-
-        The hand-off is armed only once a batch has been recorded, so the id is
-        always there by the time this runs.
-        """
+        """Raise the Parameters panel on the open or last recorded series."""
         self._parameters_stack.setCurrentWidget(self._fit_parameters_panel)
         self._dock_fit_parameters.raise_()
-        self._fit_parameters_panel.select_series([self._last_batch_id_by_surface[surface]])
+        open_id = self._fit_panel.open_series_id() if surface == "batch" else None
+        self._fit_parameters_panel.select_series(
+            [open_id or self._last_batch_id_by_surface[surface]]
+        )
 
     def _on_trend_series_selected(self, batch_id: str) -> None:
         """Make the pressed series active: browser highlight *and* plot overlay.
@@ -10093,10 +10077,14 @@ class MainWindow(QMainWindow):
 
     def _batch_members_for_runs(self, runs, fit_range, rep_type, projection):
         """Prepare an editable Batch pool and list its unavailable runs."""
+        runs = list(runs)
         unavailable = self._unavailable_members(runs, projection)
         datasets = self._batch_datasets_for_runs(
             runs, fit_range, rep_type, projection, unavailable=unavailable
         )
+        if rep_type is not None and rep_type.domain == "frequency":
+            missing = set(runs).difference(int(dataset.run_number) for dataset in datasets)
+            unavailable.update(dict.fromkeys(missing, "No spectrum in the fit range."))
         return datasets, unavailable
 
     def _batch_datasets_for_runs(
@@ -10212,14 +10200,7 @@ class MainWindow(QMainWindow):
         self._show_panel("fit")
 
     def _adopt_recorded_series(self, batch_id: str | None, previously_open: str | None) -> None:
-        """Leave the Batch tab open on the series its run just recorded (D3).
-
-        An identical re-run comes back with the id that was already open, so
-        the tab stays where it was and says the results were replaced; anything
-        else recorded a new series beside it, and the tab moves onto that one.
-        The form is not restored — the recorder read it, so it already *is* the
-        recorded recipe.
-        """
+        """Adopt the recorded series while retaining the editor's fit recipe."""
         series = self._project_model.batch(batch_id) if batch_id else None
         if series is None:
             return
@@ -10246,7 +10227,10 @@ class MainWindow(QMainWindow):
 
     def _on_new_series_from_selection(self) -> None:
         """Start a draft over the current browser selection."""
-        self._fit_panel.set_datasets(*self._selected_time_batch_inputs())
+        if self._frequency_domain_is_active():
+            self._fit_panel.set_datasets(self._frequency_fit_datasets_for_selected_runs())
+        else:
+            self._fit_panel.set_datasets(*self._selected_time_batch_inputs())
         self._fit_panel.clear_bound_group()
         self._sync_batch_fit_range_guide()
 
@@ -10360,7 +10344,11 @@ class MainWindow(QMainWindow):
         else:
             active_id = self._project_model.active_series_id(rep_type)
             series = self._project_model.batch(active_id) if active_id else None
-            if series is not None and run_number in series.results_by_run:
+            if (
+                series is not None
+                and series.projection == projection
+                and run_number in series.results_by_run
+            ):
                 rebuilt = self._fit_panel.build_single_fit_payload_from_slot(
                     series.canonical_model,
                     series.recipe["parameters"],
@@ -10369,18 +10357,9 @@ class MainWindow(QMainWindow):
                 if rebuilt:
                     rebuilt["analysis_history"] = series.analysis_history
                     return rebuilt
-        if representation is None:
-            return None
-        # Truly nothing to restore. A genuine projection always blanks (it
-        # must never inherit another projection's fit). The default slot
-        # blanks too once *any* projection has been fit, because recording a
-        # projection fit writes that projection's form into the panel's
-        # run-keyed blob (`_on_single_fit_completed`) — deferring to it would
-        # let the ALL/aggregate view inherit a single projection's fit. Only a
-        # run with no projection fits defers to the blob (the default-slot
-        # and legacy-project path, where the blob is the authoritative single
-        # store).
-        if projection is not None or representation.has_projection_fits():
+        if projection is not None or (
+            representation is not None and representation.has_projection_fits()
+        ):
             return {}
         return None
 
@@ -10453,9 +10432,15 @@ class MainWindow(QMainWindow):
         return runs_by_number
 
     def _record_fit_series(
-        self, series: FitSeries, *, source_runs: list[int], prior_series=None, editor_recipe=None
+        self,
+        series: FitSeries,
+        *,
+        source_runs: list[int],
+        prior_series=None,
+        editor_recipe=None,
+        activate: bool = True,
     ) -> str:
-        """Replace an identical fit's results or register a new active series."""
+        """Replace an identical fit's results or register a new series."""
         series.sort_members(self._runs_by_number_for(source_runs))
         if prior_series is None:
             prior_series = (
@@ -10472,7 +10457,8 @@ class MainWindow(QMainWindow):
             self._project_model.add_batch(series)
             recorded = series
         recorded.clear_joint_stamp()
-        self._project_model.set_active_series(recorded.rep_type, recorded.batch_id)
+        if activate:
+            self._project_model.set_active_series(recorded.rep_type, recorded.batch_id)
         self._refresh_joint_fit_window_state()
         return recorded.batch_id
 
@@ -10763,6 +10749,8 @@ class MainWindow(QMainWindow):
         global_params,
         launch: _GlobalFitLaunch,
         editor_recipe: dict | None = None,
+        *,
+        activate: bool = True,
     ) -> str | None:
         """Publish results against the representation and setpoints captured at launch."""
         rep_type = launch.rep_type
@@ -10773,9 +10761,7 @@ class MainWindow(QMainWindow):
         member_runs = sorted(int(r) for r in normalized_payloads)
         model_label = self._composite_model_label(launch.model)
         timestamp = self._fit_record_timestamp()
-        # Engine-derived per-run flags (carries ``spurious_reseeded``, which the
-        # core summary cannot recompute without the scan trend). Empty for the
-        # tied global_fit path.
+        # The member engine records scan-trend flags that a single result cannot supply.
         member_flags = (
             self._fit_panel.last_batch_member_flags()
             if hasattr(self._fit_panel, "last_batch_member_flags")
@@ -10791,9 +10777,10 @@ class MainWindow(QMainWindow):
                 timestamp=timestamp,
                 extra_flags=member_flags.get(int(run), ()),
             )
-            # Trend coordinates are independent of the field that produced the fit.
             summary.update(self._dataset_trend_coords(int(run)))
             summary["producing_field_gauss"] = launch.member_fields_gauss.get(run)
+            if launch.is_frequency:
+                summary["spectrum_source_projection"] = launch.editor.inputs[run][0]
             if provenance == "global" and run in launch.member_setpoints_k:
                 summary["temperature_setpoint_k"] = launch.member_setpoints_k[run]
             results_by_run[int(run)] = summary
@@ -10813,7 +10800,9 @@ class MainWindow(QMainWindow):
             )
         )
         batch_id = self._next_batch_id()
-        group_id = self._resolve_batch_group(member_runs, launch.bound_group)
+        # An auto-group rebuilds the same run selection while it moves the rows.
+        with QSignalBlocker(self._data_browser):
+            group_id = self._resolve_batch_group(member_runs, launch.bound_group)
         excluded_runs = (
             sorted(launch.group_members.difference(member_runs))
             if group_id == launch.bound_group
@@ -10828,15 +10817,10 @@ class MainWindow(QMainWindow):
             canonical_model=launch.model,
             param_roles=param_roles,
             results_by_run=results_by_run,
-            # Structural ownership (D1) plus the legacy provenance pointer kept in
-            # sync for backward-compatible reads; exclusions + last-fitted snapshot
-            # drive live-membership derivation and staleness.
             group_id=group_id,
             source_group_id=group_id,
             excluded_run_numbers=excluded_runs,
             last_fitted_members=list(member_runs),
-            # The Batch tab's setup *is* the series' recipe (D2), and its
-            # identity is what decides replace-or-new on the next run (D3).
             recipe=launch.recipe,
             projection=launch.projection,
             member_frames=dict(launch.member_frames),
@@ -10847,6 +10831,7 @@ class MainWindow(QMainWindow):
             source_runs=member_runs,
             prior_series=launch.prior_series,
             editor_recipe=editor_recipe,
+            activate=activate,
         )
 
     def _on_shared_parameter_trend_requested(self) -> None:
@@ -11959,26 +11944,21 @@ class MainWindow(QMainWindow):
         self._update_status_selection()
         pool = self._fit_panel.batch_datasets()
         state = self._fit_panel.get_global_state()
-        rep_type = self._active_representation_type()
         group = self._fit_panel.bound_group_id()
         rotated = [dataset for dataset in pool if FRAME_METADATA_KEY in dataset.metadata]
-        # A lab-frame vector pool is on one projection too: record it, so the
-        # same recipe on another subplot is another series (its identity).
-        projection = (
-            rotated[0].metadata["projection"] if rotated else self._fit_overlay_axis_key(pool[0])
-        )
+        editor = self._fit_panel.batch_editor_identity()
+        rep_type = editor.representation
         self._global_fit_launch = _GlobalFitLaunch(
-            rep_type=rep_type,
-            frequency_rep_type=self._last_frequency_fit_rep_type,
-            domain=self._fit_panel.domain(),
-            projection=projection,
+            editor=editor,
+            projection=None
+            if editor.domain == "frequency"
+            else next(iter(editor.inputs.values()))[0],
             member_frames={
                 int(dataset.run_number): dataset.metadata[FRAME_METADATA_KEY] for dataset in rotated
             },
             member_fields_gauss=dict(analyzed_fields)
             if analyzed_fields is not None
             else {int(dataset.run_number): recorded_field_gauss(dataset) for dataset in pool},
-            members=frozenset(int(dataset.run_number) for dataset in pool),
             member_setpoints_k={
                 int(dataset.run_number): acquired_temperature_setpoint(dataset) for dataset in pool
             }
@@ -12012,18 +11992,13 @@ class MainWindow(QMainWindow):
             self._report_batch_fit_failures(failure_summary)
             return
 
-        # Normalize run-number keys first (Qt signal transport can coerce key types).
-        normalized_results = {}
+        # Qt can coerce run keys, and a curve payload can omit its components.
+        normalized_payloads = {}
         for run_key, payload in results_dict.items():
             try:
                 run_number = int(run_key)
             except (TypeError, ValueError):
                 continue
-            normalized_results[run_number] = payload
-
-        # A curve payload may omit its additive components.
-        normalized_payloads = {}
-        for run_number, payload in normalized_results.items():
             if isinstance(payload, tuple) and len(payload) >= 2:
                 component_curves = payload[2] if len(payload) >= 3 else []
                 normalized_payloads[run_number] = (*payload[:2], component_curves)
@@ -12034,16 +12009,9 @@ class MainWindow(QMainWindow):
         fit_curves = {}
         for run_number, (result, fitted_curve, component_curves) in normalized_payloads.items():
             t_fit, y_fit = fitted_curve
-            axis_key = None
-            dataset = (
-                self._frequency_cache(launch.frequency_rep_type).get(run_number, [None])[0]
-                if is_frequency_fit
-                else self._data_browser.get_dataset(run_number)
-            )
-            if launch.projection is not None:
-                axis_key = launch.projection
-            elif dataset is not None:
-                axis_key = self._fit_overlay_axis_key(dataset)
+            axis_key = launch.projection
+            if axis_key is None and not is_frequency_fit:
+                axis_key = self._fit_overlay_axis_key(self._data_browser.get_dataset(run_number))
             fit_curves[run_number] = (
                 t_fit,
                 y_fit,
@@ -12054,30 +12022,57 @@ class MainWindow(QMainWindow):
                 axis_key,
             )
 
-        same_editor = matches_batch_editor(self._fit_panel, launch)
-        self._fit_panel.register_global_fit_results(normalized_payloads, launch.member_fields_gauss)
+        editor = launch.editor
+        same_representation = (
+            launch.rep_type is not None and launch.rep_type == self._active_representation_type()
+        )
+        same_editor = same_representation and editor == self._fit_panel.batch_editor_identity()
+        active = self._project_model.active_series_id(launch.rep_type) if launch.rep_type else None
+        activate = launch.rep_type is not None and (
+            active is None or (same_editor and active == launch.prior_series[1])
+        )
+        if (
+            activate
+            and editor is not None
+            and same_representation
+            and launch.projection == self._current_single_fit_projection()
+        ):
+            single = self._fit_panel.single_dataset()
+            self._fit_panel.register_global_fit_results(
+                normalized_payloads,
+                launch.member_fields_gauss,
+                model_config=launch.model,
+                roles=launch.roles,
+                update_batch_seeds=same_editor,
+                restore_single=single is not None
+                and editor.inputs.get(single.run_number) == batch_input_key(single),
+            )
         editor_recipe = self._fit_panel.batch_recipe() if same_editor else None
         new_batch_id = self._record_global_fit_batch(
-            normalized_payloads, global_params, launch, editor_recipe
+            normalized_payloads, global_params, launch, editor_recipe, activate=activate
         )
         if same_editor:
             self._adopt_recorded_series(new_batch_id, launch.prior_series[0])
-        self._remember_trends_batch("batch", new_batch_id, self._fit_panel)
+        if activate and same_representation:
+            self._remember_trends_batch("batch", new_batch_id, self._fit_panel)
 
-        # Key overlays by series to preserve each run's other fits.
+        # FFT and MaxEnt share a plot, so background results redraw when their view opens.
         panel = self._frequency_plot_panel if is_frequency_fit else self._plot_panel
-        if new_batch_id is None:
-            panel.set_global_fits(fit_curves)
-        else:
-            series = self._project_model.batch(new_batch_id)
+        series = self._project_model.batch(new_batch_id) if new_batch_id else None
+        if series is None:
+            if not is_frequency_fit or same_representation:
+                panel.set_global_fits(fit_curves)
+        elif not is_frequency_fit or same_representation:
             name = series.label or self._series_fallback_name(series)
             fit_curves = {
                 run: (curve[0], curve[1], name, *curve[3:]) for run, curve in fit_curves.items()
             }
             panel.set_global_fits(fit_curves, fit_id=new_batch_id, fit_labels={new_batch_id: name})
-            panel.set_active_fit_id(new_batch_id)
+            if activate and same_representation:
+                panel.set_active_fit_id(new_batch_id)
 
-        self._refresh_trend_panel(select_batch_id=new_batch_id)
+        if same_representation:
+            self._refresh_trend_panel(surface=same_editor, preserve_selection=not activate)
 
         successful_results = [
             payload for payload in normalized_payloads.values() if payload and payload[0].success
@@ -12098,13 +12093,19 @@ class MainWindow(QMainWindow):
                 sum(payload[0].reduced_chi_squared for payload in successful_results) / n_datasets
             )
             statistic = f"average χ²ᵣ = {format_fit_statistic(avg_chi2r, '.3f')}"
+        flagged = (
+            sum(bool(row["quality_flags"]) for row in series.results_by_run.values())
+            if series
+            else 0
+        )
+        details = " · ".join(filter(None, (statistic, f"{flagged} flagged")))
         if failure_summary:
-            if statistic:
-                self._log_panel.log(statistic, tag="fit")
+            self._log_panel.log(details, tag="fit")
             self._report_batch_fit_failures(failure_summary)
         else:
             self._log_panel.log(
-                f"Batch fit completed: {n_datasets} datasets, {statistic}", tag="fit"
+                f"Batch fit completed: {n_datasets} of {n_datasets} runs converged · {details}",
+                tag="fit",
             )
             self._show_batch_completion(f"Batch fit completed for {n_datasets} datasets")
         self._mark_dirty()
@@ -13937,9 +13938,7 @@ class MainWindow(QMainWindow):
         new_draft = open_series is None and not preserve_batch
         grouped = self._grouped_fit_surface_active()
         analysis_datasets, unavailable = [], {}
-        if is_frequency_domain:
-            analysis_datasets = self._frequency_fit_datasets_for_selected_runs()
-        elif new_draft or grouped:
+        if not is_frequency_domain and (new_draft or grouped):
             analysis_datasets, unavailable = self._selected_time_batch_inputs()
 
         # Refresh the single-fit tab with the currently active dataset so that
@@ -13964,16 +13963,14 @@ class MainWindow(QMainWindow):
             self._fit_panel.set_dataset(fit_dataset)
 
         self._update_fit_block_state()
-        if new_draft:
-            # A new browser selection replaces the draft's member pool.
-            self._fit_panel.set_datasets(analysis_datasets, unavailable)
-            self._fit_panel.clear_bound_group()
-        else:
-            self._refresh_fb_batch_inputs()
-        if open_series is not None:
-            self._fit_panel.note_selection_differs(
-                [int(dataset.run_number) for dataset in selected]
-            )
+        if not is_frequency_domain:
+            if new_draft:
+                self._fit_panel.set_datasets(analysis_datasets, unavailable)
+                self._fit_panel.clear_bound_group()
+            else:
+                self._refresh_fb_batch_inputs()
+                if open_series is not None:
+                    self._fit_panel.note_selection_differs([int(ds.run_number) for ds in selected])
         # The grouped surface fits a *series* across the selected runs.
         if grouped and hasattr(self._multi_group_fit_window, "set_member_datasets"):
             self._multi_group_fit_window.set_member_datasets(analysis_datasets)
@@ -13981,10 +13978,7 @@ class MainWindow(QMainWindow):
         # may have changed under them (D8). Two tuple compares when it has not.
         self._sync_batch_fit_range_guide()
         if is_frequency_domain:
-            self._apply_frequency_missing_spectra_status(len(analysis_datasets))
-            # The prep above is a pure cached read; fill any uncached recipe-backed
-            # runs off-thread (refreshes the fit datasets when they land).
-            self._kick_frequency_fit_recompute()
+            self._set_frequency_fit_datasets_for_selection()
 
     def _selection_status_message(self, selected: list) -> str:
         """Return a compact status message for multi-run selections."""
@@ -14188,28 +14182,14 @@ class MainWindow(QMainWindow):
         return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))
 
     def _frequency_fit_datasets_for_selected_runs(self) -> list[MuonDataset]:
-        """Return the **cached** spectra for selected runs (pure; no side effects).
-
-        A cached-only read so multi-run frequency selection never blocks the GUI
-        thread. Recomputable-but-uncached runs are *recorded* in
-        ``_pending_frequency_fit_recompute`` (the off-thread fill is kicked
-        separately by :meth:`_kick_frequency_fit_recompute`, never from here — so
-        this method can be re-entered freely by the fill's completion without
-        re-triggering it). Genuinely non-recomputable runs (no recipe) land in
-        ``_last_frequency_fit_missing_run_numbers`` for the manual-compute status.
-        """
+        """Read cached spectra and classify misses for the off-thread fill."""
         run_numbers: list[int] = []
         for source in self._data_browser.get_selected_datasets():
             try:
                 run_numbers.append(int(source.run_number))
             except (TypeError, ValueError):
                 continue
-        # Pin the representation the fit datasets are collected from: the
-        # async fit-completion handler must resolve run datasets against this
-        # same cache, not whichever view happens to be active when the result
-        # arrives (the user may switch FFT <-> MaxEnt mid-fit).
         rep_type = self._active_frequency_rep_type()
-        self._last_frequency_fit_rep_type = rep_type
         missing_run_numbers: list[int] = []
         recompute_runs: list[int] = []
         for run_number in run_numbers:
@@ -14249,16 +14229,16 @@ class MainWindow(QMainWindow):
         return datasets
 
     def _refresh_frequency_fit_datasets(self) -> list[MuonDataset]:
-        """Read the (cached) spectra and push them to the fit panel + status.
-
-        Terminal: it does **not** kick a recompute, so it is safe as the
-        completion callback of the async fill — a run that still has no spectrum
-        (compute returned nothing, or failed) is simply reported as missing
-        rather than re-queued, which would loop.
-        """
+        """Refresh cached members without scheduling another recompute."""
         datasets = self._frequency_fit_datasets_for_selected_runs()
         if self._frequency_domain_is_active():
-            self._fit_panel.set_datasets(datasets)
+            series = self._project_model.batch(self._fit_panel.open_series_id() or "")
+            if series is not None and series.rep_type == self._active_frequency_rep_type():
+                self._repool_batch(series.projection, series.rep_type)
+                self._fit_panel.note_selection_differs(self._selected_frequency_run_numbers())
+            else:
+                self._fit_panel.set_datasets(datasets)
+                self._fit_panel.clear_bound_group()
             self._apply_frequency_missing_spectra_status(len(datasets))
         return datasets
 

@@ -19,6 +19,7 @@ from asymmetry.core.transform.rotating_frame import ROTATED_PROJECTIONS
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.utils import fit_inputs
 from asymmetry.gui.utils.reduction_cache import array_content_key
+from asymmetry.gui.utils.series_trends import dataset_projection
 
 FitReportBinding = tuple[int, Representation, str | None]
 FitObservation = Callable[[], tuple[MuonDataset, ...]]
@@ -164,10 +165,14 @@ def format_report(
         matches = {}
         for member, record in series.results_by_run.items():
             run = series.source_run_for(member)
-            spectra = spectra_for(run, series.rep_type) if run is not None else ()
+            spectrum = (
+                next(iter(spectra_for(run, series.rep_type)), None) if run is not None else None
+            )
             matches[member] = (
-                run is not None
-                and recorded_fit_observations(record, next(iter(spectra), None)) is not None
+                spectrum is not None
+                and "spectrum_source_projection" in record
+                and record["spectrum_source_projection"] == dataset_projection(spectrum)
+                and recorded_fit_observations(record, spectrum) is not None
                 and source_context_status(record.get("input_attribution"), source_for(run))
                 in {"matched", "in_memory"}
             )

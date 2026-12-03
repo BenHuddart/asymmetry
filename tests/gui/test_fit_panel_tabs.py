@@ -1328,15 +1328,14 @@ def test_global_fit_finished_success_emits(qapp: QApplication, dataset: MuonData
     assert set(emitted["res"]) == {101, 102}
 
 
-def test_global_fit_finished_failure_lists_failed_runs(
-    qapp: QApplication, dataset: MuonDataset
-) -> None:
+def test_global_fit_finished_failure_lists_failed_runs(qapp: QApplication) -> None:
     tab = GlobalFitTab()
     launch = FitLaunch(model=tab._composite_model, global_params=(), datasets=())
     fail = FitResult(objective=Objective.GAUSSIAN, success=False, message="x")
-
     tab._on_fit_finished(launch, {101: fail}, ParameterSet())
-    assert "Batch fit failed" in tab._results_card.content_html()
+    assert tab._results_card.tag_text() == "Batch ⚠"
+    assert tab._results_card._headline.text() == "0 of 1 converged"
+    assert "run 101 failed: x" in tab._results_card.content_html()
 
 
 def test_global_fit_error_sets_message(qapp: QApplication, dataset: MuonDataset) -> None:
@@ -3199,7 +3198,7 @@ def test_global_tab_reopens_cached_results_for_prior_run_set_after_switching_gro
     captured: dict[str, object] = {}
 
     class _FakeGlobalWizard:
-        def __init__(self, _parent) -> None:
+        def __init__(self, _parent, *, apply_available) -> None:
             self.apply_assessment_requested = SimpleNamespace(connect=lambda _cb: None)
             self.apply_phases_requested = SimpleNamespace(connect=lambda _cb: None)
             self.analysis_cached = SimpleNamespace(connect=lambda _cb: None)
@@ -3261,7 +3260,7 @@ def test_global_tab_reopens_historical_results_for_same_run_set_when_signature_c
     captured: dict[str, object] = {}
 
     class _FakeGlobalWizard:
-        def __init__(self, _parent) -> None:
+        def __init__(self, _parent, *, apply_available) -> None:
             self.apply_assessment_requested = SimpleNamespace(connect=lambda _cb: None)
             self.apply_phases_requested = SimpleNamespace(connect=lambda _cb: None)
             self.analysis_cached = SimpleNamespace(connect=lambda _cb: None)
@@ -3403,7 +3402,7 @@ def test_global_tab_open_fit_wizard_passes_cached_single_fit_recommendations(
     captured: dict[str, object] = {}
 
     class _FakeGlobalWizard:
-        def __init__(self, _parent) -> None:
+        def __init__(self, _parent, *, apply_available) -> None:
             self.apply_assessment_requested = SimpleNamespace(connect=lambda _cb: None)
             self.apply_phases_requested = SimpleNamespace(connect=lambda _cb: None)
             self.analysis_cached = SimpleNamespace(connect=lambda _cb: None)

@@ -28,13 +28,14 @@ from asymmetry.core.project.instrument_migration import (
 )
 from asymmetry.core.project.json_values import encode_non_finite, json_default
 from asymmetry.core.project.spectral_fit_migration import (
+    migrate_frequency_series_projections,
     migrate_historical_spectral_weights,
     runs_with_cached_spectra,
 )
 from asymmetry.core.project.view_migration import migrate_display_bunching, migrate_saved_views
 from asymmetry.core.representation.base import RepresentationType
 
-CURRENT_SCHEMA_VERSION: int = 46
+CURRENT_SCHEMA_VERSION: int = 47
 
 _SUPPORTED_VERSIONS: frozenset[int] = frozenset(range(1, CURRENT_SCHEMA_VERSION + 1))
 
@@ -177,6 +178,7 @@ def migrate_to_current(data: dict) -> dict:
         (43, migrate_historical_spectral_weights),
         (44, migrate_saved_views),
         (45, migrate_batch_publication),
+        (46, migrate_frequency_series_projections),
     ):
         if version == prior:
             convert(migrated)
@@ -1647,21 +1649,8 @@ def load_project(path: str | Path) -> dict:
 def save_project(state: dict, path: str | Path, *, backup: bool = True) -> None:
     """Write a project state dict to a JSON file, atomically (D9).
 
-    The JSON is serialised to a temporary file in the destination's directory,
-    flushed and ``fsync``ed, then swapped into place with ``os.replace`` — the
-    single moment at which ``path`` changes. A crash or exception at any point
-    before it leaves the previous file byte-for-byte intact and removes the
-    temp file.
-
-    If a file already exists at ``path``, its previous contents are kept
-    alongside the new one as ``<path>.bak`` (one generation: an older ``.bak``
-    is overwritten) unless *backup* is false — the autosave snapshot is itself
-    a backup, so it keeps none of its own. The ``.bak`` is made by hard-linking
-    the existing target (copying it where the filesystem refuses links), never
-    by moving it: the target must stay in place until the replace, so a failure
-    in between can never leave ``path`` missing. A failure after the ``.bak``
-    is written leaves it holding the previous contents, which is exactly what
-    the still-intact target holds.
+    The temporary file is flushed before replacing the target. When requested,
+    a hard link or copy keeps one backup while the original remains in place.
 
     Parameters
     ----------
