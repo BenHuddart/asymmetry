@@ -1542,7 +1542,9 @@ After a batch or global fit completes:
   Batch draft or saved series opened during the fit keeps its own setup and
   Results card, including a draft that follows the plot to another projection.
   A fit that finishes after another saved series becomes active leaves that
-  series active on the plot and in the parameter trends.
+  series active on the plot and in the parameter trends. FFT and MaxEnt
+  fits reopen in their own frequency view and retain their recorded source
+  projection.
   See :ref:`group-bound-series-staleness` in :doc:`parameter_trending`.
 * **Use as seeds** — enabled when the batch's own diagnostics find a cleaner
   descending-frequency ordering across the runs that fitted well — fills the

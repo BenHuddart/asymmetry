@@ -13,7 +13,8 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.engine import FitCancelledError, FitResult
-from asymmetry.core.fitting.likelihood import Objective
+from asymmetry.core.fitting.input_attribution import fit_input_attribution
+from asymmetry.core.fitting.likelihood import Objective, dataset_observations
 from asymmetry.core.fitting.parameters import ParameterSet
 from asymmetry.core.project.schema import load_project, save_project
 from asymmetry.core.representation import RepresentationType
@@ -395,22 +396,14 @@ def test_open_wizard_cannot_publish_while_batch_worker_runs(batch_editor, qapp, 
     assert len(window._project_model.batches) == 2
 
 
-@pytest.mark.parametrize(
-    ("view", "rep_type"),
-    [("frequency", RepresentationType.FREQ_FFT), ("maxent", RepresentationType.FREQ_MAXENT)],
-)
-def test_vector_source_spectra_record_on_the_frequency_slot(
-    batch_editor, qapp, monkeypatch, tmp_path, view, rep_type
-):
-    window, tab, runs = batch_editor
-    panel = window._fit_panel
+def _prepare_vector_spectra(window, runs, rep_type, *, source_projection="P_x"):
     spectra = {}
     for run in runs:
         source = window._data_browser.get_dataset(run).run
         dataset = _spectrum(run)
         spectra[run] = replace(
             dataset,
-            run=replace(source, grouping={**source.grouping, "vector_axis": "P_x"}),
+            run=replace(source, grouping={**source.grouping, "vector_axis": source_projection}),
             metadata={
                 **dataset.metadata,
                 "plot_domain": "frequency",
@@ -419,29 +412,49 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
         )
         window._store_frequency_spectra_for_run(run, [spectra[run]], rep_type=rep_type)
         window._project_model.ensure_dataset(run).ensure(rep_type).cache_datasets([spectra[run]])
-    window._plot_workspace.set_available_views(["fb_asymmetry", view])
+    return spectra
+
+
+def _configure_frequency_batch(window, view, spectra):
+    panel = window._fit_panel
+    tab = panel._global_tab
+    window._plot_workspace.set_available_views(["fb_asymmetry", "frequency", "maxent"])
     window._plot_workspace.set_active_view(view)
     panel.set_domain("frequency")
     panel.set_datasets(list(spectra.values()))
-    panel.set_dataset(spectra[runs[0]])
+    panel.set_dataset(next(iter(spectra.values())))
     panel._tabs.setCurrentWidget(tab)
     tab._apply_recipe_fit_range({"min": 0.0, "max": 30.0})
     for row in range(tab._param_table.rowCount()):
         tab._param_table.cellWidget(row, 2).setCurrentText("Global")
 
-    def fit(datasets, _function, _global, _local, initial_params, **_kwargs):
-        return {
-            dataset.run_number: FitResult.from_computation(
-                objective=Objective.GAUSSIAN,
-                success=True,
-                chi_squared=3.0,
-                reduced_chi_squared=1.0,
-                parameters=initial_params[dataset.run_number],
-            )
-            for dataset in datasets
-        }, ParameterSet()
 
-    monkeypatch.setattr(tab._fit_engine, "global_fit", fit)
+def _fit_spectra(datasets, _function, _global, _local, initial_params, **_kwargs):
+    return {
+        dataset.run_number: FitResult.from_computation(
+            objective=Objective.GAUSSIAN,
+            success=True,
+            chi_squared=3.0,
+            reduced_chi_squared=1.0,
+            parameters=initial_params[dataset.run_number],
+            input_attribution=fit_input_attribution(dataset_observations(dataset), dataset),
+        )
+        for dataset in datasets
+    }, ParameterSet()
+
+
+@pytest.mark.parametrize(
+    ("view", "rep_type"),
+    [("frequency", RepresentationType.FREQ_FFT), ("maxent", RepresentationType.FREQ_MAXENT)],
+)
+def test_vector_source_spectra_record_on_the_frequency_slot(
+    batch_editor, qapp, monkeypatch, tmp_path, view, rep_type
+):
+    window, tab, runs = batch_editor
+    spectra = _prepare_vector_spectra(window, runs, rep_type)
+    _configure_frequency_batch(window, view, spectra)
+    panel = window._fit_panel
+    monkeypatch.setattr(tab._fit_engine, "global_fit", _fit_spectra)
     assert tab._fit_btn.isEnabled()
     tab._fit_btn.click()
     wait_for(lambda: tab._fit_worker is None, qapp)
@@ -454,7 +467,18 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     assert (runs[0], None, recorded.batch_id) in window._frequency_plot_panel._fit_curves_by_key
 
     path = tmp_path / "frequency-series.asymp"
-    save_project(window.collect_project_state(), path)
+    legacy = window.collect_project_state()
+    legacy["schema_version"] = 46
+    (legacy_series,) = legacy["batches"]
+    legacy_series["projection"] = "P_x"
+    for result in legacy_series["results_by_run"].values():
+        assert result.pop("spectrum_source_projection") == "P_x"
+    legacy_plot = legacy["plot_state"]["frequency_plot_state"]
+    for kind in ("fit_curves_by_key", "fit_components_by_key", "fit_metadata_by_key"):
+        legacy_plot[kind] = {
+            key.replace("||", "|P_x|"): value for key, value in legacy_plot[kind].items()
+        }
+    save_project(legacy, path)
     monkeypatch.setattr(QMessageBox, "question", lambda *_a, **_kw: QMessageBox.StandardButton.No)
     restored = MainWindow()
     restored.restore_project_state(load_project(path), str(path))
@@ -462,6 +486,10 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     assert saved.rep_type == rep_type
     assert saved.projection is None
     assert restored._project_model.active_series_id(rep_type) == recorded.batch_id
+    for run, result in saved.results_by_run.items():
+        assert result["spectrum_source_projection"] == "P_x"
+        assert result["input_attribution"] == recorded.results_by_run[run]["input_attribution"]
+    assert (runs[0], None, recorded.batch_id) in restored._frequency_plot_panel._fit_curves_by_key
     # The in-memory preset source and the spectra have no array snapshot in the project.
     restored._plot_workspace.set_active_view("fb_asymmetry")
     for run, spectrum in spectra.items():
@@ -477,6 +505,74 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     restored._fit_panel.set_dataset(spectra[runs[0]])
     assert restored._fit_panel.get_single_form_state()["composite_model"] == saved.canonical_model
     assert restored._fit_panel._single_fit_provenance == "own_slot"
+
+    restored._open_series_in_batch_tab(saved.batch_id)
+    restored_tab = restored._fit_panel._global_tab
+    monkeypatch.setattr(restored_tab._fit_engine, "global_fit", _fit_spectra)
+    assert restored_tab._fit_btn.isEnabled()
+    restored_tab._fit_btn.click()
+    wait_for(lambda: restored_tab._fit_worker is None, qapp)
+    assert restored_tab.open_series_id() == saved.batch_id
+    assert restored_tab._results_card._notice.text().startswith("Re-ran ")
+
+    # The same sampled values can come from another source projection.
+    different = _prepare_vector_spectra(restored, runs, rep_type, source_projection="P_y")
+    restored_tab.replace_member_datasets(list(different.values()), {})
+    restored_tab._fit_btn.click()
+    wait_for(lambda: restored_tab._fit_worker is None, qapp)
+    second = restored._project_model.batch(restored_tab.open_series_id())
+    assert second.batch_id != saved.batch_id
+    assert second.results_by_run[runs[0]]["spectrum_source_projection"] == "P_y"
+    assert (
+        second.results_by_run[runs[0]]["input_attribution"]
+        == saved.results_by_run[runs[0]]["input_attribution"]
+    )
+
+
+def test_delayed_fft_batch_does_not_take_over_the_maxent_plot(batch_editor, qapp, monkeypatch):
+    window, tab, runs = batch_editor
+    maxent = _prepare_vector_spectra(window, runs, RepresentationType.FREQ_MAXENT)
+    _configure_frequency_batch(window, "maxent", maxent)
+    monkeypatch.setattr(tab._fit_engine, "global_fit", _fit_spectra)
+    tab._fit_btn.click()
+    wait_for(lambda: tab._fit_worker is None, qapp)
+    (other,) = window._project_model.batches.values()
+    assert other.rep_type == RepresentationType.FREQ_MAXENT
+
+    fft = _prepare_vector_spectra(window, runs, RepresentationType.FREQ_FFT)
+    _configure_frequency_batch(window, "frequency", fft)
+    assert window._project_model.active_series_id(RepresentationType.FREQ_FFT) is None
+
+    release = Event()
+
+    def fit(*args, **kwargs):
+        assert release.wait(15)
+        return _fit_spectra(*args, **kwargs)
+
+    monkeypatch.setattr(tab._fit_engine, "global_fit", fit)
+    tab._fit_btn.click()
+    try:
+        assert tab._fit_worker is not None
+        window._plot_workspace.set_active_view("maxent")
+        window._open_series_in_batch_tab(other.batch_id)
+        frequency_plot = window._frequency_plot_panel
+        assert frequency_plot.active_fit_id() == other.batch_id
+        assert frequency_plot.shown_fit_ids(runs[0]) == [other.batch_id]
+    finally:
+        release.set()
+    wait_for(lambda: tab._fit_worker is None, qapp)
+
+    assert tab.open_series_id() == other.batch_id
+    assert window._fit_parameters_panel._active_group_id == other.batch_id
+    assert frequency_plot.active_fit_id() == other.batch_id
+    assert frequency_plot.shown_fit_ids(runs[0]) == [other.batch_id]
+    recorded = window._project_model.active_series_id(RepresentationType.FREQ_FFT)
+    assert recorded is not None
+    assert not frequency_plot.has_fits_for_series(recorded)
+
+    window._plot_workspace.set_active_view("frequency")
+    assert frequency_plot.active_fit_id() == recorded
+    assert frequency_plot.shown_fit_ids(runs[0]) == [recorded]
 
 
 def test_worker_progress_does_not_hash_member_arrays(batch_editor, qapp, monkeypatch):

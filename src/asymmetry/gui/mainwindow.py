@@ -10748,9 +10748,7 @@ class MainWindow(QMainWindow):
         member_runs = sorted(int(r) for r in normalized_payloads)
         model_label = self._composite_model_label(launch.model)
         timestamp = self._fit_record_timestamp()
-        # Engine-derived per-run flags (carries ``spurious_reseeded``, which the
-        # core summary cannot recompute without the scan trend). Empty for the
-        # tied global_fit path.
+        # The member engine records scan-trend flags that a single result cannot supply.
         member_flags = (
             self._fit_panel.last_batch_member_flags()
             if hasattr(self._fit_panel, "last_batch_member_flags")
@@ -10766,9 +10764,10 @@ class MainWindow(QMainWindow):
                 timestamp=timestamp,
                 extra_flags=member_flags.get(int(run), ()),
             )
-            # Trend coordinates are independent of the field that produced the fit.
             summary.update(self._dataset_trend_coords(int(run)))
             summary["producing_field_gauss"] = launch.member_fields_gauss.get(run)
+            if launch.is_frequency and (source_projection := launch.editor.inputs[run][0]):
+                summary["spectrum_source_projection"] = source_projection
             if provenance == "global" and run in launch.member_setpoints_k:
                 summary["temperature_setpoint_k"] = launch.member_setpoints_k[run]
             results_by_run[int(run)] = summary
@@ -12042,21 +12041,22 @@ class MainWindow(QMainWindow):
         )
         if same_editor:
             self._adopt_recorded_series(new_batch_id, launch.prior_series[0])
-        if activate:
+        if activate and same_representation:
             self._remember_trends_batch("batch", new_batch_id, self._fit_panel)
 
-        # Key overlays by series to preserve each run's other fits.
+        # FFT and MaxEnt share a plot, so background results redraw when their view opens.
         panel = self._frequency_plot_panel if is_frequency_fit else self._plot_panel
         series = self._project_model.batch(new_batch_id) if new_batch_id else None
         if series is None:
-            panel.set_global_fits(fit_curves)
-        else:
+            if not is_frequency_fit or same_representation:
+                panel.set_global_fits(fit_curves)
+        elif not is_frequency_fit or same_representation:
             name = series.label or self._series_fallback_name(series)
             fit_curves = {
                 run: (curve[0], curve[1], name, *curve[3:]) for run, curve in fit_curves.items()
             }
             panel.set_global_fits(fit_curves, fit_id=new_batch_id, fit_labels={new_batch_id: name})
-            if activate:
+            if activate and same_representation:
                 panel.set_active_fit_id(new_batch_id)
 
         if same_representation:

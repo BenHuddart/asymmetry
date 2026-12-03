@@ -484,6 +484,8 @@ class FitSeries:
             and result.get("input_attribution") is not None
             and result["input_attribution"]["identity"]
             == (other.results_by_run[run].get("input_attribution") or {}).get("identity")
+            and result.get("spectrum_source_projection")
+            == other.results_by_run[run].get("spectrum_source_projection")
             and same_source_context(
                 result.get("input_attribution"), other.results_by_run[run].get("input_attribution")
             )

@@ -45,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spectrum and its diagnostics when a cycle is rejected.
 
 - Keep Batch results and member warnings visible after recording, and include
-  per-member quality flags in parameter trend exports.
+  per-member quality flags in parameter trend exports. Reopen saved frequency
+  Batch results in their own view.
 - Collect a shared Batch-fit parameter and its standard error across series
   at their file temperature setpoints, with saved source-fit provenance.
 - Keep fitted trend curves and range summaries in their fitted coordinates
