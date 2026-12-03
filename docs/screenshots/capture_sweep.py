@@ -29,7 +29,11 @@ def _wait_for_capture(process: subprocess.Popen, timeout_s: float) -> str:
         return f"timed out after {timeout_s:g}s"
     else:
         if returncode < 0:
-            return f"terminated by {signal.Signals(-returncode).name}"
+            signum = -returncode
+            name = next(
+                (member.name for member in signal.Signals if member == signum), f"signal {signum}"
+            )
+            return f"terminated by {name}"
         if returncode:
             return f"exited with code {returncode}"
         return ""

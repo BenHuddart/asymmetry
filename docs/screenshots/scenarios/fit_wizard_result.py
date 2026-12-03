@@ -110,6 +110,12 @@ class FitWizardResultScenario(Scenario):
             board_scroll.ensureWidgetVisible(row, 0, 25)
             widget._result_scroll.ensureWidgetVisible(label, 0, 10)
             super().settle(widget)
+            actual_width, actual_height = widget.width(), widget.height()
+            if (actual_width, actual_height) != (width, height):
+                raise RuntimeError(
+                    f"Fit Wizard window size: requested {width} × {height}, "
+                    f"got {actual_width} × {actual_height}"
+                )
             for name, scroll in (
                 ("candidate board", board_scroll),
                 ("Results", widget._result_scroll),
@@ -118,7 +124,7 @@ class FitWizardResultScenario(Scenario):
                 bounds = QRect(label.mapTo(viewport, QPoint()), label.size())
                 geometry = (
                     f"reason {bounds} in {name} viewport {viewport.rect()} "
-                    f"at {widget.width()} × {widget.height()}"
+                    f"at {actual_width} × {actual_height}"
                 )
                 print(f"[screenshots] Fit Wizard {geometry}", flush=True)
                 if not viewport.rect().contains(bounds):

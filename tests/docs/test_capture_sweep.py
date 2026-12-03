@@ -1,6 +1,8 @@
 """Ordinary captures leave independent PNGs and logs inspectable."""
 
 import os
+import signal
+import sys
 
 from docs.screenshots import capture_sweep
 
@@ -34,6 +36,8 @@ elif name != "missing":
     (out / f"{name}.png").write_bytes(b"test capture")
     if name == "crash":
         os.kill(os.getpid(), signal.SIGTERM)
+    elif name == "realtime_crash":
+        os.kill(os.getpid(), signal.SIGRTMIN + 1)
     elif os.name == "posix":
         import fcntl
 
@@ -57,20 +61,21 @@ elif name != "missing":
     (out / "missing.png").write_bytes(b"stale capture")
     logs = tmp_path / "logs"
 
+    crashes = ("crash", "realtime_crash") if sys.platform == "linux" else ("crash",)
+    names = (*crashes, "hang", "missing", "success")
     assert (
-        capture_sweep.run_capture_sweep(
-            ("crash", "hang", "missing", "success"), out, logs, case_timeout_s=1, sweep_timeout_s=10
-        )
-        == 1
+        capture_sweep.run_capture_sweep(names, out, logs, case_timeout_s=1, sweep_timeout_s=10) == 1
     )
 
     assert [path.name for path in out.glob("*.png")] == ["success.png"]
     assert (out / "success.png").read_bytes() == b"test capture"
-    for name in ("crash", "hang", "missing", "success"):
+    for name in names:
         assert f"diagnostic from {name}" in (logs / f"{name}.log").read_text()
     report = capsys.readouterr().out
     if os.name == "posix":
         assert "crash: terminated by SIGTERM" in report
+    if sys.platform == "linux":
+        assert f"realtime_crash: terminated by signal {signal.SIGRTMIN + 1}" in report
     assert "hang: timed out" in report
     assert "missing: expected PNG was not written" in report
     assert "success: captured" in report
