@@ -3021,7 +3021,7 @@ class GroupingDialog(TimingControls, QDialog):
                 {
                     "deadtime_method": "estimate",
                     "deadtime_estimated_us": tau_us,
-                    "dead_time_us": [tau_us] * n_histograms,
+                    "dead_time_us": [] if tau_us is None else [tau_us] * n_histograms,
                 }
             )
             if self._deadtime_source_run is not None:
