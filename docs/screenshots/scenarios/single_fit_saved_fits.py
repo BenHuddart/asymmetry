@@ -9,17 +9,18 @@ different data and is listed without a Δ. A Gaussian cannot recover to 1/3 afte
 t = √3/Δ ≈ 4.4 μs, so its residuals against the data carry that structure.
 
 The Saved fits row and the Compare window are two windows, so the figure is
-composed: a grab of the Single tab on the left and the Compare window,
-reparented as a plain child, on the right — the same window the user sees,
-drawn in place.
+composed from the reopened project's Single tab on the left and its Compare
+window on the right.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
-from ..data import make_generic_zf_gkt
 from ._base import Scenario, _process_events_for, register
 
 
@@ -31,15 +32,22 @@ class SingleFitSavedFitsScenario(Scenario):
 
     def build(self) -> QWidget:
         from asymmetry.core.fitting.composite import CompositeModel
+        from asymmetry.core.io.nexus_writer import write_nexus_v1
+        from asymmetry.core.project import save_project
         from asymmetry.core.representation.base import FitSlot
+        from asymmetry.core.simulate_presets import build_preset_runs
         from asymmetry.gui.mainwindow import MainWindow
 
+        self._directory = TemporaryDirectory()
+        directory = Path(self._directory.name)
+        (run,) = build_preset_runs("ag_zf_kt")
+        source = directory / "Gaussian-fields.nxs"
+        write_nexus_v1(run, source)
         window = MainWindow()
         window.resize(1500, 920)
+        window._load_files([str(source)])
+        window._data_browser.select_runs({run.run_number})
         window._on_fit()
-        dataset = make_generic_zf_gkt()
-        window._data_browser.add_dataset(dataset)
-        window._on_dataset_selected(dataset.run_number)
         _process_events_for(milliseconds=80)
 
         single_tab = window._fit_panel._single_tab
@@ -47,8 +55,8 @@ class SingleFitSavedFitsScenario(Scenario):
         gaussian = CompositeModel(["Gaussian", "Constant"], operators=["+"])
         for model, (t_min, t_max) in (
             (gaussian, (0.05, 8.0)),
-            (kubo_toyabe, (0.5, 6.0)),
             (kubo_toyabe, (0.05, 8.0)),
+            (kubo_toyabe, (0.5, 6.0)),
         ):
             # A programmatic setValue commits the range to the plot, which owns it.
             single_tab._fit_range_min_spin.setValue(t_min)
@@ -60,24 +68,38 @@ class SingleFitSavedFitsScenario(Scenario):
             _process_events_for(milliseconds=40)
 
         representation = window._project_model.representation(
-            dataset.run_number, window._active_representation_type()
+            run.run_number, window._active_representation_type()
         )
-        fits = representation.fit_set(None).fits
-        assert len(fits) == 3, f"expected three saved fits, found {len(fits)}"
-        gaussian_fit = fits[0]
-        assert fits[0].data_key() == fits[2].data_key()
-        assert fits[1].data_key() != fits[2].data_key()
+        fit_set = representation.fit_set(None)
+        gaussian_fit, full_fit, short_fit = fit_set.fits
+        assert gaussian_fit.data_key() == full_fit.data_key()
+        assert short_fit.data_key() != full_fit.data_key()
 
-        historical = FitSlot.from_dict(fits[2].to_dict())
+        historical = FitSlot.from_dict(full_fit.to_dict())
         historical.fit_id = "historical-execution"
         historical.label = "Historical execution"
         historical.result["computation_revision"] = None
-        fits.append(historical)
+        fit_set.fits.append(historical)
         assert historical.data_key() is None
-        single_tab.refresh_saved_fits()
+
+        project = directory / "Saved fits.asymp"
+        save_project(window.collect_project_state(), project)
+        window._clear_dirty()
+        window.close()
+        window.deleteLater()
+        window = MainWindow()
+        window.resize(1500, 920)
+        window.show()
+        assert window._open_project_file(str(project))
+        _process_events_for(milliseconds=80)
+        single_tab = window._fit_panel._single_tab
+        assert window._saved_fit_catalogue().open_id == short_fit.fit_id
+        assert single_tab.fit_window() == short_fit.fit_range
+        assert single_tab._saved_fit_hint.isHidden()
 
         single_tab._compare_fits_btn.click()
         compare = window._saved_fit_compare_window
+        compare.panel.set_a(full_fit.fit_id)
         compare.panel.set_b(gaussian_fit.fit_id)
         for _ in range(100):
             _process_events_for(milliseconds=30)
@@ -101,6 +123,7 @@ class SingleFitSavedFitsScenario(Scenario):
         self._main_window._dirty = False
         self._main_window.close()
         self._main_window.deleteLater()
+        self._directory.cleanup()
         super().teardown(widget)
 
 

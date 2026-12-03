@@ -40,6 +40,11 @@ raw data when sending an analysis to a collaborator, or to archive
 alongside paper supplementary material so that readers can reproduce
 every fit shown in the figures.
 
+Reopening a project restores the **Fit range** shown in **Fit → Single**
+from the saved active plot, including range edits saved before fitting. The
+**Saved fits** selection identifies the recorded result, and the next **Fit**
+uses the displayed interval. See :ref:`saved-single-fits`.
+
 For a memory-only synthetic preset or degraded single-period run, right-click its
 Data Browser row and choose **Save as NeXus…** before saving the project.
 **Saving and verifying NeXus…** writes and checks the raw counts in the background;

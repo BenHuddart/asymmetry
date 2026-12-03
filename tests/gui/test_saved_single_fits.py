@@ -752,7 +752,7 @@ def test_saved_zero_dof_fit_keeps_its_unavailable_verdict(unprofiled_run, tmp_pa
     _assert_no_restored_execution(restored)
 
 
-def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypatch):
+def test_unprofiled_quick_fit_reopens_current(unprofiled_run, qapp, tmp_path, monkeypatch):
     from asymmetry.gui.utils import project_sources
 
     path, window, dataset = unprofiled_run
@@ -777,8 +777,8 @@ def test_unprofiled_quick_fit_reopens_current(unprofiled_run, tmp_path, monkeypa
     assert reopened._open_project_file(str(project))
     assert [item.run_number for item in reopened._data_browser.get_all_datasets()] == [42]
     assert [item.run_number for item in reopened._data_browser.get_selected_datasets()] == [42]
-    reopened._on_dataset_selected(42)
-    reopened._plot_workspace.set_active_view("fb_asymmetry")
+    qapp.processEvents()
+    assert not _hint(reopened)
     restored = reopened._data_browser.get_dataset(42)
     assert restored.effective_recipe == dataset.effective_recipe
     assert restored.histogram_observation.identity == dataset.histogram_observation.identity
@@ -982,9 +982,9 @@ def test_fit_reopens_historical_without_verified_file_capture(qapp, tmp_path, mo
     assert path.read_bytes() != previous
 
     reopened = MainWindow()
-    reopened._open_project_file(str(project))
-    reopened._on_dataset_selected(42)
-    reopened._plot_workspace.set_active_view("fb_asymmetry")
+    assert reopened._open_project_file(str(project))
+    qapp.processEvents()
+    assert _hint(reopened).startswith("Historical fit:")
     assert any(
         "Project sources: " in line and " unverified" in line
         for line in reopened._log_panel.to_plain_text().splitlines()

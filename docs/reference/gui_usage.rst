@@ -1274,18 +1274,17 @@ same way a batch keeps every distinct series, and lets you overlay and rank
 them.
 
 .. image:: /_generated/screenshots/single_fit_saved_fits.png
-   :alt: The Single tab's Saved fits row naming the open fit, with the Compare
-      saved fits window ranking three fits of one run by AICc
+   :alt: The reopened project's Single tab showing its 0.5–6 µs fit and range,
+      with Compare saved fits ranking the two fits over 0.05–8 µs by AICc
    :width: 100%
 
-*Three saved fits of one synthetic ZF generic run (Δ ≈ 0.39 μs⁻¹). Left: the*
-*Single tab's* **Saved fits** *row, naming the open fit. Right: the Compare*
-*window, which ranks the two fits over 0.05–8 μs against each other and lists*
+*A reopened project with one synthetic ZF Gaussian-field run (Δ ≈ 0.39 μs⁻¹).*
+*The Single tab shows the open 0.5–6 μs fit and its range. The Compare*
+*window ranks the two fits over 0.05–8 μs against each other and lists*
 *the Kubo–Toyabe fit over 0.5–6 μs without a Δ, because it saw different data.*
 *The static Gaussian Kubo–Toyabe fit (A) is set against a Gaussian relaxation*
-*(B): the Gaussian cannot recover towards 1/3 after the dip near*
-*t = √3/Δ ≈ 4.4 μs, which its residuals show as structure and its Δ AICc of*
-*more than 17 000 rules out.*
+*(B). The Gaussian's residuals show its missing recovery towards 1/3 after*
+*the dip near t = √3/Δ ≈ 4.4 μs.*
 
 **Recording is automatic.** Every **Fit** on the Single tab is saved on the run
 it fitted, for the view and projection it was taken in. What happens to the
@@ -1298,6 +1297,11 @@ fits already there depends on what the form describes:
 * Anything else saves a new fit beside the others, and it becomes the open
   one. Returning to a setup replaces its fit only when captured observations
   also match; changed or unknown input histories stay separate.
+
+Reopening a project restores the Single tab's **Fit range** from the active
+plot. A refit uses that window and **Analysis → Export fit report…** lists it
+with the fit. If you saved a project after editing the range without fitting,
+the **Edited** hint still describes what the next **Fit** will do.
 
 **The Saved fits row.** The **Saved fits** section above **Model** names the
 open fit after its function and window (for example
