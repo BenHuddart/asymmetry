@@ -105,7 +105,8 @@ QSettings.setDefaultFormat(settings_format)
 for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
     QSettings.setPath(settings_format, scope, str(test_dir / "settings"))
 
-settings = QSettings("Asymmetry", "Asymmetry")
+settings = QSettings(settings_format, QSettings.Scope.UserScope, "Asymmetry", "Asymmetry")
+settings.setFallbacksEnabled(False)
 if preference:
     settings.setValue("ui/scale", float(preference))
 settings.sync()
@@ -118,6 +119,7 @@ class InspectingShell(shell.ProjectShell):
         qapp = QApplication.instance()
         qapp.processEvents()
         for page in (first, second):
+            assert page._settings.fileName() == settings.fileName()
             view = next(a.menu() for a in page.menuBar().actions() if a.text() == "&View")
             assert "UI Scale" not in [action.text() for action in view.actions()]
             assert page._dock_fit.isVisibleTo(page)
@@ -142,14 +144,25 @@ app.main()
     for index, (preference, factor) in enumerate(
         (("", "1"), ("0.8", "1"), ("1.2", "1"), ("1.2", "2"))
     ):
+        test_dir = tmp_path / str(index)
         process = subprocess.run(
-            [sys.executable, "-c", script, str(tmp_path / str(index)), preference],
-            env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_SCALE_FACTOR": factor},
+            [sys.executable, "-c", script, str(test_dir), preference],
+            env={
+                **os.environ,
+                "QT_QPA_PLATFORM": "offscreen",
+                "QT_SCALE_FACTOR": factor,
+                "XDG_CONFIG_HOME": str(test_dir / "config"),
+                "XDG_DATA_HOME": str(test_dir / "data"),
+            },
             capture_output=True,
             text=True,
             timeout=30,
         )
-        assert process.returncode == 0, process.stdout + process.stderr
+        assert process.returncode == 0, (
+            f"Legacy scale {preference or 'unset'}, Qt scale factor {factor}\n"
+            + process.stdout
+            + process.stderr
+        )
         results.append(json.loads(process.stdout.splitlines()[-1]))
 
     fresh, smaller, larger, high_dpi = results
