@@ -10,10 +10,13 @@ from tests.gui.test_saved_single_fits import mw as mw
 pytestmark = pytest.mark.gui
 
 
-def _fit_button_y(tab, qapp) -> int:
+def _fit_button_y(tab, qapp, *, settle_layout=False) -> int:
     qapp.processEvents()
     qapp.sendPostedEvents(None, QEvent.Type.LayoutRequest)
     qapp.processEvents()
+    if settle_layout:
+        tab.layout().invalidate()
+        tab.layout().activate()
     return tab._fit_btn.mapTo(tab, QPoint()).y()
 
 
@@ -37,7 +40,7 @@ def test_the_fit_button_stays_in_place_when_the_save_hint_appears(mw, qapp) -> N
 
 @pytest.mark.parametrize(
     ("family", "window_size"),
-    [(None, None), ("DejaVu Sans", (1100, 650)), ("IBM Plex Mono", None)],
+    [(None, None), ("DejaVu Sans", (1100, 650)), ("IBM Plex Mono", None), ("Ubuntu", None)],
 )
 def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
     qapp, request, family, window_size
@@ -64,7 +67,8 @@ def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
     mw._on_saved_fit_rename_requested(fit_set.open_id, name)
     value.setText("20")
     _fit(mw)
-    y_before = _fit_button_y(tab, qapp)
+    # Settle the fitted layout while the saved-fit hint is still hidden.
+    y_before = _fit_button_y(tab, qapp, settle_layout=True)
     width_before = tab.width()
     assert len(fit_set.fits) == 2
     assert tab._fit_btn.isVisible()
