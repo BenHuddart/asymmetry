@@ -1842,9 +1842,8 @@ it as the default location next time.
 Display scaling
 ---------------
 
-The interface follows the operating system's display scaling through Qt. All
-project tabs use the same interface density. The plot's **Zoom** control
-changes the visible axis range.
+The interface follows the operating system's display scaling through Qt.
+The plot's **Zoom** control changes the visible axis range.
 
 Fourier **X Units:**, **Axis:**, and **Ref.:** controls wrap as labelled groups
 when the plot is narrow. The reference field retains its two decimal places and
@@ -1974,6 +1973,7 @@ the active project, as it does today.
    rather than quitting.
 * The quit shortcut and the window's close button both run the
    :ref:`unsaved-changes guard <unsaved-changes-guard>` for modified tabs.
+* All project tabs use the same interface density.
 * Only one bulk file load can run at a time across the whole window. Starting
    a load in a second tab while another is still loading is refused, with the
    status bar reporting "Another project is loading files — wait for it to

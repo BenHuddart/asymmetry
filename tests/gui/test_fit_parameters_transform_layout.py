@@ -9,15 +9,12 @@ pytestmark = [pytest.mark.gui]
 pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QToolButton, QWidget
+from PySide6.QtWidgets import QDialog, QToolButton, QWidget
 
 from asymmetry.core.fitting.axis_transforms import AxisTransform
-from asymmetry.gui.app import _load_bench_stylesheet
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.axis_transform_dialog import AxisTransformDialog
 from asymmetry.gui.styles.fonts import mono_font
-from asymmetry.gui.styles.palette import apply_bench_style
-from asymmetry.gui.ui_manager import _APP_BASE_STYLESHEET_PROP, set_base_stylesheet
 from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
 from tests.gui._trend_panel import card
 
@@ -48,7 +45,7 @@ def test_custom_caption_uses_the_button_content_width(qapp):
     _assert_matches_native_button(button, caption)
 
 
-@pytest.mark.parametrize("ui_scale", [1.0, 1.2])
+@pytest.mark.parametrize("window_width", [1280, 1440])
 @pytest.mark.parametrize(
     ("axis", "expression"),
     [
@@ -57,20 +54,10 @@ def test_custom_caption_uses_the_button_content_width(qapp):
     ],
 )
 def test_long_custom_transform_keeps_inspector_actions_reachable(
-    qapp, monkeypatch, request, ui_scale, axis, expression
+    qapp, monkeypatch, window_width, axis, expression
 ) -> None:
     """The silicon rate-to-density form and a long X expression fit the narrow dock."""
-    request.addfinalizer(
-        lambda previous=qapp.property(_APP_BASE_STYLESHEET_PROP): qapp.setProperty(
-            _APP_BASE_STYLESHEET_PROP, previous
-        )
-    )
-    request.addfinalizer(lambda previous=qapp.palette(): qapp.setPalette(previous))
-    request.addfinalizer(lambda previous=qapp.style().objectName(): qapp.setStyle(previous))
-    apply_bench_style(qapp)
-    set_base_stylesheet(qapp, _load_bench_stylesheet())
     window = MainWindow()
-    window._ui_manager.set_ui_scale(ui_scale)
     panel = window._fit_parameters_panel
     panel.load_representation_series(
         [
@@ -96,13 +83,13 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
     assert panel._effective_x_key() == "custom:delay"
     dock = window._dock_fit_parameters
     area = dock.widget()
-    window.resize(1440, 800)
+    window.resize(window_width, 800)
     window.show()
     dock.raise_()
-    QApplication.processEvents()
+    qapp.processEvents()
     default_width = window._inspector_default_width()
     window.resizeDocks([dock], [default_width], Qt.Orientation.Horizontal)
-    QApplication.processEvents()
+    qapp.processEvents()
 
     parameter_card = card(panel, "Lambda")
     x_button = panel._x_transform_button
@@ -131,7 +118,7 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
     monkeypatch.setattr(panel, "_exec_menu", choose)
     monkeypatch.setattr(AxisTransformDialog, "exec", edit)
     QTest.mouseClick(transform_button, Qt.MouseButton.LeftButton)
-    QApplication.processEvents()
+    qapp.processEvents()
     assert seen_expressions == [""]
     viewport = area.viewport()
 
@@ -169,14 +156,14 @@ def test_long_custom_transform_keeps_inspector_actions_reachable(
 
     dock_width = dock.width()
     window.resizeDocks([dock], [default_width - 10], Qt.Orientation.Horizontal)
-    QApplication.processEvents()
+    qapp.processEvents()
     assert dock.width() < dock_width
     assert_header_in_view()
     for choice, labels in (("reciprocal", ("1/x", "1/y")), ("identity", ("ƒ", "ƒ"))):
         selected = choice
         for button in (x_button, y_button):
             QTest.mouseClick(button, Qt.MouseButton.LeftButton)
-        QApplication.processEvents()
+        qapp.processEvents()
         assert_header_in_view()
         assert (x_button._elided_text(), y_button._elided_text()) == labels
         if choice == "reciprocal":
