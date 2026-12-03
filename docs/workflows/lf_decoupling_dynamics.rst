@@ -348,9 +348,13 @@ for the series, with the applied field fixed separately for each run.
    preset generates forward and backward count histograms at 0, 10, 25, and
    50 G with Poisson seeds 4100–4103, respectively, and a generating width of
    :math:`\Delta = 0.39\;\mu\mathrm{s}^{-1}`.
-#. Select all four runs in the **Data Browser**. Use **F-B asymmetry** with
-   **Bunch:** set to 1. Open **Analysis → Fit**, select **Batch**, and check that
-   all four runs are included under **Batch members**.
+#. Select all four runs in the **Data Browser**, right-click the selection,
+   and choose **Form Data Group**. Enter ``Static LF decoupling`` in
+   **Group name:** and click **OK**. Use **F-B asymmetry** with **Bunch:** set
+   to 1.
+#. Right-click the **Static LF decoupling** group header and choose **Fit this
+   group…**. Select **Batch** and check that all four runs are included under
+   **Batch members**.
 #. Under **Model**, click **Edit…**, then **Edit as text**. Enter
    ``LongitudinalFieldKT + Constant`` and click **OK**. For **Type**, set
    **A_1 (%)**, **Δ (µs⁻¹)**, and **A_bg (%)** to **Global** and enter their
@@ -379,10 +383,10 @@ button to see its diagnostics before interpreting the result.
    standard error.
 
 Hayano *et al.* computed the full LF-KT polarisation function, which approaches
-unity as :math:`\gamma_\mu B_L/\Delta` increases. In the illustration the
-highest-field curve approaches :math:`A_1+A_{bg}`. For acquired data,
-remaining relaxation could reflect dynamics, an inadequate static
-distribution, misalignment, background, or additional components.
+unity as :math:`\gamma_\mu B_L/\Delta` increases. In that limit the model
+asymmetry approaches :math:`A_1+A_{bg}`. For acquired data, remaining relaxation
+could reflect dynamics, an inadequate static distribution, misalignment,
+background, or additional components.
 
 Interpretation
 --------------
