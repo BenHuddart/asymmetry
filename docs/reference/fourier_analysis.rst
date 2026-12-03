@@ -2152,9 +2152,9 @@ run 686 and click **Converge**. See
 
    Run 686 (6 T, 3.24 K) reconstructed from the forward-ring histograms. The
    dominant peak lies near 813.6 MHz, above the :math:`\gamma_\mu \cdot B`
-   marker. The illustrated reconstruction converges in eight cycles. To view
-   the offset from the applied field, select **X Units** and **Axis:** as
-   described in `Shift axes`_.
+   marker. At cycle eight, the solver detects a χ² plateau, stops, and retains
+   the spectrum from that cycle. To view the offset from the applied field,
+   select **X Units** and **Axis:** as described in `Shift axes`_.
 
 Practical example
 -----------------
