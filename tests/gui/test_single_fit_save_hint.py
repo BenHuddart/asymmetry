@@ -35,15 +35,20 @@ def test_the_fit_button_stays_in_place_when_the_save_hint_appears(mw, qapp) -> N
     assert _fit_button_y(tab, qapp) == y_before
 
 
-@pytest.mark.parametrize("family", [None, "IBM Plex Mono"])
+@pytest.mark.parametrize(
+    ("family", "window_size"),
+    [(None, None), ("DejaVu Sans", (1100, 650)), ("IBM Plex Mono", None)],
+)
 def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
-    qapp, request, family
+    qapp, request, family, window_size
 ):
     if family is not None:
         font = qapp.font()
         font.setFamily(family)
         qapp.setFont(font)
     mw = request.getfixturevalue("mw")
+    if window_size is not None:
+        mw.resize(*window_size)
     mw.show()
     mw._on_fit()
     mw.resizeDocks([mw._dock_fit], [290], Qt.Orientation.Horizontal)
@@ -60,6 +65,7 @@ def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
     value.setText("20")
     _fit(mw)
     y_before = _fit_button_y(tab, qapp)
+    width_before = tab.width()
     assert len(fit_set.fits) == 2
     assert tab._fit_btn.isVisible()
     assert not _hint(mw)
@@ -69,6 +75,7 @@ def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
     expected = f"Edited: the next Fit replaces “{name}”."
     assert _hint(mw) == expected
     assert _fit_button_y(tab, qapp) == y_before
+    assert tab.width() == width_before
     label = tab._saved_fit_hint
     assert label.fontMetrics().horizontalAdvance(expected) > label.width()
     assert label.toolTip() == expected
