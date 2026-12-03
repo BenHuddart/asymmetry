@@ -1,13 +1,15 @@
 """Keep the Single Fit action in place when the saved-fit hint appears."""
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QEvent, QEventLoop, QPoint, Qt
 from PySide6.QtWidgets import QCheckBox
 
 from tests.gui.test_saved_single_fits import _EXP, _fit, _fit_set, _hint, _tab
 from tests.gui.test_saved_single_fits import mw as mw
 
 pytestmark = pytest.mark.gui
+
+_EVENT_DRAIN_LIMIT_MS = 1000
 
 
 def _fit_button_y(tab, qapp, *, settle_layout=False) -> int:
@@ -17,6 +19,8 @@ def _fit_button_y(tab, qapp, *, settle_layout=False) -> int:
     if settle_layout:
         tab.layout().invalidate()
         tab.layout().activate()
+        # Tab activation can queue further layout work in the enclosing scroll area.
+        qapp.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, _EVENT_DRAIN_LIMIT_MS)
     return tab._fit_btn.mapTo(tab, QPoint()).y()
 
 
@@ -54,6 +58,8 @@ def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
         mw.resize(*window_size)
     mw.show()
     mw._on_fit()
+    # Finish the deferred startup sizing before requesting the narrow dock width.
+    qapp.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, _EVENT_DRAIN_LIMIT_MS)
     mw.resizeDocks([mw._dock_fit], [290], Qt.Orientation.Horizontal)
     tab = _tab(mw)
     tab._set_composite_model(_EXP)
@@ -78,7 +84,9 @@ def test_a_long_saved_fit_name_keeps_the_fit_button_in_place_in_a_narrow_dock(
 
     expected = f"Edited: the next Fit replaces “{name}”."
     assert _hint(mw) == expected
-    assert _fit_button_y(tab, qapp) == y_before
+    assert _fit_button_y(tab, qapp) == y_before, (
+        f"Fit tab width was {width_before} px before the edit and {tab.width()} px after it"
+    )
     assert tab.width() == width_before
     label = tab._saved_fit_hint
     assert label.fontMetrics().horizontalAdvance(expected) > label.width()
