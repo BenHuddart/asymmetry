@@ -623,8 +623,7 @@ class GroupingDialog(TimingControls, QDialog):
         form.setHorizontalSpacing(12)
         self._forward_combo = NoScrollComboBox()
         self._backward_combo = NoScrollComboBox()
-        # setMinimumContentsLength sizes the combo to N characters of the
-        # current font, so it tracks the UI zoom without a frozen pixel width.
+        # Reserve room using the combo box font's character width.
         self._forward_combo.setMinimumContentsLength(18)
         self._backward_combo.setMinimumContentsLength(18)
         self._refresh_group_combo_items()

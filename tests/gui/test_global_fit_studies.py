@@ -15,7 +15,6 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # type: ignore  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # type: ignore  # noqa: E402
 
 from asymmetry.core import computation  # noqa: E402
@@ -35,7 +34,6 @@ from tests._qt_helpers import wait_for  # noqa: E402
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     return MainWindow()
 
 

@@ -14,7 +14,7 @@ from tests.gui.source_replay import sample_decoder
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt  # type: ignore
+from PySide6.QtCore import Qt  # type: ignore
 from PySide6.QtWidgets import QApplication, QMessageBox, QToolBar, QWidget  # type: ignore
 
 import asymmetry.core.fourier.spectrum as spectrum_module
@@ -67,7 +67,6 @@ def _wait_frequency_idle(window: MainWindow, timeout_s: float = 15.0) -> None:
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
     """Create a mainwindow for testing."""
-    QSettings()
     return MainWindow()
 
 

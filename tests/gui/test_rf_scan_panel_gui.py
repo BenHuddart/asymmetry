@@ -19,7 +19,6 @@ from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # type: ignore
 from PySide6.QtWidgets import QApplication  # type: ignore
 
 import asymmetry.gui.mainwindow as mw_module
@@ -33,7 +32,6 @@ _A_MU, _A_P, _NU_RF = 515.0, 124.0, 218.5
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     return MainWindow()
 
 
@@ -206,7 +204,6 @@ def test_rf_scan_persists_and_restores(mainwindow: MainWindow) -> None:
     assert saved["extra"]["rf_mode"] is True
     assert "rf" in saved["extra"]["fit_history"]["active"]
 
-    QSettings()
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)

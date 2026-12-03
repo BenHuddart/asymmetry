@@ -21,7 +21,6 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
@@ -41,7 +40,6 @@ def tab(qapp: QApplication) -> GlobalFitTab:
 
 @pytest.fixture
 def win(qapp: QApplication) -> MainWindow:
-    QSettings()
     w = MainWindow()
     w.show()
     qapp.processEvents()

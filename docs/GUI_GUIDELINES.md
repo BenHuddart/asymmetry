@@ -45,7 +45,7 @@ application font at call time:
 
 **Literal-pixel geometry is banned** for `setFixedWidth`/`setMinimumWidth`/
 `setFixedHeight`/`setMinimumHeight`/`setFixedSize` with an int literal **>= 24**:
-a frozen pixel size drifts once the font-driven zoom scales everything else.
+a fixed width can clip text when the active font metrics change.
 Small paddings and hairlines (< 24 px) are fine. A genuine design *floor* on a
 canvas/table/scroll-area that metrics cannot derive may be allowlisted in
 `tools/harness.py` with a reason — but prefer a metrics helper, and prefer

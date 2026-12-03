@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 pytestmark = pytest.mark.gui
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt  # noqa: E402
 from PySide6.QtGui import QResizeEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QScrollArea, QTabWidget  # noqa: E402
 
 from asymmetry.gui.screen_guard import screen_for  # noqa: E402
-from asymmetry.gui.styles.fonts import set_ui_font_scale  # noqa: E402
+from asymmetry.gui.widgets import screen_sizing  # noqa: E402
 from asymmetry.gui.windows.grouping.dialog import _GROUPING_WINDOW_GEOMETRY  # noqa: E402
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog  # noqa: E402
 from tests.gui.test_grouping_dialog import (  # noqa: E402
@@ -101,15 +103,7 @@ def test_closing_during_unmaximise_keeps_last_normal_geometry(
     assert QSettings().value(_GROUPING_WINDOW_GEOMETRY) == {"normal": normal, "maximised": False}
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.5])
-def test_grouping_window_clamps_restored_geometry_to_work_area(
-    qapp: QApplication, scale: float
-) -> None:
-    set_ui_font_scale(scale)
-    font = qapp.font()
-    font.setPointSizeF(font.pointSizeF() * scale)
-    qapp.setFont(font)
-
+def test_grouping_window_clamps_restored_geometry_to_work_area(qapp: QApplication) -> None:
     dataset = _dataset_with_histograms()
     name = ("Long calibration profile " * 10).strip()
     profile = _profile_for(dataset, name)
@@ -137,11 +131,9 @@ def test_grouping_window_clamps_restored_geometry_to_work_area(
     reopened.close()
 
 
-def test_narrow_restored_grouping_reveals_alpha_calibration(qapp: QApplication) -> None:
-    set_ui_font_scale(1.5)
-    font = qapp.font()
-    font.setPointSizeF(font.pointSizeF() * 1.5)
-    qapp.setFont(font)
+def test_narrow_restored_grouping_reveals_alpha_calibration(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
     dataset = _dataset_with_histograms()
     assert dataset.run is not None
     dataset.run.grouping["alpha"] = 1.2
@@ -150,6 +142,9 @@ def test_narrow_restored_grouping_reveals_alpha_calibration(qapp: QApplication) 
     QTest.qWait(40)
     assert dialog.close()
 
+    available = QRect(0, 0, dialog.minimumWidth() - 120, 720)
+    work_area = SimpleNamespace(availableGeometry=lambda: available)
+    monkeypatch.setattr(screen_sizing, "screen_for", lambda *args, **kwargs: work_area)
     reopened = GroupingDialog([dataset])
     reopened.show()
     reopened._alpha_card.set_expanded(False)

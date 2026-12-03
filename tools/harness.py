@@ -154,10 +154,8 @@ HEX_COLOUR_ALLOWLIST: dict[Path, str] = {
 }
 
 # ── Literal-pixel geometry ────────────────────────────────────────────────────
-# Fixed/minimum widths & heights set to a bare int literal freeze a widget at a
-# design size and drift once the font-driven UI zoom scales everything else.
-# Small paddings/hairlines (< this threshold) are fine; larger literals should
-# derive from `styles/metrics.py` (or be allowlisted as fixed-by-design).
+# Fixed widget bounds can clip content when font metrics change.
+# Use `styles/metrics.py` for content bounds at or above this threshold.
 PIXEL_GEOMETRY_MIN = 24
 PIXEL_GEOMETRY_RE = re.compile(
     r"\.set(?:Fixed|Minimum)(?:Width|Height|Size)\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)"
@@ -614,7 +612,7 @@ def find_literal_pixel_geometry_violations(gui_root: Path = GUI_ROOT) -> list[Ha
                             (
                                 "Literal-pixel geometry. Derive the size from "
                                 "`asymmetry.gui.styles.metrics` (field_width_for / "
-                                "row_height / char_width) so it tracks the UI zoom."
+                                "row_height / char_width) to fit the active font."
                             ),
                         )
                     )

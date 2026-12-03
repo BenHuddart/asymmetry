@@ -17,7 +17,6 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # type: ignore
 from PySide6.QtWidgets import QApplication  # type: ignore
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
@@ -26,7 +25,6 @@ from asymmetry.gui.mainwindow import MainWindow
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     return MainWindow()
 
 

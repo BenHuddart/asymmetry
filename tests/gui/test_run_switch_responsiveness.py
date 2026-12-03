@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings, Qt, QTimer  # noqa: E402
+from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget  # noqa: E402
 
 import asymmetry.gui.panels.fit.grouped_preparation as grouped_fit_module  # noqa: E402
@@ -36,7 +36,6 @@ pytestmark = [pytest.mark.gui]
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     window = MainWindow()
     qapp.processEvents()
     yield window

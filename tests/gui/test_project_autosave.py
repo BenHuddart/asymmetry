@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.gui, pytest.mark.real_save_guard]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QLockFile, QSettings, QThread, QTimer  # noqa: E402
+from PySide6.QtCore import QLockFile, QThread, QTimer  # noqa: E402
 from PySide6.QtGui import QCloseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
@@ -640,7 +640,6 @@ def test_cancelled_dialog_releases_batch_delivered_after_cancel(qapp, tmp_path, 
 
 @pytest.fixture
 def win(qapp: QApplication) -> MainWindow:
-    QSettings()
     w = MainWindow()
     w.show()
     qapp.processEvents()

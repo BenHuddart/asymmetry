@@ -18,7 +18,6 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # type: ignore  # noqa: E402
 from PySide6.QtWidgets import QApplication  # type: ignore  # noqa: E402
 
 from asymmetry.core import computation  # noqa: E402
@@ -46,7 +45,6 @@ from asymmetry.gui.windows.global_parameter_fit_window import (  # noqa: E402
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     return MainWindow()
 
 

@@ -22,7 +22,6 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import asymmetry.core.fitting.fit_wizard as fit_wizard_module  # noqa: E402
@@ -54,7 +53,6 @@ pytestmark = [pytest.mark.gui]
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     window = MainWindow()
     qapp.processEvents()
     yield window

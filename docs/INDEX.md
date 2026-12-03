@@ -17,7 +17,7 @@ This directory contains all project documentation.
 ### Developer Documentation
 - **[README.md](README.md)**: Documentation build instructions
 - **[ARCHITECTURE.md](ARCHITECTURE.md)**: Current layer ownership, scientific data flow, and compatibility boundaries
-- **[GUI_GUIDELINES.md](GUI_GUIDELINES.md)**: How to build GUI here — tokens, fonts, metrics, PanelSection/ActionFooter, the UI zoom, and what the harness enforces
+- **[GUI_GUIDELINES.md](GUI_GUIDELINES.md)**: How to build GUI here — tokens, fonts, metrics, PanelSection/ActionFooter, display scaling, and what the harness enforces
 - **[HARNESS.md](HARNESS.md)**: Agent harness workflow and validation commands
 - **[QUALITY.md](QUALITY.md)**: Current quality map, risk areas, and validation paths
 - **[GitHub issues](https://github.com/BenHuddart/asymmetry/issues)**: Plans, decisions, investigations, and unfinished work.

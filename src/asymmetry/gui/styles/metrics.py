@@ -45,9 +45,7 @@ def _resolve_font(font: QFont | None) -> QFont:
 def char_width(n: int, font: QFont | None = None) -> int:
     """Return the width in px of *n* average characters in *font*.
 
-    Uses ``QFontMetrics.averageCharWidth`` on the given font, or the live
-    application font when *font* is ``None`` — so the result tracks the active
-    UI font scale. Rounded to a whole pixel.
+    Use the given font or the application font. Round to a whole logical pixel.
     """
     metrics = QFontMetrics(_resolve_font(font))
     return round(max(0, int(n)) * metrics.averageCharWidth())

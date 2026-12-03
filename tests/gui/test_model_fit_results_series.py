@@ -20,7 +20,6 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform  # noqa: E402
@@ -37,7 +36,6 @@ from tests.gui._trend_panel import forbid_trend_optimization  # noqa: E402
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    QSettings()
     win = MainWindow()
     # Force a representation so the trend panel accepts recorded series.
     win._active_representation_type = lambda: RepresentationType.TIME_FB_ASYMMETRY

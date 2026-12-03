@@ -113,11 +113,9 @@ class TestDomainButtonsOnMainWindow:
 
     @pytest.fixture
     def mainwindow(self, qapp):
-        from PySide6.QtCore import QSettings
 
         from asymmetry.gui.mainwindow import MainWindow
 
-        QSettings()
         return MainWindow()
 
     def test_domain_buttons_use_centralised_qss(self, mainwindow) -> None:

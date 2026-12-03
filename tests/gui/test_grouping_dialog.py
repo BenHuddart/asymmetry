@@ -23,7 +23,6 @@ from asymmetry.core.instruments.resolution import accept_instrument_choice, choi
 from asymmetry.core.transform.t0 import T0Assessment
 from asymmetry.core.utils.constants import MUON_LIFETIME_US, PeriodMode
 from asymmetry.gui.styles import metrics, tokens
-from asymmetry.gui.styles.fonts import set_ui_font_scale
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from asymmetry.gui.windows.instrument_identity_dialog import InstrumentIdentityDialog
 
@@ -339,16 +338,8 @@ def test_estimate_alpha_updates_spinbox(
     assert dialog._alpha_spin.value() == pytest.approx(2.0)
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.5])
 @pytest.mark.parametrize("opener", ["header", "pipeline"])
-def test_expanding_alpha_card_reveals_calibration_controls(
-    qapp: QApplication, scale: float, opener: str
-) -> None:
-    set_ui_font_scale(scale)
-    scaled_font = qapp.font()
-    scaled_font.setPointSizeF(scaled_font.pointSizeF() * scale)
-    qapp.setFont(scaled_font)
-
+def test_expanding_alpha_card_reveals_calibration_controls(qapp: QApplication, opener: str) -> None:
     dataset = _dataset_with_histograms()
     assert dataset.run is not None
     if opener == "pipeline":

@@ -20,8 +20,7 @@ def _row_paint(table, row: int) -> tuple:
 
 
 @pytest.mark.parametrize("kind", ["user", "auto", None])
-@pytest.mark.parametrize("scale", [1.0, 1.2])
-def test_selected_run_paint_survives_multiple_selection_and_focus_change(qapp, kind, scale):
+def test_selected_run_paint_survives_multiple_selection_and_focus_change(qapp, kind):
     pytest.importorskip("PySide6")
 
     from PySide6.QtCore import Qt
@@ -32,9 +31,7 @@ def test_selected_run_paint_survives_multiple_selection_and_focus_change(qapp, k
     from asymmetry.core.data.dataset import MuonDataset
     from asymmetry.gui.panels.data_browser import DataBrowserPanel
     from asymmetry.gui.styles import tokens
-    from asymmetry.gui.styles.fonts import set_ui_font_scale
 
-    set_ui_font_scale(scale)
     host = QWidget()
     layout = QVBoxLayout(host)
     browser = DataBrowserPanel()
@@ -99,17 +96,14 @@ def test_selected_run_paint_survives_multiple_selection_and_focus_change(qapp, k
     assert before[selected_row][0] != before[current_row][0]
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.2])
-def test_current_marker_gutter_keeps_six_digit_phase_runs_readable(qapp, scale):
+def test_current_marker_gutter_keeps_six_digit_phase_runs_readable(qapp):
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QStyleOptionViewItem
 
     from asymmetry.core.data.dataset import MuonDataset
     from asymmetry.core.representation.group import PhaseSpec
     from asymmetry.gui.panels.data_browser import DataBrowserPanel
-    from asymmetry.gui.styles.fonts import set_ui_font_scale
 
-    set_ui_font_scale(scale)
     browser = DataBrowserPanel()
     for run_number in (123456, 123457):
         time = np.arange(2, dtype=float)
