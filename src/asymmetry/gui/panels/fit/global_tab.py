@@ -12,7 +12,7 @@ from itertools import chain
 from types import MappingProxyType
 
 import numpy as np
-from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt, Signal, Slot
+from PySide6.QtCore import QSettings, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -129,6 +129,7 @@ from asymmetry.gui.utils.count_results import count_result_rows
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
 from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
 from asymmetry.gui.utils.reduction_cache import ReductionCache
+from asymmetry.gui.utils.series_trends import BatchEditorIdentity, batch_input_key
 from asymmetry.gui.widgets.fit_results_card import (
     TONE_COLOURS,
     FitCardSummary,
@@ -336,7 +337,7 @@ class FitLaunch:
     datasets: tuple[MuonDataset, ...]
     time_span: tuple[float, float] | None = None
     run_number: int | None = None
-    batch_editor: tuple[str, str | None, str] | None = None
+    batch_editor: BatchEditorIdentity | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1203,14 +1204,7 @@ class GlobalFitTab(FitTabBase):
         return self._series_catalogue_provider()
 
     def _tab_signature(self) -> str:
-        """What the form currently describes, as one comparable string.
-
-        The tab's own view of :meth:`FitSeries.recipe_identity`: the model, the
-        recipe (rows, window, seeding, co-add), the members that are ticked and
-        the group the batch is bound to — everything a user can change here.
-        Captured when a series is opened, so a later difference is exactly the
-        "Edited" state (D1); a string compare, never a re-derived identity.
-        """
+        """Compare the current form with the recipe opened from a series."""
         return json.dumps(
             {
                 "model": self._composite_model.to_dict(),
@@ -1220,6 +1214,14 @@ class GlobalFitTab(FitTabBase):
             },
             sort_keys=True,
             default=str,
+        )
+
+    def batch_editor_identity(self) -> BatchEditorIdentity:
+        return BatchEditorIdentity(
+            self._domain,
+            self._open_series_id,
+            self._tab_signature(),
+            {int(ds.run_number): batch_input_key(ds) for ds in self._datasets},
         )
 
     def is_series_edited(self) -> bool:
@@ -3118,7 +3120,7 @@ class GlobalFitTab(FitTabBase):
             model=model,
             global_params=tuple(global_params),
             datasets=tuple(self._datasets),
-            batch_editor=(self._domain, self._open_series_id, self._tab_signature()),
+            batch_editor=self.batch_editor_identity(),
         )
 
         # A free Global parameter couples all runs into one minimisation.
@@ -3155,7 +3157,7 @@ class GlobalFitTab(FitTabBase):
                 **fit_kwargs,
             )
             on_finished = functools.partial(self._on_asymmetry_series_finished, launch)
-            on_progress = self._on_series_fit_progress
+            on_progress = functools.partial(self._on_series_fit_progress, launch)
         else:
             call = functools.partial(
                 self._fit_engine.global_fit,
@@ -3173,14 +3175,19 @@ class GlobalFitTab(FitTabBase):
             self,
             call,
             on_finished=on_finished,
-            on_error=self._on_fit_error,
-            on_cancelled=self._on_series_fit_cancelled,
+            on_error=functools.partial(self._on_fit_error, launch=launch),
+            on_cancelled=functools.partial(self._on_series_fit_cancelled, launch),
             on_progress=on_progress,
         )
 
-    @Slot(int, int, str)
-    def _on_series_fit_progress(self, done: int, total: int, _message: str) -> None:
-        self._results_card.set_message(f"Fitting run {done} of {total}", tag="Fitting")
+    def _on_series_fit_progress(
+        self, launch: FitLaunch, done: int, total: int, _message: str
+    ) -> None:
+        if (
+            self._results_card.tag_text() == "Fitting"
+            and launch.batch_editor == self.batch_editor_identity()
+        ):
+            self._results_card.set_message(f"Fitting run {done} of {total}", tag="Fitting")
 
     @staticmethod
     def _asymmetry_series_order_key(
@@ -3219,7 +3226,7 @@ class GlobalFitTab(FitTabBase):
         common :meth:`_on_fit_finished` path (which also runs the outlier signpost).
         """
         if self._fit_worker is not None and self._fit_worker.is_cancelled():
-            self._on_series_fit_cancelled()
+            self._on_series_fit_cancelled(launch)
             return
         member_quality = getattr(series, "member_quality", {}) or {}
         self._series_seeding_meta = {
@@ -3976,14 +3983,7 @@ class GlobalFitTab(FitTabBase):
         self._refresh_series_row()
 
     def _set_form_enabled(self, enabled: bool) -> None:
-        """Enable/disable everything that defines *what* the next fit fits.
-
-        A running fit owns the form: its result is rendered, emitted and
-        persisted against the model, roles and seeds it was launched with (the
-        recorder reads the roles straight back off these widgets), so they must
-        not move underneath it. ``_update_mode_ui`` re-derives this from the
-        live worker handles, which is also what restores the form afterwards.
-        """
+        """Keep fit inputs locked while the worker owns the form."""
         self._edit_model_btn.setEnabled(enabled)
         self._fit_wizard_btn.setEnabled(enabled)
         self._preview_btn.setEnabled(enabled)
@@ -3996,7 +3996,7 @@ class GlobalFitTab(FitTabBase):
             self._seeding_label.setEnabled(enabled)
             self._seeding_combo.setEnabled(enabled)
 
-    def _set_series_busy(self, busy: bool) -> None:
+    def _set_series_busy(self, busy: bool, *, preserve_result: bool = True) -> None:
         """Swap the Fit button for a Stop button (and back) around a worker fit."""
         self._toggle_fit_stop_buttons(busy)
         if busy:
@@ -4007,25 +4007,30 @@ class GlobalFitTab(FitTabBase):
             if not self._grouped_single:
                 self._results_card.set_action_enabled(USE_AS_SEEDS_ACTION, False)
         else:
-            # The cleared worker handle lets the current selection govern readiness.
-            self._update_mode_ui(preserve_result=True)
+            self._update_mode_ui(preserve_result=preserve_result)
 
     def _on_stop_fit(self) -> None:
         """Request cancellation of the active worker-based fit."""
-        # Only one fit runs at a time (shared Fit button); the live handle is
-        # the count-domain worker or the global/grouped/series worker, both
-        # TaskRunner workers with a cooperative cancel().
         worker = self._count_fit_worker or self._fit_worker
         if worker is not None and hasattr(worker, "cancel"):
             self._stop_btn.setEnabled(False)
-            self._results_card.set_message("Cancelling fit…", tag="Fitting")
+            if self._results_card.tag_text() == "Fitting":
+                self._results_card.set_message("Cancelling fit…", tag="Fitting")
             worker.cancel()
 
-    def _on_series_fit_cancelled(self) -> None:
-        """Handle a cancelled series fit: restore the panel, record nothing."""
+    def _finish_batch_worker(self, launch: FitLaunch | None) -> bool:
+        """Release the worker and report whether its editor still owns the card."""
+        editor = launch.batch_editor if launch is not None else None
+        owns_card = editor is None or editor == self.batch_editor_identity()
         self._fit_worker = None
-        self._set_series_busy(False)
-        self._results_card.set_message("Fit cancelled — no result recorded.", tag="Cancelled")
+        self._set_series_busy(
+            False, preserve_result=owns_card or self._results_card.tag_text() != "Fitting"
+        )
+        return owns_card
+
+    def _on_series_fit_cancelled(self, launch: FitLaunch | None = None) -> None:
+        if self._finish_batch_worker(launch):
+            self._results_card.set_message("Fit cancelled — no result recorded.", tag="Cancelled")
 
     @staticmethod
     def _grouped_series_order_key(members: dict) -> dict[int, float] | None:
@@ -4426,7 +4431,7 @@ class GlobalFitTab(FitTabBase):
             self._render_fit_summary(results_dict, tag_prefix="Batch", detail_html=detail_html)
         emitted_results = successful
         emitted_global = fitted_global
-        domain = launch.batch_editor[0] if launch.batch_editor is not None else self._domain
+        domain = launch.batch_editor.domain if launch.batch_editor is not None else self._domain
         if domain == "frequency":
             emitted_results = {}
             for run_number, result in successful.items():
@@ -4656,9 +4661,7 @@ class GlobalFitTab(FitTabBase):
     def _on_fit_finished(
         self, launch: FitLaunch, results_dict: dict[int, FitResult], fitted_global: ParameterSet
     ) -> None:
-        self._fit_worker = None
-        self._set_series_busy(False)
-
+        show_outcome = self._finish_batch_worker(launch)
         successful = {run: r for run, r in results_dict.items() if r.success}
         run_label_by_number = {ds.run_number: ds.run_label for ds in launch.datasets}
         failure_clauses = [
@@ -4670,14 +4673,6 @@ class GlobalFitTab(FitTabBase):
         if failure_clauses:
             completion = f"Batch fit completed: {len(successful)} of {len(results_dict)} runs"
             failure_summary = "; ".join([completion, *failure_clauses])
-        show_outcome = launch.batch_editor is None or launch.batch_editor == (
-            self._domain,
-            self._open_series_id,
-            self._tab_signature(),
-        )
-        if not show_outcome and self._results_card.tag_text() == "Fitting":
-            self._update_mode_ui(preserve_result=False)
-
         if successful:
             self._emit_global_fit_success(
                 launch=launch,
@@ -4841,10 +4836,9 @@ class GlobalFitTab(FitTabBase):
         self.batch_seeding_mode_changed.emit("as_provided")
         self._run_global_fit()
 
-    def _on_fit_error(self, error_msg: str) -> None:
-        """Handle fit error."""
-        self._fit_worker = None
-        self._set_series_busy(False)
+    def _on_fit_error(self, error_msg: str, *, launch: FitLaunch | None = None) -> None:
+        if not self._finish_batch_worker(launch):
+            return
         mode_label = "grouped fit" if self.is_grouped_time_domain_mode() else "global fit"
         self._results_card.set_message(
             f"<b>Error during {mode_label}:</b><br>{error_msg}", tag="Error", tone="error"

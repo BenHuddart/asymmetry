@@ -40,6 +40,7 @@ from asymmetry.core.fitting.spectral import (
     default_frequency_model,
 )
 from asymmetry.core.transform.rebin import BINNING_POLICY
+from asymmetry.gui.utils.series_trends import BatchEditorIdentity
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
 from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
@@ -628,17 +629,7 @@ class FitPanel(QWidget):
         self._single_tab.set_full_fit_context_provider(provider)
 
     def get_single_form_state(self) -> dict:
-        """Return the single-fit *form* payload (no per-run/domain wrapping).
-
-        This is exactly what :meth:`restore_single_fit_ui` consumes, so it is the
-        payload the main window stores as a slot's ``ui_state``.
-
-        A slot's ``ui_state`` is written to the project file, so this is a
-        persistence boundary: the cached wizard analysis is converted from its
-        session handle to the compact JSON payload here (see
-        ``wizard_cache``). Session-only snapshots take
-        ``SingleFitTab.get_state()`` directly instead, and pay nothing.
-        """
+        """Persist the Single form with a compact wizard payload."""
         return persisted_single_fit_form_state(self._single_tab.get_state())
 
     def restore_single_fit_ui(self, payload: dict | None) -> None:
@@ -731,6 +722,9 @@ class FitPanel(QWidget):
     def batch_tab_visible(self) -> bool:
         """``True`` when the Batch tab is the page the user is looking at."""
         return self._tabs.currentWidget() is self._global_tab
+
+    def batch_editor_identity(self) -> BatchEditorIdentity:
+        return self._global_tab.batch_editor_identity()
 
     def batch_fit_range(self) -> tuple[float | None, float | None]:
         """The Batch tab's window as ``(min, max)``, ``(None, None)`` when unset."""
@@ -1008,6 +1002,7 @@ class FitPanel(QWidget):
         model_config: dict | None = None,
         roles: dict[str, str] | None = None,
         update_batch_seeds: bool = True,
+        restore_single: bool = True,
     ) -> None:
         """Cache successful Batch members using the recipe that produced them."""
         model = self._global_tab._composite_model
@@ -1029,7 +1024,7 @@ class FitPanel(QWidget):
             self._single_state_by_run[run_number] = run_state
             field_gauss = member_fields_gauss.get(run_number) if member_fields_gauss else None
             self._note_last_fitted_single_state(CarrySource(run_number, field_gauss), run_state)
-            if run_number == active_run:
+            if restore_single and run_number == active_run:
                 self.restore_single_fit_ui(run_state)
                 self._set_single_fit_provenance("own_slot")
 

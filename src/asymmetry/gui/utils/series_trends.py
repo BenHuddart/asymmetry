@@ -1,11 +1,15 @@
 """Decorate fit series with their trend provenance."""
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
 import numpy as np
 
+from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.project.grouping_timing import normalize_grouping_axis
 from asymmetry.core.representation.series import PARAM_ROLES, FitSeries
+from asymmetry.core.transform.preparation import wizard_observation_identity
 
 
 def batch_parameter_roles(state: dict) -> dict[str, str]:
@@ -18,23 +22,23 @@ def batch_parameter_roles(state: dict) -> dict[str, str]:
     return roles
 
 
-def matches_batch_editor(fit_panel, launch) -> bool:
-    """Check that publishing can retain the seeds prepared in the launching editor."""
-    same_setup = (
-        launch.rep_type is not None
-        and fit_panel.open_series_id() == launch.prior_series[0]
-        and fit_panel.bound_group_id() == launch.bound_group
-        and fit_panel.domain() == launch.domain
-        and {int(dataset.run_number) for dataset in fit_panel.batch_datasets()} == launch.members
-        and fit_panel.batch_recipe() == launch.recipe
+def batch_input_key(dataset: MuonDataset) -> tuple[str | None, str]:
+    """Identify the projection and sampled observations the Batch worker receives."""
+    grouping = dataset.run.grouping if dataset.run is not None else {}
+    projection = normalize_grouping_axis(
+        dataset.metadata.get("projection") or grouping.get("vector_axis")
     )
-    if not same_setup:
-        return False
-    state = fit_panel.get_global_state()
-    return (
-        state.get("composite_model") == launch.model
-        and batch_parameter_roles(state) == launch.roles
-    )
+    return (None if projection == "ALL" else projection, wizard_observation_identity(dataset))
+
+
+@dataclass(frozen=True)
+class BatchEditorIdentity:
+    """Snapshot of the Batch editor and the represented inputs it describes."""
+
+    domain: str
+    open_series_id: str | None
+    recipe_key: str
+    inputs: Mapping[int, tuple[str | None, str]]
 
 
 def shared_parameter_trend_stale_reason(

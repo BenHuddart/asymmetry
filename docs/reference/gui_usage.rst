@@ -1539,7 +1539,8 @@ After a batch or global fit completes:
   after a first recording, or **Re-ran** *<name>* **— results replaced.**
   after an identical rerun. If every run fails, the card shows **0 of**
   *M* **converged** and the reasons, and no series is recorded. A different
-  Batch draft opened during the fit keeps its own setup and Results card.
+  Batch draft or saved series opened during the fit keeps its own setup and
+  Results card, including a draft that follows the plot to another projection.
   See :ref:`group-bound-series-staleness` in :doc:`parameter_trending`.
 * **Use as seeds** — enabled when the batch's own diagnostics find a cleaner
   descending-frequency ordering across the runs that fitted well — fills the

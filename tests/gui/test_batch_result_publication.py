@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import replace
 from threading import Event
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QFileDialog
 
 from asymmetry.core.fitting.composite import CompositeModel
-from asymmetry.core.fitting.engine import FitResult
+from asymmetry.core.fitting.engine import FitCancelledError, FitResult
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import ParameterSet
 from asymmetry.gui.mainwindow import MainWindow
+from asymmetry.gui.panels.fit import global_tab
 from asymmetry.gui.ui_manager import UI_SCALE_SETTINGS_KEY
 from tests._qt_helpers import wait_for
+from tests.gui.test_series_workflow import _spectrum
 
 pytestmark = pytest.mark.gui
 
@@ -187,3 +191,150 @@ def test_worker_cannot_overwrite_a_different_draft(batch_editor, qapp, monkeypat
     (recorded,) = window._project_model.batches.values()
     assert set(recorded.results_by_run) == set(runs)
     assert recorded.canonical_model == CompositeModel(["LongitudinalFieldKT", "Constant"]).to_dict()
+
+
+@pytest.mark.parametrize("changed", ["projection", "samples"])
+def test_worker_keeps_the_other_input_over_identical_runs(batch_editor, qapp, monkeypatch, changed):
+    window, tab, runs = batch_editor
+    release = Event()
+    global_fit = tab._fit_engine.global_fit
+    datasets = tab.batch_datasets()
+    projection = "P_x"
+    offset = 0.0
+
+    def members_for_runs(_runs, _fit_range, _representation, target):
+        return [
+            replace(
+                dataset,
+                asymmetry=dataset.asymmetry + offset,
+                metadata={**dataset.metadata, "projection": target},
+            )
+            for dataset in datasets
+        ], {}
+
+    monkeypatch.setattr(window, "_batch_members_for_runs", members_for_runs)
+    monkeypatch.setattr(window, "_current_single_fit_projection", lambda: projection)
+    window._follow_fit_target_in_batch_draft()
+
+    def fit(*args, **kwargs):
+        assert release.wait(15)
+        return global_fit(*args, **kwargs)
+
+    monkeypatch.setattr(tab._fit_engine, "global_fit", fit)
+    tab._fit_btn.click()
+    try:
+        assert tab._fit_worker is not None
+        recipe = tab.current_recipe()
+        projection = "P_y" if changed == "projection" else "P_x"
+        offset = 0.1 if changed == "samples" else 0.0
+        window._follow_fit_target_in_batch_draft()
+        assert tab.current_recipe() == recipe
+    finally:
+        release.set()
+    wait_for(lambda: tab._fit_worker is None, qapp, timeout_s=20)
+
+    assert tab.open_series_id() is None
+    assert tab._results_card.tag_text() == "No fit yet"
+    for actual, source in zip(tab.batch_datasets(), datasets, strict=True):
+        assert actual.metadata["projection"] == projection
+        np.testing.assert_array_equal(actual.asymmetry, source.asymmetry + offset)
+    (recorded,) = window._project_model.batches.values()
+    assert recorded.projection == "P_x"
+    assert set(recorded.results_by_run) == set(runs)
+
+
+def test_time_completion_preserves_the_frequency_single_editor(batch_editor, qapp, monkeypatch):
+    window, tab, runs = batch_editor
+    release = Event()
+    global_fit = tab._fit_engine.global_fit
+    panel = window._fit_panel
+
+    def fit(*args, **kwargs):
+        assert release.wait(15)
+        return global_fit(*args, **kwargs)
+
+    monkeypatch.setattr(tab._fit_engine, "global_fit", fit)
+    tab._fit_btn.click()
+    try:
+        assert tab._fit_worker is not None
+        spectra = {run: [_spectrum(run)] for run in runs}
+        for (spectrum,) in spectra.values():
+            spectrum.metadata["fourier_display"] = "(Power)^1/2"
+        window._frequency_spectra_by_run.update(spectra)
+        window._plot_workspace.set_available_views(["fb_asymmetry", "frequency"])
+        window._plot_workspace.set_active_view("frequency")
+        panel.set_domain("frequency")
+        frequency = window._frequency_spectra_by_run[runs[0]][0]
+        panel.set_dataset(frequency)
+        assert panel.single_dataset().run_number == runs[0]
+        before = panel.get_single_form_state()
+        provenance = panel._single_fit_provenance
+    finally:
+        release.set()
+    wait_for(lambda: tab._fit_worker is None, qapp, timeout_s=20)
+
+    assert panel.get_single_form_state() == before
+    assert panel._single_fit_provenance == provenance
+    assert panel._last_fitted_single_form is None
+    (recorded,) = window._project_model.batches.values()
+    assert recorded.rep_type.domain == "time"
+    assert set(recorded.results_by_run) == set(runs)
+
+    window._plot_workspace.set_active_view("fb_asymmetry")
+    window._on_dataset_selected(runs[0])
+    assert panel.get_single_form_state()["composite_model"] == recorded.canonical_model
+    assert panel._single_fit_provenance == "own_slot"
+
+
+@pytest.mark.parametrize("terminal", ["error", "cancelled", "success"])
+def test_pending_worker_messages_keep_a_restored_series_card(
+    batch_editor, qapp, monkeypatch, terminal
+):
+    window, tab, runs = batch_editor
+    tab._fit_btn.click()
+    wait_for(lambda: tab._fit_worker is None, qapp, timeout_s=20)
+    (saved,) = window._project_model.batches.values()
+
+    window._on_new_series_from_selection()
+    for row in range(tab._param_table.rowCount()):
+        role = tab._param_table.cellWidget(row, 2)
+        if role.currentText() == "Global":
+            role.setCurrentText("Local")
+
+    entered = Event()
+    release = Event()
+    delivered = Event()
+    chained = global_tab.fit_asymmetry_series
+
+    def fit(*args, progress_callback, max_workers, **kwargs):
+        entered.set()
+        assert release.wait(15)
+        if terminal == "cancelled":
+            assert kwargs["cancel_callback"]()
+            raise FitCancelledError("cancelled")
+        if terminal == "error":
+            raise ValueError("invalid covariance")
+        return chained(*args, max_workers=1, **kwargs)
+
+    monkeypatch.setattr(global_tab, "fit_asymmetry_series", fit)
+    tab._fit_btn.click()
+    try:
+        wait_for(entered.is_set, qapp)
+        window._open_series_in_batch_tab(saved.batch_id)
+        card = tab._results_card
+        restored = (card.tag_text(), card._headline.text(), card.content_html())
+        assert restored[0] == "Batch ⚠"
+        worker = tab._fit_worker
+        worker.progress.connect(lambda *_args: delivered.set())
+        worker.progress.emit(1, 4, "")
+        wait_for(delivered.is_set, qapp)
+        assert (card.tag_text(), card._headline.text(), card.content_html()) == restored
+        if terminal == "cancelled":
+            tab._stop_btn.click()
+            assert (card.tag_text(), card._headline.text(), card.content_html()) == restored
+    finally:
+        release.set()
+    wait_for(lambda: tab._fit_worker is None, qapp, timeout_s=20)
+    assert tab.open_series_id() == saved.batch_id
+    assert (card.tag_text(), card._headline.text(), card.content_html()) == restored
+    assert set(saved.results_by_run) == set(runs)

@@ -369,9 +369,10 @@ from asymmetry.gui.utils.scientific_input import (
     search_t0_with_progress,
 )
 from asymmetry.gui.utils.series_trends import (
+    BatchEditorIdentity,
+    batch_input_key,
     batch_parameter_roles,
     fraction_weights_for_series,
-    matches_batch_editor,
     shared_parameter_trend_stale_reason,
 )
 from asymmetry.gui.utils.untitled_autosave import UntitledAutosave
@@ -425,12 +426,11 @@ class _GlobalFitLaunch:
 
     rep_type: RepresentationType | None = None
     frequency_rep_type: RepresentationType | None = None
-    domain: str = "time"
+    editor: BatchEditorIdentity | None = None
     projection: str | None = None
     member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
     member_fields_gauss: Mapping[int, float | None] = field(default_factory=dict)
     member_setpoints_k: Mapping[int, float | None] = field(default_factory=dict)
-    members: frozenset[int] = frozenset()
     member_sources: Mapping[int, tuple] = field(default_factory=dict)
     model: dict | None = None
     roles: dict[str, str] = field(default_factory=dict)
@@ -444,7 +444,7 @@ class _GlobalFitLaunch:
     @property
     def is_frequency(self) -> bool:
         """Whether the fit was launched against the frequency domain."""
-        return self.domain == "frequency"
+        return self.editor is not None and self.editor.domain == "frequency"
 
 
 _MAX_RECENT_PROJECTS = 10
@@ -10353,7 +10353,11 @@ class MainWindow(QMainWindow):
         else:
             active_id = self._project_model.active_series_id(rep_type)
             series = self._project_model.batch(active_id) if active_id else None
-            if series is not None and run_number in series.results_by_run:
+            if (
+                series is not None
+                and series.projection == projection
+                and run_number in series.results_by_run
+            ):
                 rebuilt = self._fit_panel.build_single_fit_payload_from_slot(
                     series.canonical_model,
                     series.recipe["parameters"],
@@ -10362,18 +10366,9 @@ class MainWindow(QMainWindow):
                 if rebuilt:
                     rebuilt["analysis_history"] = series.analysis_history
                     return rebuilt
-        if representation is None:
-            return None
-        # Truly nothing to restore. A genuine projection always blanks (it
-        # must never inherit another projection's fit). The default slot
-        # blanks too once *any* projection has been fit, because recording a
-        # projection fit writes that projection's form into the panel's
-        # run-keyed blob (`_on_single_fit_completed`) — deferring to it would
-        # let the ALL/aggregate view inherit a single projection's fit. Only a
-        # run with no projection fits defers to the blob (the default-slot
-        # and legacy-project path, where the blob is the authoritative single
-        # store).
-        if projection is not None or representation.has_projection_fits():
+        if projection is not None or (
+            representation is not None and representation.has_projection_fits()
+        ):
             return {}
         return None
 
@@ -11952,23 +11947,18 @@ class MainWindow(QMainWindow):
         rep_type = self._active_representation_type()
         group = self._fit_panel.bound_group_id()
         rotated = [dataset for dataset in pool if FRAME_METADATA_KEY in dataset.metadata]
-        # A lab-frame vector pool is on one projection too: record it, so the
-        # same recipe on another subplot is another series (its identity).
-        projection = (
-            rotated[0].metadata["projection"] if rotated else self._fit_overlay_axis_key(pool[0])
-        )
+        editor = self._fit_panel.batch_editor_identity()
         self._global_fit_launch = _GlobalFitLaunch(
             rep_type=rep_type,
             frequency_rep_type=self._last_frequency_fit_rep_type,
-            domain=self._fit_panel.domain(),
-            projection=projection,
+            editor=editor,
+            projection=next(iter(editor.inputs.values()))[0],
             member_frames={
                 int(dataset.run_number): dataset.metadata[FRAME_METADATA_KEY] for dataset in rotated
             },
             member_fields_gauss=dict(analyzed_fields)
             if analyzed_fields is not None
             else {int(dataset.run_number): recorded_field_gauss(dataset) for dataset in pool},
-            members=frozenset(int(dataset.run_number) for dataset in pool),
             member_setpoints_k={
                 int(dataset.run_number): acquired_temperature_setpoint(dataset) for dataset in pool
             }
@@ -12039,14 +12029,26 @@ class MainWindow(QMainWindow):
                 axis_key,
             )
 
-        same_editor = matches_batch_editor(self._fit_panel, launch)
-        self._fit_panel.register_global_fit_results(
-            normalized_payloads,
-            launch.member_fields_gauss,
-            model_config=launch.model,
-            roles=launch.roles,
-            update_batch_seeds=same_editor,
+        editor = launch.editor
+        same_representation = (
+            launch.rep_type is not None and launch.rep_type == self._active_representation_type()
         )
+        same_editor = same_representation and editor == self._fit_panel.batch_editor_identity()
+        if (
+            editor is not None
+            and same_representation
+            and launch.projection == self._current_single_fit_projection()
+        ):
+            single = self._fit_panel.single_dataset()
+            self._fit_panel.register_global_fit_results(
+                normalized_payloads,
+                launch.member_fields_gauss,
+                model_config=launch.model,
+                roles=launch.roles,
+                update_batch_seeds=same_editor,
+                restore_single=single is not None
+                and editor.inputs.get(single.run_number) == batch_input_key(single),
+            )
         editor_recipe = self._fit_panel.batch_recipe() if same_editor else None
         new_batch_id = self._record_global_fit_batch(
             normalized_payloads, global_params, launch, editor_recipe
