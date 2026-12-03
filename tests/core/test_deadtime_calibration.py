@@ -1,15 +1,106 @@
 """Signed calibration against the published ISIS line and a recorded binary check."""
 
+from concurrent.futures import CancelledError
+
 import numpy as np
 import pytest
 
 from asymmetry.core.data.dataset import Histogram
+from asymmetry.core.transform import deadtime
 from asymmetry.core.transform.deadtime import (
+    DeadtimeCorrectionError,
     apply_deadtime_correction,
     calibrate_deadtime_from_histograms,
     fit_deadtime_calibration,
 )
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
+
+
+@pytest.mark.parametrize(
+    ("counts", "last_good_bin", "detector_index", "reason"),
+    [
+        (None, None, None, "no detector histograms are available"),
+        (np.ones(10), 1, 0, "at least 3 bins are required in the fit window (found 2)"),
+        (
+            np.zeros(400),
+            None,
+            0,
+            "only 0 of 400 bins in the fit window have positive counts (at least 3 required)",
+        ),
+        (
+            np.array([9000, 8000, 7, 0, 0, 0, 4]),
+            6,
+            1,
+            "only 2 of 5 bins in the fit window have positive counts (at least 3 required)",
+        ),
+    ],
+)
+def test_calibration_reports_insufficient_fit_data(counts, last_good_bin, detector_index, reason):
+    histograms = [] if counts is None else [Histogram(counts, bin_width=0.02)]
+    if detector_index == 1:
+        true = 1e4 * np.exp(-np.arange(7) * 0.02 / MUON_LIFETIME_US)
+        histograms.insert(0, Histogram(true, bin_width=0.02))
+    options = {
+        "num_good_frames": 1e6,
+        "last_good_bin": last_good_bin,
+        "detector_t0_bins": [0, 2] if detector_index == 1 else None,
+    }
+
+    result = deadtime.diagnose_deadtime_calibration(histograms, **options)
+    assert result == deadtime.DeadtimeCalibrationFailure(detector_index, reason)
+    assert fit_deadtime_calibration(histograms, **options) is None
+    assert calibrate_deadtime_from_histograms(histograms, **options) is None
+
+
+@pytest.mark.parametrize(
+    ("valid", "coefficient", "error"),
+    [(False, 0.02, 0.001), (True, np.nan, 0.001), (True, 0.02, np.inf)],
+)
+def test_calibration_reports_invalid_optimizer_output(monkeypatch, valid, coefficient, error):
+    class Optimizer:
+        LEAST_SQUARES = 1
+
+        def __init__(self, objective, *, amplitude, tau_us):
+            self.limits = {}
+            self.valid = valid
+            self.values = {"tau_us": coefficient}
+            self.errors = {"tau_us": error}
+
+        def migrad(self):
+            pass
+
+        def hesse(self):
+            pass
+
+    monkeypatch.setattr(deadtime, "Minuit", Optimizer)
+    histograms = [Histogram(np.arange(10, 0, -1), bin_width=0.02)]
+
+    result = deadtime.diagnose_deadtime_calibration(histograms, num_good_frames=1e6)
+    assert result == deadtime.DeadtimeCalibrationFailure(
+        0, "the optimiser did not return a valid coefficient and uncertainty"
+    )
+    assert fit_deadtime_calibration(histograms, num_good_frames=1e6) is None
+
+
+def test_calibration_diagnostics_preserve_success_validation_and_cancellation():
+    width, frames, coefficient = 0.02, 1e6, -0.02
+    true = 1e4 * np.exp(-np.arange(200) * width / MUON_LIFETIME_US)
+    counts = true / (1 + true * coefficient / (width * frames))
+    histograms = [Histogram(counts, bin_width=width)]
+    options = {"num_good_frames": frames, "source_run": 7, "method": "maxent_fit"}
+
+    result = deadtime.diagnose_deadtime_calibration(histograms, **options)
+    assert result == fit_deadtime_calibration(histograms, **options)
+    assert result.tau_us == pytest.approx((coefficient,), abs=1e-9)
+    assert result.errors_us[0] > 0
+    assert result.source_run == 7
+    assert result.method == "maxent_fit"
+    with pytest.raises(CancelledError):
+        deadtime.diagnose_deadtime_calibration(histograms, **options, cancel_callback=lambda: True)
+    with pytest.raises(DeadtimeCorrectionError, match="good frames"):
+        deadtime.diagnose_deadtime_calibration(histograms, num_good_frames=0)
+    with pytest.raises(ValueError, match="one t0 per detector"):
+        deadtime.diagnose_deadtime_calibration(histograms, **options, detector_t0_bins=[])
 
 
 @pytest.mark.parametrize("rates", [(1.0, 1.0), (1.0, 0.25)])
@@ -162,8 +253,6 @@ def test_fit_promote_reduce_recovers_true_counts(base):
 
 @pytest.mark.parametrize("frames", [None, 0.0, -1.0, np.nan])
 def test_calibration_rejects_missing_or_invalid_exposure(frames):
-    from asymmetry.core.transform.deadtime import DeadtimeCorrectionError
-
     with pytest.raises(DeadtimeCorrectionError, match="good frames"):
         calibrate_deadtime_from_histograms(
             [Histogram(np.ones(10), bin_width=0.01)], num_good_frames=frames
@@ -171,10 +260,7 @@ def test_calibration_rejects_missing_or_invalid_exposure(frames):
 
 
 def test_calibration_record_errors_and_cooperative_cancel():
-    from concurrent.futures import CancelledError
     from dataclasses import FrozenInstanceError
-
-    from asymmetry.core.transform.deadtime import fit_deadtime_calibration
 
     width, frames = 0.02, 1e6
     time = np.arange(200) * width
