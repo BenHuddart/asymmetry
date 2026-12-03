@@ -10,9 +10,8 @@ gallery — with the parameter table populated. This is the "Built-in instrument
 templates" / "Generate a synthetic run" walkthrough of
 :doc:`/reference/simulation`: go straight from a model to a synthetic run.
 
-No Generate is run (the dialog is never accepted and nothing is emitted), so
-the capture shows the pre-Generate configuration deterministically without the
-worker thread.
+Generate runs with a fixed seed so the capture shows the template, event
+budget and seed in the confirmation.
 """
 
 from __future__ import annotations
@@ -22,14 +21,14 @@ from pathlib import Path
 from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
-from ._base import CaptureContext, Scenario, register
+from ._base import CaptureContext, Scenario, pump_until, register
 
 
 class SimulateDialogScenario(Scenario):
     name = "simulate_dialog"
     description = (
         "Generate Synthetic Run dialog with the ideal pulsed F/B template and an "
-        "EuO Oscillatory*Exponential model."
+        "EuO Oscillatory*Exponential model, after generating the run."
     )
     size = (600, 470)
 
@@ -40,7 +39,7 @@ class SimulateDialogScenario(Scenario):
         # No loaded runs: the Template run list falls back to the two built-in
         # idealised instruments, and the dialog opens on the first (ideal
         # pulsed F/B), pre-filling its 40 MEv / zero-background defaults.
-        dialog = SimulateDialog([])
+        dialog = SimulateDialog([], run_number_allocator=lambda: 90001)
         dialog.resize(*self.size)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         dialog.show()
@@ -62,6 +61,12 @@ class SimulateDialogScenario(Scenario):
         # so the dialog does not stretch it into a large empty region (an empty
         # table reads as a broken program in a docs figure).
         dialog._param_table.setMaximumHeight(168)
+        dialog._generate_button.click()
+        pump_until(lambda: dialog._tasks.active_count == 0)
+        assert dialog._status_label.text() == (
+            "Generated SIM 90001 from the built-in template "
+            "‘Ideal pulsed F/B (ISIS-style)’ (40 MEv, seed 0)."
+        )
         _pump_events(120)
 
         pix = dialog.grab()
@@ -94,10 +99,9 @@ class SyntheticSaveMenuScenario(Scenario):
     size = (270, 105)
 
     def build(self):
-        from asymmetry.gui.panels.data_browser import DataBrowserPanel
-
         from asymmetry.core.simulate import reduce_run_to_dataset
         from asymmetry.core.simulate_presets import build_preset_runs
+        from asymmetry.gui.panels.data_browser import DataBrowserPanel
 
         self.browser = DataBrowserPanel()
         dataset = reduce_run_to_dataset(build_preset_runs("ag_zf_kt", seed=23)[0])

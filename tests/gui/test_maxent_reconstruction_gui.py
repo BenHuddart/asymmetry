@@ -67,8 +67,8 @@ def _tf_run(
     )
 
 
-def _reconstruction_datasets():
-    run = _tf_run()
+def _reconstruction_datasets(run=None):
+    run = _tf_run() if run is None else run
     config = MaxEntConfig(
         n_spectrum_points=128,
         f_min_mhz=0.5,
@@ -83,6 +83,243 @@ def _reconstruction_datasets():
     result = run_cycles(maxent_input, config)
     recon = reconstruct_group_signals(maxent_input, result.state)
     return build_maxent_reconstruction_datasets(recon, run)
+
+
+@pytest.mark.parametrize("group_count", [1, 2])
+def test_maxent_reconstruction_heading_tracks_run_groups_and_view(qapp, group_count):
+    from PySide6.QtCore import Qt
+
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui.mainwindow import MainWindow
+    from tests._qt_helpers import wait_for
+
+    window = MainWindow()
+    dataset = reduce_run_to_dataset(_tf_run())
+    other = reduce_run_to_dataset(_tf_run(8))
+    browser = window._data_browser
+    browser.add_dataset(dataset)
+    browser.add_dataset(other)
+    browser.select_runs({dataset.run_number, other.run_number})
+    window._on_dataset_selected(dataset.run_number)
+    buttons = window._domain_buttons_by_token
+    time_title = window._plot_panel._header_title_label
+    frequency = window._frequency_plot_panel
+    fft_heading = "Fourier spectrum — 2 runs overlaid"
+    window._plot_panel.set_overlay_enabled(False)
+    frequency.set_overlay_enabled(True)
+    buttons["frequency"].click()
+    wait_for(lambda: frequency._header_title_label.text() == fft_heading, qapp, timeout_s=20)
+
+    buttons["maxent"].click()
+    panel = window._maxent_panel
+    panel._points_spin.setValue(64)
+    if group_count == 1:
+        panel._group_table.item(1, 0).setCheckState(Qt.CheckState.Unchecked)
+    window._on_compute_maxent(1)
+    wait_for(lambda: not window._maxent_active, qapp, timeout_s=20)
+
+    panel._show_reconstruction_check.click()
+    assert window._plot_workspace.active_view() == "reconstruction"
+    group_word = "group" if group_count == 1 else "groups"
+    reconstruction_heading = (
+        f"MaxEnt reconstruction — run {dataset.run_number} · {group_count} detector {group_word}"
+    )
+    assert time_title.text() == reconstruction_heading
+    assert len(window._plot_panel._figure.axes) == 2 * group_count
+    panel._combine_reconstruction_check.click()
+    assert time_title.text() == reconstruction_heading
+    assert len(window._plot_panel._figure.axes) == 2
+
+    buttons["frequency"].click()
+    assert window._plot_workspace.active_view() == "frequency"
+    assert frequency._header_title_label.text() == fft_heading
+
+    buttons["fb_asymmetry"].click()
+    window._plot_panel.set_overlay_enabled(True, emit_signal=True)
+    assert time_title.text() == "Time-domain F-B asymmetry — 2 runs highlighted"
+
+
+@pytest.mark.parametrize("target", ["cached run", "uncached run", "group header"])
+def test_browser_selection_updates_maxent_reconstruction_source(qapp, target):
+    from asymmetry.core.representation import RepresentationType
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui.mainwindow import MainWindow
+
+    window = MainWindow()
+    browser = window._data_browser
+    for number in (7, 8, 9):
+        run = _tf_run(number)
+        browser.add_dataset(reduce_run_to_dataset(run))
+        if number != 9:
+            representation = window._project_model.ensure_dataset(number).ensure(
+                RepresentationType.TIME_MAXENT_RECON
+            )
+            representation.cache_datasets(_reconstruction_datasets(run))
+    group = browser.create_data_group([8, 9], name="Related runs")
+    browser.select_runs({8})
+    combine = window._maxent_panel._combine_reconstruction_check
+    combine.setChecked(True)
+    browser.select_runs({7})
+    combine.setChecked(False)
+    show = window._maxent_panel._show_reconstruction_check
+    workspace = window._plot_workspace
+    title = window._plot_panel._header_title_label
+    show.click()
+    assert workspace.active_view() == "reconstruction"
+    assert title.text() == "MaxEnt reconstruction — run 7 · 2 detector groups"
+
+    if target == "uncached run":
+        browser.select_runs({9})
+        assert not workspace.is_view_enabled("reconstruction")
+        assert workspace.active_view() == "fb_asymmetry"
+        assert not show.isChecked()
+        assert title.text() == "Time-domain F-B asymmetry — 9"
+    else:
+        if target == "group header":
+            browser._table.selectRow(0)
+            assert browser.get_selected_group_ids() == [group]
+        else:
+            browser.select_runs({8})
+        assert workspace.active_view() == "reconstruction"
+        assert title.text() == "MaxEnt reconstruction — run 8 · 2 detector groups"
+        assert window._current_dataset.run_number == 8
+        assert show.isChecked()
+        assert combine.isChecked()
+        assert len(window._plot_panel._figure.axes) == 2
+
+
+@pytest.mark.parametrize("overlay", [False, True], ids=["single-trace", "overlay"])
+@pytest.mark.parametrize("group_first", [False, True], ids=["from-maxent", "from-group"])
+def test_group_header_reconstruction_and_actions_use_same_run(
+    qapp, monkeypatch, group_first, overlay
+):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QFileDialog
+
+    from asymmetry.core.representation import RepresentationType
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui.mainwindow import MainWindow
+
+    window = MainWindow()
+    browser = window._data_browser
+    panel = window._maxent_panel
+    for number in (7, 8, 9):
+        run = _tf_run(number)
+        browser.add_dataset(reduce_run_to_dataset(run))
+        if number != 9:
+            representation = window._project_model.ensure_dataset(number).ensure(
+                RepresentationType.TIME_MAXENT_RECON
+            )
+            representation.cache_datasets(_reconstruction_datasets(run))
+            window._maxent_result_by_run[number] = (None, MaxEntConfig())
+    group = browser.create_data_group([8, 9], name="Related runs")
+    browser.select_runs({8})
+    panel._combine_reconstruction_check.setChecked(True)
+    panel._points_spin.setValue(64)
+    browser.select_runs({7})
+    panel._combine_reconstruction_check.setChecked(False)
+    panel._points_spin.setValue(128)
+    window._plot_panel.set_overlay_enabled(overlay, emit_signal=True)
+
+    maxent = window._domain_buttons_by_token["maxent"]
+    if group_first:
+        browser._table.selectRow(0)
+        maxent.click()
+    else:
+        maxent.click()
+        assert window._current_dataset.run_number == 7
+        browser._table.selectRow(0)
+    assert window._plot_workspace.active_view() == "maxent"
+    assert browser.get_selected_group_ids() == [group]
+
+    panel._show_reconstruction_check.click()
+    assert window._plot_workspace.active_view() == "reconstruction"
+    assert (
+        window._plot_panel._header_title_label.text()
+        == "MaxEnt reconstruction — run 8 · 2 detector groups"
+    )
+    assert window._current_dataset.run_number == 8
+    assert panel._show_reconstruction_check.isChecked()
+    assert panel._combine_reconstruction_check.isChecked()
+    assert panel._points_spin.value() == 64
+    assert len(window._plot_panel._figure.axes) == 2
+
+    exported = []
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda _parent, _title, suggested, _filter: (
+            exported.append(Path(suggested).name) or "",
+            "",
+        ),
+    )
+    panel._export_spectrum_btn.click()
+    assert exported == ["maxent_8.txt"]
+
+    phases = []
+    monkeypatch.setattr(
+        window,
+        "_multi_group_fit_window",
+        SimpleNamespace(grouped_simulate_seed_for_run=phases.append),
+    )
+    panel._use_fitted_phases_btn.click()
+    assert phases == [8]
+
+    launched = []
+    monkeypatch.setattr(window, "_launch_maxent_worker", lambda **request: launched.append(request))
+    panel._cycle_one_btn.click()
+    (request,) = launched
+    assert request["run_number"] == request["run"].run_number == 8
+    assert request["config"].n_spectrum_points == 64
+
+
+def test_non_overlay_maxent_follows_the_displayed_run_in_multi_selection(qapp):
+    from asymmetry.core.representation import RepresentationType
+    from asymmetry.core.simulate import reduce_run_to_dataset
+    from asymmetry.gui.mainwindow import MainWindow
+
+    window = MainWindow()
+    browser = window._data_browser
+    panel = window._maxent_panel
+    for number in (7, 8, 9):
+        run = _tf_run(number)
+        browser.add_dataset(reduce_run_to_dataset(run))
+        representation = window._project_model.ensure_dataset(number).ensure(
+            RepresentationType.TIME_MAXENT_RECON
+        )
+        representation.cache_datasets(_reconstruction_datasets(run))
+        browser.select_runs({number})
+        panel._points_spin.setValue(64 if number == 8 else 128)
+        panel._combine_reconstruction_check.setChecked(number == 8)
+    window._plot_panel.set_overlay_enabled(False, emit_signal=True)
+    browser.select_runs({7})
+    window._domain_buttons_by_token["maxent"].click()
+    panel._show_reconstruction_check.click()
+    assert window._plot_workspace.active_view() == "reconstruction"
+    assert window._current_dataset.run_number == 7
+
+    row = next(
+        row
+        for row in range(browser._table.rowCount())
+        if browser._table.item(row, 0).data(browser._GROUP_ROLE) == 8
+    )
+    browser._table.setCurrentCell(row, 0)
+    browser.select_runs({7})
+    browser.select_runs({8, 9})
+    assert window._plot_workspace.active_view() == "reconstruction"
+    assert window._current_dataset.run_number == 8
+    assert (
+        window._plot_panel._header_title_label.text()
+        == "MaxEnt reconstruction — run 8 · 2 detector groups"
+    )
+    assert panel._points_spin.value() == 64
+    assert panel._combine_reconstruction_check.isChecked()
+    assert len(window._plot_panel._figure.axes) == 2
+
+    window._domain_buttons_by_token["fb_asymmetry"].click()
+    assert window._plot_panel._header_title_label.text() == "Time-domain F-B asymmetry — 8"
 
 
 def test_plot_panel_renders_reconstruction_with_residual_strips(qapp: QApplication) -> None:

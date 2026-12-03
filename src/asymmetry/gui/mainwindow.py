@@ -397,7 +397,7 @@ from asymmetry.gui.windows.knight_shift_window import KnightShiftWindow
 from asymmetry.gui.windows.multi_group_fit_window import MultiGroupFitWindow
 from asymmetry.gui.windows.run_info_dialog import RunInfoDialog
 from asymmetry.gui.windows.saved_fit_compare_window import SavedFitCompareWindow
-from asymmetry.gui.windows.simulate_dialog import SimulateDialog
+from asymmetry.gui.windows.simulate_dialog import SimulateDialog, simulation_template_description
 
 if TYPE_CHECKING:
     # Imported for typing only: shell.py imports this module to build its pages.
@@ -447,7 +447,8 @@ class _GlobalFitLaunch:
 
 
 _MAX_RECENT_PROJECTS = 10
-_PROJECT_FILE_FILTER = "Asymmetry projects (*.asymp);;All files (*)"
+_PROJECTS_FILTER = "Asymmetry projects (*.asymp)"
+_ALL_FILES_FILTER = "All files (*)"
 #: After the user cancels a bulk load, how long to wait for the worker to stop
 #: cooperatively (cancel is polled between files) before abandoning the nested
 #: event loop and leaving the worker to finish in the background. Keeps the
@@ -2132,10 +2133,10 @@ class MainWindow(QMainWindow):
     ) -> None:
         """Show/hide and synchronize the projection chip bar."""
         panel = self._plot_panel
-        if (
-            self._plot_workspace.active_domain() != "time"
-            or panel.current_time_view_mode() != "fb_asymmetry"
-        ):
+        view = self._plot_workspace.active_view()
+        if view == "reconstruction":
+            return
+        if view != "fb_asymmetry":
             panel.set_projections([])
             return
 
@@ -2196,52 +2197,26 @@ class MainWindow(QMainWindow):
         if not hasattr(self._plot_panel, "set_time_view_modes"):
             return
 
-        modes = self._sync_available_views()
+        self._sync_available_views()
 
-        if self._plot_workspace.active_domain() != "time":
-            return
-        current_mode = None
-        if hasattr(self._plot_panel, "current_time_view_mode"):
-            current_mode = self._plot_panel.current_time_view_mode()
-        active_view = current_mode if current_mode in modes else modes[0]
-        workspace_view = self._plot_workspace.active_view()
-        if workspace_view in modes:
-            active_view = workspace_view
-        self._plot_workspace.set_active_view(active_view)
+    def _run_view_target(self) -> MuonDataset | None:
+        """Select the source for views that transform a single run."""
+        targets = self._selected_or_current_datasets()
+        if len(targets) == 1:
+            return targets[0]
+        if self._overlay_enabled():
+            return self._single_group_view_target(targets)
+        return self._select_non_overlay_target(targets)
 
     def _sync_available_views(self) -> list[str]:
-        """Recompute view availability and apply it everywhere it surfaces.
-
-        This is the single writer for the workspace's enabled-view set and the
-        matching toolbar/menu enable states, so the two can never disagree —
-        a button click bouncing off a stale workspace set was the source of
-        "selecting a representation sometimes does nothing" flakiness.
-        Returns the available view tokens.
-        """
-        # The integral scan needs only the F-B reduction, so like fb_asymmetry
-        # it is always an available mode — including under multi-selection,
-        # where building a field scan from the selected runs is its workflow.
+        """Apply view availability to the workspace and its controls."""
         modes = ["fb_asymmetry", "integral_scan"]
-        selected = list(self._data_browser.get_selected_datasets())
-        # A single data-group header selects all its members but, like a single run,
-        # has one representative member for the per-run (data-gated) views.
-        group_target = self._single_group_view_target(selected)
-        if group_target is not None or not (len(selected) > 1 and self._overlay_enabled()):
-            # Overlaying several unrelated runs has no single run to transform, so the
-            # data-gated views are unavailable there.
-            target = (
-                group_target
-                or self._current_dataset
-                or (selected[0] if len(selected) == 1 else None)
-            )
+        if (target := self._run_view_target()) is not None:
             if self._grouped_time_domain_available(target):
                 modes.extend(["groups", "raw_counts"])
             if self._dataset_supports_maxent(target):
                 modes.append("maxent")
-            # The reconstruction view is result-backed (enabled by the MaxEnt
-            # worker); rewriting the set without it would kill the panel's
-            # reconstruction toggle and bounce an active reconstruction view.
-            if target is not None and self._maxent_reconstruction_datasets(int(target.run_number)):
+            if self._maxent_reconstruction_datasets(int(target.run_number)):
                 modes.append("reconstruction")
 
         if hasattr(self._plot_panel, "set_time_view_modes"):
@@ -2530,7 +2505,9 @@ class MainWindow(QMainWindow):
         """Render current single/multi selection using active polarization settings."""
         started_at = time.perf_counter()
         self._grouped_display.invalidate_stale()
-        # The scan preview owns rendering while the time panel is hidden.
+        if self._plot_workspace.active_view() == "reconstruction":
+            self._render_maxent_reconstruction_plot()
+            return
         if self._alc_mode:
             self._refresh_integral_time_strip()
             return
@@ -2544,13 +2521,10 @@ class MainWindow(QMainWindow):
             if not targets:
                 return
 
-            # Groups and raw counts use a representative run for a data-group header.
-            group_target = self._single_group_view_target(targets)
-            if time_view_mode in ("groups", "raw_counts") and (
-                len(targets) == 1 or group_target is not None
-            ):
-                primary = targets[0] if len(targets) == 1 else group_target
-                self._current_dataset = primary
+            primary = targets[0] if len(targets) == 1 else self._single_group_view_target(targets)
+            if time_view_mode in ("groups", "raw_counts") and primary is not None:
+                if primary is not self._current_dataset:
+                    self._bind_current_dataset(primary)
                 corrected = time_view_mode != "raw_counts"
                 if grouped_result is None:
                     if self._grouped_display.start(
@@ -2575,8 +2549,8 @@ class MainWindow(QMainWindow):
                     return
                 targets = rendered_targets = [chosen]
 
-            if len(targets) == 1:
-                self._current_dataset = targets[0]
+            if len(targets) == 1 and targets[0] is not self._current_dataset:
+                self._bind_current_dataset(targets[0])
 
             active_axis = None
             if hasattr(self._plot_panel, "get_current_polarization_axis"):
@@ -3177,10 +3151,7 @@ class MainWindow(QMainWindow):
         if self._current_dataset is not dataset:
             self._on_dataset_selected(dataset.run_number)
         sim = run.metadata["simulation"]
-        if template_label := sim.get("template_label"):
-            source = f"the built-in template ‘{template_label}’"
-        else:
-            source = f"run {sim['template_run_number']}"
+        source = simulation_template_description(sim)
         message = f"Generated synthetic run {dataset.run_label} from {source} (seed {sim['seed']})."
         self._log_panel.log(message, tag="load")
 
@@ -5483,6 +5454,7 @@ class MainWindow(QMainWindow):
             # Fresh run with no saved selection: seed inclusion from the grouping
             # default so excluded groups (e.g. HAL-9500 MV) start unchecked.
             state["group_enabled_table"] = self._default_group_enabled_table(dataset, group_names)
+        state["show_reconstruction"] = self._plot_workspace.active_view() == "reconstruction"
         self._maxent_panel.set_group_definitions(group_names)
         self._maxent_panel.restore_state(state)
 
@@ -7938,18 +7910,17 @@ class MainWindow(QMainWindow):
 
     def _render_maxent_reconstruction_plot(self) -> None:
         """Draw the cached MaxEnt reconstruction overlay for the active run."""
-        if self._current_dataset is None:
+        target = self._run_view_target()
+        if target is None or not (
+            datasets := self._maxent_reconstruction_datasets(target.run_number)
+        ):
+            self._sync_available_views()
             return
-        run_number = int(self._current_dataset.run_number)
-        datasets = self._maxent_reconstruction_datasets(run_number)
-        if datasets and hasattr(self._plot_panel, "plot_maxent_reconstruction"):
-            self._plot_panel.plot_maxent_reconstruction(
-                datasets, combined=self._maxent_panel.reconstruction_combined()
-            )
-        else:
-            self._set_fourier_status(
-                "Run MaxEnt for this run to see the time-domain reconstruction."
-            )
+        if target is not self._current_dataset:
+            self._bind_current_dataset(target)
+        self._plot_panel.plot_maxent_reconstruction(
+            datasets, combined=self._maxent_panel.reconstruction_combined()
+        )
 
     def _on_show_reconstruction_toggled(self, enabled: bool) -> None:
         """Switch the workspace between the MaxEnt spectrum and its overlay."""
@@ -7959,6 +7930,7 @@ class MainWindow(QMainWindow):
             if self._plot_workspace.is_view_enabled("reconstruction"):
                 self._plot_workspace.set_active_view("reconstruction")
             else:
+                self._maxent_panel.set_show_reconstruction(False)
                 self._set_fourier_status(
                     "Run MaxEnt for this run to see the time-domain reconstruction."
                 )
@@ -8716,6 +8688,14 @@ class MainWindow(QMainWindow):
         # Apply the default after the inspector's deferred tab-bar relayout.
         QTimer.singleShot(0, self, self._apply_default_dock_sizes)
 
+    def _bind_current_dataset(self, dataset: MuonDataset) -> None:
+        """Save the outgoing run's controls before restoring the incoming run's controls."""
+        self._store_fourier_group_phase_state_for_dataset(self._current_dataset)
+        self._store_maxent_panel_state_for_dataset(self._current_dataset)
+        self._current_dataset = dataset
+        self._grouped_display.invalidate_stale()
+        self._sync_fourier_panel_for_dataset(dataset)
+
     def _on_dataset_selected(self, run_number: int) -> None:
         """Handle dataset selection from data browser."""
         self._moments_drag_timer.stop()
@@ -8723,18 +8703,14 @@ class MainWindow(QMainWindow):
         self._moment_batch.invalidate()
         started_at = time.perf_counter()
         dataset = None
-        self._store_fourier_group_phase_state_for_dataset(self._current_dataset)
-        self._store_maxent_panel_state_for_dataset(self._current_dataset)
         self._active_group_context = None
         self._plot_panel.set_active_label_group(None)
         try:
             dataset = self._data_browser.get_dataset(run_number)
             if dataset:
-                self._current_dataset = dataset
-                self._grouped_display.invalidate_stale()
-                self._sync_fourier_panel_for_dataset(dataset)
-                # A new active run can change the compute target set (it is
-                # always unioned in), so keep the scope label current.
+                self._bind_current_dataset(dataset)
+                if self._plot_workspace.active_view() == "reconstruction":
+                    self._sync_available_views()
                 self._refresh_fourier_compute_scope()
                 if hasattr(self._frequency_plot_panel, "update_frequency_reference"):
                     self._frequency_plot_panel.update_frequency_reference(dataset)
@@ -8742,7 +8718,7 @@ class MainWindow(QMainWindow):
                 if not passive:
                     self._refresh_vector_axis_selector(redraw=False)
                 projected = self._select_projection(passive, self._current_single_fit_projection())
-                if projected is not None:
+                if projected is not None or self._plot_workspace.active_view() == "reconstruction":
                     self._render_current_selection_plot()
                 self._sync_frequency_plot_for_current_dataset()
                 self._refresh_vector_axis_selector()
@@ -8776,6 +8752,10 @@ class MainWindow(QMainWindow):
 
     def _on_group_selected(self, group_id: str) -> None:
         """Track the selected group and retain the active fit's availability reason."""
+        if self._plot_workspace.active_view() in {"maxent", "reconstruction"}:
+            target = self._run_view_target()
+            if target is not None and target is not self._current_dataset:
+                self._on_dataset_selected(target.run_number)
         name = self._data_browser.get_group_name(group_id)
         self._active_group_context = (group_id, name) if name is not None else None
         if hasattr(self._plot_panel, "set_active_label_group"):
@@ -8851,6 +8831,9 @@ class MainWindow(QMainWindow):
         self.statusBar().clearMessage()
         self._status_chi2_label.clear()
         view = self._plot_workspace.active_view()
+        if view in {"maxent", "reconstruction"} and self._data_browser.is_single_group_selected():
+            (group_id,) = self._data_browser.get_selected_group_ids()
+            self._on_group_selected(group_id)
         restored_fb = view == "fb_asymmetry" and self._activate_saved_fb_view()
         self._moment_readout.invalidate()
         self._moment_batch.invalidate()
@@ -8861,8 +8844,6 @@ class MainWindow(QMainWindow):
         if hasattr(self._maxent_panel, "set_show_reconstruction"):
             self._maxent_panel.set_show_reconstruction(view == "reconstruction")
         if view == "reconstruction":
-            # A MaxEnt output rendered on the time panel; bypass the time-view
-            # combo machinery (fb/groups) and draw the cached reconstruction.
             self._render_maxent_reconstruction_plot()
         elif view == "integral_scan":
             # The scan occupies the centre (its own workspace panel) and its
@@ -9041,18 +9022,8 @@ class MainWindow(QMainWindow):
         }.get(self._plot_workspace.active_view())
 
     def _current_selection_supports_maxent(self) -> bool:
-        """Whether the active selection/dataset can produce MaxEnt spectra.
-
-        Overlaying several runs has no single grouped run to transform, so
-        MaxEnt is unavailable there; otherwise the current dataset (or the lone
-        selected row) decides. Mirrors the target resolution in
-        :meth:`_refresh_time_view_selector`.
-        """
-        selected = list(self._data_browser.get_selected_datasets())
-        if len(selected) > 1 and self._overlay_enabled():
-            return False
-        target = self._current_dataset or (selected[0] if len(selected) == 1 else None)
-        return self._dataset_supports_maxent(target)
+        """Whether the selection has a single source suitable for MaxEnt."""
+        return self._dataset_supports_maxent(self._run_view_target())
 
     def _refresh_maxent_domain_enabled(self) -> None:
         """Sync the MaxEnt domain button's enabled state with the active dataset.
@@ -14259,7 +14230,7 @@ class MainWindow(QMainWindow):
             self,
             "Open Project",
             default_project_path(),
-            _PROJECT_FILE_FILTER,
+            f"{_ALL_FILES_FILTER};;{_PROJECTS_FILTER}",
         )
         if path:
             self._open_project_request(path)
@@ -14321,7 +14292,7 @@ class MainWindow(QMainWindow):
             self,
             "Save Project As",
             default_project_path(filename),
-            _PROJECT_FILE_FILTER,
+            f"{_PROJECTS_FILTER};;{_ALL_FILES_FILTER}",
         )
         if not path:
             return None

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 import asymmetry.core.io.persist_run as persistence
 from asymmetry.core.data.acquisition import ContentIdentity
 from asymmetry.core.io import load
+from asymmetry.core.io.nexus_writer import write_nexus_v1
 from asymmetry.core.project import save_project
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.simulate import reduce_run_to_dataset
@@ -42,13 +43,31 @@ def save_action(browser):
     return next((action for action in menu.actions() if action.text() == "Save as NeXus…"), None)
 
 
-@pytest.mark.parametrize("filtered", [False, True], ids=["visible", "filtered"])
-def test_generate_builtin_template_selects_plots_and_logs_the_new_run(
-    window, qapp, monkeypatch, filtered
+@pytest.mark.parametrize("source", ["built-in", "filtered built-in", "file-backed"])
+def test_generate_confirms_template_selects_plots_and_logs_the_new_run(
+    window, qapp, monkeypatch, tmp_path, source
 ):
     browser = window._data_browser
     number = 90001
-    if filtered:
+    template = "ideal_pulsed_fb"
+    description = "the built-in template ‘Ideal pulsed F/B (ISIS-style)’"
+    if source == "file-backed":
+        from asymmetry.core.simulate import build_builtin_template, simulate_run
+
+        template = 1276
+        description = "run 1276"
+        run = simulate_run(
+            build_builtin_template("ideal_pulsed_fb", n_bins=256, bin_width_us=0.04),
+            lambda time: np.zeros_like(time),
+            total_events=1_000_000,
+            run_number=template,
+        )
+        path = tmp_path / "MUSR00001276.nxs"
+        write_nexus_v1(run, path)
+        window._load_files([str(path)])
+        wait_for(lambda: not window._bulk_load_active, qapp)
+        assert browser.get_dataset(template).run.source_file == str(path)
+    if source == "filtered built-in":
         _add_synthetic(window)
         browser.select_runs({90001})
         visible_label = browser._table.item(0, 0).text()
@@ -57,12 +76,15 @@ def test_generate_builtin_template_selects_plots_and_logs_the_new_run(
         number = 90002
 
     def generate(dialog):
-        dialog._template_combo.setCurrentIndex(dialog._template_combo.findData("ideal_pulsed_fb"))
+        dialog._template_combo.setCurrentIndex(dialog._template_combo.findData(template))
+        dialog._events_spin.setValue(1.25)
         dialog._seed_spin.setValue(17)
         dialog._generate_button.click()
         wait_for(lambda: browser.get_dataset(number) is not None, qapp)
+        confirmation.append(dialog._status_label.text())
         return 0
 
+    confirmation = []
     monkeypatch.setattr(SimulateDialog, "exec", generate)
     action = next(
         action
@@ -73,11 +95,9 @@ def test_generate_builtin_template_selects_plots_and_logs_the_new_run(
 
     dataset = browser.get_dataset(number)
     log = window._log_panel._text.toPlainText()
-    assert (
-        f"Generated synthetic run SIM {number} from the built-in template "
-        "‘Ideal pulsed F/B (ISIS-style)’ (seed 17)."
-    ) in log
-    if filtered:
+    assert confirmation == [f"Generated SIM {number} from {description} (1.25 MEv, seed 17)."]
+    assert f"Generated synthetic run SIM {number} from {description} (seed 17)." in log
+    if source == "filtered built-in":
         assert browser._column_filters == {0: {visible_label}}
         assert browser._table.isRowHidden(1)
         assert browser.get_selected_datasets() == []

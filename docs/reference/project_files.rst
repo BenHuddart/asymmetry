@@ -65,6 +65,10 @@ calibration references, active-series links, and finite held plot bounds. These 
 work from malformed project content; they do not validate raw acquisition files
 or establish source-content identity.
 
+The **File → Open Project…** chooser defaults to **All files (*)**. Select
+**Asymmetry projects (\*.asymp)** to show only project files. **Save Project As…**
+opens with the project filter selected and adds ``.asymp`` if needed.
+
 The **Opening Project** dialog displays **Checking project…** and offers
 **Cancel**. Rejection shows **Could Not Open Project**, followed by
 ``Failed to read project file:`` and the owning field, for example
@@ -72,7 +76,8 @@ The **Opening Project** dialog displays **Checking project…** and offers
 fit history, project path, and unsaved changes remain intact. Cancellation before
 restoration displays **Project opening cancelled — existing work retained.**
 A future schema shows **Unsupported Project File**. If you choose a measurement
-file here, the dialog names it and directs you to **File → Open Data File(s)…**.
+file here, **Could Not Open Project** names the file and says
+``To load measurement data, use File → Open Data File(s)…``.
 
 Missing external files or user functions remain supported unavailable states.
 Saved historical constraints and uncertainty archives remain inspectable; stale
@@ -96,7 +101,7 @@ snapshot available until you finish opening the project or save the partial
 session explicitly.
 
 .. image:: /_generated/screenshots/project_rejection.png
-   :alt: A contextual malformed-project error in the log with retained unsaved synthetic Gaussian-field data.
+   :alt: Measurement-file and malformed-project errors in the log with unsaved synthetic data retained.
 
 Saving is crash-safe: the new content is written to a temporary file
 next to the target and only swapped into place once it is fully flushed

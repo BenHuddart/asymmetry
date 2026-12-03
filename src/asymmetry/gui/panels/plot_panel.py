@@ -547,11 +547,9 @@ class PlotPanel(QWidget):
             #: Axis limits captured at zoom/pan button-press, compared at
             #: release so only the axes the gesture actually moved are held.
             self._gesture_start: dict[str, tuple[float, float]] = {}
-            #: ``(datasets, combined)`` of the MaxEnt reconstruction currently
-            #: on screen, so ``_redraw_current_view`` can rebuild that layout
-            #: instead of falling through to a plain dataset plot. ``None``
-            #: whenever any other render path drew last.
-            self._maxent_reconstruction: tuple[list[MuonDataset], bool] | None = None
+            #: Whether the displayed MaxEnt reconstruction combines its groups.
+            #: ``None`` when the displayed datasets belong to another view.
+            self._maxent_reconstruction_combined: bool | None = None
             self._current_polarization_axis: str | None = None
             # Ordered projection specs ({"label", "tint"}) and the per-label tint
             # lookup used for frame-tinting subplots; driven by the chip bar.
@@ -1145,6 +1143,12 @@ class PlotPanel(QWidget):
         datasets = getattr(self, "_current_datasets", [])
         if not datasets:
             return domain
+        if self._maxent_reconstruction_combined is not None:
+            group_word = "group" if len(datasets) == 1 else "groups"
+            return (
+                f"MaxEnt reconstruction — run {datasets[0].run_number} · "
+                f"{len(datasets)} detector {group_word}"
+            )
         if len(datasets) == 1:
             return f"{domain} — {datasets[0].run_label}"
         # The grouped view stacks one run's *detector groups*, not runs (F12):
@@ -2015,7 +2019,7 @@ class PlotPanel(QWidget):
         if axis_key is None:
             return "y"
         axis_id = f"y:{axis_key}"
-        if self._grouped_time_subplot_datasets or self._maxent_reconstruction is not None:
+        if self._grouped_time_subplot_datasets or self._maxent_reconstruction_combined is not None:
             return diagnostic_axis_id(axis_id)
         return axis_id
 
@@ -2153,7 +2157,9 @@ class PlotPanel(QWidget):
         if self._time_view is not None:
             self._time_view.y_bounds[axis_id] = bounds
         # A reconstruction pane's identity already determines its ordinate.
-        quantities = {axis_id: self._y_quantity()} if self._maxent_reconstruction is None else None
+        quantities = (
+            {axis_id: self._y_quantity()} if self._maxent_reconstruction_combined is None else None
+        )
         return self._limits.resolve({axis_id: bounds}, quantities)
 
     def _apply_limits(self, limits: dict[str, tuple[float, float]]) -> None:
@@ -2501,7 +2507,7 @@ class PlotPanel(QWidget):
         self._time_view_combo.blockSignals(previous)
         self._current_time_view_mode = normalized
         if normalized == "fb_asymmetry" and (
-            self._grouped_time_subplot_datasets or self._maxent_reconstruction is not None
+            self._grouped_time_subplot_datasets or self._maxent_reconstruction_combined is not None
         ):
             self._current_polarization_axis = None
         self._refresh_log_counts_visibility()
@@ -3364,9 +3370,10 @@ class PlotPanel(QWidget):
 
     def _redraw_current_view(self) -> None:
         """Redraw using the active single- or multi-dataset context."""
-        if self._maxent_reconstruction is not None:
-            reconstruction_datasets, combined = self._maxent_reconstruction
-            self.plot_maxent_reconstruction(reconstruction_datasets, combined=combined)
+        if self._maxent_reconstruction_combined is not None:
+            self.plot_maxent_reconstruction(
+                self._current_datasets, combined=self._maxent_reconstruction_combined
+            )
             return
         if self._grouped_time_subplot_datasets:
             self.plot_grouped_time_domain_subplots(self._grouped_time_subplot_datasets)
@@ -3935,7 +3942,7 @@ class PlotPanel(QWidget):
     def show_message(self, message: str) -> None:
         """Show a centred diagnostic while keeping recorded fits and view limits."""
         self._grouped_time_subplot_datasets = []
-        self._maxent_reconstruction = None
+        self._maxent_reconstruction_combined = None
         self._current_datasets = []
         self._current_dataset = None
         self._ensure_single_axis_mode()
@@ -4292,7 +4299,7 @@ class PlotPanel(QWidget):
 
         self._set_alpha_label(None)
         self._grouped_time_subplot_datasets = []
-        self._maxent_reconstruction = None
+        self._maxent_reconstruction_combined = None
         self._reset_decimation_view_state()
         self._clear_waterfall_render_record()
         self._vector_subplot_datasets = {k: list(v) for k, v in datasets_by_axis.items() if v}
@@ -4442,7 +4449,7 @@ class PlotPanel(QWidget):
         self._set_alpha_label(None)
         self._subplot_axes_by_polarization = {}
         self._vector_subplot_datasets = {}
-        self._maxent_reconstruction = None
+        self._maxent_reconstruction_combined = None
         self._reset_decimation_view_state()
         self._clear_waterfall_render_record()
         self._grouped_time_subplot_datasets = list(datasets)
@@ -4544,7 +4551,17 @@ class PlotPanel(QWidget):
             else [f"recon:{ds.run_number}:{index}" for index, ds in enumerate(datasets)]
         )
         self._prepare_subplot_limits(axis_keys)
-        self._maxent_reconstruction = (list(datasets), bool(combined))
+        self._maxent_reconstruction_combined = combined
+        self._set_canvas_minimum_height_for_axes(2 if combined else len(datasets))
+        self._set_alpha_label(None)
+        self._figure.clf()
+        self._subplot_axes_by_polarization = {}
+        self._vector_subplot_datasets = {}
+        self._grouped_time_subplot_datasets = []
+        self._current_datasets = list(datasets)
+        self._current_dataset = datasets[-1]
+        self._projection_bar.hide()
+        self._update_plot_header()
         if combined:
             self._plot_maxent_reconstruction_combined(datasets, axis_keys[0])
         else:
@@ -4582,19 +4599,6 @@ class PlotPanel(QWidget):
         self, datasets: list[MuonDataset], axis_keys: list[str]
     ) -> None:
         """Stack each group's data and model above its residuals."""
-        self._set_canvas_minimum_height_for_axes(len(datasets))
-        self._set_alpha_label(None)
-        self._figure.clf()
-        self._subplot_axes_by_polarization = {}
-        self._vector_subplot_datasets = {}
-        self._grouped_time_subplot_datasets = []
-        self._current_datasets = list(datasets)
-        self._current_dataset = datasets[-1]
-        self._update_plot_header()
-        self._current_polarization_axis = None
-        if hasattr(self, "_projection_bar"):
-            self._projection_bar.hide()
-
         n = len(datasets)
         curves = [self._maxent_curves(dataset) for dataset in datasets]
         self._current_polarization_axis = axis_keys[0]
@@ -4666,18 +4670,6 @@ class PlotPanel(QWidget):
         self, datasets: list[MuonDataset], axis_key: str
     ) -> None:
         """Draw every group's data and model above a shared residuals axis."""
-        self._set_canvas_minimum_height_for_axes(2)
-        self._set_alpha_label(None)
-        self._figure.clf()
-        self._subplot_axes_by_polarization = {}
-        self._vector_subplot_datasets = {}
-        self._grouped_time_subplot_datasets = []
-        self._current_datasets = list(datasets)
-        self._current_dataset = datasets[-1]
-        self._update_plot_header()
-        if hasattr(self, "_projection_bar"):
-            self._projection_bar.hide()
-
         gridspec = self._figure.add_gridspec(2, 1, height_ratios=[3, 1], hspace=0.3)
         ax_main = self._figure.add_subplot(gridspec[0])
         ax_res = self._figure.add_subplot(gridspec[1], sharex=ax_main)
@@ -4947,7 +4939,7 @@ class PlotPanel(QWidget):
         self._set_canvas_minimum_height_for_axes(1)
         self._ensure_single_axis_mode()
         self._grouped_time_subplot_datasets = []
-        self._maxent_reconstruction = None
+        self._maxent_reconstruction_combined = None
         self._reset_decimation_view_state()
         self._rrf_frame_drawn = None
         self._clear_waterfall_render_record()
@@ -7283,6 +7275,7 @@ class PlotPanel(QWidget):
             self._canvas.draw()
             self._current_dataset = None
             self._current_datasets = []
+            self._maxent_reconstruction_combined = None
             self._update_plot_header()
             self._fit_curve = None
             self._fit_curve_run_number = None
@@ -7293,7 +7286,6 @@ class PlotPanel(QWidget):
             self._fit_components_by_key = {}
             self._fit_metadata = {}
             self._fit_metadata_by_key = {}
-            self._maxent_reconstruction = None
             self._last_plot_time = None
             self._last_plot_asymmetry = None
             self._last_plot_error = None

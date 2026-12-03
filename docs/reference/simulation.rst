@@ -30,8 +30,8 @@ template run's current fit when one exists; otherwise pick any time-domain
 model with **Edit Model…** (the same builder used by the fit panel).
 
 .. image:: /_generated/screenshots/simulate_dialog.png
-   :alt: Generate Synthetic Run dialog with the built-in ideal pulsed F/B
-      template and an EuO precession model
+   :alt: Generate Synthetic Run dialog confirming the built-in ideal pulsed
+      F/B template, event budget and seed
    :width: 100%
 
 *The* **Generate Synthetic Run** *dialog opened with no run loaded, so the*
@@ -41,7 +41,8 @@ damped Larmor precession (an Oscillatory × Exponential composite) at ν ≈ 22
 MHz, a below-Tc EuO signal from the archetype gallery, with its parameter
 table populated in percent. The* **Total events** *budget pre-fills from the
 chosen instrument, the* **Generation** *mode is* **Forward/backward
-asymmetry**\ *, and* **Fixed seed** *keeps the draw regenerable.*
+asymmetry**\ *, and* **Fixed seed** *keeps the draw regenerable. The
+confirmation names the template and gives the event budget and seed.*
 
 Each detector in the forward group accumulates expected counts
 
@@ -64,11 +65,16 @@ realised total fluctuates, as it would on the beamline), and defaults to the
 template run's own statistics so the synthetic noise level matches the data
 you are used to looking at.
 
+After **Generate**, the dialog confirms the source template, event budget and
+seed. For example, it displays
+``Generated SIM 90001 from the built-in template ‘Ideal pulsed F/B (ISIS-style)’ (40 MEv, seed 0).``
+or, for a loaded template, ``Generated SIM 90001 from run 1276 (40 MEv, seed 0).``
+
 The generated run appears as ``SIM 90001`` (and counting) in the Data Browser.
 Asymmetry makes it current and plots it. Data Browser filters still control
-which rows are visible. The log shows the source run number or the built-in
-template name, along with the seed. The run's metadata records the
-generating model, parameter values, seed, event budget and template.
+which rows are visible. The log repeats the source template and seed.
+The run's metadata records the generating model, parameter values, seed, event
+budget and template.
 
 To retain an in-memory preset or single-period degraded run, select its row,
 right-click and choose **Save as

@@ -41,6 +41,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QScrollArea, QStyle, QTextEdit
 
 from asymmetry.gui.mainwindow import MainWindow
+from tests.gui.test_run_switch_responsiveness import _grouped_dataset
 
 #: The squeezed width the dock opened at while the bug was live. The fix must
 #: clear this comfortably so the panels' controls are not clipped.
@@ -117,13 +118,12 @@ def test_inspector_deck_is_widenable(shown_window) -> None:
     assert after >= 560  # reached most of the requested 620
 
 
-def test_inspector_deck_keeps_its_width_across_views(
-    shown_window, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_inspector_deck_keeps_its_width_across_views(shown_window) -> None:
     window, app = shown_window
-    # MaxEnt is gated on having grouped counts even when no transform runs.
-    monkeypatch.setattr(window, "_dataset_supports_maxent", lambda _dataset: True)
-    window._sync_available_views()
+    assert not window._plot_workspace.is_view_enabled("maxent")
+    dataset = _grouped_dataset(7)
+    window._data_browser.add_dataset(dataset)
+    window._data_browser.select_runs({dataset.run_number})
     group = [window._dock_fit, window._dock_fourier, window._dock_fit_parameters]
     window.resizeDocks(group, [500] * len(group), Qt.Orientation.Horizontal)
     _settle(app)
