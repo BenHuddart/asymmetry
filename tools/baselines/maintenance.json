@@ -672,7 +672,7 @@
     "src/asymmetry/gui/windows/fit_wizard_window.py": 1656,
     "src/asymmetry/gui/windows/global_fit_wizard_window.py": 2731,
     "src/asymmetry/gui/windows/global_parameter_fit_window.py": 2540,
-    "src/asymmetry/gui/windows/grouping/dialog.py": 5274,
+    "src/asymmetry/gui/windows/grouping/dialog.py": 5267,
     "src/asymmetry/gui/windows/grouping/preview_pane.py": 1169,
     "src/asymmetry/gui/windows/joint_fit_window.py": 1062,
     "src/asymmetry/gui/windows/knight_shift_window.py": 1628,

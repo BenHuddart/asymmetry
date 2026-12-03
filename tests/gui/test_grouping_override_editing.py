@@ -893,8 +893,10 @@ def test_profile_identity_changes_refresh_the_browser_without_reduction(
         assert row(1279).foreground().color() != old_color
 
 
-@pytest.mark.parametrize("mode", ["manual", "from_file"])
-def test_override_window_edit_retains_explicit_detector_clock(qapp, monkeypatch, tmp_path, mode):
+@pytest.mark.parametrize("mode", ["manual", "from_file", "legacy-switch"])
+def test_explicit_override_clock_and_preview_match_applied_reduction(
+    qapp, monkeypatch, tmp_path, mode
+):
     from copy import deepcopy
 
     from asymmetry.core.project.schema import save_project
@@ -917,20 +919,44 @@ def test_override_window_edit_retains_explicit_detector_clock(qapp, monkeypatch,
         "t0_search_strategy": "prompt peak",
         "t0_search_spread_bins": 2,
     }
-    policy = {"mode": mode}
+    legacy_switch = mode == "legacy-switch"
+    policy = {"mode": "manual", "offset_bins": 3} if legacy_switch else {"mode": mode}
     if mode == "manual":
         policy["offset_bins"] = 3
     window = MainWindow()
     assert window._apply_grouping_settings_to_dataset(
-        dataset, grouping | clock | {"t0_policy": policy, "first_good_bin": 12}
+        dataset,
+        grouping
+        | clock
+        | {
+            "t0_policy": policy,
+            "first_good_bin": 12,
+            "beta": 1.3,
+            "binning_mode": "variable",
+            "bin0_us": 0.02,
+            "bin10_us": 0.02,
+        },
     )[0]
     dataset.metadata["grouping_overrides"] = True
+    if legacy_switch:
+        dataset.run.grouping.pop("t0_policy")
     window._data_browser.add_dataset(dataset)
+    preview = []
 
     def accept(dialog):
         assert dialog._t_good_offset_spin.value() == 6
+        if legacy_switch:
+            assert dialog._current_t0_mode() == "manual"
+            combo = dialog._t0_mode_combo
+            combo.setCurrentIndex(combo.findData("from_file"))
+            assert dialog._t0_spin.value() == 4
         dialog._t_good_offset_spin.setValue(7)
+        dialog._beta_section.set_value(1.0)
+        dialog._set_binning_mode("fixed")
         _wait_until(dialog._apply_btn.isEnabled)
+        result = dialog._preview_pane._last_result
+        preview.append((result.time, result.asymmetry, result.error))
+        assert result.beta == 1.0
         dialog._apply_btn.click()
         assert dialog.result() == dialog.DialogCode.Accepted
         return dialog.result()
@@ -938,16 +964,28 @@ def test_override_window_edit_retains_explicit_detector_clock(qapp, monkeypatch,
     monkeypatch.setattr(GroupingDialog, "exec", accept)
     window._open_shared_grouping_dialog(selected_run_number=1277)
 
-    for key, value in clock.items():
-        assert dataset.run.grouping[key] == value
-    assert dataset.run.grouping["first_good_bin"] == 13
+    for observed, applied in zip(
+        preview[0], (dataset.time, dataset.asymmetry, dataset.error), strict=True
+    ):
+        np.testing.assert_allclose(observed, applied)
+
+    def assert_clock(run):
+        if legacy_switch:
+            assert run.grouping["t0_bin"] == 3
+            assert run.grouping["t0_policy"] == {"mode": "from_file"}
+            assert "effective_detector_t0_bins" not in run.grouping
+        else:
+            for key, value in clock.items():
+                assert run.grouping[key] == value
+        assert run.grouping["first_good_bin"] == (10 if legacy_switch else 13)
+        assert {"beta", "binning_mode", "bin0_us", "bin10_us"}.isdisjoint(run.grouping)
+
+    assert_clock(dataset.run)
     saved = tmp_path / "clock.asymp"
     save_project(window.collect_project_state(), saved)
     reopened = MainWindow()
     monkeypatch.setattr(reopened, "_load_file", sample_decoder(lambda _: deepcopy(measured)))
     assert reopened._open_project_file(str(saved))
     restored = reopened._data_browser.get_dataset(1277)
-    for key, value in clock.items():
-        assert restored.run.grouping[key] == value
-    assert restored.run.grouping["first_good_bin"] == 13
+    assert_clock(restored.run)
     np.testing.assert_array_equal(restored.asymmetry, dataset.asymmetry)

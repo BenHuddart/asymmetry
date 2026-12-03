@@ -429,7 +429,7 @@ RUN_TIMING_FACTS = (
 )
 
 
-def retained_override_clock(source: dict, request: dict) -> dict:
+def retained_override_clock(source: dict, request: dict, *, source_policy: T0Policy) -> dict:
     """Reuse the recorded detector clock on the same pair, period and anchor."""
     if EFFECTIVE_DETECTOR_T0_KEY not in source or any(
         source.get(key, default) != request.get(key, default)
@@ -443,12 +443,11 @@ def retained_override_clock(source: dict, request: dict) -> dict:
         )
     ):
         return {}
-    if "t0_policy" in source:
-        previous = T0Policy.from_dict(source["t0_policy"])
-        current = T0Policy.from_dict(request.get("t0_policy"))
-        if previous.mode != current.mode:
-            return {}
-    return {key: source[key] for key in (*_EFFECTIVE_CLOCK_FACTS, "t0_policy") if key in source}
+    if source_policy.mode != T0Policy.from_dict(request.get("t0_policy")).mode:
+        return {}
+    return {key: source[key] for key in _EFFECTIVE_CLOCK_FACTS if key in source} | {
+        "t0_policy": source_policy.to_dict()
+    }
 
 
 def profile_broadcast_request(payload):

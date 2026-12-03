@@ -20,7 +20,7 @@ from asymmetry.core.io.periods import (
     selected_period_index,
 )
 from asymmetry.core.project.grouping_timing import retained_override_clock
-from asymmetry.core.project.profiles import run_file_good_window
+from asymmetry.core.project.profiles import T0Policy, run_file_good_window
 from asymmetry.core.transform.constituent_counts import active_acquisitions
 from asymmetry.core.transform.corrections import reference_observation_metadata
 from asymmetry.core.transform.grouping import InvalidGroupingError, common_t0_for_groups
@@ -80,6 +80,16 @@ class TimingControls:
             ),
         )
 
+    def _override_t0_policy(self, grouping: dict) -> T0Policy:
+        """Interpret a legacy scalar anchor against the selected acquired clock."""
+        policy = grouping.get("t0_policy")
+        if policy is None and grouping.get("t0_bin") is not None:
+            return T0Policy.from_legacy_value(
+                self._default_t0_bin(grouping, self._max_bin_index_for_reference_dataset()),
+                self._timing_base_for_preview_run(),
+            )
+        return T0Policy.from_dict(policy)
+
     def _retained_override_clock(self, grouping: dict | None = None) -> dict:
         if (
             self._editing_target() == "profile"
@@ -98,6 +108,7 @@ class TimingControls:
                 "period_mode": self._current_period_mode(),
                 **grouping,
             },
+            source_policy=self._override_t0_policy(self._run.grouping),
         )
 
     def _good_window_grouping(self, *, inspect_file: bool = False) -> dict[str, Any]:

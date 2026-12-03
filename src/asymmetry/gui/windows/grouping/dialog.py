@@ -73,6 +73,7 @@ from asymmetry.core.project.calibration import (
     QuickCalibratedCoefficient,
     resolve_projection_calibrations,
 )
+from asymmetry.core.project.grouping_application import merge_authored_grouping
 from asymmetry.core.project.grouping_timing import profile_broadcast_request
 from asymmetry.core.project.profiles import (
     AlphaPolicy,
@@ -2205,12 +2206,7 @@ class GroupingDialog(TimingControls, QDialog):
     # -- scope panel ------------------------------------------------------
 
     def _refresh_scope_panel(self) -> None:
-        """Repopulate the scope panel for the current fingerprint + draft.
-
-        Assignments are seeded from the session map (first resolving each
-        newly listed run's recorded assignment), so in-session reassignments
-        survive profile switches and repopulates.
-        """
+        """Repopulate the scope with the session's run-to-profile assignments."""
         runs: list[tuple[int, str, bool, str]] = []
         for ds in self._fingerprint_datasets():
             rn = int(ds.run_number)
@@ -2679,12 +2675,7 @@ class GroupingDialog(TimingControls, QDialog):
         if target == "profile":
             policy = self._draft.t0_policy
         else:
-            draft = self._override_draft_for(target)
-            policy = T0Policy.from_dict(draft.get("t0_policy"))
-            if draft.get("t0_policy") is None and draft.get("t0_bin") is not None:
-                policy = T0Policy.from_legacy_value(
-                    self._default_t0_bin(draft, max_bin), self._timing_base_for_preview_run()
-                )
+            policy = self._override_t0_policy(self._override_draft_for(target))
         self._set_t0_mode_combo(policy.mode)
         if policy.mode == "manual":
             resolved = (
@@ -3774,9 +3765,11 @@ class GroupingDialog(TimingControls, QDialog):
             pulse_check=self._preview_pulse_check(),
         )
         if EFFECTIVE_DETECTOR_T0_KEY in payload:
-            pane.request_preview(
-                histograms=run.histograms, grouping=run.grouping | payload, **preview
-            )
+            grouping = merge_authored_grouping(run.grouping, payload)
+            # These bins are authored on the retained detector clock.
+            for key in ("first_good_bin", "last_good_bin", "t_good_offset"):
+                grouping[key] = payload[key]
+            pane.request_preview(histograms=run.histograms, grouping=grouping, **preview)
             return
         searches = self._preview_timing_searches(automatic=profile.t0_policy.mode == "auto_detect")
         if searches is None:

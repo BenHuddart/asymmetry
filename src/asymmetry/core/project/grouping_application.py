@@ -87,6 +87,13 @@ def _sync_grouping_keys(grouping: dict, payload: dict, keys: tuple[str, ...]) ->
             grouping.pop(key, None)
 
 
+def merge_authored_grouping(existing: dict, request: dict) -> dict:
+    """Merge acquired facts with a complete authored reduction request."""
+    grouping = merge_grouping_request(existing, request)
+    _sync_grouping_keys(grouping, request, REDUCTION_SETTING_KEYS)
+    return grouping
+
+
 def _vector_alpha_key(axis: str | None) -> str | None:
     """Return grouping alpha key for a canonical vector axis."""
     return {
@@ -380,8 +387,7 @@ def apply_grouping_to_dataset(
     if not forward_idx or not backward_idx:
         return False, {}
 
-    grouping = merge_grouping_request(existing_grouping, grouping_result)
-    _sync_grouping_keys(grouping, grouping_result, REDUCTION_SETTING_KEYS)
+    grouping = merge_authored_grouping(existing_grouping, grouping_result)
     grouping.update(selection.request_fields, period_mode=period_mode)
     t0_bin, first_good, last_good = apply_grouping_timing(
         candidate,
