@@ -6104,20 +6104,13 @@ class MainWindow(QMainWindow):
         # This is the single-run render path; any prior multi-run overlay is gone.
         self._frequency_overlay_active = False
         if run_number is None:
-            # Record that nothing is displayed so an async recompute completing
-            # for a switched-away run does not redraw over the current view.
             self._frequency_display_key = None
-            # A blank canvas never touches the panel's held axis limits, so
-            # browsing onto a run with no spectrum keeps the user's window for
-            # the next compute.
             self._frequency_plot_panel.clear()
             self._refresh_spectral_moments()
             return
 
         rep_type = self._active_frequency_rep_type()
-        # Record the displayed (run, rep) so a completing recompute for a
-        # switched-away run *or representation* (e.g. FFT finishing after the
-        # user toggled to MaxEnt) does not redraw over the current view.
+        # Only a recompute for the requested run and representation may redraw.
         self._frequency_display_key = (int(run_number), rep_type)
         target = self._frequency_recompute_target(int(run_number), rep_type)
         if target is None:
@@ -6130,19 +6123,13 @@ class MainWindow(QMainWindow):
                 and rep_type == RepresentationType.FREQ_FFT
                 and self._frequency_domain_is_active()
             ):
-                # Compute-on-view: a run with neither cache nor recipe gets a
-                # recipe synthesized from the current settings and computed
-                # off-thread like any other recipe recompute. MaxEnt keeps its
-                # explicit-run-only contract. Gated on the frequency domain
-                # actually being VISIBLE: dataset selection also syncs this
-                # (hidden) panel to keep it warm, and a time-domain selection
-                # must not start FFTs.
+                # Seed an FFT recipe on view entry. MaxEnt requires explicit computation.
                 target = self._seed_fft_recipe_for_view(int(run_number))
             if target is None:
                 self._render_frequency_spectra(int(run_number), rep_type, spectra)
                 return
-        # A recipe recompute (an FFT) is due: run it off the GUI thread behind
-        # the panel overlay so the window stays responsive on project open.
+        if self._frequency_domain_is_active():
+            self._fit_panel.set_dataset(None)
         self._start_async_frequency_recompute(int(run_number), rep_type, target)
 
     def _render_frequency_spectra(
@@ -12104,7 +12091,7 @@ class MainWindow(QMainWindow):
             self._log_panel.log(
                 "Batch fit completed but no successful dataset results were available"
             )
-            self.statusBar().showMessage("Batch fit completed with no successful results")
+            self._show_batch_completion("Batch fit completed with no successful results")
             return
 
         if is_frequency_fit:
@@ -12123,11 +12110,14 @@ class MainWindow(QMainWindow):
             self._log_panel.log(
                 f"Batch fit completed: {n_datasets} datasets, {statistic}", tag="fit"
             )
-            self.statusBar().showMessage(f"Batch fit completed for {n_datasets} datasets")
+            self._show_batch_completion(f"Batch fit completed for {n_datasets} datasets")
         self._mark_dirty()
 
     def _report_batch_fit_failures(self, summary: str) -> None:
         self._log_panel.log(summary, tag="fit")
+        self._show_batch_completion(summary)
+
+    def _show_batch_completion(self, summary: str) -> None:
         status_bar = self.statusBar()
         status_bar.showMessage(summary, 10000)
         self._status_batch_message_label.setText(status_bar.currentMessage())
@@ -14192,6 +14182,11 @@ class MainWindow(QMainWindow):
         """Return a spectrum cropped to the Single fit range when one run is shown."""
         panel = self._frequency_plot_panel
         if self._frequency_overlay_active or (dataset := panel._current_dataset) is None:
+            return None
+        if (key := self._frequency_display_key) is not None and (
+            key in self._frequency_recompute_inflight
+            or not any(dataset is spectrum for spectrum in self._cached_frequency_spectra(*key))
+        ):
             return None
         return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))
 

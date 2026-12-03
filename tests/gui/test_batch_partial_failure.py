@@ -202,6 +202,21 @@ def test_batch_completion_names_failures_and_stores_converged_members(
     assert mw.statusBar().currentMessage() != completion
 
 
+def test_batch_with_no_results_shows_a_transient_status(mw, qapp):
+    _batch_ready(mw, qapp)
+    mw._on_global_fit_started()
+    selection_text = mw._status_sel_label.text()
+    mw._fit_panel.global_fit_completed.emit({}, ParameterSet(), "")
+    qapp.processEvents()
+
+    assert mw._status_sel_label.text() == selection_text
+    message = mw._status_batch_message_label
+    assert not message.visibleRegion().isEmpty()
+    assert message.text() == "Batch fit completed with no successful results"
+    assert not mw._status_chi2_label.text()
+    assert not mw._project_model.batches
+
+
 def test_batch_queued_progress_does_not_override_stop(mw, qapp, monkeypatch):
     panel, _model = _batch_ready(mw, qapp)
     entered = Event()

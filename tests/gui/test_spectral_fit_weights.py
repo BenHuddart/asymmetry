@@ -1,5 +1,8 @@
 """FFT observations flow through both GUI fit entry points."""
 
+from dataclasses import replace
+from threading import Event
+
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
@@ -10,6 +13,7 @@ from asymmetry.core.fitting.likelihood import dataset_observations
 from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.project.schema import load_project, save_project
 from asymmetry.core.representation.base import RepresentationType
+from asymmetry.core.representation.frequency import FrequencyFFT
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.gui.mainwindow import MainWindow
 from tests._qt_helpers import wait_for
@@ -73,6 +77,86 @@ def test_fft_single_status_clears_when_the_active_view_has_no_single_spectrum(
     assert not single._chi2_chip.isHidden()
     assert single._chi2_chip.text() == expected_chip
     assert window._status_chi2_label.text() == expected_status
+
+
+def test_pending_fft_drops_an_in_flight_maxent_single_fit(computed_fft, qapp, monkeypatch):
+    window, run, _, spectrum = computed_fft
+    plot = window._frequency_plot_panel
+    plot._set_fit_range(2.2, 3.15, emit_signal=True, redraw=False)
+    single = window._fit_panel._single_tab
+    single._fit_btn.click()
+    assert single.wait_for_fit()
+    expected_fft_status = window._status_chi2_label.text()
+    fft = window._project_model.representation(run, FFT)
+    fft_fit = fft.fit
+    fft.cache_datasets([])
+    window._frequency_cache(FFT).pop(run)
+
+    maxent = RepresentationType.FREQ_MAXENT
+    window._store_frequency_spectra_for_run(
+        run,
+        [
+            replace(
+                spectrum,
+                asymmetry=2 * spectrum.asymmetry,
+                metadata=spectrum.metadata | {"frequency_representation": "maxent"},
+            )
+        ],
+        rep_type=maxent,
+    )
+    workspace = window._plot_workspace
+    window._domain_buttons_by_token["maxent"].click()
+    assert workspace.active_view() == "maxent"
+    single._fit_btn.click()
+    assert single.wait_for_fit()
+    assert window._status_chi2_label.text().startswith("Residual sum of squares = ")
+    maxent_rep = window._project_model.representation(run, maxent)
+    maxent_fit = maxent_rep.fit
+    maxent_input = window._fit_panel.single_dataset()
+
+    fit_started, release_fit = Event(), Event()
+    fft_started, release_fft = Event(), Event()
+    original_fit = single._fit_engine.fit
+    original_fft = FrequencyFFT.compute
+
+    def hold_maxent_fit(*args, **kwargs):
+        fit_started.set()
+        assert release_fit.wait(15)
+        return original_fit(*args, **kwargs)
+
+    def hold_fft(*args, **kwargs):
+        fft_started.set()
+        assert release_fft.wait(15)
+        return original_fft(*args, **kwargs)
+
+    monkeypatch.setattr(single._fit_engine, "fit", hold_maxent_fit)
+    monkeypatch.setattr(FrequencyFFT, "compute", hold_fft)
+    single._fit_btn.click()
+    try:
+        wait_for(fit_started.is_set, qapp)
+        window._domain_buttons_by_token["frequency"].click()
+        assert workspace.active_view() == "frequency"
+        wait_for(fft_started.is_set, qapp)
+        release_fit.set()
+        assert single.wait_for_fit()
+        assert fft.fit is fft_fit
+        assert maxent_rep.fit is maxent_fit
+        assert window._fit_panel.single_dataset() is None
+        assert window._active_frequency_fit_dataset() is None
+        assert not single._fit_btn.isEnabled()
+        assert single._chi2_chip.isHidden()
+        assert not window._status_chi2_label.text()
+    finally:
+        release_fit.set()
+        release_fft.set()
+        wait_for(lambda: not window._frequency_recompute_active, qapp)
+
+    bound = window._fit_panel.single_dataset()
+    assert bound is not maxent_input
+    assert bound.run_number == run
+    assert single._fit_btn.isEnabled()
+    assert not single._chi2_chip.isHidden()
+    assert window._status_chi2_label.text() == expected_fft_status
 
 
 @pytest.mark.parametrize("shared", [False, True], ids=["batch", "global"])
@@ -139,6 +223,9 @@ def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     batch.global_fit_completed.connect(lambda results, _: batches.append(results))
     batch._run_global_fit()
     wait_for(lambda: bool(batches), qapp)
+    status = window._status_batch_message_label
+    assert not status.isHidden()
+    assert status.text() == "Batch fit completed for 2 datasets"
     batch_result = batches[0][run][0]
     assert batch_result.success
     np.testing.assert_array_equal(batch_result.residual_time, expected_time)
