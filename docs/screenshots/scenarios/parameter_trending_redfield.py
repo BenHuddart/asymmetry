@@ -169,4 +169,38 @@ def _wait_until(predicate, *, timeout_ms: int, poll_ms: int = 30) -> None:
         elapsed += poll_ms
 
 
+class ParameterTrendingCustomTransformsScenario(Scenario):
+    name = "parameter_trending_custom_transforms"
+    description = "Long axis transform captions in a narrow Fit Parameters inspector."
+    size = (400, 640)
+
+    def build(self) -> QWidget:
+        from asymmetry.core.fitting.axis_transforms import AxisTransform
+        from asymmetry.gui.mainwindow import _inspector_scroll_area
+        from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
+
+        panel = FitParametersPanel()
+        rows = [
+            {
+                "run_number": i,
+                "custom_values": {"custom:delay": str(delay)},
+                "values": {"Lambda": rate},
+                "errors": {"Lambda": 0.01},
+            }
+            for i, (delay, rate) in enumerate(
+                [(1, 0.29), (3, 0.25), (5, 0.22), (10, 0.15), (20, 0.07)], start=1
+            )
+        ]
+        panel.load_representation_series([("delay", "Synthetic delay", rows)])
+        panel.set_custom_x_fields([("Delay (µs)", "custom:delay")])
+        panel._x_combo.setCurrentText("Delay (µs)")
+        panel._set_x_transform(AxisTransform.custom("x*0.998765432123456789"))
+        panel._set_y_transform(
+            "Lambda",
+            AxisTransform.custom("8.9*((x-(0.0))/0.2123456789012345)**(1/0.8765432109876543)"),
+        )
+        return _inspector_scroll_area(panel)
+
+
 register(ParameterTrendingRedfieldScenario())
+register(ParameterTrendingCustomTransformsScenario())

@@ -157,6 +157,7 @@ from asymmetry.gui.utils.parameter_export_data import (
 )
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.elided_label import ElidedLabel
+from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
 from asymmetry.gui.widgets.flow_layout import FlowLayout
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
@@ -593,12 +594,8 @@ class FitParametersPanel(QWidget):
         layout.addWidget(self._empty_state_hint)
 
         # ── Series strip ─────────────────────────────────────────────────────
-        # One row per section (a data group, a phase's parent group, or the
-        # group-less "Standalone" bucket): an optional swatch+name header
-        # (omitted when the only section is the group-less one, so a simple
-        # project's rail looks exactly as it always has) followed by that
-        # section's chips,
-        # themselves wrapped in a FlowLayout — see _rebuild_group_buttons.
+        # Group and phase sections wrap their chips. The header is hidden
+        # when standalone series fill the rail on their own.
         self._group_tabs_widget = QWidget()
         self._group_tabs_layout = QVBoxLayout(self._group_tabs_widget)
         self._group_tabs_layout.setContentsMargins(0, 0, 0, 0)
@@ -629,7 +626,7 @@ class FitParametersPanel(QWidget):
         self._x_auto_hint = QLabel("")
         x_row.addWidget(self._x_auto_hint)
 
-        self._x_transform_button = QToolButton()
+        self._x_transform_button = ElidedToolButton()
         self._x_transform_button.clicked.connect(self._show_x_transform_menu)
         x_row.addWidget(self._x_transform_button)
 

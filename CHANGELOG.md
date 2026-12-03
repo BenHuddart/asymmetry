@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the Fit Parameters transform buttons and **⋯** export menu accessible
+  in a narrow inspector when an axis uses a long custom expression.
+
 - Walk through the desktop static LF-KT preset fit and identify the separate
   simulated inputs used for the illustrated result.
 

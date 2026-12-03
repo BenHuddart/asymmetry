@@ -49,6 +49,7 @@ from asymmetry.gui.styles.widgets import (
     verdict_chip_qss,
 )
 from asymmetry.gui.widgets.elided_label import ElidedLabel
+from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 
 __all__ = [
@@ -272,7 +273,7 @@ class ParameterCard(QFrame):
         self.log_check.toggled.connect(self._on_log_toggled)
         header_layout.addWidget(self.log_check)
 
-        self.transform_button = QToolButton(self._header)
+        self.transform_button = ElidedToolButton(self._header)
         self.transform_button.setText(_IDENTITY_TRANSFORM_LABEL)
         self.transform_button.setToolTip("Transform this parameter's y axis")
         self.transform_button.clicked.connect(self._on_transform_clicked)

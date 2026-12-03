@@ -239,9 +239,15 @@ lens; a card's button sets that one parameter's own lens and nothing else's.
 Choosing ``Custom…`` opens a small **Custom X transform** / **Custom Y
 transform** dialog with one field, *Expression in x:* (placeholder
 ``e.g. 1000/x``); the expression is validated live and previewed on a
-representative data value. The accepted expression then labels the ƒ button
-itself, and the last-used custom expression is remembered separately for the
-abscissa and for each y parameter.
+representative data value. Long captions end in an ellipsis when space is
+limited, keeping the axis buttons and the **⋯** export menu in view. Hover over
+a transform button to read the full caption, or choose ``Custom…`` again to
+read or edit the expression in **Expression in x:**. The last-used custom
+expression is remembered separately for the abscissa and each y parameter.
+
+.. image:: /_generated/screenshots/parameter_trending_custom_transforms.png
+   :alt: Narrow Parameters inspector with shortened custom transform captions and the export menu button in view
+   :width: 400px
 
 The transform is applied at the point where the panel assembles its data, so it
 governs the plotted points, the propagated error bars **and the trend fit**:
