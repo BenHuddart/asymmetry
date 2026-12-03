@@ -30,6 +30,51 @@ def computed_fft(qapp):
     return window, run, int(second_source.run_number), spectrum
 
 
+@pytest.mark.parametrize("context", ["empty-maxent", "multi-run-overlay"])
+def test_fft_single_status_clears_when_the_active_view_has_no_single_spectrum(
+    computed_fft, context
+):
+    window, earlier, fitted, _ = computed_fft
+    browser = window._data_browser
+    browser.select_runs([fitted])
+    window._frequency_plot_panel._set_fit_range(2.2, 3.15, emit_signal=True, redraw=False)
+    single = window._fit_panel._single_tab
+    single._fit_btn.click()
+    assert single.wait_for_fit()
+    assert not single._chi2_chip.isHidden()
+    expected_chip = single._chi2_chip.text()
+    expected_status = window._status_chi2_label.text()
+    assert expected_status.startswith("Residual sum of squares = ")
+
+    if context == "empty-maxent":
+        window._domain_buttons_by_token["maxent"].click()
+        assert window._plot_workspace.active_view() == "maxent"
+        assert window._frequency_plot_panel._current_dataset is None
+    else:
+        window._frequency_plot_panel.set_overlay_enabled(True, emit_signal=True)
+        browser.select_runs([earlier, fitted])
+        assert window._frequency_overlay_active
+        assert window._frequency_plot_panel._current_dataset.run_number == fitted
+
+    assert window._fit_panel.single_dataset() is None
+    assert not single._fit_btn.isEnabled()
+    assert single._chi2_chip.isHidden()
+    assert not window._status_chi2_label.text()
+
+    if context == "empty-maxent":
+        window._domain_buttons_by_token["frequency"].click()
+        assert window._plot_workspace.active_view() == "frequency"
+    else:
+        browser.select_runs([fitted])
+        assert not window._frequency_overlay_active
+
+    assert window._fit_panel.single_dataset().run_number == fitted
+    assert single._fit_btn.isEnabled()
+    assert not single._chi2_chip.isHidden()
+    assert single._chi2_chip.text() == expected_chip
+    assert window._status_chi2_label.text() == expected_status
+
+
 @pytest.mark.parametrize("shared", [False, True], ids=["batch", "global"])
 def test_gui_default_fft_uses_unit_weights_in_single_and_batch(
     computed_fft, qapp, monkeypatch, tmp_path, shared

@@ -1715,32 +1715,28 @@ class MainWindow(QMainWindow):
         _sb = self.statusBar()
         _sb.setContentsMargins(4, 0, 4, 0)
 
-        # Design-handoff status line: ● state · selection/view · cursor · χ²/ν.
         self._status_state_label = QLabel("● Idle")
-        self._status_state_label.setFont(status_font())
-        # Right padding separates the state tracker from the run-number /
-        # selection text that follows it, which otherwise read as cramped.
         self._status_state_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; padding-right: 10px;")
         _sb.addPermanentWidget(self._status_state_label)
 
         self._status_sel_label = ElidedLabel()
-        self._status_sel_label.setFont(status_font())
         _sb.addPermanentWidget(self._status_sel_label, 1)
-
+        # Native messages have no paint area beside a row of permanent widgets.
+        self._status_batch_message_label = ElidedLabel()
+        _sb.addPermanentWidget(self._status_batch_message_label, 2)
+        self._status_batch_message_label.hide()
+        _sb.messageChanged.connect(self._status_batch_message_label.hide)
         self._status_coords_label = QLabel("")
-        self._status_coords_label.setFont(status_font())
         self._status_coords_label.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
         _sb.addPermanentWidget(self._status_coords_label)
 
         self._status_chi2_label = QLabel("")
-        self._status_chi2_label.setFont(status_font())
         _sb.addPermanentWidget(self._status_chi2_label)
 
-        #: Status-bar labels carrying an explicit mono font that QSS cannot reach
-        #: cleanly; _on_ui_scale_changed re-derives them from status_font().
         self._status_labels = (
             self._status_state_label,
             self._status_sel_label,
+            self._status_batch_message_label,
             self._status_coords_label,
             self._status_chi2_label,
         )
@@ -2689,7 +2685,7 @@ class MainWindow(QMainWindow):
     def _current_fit_block_state(self) -> tuple[bool, str]:
         """Return whether the current plot context should block fitting."""
         if hasattr(self, "_plot_workspace") and self._plot_workspace.active_domain() == "frequency":
-            if getattr(self, "_frequency_overlay_active", False):
+            if self._frequency_overlay_active:
                 # A multi-run overlay has no single fit target; binding to one of
                 # the overlaid runs would silently mis-attribute the result.
                 return (
@@ -6162,11 +6158,11 @@ class MainWindow(QMainWindow):
                 rep.result_metadata if rep is not None else {}
             )
         if not spectra:
-            # Transient empty-spectrum render (e.g. a run whose recipe produced
-            # nothing): the prompt is a blank canvas, which leaves the panel's
-            # held limits alone, so a later compute inherits the user's window.
+            # An empty view leaves the held axis limits available to the next spectrum.
             self._frequency_plot_panel.clear(message=self._frequency_empty_prompt(rep_type))
             if self._frequency_domain_is_active():
+                self._fit_panel.set_dataset(None)
+                self._update_fit_block_state()
                 self._set_fourier_status(
                     f"No {self._frequency_status_name(rep_type)} computed for run {run_number}."
                 )
@@ -12132,7 +12128,10 @@ class MainWindow(QMainWindow):
 
     def _report_batch_fit_failures(self, summary: str) -> None:
         self._log_panel.log(summary, tag="fit")
-        self._status_sel_label.setText(summary)
+        status_bar = self.statusBar()
+        status_bar.showMessage(summary, 10000)
+        self._status_batch_message_label.setText(status_bar.currentMessage())
+        self._status_batch_message_label.show()
 
     def _grouped_fit_completion_summary(self, grouped_datasets, results_dict) -> str:
         """Name completed runs, groups and the recorded likelihood statistic."""
@@ -14095,8 +14094,6 @@ class MainWindow(QMainWindow):
         if domain == "frequency":
             text = f"ν = {x:.3f} MHz  |F| = {y:.4g}"
         else:
-            # χ²/ν lives in its own permanent label (_status_chi2_label);
-            # appending it here would show it twice.
             text = f"t = {x:.3f} µs  A = {y:.2f} %"
         snr = payload.get("snr")
         if snr is not None:
@@ -14192,14 +14189,11 @@ class MainWindow(QMainWindow):
         return self._plot_panel.get_full_fit_context(analysis_dataset)
 
     def _active_frequency_fit_dataset(self) -> MuonDataset | None:
-        """Return the currently displayed Fourier spectrum clipped to its fit range."""
-        if not hasattr(self, "_frequency_plot_panel"):
+        """Return a spectrum cropped to the Single fit range when one run is shown."""
+        panel = self._frequency_plot_panel
+        if self._frequency_overlay_active or (dataset := panel._current_dataset) is None:
             return None
-        dataset = getattr(self._frequency_plot_panel, "_current_dataset", None)
-        if dataset is None:
-            return None
-        analysis_dataset = self._frequency_plot_panel.get_analysis_dataset(dataset)
-        return self._frequency_plot_panel.get_fit_dataset(analysis_dataset)
+        return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))
 
     def _frequency_fit_datasets_for_selected_runs(self) -> list[MuonDataset]:
         """Return the **cached** spectra for selected runs (pure; no side effects).

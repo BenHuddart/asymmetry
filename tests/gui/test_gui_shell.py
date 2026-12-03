@@ -171,6 +171,7 @@ class _StubPlotPanel(QWidget):
 
         self._fit_curve = None
         self._fit_curves = {}
+        self._current_dataset = None
         self._vector_subplot_datasets = {}
         self.bunch_factor_changed = _DummySignal()
         self.view_limits_edited = _DummySignal()
