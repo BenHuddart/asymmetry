@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Walk through the desktop static LF-KT preset fit and identify the separate
+  simulated inputs used for the illustrated result.
+
 - Reassigning a run to a grouping profile applies that profile's detector
   pair and the run's timing for those channels. A failed or canceled move
   keeps the prior assignment and reduction.

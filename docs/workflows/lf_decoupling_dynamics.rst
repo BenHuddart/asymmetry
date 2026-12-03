@@ -340,29 +340,53 @@ a universal sharp threshold or from a single flat high-field trace.
 The static LF-KT decoupling series
 ----------------------------------
 
-The Ca₃Co₂O₆ scan probes dynamics, and the Re₆Zr example compares two fields.
-The textbook static case is illustrated with a synthetic Gaussian-field series
-that spans the decoupling crossover.
+Fit a synthetic Gaussian-field series to recover the static width across the
+decoupling crossover. The joint fit uses one amplitude, width, and background
+for the series, with the applied field fixed separately for each run.
 
-.. image:: /_generated/screenshots/lf_kt_global_results.png
-   :alt: Member Results window from a global generic LF-KT fit, showing shared width and Hessian error
+#. Choose **File → Simulate Preset → Generic — LF decoupling series**. The
+   preset generates forward and backward count histograms at 0, 10, 25, and
+   50 G with Poisson seeds 4100–4103, respectively, and a generating width of
+   :math:`\Delta = 0.39\;\mu\mathrm{s}^{-1}`.
+#. Select all four runs in the **Data Browser**, right-click the selection,
+   and choose **Form Data Group**. Enter ``Static LF decoupling`` in
+   **Group name:** and click **OK**. Use **F-B asymmetry** with **Bunch:** set
+   to 1.
+#. Right-click the **Static LF decoupling** group header and choose **Fit this
+   group…**. Select **Batch** and check that all four runs are included under
+   **Batch members**.
+#. Under **Model**, click **Edit…**, then **Edit as text**. Enter
+   ``LongitudinalFieldKT + Constant`` and click **OK**. For **Type**, set
+   **A_1 (%)**, **Δ (µs⁻¹)**, and **A_bg (%)** to **Global** and enter their
+   **Seed** values as 24, 0.4, and 0.3, respectively. Set **B_L (G)** to
+   **File** to fix the field to each run's recorded value.
+#. Set **Fit range** to 0–10 µs and click **Run series**. In **RESULTS**,
+   click a run-number button to open its **Fit results** window. Check
+   **B_L** in gauss for each member and read the fitted width and its Hessian
+   standard error in the **Δ** row.
+
+The desktop preset gives :math:`\Delta = 0.38916 \pm 0.00060\;\mu\mathrm{s}^{-1}`
+for all four runs, displayed as :math:`0.3892(6)\;\mu\mathrm{s}^{-1}`.
+The estimate is about 1.4 fitted standard errors below the generating width.
+All four members converge and carry warning flags. Hover over each run-number
+button to see its diagnostics before interpreting the result.
+
+.. figure:: /_generated/screenshots/lf_kt_global_results.png
+   :alt: Fit results for the zero-field member of an illustrative direct-asymmetry series, showing the shared width and Hessian error
    :width: 100%
 
-The member results window shows the fitted parameters and Hessian errors for
-one member of the global fit; its shared width is the same across all members.
-The model for every run is ``LongitudinalFieldKT + Constant``, fitted jointly
-across the field series in a global fit: the Gaussian width :math:`\Delta` is
-shared (Global), the applied field :math:`B_L` is fixed per run (File), and the
-initial asymmetry and background are shared. Hayano *et al.* computed the full
-LF-KT polarisation function, which recovers to unity once
-:math:`\gamma_\mu B_L \gg \Delta`. For the synthetic generic series with input
-:math:`\Delta = 0.39\;\mu\mathrm{s}^{-1}` the global fit recovers
-:math:`\Delta = 0.3903(4)\;\mu\mathrm{s}^{-1}` with per-run reduced :math:`\chi^2`
-near unity. The highest-field run is consistent with the static prediction
-:math:`A_0+A_{bg}` within its fit uncertainty. Its static character is known
-from the generating model. For acquired data, remaining relaxation could
-reflect dynamics, an inadequate static distribution, misalignment, background,
-or additional components; it does not select Redfield uniquely.
+   The illustration uses asymmetry simulated directly at 0, 15, 50, and 100 G
+   with noise seed 41 and a generating width of
+   :math:`\Delta = 0.39\;\mu\mathrm{s}^{-1}`. The joint fit over the full
+   0–8 µs series gives :math:`\Delta = 0.3903(4)\;\mu\mathrm{s}^{-1}`.
+   The zero-field member's results show that shared width and its Hessian
+   standard error.
+
+Hayano *et al.* computed the full LF-KT polarisation function, which approaches
+unity as :math:`\gamma_\mu B_L/\Delta` increases. In that limit the model
+asymmetry approaches :math:`A_1+A_{bg}`. For acquired data, remaining relaxation
+could reflect dynamics, an inadequate static distribution, misalignment,
+background, or additional components.
 
 Interpretation
 --------------

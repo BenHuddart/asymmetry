@@ -1,8 +1,8 @@
-"""Member readout from a global generic LF-KT fit, with shared Δ and its uncertainty.
+"""Member readout for a static LF-KT fit to direct-asymmetry data.
 
-The classification is authored as Global for amplitude, Δ, and background,
-and File for each run's fixed applied field. The captured Results window
-shows the actual fitted values and Hessian errors, rather than seed values.
+The joint fit uses the full 0–8 µs time axis at 0, 15, 50, and 100 G.
+Amplitude, Δ, and background are Global and the applied field is File.
+The window shows the fitted parameters and Hessian errors for the 0 G member.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from ._base import Scenario, _process_events_for, register
 class LfKtGlobalResultsScenario(Scenario):
     name = "lf_kt_global_results"
     description = (
-        "Member results from a global generic LF-KT fit, including shared Δ and Hessian error."
+        "Member results from a joint LF-KT fit to direct asymmetry at 0, 15, 50, and 100 G."
     )
     size = (950, 290)
     requires_fit = True
