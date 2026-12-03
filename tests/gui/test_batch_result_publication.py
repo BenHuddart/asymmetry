@@ -452,6 +452,7 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
 ):
     window, tab, runs = batch_editor
     spectra = _prepare_vector_spectra(window, runs, rep_type)
+    spectra.update(_prepare_vector_spectra(window, runs[-1:], rep_type, source_projection="P_y"))
     _configure_frequency_batch(window, view, spectra)
     panel = window._fit_panel
     monkeypatch.setattr(tab._fit_engine, "global_fit", _fit_spectra)
@@ -471,8 +472,11 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     legacy["schema_version"] = 46
     (legacy_series,) = legacy["batches"]
     legacy_series["projection"] = "P_x"
-    for result in legacy_series["results_by_run"].values():
-        assert result.pop("spectrum_source_projection") == "P_x"
+    recorded_axes = {
+        int(run): result.pop("spectrum_source_projection")
+        for run, result in legacy_series["results_by_run"].items()
+    }
+    assert recorded_axes == dict.fromkeys(runs[:-1], "P_x") | {runs[-1]: "P_y"}
     legacy_plot = legacy["plot_state"]["frequency_plot_state"]
     for kind in ("fit_curves_by_key", "fit_components_by_key", "fit_metadata_by_key"):
         legacy_plot[kind] = {
@@ -485,9 +489,10 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     saved = restored._project_model.batch(recorded.batch_id)
     assert saved.rep_type == rep_type
     assert saved.projection is None
+    assert saved.extra["legacy_frequency_plot_projection"] == "P_x"
     assert restored._project_model.active_series_id(rep_type) == recorded.batch_id
     for run, result in saved.results_by_run.items():
-        assert result["spectrum_source_projection"] == "P_x"
+        assert "spectrum_source_projection" not in result
         assert result["input_attribution"] == recorded.results_by_run[run]["input_attribution"]
     assert (runs[0], None, recorded.batch_id) in restored._frequency_plot_panel._fit_curves_by_key
     # The in-memory preset source and the spectra have no array snapshot in the project.
@@ -508,11 +513,23 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
 
     restored._open_series_in_batch_tab(saved.batch_id)
     restored_tab = restored._fit_panel._global_tab
+    all_x = _prepare_vector_spectra(restored, runs, rep_type)
+    restored_tab.replace_member_datasets(list(all_x.values()), {})
     monkeypatch.setattr(restored_tab._fit_engine, "global_fit", _fit_spectra)
     assert restored_tab._fit_btn.isEnabled()
     restored_tab._fit_btn.click()
     wait_for(lambda: restored_tab._fit_worker is None, qapp)
-    assert restored_tab.open_series_id() == saved.batch_id
+    all_x_id = restored_tab.open_series_id()
+    assert all_x_id != saved.batch_id
+    assert restored_tab._results_card._notice.text().startswith("Saved as a new series:")
+    all_x_series = restored._project_model.batch(all_x_id)
+    for run, result in all_x_series.results_by_run.items():
+        assert result["spectrum_source_projection"] == "P_x"
+        assert result["input_attribution"] == saved.results_by_run[run]["input_attribution"]
+
+    restored_tab._fit_btn.click()
+    wait_for(lambda: restored_tab._fit_worker is None, qapp)
+    assert restored_tab.open_series_id() == all_x_id
     assert restored_tab._results_card._notice.text().startswith("Re-ran ")
 
     # The same sampled values can come from another source projection.
@@ -521,7 +538,7 @@ def test_vector_source_spectra_record_on_the_frequency_slot(
     restored_tab._fit_btn.click()
     wait_for(lambda: restored_tab._fit_worker is None, qapp)
     second = restored._project_model.batch(restored_tab.open_series_id())
-    assert second.batch_id != saved.batch_id
+    assert second.batch_id not in {saved.batch_id, all_x_id}
     assert second.results_by_run[runs[0]]["spectrum_source_projection"] == "P_y"
     assert (
         second.results_by_run[runs[0]]["input_attribution"]

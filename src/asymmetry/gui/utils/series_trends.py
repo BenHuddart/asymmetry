@@ -22,13 +22,18 @@ def batch_parameter_roles(state: dict) -> dict[str, str]:
     return roles
 
 
-def batch_input_key(dataset: MuonDataset) -> tuple[str | None, str]:
-    """Identify the projection and sampled observations the Batch worker receives."""
+def dataset_projection(dataset: MuonDataset) -> str | None:
+    """Read the source projection carried by a prepared observation."""
     grouping = dataset.run.grouping if dataset.run is not None else {}
     projection = normalize_grouping_axis(
         dataset.metadata.get("projection") or grouping.get("vector_axis")
     )
-    return (None if projection == "ALL" else projection, wizard_observation_identity(dataset))
+    return None if projection == "ALL" else projection
+
+
+def batch_input_key(dataset: MuonDataset) -> tuple[str | None, str]:
+    """Identify the projection and sampled observations the Batch worker receives."""
+    return dataset_projection(dataset), wizard_observation_identity(dataset)
 
 
 @dataclass(frozen=True)

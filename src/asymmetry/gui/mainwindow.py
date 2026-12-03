@@ -10766,8 +10766,8 @@ class MainWindow(QMainWindow):
             )
             summary.update(self._dataset_trend_coords(int(run)))
             summary["producing_field_gauss"] = launch.member_fields_gauss.get(run)
-            if launch.is_frequency and (source_projection := launch.editor.inputs[run][0]):
-                summary["spectrum_source_projection"] = source_projection
+            if launch.is_frequency:
+                summary["spectrum_source_projection"] = launch.editor.inputs[run][0]
             if provenance == "global" and run in launch.member_setpoints_k:
                 summary["temperature_setpoint_k"] = launch.member_setpoints_k[run]
             results_by_run[int(run)] = summary

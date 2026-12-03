@@ -484,8 +484,15 @@ class FitSeries:
             and result.get("input_attribution") is not None
             and result["input_attribution"]["identity"]
             == (other.results_by_run[run].get("input_attribution") or {}).get("identity")
-            and result.get("spectrum_source_projection")
-            == other.results_by_run[run].get("spectrum_source_projection")
+            and (
+                self.rep_type.domain != "frequency"
+                or (
+                    "spectrum_source_projection" in result
+                    and "spectrum_source_projection" in other.results_by_run[run]
+                    and result["spectrum_source_projection"]
+                    == other.results_by_run[run]["spectrum_source_projection"]
+                )
+            )
             and same_source_context(
                 result.get("input_attribution"), other.results_by_run[run].get("input_attribution")
             )

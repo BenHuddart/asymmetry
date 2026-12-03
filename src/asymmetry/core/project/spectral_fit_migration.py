@@ -71,7 +71,7 @@ def migrate_historical_spectral_weights(data: dict) -> None:
 
 
 def migrate_frequency_series_projections(data: dict) -> None:
-    """A spectrum's source projection identifies its inputs, not its plot slot."""
+    """Keep the historical plot binding at series scope and restore the default slot."""
     batches = data.get("batches")
     if not isinstance(batches, list):
         return
@@ -83,9 +83,10 @@ def migrate_frequency_series_projections(data: dict) -> None:
             continue
         series["projection"] = None
         moved.add(str(series.get("batch_id", "")))
-        for result in _values(series.get("results_by_run")):
-            if isinstance(result, dict):
-                result.setdefault("spectrum_source_projection", projection)
+        # The shared overlay key came from the first member, not each spectrum.
+        extra = series.get("extra")
+        series["extra"] = dict(extra) if isinstance(extra, dict) else {}
+        series["extra"]["legacy_frequency_plot_projection"] = projection
 
     plot = data.get("plot_state")
     frequency = plot.get("frequency_plot_state") if isinstance(plot, dict) else None

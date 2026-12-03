@@ -12,7 +12,10 @@ def test_frequency_series_slot_migration_preserves_attribution_and_time_projecti
                 "batch_id": "frequency",
                 "rep_type": "freq_fft",
                 "projection": "P_x",
-                "results_by_run": {"123": dict(fit)},
+                "results_by_run": {
+                    "123": dict(fit),
+                    "124": dict(fit, spectrum_source_projection="P_y"),
+                },
             },
             {
                 "batch_id": "time",
@@ -35,7 +38,9 @@ def test_frequency_series_slot_migration_preserves_attribution_and_time_projecti
     assert migrated["schema_version"] == CURRENT_SCHEMA_VERSION
     frequency, time = migrated["batches"]
     assert frequency["projection"] is None
-    assert frequency["results_by_run"]["123"] == fit | {"spectrum_source_projection": "P_x"}
+    assert frequency["extra"]["legacy_frequency_plot_projection"] == "P_x"
+    assert frequency["results_by_run"]["123"] == fit
+    assert frequency["results_by_run"]["124"] == fit | {"spectrum_source_projection": "P_y"}
     assert time == legacy["batches"][1]
     assert migrated["plot_state"]["frequency_plot_state"]["fit_curves_by_key"] == {
         "123||frequency": {"t": [1.0], "y": [2.0]},

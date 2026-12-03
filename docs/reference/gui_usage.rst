@@ -1544,7 +1544,9 @@ After a batch or global fit completes:
   A fit that finishes after another saved series becomes active leaves that
   series active on the plot and in the parameter trends. FFT and MaxEnt
   fits reopen in their own frequency view and retain their recorded source
-  projection.
+  projection. Fit reports mark a spectral Batch result historical when its
+  source projection differs or is unrecorded. For a shared fit, this applies
+  to every member of the fit.
   See :ref:`group-bound-series-staleness` in :doc:`parameter_trending`.
 * **Use as seeds** — enabled when the batch's own diagnostics find a cleaner
   descending-frequency ordering across the runs that fitted well — fills the
