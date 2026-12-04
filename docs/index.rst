@@ -15,8 +15,8 @@ trends, and saving analysis sessions for reuse.
 .. note::
 
    **Asymmetry is beta software under active development.** Its code and
-   documentation have been written by AI coding agents (Claude Code and
-   Codex). Throughout development, numerical behaviour has been checked
+   documentation have been written by AI coding agents (Claude Code, Codex,
+   and Gemini). Throughout development, numerical behaviour has been checked
    through automated tests, independent mathematical references, and
    comparisons with established μSR software. See the
    :doc:`software comparisons <explanation/comparison>` for tested cases,
