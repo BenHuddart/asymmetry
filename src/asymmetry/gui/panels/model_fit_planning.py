@@ -32,6 +32,7 @@ from asymmetry.core.fitting.experiment_design import (
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
 from asymmetry.core.fitting.parameters import ParameterSet
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.styles.typography import footer_font
 from asymmetry.gui.styles.widgets import info_html, make_section, warning_html
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
 
@@ -81,8 +82,9 @@ def build_suggest_section(
     section, layout = make_section("Suggest next point")
 
     disabled_hint = QLabel("")
+    disabled_hint.setFont(footer_font())
     disabled_hint.setWordWrap(True)
-    disabled_hint.setStyleSheet(f"color: {tokens.TEXT_MUTED}; font-size: 11px;")
+    disabled_hint.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
     layout.addWidget(disabled_hint)
 
     target_row = QHBoxLayout()

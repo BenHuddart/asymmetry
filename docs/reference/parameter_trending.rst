@@ -662,8 +662,10 @@ Keeping the editable coefficient table directly beneath the selected range and
 model ensures both **Run Fit** and the parameter rows are immediately reachable
 when the dialog opens.
 
-The coefficient table lists each model parameter with its **Value**, **Min**,
-**Max**, **Fixed** toggle, and fitted **Error**. You can type bounds to constrain the fit. The
+The coefficient table sits directly below the selected range and model,
+showing up to six parameter rows without inner scrolling (larger composite
+models scroll inside the table). It lists each model parameter with its
+**Value**, **Min**, **Max**, **Fixed** toggle, and fitted **Error**. You can type bounds to constrain the fit. The
 lower bounds follow the domain declared by each component. For example,
 ``Redfield`` requires a positive exponent :math:`m`, and the slope of a
 ``Linear`` trend is unbounded by default. **Parameter limits adjusted** names

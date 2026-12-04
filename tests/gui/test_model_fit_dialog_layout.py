@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import time
-
 import numpy as np
 import pytest
 
@@ -32,6 +30,7 @@ from asymmetry.gui.panels.model_fit_planning import (
     parse_cost_model,
     weighted_display_curve,
 )
+from tests._qt_helpers import wait_for
 
 pytestmark = [pytest.mark.gui]
 
@@ -73,16 +72,6 @@ def _viewport_y_span(widget: QWidget, viewport: QWidget) -> tuple[int, int]:
     top = widget.mapTo(viewport, widget.rect().topLeft()).y()
     bottom = widget.mapTo(viewport, widget.rect().bottomRight()).y()
     return top, bottom
-
-
-def _wait_until(predicate, *, timeout_s: float = 15.0) -> None:
-    app = QApplication.instance()
-    deadline = time.time() + timeout_s
-    while not predicate() and time.time() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
-    assert predicate(), "Timed out waiting for ModelFitDialog background task"
 
 
 def _row_by_param_name(dlg: ModelFitDialog) -> dict[str, int]:
@@ -182,7 +171,11 @@ def test_order_parameter_fix_alpha_then_suggest_and_compare(qapp: QApplication) 
         qapp.processEvents()
 
         dlg._range_cards[0]._run_button.click()
-        _wait_until(lambda: not dlg._fit_in_progress and dlg._fit.ranges[0].result is not None)
+        wait_for(
+            lambda: not dlg._fit_in_progress and dlg._fit.ranges[0].result is not None,
+            qapp,
+            timeout_s=15.0,
+        )
 
         result = dlg._fit.ranges[0].result
         assert result is not None and result.success
@@ -195,8 +188,8 @@ def test_order_parameter_fix_alpha_then_suggest_and_compare(qapp: QApplication) 
         assert dlg._compare_fit_btn.isEnabled()
 
         dlg._suggest_btn.click()
-        _wait_until(lambda: dlg._last_suggestion is not None)
-        _wait_until(lambda: not dlg._calibration_in_progress)
+        wait_for(lambda: dlg._last_suggestion is not None, qapp, timeout_s=15.0)
+        wait_for(lambda: not dlg._calibration_in_progress, qapp, timeout_s=15.0)
         assert np.isfinite(dlg._last_suggestion.best_x)
         assert "Measure at x =" in dlg._suggest_result_label.text()
 
@@ -204,11 +197,38 @@ def test_order_parameter_fix_alpha_then_suggest_and_compare(qapp: QApplication) 
         assert compare_idx >= 0
         dlg._compare_model_combo.setCurrentIndex(compare_idx)
         dlg._compare_fit_btn.click()
-        _wait_until(
-            lambda: not dlg._compare_fit_in_progress and dlg._last_discrimination is not None
+        wait_for(
+            lambda: not dlg._compare_fit_in_progress and dlg._last_discrimination is not None,
+            qapp,
+            timeout_s=15.0,
         )
         assert "PowerLaw" in dlg._compare_candidates_label.text()
         assert "Best discriminating point" in dlg._discrimination_result_label.text()
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+        qapp.processEvents()
+
+
+def test_exclude_region_stays_visible_when_left_pane_narrows(qapp: QApplication) -> None:
+    """Exclude region… is left-aligned beside Fit region so narrowing the
+    splitter never pushes it off the right edge of the scroll viewport."""
+    x, y, yerr = _order_parameter_series()
+    dlg = ModelFitDialog("frequency", "temperature", x, y, yerr)
+    try:
+        dlg.resize(1280, 720)
+        dlg.show()
+        qapp.processEvents()
+
+        dlg._splitter.setSizes([352, 928])
+        qapp.processEvents()
+
+        viewport = dlg._left_scroll.viewport()
+        btn = dlg._exclude_region_btn
+        assert btn is not None
+        left = btn.mapTo(viewport, btn.rect().topLeft()).x()
+        right = btn.mapTo(viewport, btn.rect().bottomRight()).x()
+        assert 0 <= left and right <= viewport.width()
     finally:
         dlg.close()
         dlg.deleteLater()

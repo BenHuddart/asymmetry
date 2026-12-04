@@ -7,10 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Reorder the trend **Model Fit** dialog so the editable coefficient table sits
-  directly below the selected range and model (above the fit result and optional
-  **Suggest next point** / **Compare against** planning controls), keeping both
-  **Run Fit** and the editable parameters visible on open at laptop resolutions.
+- Put the **Model Fit** dialog's editable coefficient table directly below the
+  selected range and model (above fit results and **Suggest next point**).
 
 - Attribute the plot and Detector Layout transverse-grouping advisory to the
   recorded field tag (`File tag: TF · If transverse, consider …`) rather than

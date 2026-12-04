@@ -77,6 +77,7 @@ from asymmetry.gui.panels.model_fit_planning import (
     weighted_display_curve,
 )
 from asymmetry.gui.styles import metrics, tokens
+from asymmetry.gui.styles.typography import footer_font
 from asymmetry.gui.styles.widgets import (
     RESULT_BOX_NEUTRAL_STYLE,
     RESULT_BOX_OBJECT_NAME,
@@ -762,8 +763,9 @@ class ModelFitDialog(QDialog):
         self._empty_state_hint_label = QLabel(
             "Drag on the plot to add a fit range, or click a range to edit it."
         )
+        self._empty_state_hint_label.setFont(footer_font())
         self._empty_state_hint_label.setWordWrap(True)
-        self._empty_state_hint_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; font-size: 11px;")
+        self._empty_state_hint_label.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
         add_row.addWidget(self._empty_state_hint_label, 1)
         params_layout.addLayout(add_row)
 
@@ -776,13 +778,12 @@ class ModelFitDialog(QDialog):
         region_section, region_layout = make_section("Selected range")
         params_layout.addWidget(region_section)
 
-        # Pair the "Fit region" label with "Exclude region…" on one compact row
-        # so single-interval regions stay tight above the editable coefficients.
+        # Pair "Fit region" and "Exclude region…" left-aligned on one compact
+        # row so the button stays in view even when the left pane narrows.
         region_header_row = QHBoxLayout()
         region_label = QLabel("Fit region")
         region_label.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
         region_header_row.addWidget(region_label)
-        region_header_row.addStretch()
         self._exclude_region_btn = QPushButton("Exclude region…")
         self._exclude_region_btn.setToolTip(
             "Carve a gap out of the fit region (or drag across a region on the "
@@ -790,6 +791,7 @@ class ModelFitDialog(QDialog):
         )
         self._exclude_region_btn.clicked.connect(self._on_exclude_region_clicked)
         region_header_row.addWidget(self._exclude_region_btn)
+        region_header_row.addStretch()
         region_layout.addLayout(region_header_row)
 
         # The interval rows are rebuilt in place by _rebuild_fit_region_rows on
