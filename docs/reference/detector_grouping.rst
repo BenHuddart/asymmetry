@@ -685,11 +685,17 @@ Time-zero (t0) modes
 The **t0 Bin** row carries a mode selector (**From file** / **Manual** /
 **Auto-detect**) that decides where each run's analysis time-zero comes
 from. The documented WiMDA timing controls provide a related workflow;
-they do not establish equal file/manual endpoint membership. In every mode, a read-only
-line beneath the row shows the file value beside what Asymmetry's own search
-finds for the selected run, and a ``⚠`` button appears beside it when there
-is a verdict to read — see :doc:`data_reduction/t0_search` for the line's
-format, the verdict messages, and the tolerances.
+they do not establish equal file/manual endpoint membership. In every mode, a
+read-only summary beneath the row displays three compact fields —
+``File bin N`` (or ``File none``), ``Detected bin M`` (or ``Detected …`` /
+``Detected unavailable``), and ``Median Δ ±K`` (for example,
+``File bin 11 · Detected bin 12 · Median Δ +0``) — and a ``⚠`` button appears
+beside it when there is a verdict to read. ``File`` and ``Detected`` are the
+common alignment anchors (maximum across selected detectors), whereas
+``Median Δ`` is the median per-detector shift in bins; hovering over the line
+shows the detection method, shift spread, and that explanation. See
+:doc:`data_reduction/t0_search` for the full summary format, verdict messages,
+and tolerances.
 
 * **From file** (the default) — every run uses its own file-derived t0. All
   loaders already read t0 verbatim from the file header (PSI per-detector

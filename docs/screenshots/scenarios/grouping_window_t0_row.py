@@ -123,13 +123,11 @@ class GroupingWindowT0RowScenario(Scenario):
         dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         dialog.show()
         # The detected value comes from a debounced background scan keyed on
-        # the run's content digest (D11), not this call — wait for it rather
-        # than a fixed sleep so the line never grabs mid "Detected: …".
+        # the run's content digest, not this call — wait for it rather than
+        # a fixed sleep so the line never grabs mid "Detected …".
         _pump_until(lambda: _line_settled(dialog))
-        prefix = f"File: bin {_T0_BIN} · Detected: bin {_T0_BIN} ("
-        if dialog._t0_spin.value() != _T0_BIN or not dialog._t0_detected_label.text().startswith(
-            prefix
-        ):
+        expected = f"File bin {_T0_BIN} · Detected bin {_T0_BIN} · Median Δ +0"
+        if dialog._t0_spin.value() != _T0_BIN or dialog._t0_detected_label.text() != expected:
             raise RuntimeError("The PSI timing line and control must agree on bin numbers")
         _pump_events(120)
 

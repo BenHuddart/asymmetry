@@ -171,7 +171,7 @@ def test_pulse_warning_uses_the_selected_acquisitions_effective_anchors(qapp, he
         _set_good_window_mode(dialog, "manual")
         dialog._t_good_offset_spin.setValue(3)
         _wait_until(dialog._apply_btn.isEnabled)
-        assert dialog._t0_detected_label.text().startswith(f"File: bin {file_bin} ·")
+        assert dialog._t0_detected_label.text().startswith(f"File bin {file_bin} ·")
         assert dialog._t0_spin.value() == peak - 4
         expected = f"First good bin {peak - 1} is inside the muon pulse (peak at bin {peak})"
         assert _pulse_warnings(dialog) == [expected]

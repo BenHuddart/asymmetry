@@ -43,7 +43,7 @@ def test_completed_scan_accepts_current_pair_and_ignores_unused_failure(qapp, mo
         release.set()
         _wait_until(lambda: dialog._preview_pane.corrections_complete)
         assert dialog._t0_spin.value() == 12
-        assert "Detected: bin 12" in dialog._t0_detected_label.text()
+        assert "Detected bin 12" in dialog._t0_detected_label.text()
         dialog._backward_combo.setCurrentIndex(dialog._backward_combo.findData(2))
         _wait_until(lambda: "unavailable" in dialog._preview_pane._status.text().lower())
         assert not dialog._apply_btn.isEnabled()

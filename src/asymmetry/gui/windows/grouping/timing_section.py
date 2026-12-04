@@ -323,7 +323,7 @@ class TimingControls:
         with QSignalBlocker(self._last_good_spin), QSignalBlocker(self._t_good_offset_spin):
             self._on_t0_changed()
 
-    # -- the always-on file / detected / Δ line (D11) --------------------
+    # -- the always-on file / detected / median Δ line --------------------
 
     def _raw_timing_key(self, histograms, metadata) -> tuple:
         """Acquired arrays are unchanged by editing; source facts and anchors may change."""
@@ -511,20 +511,19 @@ class TimingControls:
         self._update_apply_enabled()
 
     def _refresh_t0_line(self) -> None:
-        """Repaint the file / detected / Δ line and its verdict button (D8, D11).
+        """Repaint the t0 summary line, its tooltip, and the verdict button.
 
-        Cheap by construction — a cache read plus :func:`assess_t0`, which is
-        O(detectors) — so it is safe on the per-edit refresh seam. The scan it
-        displays is the debounced worker's, never this call's.
-
-        The detected bin is the file bin plus the **median per-detector shift**,
-        and the spread is the range of those shifts, not of the raw estimates:
-        on per-detector-t0 data (PSI) the raw median and the group's header
-        maximum are different quantities, so quoting them side by side reported
-        a divergence that was only the detectors' real stagger.
+        Reads only the cached background scan and :func:`assess_t0`
+        (O(detectors)) so per-edit refreshes stay fast. ``File`` and
+        ``Detected`` are the common alignment anchors (maximum over selected
+        detectors, shown in the run's display bin base), whereas ``Median Δ``
+        and the tooltip's ``spread`` are the median and range of the
+        per-detector ``detected − file`` shifts in bins. Those two summaries
+        can differ when detector shifts are not uniform across the pair.
         """
         if self._run is None or not self._run.histograms:
             self._t0_detected_label.setText("")
+            self._t0_detected_label.set_hover_text("")
             self._t0_verdict_button.hide()
             return
         self._schedule_t0_detection()
@@ -534,6 +533,7 @@ class TimingControls:
             excluded = self._parse_excluded_detectors()
         except ValueError:
             self._t0_detected_label.setText("")
+            self._t0_detected_label.set_hover_text("")
             self._t0_verdict_menu.clear()
             self._t0_verdict_button.hide()
             return
@@ -544,37 +544,47 @@ class TimingControls:
         file_common = self._file_common_t0_for_preview_run()
         source = self._t0_preview_run().grouping.get("t0_source")
         if source in ("detected", "missing"):
-            file_part = "File: none"
+            file_part = "File none"
         else:
-            file_part = f"File: bin {display_bin_number(file_common, base)}"
+            file_part = f"File bin {display_bin_number(file_common, base)}"
+        method_detail: str | None = None
         if search is None:
-            detected_part = "Detected: …"
+            detected_part = "Detected …"
         elif not search.ok:
-            detected_part = "Detected: unavailable"
+            detected_part = "Detected unavailable"
         else:
             try:
                 detected = self._detected_common_t0_for_preview_run(search)
             except ValueError as exc:
-                detected_part = f"Detected: unavailable ({exc})"
+                detected_part = f"Detected unavailable ({exc})"
             else:
                 strategy = _T0_STRATEGY_LABELS[search.strategy]
                 spread = selected_t0_diagnostics(
                     self._t0_preview_run().histograms, grouping, search
                 )[1]
                 number = display_bin_number(detected, base)
-                detected_part = f"Detected: bin {number} ({strategy}, spread {spread})"
+                detected_part = f"Detected bin {number}"
+                unit = "bin" if spread == 1 else "bins"
+                method_detail = f"Method: {strategy} · spread {spread} {unit}"
         parts = [file_part, detected_part]
         if verdict.delta_bins is not None:
-            parts.append(f"Δ {verdict.delta_bins:+d}")
+            parts.append(f"Median Δ {verdict.delta_bins:+d}")
         text = " · ".join(parts)
-        # The label is an ElidedLabel: it elides itself to whatever width the
-        # row is actually given (down to its own readable-prefix floor), so a
-        # run with unusually long bin numbers no longer needs a manual elide
-        # here. set_hover_text (not the default elision-only tooltip) always
-        # shows the untruncated line on hover, even when the current width
-        # happens to fit it — matching the line's previous, always-on tooltip.
+        hover_lines = [text]
+        if method_detail is not None:
+            hover_lines.append(method_detail)
+        hover_lines.append(
+            "File and Detected are common alignment anchors (maximum across selected detectors)."
+        )
+        if verdict.delta_bins is not None:
+            hover_lines.append(
+                "Median Δ is the median shift across detectors in bins (detected − file)."
+            )
+        # Always set hover text on the ElidedLabel so the detection method,
+        # spread, and anchor/median explanation remain available on hover even
+        # when the compact summary fits without elision.
         self._t0_detected_label.setText(text)
-        self._t0_detected_label.set_hover_text(text)
+        self._t0_detected_label.set_hover_text("\n".join(hover_lines))
         color = {"error": tokens.ERROR, "warn": tokens.WARN}.get(verdict.level, tokens.TEXT_MUTED)
         self._t0_detected_label.set_pen_color(color)
         self._refresh_t0_verdict_button(verdict)

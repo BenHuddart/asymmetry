@@ -49,7 +49,7 @@ def test_live_period_switch_selects_t0_calibration_and_detection(qapp, conflicti
         assert any("disagrees" in message for message in verdict.messages) == (
             period == conflicting_period
         )
-        assert "Δ +0" in dialog._t0_detected_label.text()
+        assert "Median Δ +0" in dialog._t0_detected_label.text()
         window = dialog._current_good_window_policy()
         assert (window.first_offset_bins, window.last_offset_bins) == (3, 18)
         if t0_mode == "manual" and period == 1:
