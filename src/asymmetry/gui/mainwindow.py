@@ -8887,7 +8887,8 @@ class MainWindow(QMainWindow):
         ):
             self._set_frequency_fit_datasets_for_selection()
         self._update_selected_datasets(
-            preserve_batch=self._plot_workspace.active_view() == "fb_asymmetry"
+            preserve_batch=self._plot_workspace.active_view() == "fb_asymmetry",
+            render_selection=False,
         )
         self._refresh_fourier_staleness()
 
@@ -13698,7 +13699,11 @@ class MainWindow(QMainWindow):
             )
 
     def _update_selected_datasets(
-        self, *_args, preserve_batch: bool = False, reassigned=None
+        self,
+        *_args,
+        preserve_batch: bool = False,
+        reassigned=None,
+        render_selection: bool = True,
     ) -> None:
         """Update the fit panel with currently selected datasets."""
         self._grouped_display.invalidate_stale()
@@ -13751,16 +13756,17 @@ class MainWindow(QMainWindow):
 
         # Multi-selection render mode depends on the plot-panel Overlay toggle.
         if len(selected) > 1:
-            if reassigned is None and updated is not None:
-                self._render_current_selection_plot()
-            # The frequency view tracks the selection too, so extending/shrinking
-            # the selection on the frequency tab refreshes the overlay (the time
-            # render above never touches the frequency panel).
-            if (
-                hasattr(self, "_plot_workspace")
-                and self._plot_workspace.active_domain() == "frequency"
-            ):
-                self._sync_frequency_plot_for_current_dataset()
+            if render_selection:
+                if reassigned is None and updated is not None:
+                    self._render_current_selection_plot()
+                # The frequency view tracks the selection too, so extending/shrinking
+                # the selection on the frequency tab refreshes the overlay (the time
+                # render above never touches the frequency panel).
+                if (
+                    hasattr(self, "_plot_workspace")
+                    and self._plot_workspace.active_domain() == "frequency"
+                ):
+                    self._sync_frequency_plot_for_current_dataset()
             if self._overlay_enabled():
                 self.statusBar().showMessage(self._selection_status_message(selected))
             elif self._current_dataset is not None:

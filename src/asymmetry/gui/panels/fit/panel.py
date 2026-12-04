@@ -397,7 +397,7 @@ class FitPanel(QWidget):
         self._last_fitted_single_form = (source, copy.deepcopy(source_state))
 
     def set_dataset(self, dataset: MuonDataset | None) -> None:
-        """Bind *dataset* to the Single tab using D5 refresh-unless-fitted rules."""
+        """Bind *dataset* to the Single tab, restoring recorded fits or refreshing unfit slots."""
         set_single_dataset(self, dataset)
 
     def update_single_dataset(self, dataset: MuonDataset | None) -> None:

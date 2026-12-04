@@ -1,10 +1,10 @@
 """Single-fit dataset binding, carry-forward refresh, and in-place crop updates.
 
 ``FitPanel`` and ``SingleFitTab`` delegate dataset-binding transitions here so
-full bindings (run, projection, or domain switches) apply the D5
-"refresh-unless-fitted" rules while same-binding crop updates (fit-range or
-bunch-factor changes on the active run) replace the bound ``MuonDataset``
-without overwriting the user's edited model or parameters.
+full bindings (run, projection, or domain switches) restore recorded fits or
+refresh unfit slots while same-binding crop updates (fit-range or bunch-factor
+changes on the active run) replace the bound ``MuonDataset`` without
+overwriting the user's edited model or parameters.
 """
 
 from __future__ import annotations
@@ -92,10 +92,10 @@ def update_single_tab_dataset(tab, dataset: MuonDataset) -> None:
 
 
 def set_single_dataset(panel, dataset: MuonDataset | None) -> None:
-    """Bind *dataset* to *panel*'s Single tab using D5 refresh-unless-fitted rules.
+    """Bind *dataset* to *panel*'s Single tab, restoring recorded fits or refreshing unfit slots.
 
     Three branches decide what the form shows:
-    (A) PROTECTED: a non-empty mediator payload restores the slot verbatim.
+    (A) Protected: a non-empty mediator payload restores the slot verbatim.
     (B) Empty mediator payload: slot confirmed unfit; refresh onto the session's
         latest fitted form if any, otherwise blank to the domain default.
     (C) ``None`` mediator payload: legacy/no-mediator path; prefer the session's
@@ -161,16 +161,22 @@ def update_single_dataset(panel, dataset: MuonDataset | None) -> None:
         panel.set_dataset(dataset)
         return
 
+    if panel._single_fit_restore_provider is not None:
+        payload = panel._single_fit_restore_provider(dataset)
+        panel._single_tab.set_has_recorded_fit(isinstance(payload, dict) and bool(payload))
+    elif (
+        panel._single_tab._last_fit_result is not None
+        and panel._single_tab._last_fit_result.success
+    ):
+        panel._single_tab.set_has_recorded_fit(True)
     panel._single_tab.update_bound_dataset(dataset)
     panel._global_tab.set_current_dataset(dataset)
-    if run_number is not None:
-        panel._single_state_by_run[run_number] = panel._single_tab.get_state()
     panel.refresh_single_fit_carry_tag()
     panel.single_dataset_bound.emit()
 
 
 def restore_protected_single_fit_form(panel, run_number: int, payload: dict) -> None:
-    """PROTECTED (D5): restore this run's own recorded fit verbatim."""
+    """Restore this run's own recorded fit verbatim without auto-overwriting it."""
     panel.restore_single_fit_ui(payload)
     panel._set_single_fit_provenance("own_slot")
     field = (
@@ -182,7 +188,7 @@ def restore_protected_single_fit_form(panel, run_number: int, payload: dict) -> 
 
 
 def refresh_confirmed_unfit_slot(panel, run_number: int) -> None:
-    """REFRESHABLE (D5): the mediator confirmed this exact slot is unfit."""
+    """Refresh an explicitly checked unfit slot onto the latest fit or domain default."""
     if carry_last_fitted_single_form(panel):
         panel._single_state_by_run[run_number] = panel._single_tab.get_state()
     else:
@@ -191,7 +197,7 @@ def refresh_confirmed_unfit_slot(panel, run_number: int) -> None:
 
 
 def refresh_single_fit_form(panel, run_number: int, previous_source: CarrySource | None) -> None:
-    """REFRESHABLE (D5): no mediator opinion at all for this run."""
+    """Refresh an unmediated slot from the latest fit, session cache, or carried form."""
     if carry_last_fitted_single_form(panel):
         panel._single_state_by_run[run_number] = panel._single_tab.get_state()
         return

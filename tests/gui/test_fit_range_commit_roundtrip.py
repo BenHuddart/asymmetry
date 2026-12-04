@@ -30,6 +30,7 @@ from asymmetry.core.fitting.parameters import AffineTie
 from asymmetry.core.project import save_project
 from asymmetry.core.representation import RepresentationType
 from asymmetry.gui.mainwindow import MainWindow
+from asymmetry.gui.panels.fit.single_tab import ADD_TO_SERIES_ACTION
 from asymmetry.gui.panels.fit.tab_base import FitParameterTable
 from asymmetry.gui.panels.fit_panel import GlobalFitTab
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
@@ -707,3 +708,107 @@ def test_range_change_preserves_custom_expression_links_ties_and_new_fit_flag(
     assert tab.records_new_fit()
     assert tab._current_dataset is not None
     assert tab._current_dataset.metadata["fit_range"] == pytest.approx((0.48, 4.80))
+
+
+def test_frequency_range_change_keeps_edits_with_multi_select_overlay_off(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    """With multiple runs selected and frequency Overlay off, range edits keep Single edits."""
+    run_a, run_b = 3377, 3378
+    win._data_browser.add_dataset(_make_time_run(run_a))
+    win._data_browser.add_dataset(_make_time_run(run_b))
+    win._data_browser.select_runs({run_a})
+    win._on_fit()
+
+    freq = np.linspace(0.0, 20.0, 201)
+    for run_number, center in ((run_a, 9.5), (run_b, 11.5)):
+        peak = 8.0 * np.exp(-0.5 * ((freq - center) / 0.8) ** 2) + 0.4
+        win._frequency_cache(RepresentationType.FREQ_FFT)[run_number] = [
+            MuonDataset(
+                freq,
+                peak,
+                np.full_like(freq, 0.1),
+                {
+                    "run_number": run_number,
+                    "plot_domain": "frequency",
+                    "fourier_display": "(Power)^1/2",
+                },
+            )
+        ]
+
+    win._domain_buttons_by_token["frequency"].click()
+    qapp.processEvents()
+    assert not win._frequency_plot_panel.is_overlay_enabled()
+
+    tab = win._fit_panel._single_tab
+    tab._set_composite_model(CompositeModel(["LorentzianPeak", "Constant"], operators=["+"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+
+    # Select both runs with frequency Overlay off: Single still fits the displayed run.
+    win._data_browser.select_runs({run_a, run_b})
+    qapp.processEvents()
+    assert not win._frequency_plot_panel.is_overlay_enabled()
+
+    tab._set_composite_model(CompositeModel(["GaussianPeak", "Constant"], operators=["+"]))
+    _edit_param_row(tab._param_table, "nu0", value=9.6, min_text="4", max_text="16")
+    _edit_param_row(tab._param_table, "A_bg", value=0.4, min_text="-2", max_text="4", fixed=True)
+    qapp.processEvents()
+
+    tab._fit_range_min_spin.setValue(4.0)
+    tab._fit_range_max_spin.setValue(15.0)
+    qapp.processEvents()
+    assert tab._composite_model.component_names == ["GaussianPeak", "Constant"]
+    assert _read_param_row(tab._param_table, "nu0") == (pytest.approx(9.6), "4", "16", False)
+    assert _read_param_row(tab._param_table, "A_bg") == (pytest.approx(0.4), "-2", "4", True)
+
+    win._frequency_plot_panel.set_fit_range(5.5, 13.5)
+    qapp.processEvents()
+    assert tab._composite_model.component_names == ["GaussianPeak", "Constant"]
+    assert _read_param_row(tab._param_table, "nu0") == (pytest.approx(9.6), "4", "16", False)
+    assert _read_param_row(tab._param_table, "A_bg") == (pytest.approx(0.4), "-2", "4", True)
+    assert tab._current_dataset is not None
+    assert tab._current_dataset.metadata["fit_range"] == pytest.approx((5.5, 13.5))
+
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    rep = win._project_model.representation(
+        int(tab._current_dataset.run_number), RepresentationType.FREQ_FFT
+    )
+    saved = rep.fit_set(None).open_fit()
+    assert CompositeModel.from_dict(saved.model).component_names == ["GaussianPeak", "Constant"]
+    assert saved.fit_range == pytest.approx({"min": 5.5, "max": 13.5})
+    assert saved.result["parameters"]["A_bg"] == pytest.approx(0.4)
+
+
+def test_add_to_series_stays_enabled_after_first_fit_and_range_change(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    """Changing the fit range after a run's first recorded fit keeps Add to series enabled."""
+    dataset = _make_time_run(3379, rate=0.4, offset=2.0)
+    win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs({3379})
+    win._on_fit()
+    tab = win._fit_panel._single_tab
+    add_action = tab._results_card._actions[ADD_TO_SERIES_ACTION]
+
+    # Before any fit is recorded on this run, changing the range keeps Add to series disabled.
+    assert not add_action.isEnabled()
+    tab._fit_range_max_spin.setValue(6.0)
+    qapp.processEvents()
+    assert not add_action.isEnabled()
+
+    # After recording the run's first Single fit, changing the range keeps Add to series enabled.
+    tab._set_composite_model(CompositeModel(["Exponential", "Constant"], operators=["+"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    assert add_action.isEnabled()
+
+    tab._fit_range_min_spin.setValue(0.24)
+    tab._fit_range_max_spin.setValue(5.0)
+    qapp.processEvents()
+    assert add_action.isEnabled()
+
+    win._plot_panel.set_fit_range(0.32, 4.5)
+    qapp.processEvents()
+    assert add_action.isEnabled()
