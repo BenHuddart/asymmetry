@@ -45,6 +45,9 @@ class _FakeBrowser:
     def get_selected_datasets(self):
         return list(self._datasets)
 
+    def get_all_datasets(self):
+        return list(self._datasets)
+
 
 def _activate_fft_spectrum(window: MainWindow, runs, *, display="phase_corrected"):
     cache = window._frequency_cache(RepresentationType.FREQ_FFT)
