@@ -2765,17 +2765,12 @@ class FitParametersPanel(QWidget):
         self._blit_hover_rings()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
-        """Drop the hover rings when the pointer leaves the rows or the pop-out hides;
-        turn a double-click on a series chip into "Open in Batch tab".
+        """Drop the hover rings when the pointer leaves the rows or the pop-out hides.
 
         ``viewportEntered`` covers only a move onto the viewport's empty space, so
         leaving the viewport over a row (or closing the window outright) needs
         these two events.
         """
-        if event.type() == QEvent.Type.MouseButtonDblClick and self._series_strip.eventFilter(
-            watched, event
-        ):
-            return True
         leaving_rows = watched is self._table_viewport and event.type() == QEvent.Type.Leave
         dialog_hidden = watched is self._table_dialog and event.type() == QEvent.Type.Hide
         if leaving_rows or dialog_hidden:

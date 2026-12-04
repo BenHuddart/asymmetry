@@ -203,6 +203,7 @@ def test_compact_member_range_prefixes_detector_group_series():
 
 
 def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
+    from asymmetry.core.io.periods import encode_period_run_number
     from asymmetry.core.representation.series import FitPublicationRef
 
     # Explicit recipe fit range + physical run count (includes failed members).
@@ -214,33 +215,86 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
     }
     assert series_chip_metadata(with_failed) == ("Exponential + Constant", "0–12 µs", 3)
 
-    # Grouped Batch fit leaves recipe unbounded but records bounds in input_attribution.
-    grouped_uniform = _series(
+    # Configured string fit_range stamped on member summaries wins over sampled attribution.
+    grouped_text = _series(
         member_kind="groups",
         runs=(-2961001, -2961002, -2962001),
         member_source_run={-2961001: 2961, -2961002: 2961, -2962001: 2962},
         fit_range=(None, None),
     )
-    grouped_uniform.results_by_run = {
-        -2961001: {"input_attribution": {"min": 0.1, "max": 12.0}},
-        -2961002: {"input_attribution": {"min": 0.1, "max": 12.0}},
-        -2962001: {"input_attribution": {"min": 0.1, "max": 12.0}},
+    grouped_text.results_by_run = {
+        -2961001: {
+            "fit_range": "0.100–8.000 µs",
+            "input_attribution": {"min": 0.116, "max": 7.984},
+        },
+        -2961002: {
+            "fit_range": "0.100–8.000 µs",
+            "input_attribution": {"min": 0.116, "max": 7.984},
+        },
+        -2962001: {
+            "fit_range": "0.100–8.000 µs",
+            "input_attribution": {"min": 0.116, "max": 7.984},
+        },
     }
-    assert series_chip_metadata(grouped_uniform) == ("Exponential + Constant", "0.1–12 µs", 2)
+    assert series_chip_metadata(grouped_text) == ("Exponential + Constant", "0.100–8.000 µs", 2)
 
-    # Differing recorded member windows report "varies" instead of picking one.
-    varied = _series(runs=(10, 11), fit_range=(None, None))
-    varied.results_by_run = {
-        10: {"input_attribution": {"min": 0.0, "max": 8.0}},
-        11: {"input_attribution": {"min": 0.0, "max": 12.0}},
+    # Grouped Batch fit with numeric input_attribution bounds only.
+    grouped_bounds = _series(runs=(10, 11), fit_range=(None, None))
+    grouped_bounds.results_by_run = {
+        10: {"input_attribution": {"min": 0.1, "max": 12.0}},
+        11: {"input_attribution": {"min": 0.1, "max": 12.0}},
     }
-    assert series_chip_metadata(varied) == ("Exponential + Constant", "varies", 2)
+    assert series_chip_metadata(grouped_bounds) == ("Exponential + Constant", "0.1–12 µs", 2)
+
+    # Close-but-different numeric bounds are compared before 3-decimal display rounding.
+    close_diff = _series(runs=(10, 11), fit_range=(None, None))
+    close_diff.results_by_run = {
+        10: {"input_attribution": {"min": 0.0, "max": 6.0002}},
+        11: {"input_attribution": {"min": 0.0, "max": 6.0004}},
+    }
+    assert series_chip_metadata(close_diff) == ("Exponential + Constant", "varies", 2)
+
+    # Differing string fit_range values report "varies".
+    varied_text = _series(runs=(10, 11), fit_range=(None, None))
+    varied_text.results_by_run = {
+        10: {"fit_range": "0–8 µs"},
+        11: {"fit_range": "0–12 µs"},
+    }
+    assert series_chip_metadata(varied_text) == ("Exponential + Constant", "varies", 2)
 
     # Unrecorded fit range stays empty (never falsely claims "full").
     assert series_chip_metadata(_series(runs=(10, 11), fit_range=(None, None))) == (
         "Exponential + Constant",
         "",
         2,
+    )
+
+    # Period-selected members from one physical run collapse to that run (Runs: 1).
+    p1 = encode_period_run_number(1234, 1)
+    p2 = encode_period_run_number(1234, 2)
+    period_series = _series(runs=(p1, p2), fit_range=(0.0, 6.0))
+    period_series.results_by_run = {
+        p1: {
+            "input_attribution": {
+                "effective_recipe": {"source": {"run_number": 1234, "data_period_number": 1}}
+            }
+        },
+        p2: {
+            "input_attribution": {
+                "effective_recipe": {"source": {"run_number": 1234, "data_period_number": 2}}
+            }
+        },
+    }
+    assert compact_member_range(period_series) == "1234"
+    assert series_chip_metadata(period_series) == ("Exponential + Constant", "0–6 µs", 1)
+    # Also works via live source_run_overrides when results_by_run lacks effective_recipe.
+    period_live = _series(runs=(p1, p2), fit_range=(0.0, 6.0))
+    overrides = {p1: 1234, p2: 1234}
+    assert compact_member_range(period_live, source_run_overrides=overrides) == "1234"
+    assert series_chip_metadata(period_live, source_run_overrides=overrides) == (
+        "Exponential + Constant",
+        "0–6 µs",
+        1,
     )
 
     # Shared Batch parameter trend counts source Batch fits, not acquisition runs.
@@ -267,10 +321,10 @@ def test_compact_series_chip_labels_uses_run_ranges_and_disambiguates_collisions
     renamed.label = "Cooldown"
     labels = compact_series_chip_labels(
         [
-            ChipSeriesDescriptor("a", a, section_key="sec-1"),
-            ChipSeriesDescriptor("b", b, section_key="sec-1"),
-            ChipSeriesDescriptor("c", c, section_key="sec-1"),
-            ChipSeriesDescriptor("d", renamed, section_key="sec-1"),
+            ChipSeriesDescriptor(a, section_key="sec-1"),
+            ChipSeriesDescriptor(b, section_key="sec-1"),
+            ChipSeriesDescriptor(c, section_key="sec-1"),
+            ChipSeriesDescriptor(renamed, section_key="sec-1"),
         ]
     )
     assert labels == {
@@ -281,16 +335,30 @@ def test_compact_series_chip_labels_uses_run_ranges_and_disambiguates_collisions
     }
 
 
-def test_compact_series_chip_labels_disambiguates_same_range_by_model_then_ordinal():
+def test_compact_series_chip_labels_disambiguates_periods_model_then_ordinal():
+    from asymmetry.core.io.periods import encode_period_run_number
+
+    p1 = encode_period_run_number(1234, 1)
+    p2 = encode_period_run_number(1234, 2)
+    s_p1 = _series("p1", runs=(p1,), fit_range=(0.0, 6.0))
+    s_p2 = _series("p2", runs=(p2,), fit_range=(0.0, 6.0))
+    overrides = {p1: 1234, p2: 1234}
+    assert compact_series_chip_labels(
+        [
+            ChipSeriesDescriptor(s_p1, section_key="p", source_run_overrides=overrides),
+            ChipSeriesDescriptor(s_p2, section_key="p", source_run_overrides=overrides),
+        ]
+    ) == {"p1": "1234 · P1", "p2": "1234 · P2"}
+
     exp = _series("exp", runs=(10, 11), model=_model(("Exponential",)), fit_range=(0.0, 6.0))
     gauss = _series("gauss", runs=(10, 11), model=_model(("Gaussian",)), fit_range=(0.0, 6.0))
     dup = _series("dup", runs=(10, 11), model=_model(("Gaussian",)), fit_range=(0.0, 6.0))
     dup.label = default_series_label(dup) + " (2)"
     labels = compact_series_chip_labels(
         [
-            ChipSeriesDescriptor("exp", exp, section_key="s"),
-            ChipSeriesDescriptor("gauss", gauss, section_key="s"),
-            ChipSeriesDescriptor("dup", dup, section_key="s"),
+            ChipSeriesDescriptor(exp, section_key="s"),
+            ChipSeriesDescriptor(gauss, section_key="s"),
+            ChipSeriesDescriptor(dup, section_key="s"),
         ]
     )
     assert labels == {

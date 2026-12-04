@@ -9420,6 +9420,11 @@ class MainWindow(QMainWindow):
         section_by_id = {
             bid: f"section:{idx}" for idx, (_t, _c, ids, _tt) in enumerate(sections) for bid in ids
         }
+        source_run_overrides = {
+            int(ds.run_number): int(ds.metadata["source_run_number"])
+            for ds in self._data_browser.get_all_datasets()
+            if isinstance(ds.metadata.get("source_run_number"), int)
+        }
         descriptors: list[ChipSeriesDescriptor] = []
         model_names_by_id: dict[str, str] = {}
         fit_ranges_by_id: dict[str, str] = {}
@@ -9433,18 +9438,18 @@ class MainWindow(QMainWindow):
             )
             descriptors.append(
                 ChipSeriesDescriptor(
-                    batch_id=batch_id,
                     series=series,
                     section_key=section_by_id.get(batch_id),
                     group_suffix=self._series_group_suffix(series),
                     phase_prefix=phase_prefix,
+                    source_run_overrides=source_run_overrides,
                 )
             )
             (
                 model_names_by_id[batch_id],
                 fit_ranges_by_id[batch_id],
                 run_counts_by_id[batch_id],
-            ) = series_chip_metadata(series)
+            ) = series_chip_metadata(series, source_run_overrides=source_run_overrides)
         short_names_by_id = compact_series_chip_labels(descriptors)
 
         refreshed = False

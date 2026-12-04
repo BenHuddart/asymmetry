@@ -125,7 +125,7 @@ def _differing_slice_start(labels: Sequence[str]) -> int:
 def _distinct_chip_captions(
     specs: Sequence[SeriesChipSpec], strip_metrics, max_px: int
 ) -> dict[str, str]:
-    """Elide chip labels while ensuring colliding chips in a section stay distinct."""
+    """Elide chip labels while ensuring every chip in a section has unique visible text."""
     rendered = {
         spec.series_id: strip_metrics.elidedText(
             spec.chip_label, Qt.TextElideMode.ElideMiddle, max_px
@@ -135,6 +135,10 @@ def _distinct_chip_captions(
     buckets: dict[str, list[SeriesChipSpec]] = {}
     for spec in specs:
         buckets.setdefault(rendered[spec.series_id], []).append(spec)
+
+    # Reserve already-unique captions across the whole section so disambiguated
+    # ordinals never collide with another chip's existing text (e.g. "Cool (1)").
+    used_captions: set[str] = {caption for caption, group in buckets.items() if len(group) == 1}
 
     for colliding in buckets.values():
         if len(colliding) < 2:
@@ -148,21 +152,29 @@ def _distinct_chip_captions(
                     candidate, Qt.TextElideMode.ElideRight, max_px
                 )
 
-        # Final guarantee: if any captions still match after slicing, append (1)/(2)…
+        # Final guarantee checked against the entire section, not only this bucket.
         still_buckets: dict[str, list[SeriesChipSpec]] = {}
         for spec in colliding:
             still_buckets.setdefault(rendered[spec.series_id], []).append(spec)
-        for dup_group in still_buckets.values():
-            if len(dup_group) < 2:
+        for caption, dup_group in still_buckets.items():
+            if len(dup_group) == 1 and caption not in used_captions:
+                used_captions.add(caption)
                 continue
-            for ordinal, spec in enumerate(dup_group, start=1):
-                suffix = f" ({ordinal})"
-                suffix_px = strip_metrics.horizontalAdvance(suffix)
-                base_px = max(0, max_px - suffix_px)
-                base = strip_metrics.elidedText(
-                    rendered[spec.series_id], Qt.TextElideMode.ElideRight, base_px
-                )
-                rendered[spec.series_id] = f"{base}{suffix}"
+            ordinal = 1
+            for spec in dup_group:
+                while True:
+                    suffix = f" ({ordinal})"
+                    suffix_px = strip_metrics.horizontalAdvance(suffix)
+                    base_px = max(0, max_px - suffix_px)
+                    base = strip_metrics.elidedText(
+                        rendered[spec.series_id], Qt.TextElideMode.ElideRight, base_px
+                    )
+                    candidate = f"{base}{suffix}"
+                    ordinal += 1
+                    if candidate not in used_captions:
+                        rendered[spec.series_id] = candidate
+                        used_captions.add(candidate)
+                        break
     return rendered
 
 
@@ -192,6 +204,7 @@ class SeriesChipStrip(QScrollArea):
         self._buttons_view: Mapping[str, QPushButton] = MappingProxyType(self._buttons)
         self._section_headers: list[QWidget] = []
         self._has_overflow = False
+        self._active_id: str | None = None
         self._pending_reveal_id: str | None = None
         self.horizontalScrollBar().rangeChanged.connect(self._on_scroll_range_changed)
 
@@ -208,6 +221,7 @@ class SeriesChipStrip(QScrollArea):
         clear_layout(self._content_layout)
         self._buttons.clear()
         self._section_headers = []
+        self._active_id = None
         self._pending_reveal_id = None
 
         populated = [section for section in sections if section.chips]
@@ -234,7 +248,9 @@ class SeriesChipStrip(QScrollArea):
         self._sync_overflow_height(force=True)
 
     def set_selection(self, active_id: str | None, selected_ids: set[str]) -> None:
-        """Apply active / selected / unselected styling and reveal the active chip."""
+        """Apply active / selected / unselected styling; reveal only when active changes."""
+        active_changed = active_id != self._active_id
+        self._active_id = active_id
         for series_id, button in self._buttons.items():
             if series_id == active_id:
                 state = "active"
@@ -243,7 +259,7 @@ class SeriesChipStrip(QScrollArea):
             else:
                 state = "unselected"
             style_group_state_button(button, state, base=_CHIP_BASE_QSS, palette="red")
-        if active_id is not None:
+        if active_id is not None and active_changed:
             self.ensure_chip_visible(active_id)
 
     def ensure_chip_visible(self, series_id: str) -> None:

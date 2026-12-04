@@ -12,7 +12,8 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtCore import QEvent, QPoint, Qt  # type: ignore
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # type: ignore
+from PySide6.QtGui import QMouseEvent  # type: ignore
 from PySide6.QtWidgets import (  # type: ignore
     QApplication,
     QDialog,
@@ -2726,8 +2727,16 @@ def test_double_click_a_chip_emits_open_requested(qapp: QApplication) -> None:
     panel.series_open_requested.connect(lambda gid: emitted.append(gid))
 
     button = panel._group_button_map["g1"]
-    event = QEvent(QEvent.Type.MouseButtonDblClick)
-    panel.eventFilter(button, event)
+    center = QPointF(button.rect().center())
+    event = QMouseEvent(
+        QEvent.Type.MouseButtonDblClick,
+        center,
+        center,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(button, event)
     assert emitted == ["g1"]
 
 

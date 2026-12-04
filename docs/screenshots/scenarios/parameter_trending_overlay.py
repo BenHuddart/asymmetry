@@ -92,24 +92,24 @@ class ParameterTrendingNarrowStripScenario(Scenario):
         ranges = {}
         sections = []
         for idx in range(13):
-            temp = 160 + idx * 20
-            first_run = 51341 + idx * 3
-            bid = f"llz-{idx}"
+            temp = 100 + idx * 20
+            first_run = 2001 + idx * 3
+            bid = f"scan-{idx}"
             rows = [
                 {
                     "run_number": first_run + offset,
                     "run_label": str(first_run + offset),
-                    "field": float(offset * 5),
+                    "field": float(offset * 10),
                     "temperature": float(temp),
-                    "values": {"nu": 0.22 + 0.04 * offset + 0.015 * idx},
-                    "errors": {"nu": 0.012},
+                    "values": {"Lambda": 0.15 + 0.05 * offset + 0.02 * idx},
+                    "errors": {"Lambda": 0.01},
                 }
                 for offset in range(3)
             ]
-            entries.append((bid, f"Keren + Constant · 0–12 µs · {temp} K", rows))
+            entries.append((bid, f"Exponential + Constant · 0–10 µs · {temp} K", rows))
             shorts[bid] = f"{first_run}–{first_run + 2}"
-            models[bid] = "Keren + Constant"
-            ranges[bid] = "0–12 µs"
+            models[bid] = "Exponential + Constant"
+            ranges[bid] = "0–10 µs"
             sections.append((f"{temp} K", tokens.GROUP_HEADER_BG, [bid], None))
 
         panel = FitParametersPanel()
@@ -119,7 +119,7 @@ class ParameterTrendingNarrowStripScenario(Scenario):
             model_names_by_id=models,
             fit_ranges_by_id=ranges,
             sections=sections,
-            select_id="llz-0",
+            select_id="scan-0",
         )
         _process_events_for(milliseconds=80)
         return _inspector_scroll_area(panel)

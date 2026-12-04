@@ -21,15 +21,8 @@ from asymmetry.gui.styles.widgets import SECTION_HEADER_OBJECT_NAME
 pytestmark = [pytest.mark.gui]
 
 _STEERING_POINTS = [
-    (44989, 1.00, 7.96, 0.15),
-    (44990, 0.75, 6.95, 0.15),
-    (44991, 0.50, 6.03, 0.15),
-    (44992, 0.25, 5.45, 0.15),
-    (44993, 0.00, 5.18, 0.15),
-    (44994, -0.25, 5.29, 0.15),
-    (44995, -0.50, 5.63, 0.15),
-    (44996, -0.75, 6.10, 0.15),
-    (44997, -1.00, 6.98, 0.15),
+    (1001 + idx, current, 6.0 + 3.0 * (current + 0.1) ** 2, 0.15)
+    for idx, current in enumerate((-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0))
 ]
 _STEERING_KEY = "custom:steering"
 
@@ -135,18 +128,18 @@ def test_emu_steering_plot_and_actions_fit_default_dock_width(
             "temperature": 295.0,
             "values": {"a0": a0},
             "errors": {"a0": a0_err},
-            "model_name": "Oscillatory (Ag mask)",
+            "model_name": "Oscillatory",
             "custom_values": {_STEERING_KEY: f"{current:.2f}"},
         }
         for run, current, a0, a0_err in _STEERING_POINTS
     ]
     panel.set_custom_x_fields([("Steering current (A)", _STEERING_KEY)])
     panel.load_representation_series(
-        [("emu-steering", "Oscillatory (Ag mask) · 0–15 µs · 44989–44997", rows)],
-        short_names_by_id={"emu-steering": "44989–44997"},
-        model_names_by_id={"emu-steering": "Oscillatory (Ag mask)"},
-        fit_ranges_by_id={"emu-steering": "0–15 µs"},
-        select_id="emu-steering",
+        [("steering-scan", "Oscillatory · 0–15 µs · 1001–1009", rows)],
+        short_names_by_id={"steering-scan": "1001–1009"},
+        model_names_by_id={"steering-scan": "Oscillatory"},
+        fit_ranges_by_id={"steering-scan": "0–15 µs"},
+        select_id="steering-scan",
     )
     idx = panel._x_combo.findData(_STEERING_KEY)
     panel._x_combo.setCurrentIndex(idx)
@@ -174,7 +167,7 @@ def test_emu_steering_plot_and_actions_fit_default_dock_width(
     _assert_actions_and_plot_visible(dock)
 
 
-def _load_thirteen_llz_series(panel, *, with_group_sections: bool) -> list[str]:
+def _load_thirteen_synthetic_series(panel, *, with_group_sections: bool) -> list[str]:
     entries = []
     shorts = {}
     models = {}
@@ -183,38 +176,38 @@ def _load_thirteen_llz_series(panel, *, with_group_sections: bool) -> list[str]:
     sections = []
     ids: list[str] = []
     for index in range(13):
-        temp = 160 + index * 20
-        first_run = 51341 + index * 3
-        bid = f"llz-{index}"
+        temp = 100 + index * 20
+        first_run = 2001 + index * 3
+        bid = f"scan-{index}"
         ids.append(bid)
         rows = [
             {
                 "run_number": first_run + offset,
                 "run_label": str(first_run + offset),
-                "field": float(offset * 5),
+                "field": float(offset * 10),
                 "temperature": float(temp),
                 "values": {
                     "A_1": 15.0,
                     "Delta": 0.3,
                     "nu": 0.2 + 0.05 * index,
                     "A_bg": 5.0,
-                    "B_L": float(offset * 5),
+                    "B_L": float(offset * 10),
                 },
                 "errors": {"A_1": 0.1, "Delta": 0.01, "nu": 0.02, "A_bg": 0.05, "B_L": 0.0},
             }
             for offset in range(3)
         ]
-        entries.append((bid, f"Keren + Constant · 0–12 µs · Al-LLZ {temp} K", rows))
+        entries.append((bid, f"Exponential + Constant · 0–10 µs · Scan {temp} K", rows))
         shorts[bid] = f"{first_run}–{first_run + 2}"
-        models[bid] = "Keren + Constant"
-        ranges[bid] = "0–12 µs"
+        models[bid] = "Exponential + Constant"
+        ranges[bid] = "0–10 µs"
         globals_by_id[bid] = {
             "A_1": {"value": 15.0},
             "Delta": {"value": 0.3},
             "nu": {"value": 0.2 + 0.05 * index},
             "A_bg": {"value": 5.0},
         }
-        sections.append((f"Al-LLZ {temp} K", tokens.GROUP_HEADER_BG, [bid], None))
+        sections.append((f"Scan {temp} K", tokens.GROUP_HEADER_BG, [bid], None))
     panel.load_representation_series(
         entries,
         short_names_by_id=shorts,
@@ -229,13 +222,13 @@ def _load_thirteen_llz_series(panel, *, with_group_sections: bool) -> list[str]:
 
 @pytest.mark.parametrize(("win_w", "win_h"), [(1280, 720), (1280, 800)])
 @pytest.mark.parametrize("with_group_sections", [True, False])
-def test_thirteen_llz_series_stay_single_row_and_keep_actions_and_plot_visible(
+def test_thirteen_series_stay_single_row_and_keep_actions_and_plot_visible(
     qapp: QApplication, win_w: int, win_h: int, with_group_sections: bool
 ) -> None:
-    """13 Al-LLZ series occupy one horizontally scrollable row; actions and plot stay visible."""
+    """13 series occupy one horizontally scrollable row; actions and plot stay visible."""
     window, dock = _open_parameters_dock(qapp, win_w, win_h)
     panel = window._fit_parameters_panel
-    ids = _load_thirteen_llz_series(panel, with_group_sections=with_group_sections)
+    ids = _load_thirteen_synthetic_series(panel, with_group_sections=with_group_sections)
     _settle(qapp)
 
     strip = panel._series_strip
@@ -281,35 +274,35 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
     panel = window._fit_parameters_panel
     rows = [
         {
-            "run_number": 51341 + i,
-            "run_label": str(51341 + i),
-            "field": float(i * 5),
-            "temperature": 160.0,
+            "run_number": 3001 + i,
+            "run_label": str(3001 + i),
+            "field": float(i * 10),
+            "temperature": 120.0,
             "values": {"nu": 0.2 + 0.05 * i},
             "errors": {"nu": 0.01},
         }
         for i in range(3)
     ]
-    long_custom = "Al-LLZ high-temperature calibration sweep 404 K"
+    long_custom = "Synthetic high-temperature calibration sweep 360 K"
     panel.load_representation_series(
         [
-            ("auto-1", "Keren + Constant · 0–12 µs · Al-LLZ 160 K", rows),
+            ("auto-1", "Exponential + Constant · 0–10 µs · Scan 120 K", rows),
             ("short-custom", "Cooldown", rows[:1]),
             ("long-custom", long_custom, rows),
         ],
         short_names_by_id={
-            "auto-1": "51341–51343",
+            "auto-1": "3001–3003",
             "short-custom": "Cooldown",
             "long-custom": long_custom,
         },
         model_names_by_id={
-            "auto-1": "Keren + Constant",
+            "auto-1": "Exponential + Constant",
             "short-custom": "Exponential",
-            "long-custom": "Keren + Constant",
+            "long-custom": "Exponential + Constant",
         },
         fit_ranges_by_id={
-            "auto-1": "0–12 µs",
-            "short-custom": "full",
+            "auto-1": "0–10 µs",
+            "short-custom": "",
             "long-custom": "0.1–10 µs",
         },
         stale_reasons={"long-custom": "Membership changed since last fit."},
@@ -318,11 +311,11 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
     _settle(qapp)
 
     auto_btn = panel._group_button_map["auto-1"]
-    assert auto_btn.text() == "51341–51343"
+    assert auto_btn.text() == "3001–3003"
     assert auto_btn.toolTip().splitlines() == [
-        "Keren + Constant · 0–12 µs · Al-LLZ 160 K",
-        "Model: Keren + Constant",
-        "Fit range: 0–12 µs",
+        "Exponential + Constant · 0–10 µs · Scan 120 K",
+        "Model: Exponential + Constant",
+        "Fit range: 0–10 µs",
         "Runs: 3",
         "Click to view this series · Shift+click to overlay it with the selected series.",
     ]
@@ -330,7 +323,7 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
     short_btn = panel._group_button_map["short-custom"]
     assert short_btn.text() == "Cooldown"
     assert "Model: Exponential" in short_btn.toolTip()
-    assert "Fit range: full" in short_btn.toolTip()
+    assert "Fit range:" not in short_btn.toolTip()
     assert "Runs: 1" in short_btn.toolTip()
 
     long_btn = panel._group_button_map["long-custom"]
@@ -339,7 +332,7 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
     assert long_btn.toolTip().splitlines() == [
         "Membership changed since last fit.",
         long_custom,
-        "Model: Keren + Constant",
+        "Model: Exponential + Constant",
         "Fit range: 0.1–10 µs",
         "Runs: 3",
         "Click to view this series · Shift+click to overlay it with the selected series.",
@@ -415,18 +408,18 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
     panel = window._fit_parameters_panel
     acq_rows = [
         {
-            "run_number": 51341,
-            "run_label": "51341",
+            "run_number": 3001,
+            "run_label": "3001",
             "field": 0.0,
-            "temperature": 160.0,
+            "temperature": 100.0,
             "values": {"nu": 0.2},
             "errors": {"nu": 0.01},
         },
         {
-            "run_number": 51343,
-            "run_label": "51343",
-            "field": 10.0,
-            "temperature": 160.0,
+            "run_number": 3003,
+            "run_label": "3003",
+            "field": 20.0,
+            "temperature": 100.0,
             "values": {"nu": 0.3},
             "errors": {"nu": 0.01},
         },
@@ -436,7 +429,7 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
             "run_number": i + 1,
             "is_acquisition": False,
             "field": 0.0,
-            "temperature": 160.0 + 20.0 * i,
+            "temperature": 100.0 + 20.0 * i,
             "values": {"nu": 0.2 + 0.05 * i},
             "errors": {"nu": 0.01},
         }
@@ -444,12 +437,12 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
     ]
     panel.load_representation_series(
         [
-            ("acq", "Keren + Constant · 0–12 µs", acq_rows),
+            ("acq", "Exponential + Constant · 0–10 µs", acq_rows),
             ("trend", "ν (shared)", shared_rows),
         ],
-        short_names_by_id={"acq": "51341–51343", "trend": "ν (shared)"},
-        model_names_by_id={"acq": "Keren + Constant", "trend": ""},
-        fit_ranges_by_id={"acq": "0–12 µs", "trend": ""},
+        short_names_by_id={"acq": "3001–3003", "trend": "ν (shared)"},
+        model_names_by_id={"acq": "Exponential + Constant", "trend": ""},
+        fit_ranges_by_id={"acq": "0–10 µs", "trend": ""},
         run_counts_by_id={"acq": 3, "trend": 4},
         select_id="acq",
     )
@@ -457,7 +450,7 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
 
     acq_tip = panel._group_button_map["acq"].toolTip()
     assert "Runs: 3" in acq_tip
-    assert "Fit range: 0–12 µs" in acq_tip
+    assert "Fit range: 0–10 µs" in acq_tip
 
     trend_tip = panel._group_button_map["trend"].toolTip()
     assert "Sources: 4" in trend_tip
@@ -466,7 +459,7 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
 
 
 def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> None:
-    """Auto-named chips sharing prefix and suffix must not collapse to identical text."""
+    """Colliding chips stay distinct across the whole section, including after elision."""
     window, _dock = _open_parameters_dock(qapp, 1280, 800)
     panel = window._fit_parameters_panel
 
@@ -476,7 +469,7 @@ def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> No
                 "run_number": run,
                 "run_label": str(run),
                 "field": 0.0,
-                "temperature": 160.0,
+                "temperature": 100.0,
                 "values": {"nu": 0.2},
                 "errors": {"nu": 0.01},
             }
@@ -485,12 +478,12 @@ def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> No
     # Case 1: shared prefix + shared " + Constant" suffix.
     panel.load_representation_series(
         [
-            ("exp", "Exponential + Constant · 51341–51343", row(51341)),
-            ("gauss", "Gaussian + Constant · 51341–51343", row(51341)),
+            ("exp", "Exponential + Constant · 3001–3003", row(3001)),
+            ("gauss", "Gaussian + Constant · 3001–3003", row(3001)),
         ],
         short_names_by_id={
-            "exp": "51341–51343 · Exponential + Constant",
-            "gauss": "51341–51343 · Gaussian + Constant",
+            "exp": "3001–3003 · Exponential + Constant",
+            "gauss": "3001–3003 · Gaussian + Constant",
         },
         select_id="exp",
     )
@@ -503,12 +496,12 @@ def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> No
     # Case 2: shared prefix + shared "–10 µs" suffix.
     panel.load_representation_series(
         [
-            ("w1", "Keren · 0.015–10 µs", row(51341)),
-            ("w2", "Keren · 0.025–10 µs", row(51341)),
+            ("w1", "Exponential · 0.015–10 µs", row(3001)),
+            ("w2", "Exponential · 0.025–10 µs", row(3001)),
         ],
         short_names_by_id={
-            "w1": "51341–51343 · 0.015–10 µs",
-            "w2": "51341–51343 · 0.025–10 µs",
+            "w1": "3001–3003 · 0.015–10 µs",
+            "w2": "3001–3003 · 0.025–10 µs",
         },
         select_id="w1",
     )
@@ -517,6 +510,21 @@ def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> No
     w2_text = panel._group_button_map["w2"].text()
     assert w1_text != w2_text
     assert "0.015" in w1_text and "0.025" in w2_text
+
+    # Case 3: section-wide uniqueness when an ordinal name already exists ("Cool (1)").
+    panel.load_representation_series(
+        [
+            ("c1", "Cool A", row(3001)),
+            ("c2", "Cool B", row(3002)),
+            ("c3", "Cool (1)", row(3003)),
+        ],
+        short_names_by_id={"c1": "Cool", "c2": "Cool", "c3": "Cool (1)"},
+        select_id="c1",
+    )
+    _settle(qapp)
+    texts = [panel._group_button_map[key].text() for key in ("c1", "c2", "c3")]
+    assert len(set(texts)) == 3
+    assert texts[2] == "Cool (1)"
 
 
 @pytest.mark.parametrize("load_before_show", [False, True])
@@ -528,11 +536,11 @@ def test_initial_offscreen_active_chip_is_revealed_after_layout(
     shorts = {}
     for index in range(20):
         bid = f"s{index}"
-        r0 = 60000 + index * 3
+        r0 = 4001 + index * 3
         entries.append(
             (
                 bid,
-                f"Keren · 0–12 µs · {r0}–{r0 + 2}",
+                f"Exponential · 0–10 µs · {r0}–{r0 + 2}",
                 [
                     {
                         "run_number": r0,
@@ -572,11 +580,40 @@ def test_initial_offscreen_active_chip_is_revealed_after_layout(
         assert vp.rect().contains(last_chip.mapTo(vp, pt))
 
 
+def test_shift_click_overlay_preserves_strip_scroll_position(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Shift+clicking a far-right chip to overlay must not snap scroll back to the active chip."""
+    window, _dock = _open_parameters_dock(qapp, 1280, 720)
+    panel = window._fit_parameters_panel
+    ids = _load_thirteen_synthetic_series(panel, with_group_sections=True)
+    _settle(qapp)
+
+    strip = panel._series_strip
+    bar = strip.horizontalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum())
+    _settle(qapp)
+    scrolled = bar.value()
+    assert scrolled > 0
+
+    monkeypatch.setattr(
+        "asymmetry.gui.panels.fit_parameters_panel.QApplication.keyboardModifiers",
+        lambda: Qt.KeyboardModifier.ShiftModifier,
+    )
+    panel._group_button_map[ids[-1]].click()
+    _settle(qapp)
+
+    assert panel._active_group_id == ids[0]
+    assert panel._group_button_map[ids[-1]].isChecked()
+    assert bar.value() == scrolled
+
+
 def test_series_chip_strip_scrolls_on_touchpad_pixel_delta(qapp: QApplication) -> None:
     """Touchpad wheel events carrying pixelDelta (with zero angleDelta) scroll horizontally."""
     window, _dock = _open_parameters_dock(qapp, 1280, 720)
     panel = window._fit_parameters_panel
-    _load_thirteen_llz_series(panel, with_group_sections=True)
+    _load_thirteen_synthetic_series(panel, with_group_sections=True)
     _settle(qapp)
 
     strip = panel._series_strip
