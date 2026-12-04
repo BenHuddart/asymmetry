@@ -19,6 +19,7 @@ The dialog has three sections arranged horizontally:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt
@@ -58,6 +59,7 @@ from asymmetry.core.instruments.readouts import layout_for_readout_set, readout_
 from asymmetry.core.transform.grouping import format_detector_list, parse_group_detectors
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.metrics import field_width_for, row_height
+from asymmetry.gui.utils.grouping_hint import format_detector_layout_grouping_hint
 from asymmetry.gui.widgets.detector_schematic import _GROUP_COLOURS, DetectorSchematicWidget
 
 __all__ = ["DetectorLayoutDialog"]
@@ -114,6 +116,7 @@ class DetectorLayoutDialog(QDialog):
         excluded_detectors: list[int] | None = None,
         projections: list[dict] | None = None,
         field_direction: str | None = None,
+        field_metadata: Mapping[str, Any] | None = None,
         n_histograms: int | None = None,
         readout_set: str | None = None,
         parent: QWidget | None = None,
@@ -128,8 +131,9 @@ class DetectorLayoutDialog(QDialog):
             instrument.n_detectors if n_histograms is None else n_histograms
         )
         # Applied-field geometry of the loaded run (metadata["field_direction"]):
-        # used to nudge transverse-field data off a longitudinal preset.
+        # used to nudge transverse-tagged data off a longitudinal preset.
         self._field_direction = field_direction
+        self._field_metadata = field_metadata
         self._forward_group = forward_group
         self._backward_group = backward_group
         # Declared projections (multi-projection presets). Seeded from the
@@ -689,9 +693,11 @@ class DetectorLayoutDialog(QDialog):
             if idx >= 0:
                 self._preset_combo.setCurrentIndex(idx)
         self._tf_hint_label.setText(
-            f"Transverse-field run: the current grouping washes out the "
-            f"precession. ‘{recommended}’ is recommended — click "
-            f"Apply Grouping."
+            format_detector_layout_grouping_hint(
+                recommended,
+                metadata=self._field_metadata,
+                field_direction=self._field_direction,
+            )
         )
         self._tf_hint_label.setVisible(True)
 

@@ -308,6 +308,9 @@ class _StubPlotPanel(QWidget):
     def reset_view_limits(self):
         return
 
+    def set_grouping_hint(self, text: str | None) -> None:
+        self.grouping_hint = text
+
 
 class _StubLogPanel(QWidget):
     entry_count_changed = Signal(int)

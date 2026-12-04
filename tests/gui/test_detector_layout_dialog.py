@@ -216,9 +216,26 @@ class TestTransverseFieldNudge:
             field_direction="Transverse",
         )
         assert dlg._tf_hint_label.isVisibleTo(dlg)
-        assert self._RECOMMENDED in dlg._tf_hint_label.text()
+        assert dlg._tf_hint_label.text() == (
+            f"File tag: Transverse · If transverse, consider {self._RECOMMENDED}. "
+            "Click Apply Grouping."
+        )
         # Recommended preset pre-selected so applying it is one click.
         assert dlg._preset_combo.currentText() == self._RECOMMENDED
+
+    def test_tf_file_state_metadata_is_attributed_in_dialog_hint(self, qapp):
+        layout = get_instrument_layout("HiFi")
+        dlg = DetectorLayoutDialog(
+            layout,
+            groups={1: list(range(1, 33)), 2: list(range(33, 65))},
+            initial_preset_name="Longitudinal",
+            field_direction="Transverse",
+            field_metadata={"field_state": "TF", "field_direction": "Transverse"},
+        )
+        assert dlg._tf_hint_label.isVisibleTo(dlg)
+        assert dlg._tf_hint_label.text() == (
+            "File tag: TF · If transverse, consider Transverse (Vector). Click Apply Grouping."
+        )
 
     def test_no_field_direction_does_not_nudge(self, qapp):
         layout = get_instrument_layout("GPS")

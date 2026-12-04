@@ -597,27 +597,43 @@ longitudinal default then produces a flat, noise-only asymmetry, and the run
 can look empty even though the signal is there in the raw counts on a different
 detector pairing.
 
-To keep that from reading as "no signal", a run whose field geometry is
+To keep that from reading as "no signal", a run whose recorded field geometry is
 transverse but whose current grouping is not the recommended transverse preset
 shows a dismissable amber bar across the top of both the time-domain and
 Fourier plots:
 
-   *Transverse-field run: the current grouping washes out the precession.*
-   *Open Grouping… and apply ‘<preset>’.*
+   *File tag: TF · If transverse, consider Transverse (Vector). Open Grouping…*
+
+The leading label identifies the recorded geometry tag from the file — for
+example ``File tag: TF`` from an ISIS NeXus ``sample/magnetic_field_state``
+header, or ``File tag: Transverse`` when a PSI or ROOT header supplies a
+transverse text token without a structured state code (or
+``Field geometry: Transverse`` when the geometry was selected in the Fit Wizard
+rather than read from the file). Because instrument headers can retain a
+``TF`` tag on zero-field or longitudinal measurements, the suggestion is
+phrased conditionally and never changes the imported metadata.
+
+.. figure:: /_generated/screenshots/grouping_hint_banner.png
+   :width: 100%
+   :alt: Main window showing the amber grouping advisory bar reading "File tag: TF · If transverse, consider Transverse (Vector). Open Grouping…" above a time-domain plot.
+
+   The plot advisory bar on a synthetic 64-channel HiFi run whose file header
+   carries a ``TF`` tag while reduced on the ``Longitudinal`` preset.
 
 The named preset is the instrument's recommended transverse arrangement —
 ``Transverse (Vector)`` on HiFi and MuSR, ``Spin-rotated (B+U/F+D)`` on PSI GPS,
 **Per-octant** on the full HAL-9500 readout, and **Transverse (opposed pairs)**
 on its nine-channel forward-ring readout. **Open Grouping…** opens the Grouping
-window on the current run so you can apply the preset; the same nudge also appears inside
-the Grouping window itself, pointing at the Detector Layout editor. Applying the
-recommended preset clears the bar automatically. The **✕** dismisses it for that
-run only — a different transverse run still nudges, and a re-displayed dismissed
-run stays quiet.
+window on the current run so you can review or apply the preset; opening the
+Detector Layout editor shows the same conditional advisory
+(*File tag: <tag> · If transverse, consider <preset>. Click Apply Grouping.*).
+Applying the recommended preset clears the bar automatically. The **✕**
+dismisses it for that run only — a different transverse-tagged run still
+nudges, and a re-displayed dismissed run stays quiet.
 
-The recommendation uses the recorded field geometry (``field_direction``) and
-requires a matched detector acquisition. Use **Open Grouping…** to review or
-apply the preset.
+The recommendation uses the recorded field geometry (``field_direction`` and
+``field_state``) and requires a matched detector acquisition. Use
+**Open Grouping…** to review or apply the preset.
 
 .. _Editing target follows selection:
 

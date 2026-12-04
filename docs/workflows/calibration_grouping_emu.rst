@@ -70,10 +70,10 @@ run assigned to the profile follows the settings you build below.
 Step 2 — Open the Grouping window
 -----------------------------------
 
-The file for ``MUSR00044989`` records a transverse field direction. With the
-longitudinal grouping shown below, the main plot's amber banner begins with
-“Transverse-field run: the current grouping washes out the precession.” Keep
-this grouping for the example.
+The file for ``MUSR00044989`` carries a ``TF`` field-state tag. With the
+longitudinal grouping shown below, the main plot's amber banner reads
+“File tag: TF · If transverse, consider Transverse (Vector). Open Grouping…”.
+Keep this grouping for the example.
 
 Click **Grouping** on the toolbar (or **Analysis → Grouping…**) and create
 a profile for the instrument (or pick an existing one). The window is the
