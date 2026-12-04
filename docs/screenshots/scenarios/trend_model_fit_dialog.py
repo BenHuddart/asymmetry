@@ -108,6 +108,20 @@ class TrendModelFitDialogScenario(Scenario):
         ):
             raise RuntimeError("The weighted trend result must show the default 99.9 % confidence")
 
+        viewport = dialog._left_scroll.viewport()
+        vp_h = viewport.height()
+        run_btn = dialog._range_cards[0]._run_button
+        run_top = run_btn.mapTo(viewport, run_btn.rect().topLeft()).y()
+        run_bot = run_btn.mapTo(viewport, run_btn.rect().bottomRight()).y()
+        table_top = dialog._param_table.mapTo(viewport, dialog._param_table.rect().topLeft()).y()
+        table_bot = dialog._param_table.mapTo(
+            viewport, dialog._param_table.rect().bottomRight()
+        ).y()
+        if not (0 <= run_top and run_bot <= vp_h and 0 <= table_top and table_bot <= vp_h):
+            raise RuntimeError(
+                f"{self.name}: Run Fit and the coefficient table must be visible without scrolling"
+            )
+
         pix = dialog.grab()
         out_path = ctx.output_dir / f"{self.name}.png"
         out_path.parent.mkdir(parents=True, exist_ok=True)

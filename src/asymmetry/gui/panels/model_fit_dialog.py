@@ -11,7 +11,7 @@ from html import escape
 
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QDoubleValidator
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -37,9 +36,7 @@ from asymmetry.core.fitting.composite import QUADRATURE_OPERATOR, UnknownCompone
 from asymmetry.core.fitting.experiment_design import (
     NextPointSuggestion,
     SuggestionCalibration,
-    aic_weights,
     calibrate_suggestion,
-    cost_weighted_utility,
     suggest_discriminating_point,
     suggest_next_point,
 )
@@ -70,6 +67,15 @@ from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConven
 from asymmetry.core.fitting.seeding import seed_trend_parameters
 from asymmetry.core.fitting.trend_result import resolve_trend_weights
 from asymmetry.gui.fit_settings import fit_quality_confidence
+from asymmetry.gui.panels.model_fit_planning import (
+    build_suggest_section,
+    format_compare_candidates,
+    format_discrimination_result,
+    format_suggest_conversion_line,
+    format_suggest_result,
+    parse_cost_model,
+    weighted_display_curve,
+)
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.widgets import (
     RESULT_BOX_NEUTRAL_STYLE,
@@ -93,7 +99,6 @@ from asymmetry.gui.utils.formatting import (
     split_axis_label,
     trend_coefficient_axis_unit,
 )
-from asymmetry.gui.widgets.axis_limits import FloatLimitField
 from asymmetry.gui.widgets.function_builder.dialog import (
     FunctionBuilderDialog,
     make_component_expression_parser,
@@ -737,12 +742,11 @@ class ModelFitDialog(QDialog):
         # header lives INSIDE the section container (above ``_ranges_host``), so a
         # ``_rebuild_ranges_ui`` clear_layout of ``_ranges_host`` never destroys it.
         #
-        # ONE merged "Fit ranges" section (Step 2): the RangeCard stack + "Add
-        # Range" button sit on top, then the "Selected range" fit-region editor
-        # (the included-interval rows + "Exclude region…"), Guess row,
-        # formula/result boxes, param table) directly below. The card IS the
-        # range selector — clicking a card activates it and the details pane
-        # below follows via ``_set_active_range``.
+        # Vertical flow keeps primary fitting controls visible without scrolling:
+        # active range card (with Run Fit / Edit Model) -> Selected range fit
+        # region -> formula, Guess seeds, and editable coefficient table ->
+        # fit progress & result box -> optional Suggest next point / Compare
+        # against planning controls.
         params_group, params_layout = make_section("Fit ranges")
 
         self._ranges_host = QVBoxLayout()
@@ -753,35 +757,40 @@ class ModelFitDialog(QDialog):
         add_btn = QPushButton("Add Range")
         add_btn.clicked.connect(self._add_range)
         add_row.addWidget(add_btn)
-        add_row.addStretch()
-        params_layout.addLayout(add_row)
-
-        self._range_hint_label = QLabel("Editing the highlighted range.")
-        params_layout.addWidget(self._range_hint_label)
-
-        # P6: the plot's drag-to-add / click-to-select gestures are the least
-        # discoverable part of this dialog, so spell them out in a muted,
-        # always-visible hint beside the range controls they affect.
+        # Keep the plot-gesture discoverability hint beside Add Range so it
+        # stays visible without pushing the editable coefficient table down.
         self._empty_state_hint_label = QLabel(
             "Drag on the plot to add a fit range, or click a range to edit it."
         )
+        self._empty_state_hint_label.setWordWrap(True)
         self._empty_state_hint_label.setStyleSheet(f"color: {tokens.TEXT_MUTED}; font-size: 11px;")
-        params_layout.addWidget(self._empty_state_hint_label)
+        add_row.addWidget(self._empty_state_hint_label, 1)
+        params_layout.addLayout(add_row)
 
         # ── Fit region for the ACTIVE range (contract C-REGIONROW) ────────────
         # A flat "Selected range" BENCH sub-header separates the card stack /
-        # Add-Range controls ABOVE from the fit-region editor BELOW (P1
-        # grouping). The fit region is ONE region the user sculpts by carving
-        # gaps out of it: it is shown as a list of the included intervals it is
-        # made of. Editing a spin, removing an interval, or "Exclude region…"
-        # all funnel through set_included_intervals (the single storage source
-        # of truth) so a down-to-1 result collapses back to a plain range.
+        # Add-Range controls ABOVE from the fit-region editor BELOW. Editing a
+        # spin, removing an interval, or "Exclude region…" all funnel through
+        # set_included_intervals (the single storage source of truth) so a
+        # down-to-1 result collapses back to a plain range.
         region_section, region_layout = make_section("Selected range")
         params_layout.addWidget(region_section)
 
+        # Pair the "Fit region" label with "Exclude region…" on one compact row
+        # so single-interval regions stay tight above the editable coefficients.
+        region_header_row = QHBoxLayout()
         region_label = QLabel("Fit region")
         region_label.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
-        region_layout.addWidget(region_label)
+        region_header_row.addWidget(region_label)
+        region_header_row.addStretch()
+        self._exclude_region_btn = QPushButton("Exclude region…")
+        self._exclude_region_btn.setToolTip(
+            "Carve a gap out of the fit region (or drag across a region on the "
+            "plot). The remaining included intervals are listed below."
+        )
+        self._exclude_region_btn.clicked.connect(self._on_exclude_region_clicked)
+        region_header_row.addWidget(self._exclude_region_btn)
+        region_layout.addLayout(region_header_row)
 
         # The interval rows are rebuilt in place by _rebuild_fit_region_rows on
         # every active-range / interval change; each row is [Interval N] [min]
@@ -792,22 +801,11 @@ class ModelFitDialog(QDialog):
         self._region_rows_layout.setSpacing(2)
         region_layout.addWidget(self._region_rows_block)
 
-        # "Exclude region…" is the ONLY region action — there is deliberately no
-        # "+ Add interval". Carving is what splits the one region into multiple
-        # included intervals.
-        exclude_row = QHBoxLayout()
-        self._exclude_region_btn = QPushButton("Exclude region…")
-        self._exclude_region_btn.setToolTip(
-            "Carve a gap out of the fit region (or drag across a region on the "
-            "plot). The remaining included intervals are listed above."
-        )
-        self._exclude_region_btn.clicked.connect(self._on_exclude_region_clicked)
-        exclude_row.addWidget(self._exclude_region_btn)
-        exclude_row.addStretch()
-        region_layout.addLayout(exclude_row)
+        self._formula_box, self._formula_label = make_formula_box()
+        params_layout.addWidget(self._formula_box)
 
-        # "Guess seeds" (item 3.3): user-initiated, off-thread data-aware seeding
-        # of the ACTIVE range's free parameters. Never fires automatically — the
+        # "Guess seeds": user-initiated, off-thread data-aware seeding of the
+        # ACTIVE range's free parameters. Never fires automatically — the
         # seed-preserve behaviour is pinned by test_model_fit_seed_preserve.py.
         guess_row = QHBoxLayout()
         self._guess_seeds_btn = QPushButton("Guess seeds")
@@ -824,13 +822,25 @@ class ModelFitDialog(QDialog):
         guess_row.addStretch()
         params_layout.addLayout(guess_row)
 
-        self._formula_box, self._formula_label = make_formula_box()
-        params_layout.addWidget(self._formula_box)
+        self._range_hint_label = QLabel("Editing the highlighted range.")
+        params_layout.addWidget(self._range_hint_label)
 
-        # Result box (item 4.3): the χ² + quality lines live inside a BENCH
-        # result frame so a successful fit tints green inline — replacing the
-        # per-fit "Fit complete" modal. The tint is swapped in _select_range
-        # based on the active range's result state.
+        self._param_table = QTableWidget(0, 6)
+        self._param_table.setHorizontalHeaderLabels(
+            ["Name", "Value", "Min", "Max", "Fixed", "Error"]
+        )
+        apply_param_table_style(self._param_table)
+        self._param_table.itemChanged.connect(self._on_param_table_edited)
+        params_layout.addWidget(self._param_table)
+
+        self._fit_progress_label = QLabel("")
+        self._fit_progress_label.setStyleSheet(f"color: {tokens.WARN};")
+        self._fit_progress_label.setVisible(False)
+        params_layout.addWidget(self._fit_progress_label)
+
+        # Result box: the χ² + quality lines live inside a BENCH result frame so
+        # a successful fit tints green inline. Sits immediately below the
+        # editable coefficients and above optional measurement planning.
         self._result_box = QFrame()
         self._result_box.setObjectName(RESULT_BOX_OBJECT_NAME)
         self._result_box.setStyleSheet(RESULT_BOX_NEUTRAL_STYLE)
@@ -849,21 +859,8 @@ class ModelFitDialog(QDialog):
 
         params_layout.addWidget(self._result_box)
 
-        self._fit_progress_label = QLabel("")
-        self._fit_progress_label.setStyleSheet(f"color: {tokens.WARN};")
-        self._fit_progress_label.setVisible(False)
-        params_layout.addWidget(self._fit_progress_label)
-
         self._suggest_section = self._build_suggest_section()
         params_layout.addWidget(self._suggest_section)
-
-        self._param_table = QTableWidget(0, 6)
-        self._param_table.setHorizontalHeaderLabels(
-            ["Name", "Value", "Min", "Max", "Fixed", "Error"]
-        )
-        apply_param_table_style(self._param_table)
-        self._param_table.itemChanged.connect(self._on_param_table_edited)
-        params_layout.addWidget(self._param_table)
 
         left_layout.addWidget(params_group)
 
@@ -2106,185 +2103,43 @@ class ModelFitDialog(QDialog):
     # suggestion itself runs on the GUI thread (milliseconds); only the
     # Monte-Carlo calibration pass runs off-thread via self._tasks.
 
-    def _build_suggest_section(self) -> QFrame:
+    def _build_suggest_section(self) -> QWidget:
         """Build the "Suggest next point" group; returns its outer container."""
-        section, layout = make_section("Suggest next point")
-
-        self._suggest_disabled_hint = QLabel("")
-        self._suggest_disabled_hint.setWordWrap(True)
-        self._suggest_disabled_hint.setStyleSheet(f"color: {tokens.TEXT_MUTED}; font-size: 11px;")
-        layout.addWidget(self._suggest_disabled_hint)
-
-        target_row = QHBoxLayout()
-        target_row.addWidget(QLabel("Target:"))
-        self._suggest_target_combo = QComboBox()
-        self._suggest_target_combo.setToolTip(
-            "The parameter to minimise the posterior uncertainty of (c-optimal), "
-            "or the whole covariance ellipsoid (D-optimal, all parameters)."
+        widgets = build_suggest_section(
+            self,
+            x_min_data=self._x_min_data,
+            x_max_data=self._x_max_data,
+            on_target_changed=self._on_suggest_target_changed,
+            on_conversion_changed=self._on_suggest_conversion_changed,
+            on_cost_weight_toggled=self._on_cost_weight_toggled,
+            on_cost_field_changed=self._on_cost_field_changed,
+            on_suggest_clicked=self._on_suggest_clicked,
+            on_compare_model_changed=self._on_compare_model_combo_changed,
+            on_compare_edit_clicked=self._on_compare_edit_clicked,
+            on_compare_fit_clicked=self._on_compare_fit_clicked,
         )
-        self._suggest_target_combo.currentIndexChanged.connect(self._on_suggest_target_changed)
-        target_row.addWidget(self._suggest_target_combo, 1)
-        layout.addLayout(target_row)
-
-        goal_row = QHBoxLayout()
-        goal_row.addWidget(QLabel("Precision goal:"))
-        self._suggest_goal_edit = QLineEdit()
-        self._suggest_goal_edit.setPlaceholderText("e.g. 0.1")
-        self._suggest_goal_edit.setValidator(QDoubleValidator(0.0, 1.0e12, 12, self))
-        self._suggest_goal_edit.setToolTip(
-            "Optional target sigma for the selected parameter (same units). "
-            "Solves for the event-count factor needed at the suggested x; "
-            "only meaningful for a single-parameter (c-optimal) target."
-        )
-        goal_row.addWidget(self._suggest_goal_edit, 1)
-        layout.addLayout(goal_row)
-
-        range_row = QHBoxLayout()
-        range_row.addWidget(QLabel("Candidate range:"))
-        # Seeded from the measured x span, which is fixed for the dialog's
-        # lifetime (the series is passed at construction) — users widen it to
-        # allow extrapolated suggestions.
-        self._suggest_min_field = FloatLimitField(
-            self._x_min_data, value_range=(-1e12, 1e12), decimals=6
-        )
-        self._suggest_max_field = FloatLimitField(
-            self._x_max_data, value_range=(-1e12, 1e12), decimals=6
-        )
-        range_row.addWidget(self._suggest_min_field)
-        range_row.addWidget(QLabel("–"))
-        range_row.addWidget(self._suggest_max_field)
-        range_row.addStretch()
-        layout.addLayout(range_row)
-
-        rate_row = QHBoxLayout()
-        rate_row.addWidget(QLabel("Typical run (Mevents):"))
-        self._suggest_typical_run_edit = QLineEdit()
-        self._suggest_typical_run_edit.setPlaceholderText("optional")
-        self._suggest_typical_run_edit.setValidator(QDoubleValidator(0.0, 1.0e12, 6, self))
-        self._suggest_typical_run_edit.setToolTip(
-            "Display-only: your instrument's typical run size, used to convert "
-            "the events factor into an approximate Mevents figure."
-        )
-        self._suggest_typical_run_edit.textChanged.connect(self._on_suggest_conversion_changed)
-        rate_row.addWidget(self._suggest_typical_run_edit)
-        rate_row.addWidget(QLabel("Rate (Mevents/h):"))
-        self._suggest_rate_edit = QLineEdit()
-        self._suggest_rate_edit.setPlaceholderText("optional")
-        self._suggest_rate_edit.setValidator(QDoubleValidator(0.0, 1.0e12, 6, self))
-        self._suggest_rate_edit.setToolTip(
-            "Display-only: your instrument's count rate, used to additionally "
-            "show an equivalent counting time. Never affects the computation."
-        )
-        self._suggest_rate_edit.textChanged.connect(self._on_suggest_conversion_changed)
-        rate_row.addWidget(self._suggest_rate_edit)
-        layout.addLayout(rate_row)
-
-        # ── Cost weighting (Phase 3, §8.2) ────────────────────────────────────
-        # Off by default; a compact grid of four fields beneath the rate row.
-        self._cost_weight_check = QCheckBox("Weight by measurement cost")
-        self._cost_weight_check.setToolTip(
-            "Weight the displayed utility curve(s) by a crude movement/counting "
-            "cost model (TAS-AI's IG^0.7 / time): utility**0.7 / (count_time + "
-            "move_time(x)). Recomputes best_x as the argmax of the weighted "
-            "curve; the analytic post-sigma/events figures still refer to the "
-            "unweighted point, so they are dropped from the result line when "
-            "the weighted peak differs."
-        )
-        self._cost_weight_check.toggled.connect(self._on_cost_weight_toggled)
-        layout.addWidget(self._cost_weight_check)
-
-        cost_row = QHBoxLayout()
-        cost_row.addWidget(QLabel("Count time/pt (h):"))
-        self._cost_count_time_edit = QLineEdit()
-        self._cost_count_time_edit.setValidator(QDoubleValidator(0.0, 1.0e12, 6, self))
-        self._cost_count_time_edit.setPlaceholderText("e.g. 2")
-        cost_row.addWidget(self._cost_count_time_edit)
-        cost_row.addWidget(QLabel("Move up (h/+1x):"))
-        self._cost_up_rate_edit = QLineEdit()
-        self._cost_up_rate_edit.setValidator(QDoubleValidator(0.0, 1.0e12, 6, self))
-        self._cost_up_rate_edit.setPlaceholderText("e.g. 0.1")
-        cost_row.addWidget(self._cost_up_rate_edit)
-        cost_row.addWidget(QLabel("Move down (h/-1x):"))
-        self._cost_down_rate_edit = QLineEdit()
-        self._cost_down_rate_edit.setValidator(QDoubleValidator(0.0, 1.0e12, 6, self))
-        self._cost_down_rate_edit.setPlaceholderText("e.g. 0.1")
-        cost_row.addWidget(self._cost_down_rate_edit)
-        cost_row.addWidget(QLabel("Current x:"))
-        self._cost_current_x_edit = QLineEdit()
-        self._cost_current_x_edit.setValidator(QDoubleValidator(-1.0e12, 1.0e12, 6, self))
-        cost_row.addWidget(self._cost_current_x_edit)
-        layout.addLayout(cost_row)
-        for edit in (
-            self._cost_count_time_edit,
-            self._cost_up_rate_edit,
-            self._cost_down_rate_edit,
-            self._cost_current_x_edit,
-        ):
-            edit.textChanged.connect(self._on_cost_field_changed)
+        self._suggest_disabled_hint = widgets.disabled_hint
+        self._suggest_target_combo = widgets.target_combo
+        self._suggest_goal_edit = widgets.goal_edit
+        self._suggest_min_field = widgets.min_field
+        self._suggest_max_field = widgets.max_field
+        self._suggest_typical_run_edit = widgets.typical_run_edit
+        self._suggest_rate_edit = widgets.rate_edit
+        self._cost_weight_check = widgets.cost_weight_check
+        self._cost_count_time_edit = widgets.cost_count_time_edit
+        self._cost_up_rate_edit = widgets.cost_up_rate_edit
+        self._cost_down_rate_edit = widgets.cost_down_rate_edit
+        self._cost_current_x_edit = widgets.cost_current_x_edit
+        self._suggest_btn = widgets.suggest_btn
+        self._suggest_result_label = widgets.result_label
+        self._suggest_warning_label = widgets.warning_label
+        self._compare_model_combo = widgets.compare_model_combo
+        self._compare_edit_btn = widgets.compare_edit_btn
+        self._compare_fit_btn = widgets.compare_fit_btn
+        self._compare_candidates_label = widgets.compare_candidates_label
+        self._discrimination_result_label = widgets.discrimination_result_label
         self._on_cost_weight_toggled(False)
-
-        button_row = QHBoxLayout()
-        self._suggest_btn = QPushButton("Suggest")
-        self._suggest_btn.clicked.connect(self._on_suggest_clicked)
-        button_row.addWidget(self._suggest_btn)
-        button_row.addStretch()
-        layout.addLayout(button_row)
-
-        self._suggest_result_label = QLabel("")
-        self._suggest_result_label.setTextFormat(Qt.TextFormat.RichText)
-        self._suggest_result_label.setWordWrap(True)
-        layout.addWidget(self._suggest_result_label)
-
-        self._suggest_warning_label = QLabel("")
-        self._suggest_warning_label.setTextFormat(Qt.TextFormat.RichText)
-        self._suggest_warning_label.setWordWrap(True)
-        self._suggest_warning_label.setVisible(False)
-        layout.addWidget(self._suggest_warning_label)
-
-        # ── "Compare against" discrimination subsection (Phase 3, §8.1) ───────
-        compare_section, compare_layout = make_section("Compare against")
-        layout.addWidget(compare_section)
-
-        compare_row = QHBoxLayout()
-        compare_row.addWidget(QLabel("Model:"))
-        self._compare_model_combo = QComboBox()
-        self._compare_model_combo.setToolTip(
-            "Quick-pick a single alternative component, or use Edit… to build a "
-            "composite model the same way the primary model is built."
-        )
-        self._compare_model_combo.currentIndexChanged.connect(self._on_compare_model_combo_changed)
-        compare_row.addWidget(self._compare_model_combo, 1)
-        self._compare_edit_btn = QPushButton("Edit…")
-        self._compare_edit_btn.setToolTip(
-            "Open the same model-builder dialog used for the primary model to "
-            "compose the alternative candidate."
-        )
-        self._compare_edit_btn.clicked.connect(self._on_compare_edit_clicked)
-        compare_row.addWidget(self._compare_edit_btn)
-        compare_layout.addLayout(compare_row)
-
-        compare_button_row = QHBoxLayout()
-        self._compare_fit_btn = QPushButton("Fit && compare")
-        self._compare_fit_btn.setToolTip(
-            "Fit the alternative model over the same masked data as the active "
-            "range's fit, off-thread, and add it to the candidate list below."
-        )
-        self._compare_fit_btn.clicked.connect(self._on_compare_fit_clicked)
-        compare_button_row.addWidget(self._compare_fit_btn)
-        compare_button_row.addStretch()
-        compare_layout.addLayout(compare_button_row)
-
-        self._compare_candidates_label = QLabel("")
-        self._compare_candidates_label.setTextFormat(Qt.TextFormat.RichText)
-        self._compare_candidates_label.setWordWrap(True)
-        compare_layout.addWidget(self._compare_candidates_label)
-
-        self._discrimination_result_label = QLabel("")
-        self._discrimination_result_label.setTextFormat(Qt.TextFormat.RichText)
-        self._discrimination_result_label.setWordWrap(True)
-        compare_layout.addWidget(self._discrimination_result_label)
-
-        return section
+        return widgets.section
 
     def _suggest_disabled_reason(self, idx: int | None) -> str | None:
         """Return why the section is disabled for range *idx*, or None if enabled."""
@@ -2532,56 +2387,18 @@ class ModelFitDialog(QDialog):
     # point) is dropped whenever the weighted argmax differs.
 
     def _read_cost_model(self) -> tuple[float, float, float, float] | None:
-        """Return (count_time, up_rate, down_rate, x_current) iff valid+enabled.
-
-        Validated here (not in core): count_time > 0, rates >= 0, x_current
-        finite. Invalid/incomplete input means "not applied" — the caller
-        falls back to the unweighted curve, matching the core's own silent
-        no-op guard in ``cost_weighted_utility``.
-        """
-        if not self._cost_weight_check.isChecked():
-            return None
-        try:
-            count_time = float(self._cost_count_time_edit.text())
-            up_rate = float(self._cost_up_rate_edit.text())
-            down_rate = float(self._cost_down_rate_edit.text())
-            x_current = float(self._cost_current_x_edit.text())
-        except ValueError:
-            return None
-        if not (
-            np.isfinite(count_time)
-            and np.isfinite(up_rate)
-            and np.isfinite(down_rate)
-            and np.isfinite(x_current)
-        ):
-            return None
-        if count_time <= 0.0 or up_rate < 0.0 or down_rate < 0.0:
-            return None
-        return count_time, up_rate, down_rate, x_current
+        """Return (count_time, up_rate, down_rate, x_current) iff valid+enabled."""
+        return parse_cost_model(
+            enabled=self._cost_weight_check.isChecked(),
+            count_time_text=self._cost_count_time_edit.text(),
+            up_rate_text=self._cost_up_rate_edit.text(),
+            down_rate_text=self._cost_down_rate_edit.text(),
+            current_x_text=self._cost_current_x_edit.text(),
+        )
 
     def _display_curve(self, suggestion: NextPointSuggestion) -> tuple[np.ndarray, float, bool]:
-        """Return (utility_for_display, best_x_for_display, cost_weighted).
-
-        Applies the cost model to ``suggestion.utility`` when enabled+valid;
-        otherwise returns the suggestion's own curve/best_x unchanged.
-        """
-        cost = self._read_cost_model()
-        if cost is None or suggestion.x_candidates.size == 0:
-            return suggestion.utility, suggestion.best_x, False
-        count_time, up_rate, down_rate, x_current = cost
-        weighted = cost_weighted_utility(
-            suggestion.x_candidates,
-            suggestion.utility,
-            x_current,
-            count_time=count_time,
-            up_rate=up_rate,
-            down_rate=down_rate,
-        )
-        if not np.any(np.isfinite(weighted)):
-            return suggestion.utility, suggestion.best_x, False
-        best_idx = int(np.nanargmax(weighted))
-        weighted_best_x = float(suggestion.x_candidates[best_idx])
-        return weighted, weighted_best_x, True
+        """Return (utility_for_display, best_x_for_display, cost_weighted)."""
+        return weighted_display_curve(suggestion, self._read_cost_model())
 
     def _on_cost_weight_toggled(self, checked: bool) -> None:
         for edit in (
@@ -2619,29 +2436,12 @@ class ModelFitDialog(QDialog):
         )
 
     def _suggest_conversion_line(self, events_factor: float | None) -> str:
-        """Optional "≈ N Mevents" / "≈ N h" tail (spec item 6; display-only)."""
-        if events_factor is None:
-            return ""
-        typical_text = self._suggest_typical_run_edit.text().strip()
-        if not typical_text:
-            return ""
-        try:
-            typical = float(typical_text)
-        except ValueError:
-            return ""
-        if not np.isfinite(typical) or typical <= 0.0:
-            return ""
-        mevents = events_factor * typical
-        line = f"≈ {mevents:.3g} Mevents"
-        rate_text = self._suggest_rate_edit.text().strip()
-        if rate_text:
-            try:
-                rate = float(rate_text)
-            except ValueError:
-                rate = float("nan")
-            if np.isfinite(rate) and rate > 0.0:
-                line += f" ≈ {mevents / rate:.3g} h"
-        return line
+        """Optional "≈ N Mevents" / "≈ N h" tail (display-only)."""
+        return format_suggest_conversion_line(
+            events_factor,
+            self._suggest_typical_run_edit.text(),
+            self._suggest_rate_edit.text(),
+        )
 
     def _on_suggest_conversion_changed(self, *_args: object) -> None:
         """Typical-run/rate fields are pure display — re-render the result line."""
@@ -2662,60 +2462,16 @@ class ModelFitDialog(QDialog):
         calibrating: bool = False,
     ) -> None:
         """Render the result line + warnings for the current suggestion state."""
-        if not np.isfinite(suggestion.best_x):
-            self._suggest_result_label.setText(
-                info_html("No informative candidate found in this range.")
-            )
-            self._set_suggest_warnings(suggestion.warnings)
-            return
-
         _utility, display_x, weighted = self._display_curve(suggestion)
-        # Cost-weighting moves WHERE (display_x) but the analytic post-sigma/
-        # events figures below refer only to suggestion.best_x — when the
-        # weighted argmax differs, those figures are no longer valid at
-        # display_x, so they are dropped and a "(cost-weighted)" note is
-        # added instead (spec item 2).
-        moved = weighted and not np.isclose(display_x, suggestion.best_x)
-
-        parts = [f"Measure at x = {display_x:.4g}"]
-
-        if suggestion.target is not None and not moved:
-            if suggestion.target_unreachable:
-                floor = suggestion.floor_sigma
-                floor_text = f" (floor sigma({suggestion.target}) ~ {floor:.3g})" if floor else ""
-                parts.append(
-                    f"the precision goal cannot be reached with a single new point{floor_text}"
-                )
-            elif suggestion.events_factor_to_target is not None:
-                parts.append(
-                    f"× {suggestion.events_factor_to_target:.2g} of a typical run's statistics"
-                )
-
-            if calibrating:
-                parts.append("calibrating…")
-            elif calibration is not None and np.isfinite(calibration.realized_post_sigma):
-                parts.append(
-                    f"→ σ({suggestion.target}) ≈ {calibration.realized_post_sigma:.3g} "
-                    "(MC-calibrated)"
-                )
-            elif suggestion.predicted_post_sigma is not None:
-                parts.append(
-                    f"→ σ({suggestion.target}) ≈ {suggestion.predicted_post_sigma:.3g} (approximate)"
-                )
-
-        if not moved:
-            conversion = self._suggest_conversion_line(suggestion.events_factor_to_target)
-            if conversion:
-                parts.append(conversion)
-
-        if weighted:
-            parts.append("(cost-weighted)")
-
-        self._suggest_result_label.setText(" ".join(parts))
-
-        warnings = list(suggestion.warnings)
-        if calibration is not None:
-            warnings.extend(calibration.warnings)
+        text, warnings = format_suggest_result(
+            suggestion,
+            display_x=display_x,
+            weighted=weighted,
+            calibration=calibration,
+            calibrating=calibrating,
+            conversion=self._suggest_conversion_line(suggestion.events_factor_to_target),
+        )
+        self._suggest_result_label.setText(text)
         self._set_suggest_warnings(warnings)
 
     def _set_suggest_warnings(self, warnings: Sequence[str]) -> None:
@@ -3005,7 +2761,7 @@ class ModelFitDialog(QDialog):
         return True
 
     def _refresh_candidates_label(self) -> None:
-        """Render the fitted-alternatives list with AIC evidence (spec item 3)."""
+        """Render the fitted-alternatives list with AIC evidence."""
         idx = self._active_range_idx
         if idx is None:
             self._compare_candidates_label.setText("")
@@ -3019,23 +2775,14 @@ class ModelFitDialog(QDialog):
         leader_chi2 = float(getattr(result, "chi_squared", float("nan")))
         fit_range = self._fit.ranges[idx]
         leader_n_free = len(fit_range.parameters.free_parameters)
-
-        chi2s = [leader_chi2] + [c[2] for c in candidates]
-        n_frees = [leader_n_free] + [c[3] for c in candidates]
-        weights = aic_weights(chi2s, n_frees)
-        leader_weight = weights[0] if weights else 0.0
-
-        lines = [
-            f"Leader ({fit_range.model.component_expression_string()}): weight {leader_weight:.3g}"
-        ]
-        for (model, _params, chi2, n_free), weight in zip(candidates, weights[1:], strict=True):
-            ratio = leader_weight / weight if weight > 0.0 else float("inf")
-            decisive = " — decisive" if ratio > 100.0 else ""
-            lines.append(
-                f"{model.component_expression_string()}: weight {weight:.3g} "
-                f"/ ratio {ratio:.3g} vs leader{decisive}"
+        self._compare_candidates_label.setText(
+            format_compare_candidates(
+                fit_range.model.component_expression_string(),
+                leader_chi2,
+                leader_n_free,
+                candidates,
             )
-        self._compare_candidates_label.setText("<br>".join(lines))
+        )
 
     def _refresh_discrimination_suggestion(self) -> None:
         """Recompute the discrimination suggestion from the current candidates."""
@@ -3083,23 +2830,11 @@ class ModelFitDialog(QDialog):
         )
 
     def _update_discrimination_result_label(self, suggestion: NextPointSuggestion) -> None:
-        """Render the discrimination result line (spec item 4 of §8.1)."""
-        if not np.isfinite(suggestion.best_x):
-            text = "; ".join(suggestion.warnings) or "No discriminating point found in this range."
-            self._discrimination_result_label.setText(info_html(text))
-            return
-
+        """Render the discrimination result line."""
         _utility, display_x, weighted = self._display_curve(suggestion)
-        parts = [f"Best discriminating point: x = {display_x:.4g}"]
-        if weighted:
-            parts.append("(cost-weighted)")
-        self._discrimination_result_label.setText(" ".join(parts))
-        if suggestion.warnings:
-            self._discrimination_result_label.setText(
-                self._discrimination_result_label.text()
-                + "<br>"
-                + warning_html(" ".join(suggestion.warnings))
-            )
+        self._discrimination_result_label.setText(
+            format_discrimination_result(suggestion, display_x=display_x, weighted=weighted)
+        )
 
     # -- template-method hooks: per-row control, error cell, result source -----
     #
@@ -3304,6 +3039,7 @@ class ModelFitDialog(QDialog):
 
         self._param_table.blockSignals(False)
         self._param_table.resizeColumnsToContents()
+        self._sync_param_table_height()
         self._post_select_range(idx)
 
         # Range switch invalidates any suggestion computed for the previously
@@ -3318,6 +3054,24 @@ class ModelFitDialog(QDialog):
             self._refresh_discrimination_suggestion()
 
         self._request_preview_update()
+
+    def _sync_param_table_height(self) -> None:
+        """Fit the coefficient table to its rows (up to 6 visible without inner scroll)."""
+        table = self._param_table
+        rows = table.rowCount()
+        visible_rows = max(2, min(rows, 6))
+        row_h = max(table.verticalHeader().defaultSectionSize(), metrics.row_height())
+        header_h = max(
+            table.horizontalHeader().sizeHint().height(),
+            table.horizontalHeader().height(),
+            row_h,
+        )
+        rows_h = sum(max(table.rowHeight(r), row_h) for r in range(min(rows, visible_rows)))
+        if rows < visible_rows:
+            rows_h += (visible_rows - rows) * row_h
+        hbar_h = table.horizontalScrollBar().sizeHint().height()
+        frame = 2 * table.frameWidth()
+        table.setFixedHeight(header_h + rows_h + hbar_h + frame + 4)
 
     def _select_range(self, idx: int) -> None:
         self._set_active_range(idx)

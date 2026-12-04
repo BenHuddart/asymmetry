@@ -160,6 +160,9 @@ class SuggestNextPointCompareScenario(Scenario):
         dialog._on_compare_fit_clicked()
         _wait_until(lambda: not dialog._compare_fit_in_progress, timeout_ms=20000)
         _wait_until(lambda: dialog._last_discrimination is not None, timeout_ms=5000)
+        _pump_events(50)
+        vbar = dialog._left_scroll.verticalScrollBar()
+        vbar.setValue(vbar.maximum())
         _pump_events(150)
 
         out_path = _grab_and_save(dialog, ctx.output_dir / f"{self.name}.png")
