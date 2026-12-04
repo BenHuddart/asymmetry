@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Clarify the Grouping window's time-zero summary (`File bin … · Detected bin … · Median Δ …`)
+  and explain the common alignment anchors, median detector shift, method, and spread in its tooltip.
+
 - Restore the κ-Cl MaxEnt figure in the Fourier guide and show its χ² plateau
   outcome. Keep the full rejected-candidate reason visible in the Fit Wizard figure.
 

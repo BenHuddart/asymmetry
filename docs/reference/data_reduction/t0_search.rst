@@ -94,13 +94,21 @@ Diagnostics and controls
    **Auto-detect** uses the selected pair's own estimates. Agreement in this
    synthetic example is a feature check, not physical calibration evidence.
 
-The line shows ``File: bin N`` or ``File: none``, followed by ``Detected: …``
-while the worker is pending, ``Detected: unavailable`` on failure, or
-``Detected: bin M (strategy, spread S)``. The detected bin is the maximum of
-selected own estimates. The signed ``Δ`` diagnostic is the median selected
-``detected_i − file_i`` shift; the spread is the range of those shifts. They are
-different summaries when detector delays differ. A failed selected estimate is
-named in the unavailable diagnostic.
+The summary line shows three compact fields: ``File bin N`` (or ``File none``),
+``Detected bin M`` (or ``Detected …`` while the worker is pending, or
+``Detected unavailable`` on failure), and ``Median Δ ±K`` when file timing is
+available — for example, ``File bin 11 · Detected bin 12 · Median Δ +0``.
+``File`` and ``Detected`` are the common alignment anchors (maximum across the
+selected detectors), whereas ``Median Δ`` is the median of the per-detector
+``detected_i − file_i`` shifts, rounded to the nearest whole bin. Hovering over
+the line shows the full summary, the detection method (``prompt peak`` or
+``pulse-edge midpoint``), the shift ``spread`` (the range of those shifts across
+selected detectors, shown when file timing is available), and the distinction
+between the common alignment anchors and ``Median Δ``. Because
+the common anchors take a maximum while ``Median Δ`` takes a median, adjacent
+anchors can appear with ``Median Δ +0`` and equal anchors can appear with a
+non-zero ``Median Δ`` when individual detector shifts differ. A failed selected
+estimate is named in the unavailable diagnostic.
 
 A ``⚠`` button exposes advisory messages about file disagreement, detector-shift
 spread, and a good window opening on the detected feature. Valid file timing is
