@@ -1,7 +1,7 @@
 # Asymmetry agent guide
 
 This is the one binding guide for every coding agent and contributor (`CLAUDE.md` imports it;
-`.github/copilot-instructions.md` points to it; other agents read `AGENTS.md` directly).
+`.github/copilot-instructions.md` points to it; configure or load `AGENTS.md` in other agents).
 `tools/harness.py structural` caps it at 150 lines.
 
 Every added or touched line meets these rules; old patterns never justify extending them.
@@ -58,13 +58,14 @@ producing a typed value nothing downstream re-checks.
 ## Facilities and instruments
 
 Each spectrometer has one data-only frozen `InstrumentProfile` in
-`core/instruments/<facility>_<instrument>.py` (see `docs/contributing.rst` for field order and
-review consent). Every value names its source (manual, paper, header, measured run) or is marked
-`unverified`; never guess silently (unrecognised instruments get `generic_layout`). Code asks
-the profile (`profile.source.pulsed`, `profile.quirks`), never branches on instrument or facility
-name; loaders parse formats, not conventions. `docs/reference/instruments/<facility>_<instrument>.rst`
-is generated from the profile for the *Instrument review* form. Adding an instrument means one
-profile and one recognition/default-grouping test, and nothing else.
+`core/instruments/<facility>_<instrument>.py` (`docs/contributing.rst` defines field order and
+consent). Every value cites its source (manual, paper, header, measured run) or `unverified`;
+never guess silently (`generic_layout` for unknown instruments). Code asks the profile
+(`profile.source.pulsed`, `profile.quirks`), never branches on instrument/facility name; loaders
+parse formats, not conventions. Generated `docs/reference/instruments/<facility>_<instrument>.rst`
+is checked via *Instrument review*, and the profile records the reviewed version and consenting
+reviewer. Adding an instrument is one profile and one test taking a sample or synthetic run through
+recognition and default grouping, and nothing else.
 
 ## Other μSR programs
 
@@ -98,9 +99,9 @@ WiMDA, musrfit and Mantid are colleagues' work under their own terms, and Asymme
 The codebase must stay small enough to read. Briefs for subagents carry this section verbatim.
 
 - **Prevent bad states by construction.** No `hasattr`/`getattr(..., None)` on our own
-  attributes, no "in progress" latches; catch specific exceptions only at external, I/O or Qt
-  boundaries (never broad `except Exception` fallbacks around our own code). Where a bad state
-  cannot be made impossible, raise an exception naming the invariant; never fall back silently.
+  attributes, no `try/except` around our own code, no "in progress" latches; catch specific
+  exceptions only at external/I/O/Qt boundaries (no broad `except Exception` fallbacks). Where a
+  bad state cannot be made impossible, raise an exception naming the invariant; never fall back.
 - **One source of truth per fact.** Do not store a derived value beside its source.
 - **A private helper needs two callers or a domain name.** Inline the rest; no two-line wrappers.
 - **Generalise, don't mirror.** Prefer a table of cases walked by one function to parallel bodies.
@@ -139,11 +140,11 @@ skip when it is unset. Never hard-code its path or commit data or results from i
 ## Commands
 
 ```bash
-python tools/harness.py structural --base origin/main    # repository-shape & maintenance checks
+python tools/harness.py structural --base <base-sha>     # repository-shape & maintenance checks
 python tools/harness.py lint                             # ruff format --check and ruff check
 python tools/harness.py test -- tests/core/test_x.py     # focused: while iterating
 python tools/harness.py test --tier fast                 # non-GUI, ~25 s: after a core change
-python tools/harness.py validate --base origin/main      # standard tier, ~2 min: once per task
+python tools/harness.py validate --base <base-sha>       # standard tier, ~2 min: once per task
 python tools/harness.py gui-smoke                        # GUI startup or packaging work
 python tools/harness.py docs --mode source               # offline documentation gate
 ```
