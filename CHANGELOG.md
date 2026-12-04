@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Put the **Model Fit** dialog's editable coefficient table directly below the
+  selected range and model (above fit results and **Suggest next point**).
+
 - Attribute the plot and Detector Layout transverse-grouping advisory to the
   recorded field tag (`File tag: TF · If transverse, consider …`) rather than
   stating the run's geometry unconditionally.

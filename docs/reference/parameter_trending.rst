@@ -651,8 +651,21 @@ interval collapses back automatically and saved projects are unaffected.
 Seeding and running
 ~~~~~~~~~~~~~~~~~~~
 
-The seed (starting-value) table lists each model parameter with its start value,
-bounds and a **Fixed** toggle. You can type bounds to constrain the fit. The
+The left-hand pane orders the controls in workflow order under **Fit ranges**:
+the active range card (carrying **Run Fit** and **Edit Model**) and **Add
+Range** at the top, followed by the **Selected range** **Fit region** editor
+(with **Exclude region…** beside the region label), the active model formula,
+**Guess seeds**, and the editable coefficient table. After the table come the
+fit status/result box and, below it, the optional **Suggest next point** and
+**Compare against** measurement-planning controls (:doc:`suggest_next_point`).
+Keeping the editable coefficient table directly beneath the selected range and
+model ensures both **Run Fit** and the parameter rows are immediately reachable
+when the dialog opens.
+
+The coefficient table sits directly below the selected range and model,
+showing up to six parameter rows without inner scrolling (larger composite
+models scroll inside the table). It lists each model parameter with its
+**Value**, **Min**, **Max**, **Fixed** toggle, and fitted **Error**. You can type bounds to constrain the fit. The
 lower bounds follow the domain declared by each component. For example,
 ``Redfield`` requires a positive exponent :math:`m`, and the slope of a
 ``Linear`` trend is unbounded by default. **Parameter limits adjusted** names
