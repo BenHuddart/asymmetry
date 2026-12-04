@@ -8,10 +8,19 @@ decorative highlights stay in sync by construction.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import partial
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QMouseEvent, QResizeEvent, QShowEvent, QWheelEvent
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QMouseEvent,
+    QPalette,
+    QResizeEvent,
+    QShowEvent,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -23,7 +32,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from asymmetry.gui.styles import tokens
+from asymmetry.gui.styles import metrics, tokens
+
+
+def _mouse_press_without_auto_scroll(
+    view: QAbstractItemView,
+    event: QMouseEvent,
+    super_press: Callable[[QMouseEvent], None],
+) -> None:
+    """Suppress Qt's delayed reveal of a partly visible cell after a left click."""
+    pos = event.position().toPoint()
+    if event.button() != Qt.MouseButton.LeftButton or not view.indexAt(pos).isValid():
+        super_press(event)
+        return
+    auto_scroll = view.hasAutoScroll()
+    view.setAutoScroll(False)
+    try:
+        super_press(event)
+    finally:
+        view.setAutoScroll(auto_scroll)
 
 
 class _PinnedColumnDelegate(QStyledItemDelegate):
@@ -39,18 +66,17 @@ class _PinnedColumnDelegate(QStyledItemDelegate):
         super().__init__(owner)
         self._owner = owner
 
-    def paint(self, painter, option, index) -> None:
+    def _main_delegate(self):
         delegate = self._owner.itemDelegate()
-        if delegate is not None:
-            delegate.paint(painter, option, index)
-            return
-        super().paint(painter, option, index)
+        if delegate is None:
+            raise RuntimeError("PinnedFirstColumnTable must have an active itemDelegate")
+        return delegate
+
+    def paint(self, painter, option, index) -> None:
+        self._main_delegate().paint(painter, option, index)
 
     def sizeHint(self, option, index):  # noqa: N802
-        delegate = self._owner.itemDelegate()
-        if delegate is not None:
-            return delegate.sizeHint(option, index)
-        return super().sizeHint(option, index)
+        return self._main_delegate().sizeHint(option, index)
 
 
 class _PinnedColumnView(QTableView):
@@ -60,12 +86,15 @@ class _PinnedColumnView(QTableView):
         super().__init__(parent)
         self._owner = parent
         self.setObjectName("pinnedFirstColumnView")
+        self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.verticalHeader().hide()
-        self.setFocusProxy(parent)
+        # Set ClickFocus before setFocusProxy so Qt does not propagate ClickFocus
+        # onto the parent table and drop it from the Tab focus chain.
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setFocusProxy(parent)
         self.setSortingEnabled(False)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.viewport().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -83,16 +112,7 @@ class _PinnedColumnView(QTableView):
         )
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        pos = event.position().toPoint()
-        if event.button() != Qt.MouseButton.LeftButton or not self.indexAt(pos).isValid():
-            super().mousePressEvent(event)
-            return
-        auto_scroll = self.hasAutoScroll()
-        self.setAutoScroll(False)
-        try:
-            super().mousePressEvent(event)
-        finally:
-            self.setAutoScroll(auto_scroll)
+        _mouse_press_without_auto_scroll(self, event, super().mousePressEvent)
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         pixel_delta = event.pixelDelta()
@@ -118,12 +138,15 @@ class PinnedFirstColumnTable(QTableWidget):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._header_press: tuple[QHeaderView, int, int, int, int] | None = None
-        self._divider_scrolled: bool | None = None
+        # Left-to-right keeps column 0 anchored to the left edge so RTL locales
+        # cannot place the main table's column 0 opposite the pinned overlay.
+        self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
         self._pinned_view = _PinnedColumnView(self)
         self._pinned_divider = QWidget(self._pinned_view)
         self._pinned_divider.setObjectName("pinnedColumnDivider")
         self._pinned_divider.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._pinned_divider.setAutoFillBackground(True)
         self._pinned_divider.setFixedWidth(1)
 
         self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -205,7 +228,8 @@ class PinnedFirstColumnTable(QTableWidget):
 
     def is_pinned_divider_active(self) -> bool:
         """Return whether horizontal scrolling has engaged the stronger divider."""
-        return bool(self._divider_scrolled)
+        bar = self.horizontalScrollBar()
+        return self._pinned_view.isVisible() and bar is not None and bar.value() > bar.minimum()
 
     def set_sort_indicator(self, column: int, order: Qt.SortOrder) -> None:
         """Apply (or clear when ``column < 0``) the sort indicator on both headers."""
@@ -291,17 +315,7 @@ class PinnedFirstColumnTable(QTableWidget):
     # ------------------------------------------------------------------
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        pos = event.position().toPoint()
-        if event.button() != Qt.MouseButton.LeftButton or not self.indexAt(pos).isValid():
-            super().mousePressEvent(event)
-            return
-        # Suppress Qt's delayed reveal of a partly visible cell after a click.
-        auto_scroll = self.hasAutoScroll()
-        self.setAutoScroll(False)
-        try:
-            super().mousePressEvent(event)
-        finally:
-            self.setAutoScroll(auto_scroll)
+        _mouse_press_without_auto_scroll(self, event, super().mousePressEvent)
 
     def _reveal_index_past_pinned(self, index: QModelIndex) -> None:
         """Scroll horizontally so a non-pinned cell clears the pinned Run column."""
@@ -323,6 +337,26 @@ class PinnedFirstColumnTable(QTableWidget):
         while rect.left() < pinned_w and bar.value() > bar.minimum():
             bar.setValue(bar.value() - 1)
             rect = self.visualRect(index)
+
+    def _clamp_active_editors(self) -> None:
+        """Constrain inline editors to the usable viewport beside the pinned column."""
+        if not self._pinned_view.isVisible():
+            return
+        pinned_w = self._pinned_view.width()
+        vp_width = self.viewport().width()
+        if vp_width <= pinned_w:
+            return
+        for child in self.viewport().children():
+            if not isinstance(child, QWidget) or not child.isVisible():
+                continue
+            geo = child.geometry()
+            left = max(geo.left(), pinned_w)
+            right = min(geo.right(), vp_width - 1)
+            if right < left:
+                continue
+            clamped = QRect(left, geo.top(), right - left + 1, geo.height())
+            if clamped != geo:
+                child.setGeometry(clamped)
 
     def moveCursor(self, cursor_action, modifiers):  # noqa: N802
         current = super().moveCursor(cursor_action, modifiers)
@@ -357,9 +391,14 @@ class PinnedFirstColumnTable(QTableWidget):
             )
         ):
             self._reveal_index_past_pinned(index)
-        if trigger is None:
-            return super().edit(index)
-        return super().edit(index, trigger, event)
+        result = super().edit(index) if trigger is None else super().edit(index, trigger, event)
+        if self.state() == QAbstractItemView.State.EditingState:
+            self._clamp_active_editors()
+        return result
+
+    def updateEditorGeometries(self) -> None:  # noqa: N802
+        super().updateEditorGeometries()
+        self._clamp_active_editors()
 
     # ------------------------------------------------------------------
     # Geometry and header event sync
@@ -431,6 +470,7 @@ class PinnedFirstColumnTable(QTableWidget):
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._update_pinned_geometry()
+        self._clamp_active_editors()
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
@@ -451,10 +491,19 @@ class PinnedFirstColumnTable(QTableWidget):
     def updateGeometries(self) -> None:  # noqa: N802
         super().updateGeometries()
         self._update_pinned_geometry()
+        self._clamp_active_editors()
 
     # ------------------------------------------------------------------
     # Internal sync slots
     # ------------------------------------------------------------------
+
+    def _min_scrollable_width(self) -> int:
+        """Metric-derived minimum usable width reserved beside the pinned column."""
+        return max(1, metrics.char_width(10, self.font()))
+
+    def _max_pinned_width(self) -> int:
+        """Largest pinned column-0 width that preserves usable scrollable space."""
+        return self.viewport().width() - self._min_scrollable_width()
 
     def _repaint_both_viewports(self, *_args) -> None:
         self.viewport().update()
@@ -470,8 +519,12 @@ class PinnedFirstColumnTable(QTableWidget):
     def _on_pinned_section_resized(self, logical_index: int, _old_size: int, new_size: int) -> None:
         if logical_index != 0:
             return
-        if self.horizontalHeader().sectionSize(0) != new_size:
-            self.horizontalHeader().resizeSection(0, new_size)
+        max_pinned = self._max_pinned_width()
+        target_size = min(new_size, max_pinned) if max_pinned > 0 else new_size
+        if target_size != new_size:
+            self._pinned_view.horizontalHeader().resizeSection(0, target_size)
+        if self.horizontalHeader().sectionSize(0) != target_size:
+            self.horizontalHeader().resizeSection(0, target_size)
         self._update_pinned_geometry()
 
     def _on_main_row_resized(self, logical_index: int, _old_size: int, new_size: int) -> None:
@@ -506,15 +559,11 @@ class PinnedFirstColumnTable(QTableWidget):
         self._update_pinned_geometry()
 
     def _update_pinned_divider(self, *_args) -> None:
-        bar = self.horizontalScrollBar()
-        scrolled = bar is not None and bar.value() > bar.minimum()
-        if scrolled == self._divider_scrolled:
-            return
-        self._divider_scrolled = scrolled
-        color = tokens.BORDER_STRONG if scrolled else tokens.BORDER
-        self._pinned_divider.setStyleSheet(
-            f"QWidget#pinnedColumnDivider {{ background-color: {color}; }}"
-        )
+        color = QColor(tokens.BORDER_STRONG if self.is_pinned_divider_active() else tokens.BORDER)
+        palette = self._pinned_divider.palette()
+        if palette.color(QPalette.ColorRole.Window) != color:
+            palette.setColor(QPalette.ColorRole.Window, color)
+            self._pinned_divider.setPalette(palette)
 
     def _update_pinned_geometry(self) -> None:
         if self.columnCount() <= 0:
@@ -522,7 +571,10 @@ class PinnedFirstColumnTable(QTableWidget):
             return
         vp_geo = self.viewport().geometry()
         col0_w = self.columnWidth(0)
-        if col0_w <= 0 or vp_geo.width() <= 0 or vp_geo.height() <= 0:
+        max_pinned = self._max_pinned_width()
+        # Suspend pinning whenever column 0 would leave less than the minimum
+        # usable scrollable width beside it, restoring normal full-table scroll.
+        if col0_w <= 0 or vp_geo.width() <= 0 or vp_geo.height() <= 0 or col0_w > max_pinned:
             self._pinned_view.hide()
             return
 
@@ -545,11 +597,11 @@ class PinnedFirstColumnTable(QTableWidget):
         if self._pinned_view.columnWidth(0) != col0_w:
             self._pinned_view.setColumnWidth(0, col0_w)
 
-        pinned_w = min(col0_w, vp_geo.width())
         top = header_geo.top() if header_visible else vp_geo.top()
         total_h = max(0, vp_geo.bottom() - top + 1)
-        self._pinned_view.setGeometry(vp_geo.left(), top, pinned_w, total_h)
-        self._pinned_divider.setGeometry(max(0, pinned_w - 1), 0, 1, total_h)
+        self._pinned_view.setGeometry(vp_geo.left(), top, col0_w, total_h)
+        self._pinned_divider.setGeometry(max(0, col0_w - 1), 0, 1, total_h)
         self._pinned_view.show()
         self._pinned_view.raise_()
         self._pinned_divider.raise_()
+        self._update_pinned_divider()

@@ -7,9 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Pin the Data Browser's **Run** column at the left edge while scrolling
-  horizontally through metadata and custom columns (such as **Steering current**
-  or **Angle (°)**), keeping run identity visible during edits.
+- Pin the Data Browser's **Run** column on the left while scrolling horizontally
+  through metadata and custom columns so run identity stays visible during edits.
 
 - Keep the **Parameters** dock plot and actions (**Table**, **⋯**, **+**, **Subplots**, **Overlay**)
   visible at default width, with a scrollable single-row strip of compact scan/group chips and hover run details.

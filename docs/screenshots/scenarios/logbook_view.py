@@ -1,10 +1,10 @@
-"""Run-metadata logbook view backed by the EuO temperature scan.
+"""Run-metadata logbook view backed by the synthetic EuO temperature scan.
 
 The data browser doubles as the logbook in the Asymmetry GUI — there is
 no separate logbook panel — so this scenario foregrounds the data browser
-populated with the six-temperature EuO scan, sorted by T (K), with custom
-``Steering current`` and ``Angle (°)`` columns scrolled into view while the
-``Run`` column stays pinned on the left.
+populated with the six-temperature synthetic EuO scan, sorted by T (K), with
+illustrative ``Steering current (A)`` and ``Angle (°)`` custom columns scrolled
+into view while the ``Run`` column stays pinned on the left.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ class LogbookViewScenario(Scenario):
         browser = window._data_browser
         for dataset in make_euo_tf_tscan():
             browser.add_dataset(dataset)
-        steering_col = browser.add_custom_column("Steering current")
+        steering_col = browser.add_custom_column("Steering current (A)")
         angle_col = browser.add_angle_column()
         assert steering_col is not None and angle_col is not None
         for dataset in browser.get_all_datasets():
@@ -89,7 +89,7 @@ class LogbookViewScenario(Scenario):
         # size the browser dock to a laptop-realistic width so the extra
         # columns scroll horizontally behind the pinned Run column.
         _process_events_for(milliseconds=50)
-        widget.resizeDocks([widget._dock_data_browser], [430], Qt.Orientation.Horizontal)
+        widget.resizeDocks([widget._dock_data_browser], [452], Qt.Orientation.Horizontal)
         _process_events_for(milliseconds=50)
         widget._data_browser._scroll_to_last_column()
         super().settle(widget)

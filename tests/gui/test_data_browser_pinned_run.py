@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractItemView, QLineEdit
+from PySide6.QtWidgets import QAbstractItemView, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.representation.group import DataGroup
@@ -490,4 +490,137 @@ def test_pinned_run_vertical_scroll_sync_resize_and_header_menu(qapp):
     assert pinned.selectionModel() is table.selectionModel()
     assert pinned.model() is table.model()
     assert pinned.selectionModel().isRowSelected(4)
+    panel.close()
+
+
+def test_data_browser_remains_in_tab_focus_chain(qapp):
+    host = QWidget()
+    layout = QVBoxLayout(host)
+    before_btn = QPushButton("Before", host)
+    panel = DataBrowserPanel(host)
+    panel.add_dataset(_dataset(1001))
+    panel.add_dataset(_dataset(1002))
+    layout.addWidget(before_btn)
+    layout.addWidget(panel)
+
+    host.resize(380, 320)
+    host.show()
+    qapp.processEvents()
+
+    table = panel._table
+    assert table.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    assert table.pinned_view().focusPolicy() == Qt.FocusPolicy.ClickFocus
+
+    before_btn.setFocus()
+    qapp.processEvents()
+    assert qapp.focusWidget() is before_btn
+
+    QTest.keyClick(before_btn, Qt.Key.Key_Tab)
+    qapp.processEvents()
+    assert qapp.focusWidget() is table
+    host.close()
+
+
+def test_pinned_run_clamps_wide_drag_and_suspends_on_narrow_dock(qapp):
+    panel = DataBrowserPanel()
+    for rn in range(1001, 1006):
+        panel.add_dataset(_dataset(rn))
+    panel.add_custom_column("Steering current (A)")
+    panel.add_angle_column()
+
+    panel.resize(360, 260)
+    panel.show()
+    qapp.processEvents()
+    panel._scroll_to_last_column()
+    qapp.processEvents()
+
+    table = panel._table
+    pinned = table.pinned_view()
+    ph = table.pinned_header()
+    assert pinned.isVisible()
+
+    # Dragging the pinned Run header wider than the viewport clamps to leave usable space.
+    max_pinned = table._max_pinned_width()
+    edge = QPoint(ph.width() - 1, ph.height() // 2)
+    QTest.mousePress(ph.viewport(), Qt.MouseButton.LeftButton, pos=edge)
+    QTest.mouseMove(ph.viewport(), QPoint(table.viewport().width() + 80, ph.height() // 2))
+    QTest.mouseRelease(
+        ph.viewport(),
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(table.viewport().width() + 80, ph.height() // 2),
+    )
+    qapp.processEvents()
+    assert table.columnWidth(0) <= max_pinned
+    assert pinned.isVisible()
+    assert table.viewport().width() - pinned.width() >= table._min_scrollable_width()
+
+    # Narrowing the dock past the widened Run column suspends pinning cleanly.
+    panel.setMinimumWidth(140)
+    panel.resize(180, 260)
+    qapp.processEvents()
+    assert not pinned.isVisible()
+    assert not table.is_pinned_divider_active()
+    assert table.pinned_width() == 0
+
+    # Widening the dock restores the pinned Run column and divider.
+    panel.resize(400, 260)
+    qapp.processEvents()
+    assert pinned.isVisible()
+    assert table.columnWidth(0) == pinned.width()
+    assert table.is_pinned_divider_active()
+    panel.close()
+
+
+def test_wide_inline_editor_clamps_within_usable_viewport_beside_pinned_run(qapp):
+    panel = DataBrowserPanel()
+    for rn in range(1001, 1005):
+        panel.add_dataset(_dataset(rn))
+    panel.add_custom_column("Steering current (A)")
+    angle_col = panel.add_angle_column()
+    assert angle_col is not None
+
+    panel.resize(300, 240)
+    panel.show()
+    qapp.processEvents()
+
+    table = panel._table
+    pinned = table.pinned_view()
+    angle_idx = len(panel._COLUMNS) + 1
+    # Make Angle (°) wider than the usable viewport to the right of pinned Run.
+    usable_width = table.viewport().width() - pinned.width()
+    assert usable_width > 0
+    table.horizontalHeader().resizeSection(angle_idx, usable_width + 120)
+    qapp.processEvents()
+
+    panel._scroll_to_last_column()
+    qapp.processEvents()
+    assert pinned.isVisible()
+
+    index = table.model().index(1, angle_idx)
+    table.setCurrentIndex(index)
+    table.edit(index)
+    qapp.processEvents()
+
+    assert table.state() == QAbstractItemView.State.EditingState
+    editor = table.viewport().findChild(QLineEdit)
+    assert editor is not None
+    assert editor.geometry().left() >= pinned.width()
+    assert editor.geometry().right() < table.viewport().width()
+
+    QTest.keyClicks(editor, "42.5")
+    QTest.keyClick(editor, Qt.Key.Key_Return)
+    qapp.processEvents()
+    assert panel.custom_column_value(panel.get_dataset(1002), angle_col.id) == "42.5"
+    panel.close()
+
+
+def test_pinned_table_enforces_ltr_and_delegate_invariant(qapp):
+    panel = DataBrowserPanel()
+    table = panel._table
+    assert table.layoutDirection() == Qt.LayoutDirection.LeftToRight
+    assert table.pinned_view().layoutDirection() == Qt.LayoutDirection.LeftToRight
+
+    table.setItemDelegate(None)
+    with pytest.raises(RuntimeError, match="itemDelegate"):
+        table._pinned_delegate._main_delegate()
     panel.close()

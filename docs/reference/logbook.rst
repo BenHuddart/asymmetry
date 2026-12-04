@@ -2,10 +2,11 @@ Logbook workflows
 =================
 
 .. image:: /_generated/screenshots/logbook_view.png
-   :alt: Data-browser logbook view of an EuO temperature scan sorted by T (K) with custom columns scrolled beside the pinned Run column
+   :alt: Data-browser logbook view of a synthetic EuO temperature scan sorted by T (K) with illustrative Steering current (A) and Angle (°) custom columns scrolled beside the pinned Run column
    :width: 100%
 
-*Logbook view of the EuO temperature scan, sorted by* **T (K)** *with custom*
+*Illustrative logbook view of a synthetic EuO temperature scan sorted by*
+**T (K)** *with synthetic* **Steering current (A)** *and* **Angle (°)** *custom*
 *columns scrolled into view while* **Run** *stays pinned at the left edge.*
 *The Data Browser exposes* **Run**, **Title**, **T (K)**, *and* **B (G)**
 *directly, and additional metadata or custom columns can be added through the*
@@ -44,12 +45,13 @@ of two ways:
   (points, histograms, counts, events/frame, …).
 
 **Custom columns** are yours to fill in. Click the **+** button on the
-top-right rail of the browser and choose **Custom column…** (or **Angle (°)**
-for sample orientation angles) to append an empty, editable column. Double-click
-any cell to type a value for that run — a label like ``annealed`` /
-``as-grown``, a steering current, a sample batch, an off-axis angle, anything.
-Values are free-form text: empty by default, entered per run, and saved with the
-project.
+top-right rail of the browser and choose **Custom column…** to append an empty,
+editable column of free-form text — a label like ``annealed`` / ``as-grown``, a
+steering current, a sample batch, anything — or choose **Angle (°)** for the
+built-in sample-orientation field, which accepts finite numeric degrees (or
+blank to clear) and rejects non-numeric input. Double-click any cell to type a
+value for that run; all custom-column values are empty by default, entered per
+run, and saved with the project.
 
 Pinned Run column while scrolling
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -58,7 +60,7 @@ When extra metadata or custom columns overflow the Data Browser horizontally,
 the **Run** column stays pinned at the left edge separated by a subtle vertical
 divider while the remaining columns scroll horizontally beside it. You can
 always identify which run you are editing in a rightmost column such as
-**Steering current** or **Angle (°)** without widening the panel.
+**Steering current (A)** or **Angle (°)** without widening the panel.
 
 * **Sorting, filtering, and resizing:** Click the pinned **Run** header to sort
   by run number, right-click it for **Filter…** or **Add column…**, or drag its
