@@ -115,8 +115,8 @@ for source installation, skill management, and analysis commands.
 
 ## Project status and validation
 
-**Asymmetry is beta software under active development.** AI coding agents (Claude Code and
-Codex) have written its code and documentation. APIs may change between releases. Projects
+**Asymmetry is beta software under active development.** AI coding agents (Claude Code, Codex,
+and Gemini) have written its code and documentation. APIs may change between releases. Projects
 saved by released versions remain loadable.
 
 Automated tests, independent mathematical references, and comparisons with established μSR

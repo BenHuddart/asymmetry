@@ -1,7 +1,8 @@
 # Asymmetry agent guide
 
-This binding guide covers all coding agents and contributors. Claude Code imports it from
-`CLAUDE.md`; Codex, Cursor and Copilot read it directly. `tools/harness.py structural` caps it at 150 lines.
+This is the one binding guide for every coding agent and contributor (`CLAUDE.md` imports it;
+`.github/copilot-instructions.md` points to it; configure or load `AGENTS.md` in other agents).
+`tools/harness.py structural` caps it at 150 lines.
 
 Every added or touched line meets these rules; old patterns never justify extending them.
 Issues labelled `polish` bring existing code and docs into line.
@@ -56,23 +57,15 @@ producing a typed value nothing downstream re-checks.
 
 ## Facilities and instruments
 
-An instrument scientist must be able to check what we assume about their spectrometer without
-reading the program, so each instrument has one file in one shape (migrating from
-`core/instrument.py` and scattered branches).
-
-- `core/instruments/<facility>_<instrument>.py` holds one frozen `InstrumentProfile`, always in
-  this order: identity (facility, beamline, the names its files use), source (pulsed or
-  continuous, pulse structure), recognition (metadata, labels, filename tokens), detectors,
-  grouping presets, file quirks, defaults, sources, review. It holds data, not logic.
-- Every value names its source (manual, paper, file header, measured run) or is marked
-  `unverified`. Never guess silently: an unrecognised instrument gets `generic_layout`.
-- Code elsewhere asks the profile (`profile.source.pulsed`, `profile.quirks`). It never branches
-  on an instrument or facility name. Loaders parse formats, not conventions.
-- `docs/reference/instruments/<facility>_<instrument>.rst` is generated from the profile. The
-  reviewer checks that page through the *Instrument review* issue form; the profile records the
-  version reviewed and the reviewer, whose name is published only with their consent.
-- Adding an instrument means one profile and one test taking a sample or synthetic run through
-  recognition and default grouping, and nothing else.
+Each spectrometer has one data-only frozen `InstrumentProfile` in
+`core/instruments/<facility>_<instrument>.py` (`docs/contributing.rst` defines field order and
+consent). Every value cites its source (manual, paper, header, measured run) or `unverified`;
+never guess silently (`generic_layout` for unknown instruments). Code asks the profile
+(`profile.source.pulsed`, `profile.quirks`), never branches on instrument/facility name; loaders
+parse formats, not conventions. Generated `docs/reference/instruments/<facility>_<instrument>.rst`
+is checked via *Instrument review*, and the profile records the reviewed version and consenting
+reviewer. Adding an instrument is one profile and one test taking a sample or synthetic run through
+recognition and default grouping, and nothing else.
 
 ## Other μSR programs
 
@@ -106,15 +99,22 @@ WiMDA, musrfit and Mantid are colleagues' work under their own terms, and Asymme
 The codebase must stay small enough to read. Briefs for subagents carry this section verbatim.
 
 - **Prevent bad states by construction.** No `hasattr`/`getattr(..., None)` on our own
-  attributes, no `try/except` around our own code, no "in progress" latches. Where a bad state
-  cannot be made impossible, raise an exception naming the invariant; never fall back silently.
+  attributes, no `try/except` around our own code, no "in progress" latches; catch specific
+  exceptions only at external/I/O/Qt boundaries (no broad `except Exception` fallbacks). Where a
+  bad state cannot be made impossible, raise an exception naming the invariant; never fall back.
 - **One source of truth per fact.** Do not store a derived value beside its source.
 - **A private helper needs two callers or a domain name.** Inline the rest; no two-line wrappers.
 - **Generalise, don't mirror.** Prefer a table of cases walked by one function to parallel bodies.
-- **Reuse the `gui/widgets/` and `gui/utils/` foundations;** `docs/GUI_GUIDELINES.md` lists them.
+- **Reuse before you write.** Extend existing `core/` owners (`docs/ARCHITECTURE.md`),
+  `gui/widgets/` and `gui/utils/` (`docs/GUI_GUIDELINES.md`), and shared test fixtures
+  (`tests/README.md`); put new tests in focused layer modules, not catch-all files.
 - **Never run long work on the GUI thread.** Use `TaskRunner` with a cooperative cancel path, and
   never connect a worker signal to a bare lambda that touches widgets.
-- **Small modules.** A new module stays under 1,000 lines; one already over may only shrink.
+- **Small modules and functions.** Keep new modules under 1,000 lines and new functions short and
+  single-purpose. Oversized modules may only shrink: extract cohesive helpers or submodules instead
+  of adding features to `MainWindow` or gaming the line ratchet by squeezing formatting or comments.
+- **Separate refactors from behaviour changes.** Keep code moves and structural clean-ups separate
+  from behaviour changes so diffs stay reviewable.
 - **Delete, don't deprecate.** Rewrite tests that pin old behaviour; leave no flagged-off paths.
 - **Comments state the invariant.** Over three lines, one must carry a physics, units or
   coordinate argument. No history, phases, decision numbers or plan-file links.
@@ -140,11 +140,11 @@ skip when it is unset. Never hard-code its path or commit data or results from i
 ## Commands
 
 ```bash
-python tools/harness.py structural                       # repository-shape checks
+python tools/harness.py structural --base <base-sha>     # repository-shape & maintenance checks
 python tools/harness.py lint                             # ruff format --check and ruff check
 python tools/harness.py test -- tests/core/test_x.py     # focused: while iterating
 python tools/harness.py test --tier fast                 # non-GUI, ~25 s: after a core change
-python tools/harness.py validate                         # standard tier, ~2 min: once per task
+python tools/harness.py validate --base <base-sha>       # standard tier, ~2 min: once per task
 python tools/harness.py gui-smoke                        # GUI startup or packaging work
-python tools/harness.py docs                             # documentation changes
+python tools/harness.py docs --mode source               # offline documentation gate
 ```
