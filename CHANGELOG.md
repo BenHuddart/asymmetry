@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Dismiss the startup **Untitled Project Autosaves** progress sheet cleanly once
+  **Discard** or **Recover** finishes so a completed sheet no longer reappears
+  over the workspace.
+
 - Clarify the Grouping window's time-zero summary (`File bin … · Detected bin … · Median Δ …`)
   and explain the common alignment anchors, median detector shift, method, and spread in its tooltip.
 

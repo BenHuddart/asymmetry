@@ -280,3 +280,275 @@ def test_global_blank_draft_restores_without_numeric_default(qapp, tmp_path):
     table = window._fit_panel._global_tab._param_table
     row = next(i for i in range(table.rowCount()) if table.item(i, 0).data(256) == "A_1")
     assert table.item(row, 1).text() == ""
+
+
+def _pump_event_loop(duration_ms: int) -> None:
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    loop = QEventLoop()
+    QTimer.singleShot(duration_ms, loop.quit)
+    loop.exec()
+
+
+def _visible_progress_dialogs(widget):
+    from PySide6.QtWidgets import QProgressDialog
+
+    return [dialog for dialog in widget.findChildren(QProgressDialog) if dialog.isVisible()]
+
+
+@pytest.mark.parametrize(("choice", "expected_pages"), [("Discard", 1), ("Recover", 3)])
+def test_startup_autosave_action_does_not_reopen_progress_sheet(
+    qapp, tmp_path, monkeypatch, choice, expected_pages
+):
+    from PySide6.QtWidgets import QApplication
+
+    import asymmetry.gui.shell as shell_module
+    from asymmetry.gui.shell import ProjectShell
+    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
+    from tests._qt_helpers import wait_for
+    from tests.gui.test_project_autosave import _select_startup_recovery
+
+    shell = ProjectShell()
+    start = shell.add_project()
+    state = start.collect_project_state()
+    directory = tmp_path / "app-data" / "autosave"
+    directory.mkdir(parents=True)
+    snapshots = [
+        directory / "untitled-first.autosave.asymp",
+        directory / "untitled-second.autosave.asymp",
+    ]
+    for path in snapshots:
+        save_project(state, path)
+
+    calls = 0
+    real_act = shell_module.act_on_autosaves
+
+    def counted_act(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_act(*args, **kwargs)
+
+    monkeypatch.setattr(shell_module, "act_on_autosaves", counted_act)
+    try:
+        _select_startup_recovery(monkeypatch, shell, choice=choice)
+        for page in shell.pages():
+            wait_for(lambda p=page: not p._project_save_active, qapp)
+        assert calls == 1
+        assert len(shell.pages()) == expected_pages
+        assert recoverable_autosaves(directory) == []
+        if choice == "Discard":
+            assert all(not path.exists() for path in snapshots)
+            assert shell.pages() == [start]
+
+        # Run past QProgressDialog's 400 ms minimumDuration to ensure the timer is disarmed.
+        _pump_event_loop(550)
+
+        assert QApplication.activeModalWidget() is None
+        assert _visible_progress_dialogs(shell) == []
+        for page in shell.pages():
+            assert not page._bulk_load_active
+            assert _visible_progress_dialogs(page) == []
+        assert shell.isEnabled()
+        active_page = shell.current_page()
+        dataset = _ds(21)
+        active_page._data_browser.add_dataset(dataset)
+        assert active_page._data_browser.get_dataset(21) is dataset
+    finally:
+        for page in shell.pages():
+            page._clear_dirty()
+        shell.close()
+
+
+def test_project_preparation_fast_task_disarms_delayed_show(qapp):
+    from PySide6.QtWidgets import QApplication
+
+    from asymmetry.gui.utils.project_preparation import ProjectPreparation
+
+    window = MainWindow()
+    window.show()
+    dialog = ProjectPreparation(window)
+    try:
+        result = dialog.run(window._tasks, operation=lambda _worker: "fast-result")
+        assert result == "fast-result"
+        assert not dialog.wasCanceled()
+        assert not dialog.isVisible()
+
+        _pump_event_loop(550)
+
+        assert not dialog.isVisible()
+        assert not dialog.wasCanceled()
+        assert QApplication.activeModalWidget() is None
+    finally:
+        window.close()
+
+
+def test_project_preparation_slow_task_shows_then_dismisses_and_supports_cancel(qapp):
+    import threading
+
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    from asymmetry.gui.utils.project_preparation import ProjectPreparation
+    from tests._qt_helpers import wait_for
+
+    window = MainWindow()
+    window.show()
+    release_slow = threading.Event()
+    release_cancel = threading.Event()
+    timers = []
+    try:
+        # Slower completion: shows once minimumDuration elapses, then hides and stays disarmed.
+        slow_dialog = ProjectPreparation(window)
+        slow_dialog.setMinimumDuration(50)
+        saw_visible = []
+        slow_timed_out = []
+
+        slow_poll = QTimer(window)
+        slow_poll.setInterval(10)
+        slow_watchdog = QTimer(window)
+        slow_watchdog.setSingleShot(True)
+        timers.extend((slow_poll, slow_watchdog))
+
+        def watch_slow():
+            if slow_dialog.isVisible():
+                saw_visible.append(True)
+                slow_poll.stop()
+                slow_watchdog.stop()
+                release_slow.set()
+
+        def abort_slow():
+            slow_timed_out.append(True)
+            slow_poll.stop()
+            release_slow.set()
+
+        slow_poll.timeout.connect(watch_slow)
+        slow_watchdog.timeout.connect(abort_slow)
+        slow_poll.start()
+        slow_watchdog.start(30_000)
+        result = slow_dialog.run(
+            window._tasks,
+            operation=lambda _worker: (release_slow.wait(60), "slow-result")[1],
+        )
+        assert slow_timed_out == []
+        assert result == "slow-result"
+        assert saw_visible == [True]
+        assert not slow_dialog.isVisible()
+        assert not slow_dialog.wasCanceled()
+        _pump_event_loop(120)
+        assert not slow_dialog.isVisible()
+        assert QApplication.activeModalWidget() is None
+
+        # Slower task cancelled once visible: preserves wasCanceled() and blocks re-run.
+        cancel_dialog = ProjectPreparation(window)
+        cancel_dialog.setMinimumDuration(50)
+        cancelled_visible = []
+        cancel_timed_out = []
+
+        cancel_poll = QTimer(window)
+        cancel_poll.setInterval(10)
+        cancel_watchdog = QTimer(window)
+        cancel_watchdog.setSingleShot(True)
+        timers.extend((cancel_poll, cancel_watchdog))
+
+        def watch_and_cancel():
+            if cancel_dialog.isVisible():
+                cancelled_visible.append(True)
+                cancel_poll.stop()
+                cancel_watchdog.stop()
+                cancel_dialog.findChild(QPushButton).click()
+
+        def abort_cancel():
+            cancel_timed_out.append(True)
+            cancel_poll.stop()
+            cancel_dialog.cancel_preparation()
+            release_cancel.set()
+
+        cancel_poll.timeout.connect(watch_and_cancel)
+        cancel_watchdog.timeout.connect(abort_cancel)
+        cancel_poll.start()
+        cancel_watchdog.start(30_000)
+        cancelled_result = cancel_dialog.run(
+            window._tasks,
+            operation=lambda _worker: (release_cancel.wait(60), "late-result")[1],
+        )
+        assert cancel_timed_out == []
+        assert cancelled_result is None
+        assert cancelled_visible == [True]
+        assert cancel_dialog.wasCanceled()
+        assert not cancel_dialog.isVisible()
+        release_cancel.set()
+        wait_for(lambda: window._tasks.active_count == 0, qapp, timeout_s=5)
+        _pump_event_loop(120)
+        assert cancel_dialog.wasCanceled()
+        assert not cancel_dialog.isVisible()
+        assert QApplication.activeModalWidget() is None
+        ran_after_cancel = []
+        assert (
+            cancel_dialog.run(window._tasks, operation=lambda _worker: ran_after_cancel.append(1))
+            is None
+        )
+        assert ran_after_cancel == []
+    finally:
+        for timer in timers:
+            timer.stop()
+        release_slow.set()
+        release_cancel.set()
+        window.close()
+
+
+def test_project_preparation_multiphase_keep_open_and_project_open_disarm(qapp, tmp_path):
+    from PySide6.QtWidgets import QApplication
+
+    from asymmetry.gui.utils.project_preparation import ProjectPreparation
+
+    window = MainWindow()
+    window.show()
+    try:
+        # Direct multi-phase keep_open sequence disarms cleanly on hide().
+        dialog = ProjectPreparation(window)
+        dialog.setMinimumDuration(50)
+        assert dialog.run(window._tasks, keep_open=True, operation=lambda _w: "phase-1") == (
+            "phase-1"
+        )
+        assert dialog.isVisible()
+        assert not dialog.wasCanceled()
+        dialog.prepare_phase("Phase 2…")
+        assert dialog.run(window._tasks, keep_open=True, operation=lambda _w: "phase-2") == (
+            "phase-2"
+        )
+        assert dialog.isVisible()
+        dialog.hide()
+        assert not dialog.isVisible()
+        assert not dialog.wasCanceled()
+        _pump_event_loop(120)
+        assert not dialog.isVisible()
+        assert QApplication.activeModalWidget() is None
+
+        # A recoverable error in a keep_open phase keeps progress visible until the caller hides it.
+        failing = ProjectPreparation(window)
+        failing.setMinimumDuration(50)
+        with pytest.raises(ValueError, match="boom"):
+            failing.run(window._tasks, keep_open=True, operation=lambda _w: ValueError("boom"))
+        assert failing.isVisible()
+        assert not failing.wasCanceled()
+        failing.hide()
+        assert not failing.isVisible()
+        assert not failing.wasCanceled()
+        _pump_event_loop(120)
+        assert not failing.isVisible()
+
+        # Full multi-phase project open disarms cleanly and leaves workspace usable.
+        state = window.collect_project_state()
+        project = tmp_path / "valid.asymp"
+        save_project(state, project)
+        assert window._open_project_file(str(project))
+        _pump_event_loop(550)
+        assert QApplication.activeModalWidget() is None
+        assert _visible_progress_dialogs(window) == []
+        assert not window._bulk_load_active
+        dataset = _ds(23)
+        window._data_browser.add_dataset(dataset)
+        assert window._data_browser.get_dataset(23) is dataset
+    finally:
+        window._clear_dirty()
+        window.close()

@@ -2,7 +2,7 @@
 
 from enum import Enum, auto
 
-from PySide6.QtCore import QEventLoop, Qt, QTimer, Slot
+from PySide6.QtCore import QEventLoop, QSignalBlocker, Qt, QTimer, Slot
 from PySide6.QtWidgets import QProgressDialog
 
 from asymmetry.core.project.preparation import load_prepared_project
@@ -32,6 +32,8 @@ class ProjectPreparation(QProgressDialog):
         self.setMinimumDuration(400)
         self.setAutoClose(False)
         self.setAutoReset(False)
+        # QProgressDialog arms its delayed-show timer on construction.
+        self.reset()
         self._loop = QEventLoop(self)
         self._result = None
         self._worker = None
@@ -50,6 +52,7 @@ class ProjectPreparation(QProgressDialog):
         if keep_open:
             self.show()
         if self.wasCanceled():
+            self.hide()
             return None
         self._worker = tasks.start(
             lambda worker: _read_project(worker, path) if operation is None else operation(worker),
@@ -71,6 +74,14 @@ class ProjectPreparation(QProgressDialog):
         if isinstance(result, (ValueError, OSError)):
             raise result
         return result
+
+    @Slot()
+    def hide(self):
+        """Hide progress and disarm any delayed show without altering cancellation."""
+        if not self.wasCanceled():
+            with QSignalBlocker(self):
+                self.reset()
+        super().hide()
 
     @Slot()
     def cancel_preparation(self):
@@ -117,7 +128,8 @@ class ProjectPreparation(QProgressDialog):
 
     def resume_after_item_cancel(self):
         """Keep progress on the surviving run set after stopping item application."""
-        self.reset()
+        with QSignalBlocker(self):
+            self.reset()
         self.show()
 
     def begin_workspace_publication(self):
