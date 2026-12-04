@@ -392,6 +392,10 @@ class ProjectShell(QWidget):
         finally:
             page._bulk_load_active = False
             page._bulk_load_cancel = None
+            dialog.hide()
+            # Keep a cancelled dialog alive so a late worker result reaches on_abandoned.
+            if not dialog.wasCanceled():
+                dialog.deleteLater()
 
     def close_page(self, page: MainWindow) -> None:
         """Close one project's tab, after its own unsaved-work guard agrees."""
