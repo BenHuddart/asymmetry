@@ -82,10 +82,12 @@ section header separated by subtle dividers, while a lone group-less
 Auto-named series use their compact member run range on the chip
 (``1234–1250``, ``2960``, ``1234, 1240``, or ``1234…1250 (7)`` for
 non-contiguous sets; colliding chips in one section append the fit window,
-model, or ordinal to stay distinct). Custom-named series display their label,
-elided in the middle when long so distinguishing suffixes survive. Hover any
-chip to read its full series name, **Model**, **Fit range**, and **Runs**
-count (plus any stale-series warning and the selection hint). Click a chip to
+model, or ordinal and keep distinct visible captions even after elision).
+Custom-named series display their label, elided in the middle when long so
+distinguishing suffixes survive. Hover any chip to read its full series name,
+**Model**, recorded **Fit range** (when available, or ``varies`` when members
+differ), and physical **Runs** count (**Sources** for shared Batch parameter
+trends), plus any stale-series warning and the selection hint. Click a chip to
 make it the active series; **Shift+click** a second to overlay it
 (`Overlaying Several Series`_), leaving the active chip visually distinct from
 overlaid chips; double-click to jump straight to **Open in Batch tab**, the
@@ -95,6 +97,10 @@ overlay** (the menu's way to make a series active without pressing its chip —
 ticked and disabled when it already is), and **Delete series…**, which removes
 only that series and its trend — other series and single fits on the same runs
 are untouched.
+
+.. image:: /_generated/screenshots/parameter_trending_narrow_strip.png
+   :alt: Default-width Parameters inspector with 13 series in a single horizontally scrollable chip row and actions and plot visible
+   :width: 340px
 
 The **x rail** carries the abscissa: the **x** picker (temperature, field,
 run number, angle, a fitted parameter, or a custom logbook column), an

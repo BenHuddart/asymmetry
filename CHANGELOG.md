@@ -7,10 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Keep the **Parameters** dock trend plot and actions (**Table**, **⋯**, **+**,
-  **Subplots**, **Overlay**) fully visible at default dock width, with a
-  single-row horizontally scrollable strip of compact series chips whose
-  tooltips show full series name, model, fit range, and run count.
+- Keep the **Parameters** dock plot and actions (**Table**, **⋯**, **+**, **Subplots**, **Overlay**)
+  visible at default width, with a single-row scrollable strip of compact series chips and full-detail tooltips.
 
 - Keep the visible **Single** model and parameter edits when changing the
   **Fit range** on the current run in either the time or frequency domain.

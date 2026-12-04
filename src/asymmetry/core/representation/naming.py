@@ -27,6 +27,7 @@ at record time so the chips stay distinguishable.
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -117,17 +118,62 @@ def compact_member_range(series: FitSeries) -> str:
     return f"groups {span}" if series.member_kind == "groups" else span
 
 
-def series_chip_metadata(series: FitSeries) -> tuple[str, str]:
-    """Return ``(model_name, fit_range)`` for a series chip's hover tooltip.
+def _recorded_member_fit_range(series: FitSeries) -> str:
+    """Format the fit window recorded on member results when the recipe has none.
 
-    Unbounded fitted series report ``"full"`` for the fit range; model-less
-    computed series leave both empty unless a fit range was explicitly set.
+    Grouped Batch fits leave ``series.recipe`` at ``default_recipe()`` while
+    each member's ``input_attribution`` (or explicit ``fit_range``) records the
+    actual fitted support bounds. Returns ``""`` when no bounds were recorded
+    and ``"varies"`` when members disagree.
+    """
+    windows: set[str] = set()
+    domain = series.rep_type.domain
+    for summary in series.results_by_run.values():
+        if not isinstance(summary, Mapping):
+            continue
+        source = summary.get("fit_range")
+        if not isinstance(source, Mapping):
+            source = summary.get("input_attribution")
+        if not isinstance(source, Mapping):
+            continue
+        low = source.get("min")
+        high = source.get("max")
+        if low is None and high is None:
+            continue
+        low_f = float(low) if isinstance(low, (int, float)) and math.isfinite(low) else None
+        high_f = float(high) if isinstance(high, (int, float)) and math.isfinite(high) else None
+        if low_f is None and high_f is None:
+            continue
+        formatted = fit_window_label({"min": low_f, "max": high_f}, domain)
+        if formatted:
+            windows.add(formatted)
+    if len(windows) == 1:
+        return next(iter(windows))
+    if len(windows) > 1:
+        return "varies"
+    return ""
+
+
+def series_chip_metadata(series: FitSeries) -> tuple[str, str, int]:
+    """Return ``(model_name, fit_range, member_count)`` for a series chip tooltip.
+
+    ``fit_range`` prefers the explicit recipe window, then falls back to the
+    recorded member fit window (``"varies"`` when members differ), and stays
+    ``""`` when no window was recorded rather than assuming a full-range fit.
+    ``member_count`` counts physical source runs for acquisition series (even
+    when individual fits failed) and source Batch fits for trend series.
     """
     model = composite_model_label(series.canonical_model) or ""
-    rng = fit_range_label(series)
-    if not rng and model:
-        rng = "full"
-    return model, rng
+    rng = fit_range_label(series) or _recorded_member_fit_range(series)
+    if series.member_kind == "trend":
+        count = (
+            len(series.shared_trend_sources)
+            or len(series.member_run_numbers)
+            or len(series.results_by_run)
+        )
+    else:
+        count = len(series.source_runs())
+    return model, rng, count
 
 
 @dataclass(frozen=True)
@@ -178,7 +224,7 @@ def compact_series_chip_labels(
 
     # Disambiguate colliding auto-named chips within each section.
     for extractor in (
-        lambda d: fit_range_label(d.series),
+        lambda d: fit_range_label(d.series) or _recorded_member_fit_range(d.series),
         lambda d: composite_model_label(d.series.canonical_model) or "",
         lambda d: d.group_suffix or "",
     ):

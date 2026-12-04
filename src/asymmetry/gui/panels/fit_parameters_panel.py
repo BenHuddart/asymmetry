@@ -7,7 +7,7 @@ own input snapshots, results, and execution attribution."""
 from __future__ import annotations
 
 import csv
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -366,6 +366,7 @@ class _GroupFitData:
     short_name: str = ""
     model_name: str = ""
     fit_range: str = ""
+    run_count: int = 0
     joint_fit_id: str | None = None
     joint_fit_label: str = ""
     shared_params: dict[str, str] = field(default_factory=dict)
@@ -377,6 +378,11 @@ class _GroupFitData:
             models = {row.model_name.strip() for row in self.rows if row.model_name.strip()}
             if len(models) == 1:
                 self.model_name = next(iter(models))
+        if self.run_count <= 0 and self.rows:
+            if self.rows[0].is_acquisition:
+                self.run_count = len({row.run_number for row in self.rows})
+            else:
+                self.run_count = len(self.rows)
 
 
 class FitParametersPanel(QWidget):
@@ -416,6 +422,11 @@ class FitParametersPanel(QWidget):
     def data_revision(self) -> int:
         """Monotonic revision of the panel's trend inputs (see ``_data_revision``)."""
         return self._data_revision
+
+    @property
+    def _group_button_map(self) -> Mapping[str, QPushButton]:
+        """Read-only view of series chips owned by :attr:`_series_strip`."""
+        return self._series_strip.buttons()
 
     def _bump_data_revision(self) -> None:
         """Advance :attr:`data_revision` — a trend input changed."""
@@ -504,7 +515,6 @@ class FitParametersPanel(QWidget):
         self._active_annotation_idx: int | None = None
         self._annotation_drag_started = False
         self._group_fit_results: dict[str, _GroupFitData] = {}
-        self._group_button_map: dict[str, QPushButton] = {}
         self._active_group_id: str | None = None
         self._last_cross_group_fit: dict[str, object] | None = None
         self._cross_group_fit_configs: dict[str, dict[str, object]] = {}
@@ -608,7 +618,6 @@ class FitParametersPanel(QWidget):
         self._series_strip.chip_clicked.connect(self._on_group_button_clicked)
         self._series_strip.chip_double_clicked.connect(self.series_open_requested.emit)
         self._series_strip.chip_context_menu_requested.connect(self._show_group_button_context_menu)
-        self._group_tabs_widget = self._series_strip
         layout.addWidget(self._series_strip)
 
         x_row = QHBoxLayout()
@@ -913,7 +922,6 @@ class FitParametersPanel(QWidget):
         self._knight_shift_crossing_x_key = None
         self._fraction_weights_by_id = {}
         self._group_fit_results = {}
-        self._group_button_map = {}
         self._active_group_id = None
         self._sections = None
         self._last_cross_group_fit = None
@@ -1417,6 +1425,7 @@ class FitParametersPanel(QWidget):
         short_names_by_id: dict[str, str] | None = None,
         model_names_by_id: dict[str, str] | None = None,
         fit_ranges_by_id: dict[str, str] | None = None,
+        run_counts_by_id: dict[str, int] | None = None,
         select_id: str | None = None,
         preserve_selection: bool = False,
         global_params_by_id: dict[str, dict[str, dict[str, float]]] | None = None,
@@ -1571,6 +1580,7 @@ class FitParametersPanel(QWidget):
                 short_name=(short_names_by_id or {}).get(batch_id, ""),
                 model_name=(model_names_by_id or {}).get(batch_id, ""),
                 fit_range=(fit_ranges_by_id or {}).get(batch_id, ""),
+                run_count=(run_counts_by_id or {}).get(batch_id, 0),
                 joint_fit_id=joint_fit_id,
                 joint_fit_label=joint_fit_label,
                 shared_params=dict((shared_params_by_id or {}).get(batch_id, {})),
@@ -1724,7 +1734,7 @@ class FitParametersPanel(QWidget):
                         chip_label=group.short_name,
                         model_name=group.model_name,
                         fit_range=group.fit_range,
-                        run_count=len(group.rows),
+                        run_count=group.run_count,
                         stale_reason=self._stale_series_reasons.get(group.group_id, ""),
                         phase_color=group.phase.color if group.phase is not None else None,
                         is_acquisition=not group.rows or group.rows[0].is_acquisition,
@@ -1733,7 +1743,6 @@ class FitParametersPanel(QWidget):
             if specs:
                 sections.append(SeriesChipSection(title, colour, tuple(specs), tooltip))
         self._series_strip.set_sections(sections)
-        self._group_button_map = self._series_strip.buttons()
         self._refresh_group_button_styles()
 
     def _exec_menu(self, menu: QMenu, pos) -> object:

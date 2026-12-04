@@ -401,3 +401,212 @@ def test_inline_section_headers_and_active_vs_overlaid_selection(
     assert f"2px solid {tokens.ACCENT_RED}" in panel._group_button_map["j1"].styleSheet()
     assert f"1px solid {tokens.ACCENT_RED}" in panel._group_button_map["j2"].styleSheet()
     assert f"2px solid {tokens.ACCENT_RED}" not in panel._group_button_map["j2"].styleSheet()
+
+    # _group_button_map is a live read-only view backed by SeriesChipStrip.
+    with pytest.raises(TypeError):
+        panel._group_button_map["extra"] = panel._group_button_map["j1"]  # type: ignore[index]
+
+
+def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
+    qapp: QApplication,
+) -> None:
+    """Acquisition chips report physical runs (including failed members); trend chips report Sources."""
+    window, _dock = _open_parameters_dock(qapp, 1280, 800)
+    panel = window._fit_parameters_panel
+    acq_rows = [
+        {
+            "run_number": 51341,
+            "run_label": "51341",
+            "field": 0.0,
+            "temperature": 160.0,
+            "values": {"nu": 0.2},
+            "errors": {"nu": 0.01},
+        },
+        {
+            "run_number": 51343,
+            "run_label": "51343",
+            "field": 10.0,
+            "temperature": 160.0,
+            "values": {"nu": 0.3},
+            "errors": {"nu": 0.01},
+        },
+    ]
+    shared_rows = [
+        {
+            "run_number": i + 1,
+            "is_acquisition": False,
+            "field": 0.0,
+            "temperature": 160.0 + 20.0 * i,
+            "values": {"nu": 0.2 + 0.05 * i},
+            "errors": {"nu": 0.01},
+        }
+        for i in range(4)
+    ]
+    panel.load_representation_series(
+        [
+            ("acq", "Keren + Constant · 0–12 µs", acq_rows),
+            ("trend", "ν (shared)", shared_rows),
+        ],
+        short_names_by_id={"acq": "51341–51343", "trend": "ν (shared)"},
+        model_names_by_id={"acq": "Keren + Constant", "trend": ""},
+        fit_ranges_by_id={"acq": "0–12 µs", "trend": ""},
+        run_counts_by_id={"acq": 3, "trend": 4},
+        select_id="acq",
+    )
+    _settle(qapp)
+
+    acq_tip = panel._group_button_map["acq"].toolTip()
+    assert "Runs: 3" in acq_tip
+    assert "Fit range: 0–12 µs" in acq_tip
+
+    trend_tip = panel._group_button_map["trend"].toolTip()
+    assert "Sources: 4" in trend_tip
+    assert "Runs:" not in trend_tip
+    assert "Fit range:" not in trend_tip
+
+
+def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> None:
+    """Auto-named chips sharing prefix and suffix must not collapse to identical text."""
+    window, _dock = _open_parameters_dock(qapp, 1280, 800)
+    panel = window._fit_parameters_panel
+
+    def row(run: int) -> list[dict]:
+        return [
+            {
+                "run_number": run,
+                "run_label": str(run),
+                "field": 0.0,
+                "temperature": 160.0,
+                "values": {"nu": 0.2},
+                "errors": {"nu": 0.01},
+            }
+        ]
+
+    # Case 1: shared prefix + shared " + Constant" suffix.
+    panel.load_representation_series(
+        [
+            ("exp", "Exponential + Constant · 51341–51343", row(51341)),
+            ("gauss", "Gaussian + Constant · 51341–51343", row(51341)),
+        ],
+        short_names_by_id={
+            "exp": "51341–51343 · Exponential + Constant",
+            "gauss": "51341–51343 · Gaussian + Constant",
+        },
+        select_id="exp",
+    )
+    _settle(qapp)
+    exp_text = panel._group_button_map["exp"].text()
+    gauss_text = panel._group_button_map["gauss"].text()
+    assert exp_text != gauss_text
+    assert "Exp" in exp_text and "Gauss" in gauss_text
+
+    # Case 2: shared prefix + shared "–10 µs" suffix.
+    panel.load_representation_series(
+        [
+            ("w1", "Keren · 0.015–10 µs", row(51341)),
+            ("w2", "Keren · 0.025–10 µs", row(51341)),
+        ],
+        short_names_by_id={
+            "w1": "51341–51343 · 0.015–10 µs",
+            "w2": "51341–51343 · 0.025–10 µs",
+        },
+        select_id="w1",
+    )
+    _settle(qapp)
+    w1_text = panel._group_button_map["w1"].text()
+    w2_text = panel._group_button_map["w2"].text()
+    assert w1_text != w2_text
+    assert "0.015" in w1_text and "0.025" in w2_text
+
+
+@pytest.mark.parametrize("load_before_show", [False, True])
+def test_initial_offscreen_active_chip_is_revealed_after_layout(
+    qapp: QApplication, load_before_show: bool
+) -> None:
+    """Loading 20 series with the last chip active scrolls it into view after layout settles."""
+    entries = []
+    shorts = {}
+    for index in range(20):
+        bid = f"s{index}"
+        r0 = 60000 + index * 3
+        entries.append(
+            (
+                bid,
+                f"Keren · 0–12 µs · {r0}–{r0 + 2}",
+                [
+                    {
+                        "run_number": r0,
+                        "run_label": str(r0),
+                        "field": 0.0,
+                        "temperature": 100.0 + index,
+                        "values": {"nu": 0.2},
+                        "errors": {"nu": 0.01},
+                    }
+                ],
+            )
+        )
+        shorts[bid] = f"{r0}–{r0 + 2}"
+
+    if load_before_show:
+        window = MainWindow()
+        panel = window._fit_parameters_panel
+        panel.load_representation_series(entries, short_names_by_id=shorts, select_id="s19")
+        window.resize(1280, 720)
+        window.show()
+        dock = window._dock_fit_parameters
+        dock.show()
+        dock.raise_()
+        _settle(qapp, steps=10)
+    else:
+        window, dock = _open_parameters_dock(qapp, 1280, 720)
+        panel = window._fit_parameters_panel
+        panel.load_representation_series(entries, short_names_by_id=shorts, select_id="s19")
+        _settle(qapp, steps=10)
+
+    strip = panel._series_strip
+    assert strip.horizontalScrollBar().maximum() > 0
+    assert strip.horizontalScrollBar().value() > 0
+    last_chip = panel._group_button_map["s19"]
+    vp = strip.viewport()
+    for pt in (last_chip.rect().topLeft(), last_chip.rect().bottomRight()):
+        assert vp.rect().contains(last_chip.mapTo(vp, pt))
+
+
+def test_series_chip_strip_scrolls_on_touchpad_pixel_delta(qapp: QApplication) -> None:
+    """Touchpad wheel events carrying pixelDelta (with zero angleDelta) scroll horizontally."""
+    window, _dock = _open_parameters_dock(qapp, 1280, 720)
+    panel = window._fit_parameters_panel
+    _load_thirteen_llz_series(panel, with_group_sections=True)
+    _settle(qapp)
+
+    strip = panel._series_strip
+    bar = strip.horizontalScrollBar()
+    assert bar.maximum() > 0
+    assert bar.value() == 0
+
+    pixel_x_wheel = QWheelEvent(
+        QPointF(10.0, 10.0),
+        QPointF(10.0, 10.0),
+        QPoint(-40, 0),
+        QPoint(0, 0),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.ScrollUpdate,
+        False,
+    )
+    strip.wheelEvent(pixel_x_wheel)
+    after_x = bar.value()
+    assert after_x > 0
+
+    pixel_y_wheel = QWheelEvent(
+        QPointF(10.0, 10.0),
+        QPointF(10.0, 10.0),
+        QPoint(0, -30),
+        QPoint(0, 0),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.ScrollUpdate,
+        False,
+    )
+    strip.wheelEvent(pixel_y_wheel)
+    assert bar.value() > after_x

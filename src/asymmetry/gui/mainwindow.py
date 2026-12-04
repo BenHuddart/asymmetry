@@ -9423,6 +9423,7 @@ class MainWindow(QMainWindow):
         descriptors: list[ChipSeriesDescriptor] = []
         model_names_by_id: dict[str, str] = {}
         fit_ranges_by_id: dict[str, str] = {}
+        run_counts_by_id: dict[str, int] = {}
         for batch_id, series, _name in named_series:
             group = self._project_model.data_group(series.group_id) if series.group_id else None
             phase_prefix = (
@@ -9439,7 +9440,11 @@ class MainWindow(QMainWindow):
                     phase_prefix=phase_prefix,
                 )
             )
-            model_names_by_id[batch_id], fit_ranges_by_id[batch_id] = series_chip_metadata(series)
+            (
+                model_names_by_id[batch_id],
+                fit_ranges_by_id[batch_id],
+                run_counts_by_id[batch_id],
+            ) = series_chip_metadata(series)
         short_names_by_id = compact_series_chip_labels(descriptors)
 
         refreshed = False
@@ -9450,6 +9455,7 @@ class MainWindow(QMainWindow):
                 short_names_by_id=short_names_by_id,
                 model_names_by_id=model_names_by_id,
                 fit_ranges_by_id=fit_ranges_by_id,
+                run_counts_by_id=run_counts_by_id,
                 select_id=select_batch_id,
                 preserve_selection=preserve_selection,
                 global_params_by_id=global_params_by_id,

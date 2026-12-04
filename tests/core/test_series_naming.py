@@ -202,17 +202,61 @@ def test_compact_member_range_prefixes_detector_group_series():
     assert compact_member_range(series) == "groups 2961…2965 (3)"
 
 
-def test_series_chip_metadata_reports_model_and_fit_range():
-    assert series_chip_metadata(_series(fit_range=(0.0, 12.0))) == (
-        "Exponential + Constant",
-        "0–12 µs",
+def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
+    from asymmetry.core.representation.series import FitPublicationRef
+
+    # Explicit recipe fit range + physical run count (includes failed members).
+    with_failed = _series(runs=(10, 11, 12), fit_range=(0.0, 12.0))
+    with_failed.results_by_run = {
+        10: {"success": True},
+        11: {"success": False},
+        12: {"success": True},
+    }
+    assert series_chip_metadata(with_failed) == ("Exponential + Constant", "0–12 µs", 3)
+
+    # Grouped Batch fit leaves recipe unbounded but records bounds in input_attribution.
+    grouped_uniform = _series(
+        member_kind="groups",
+        runs=(-2961001, -2961002, -2962001),
+        member_source_run={-2961001: 2961, -2961002: 2961, -2962001: 2962},
+        fit_range=(None, None),
     )
-    assert series_chip_metadata(_series(fit_range=(None, None))) == (
+    grouped_uniform.results_by_run = {
+        -2961001: {"input_attribution": {"min": 0.1, "max": 12.0}},
+        -2961002: {"input_attribution": {"min": 0.1, "max": 12.0}},
+        -2962001: {"input_attribution": {"min": 0.1, "max": 12.0}},
+    }
+    assert series_chip_metadata(grouped_uniform) == ("Exponential + Constant", "0.1–12 µs", 2)
+
+    # Differing recorded member windows report "varies" instead of picking one.
+    varied = _series(runs=(10, 11), fit_range=(None, None))
+    varied.results_by_run = {
+        10: {"input_attribution": {"min": 0.0, "max": 8.0}},
+        11: {"input_attribution": {"min": 0.0, "max": 12.0}},
+    }
+    assert series_chip_metadata(varied) == ("Exponential + Constant", "varies", 2)
+
+    # Unrecorded fit range stays empty (never falsely claims "full").
+    assert series_chip_metadata(_series(runs=(10, 11), fit_range=(None, None))) == (
         "Exponential + Constant",
-        "full",
+        "",
+        2,
     )
-    computed = FitSeries("t", _FB, member_kind="trend", canonical_model=None)
-    assert series_chip_metadata(computed) == ("", "")
+
+    # Shared Batch parameter trend counts source Batch fits, not acquisition runs.
+    shared_trend = FitSeries(
+        "t",
+        _FB,
+        member_kind="trend",
+        member_run_numbers=[1, 2, 3],
+        canonical_model=None,
+        shared_trend_sources={
+            1: FitPublicationRef("b1", "pub-1"),
+            2: FitPublicationRef("b2", "pub-2"),
+            3: FitPublicationRef("b3", "pub-3"),
+        },
+    )
+    assert series_chip_metadata(shared_trend) == ("", "", 3)
 
 
 def test_compact_series_chip_labels_uses_run_ranges_and_disambiguates_collisions():

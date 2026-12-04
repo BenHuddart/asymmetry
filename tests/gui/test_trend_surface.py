@@ -732,7 +732,7 @@ class TestShortSeriesPillNames:
         tooltip = button.toolTip()
         assert tooltip.startswith("Exponential\n")
         assert "Model: Exponential" in tooltip
-        assert "Fit range: full" in tooltip
+        assert "Fit range:" not in tooltip
         assert "Runs: 2" in tooltip
 
     def test_standalone_series_pill_uses_compact_run_range(self, mw, monkeypatch):
