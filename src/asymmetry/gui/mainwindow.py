@@ -133,10 +133,7 @@ from asymmetry.core.fourier.phase_fit import (
     PhaseFitRejectedError,
 )
 from asymmetry.core.fourier.spectrum import precompute_group_fourier_inputs
-from asymmetry.core.instrument import (
-    active_projection_pairs,
-    recommend_grouping_preset_for_run,
-)
+from asymmetry.core.instrument import active_projection_pairs
 from asymmetry.core.instruments.resolution import (
     RecordedInstrumentChoice,
     layout_key_for_selection,
@@ -331,6 +328,7 @@ from asymmetry.gui.utils.grouped_display import (
     grouped_count_overlay_curves,
     grouped_display_datasets,
 )
+from asymmetry.gui.utils.grouping_hint import resolve_plot_grouping_hint
 from asymmetry.gui.utils.joint_publication import joint_source_publication
 from asymmetry.gui.utils.maxent_deadtime import MaxEntDeadtimeFit
 from asymmetry.gui.utils.memory import settle_memory
@@ -2423,55 +2421,15 @@ class MainWindow(QMainWindow):
             return None
 
     def _update_grouping_hint(self) -> None:
-        """Surface the transverse-field grouping nudge on the plot/Fourier panels.
-
-        Mirrors the grouping dialog's hint but on the surfaces the user actually
-        watches: when the current run is transverse-field yet still on a grouping
-        that cancels the precession, both plot panels show a dismissable bar
-        pointing at the grouping dialog. The decision lives in core
-        (:func:`recommend_grouping_preset_for_run`); this only formats the
-        message and honours per-run dismissal
-        (``_dismissed_grouping_hints``, keyed by run + recommended preset).
-
-        Called from the render chokepoints (time render + frequency sync) so the
-        nudge tracks the displayed run and clears itself the moment the run is
-        regrouped onto the recommended preset.
-        """
-        dataset = self._current_dataset
-        recommended: str | None = None
-        run_key: tuple[int, str] | None = None
-        # The nudge is per-run and its wording ("the current grouping") is
-        # singular, so only surface it when exactly one run is displayed. An
-        # overlay leaves ``_current_dataset`` pointing at one (possibly stale)
-        # member, so keying off it alone would attribute the hint to a run that
-        # is not on screen.
-        distinct_runs = {
-            int(ds.run_number)
-            for ds in self._selected_or_current_datasets()
-            if ds is not None and ds.run is not None
-        }
-        if dataset is not None and dataset.run is not None and len(distinct_runs) <= 1:
-            recommended = recommend_grouping_preset_for_run(
-                n_histograms=len(dataset.run.histograms),
-                metadata=dataset.metadata,
-                current_preset=dataset.run.grouping.get("grouping_preset"),
-                instrument_context=resolve_instrument(dataset.run),
-            )
-            if recommended is not None:
-                run_key = (int(dataset.run_number), recommended)
-
-        if run_key is None or run_key in self._dismissed_grouping_hints:
-            text: str | None = None
-        else:
-            text = (
-                "Transverse-field run: the current grouping washes out the "
-                'precession. <a href="#grouping">Open Grouping…</a> and apply '
-                f"‘{recommended}’."
-            )
-        self._active_grouping_hint_key = run_key if text else None
+        """Surface the recorded-geometry grouping advisory on the plot/Fourier panels."""
+        key, text = resolve_plot_grouping_hint(
+            self._current_dataset,
+            self._selected_or_current_datasets(),
+            dismissed=self._dismissed_grouping_hints,
+        )
+        self._active_grouping_hint_key = key
         for panel in (self._plot_panel, self._frequency_plot_panel):
-            if hasattr(panel, "set_grouping_hint"):
-                panel.set_grouping_hint(text)
+            panel.set_grouping_hint(text)
 
     def _on_grouping_hint_requested(self) -> None:
         """Open the grouping dialog for the current run from the panel hint."""
@@ -2483,8 +2441,7 @@ class MainWindow(QMainWindow):
             self._dismissed_grouping_hints.add(self._active_grouping_hint_key)
         self._active_grouping_hint_key = None
         for panel in (self._plot_panel, self._frequency_plot_panel):
-            if hasattr(panel, "set_grouping_hint"):
-                panel.set_grouping_hint(None)
+            panel.set_grouping_hint(None)
 
     def _view_render_context(self) -> tuple:
         current = self._current_dataset

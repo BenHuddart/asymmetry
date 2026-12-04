@@ -322,6 +322,7 @@ def _import_scenarios() -> None:
         global_fit_wizard_transitions,
         grouped_count_bunching,
         grouped_fit_ybco_knight,
+        grouping_hint_banner,
         grouping_incomplete_preview,
         grouping_membership,
         grouping_window_counts_view,

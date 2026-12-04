@@ -434,7 +434,8 @@ Click **Fit**.
    The calibrated 1.2 K zero-field run 17094 with a weighted
    ``Oscillatory * Exponential + Constant`` fit over 0.11–8 μs. The
    fitted 1.55 MHz precession has a period of about 0.64 μs. The
-   **Transverse-field run** warning follows the file's ``TF`` tag.
+   **File tag: TF · If transverse, consider Transverse (Vector)** advisory
+   follows the file's ``TF`` tag.
    The field recorded for 17094 is 0 G, and the forward/backward
    grouping uses the balance measured on 17104.
 

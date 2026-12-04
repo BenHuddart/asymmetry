@@ -201,6 +201,8 @@ def edit_detector_layout(self) -> None:
         excluded_detectors=current_exclusion,
         projections=self._projection_specs,
         field_direction=self._reference_field_direction(),
+        field_metadata=self._run.metadata if self._run is not None else None,
+        source_file=self._run.source_file if self._run is not None else "",
         n_histograms=n_histo,
         readout_set=owner.extra.get("readout_set"),
         parent=self,

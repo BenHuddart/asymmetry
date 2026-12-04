@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Attribute the plot and Detector Layout transverse-grouping advisory to the
+  recorded field tag (`File tag: TF · If transverse, consider …`) rather than
+  stating the run's geometry unconditionally.
+
 - Dismiss the startup **Untitled Project Autosaves** progress sheet cleanly once
   **Discard** or **Recover** finishes so a completed sheet no longer reappears
   over the workspace.

@@ -103,8 +103,8 @@ time domain.
    first 12 µs. The 20 G field drives a slow transverse precession —
    :math:`\gamma_\mu B \approx 0.27` MHz, a period of about 3.7 µs.
    An imbalance in detector response shifts the oscillation's baseline. The
-   advisory banner (*"Transverse-field run: the current grouping washes out the
-   precession. Open Grouping… and apply 'Transverse (Vector)'."*) points to the
+   advisory banner (*"File tag: TF · If transverse, consider Transverse (Vector).
+   Open Grouping…"*) points to the
    :doc:`/reference/grouping_calibration` dialog, where **Grouping** and the
    α estimate are performed; the plot is still at ``alpha = 1`` (uncalibrated)
    here. Past about 8 µs the forward and backward counts have run down and the

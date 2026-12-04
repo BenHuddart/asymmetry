@@ -409,7 +409,7 @@ def recommend_grouping_preset_for_run(
     recommended preset. Where the bare :func:`recommend_grouping_preset` is
     layout-only and preset-agnostic, this folds in the run's field geometry and
     current preset so a caller can decide in one call whether to surface the
-    "the current grouping washes out the precession" hint — used by the plot and
+    recorded-geometry grouping advisory — used by the plot and
     Fourier panels, which (unlike the grouping dialog) do not already hold a
     resolved layout or the in-dialog draft preset name.
 
