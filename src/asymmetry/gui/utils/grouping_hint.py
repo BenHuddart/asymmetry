@@ -9,6 +9,15 @@ from typing import Any
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.instrument import recommend_grouping_preset_for_run
 from asymmetry.core.instruments.resolution import resolve_instrument
+from asymmetry.gui.utils.run_sources import dataset_source_file
+
+_DERIVED_PROVENANCE_KEYS = (
+    "synthetic",
+    "simulation",
+    "combined_from",
+    "combination",
+    "degraded",
+)
 
 
 def recorded_field_tag(metadata: Mapping[str, Any] | None) -> str:
@@ -24,21 +33,37 @@ def recorded_field_tag(metadata: Mapping[str, Any] | None) -> str:
     return ""
 
 
+def is_file_backed_geometry(
+    metadata: Mapping[str, Any] | None,
+    *,
+    source_file: str | None = None,
+) -> bool:
+    """Return True only when the run's geometry came from a single loaded file."""
+    meta = metadata if isinstance(metadata, Mapping) else {}
+    if meta.get("field_direction_source") == "user":
+        return False
+    if any(meta.get(key) for key in _DERIVED_PROVENANCE_KEYS):
+        return False
+    resolved_source = str(source_file or meta.get("source_file") or "").strip()
+    return bool(resolved_source)
+
+
 def _geometry_prefix(
     metadata: Mapping[str, Any] | None,
     *,
     field_tag: str | None = None,
     field_direction: str | None = None,
+    source_file: str | None = None,
 ) -> str:
-    """Attribute the advisory to the file tag or user-selected geometry."""
+    """Attribute the advisory to a file tag or derived/selected geometry."""
     tag = (
         (field_tag or "").strip() or recorded_field_tag(metadata) or (field_direction or "").strip()
     )
     if not tag:
         raise ValueError("Transverse grouping hint requires a recorded field tag or direction")
-    if isinstance(metadata, Mapping) and metadata.get("field_direction_source") == "user":
-        return f"Field geometry: {tag}"
-    return f"File tag: {tag}"
+    if is_file_backed_geometry(metadata, source_file=source_file):
+        return f"File tag: {tag}"
+    return f"Field geometry: {tag}"
 
 
 def format_plot_grouping_hint(
@@ -46,9 +71,10 @@ def format_plot_grouping_hint(
     metadata: Mapping[str, Any] | None = None,
     *,
     field_tag: str | None = None,
+    source_file: str | None = None,
 ) -> str:
     """Format the rich-text plot/Fourier grouping advisory banner."""
-    prefix = escape(_geometry_prefix(metadata, field_tag=field_tag))
+    prefix = escape(_geometry_prefix(metadata, field_tag=field_tag, source_file=source_file))
     preset = escape(recommended_preset)
     return f'{prefix} · If transverse, consider {preset}. <a href="#grouping">Open Grouping…</a>'
 
@@ -59,12 +85,14 @@ def format_detector_layout_grouping_hint(
     metadata: Mapping[str, Any] | None = None,
     field_tag: str | None = None,
     field_direction: str | None = None,
+    source_file: str | None = None,
 ) -> str:
     """Format the plain-text advisory shown inside the Detector Layout Editor."""
     prefix = _geometry_prefix(
         metadata,
         field_tag=field_tag,
         field_direction=field_direction,
+        source_file=source_file,
     )
     return f"{prefix} · If transverse, consider {recommended_preset}. Click Apply Grouping."
 
@@ -98,4 +126,8 @@ def resolve_plot_grouping_hint(
     run_key = (int(current_dataset.run_number), recommended)
     if run_key in dismissed:
         return None, None
-    return run_key, format_plot_grouping_hint(recommended, current_dataset.metadata)
+    return run_key, format_plot_grouping_hint(
+        recommended,
+        current_dataset.metadata,
+        source_file=dataset_source_file(current_dataset),
+    )

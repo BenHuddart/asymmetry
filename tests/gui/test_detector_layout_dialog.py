@@ -217,7 +217,7 @@ class TestTransverseFieldNudge:
         )
         assert dlg._tf_hint_label.isVisibleTo(dlg)
         assert dlg._tf_hint_label.text() == (
-            f"File tag: Transverse · If transverse, consider {self._RECOMMENDED}. "
+            f"Field geometry: Transverse · If transverse, consider {self._RECOMMENDED}. "
             "Click Apply Grouping."
         )
         # Recommended preset pre-selected so applying it is one click.
@@ -231,10 +231,52 @@ class TestTransverseFieldNudge:
             initial_preset_name="Longitudinal",
             field_direction="Transverse",
             field_metadata={"field_state": "TF", "field_direction": "Transverse"},
+            source_file="HIFI00091491.nxs",
         )
         assert dlg._tf_hint_label.isVisibleTo(dlg)
         assert dlg._tf_hint_label.text() == (
             "File tag: TF · If transverse, consider Transverse (Vector). Click Apply Grouping."
+        )
+
+    @pytest.mark.parametrize(
+        "extra_meta",
+        [
+            {"synthetic": True},
+            {"combined_from": [91491, 91492]},
+        ],
+    )
+    def test_derived_run_uses_field_geometry_in_dialog_hint(self, qapp, extra_meta):
+        layout = get_instrument_layout("HiFi")
+        dlg = DetectorLayoutDialog(
+            layout,
+            groups={1: list(range(1, 33)), 2: list(range(33, 65))},
+            initial_preset_name="Longitudinal",
+            field_direction="Transverse",
+            field_metadata={"field_state": "TF", "field_direction": "Transverse", **extra_meta},
+            source_file="",
+        )
+        assert dlg._tf_hint_label.isVisibleTo(dlg)
+        assert dlg._tf_hint_label.text() == (
+            "Field geometry: TF · If transverse, consider Transverse (Vector). "
+            "Click Apply Grouping."
+        )
+
+    def test_dialog_hint_renders_field_tag_as_plain_text(self, qapp):
+        from PySide6.QtCore import Qt
+
+        layout = get_instrument_layout("HiFi")
+        dlg = DetectorLayoutDialog(
+            layout,
+            groups={1: list(range(1, 33)), 2: list(range(33, 65))},
+            initial_preset_name="Longitudinal",
+            field_direction="Transverse",
+            field_metadata={"field_state": "<b>TF</b>", "field_direction": "Transverse"},
+            source_file="HIFI00091491.nxs",
+        )
+        assert dlg._tf_hint_label.textFormat() == Qt.TextFormat.PlainText
+        assert dlg._tf_hint_label.text() == (
+            "File tag: <b>TF</b> · If transverse, consider Transverse (Vector). "
+            "Click Apply Grouping."
         )
 
     def test_no_field_direction_does_not_nudge(self, qapp):

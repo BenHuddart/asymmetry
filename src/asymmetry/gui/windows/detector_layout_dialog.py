@@ -117,6 +117,7 @@ class DetectorLayoutDialog(QDialog):
         projections: list[dict] | None = None,
         field_direction: str | None = None,
         field_metadata: Mapping[str, Any] | None = None,
+        source_file: str | None = None,
         n_histograms: int | None = None,
         readout_set: str | None = None,
         parent: QWidget | None = None,
@@ -134,6 +135,7 @@ class DetectorLayoutDialog(QDialog):
         # used to nudge transverse-tagged data off a longitudinal preset.
         self._field_direction = field_direction
         self._field_metadata = field_metadata
+        self._source_file = source_file
         self._forward_group = forward_group
         self._backward_group = backward_group
         # Declared projections (multi-projection presets). Seeded from the
@@ -334,6 +336,7 @@ class DetectorLayoutDialog(QDialog):
         # Non-blocking transverse-field nudge: shown when a TF run is on a
         # longitudinal (or otherwise non-recommended) preset. Hidden otherwise.
         self._tf_hint_label = QLabel()
+        self._tf_hint_label.setTextFormat(Qt.TextFormat.PlainText)
         self._tf_hint_label.setWordWrap(True)
         self._tf_hint_label.setStyleSheet(f"color: {tokens.WARN};")
         self._tf_hint_label.setVisible(False)
@@ -697,6 +700,7 @@ class DetectorLayoutDialog(QDialog):
                 recommended,
                 metadata=self._field_metadata,
                 field_direction=self._field_direction,
+                source_file=self._source_file,
             )
         )
         self._tf_hint_label.setVisible(True)

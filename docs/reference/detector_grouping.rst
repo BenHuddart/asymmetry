@@ -604,21 +604,27 @@ Fourier plots:
 
    *File tag: TF · If transverse, consider Transverse (Vector). Open Grouping…*
 
-The leading label identifies the recorded geometry tag from the file — for
-example ``File tag: TF`` from an ISIS NeXus ``sample/magnetic_field_state``
-header, or ``File tag: Transverse`` when a PSI or ROOT header supplies a
-transverse text token without a structured state code (or
-``Field geometry: Transverse`` when the geometry was selected in the Fit Wizard
-rather than read from the file). Because instrument headers can retain a
-``TF`` tag on zero-field or longitudinal measurements, the suggestion is
-phrased conditionally and never changes the imported metadata.
+The leading label distinguishes file-backed tags from derived or user-chosen
+geometry:
+
+* **Single file-backed runs** show ``File tag: <tag>`` — for example
+  ``File tag: TF`` when an ISIS NeXus ``sample/magnetic_field_state`` header
+  records ``TF``, or ``File tag: Transverse`` when a PSI or ROOT header
+  supplies a transverse text token without a structured state code.
+* **Derived runs** (synthetic or combined runs) and **user-chosen geometry**
+  (answered in the Fit Wizard rather than read from a file) show
+  ``Field geometry: <tag>``.
+
+Because instrument headers can retain a ``TF`` tag on zero-field or
+longitudinal measurements, the suggestion is phrased conditionally and never
+changes the imported metadata.
 
 .. figure:: /_generated/screenshots/grouping_hint_banner.png
    :width: 100%
-   :alt: Main window showing the amber grouping advisory bar reading "File tag: TF · If transverse, consider Transverse (Vector). Open Grouping…" above a time-domain plot.
+   :alt: Time-domain plot panel showing the amber grouping advisory bar reading "File tag: TF · If transverse, consider Transverse (Vector). Open Grouping…" above a reduced zero-field curve.
 
-   The plot advisory bar on a synthetic 64-channel HiFi run whose file header
-   carries a ``TF`` tag while reduced on the ``Longitudinal`` preset.
+   The plot advisory bar on a 64-channel HiFi zero-field curve reduced on the
+   ``Longitudinal`` preset while the file header carries a ``TF`` tag.
 
 The named preset is the instrument's recommended transverse arrangement —
 ``Transverse (Vector)`` on HiFi and MuSR, ``Spin-rotated (B+U/F+D)`` on PSI GPS,
@@ -626,13 +632,15 @@ The named preset is the instrument's recommended transverse arrangement —
 on its nine-channel forward-ring readout. **Open Grouping…** opens the Grouping
 window on the current run so you can review or apply the preset; opening the
 Detector Layout editor shows the same conditional advisory
-(*File tag: <tag> · If transverse, consider <preset>. Click Apply Grouping.*).
+(*File tag: <tag> · If transverse, consider <preset>. Click Apply Grouping.*,
+or *Field geometry: <tag> …* for derived or user-selected runs).
 Applying the recommended preset clears the bar automatically. The **✕**
 dismisses it for that run only — a different transverse-tagged run still
 nudges, and a re-displayed dismissed run stays quiet.
 
-The recommendation uses the recorded field geometry (``field_direction`` and
-``field_state``) and requires a matched detector acquisition. Use
+The advisory is triggered by ``field_direction`` (when it records transverse
+geometry) and requires a matched detector acquisition; ``field_state``, when
+present, supplies the displayed tag label ahead of ``field_direction``. Use
 **Open Grouping…** to review or apply the preset.
 
 .. _Editing target follows selection:
