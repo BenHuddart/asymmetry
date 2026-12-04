@@ -296,59 +296,10 @@ def _visible_progress_dialogs(widget):
     return [dialog for dialog in widget.findChildren(QProgressDialog) if dialog.isVisible()]
 
 
-def test_discard_untitled_autosaves_does_not_reopen_progress_sheet(qapp, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QApplication
-
-    import asymmetry.gui.shell as shell_module
-    from asymmetry.gui.shell import ProjectShell
-    from asymmetry.gui.utils.untitled_autosave import recoverable_autosaves
-    from tests.gui.test_project_autosave import _select_startup_recovery
-
-    directory = tmp_path / "app-data" / "autosave"
-    directory.mkdir(parents=True)
-    snapshots = [
-        directory / "untitled-first.autosave.asymp",
-        directory / "untitled-second.autosave.asymp",
-    ]
-    for path in snapshots:
-        path.write_text("{}")
-
-    calls = 0
-    real_act = shell_module.act_on_autosaves
-
-    def counted_act(*args, **kwargs):
-        nonlocal calls
-        calls += 1
-        return real_act(*args, **kwargs)
-
-    monkeypatch.setattr(shell_module, "act_on_autosaves", counted_act)
-    shell = ProjectShell()
-    start = shell.add_project()
-    try:
-        _select_startup_recovery(monkeypatch, shell, choice="Discard")
-        assert calls == 1
-        assert all(not path.exists() for path in snapshots)
-        assert recoverable_autosaves(directory) == []
-        assert shell.pages() == [start]
-        assert not start._bulk_load_active
-
-        # Run past QProgressDialog's 400 ms minimumDuration to ensure the timer is disarmed.
-        _pump_event_loop(550)
-
-        assert QApplication.activeModalWidget() is None
-        assert _visible_progress_dialogs(shell) == []
-        assert _visible_progress_dialogs(start) == []
-        assert shell.isEnabled()
-        dataset = _ds(21)
-        start._data_browser.add_dataset(dataset)
-        assert start._data_browser.get_dataset(21) is dataset
-    finally:
-        for page in shell.pages():
-            page._clear_dirty()
-        shell.close()
-
-
-def test_recover_untitled_autosaves_does_not_reopen_claim_sheet(qapp, tmp_path, monkeypatch):
+@pytest.mark.parametrize(("choice", "expected_pages"), [("Discard", 1), ("Recover", 3)])
+def test_startup_autosave_action_does_not_reopen_progress_sheet(
+    qapp, tmp_path, monkeypatch, choice, expected_pages
+):
     from PySide6.QtWidgets import QApplication
 
     import asymmetry.gui.shell as shell_module
@@ -362,8 +313,12 @@ def test_recover_untitled_autosaves_does_not_reopen_claim_sheet(qapp, tmp_path, 
     state = start.collect_project_state()
     directory = tmp_path / "app-data" / "autosave"
     directory.mkdir(parents=True)
-    for name in ("untitled-first.autosave.asymp", "untitled-second.autosave.asymp"):
-        save_project(state, directory / name)
+    snapshots = [
+        directory / "untitled-first.autosave.asymp",
+        directory / "untitled-second.autosave.asymp",
+    ]
+    for path in snapshots:
+        save_project(state, path)
 
     calls = 0
     real_act = shell_module.act_on_autosaves
@@ -375,13 +330,17 @@ def test_recover_untitled_autosaves_does_not_reopen_claim_sheet(qapp, tmp_path, 
 
     monkeypatch.setattr(shell_module, "act_on_autosaves", counted_act)
     try:
-        _select_startup_recovery(monkeypatch, shell, choice="Recover")
+        _select_startup_recovery(monkeypatch, shell, choice=choice)
         for page in shell.pages():
             wait_for(lambda p=page: not p._project_save_active, qapp)
         assert calls == 1
-        assert len(shell.pages()) == 3
+        assert len(shell.pages()) == expected_pages
         assert recoverable_autosaves(directory) == []
+        if choice == "Discard":
+            assert all(not path.exists() for path in snapshots)
+            assert shell.pages() == [start]
 
+        # Run past QProgressDialog's 400 ms minimumDuration to ensure the timer is disarmed.
         _pump_event_loop(550)
 
         assert QApplication.activeModalWidget() is None
@@ -389,10 +348,11 @@ def test_recover_untitled_autosaves_does_not_reopen_claim_sheet(qapp, tmp_path, 
         for page in shell.pages():
             assert not page._bulk_load_active
             assert _visible_progress_dialogs(page) == []
-        recovered = shell.current_page()
-        dataset = _ds(22)
-        recovered._data_browser.add_dataset(dataset)
-        assert recovered._data_browser.get_dataset(22) is dataset
+        assert shell.isEnabled()
+        active_page = shell.current_page()
+        dataset = _ds(21)
+        active_page._data_browser.add_dataset(dataset)
+        assert active_page._data_browser.get_dataset(21) is dataset
     finally:
         for page in shell.pages():
             page._clear_dirty()
@@ -433,25 +393,43 @@ def test_project_preparation_slow_task_shows_then_dismisses_and_supports_cancel(
 
     window = MainWindow()
     window.show()
+    release_slow = threading.Event()
+    release_cancel = threading.Event()
+    timers = []
     try:
         # Slower completion: shows once minimumDuration elapses, then hides and stays disarmed.
         slow_dialog = ProjectPreparation(window)
         slow_dialog.setMinimumDuration(50)
-        release_slow = threading.Event()
         saw_visible = []
+        slow_timed_out = []
+
+        slow_poll = QTimer(window)
+        slow_poll.setInterval(10)
+        slow_watchdog = QTimer(window)
+        slow_watchdog.setSingleShot(True)
+        timers.extend((slow_poll, slow_watchdog))
 
         def watch_slow():
             if slow_dialog.isVisible():
                 saw_visible.append(True)
+                slow_poll.stop()
+                slow_watchdog.stop()
                 release_slow.set()
-            elif not release_slow.is_set():
-                QTimer.singleShot(10, window, watch_slow)
 
-        QTimer.singleShot(10, window, watch_slow)
+        def abort_slow():
+            slow_timed_out.append(True)
+            slow_poll.stop()
+            release_slow.set()
+
+        slow_poll.timeout.connect(watch_slow)
+        slow_watchdog.timeout.connect(abort_slow)
+        slow_poll.start()
+        slow_watchdog.start(30_000)
         result = slow_dialog.run(
             window._tasks,
-            operation=lambda _worker: (release_slow.wait(5), "slow-result")[1],
+            operation=lambda _worker: (release_slow.wait(60), "slow-result")[1],
         )
+        assert slow_timed_out == []
         assert result == "slow-result"
         assert saw_visible == [True]
         assert not slow_dialog.isVisible()
@@ -463,21 +441,37 @@ def test_project_preparation_slow_task_shows_then_dismisses_and_supports_cancel(
         # Slower task cancelled once visible: preserves wasCanceled() and blocks re-run.
         cancel_dialog = ProjectPreparation(window)
         cancel_dialog.setMinimumDuration(50)
-        release_cancel = threading.Event()
         cancelled_visible = []
+        cancel_timed_out = []
+
+        cancel_poll = QTimer(window)
+        cancel_poll.setInterval(10)
+        cancel_watchdog = QTimer(window)
+        cancel_watchdog.setSingleShot(True)
+        timers.extend((cancel_poll, cancel_watchdog))
 
         def watch_and_cancel():
             if cancel_dialog.isVisible():
                 cancelled_visible.append(True)
+                cancel_poll.stop()
+                cancel_watchdog.stop()
                 cancel_dialog.findChild(QPushButton).click()
-            elif not cancel_dialog.wasCanceled():
-                QTimer.singleShot(10, window, watch_and_cancel)
 
-        QTimer.singleShot(10, window, watch_and_cancel)
+        def abort_cancel():
+            cancel_timed_out.append(True)
+            cancel_poll.stop()
+            cancel_dialog.cancel_preparation()
+            release_cancel.set()
+
+        cancel_poll.timeout.connect(watch_and_cancel)
+        cancel_watchdog.timeout.connect(abort_cancel)
+        cancel_poll.start()
+        cancel_watchdog.start(30_000)
         cancelled_result = cancel_dialog.run(
             window._tasks,
-            operation=lambda _worker: (release_cancel.wait(5), "late-result")[1],
+            operation=lambda _worker: (release_cancel.wait(60), "late-result")[1],
         )
+        assert cancel_timed_out == []
         assert cancelled_result is None
         assert cancelled_visible == [True]
         assert cancel_dialog.wasCanceled()
@@ -495,6 +489,10 @@ def test_project_preparation_slow_task_shows_then_dismisses_and_supports_cancel(
         )
         assert ran_after_cancel == []
     finally:
+        for timer in timers:
+            timer.stop()
+        release_slow.set()
+        release_cancel.set()
         window.close()
 
 
@@ -526,11 +524,14 @@ def test_project_preparation_multiphase_keep_open_and_project_open_disarm(qapp, 
         assert not dialog.isVisible()
         assert QApplication.activeModalWidget() is None
 
-        # A failing keep_open phase also hides and disarms before raising.
+        # A recoverable error in a keep_open phase keeps progress visible until the caller hides it.
         failing = ProjectPreparation(window)
         failing.setMinimumDuration(50)
         with pytest.raises(ValueError, match="boom"):
             failing.run(window._tasks, keep_open=True, operation=lambda _w: ValueError("boom"))
+        assert failing.isVisible()
+        assert not failing.wasCanceled()
+        failing.hide()
         assert not failing.isVisible()
         assert not failing.wasCanceled()
         _pump_event_loop(120)

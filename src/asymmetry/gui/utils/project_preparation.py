@@ -66,13 +66,12 @@ class ProjectPreparation(QProgressDialog):
         result = self._result
         self._result = None
         cancelled = self.wasCanceled()
-        failed = isinstance(result, (ValueError, OSError))
-        if not keep_open or cancelled or failed:
+        if not keep_open or cancelled:
             self.hide()
         if cancelled:
             self._abandon(result)
             return None
-        if failed:
+        if isinstance(result, (ValueError, OSError)):
             raise result
         return result
 
