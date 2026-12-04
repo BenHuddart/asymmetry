@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -185,7 +185,7 @@ class PinnedFirstColumnTable(QTableWidget):
         self._pinned_view.verticalScrollBar().valueChanged.connect(
             self.verticalScrollBar().setValue
         )
-        self.horizontalScrollBar().valueChanged.connect(self._update_pinned_divider)
+        self.horizontalScrollBar().valueChanged.connect(self._on_horizontal_scroll_changed)
         self.horizontalScrollBar().rangeChanged.connect(self._on_horizontal_scroll_range_changed)
 
         model = self.model()
@@ -346,15 +346,20 @@ class PinnedFirstColumnTable(QTableWidget):
         vp_width = self.viewport().width()
         if vp_width <= pinned_w:
             return
+        current = self.currentIndex()
+        cell_rect = (
+            self.visualRect(current) if current.isValid() and current.column() > 0 else QRect()
+        )
         for child in self.viewport().children():
             if not isinstance(child, QWidget) or not child.isVisible():
                 continue
             geo = child.geometry()
-            left = max(geo.left(), pinned_w)
-            right = min(geo.right(), vp_width - 1)
+            base = cell_rect if cell_rect.isValid() else geo
+            left = max(base.left(), pinned_w)
+            right = min(base.right(), vp_width - 1)
             if right < left:
                 continue
-            clamped = QRect(left, geo.top(), right - left + 1, geo.height())
+            clamped = QRect(left, base.top(), right - left + 1, base.height())
             if clamped != geo:
                 child.setGeometry(clamped)
 
@@ -399,6 +404,11 @@ class PinnedFirstColumnTable(QTableWidget):
     def updateEditorGeometries(self) -> None:  # noqa: N802
         super().updateEditorGeometries()
         self._clamp_active_editors()
+
+    def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
+        super().scrollContentsBy(dx, dy)
+        if dx != 0 and self.state() == QAbstractItemView.State.EditingState:
+            self._clamp_active_editors()
 
     # ------------------------------------------------------------------
     # Geometry and header event sync
@@ -509,11 +519,18 @@ class PinnedFirstColumnTable(QTableWidget):
         self.viewport().update()
         self._pinned_view.viewport().update()
 
+    def _mirror_pinned_column_width(self, width: int) -> None:
+        """Mirror main column-0 width onto the overlay without triggering drag clamping."""
+        pinned_header = self._pinned_view.horizontalHeader()
+        if pinned_header.sectionSize(0) == width:
+            return
+        with QSignalBlocker(pinned_header):
+            self._pinned_view.setColumnWidth(0, width)
+
     def _on_main_section_resized(self, logical_index: int, _old_size: int, new_size: int) -> None:
         if logical_index != 0:
             return
-        if self._pinned_view.columnWidth(0) != new_size:
-            self._pinned_view.setColumnWidth(0, new_size)
+        self._mirror_pinned_column_width(new_size)
         self._update_pinned_geometry()
 
     def _on_pinned_section_resized(self, logical_index: int, _old_size: int, new_size: int) -> None:
@@ -522,7 +539,9 @@ class PinnedFirstColumnTable(QTableWidget):
         max_pinned = self._max_pinned_width()
         target_size = min(new_size, max_pinned) if max_pinned > 0 else new_size
         if target_size != new_size:
-            self._pinned_view.horizontalHeader().resizeSection(0, target_size)
+            pinned_header = self._pinned_view.horizontalHeader()
+            with QSignalBlocker(pinned_header):
+                pinned_header.resizeSection(0, target_size)
         if self.horizontalHeader().sectionSize(0) != target_size:
             self.horizontalHeader().resizeSection(0, target_size)
         self._update_pinned_geometry()
@@ -546,13 +565,18 @@ class PinnedFirstColumnTable(QTableWidget):
             self._pinned_view.setColumnHidden(col, col != 0)
         if count > 0:
             col0_w = self.columnWidth(0)
-            if col0_w > 0 and self._pinned_view.columnWidth(0) != col0_w:
-                self._pinned_view.setColumnWidth(0, col0_w)
+            if col0_w > 0:
+                self._mirror_pinned_column_width(col0_w)
         self._update_pinned_geometry()
 
     def _sync_pinned_all(self, *_args) -> None:
         self._sync_pinned_columns()
         self.sync_pinned_rows()
+
+    def _on_horizontal_scroll_changed(self, *_args) -> None:
+        self._update_pinned_divider()
+        if self.state() == QAbstractItemView.State.EditingState:
+            self._clamp_active_editors()
 
     def _on_horizontal_scroll_range_changed(self, _minimum: int, _maximum: int) -> None:
         self._update_pinned_divider()
@@ -594,8 +618,7 @@ class PinnedFirstColumnTable(QTableWidget):
         if self._pinned_view.verticalHeader().defaultSectionSize() != default_row_h:
             self._pinned_view.verticalHeader().setDefaultSectionSize(default_row_h)
 
-        if self._pinned_view.columnWidth(0) != col0_w:
-            self._pinned_view.setColumnWidth(0, col0_w)
+        self._mirror_pinned_column_width(col0_w)
 
         top = header_geo.top() if header_visible else vp_geo.top()
         total_h = max(0, vp_geo.bottom() - top + 1)

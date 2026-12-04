@@ -289,13 +289,22 @@ def test_pinned_run_group_and_phase_headers_align_and_chevron_toggles_while_scro
     panel.add_angle_column()
     assert steer_col is not None
 
-    panel.resize(320, 340)
+    table = panel._table
+    col0_w = table.columnWidth(0)
+    min_scroll = table._min_scrollable_width()
+    total_w = sum(table.columnWidth(c) for c in range(table.columnCount()))
+    rail_chrome = panel._RAIL_WIDTH + 24
+    # Wide enough to keep pinning active beside Run, yet narrower than all columns.
+    panel_w = max(
+        col0_w + min_scroll + rail_chrome + 32,
+        min(total_w - 20, col0_w + min_scroll + rail_chrome + 96),
+    )
+    panel.resize(panel_w, 340)
     panel.show()
     qapp.processEvents()
     panel._scroll_to_last_column()
     qapp.processEvents()
 
-    table = panel._table
     pinned = table.pinned_view()
     bar = table.horizontalScrollBar()
     scrolled_pos = bar.value()
@@ -623,4 +632,92 @@ def test_pinned_table_enforces_ltr_and_delegate_invariant(qapp):
     table.setItemDelegate(None)
     with pytest.raises(RuntimeError, match="itemDelegate"):
         table._pinned_delegate._main_delegate()
+    panel.close()
+
+
+def test_passive_sync_in_narrow_dock_preserves_wide_group_run_column_width(qapp):
+    panel = DataBrowserPanel()
+    panel.setMinimumWidth(140)
+    panel.resize(190, 260)
+    panel.show()
+    qapp.processEvents()
+
+    for rn in range(1001, 1005):
+        panel.add_dataset(_dataset(rn))
+    panel.add_custom_column("Steering current (A)")
+    panel.add_angle_column()
+    qapp.processEvents()
+
+    # Creating a group with a long label widens column 0 past the narrow dock's
+    # pinning budget; passive sync must NOT clamp and permanently truncate Run.
+    gid = panel.create_data_group([1001, 1002, 1003, 1004], name="Long Field Calibration Group")
+    assert gid is not None
+    qapp.processEvents()
+
+    table = panel._table
+    pinned = table.pinned_view()
+    fitted_col0_w = table.columnWidth(0)
+    assert fitted_col0_w > table._max_pinned_width()
+    assert not pinned.isVisible()
+    assert not panel._user_sized_columns
+
+    # Widening the dock restores pinning at the preserved full column-0 width.
+    wide_panel_w = fitted_col0_w + table._min_scrollable_width() + panel._RAIL_WIDTH + 120
+    panel.resize(wide_panel_w, 260)
+    qapp.processEvents()
+    assert table.columnWidth(0) == fitted_col0_w
+    assert pinned.isVisible()
+    assert pinned.width() == fitted_col0_w
+    panel.close()
+
+
+def test_scrolling_horizontally_while_editing_keeps_editor_clear_of_pinned_run(qapp):
+    panel = DataBrowserPanel()
+    for rn in range(1001, 1005):
+        panel.add_dataset(_dataset(rn))
+    steer_col = panel.add_custom_column("Steering current (A)")
+    panel.add_angle_column()
+    assert steer_col is not None
+
+    panel.resize(320, 240)
+    panel.show()
+    qapp.processEvents()
+
+    table = panel._table
+    pinned = table.pinned_view()
+    bar = table.horizontalScrollBar()
+    steer_idx = len(panel._COLUMNS)
+    # Give Steering current enough width that scrolling right slides its left
+    # edge under Run while keeping its right portion in the usable viewport.
+    table.horizontalHeader().resizeSection(steer_idx, 180)
+    qapp.processEvents()
+    assert pinned.isVisible()
+
+    index = table.model().index(1, steer_idx)
+    table.scrollTo(index)
+    table.setCurrentIndex(index)
+    table.edit(index)
+    qapp.processEvents()
+
+    assert table.state() == QAbstractItemView.State.EditingState
+    editor = table.viewport().findChild(QLineEdit)
+    assert editor is not None
+    assert editor.geometry().left() >= pinned.width()
+
+    # Scroll right so the edited cell's left edge moves behind the pinned column.
+    col_left = sum(table.columnWidth(c) for c in range(steer_idx))
+    target_scroll = min(bar.maximum(), col_left - pinned.width() + 50)
+    bar.setValue(target_scroll)
+    qapp.processEvents()
+
+    cell_rect = table.visualRect(index)
+    assert cell_rect.left() < pinned.width() < cell_rect.right()
+    assert editor.geometry().left() >= pinned.width()
+    assert editor.geometry().right() < table.viewport().width()
+
+    editor.selectAll()
+    QTest.keyClicks(editor, "0.75")
+    QTest.keyClick(editor, Qt.Key.Key_Return)
+    qapp.processEvents()
+    assert panel.custom_column_value(panel.get_dataset(1002), steer_col.id) == "0.75"
     panel.close()

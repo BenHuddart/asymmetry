@@ -60,7 +60,10 @@ When extra metadata or custom columns overflow the Data Browser horizontally,
 the **Run** column stays pinned at the left edge separated by a subtle vertical
 divider while the remaining columns scroll horizontally beside it. You can
 always identify which run you are editing in a rightmost column such as
-**Steering current (A)** or **Angle (°)** without widening the panel.
+**Steering current (A)** or **Angle (°)** without widening the panel. If the
+panel is narrowed too far to leave usable scrolling space beside **Run**,
+pinning suspends automatically (falling back to normal full-table horizontal
+scrolling) and resumes when you widen the panel.
 
 * **Sorting, filtering, and resizing:** Click the pinned **Run** header to sort
   by run number, right-click it for **Filter…** or **Add column…**, or drag its
