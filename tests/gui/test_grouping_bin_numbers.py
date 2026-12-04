@@ -122,7 +122,8 @@ def test_t0_summary_distinguishes_common_anchors_from_median_shift(
                 "Method: prompt peak · spread 1 bin",
                 "File and Detected are common alignment anchors "
                 "(maximum across selected detectors).",
-                "Median Δ is the median shift across detectors in bins (detected − file).",
+                "Median Δ is the median shift across detectors, "
+                "rounded to the nearest whole bin (detected − file).",
             ]
         )
 
@@ -185,20 +186,23 @@ def test_t0_summary_states_for_missing_pending_and_unavailable(qapp):
     finally:
         dialog.close()
 
-    missing = _t0_line_dataset(
-        t0_bins=(10, 10), peaks=(10, 10), bin_index_base=1, t0_source="missing"
-    )
-    dialog = GroupingDialog([missing])
-    try:
-        _wait_for_t0_detection(dialog)
-        assert dialog._t0_detected_label.text() == "File none · Detected bin 11"
-        assert dialog._t0_detected_label.toolTip() == "\n".join(
-            [
-                "File none · Detected bin 11",
-                "Method: prompt peak · spread 0 bins",
-                "File and Detected are common alignment anchors "
-                "(maximum across selected detectors).",
-            ]
+    for source in ("missing", "detected"):
+        no_file = _t0_line_dataset(
+            t0_bins=(0, 0), peaks=(10, 12), bin_index_base=1, t0_source=source
         )
-    finally:
-        dialog.close()
+        dialog = GroupingDialog([no_file])
+        try:
+            _wait_for_t0_detection(dialog)
+            assert dialog._t0_detected_label.text() == "File none · Detected bin 13"
+            assert dialog._t0_detected_label.toolTip() == "\n".join(
+                [
+                    "File none · Detected bin 13",
+                    "Method: prompt peak",
+                    "File and Detected are common alignment anchors "
+                    "(maximum across selected detectors).",
+                ]
+            )
+            assert "spread" not in dialog._t0_detected_label.toolTip()
+            assert "Median Δ" not in dialog._t0_detected_label.toolTip()
+        finally:
+            dialog.close()

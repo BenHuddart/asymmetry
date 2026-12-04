@@ -543,7 +543,9 @@ class TimingControls:
         base = self._bin_index_base()
         file_common = self._file_common_t0_for_preview_run()
         source = self._t0_preview_run().grouping.get("t0_source")
-        if source in ("detected", "missing"):
+        has_file_anchor = source not in ("detected", "missing")
+        show_shift = has_file_anchor and verdict.delta_bins is not None
+        if not has_file_anchor:
             file_part = "File none"
         else:
             file_part = f"File bin {display_bin_number(file_common, base)}"
@@ -559,15 +561,18 @@ class TimingControls:
                 detected_part = f"Detected unavailable ({exc})"
             else:
                 strategy = _T0_STRATEGY_LABELS[search.strategy]
-                spread = selected_t0_diagnostics(
-                    self._t0_preview_run().histograms, grouping, search
-                )[1]
                 number = display_bin_number(detected, base)
                 detected_part = f"Detected bin {number}"
-                unit = "bin" if spread == 1 else "bins"
-                method_detail = f"Method: {strategy} · spread {spread} {unit}"
+                if show_shift:
+                    spread = selected_t0_diagnostics(
+                        self._t0_preview_run().histograms, grouping, search
+                    )[1]
+                    unit = "bin" if spread == 1 else "bins"
+                    method_detail = f"Method: {strategy} · spread {spread} {unit}"
+                else:
+                    method_detail = f"Method: {strategy}"
         parts = [file_part, detected_part]
-        if verdict.delta_bins is not None:
+        if show_shift:
             parts.append(f"Median Δ {verdict.delta_bins:+d}")
         text = " · ".join(parts)
         hover_lines = [text]
@@ -576,9 +581,10 @@ class TimingControls:
         hover_lines.append(
             "File and Detected are common alignment anchors (maximum across selected detectors)."
         )
-        if verdict.delta_bins is not None:
+        if show_shift:
             hover_lines.append(
-                "Median Δ is the median shift across detectors in bins (detected − file)."
+                "Median Δ is the median shift across detectors, "
+                "rounded to the nearest whole bin (detected − file)."
             )
         # Always set hover text on the ElidedLabel so the detection method,
         # spread, and anchor/median explanation remain available on hover even

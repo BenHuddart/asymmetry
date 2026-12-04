@@ -692,8 +692,9 @@ read-only summary beneath the row displays three compact fields —
 ``File bin 11 · Detected bin 12 · Median Δ +0``) — and a ``⚠`` button appears
 beside it when there is a verdict to read. ``File`` and ``Detected`` are the
 common alignment anchors (maximum across selected detectors), whereas
-``Median Δ`` is the median per-detector shift in bins; hovering over the line
-shows the detection method, shift spread, and that explanation. See
+``Median Δ`` is the median per-detector shift, rounded to the nearest whole
+bin; hovering over the line shows the detection method, shift spread (when file
+timing is available), and that explanation. See
 :doc:`data_reduction/t0_search` for the full summary format, verdict messages,
 and tolerances.
 

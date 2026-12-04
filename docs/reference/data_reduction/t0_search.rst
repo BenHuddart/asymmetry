@@ -100,10 +100,11 @@ The summary line shows three compact fields: ``File bin N`` (or ``File none``),
 available — for example, ``File bin 11 · Detected bin 12 · Median Δ +0``.
 ``File`` and ``Detected`` are the common alignment anchors (maximum across the
 selected detectors), whereas ``Median Δ`` is the median of the per-detector
-``detected_i − file_i`` shifts in bins. Hovering over the line shows the full
-summary, the detection method (``prompt peak`` or ``pulse-edge midpoint``),
-the shift ``spread`` (the range of those shifts across selected detectors), and
-the distinction between the common alignment anchors and ``Median Δ``. Because
+``detected_i − file_i`` shifts, rounded to the nearest whole bin. Hovering over
+the line shows the full summary, the detection method (``prompt peak`` or
+``pulse-edge midpoint``), the shift ``spread`` (the range of those shifts across
+selected detectors, shown when file timing is available), and the distinction
+between the common alignment anchors and ``Median Δ``. Because
 the common anchors take a maximum while ``Median Δ`` takes a median, adjacent
 anchors can appear with ``Median Δ +0`` and equal anchors can appear with a
 non-zero ``Median Δ`` when individual detector shifts differ. A failed selected
