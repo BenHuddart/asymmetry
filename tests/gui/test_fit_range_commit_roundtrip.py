@@ -21,13 +21,16 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QCheckBox, QFileDialog
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.fitting.parameters import AffineTie
 from asymmetry.core.project import save_project
 from asymmetry.core.representation import RepresentationType
 from asymmetry.gui.mainwindow import MainWindow
+from asymmetry.gui.panels.fit.tab_base import FitParameterTable
 from asymmetry.gui.panels.fit_panel import GlobalFitTab
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
 from tests.gui.test_saved_single_fits import _hint, _load_unprofiled_run
@@ -351,3 +354,356 @@ def test_returning_to_time_restores_the_open_single_fit_range(
         assert win._fit_stack.currentWidget() is grouped
         for grouped_tab in grouped._grouped_tabs():
             assert grouped_tab.fit_range_bounds() == pytest.approx((0.168, 8.0))
+
+
+def _make_time_run(run_number: int, *, rate: float = 0.4, offset: float = 2.0) -> MuonDataset:
+    bin_width = 0.016
+    time = np.arange(500) * bin_width
+    asymmetry_frac = 0.22 * np.exp(-rate * time) + offset / 100.0
+    run = Run(
+        run_number=run_number,
+        histograms=[
+            Histogram(1e4 * (1.0 + asymmetry_frac), bin_width, 0),
+            Histogram(1e4 * (1.0 - asymmetry_frac), bin_width, 0),
+        ],
+        metadata={"field": 100.0},
+        grouping={
+            "groups": {1: [1], 2: [2]},
+            "forward_group": 1,
+            "backward_group": 2,
+            "alpha": 1.0,
+            "first_good_bin": 0,
+            "last_good_bin": time.size - 1,
+        },
+    )
+    return MuonDataset(
+        time,
+        asymmetry_frac * 100.0,
+        np.full_like(time, 0.2),
+        {"run_number": run_number, "field": 100.0},
+        run,
+    )
+
+
+def _param_row_index(table: FitParameterTable, param_name: str) -> int:
+    for row in range(table.rowCount()):
+        item = table.item(row, FitParameterTable.COL_NAME)
+        if item is not None and item.data(Qt.ItemDataRole.UserRole) == param_name:
+            return row
+    raise AssertionError(f"Parameter {param_name!r} not found in table")
+
+
+def _edit_param_row(
+    table: FitParameterTable,
+    param_name: str,
+    *,
+    value: float | None = None,
+    min_text: str | None = None,
+    max_text: str | None = None,
+    fixed: bool | None = None,
+) -> None:
+    row = _param_row_index(table, param_name)
+    if value is not None:
+        table.item(row, FitParameterTable.COL_VALUE).setText(f"{value:.6f}")
+    if min_text is not None:
+        table.item(row, FitParameterTable.COL_MIN).setText(min_text)
+    if max_text is not None:
+        table.item(row, FitParameterTable.COL_MAX).setText(max_text)
+    if fixed is not None:
+        checkbox = table.cellWidget(row, FitParameterTable.COL_FIX).findChild(QCheckBox)
+        assert checkbox is not None
+        checkbox.setChecked(fixed)
+
+
+def _read_param_row(table: FitParameterTable, param_name: str) -> tuple[float, str, str, bool]:
+    row = _param_row_index(table, param_name)
+    value = float(table.item(row, FitParameterTable.COL_VALUE).text())
+    min_text = table.item(row, FitParameterTable.COL_MIN).text()
+    max_text = table.item(row, FitParameterTable.COL_MAX).text()
+    checkbox = table.cellWidget(row, FitParameterTable.COL_FIX).findChild(QCheckBox)
+    assert checkbox is not None
+    return value, min_text, max_text, checkbox.isChecked()
+
+
+def test_range_change_on_carried_single_form_keeps_model_and_parameter_edits(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    """Changing the fit range on an unfit run keeps edits instead of reverting to carried form."""
+    run_source = _make_time_run(3372, rate=0.5, offset=2.0)
+    run_target = _make_time_run(3373, rate=0.35, offset=3.0)
+    win._data_browser.add_dataset(run_source)
+    win._data_browser.add_dataset(run_target)
+    win._data_browser.select_runs({3372})
+    win._on_fit()
+    tab = win._fit_panel._single_tab
+
+    two_osc = CompositeModel(
+        ["Oscillatory", "Exponential", "Oscillatory", "Exponential", "Constant"],
+        operators=["*", "+", "*", "+"],
+    )
+    tab._set_composite_model(two_osc)
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+
+    # Switching to the unfit run carries the two-oscillator model.
+    win._data_browser.select_runs({3373})
+    qapp.processEvents()
+    assert tab._composite_model.component_names == two_osc.component_names
+
+    # Open the expanded parameter table so edits and survival are checked while popped out.
+    tab._show_param_table_dialog()
+    qapp.processEvents()
+    assert tab._param_table_dialog.isVisible()
+
+    # Replace the carried model and edit seeds, bounds, and fixed flags.
+    edited_model = CompositeModel(["Exponential", "Constant"], operators=["+"])
+    tab._set_composite_model(edited_model)
+    _edit_param_row(tab._param_table, "A_1", value=19.25, min_text="0.5", max_text="45")
+    _edit_param_row(tab._param_table, "Lambda", value=0.42, min_text="0.01", max_text="5")
+    _edit_param_row(tab._param_table, "A_bg", value=3.0, min_text="-10", max_text="10", fixed=True)
+    qapp.processEvents()
+
+    # 1. Commit a new range via the Fit panel's spinboxes.
+    tab._fit_range_min_spin.setValue(0.20)
+    tab._fit_range_max_spin.setValue(5.00)
+    qapp.processEvents()
+
+    assert tab._composite_model.component_names == ["Exponential", "Constant"]
+    assert _read_param_row(tab._param_table, "A_1") == (pytest.approx(19.25), "0.5", "45", False)
+    assert _read_param_row(tab._param_table, "Lambda") == (
+        pytest.approx(0.42),
+        "0.01",
+        "5",
+        False,
+    )
+    assert _read_param_row(tab._param_table, "A_bg") == (
+        pytest.approx(3.0),
+        "-10",
+        "10",
+        True,
+    )
+    assert tab._current_dataset is not None
+    assert tab._current_dataset.metadata["fit_range"] == pytest.approx((0.20, 5.00))
+
+    # 2. Change the range via a plot-guide drag (PlotPanel.set_fit_range).
+    win._plot_panel.set_fit_range(0.32, 4.16)
+    qapp.processEvents()
+
+    assert tab._composite_model.component_names == ["Exponential", "Constant"]
+    assert _read_param_row(tab._param_table, "A_1") == (pytest.approx(19.25), "0.5", "45", False)
+    assert _read_param_row(tab._param_table, "Lambda") == (
+        pytest.approx(0.42),
+        "0.01",
+        "5",
+        False,
+    )
+    assert _read_param_row(tab._param_table, "A_bg") == (
+        pytest.approx(3.0),
+        "-10",
+        "10",
+        True,
+    )
+    assert tab._current_dataset.metadata["fit_range"] == pytest.approx((0.32, 4.16))
+
+    # 3. Clicking Fit uses the edited model, fixed parameter, and new interval.
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    rep = win._project_model.representation(3373, RepresentationType.TIME_FB_ASYMMETRY)
+    saved = rep.fit
+    assert saved is not None
+    assert CompositeModel.from_dict(saved.model).component_names == ["Exponential", "Constant"]
+    assert saved.fit_range == pytest.approx({"min": 0.32, "max": 4.16})
+    assert saved.result["input_attribution"]["min"] >= 0.32 - 1e-12
+    assert saved.result["input_attribution"]["max"] <= 4.16 + 1e-12
+    assert saved.result["parameters"]["A_bg"] == pytest.approx(3.0)
+
+    tab._param_table_dialog.close()
+
+
+def test_range_change_on_recorded_single_fit_keeps_model_and_parameter_edits(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    """Changing the fit range on a run with a recorded fit keeps unsaved edits."""
+    dataset = _make_time_run(3374, rate=0.4, offset=2.5)
+    win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs({3374})
+    win._on_fit()
+    tab = win._fit_panel._single_tab
+
+    # Record an initial Single fit.
+    tab._set_composite_model(CompositeModel(["Exponential", "Constant"], operators=["+"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    rep = win._project_model.representation(3374, RepresentationType.TIME_FB_ASYMMETRY)
+    initial_fit_id = rep.fit_set(None).open_id
+
+    # Edit the model, seeds, bounds, and Fix checkbox before changing the range.
+    tab._set_composite_model(CompositeModel(["Gaussian", "Constant"], operators=["+"]))
+    _edit_param_row(tab._param_table, "A_1", value=18.5, min_text="1", max_text="40")
+    _edit_param_row(tab._param_table, "sigma", value=0.65, min_text="0.05", max_text="4")
+    _edit_param_row(tab._param_table, "A_bg", value=2.5, min_text="-5", max_text="10", fixed=True)
+    qapp.processEvents()
+
+    # Commit via spinbox, then via plot guide.
+    tab._fit_range_min_spin.setValue(0.16)
+    tab._fit_range_max_spin.setValue(6.00)
+    qapp.processEvents()
+    assert tab._composite_model.component_names == ["Gaussian", "Constant"]
+    assert _read_param_row(tab._param_table, "A_1") == (pytest.approx(18.5), "1", "40", False)
+    assert _read_param_row(tab._param_table, "sigma") == (
+        pytest.approx(0.65),
+        "0.05",
+        "4",
+        False,
+    )
+    assert _read_param_row(tab._param_table, "A_bg") == (
+        pytest.approx(2.5),
+        "-5",
+        "10",
+        True,
+    )
+    assert _hint(win).startswith("Edited:")
+
+    win._plot_panel.set_fit_range(0.24, 5.12)
+    qapp.processEvents()
+    assert tab._composite_model.component_names == ["Gaussian", "Constant"]
+    assert _read_param_row(tab._param_table, "A_1") == (pytest.approx(18.5), "1", "40", False)
+    assert _read_param_row(tab._param_table, "sigma") == (
+        pytest.approx(0.65),
+        "0.05",
+        "4",
+        False,
+    )
+    assert _read_param_row(tab._param_table, "A_bg") == (
+        pytest.approx(2.5),
+        "-5",
+        "10",
+        True,
+    )
+    assert tab._current_dataset.metadata["fit_range"] == pytest.approx((0.24, 5.12))
+    assert _hint(win).startswith("Edited:")
+
+    # Clicking Fit records the edited model on the new interval beside the original fit.
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    fit_set = rep.fit_set(None)
+    assert len(fit_set.fits) == 2
+    assert fit_set.open_id != initial_fit_id
+    new_fit = fit_set.open_fit()
+    assert CompositeModel.from_dict(new_fit.model).component_names == ["Gaussian", "Constant"]
+    assert new_fit.fit_range == pytest.approx({"min": 0.24, "max": 5.12})
+    assert new_fit.result["parameters"]["A_bg"] == pytest.approx(2.5)
+
+
+def test_frequency_range_change_keeps_edited_single_model_and_parameters(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    """Changing the frequency-domain fit range keeps the edited model and parameters."""
+    run_number = 3375
+    dataset = _make_time_run(run_number)
+    win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs({run_number})
+    win._on_fit()
+
+    freq = np.linspace(0.0, 20.0, 201)
+    peak = 8.0 * np.exp(-0.5 * ((freq - 10.0) / 0.8) ** 2) + 0.5
+    win._frequency_cache(RepresentationType.FREQ_FFT)[run_number] = [
+        MuonDataset(
+            freq,
+            peak,
+            np.full_like(freq, 0.1),
+            {
+                "run_number": run_number,
+                "plot_domain": "frequency",
+                "fourier_display": "(Power)^1/2",
+            },
+        )
+    ]
+    win._domain_buttons_by_token["frequency"].click()
+    qapp.processEvents()
+    tab = win._fit_panel._single_tab
+    assert tab.domain() == "frequency"
+
+    # Record an initial Lorentzian peak fit.
+    tab._set_composite_model(CompositeModel(["LorentzianPeak", "Constant"], operators=["+"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+
+    # Edit to a Gaussian peak and adjust seeds, bounds, and fixed flags.
+    tab._set_composite_model(CompositeModel(["GaussianPeak", "Constant"], operators=["+"]))
+    _edit_param_row(tab._param_table, "height", value=7.5, min_text="0.1", max_text="30")
+    _edit_param_row(tab._param_table, "nu0", value=10.1, min_text="5", max_text="15")
+    _edit_param_row(tab._param_table, "fwhm", value=1.8, min_text="0.05", max_text="5")
+    _edit_param_row(tab._param_table, "A_bg", value=0.5, min_text="-2", max_text="5", fixed=True)
+    qapp.processEvents()
+
+    # Change frequency range via spinbox, then via frequency plot panel.
+    tab._fit_range_min_spin.setValue(4.0)
+    tab._fit_range_max_spin.setValue(16.0)
+    qapp.processEvents()
+    assert tab._composite_model.component_names == ["GaussianPeak", "Constant"]
+    assert _read_param_row(tab._param_table, "nu0") == (pytest.approx(10.1), "5", "15", False)
+    assert _read_param_row(tab._param_table, "A_bg") == (pytest.approx(0.5), "-2", "5", True)
+
+    win._frequency_plot_panel.set_fit_range(6.0, 14.0)
+    qapp.processEvents()
+    assert tab._composite_model.component_names == ["GaussianPeak", "Constant"]
+    assert _read_param_row(tab._param_table, "height") == (pytest.approx(7.5), "0.1", "30", False)
+    assert _read_param_row(tab._param_table, "nu0") == (pytest.approx(10.1), "5", "15", False)
+    assert _read_param_row(tab._param_table, "fwhm") == (
+        pytest.approx(1.8),
+        "0.05",
+        "5",
+        False,
+    )
+    assert _read_param_row(tab._param_table, "A_bg") == (pytest.approx(0.5), "-2", "5", True)
+    assert tab._current_dataset is not None
+    assert tab._current_dataset.metadata["fit_range"] == pytest.approx((6.0, 14.0))
+
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+    rep = win._project_model.representation(run_number, RepresentationType.FREQ_FFT)
+    saved = rep.fit_set(None).open_fit()
+    assert CompositeModel.from_dict(saved.model).component_names == ["GaussianPeak", "Constant"]
+    assert saved.fit_range == pytest.approx({"min": 6.0, "max": 14.0})
+    assert saved.result["parameters"]["A_bg"] == pytest.approx(0.5)
+
+
+def test_range_change_preserves_custom_expression_links_ties_and_new_fit_flag(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    """Custom expressions, links, affine ties, and New fit survive range commits without reseeding."""
+    dataset = _make_time_run(3376, rate=0.4, offset=2.0)
+    win._data_browser.add_dataset(dataset)
+    win._data_browser.select_runs({3376})
+    win._on_fit()
+    tab = win._fit_panel._single_tab
+
+    tab._set_composite_model(CompositeModel(["Exponential", "Constant"], operators=["+"]))
+    tab._fit_btn.click()
+    assert tab.wait_for_fit()
+
+    # Arm "New fit", enter a custom multi-component expression, add a link group and an affine tie.
+    tab._new_fit_btn.click()
+    assert tab.records_new_fit()
+    custom = CompositeModel.from_expression("Exponential + Exponential + Constant")
+    tab._set_composite_model(custom)
+    rows = {row["name"]: row for row in tab._param_table.parameters_state()}
+    rows["Lambda_1"]["link_group"] = 1
+    rows["Lambda_2"]["link_group"] = 1
+    rows["A_2"]["tie"] = AffineTie(main="A_1", scale=0.5, const=1.0).to_dict()
+    tab._param_table.restore_parameters(rows)
+    before_state = tab._param_table.parameters_state()
+
+    # Commit via spinbox and plot guide — neither may reseed or strip constraints.
+    tab._fit_range_min_spin.setValue(0.32)
+    tab._fit_range_max_spin.setValue(5.60)
+    qapp.processEvents()
+    win._plot_panel.set_fit_range(0.48, 4.80)
+    qapp.processEvents()
+
+    assert tab._composite_model.formula_string() == custom.formula_string()
+    assert tab._param_table.parameters_state() == before_state
+    assert tab.records_new_fit()
+    assert tab._current_dataset is not None
+    assert tab._current_dataset.metadata["fit_range"] == pytest.approx((0.48, 4.80))

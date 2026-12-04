@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the visible **Single** model and all parameter edits (starting values,
+  bounds, fixed flags, links, and ties) when changing the **Fit range** on the
+  current run in either the time or frequency domain.
+
 - Put the **Model Fit** dialog's editable coefficient table directly below the
   selected range and model (above fit results and **Suggest next point**).
 

@@ -4,6 +4,7 @@ import weakref
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from functools import partial
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.input_attribution import saved_fit_matches
@@ -23,8 +24,13 @@ from asymmetry.core.transform.preparation import HistogramObservation, observati
 from asymmetry.core.transform.projections import reduction_identity
 from asymmetry.core.transform.reference_scale import ReferenceExposure
 from asymmetry.core.transform.reference_timing import ReferenceTiming
-from asymmetry.core.transform.rotating_frame import FrameSnapshot, run_period_weights
+from asymmetry.core.transform.rotating_frame import (
+    ROTATED_PROJECTIONS,
+    FrameSnapshot,
+    run_period_weights,
+)
 from asymmetry.gui.utils.reduction_cache import (
+    array_content_key,
     histogram_array_fingerprints,
     histogram_arrays,
 )
@@ -423,3 +429,68 @@ def fit_crop(
         content,
     )
     return crop
+
+
+def prepare_fit_dataset(
+    window,
+    dataset: MuonDataset | None,
+    fit_range: FitWindow | None = None,
+    *,
+    projection: str | None = None,
+) -> MuonDataset | None:
+    """Memoise *window*'s current reduction, projection, and requested fit range."""
+    if dataset is None or dataset.metadata.get("correction_error") is not None:
+        return None
+    snapshot = window._frame_snapshot(dataset) if projection in ROTATED_PROJECTIONS else None
+    if projection in ROTATED_PROJECTIONS and snapshot is None:
+        return None
+    rotated_tags = (
+        {} if snapshot is None else {"projection": projection, FRAME_METADATA_KEY: snapshot}
+    )
+    plot_window = window._plot_panel.get_fit_range()
+    if fit_range is None:
+        requested = plot_window
+    else:
+        requested = tuple(
+            current if bound is None else float(bound)
+            for current, bound in zip(plot_window, fit_range, strict=True)
+        )
+
+    def prepare() -> MuonDataset | None:
+        if snapshot is None:
+            return window._plot_panel.get_analysis_dataset(dataset)
+        curves = window._rotated_curves(dataset, snapshot)
+        if curves is None:
+            return None
+        source = curves[projection]
+        source.metadata = (
+            dict(dataset.metadata)
+            | rotated_tags
+            | {INPUT_WITNESS_KEY: source.metadata[INPUT_WITNESS_KEY]}
+        )
+        return window._plot_panel.get_analysis_dataset(source)
+
+    return fit_crop(
+        window._fit_dataset_memo,
+        dataset,
+        (projection, window._plot_panel.get_bunch_factor(), snapshot),
+        requested,
+        prepare,
+        window._plot_panel.get_fit_dataset,
+        rotated_tags,
+        partial(array_content_key, parent=window),
+    )
+
+
+def active_frequency_fit_dataset(window) -> MuonDataset | None:
+    """Return the active frequency spectrum cropped to the Single fit range."""
+    panel = window._frequency_plot_panel
+    if (
+        (key := window._frequency_display_key) is None
+        or key[1] != window._active_frequency_rep_type()
+        or key in window._frequency_recompute_inflight
+        or (dataset := panel._current_dataset) is None
+        or not any(dataset is spectrum for spectrum in window._cached_frequency_spectra(*key))
+    ):
+        return None
+    return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))

@@ -36,18 +36,21 @@ from asymmetry.core.fitting.parameters import (
 )
 from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.results import FitResult
-from asymmetry.core.fitting.spectral import (
-    default_frequency_model,
-)
 from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.transform.rebin import BINNING_POLICY
 from asymmetry.gui.utils.series_trends import BatchEditorIdentity
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
-from .carry_forward import CarrySource, carry_tag, recorded_field_gauss
+from .carry_forward import CarrySource, carry_tag
 from .global_tab import NO_UNAVAILABLE, GlobalFitTab
 from .result_readout import fit_readout_html, recorded_fit_parameter_values
 from .saved_fit_catalogue import SavedFitCatalogue
+from .single_binding import (
+    reset_single_fit_form,
+    restore_protected_single_fit_form,
+    set_single_dataset,
+    update_single_dataset,
+)
 from .single_tab import SingleFitTab
 from .wizard_cache import (
     WizardCacheEntry,
@@ -152,6 +155,7 @@ class FitPanel(QWidget):
 
         self._single_state_by_run: dict[int, dict] = {}
         self._active_single_run_number: int | None = None
+        self._bound_single_domain: str | None = None
         self._single_fit_provenance: str | None = None
         self._single_fit_carry_source: CarrySource | None = None
         self._last_fitted_single_form: tuple[CarrySource, dict] | None = None
@@ -323,6 +327,7 @@ class FitPanel(QWidget):
         self._domain = normalized
         self._single_state_by_run = {}
         self._active_single_run_number = None
+        self._bound_single_domain = None
         self._set_single_fit_provenance(None)
         # A different domain fits a structurally different model (frequency
         # peaks vs. time relaxation) -- the other domain's last-fitted state
@@ -345,6 +350,7 @@ class FitPanel(QWidget):
         self._ui_state_by_domain = {}
         self._single_state_by_run = {}
         self._active_single_run_number = None
+        self._bound_single_domain = None
         # Drop the tab-switch snapshot too, so a stale form can't be restored
         # onto the cleared panel when setCurrentIndex(0) below re-enters Single.
         self._single_form_snapshot = None
@@ -390,151 +396,13 @@ class FitPanel(QWidget):
         source_state = state if state is not None else self._single_tab.get_state()
         self._last_fitted_single_form = (source, copy.deepcopy(source_state))
 
-    def _run_number_from_dataset(self, dataset: MuonDataset | None) -> int | None:
-        if dataset is None:
-            return None
-        try:
-            return int(dataset.run_number)
-        except (TypeError, ValueError):
-            return None
-
     def set_dataset(self, dataset: MuonDataset | None) -> None:
-        """Set the current dataset for single fitting tab.
+        """Bind *dataset* to the Single tab using D5 refresh-unless-fitted rules."""
+        set_single_dataset(self, dataset)
 
-        D5 "refresh-unless-fitted": three branches decide what the form shows.
-
-        (A) PROTECTED — the restore mediator (``_single_fit_restore_provider``)
-            hands back a non-empty payload: a genuine recorded fit for this
-            (run, representation, projection) slot, restored verbatim
-            (provenance ``own_slot``, no badge). This covers both a single fit
-            and a batch/global write-back — the mediator reconstructs a
-            payload from a batch member's persisted ``FitSlot`` when it has no
-            ``ui_state`` of its own (see
-            ``MainWindow._single_fit_restore_payload``), so protection here is
-            driven purely by "did the mediator hand back content", with no
-            separate probe needed. Never auto-overwritten.
-        (B) An *empty* mediator payload: the mediator has a real opinion this
-            exact slot was checked and confirmed unfit (a genuine projection,
-            or the default slot once another projection has been fit).
-            REFRESHABLE: once any fit exists in the session, refresh onto it
-            (D5 — even a "domain default" is refreshable); otherwise blank to
-            the domain default exactly as before (this slot was positively
-            checked, so there is nothing to carry from a previous run either).
-        (C) No mediator opinion at all (``None`` — a legacy/no-mediator run,
-            or the default slot with no other projection info): REFRESHABLE
-            via ``_refresh_single_fit_form``, which prefers the session's most
-            recently *fitted* state, falling back to today's pre-D5
-            behaviour (this run's own cached form, or the previously active
-            run's displayed form) only once nothing has been fitted yet.
-
-        A dismissable badge (D2/F6) surfaces (B)/(C) whenever a source run is
-        named — carry-forward itself is kept (useful for run series), but the
-        panel must say so instead of silently presenting another run's values
-        as this run's own.
-        """
-        previous_run_number = self._active_single_run_number
-        previous_source = None
-        if previous_run_number is not None:
-            self._single_state_by_run[previous_run_number] = self._single_tab.get_state()
-            previous_source = CarrySource(
-                previous_run_number, recorded_field_gauss(self.single_dataset())
-            )
-
-        self._single_tab.set_dataset(dataset)
-        self._global_tab.set_current_dataset(dataset)
-        self.single_dataset_bound.emit()
-
-        run_number = self._run_number_from_dataset(dataset)
-        self._active_single_run_number = run_number
-
-        if run_number is None:
-            self._set_single_fit_provenance(None)
-            # Without a run number there is no form to restore or carry: the
-            # displayed one stays, so its still-seeded cells (the frequency
-            # peak, the applied field) follow the newly bound record.
-            self._single_tab.reseed()
-            return
-
-        payload = (
-            self._single_fit_restore_provider(dataset)
-            if self._single_fit_restore_provider is not None
-            else None
-        )
-        is_real_fit = isinstance(payload, dict) and bool(payload)
-        self._single_tab.set_has_recorded_fit(is_real_fit)
-        if is_real_fit:
-            self._restore_protected_single_fit_form(run_number, payload)
-        elif payload is not None:
-            self._refresh_confirmed_unfit_slot(run_number)
-        else:
-            self._refresh_single_fit_form(run_number, previous_source)
-        self._single_tab.restore_saved_fit_verdict()
-
-    def _restore_protected_single_fit_form(self, run_number: int, payload: dict) -> None:
-        """PROTECTED (D5): restore this run's own recorded fit verbatim."""
-        self.restore_single_fit_ui(payload)
-        self._set_single_fit_provenance("own_slot")
-        field = (
-            payload["producing_field_gauss"]
-            if "producing_field_gauss" in payload
-            else recorded_field_gauss(self.single_dataset())
-        )
-        self._note_last_fitted_single_state(CarrySource(run_number, field))
-
-    def _refresh_confirmed_unfit_slot(self, run_number: int) -> None:
-        """REFRESHABLE (D5): the mediator confirmed this exact slot is unfit.
-
-        An empty payload means the per-(run, representation, projection) slot
-        was actually checked (not merely "no opinion") — refresh onto the
-        session's latest fitted function once one exists (D5: even a "domain
-        default" is refreshable), otherwise blank to the domain default
-        exactly as before: this slot has no meaningful "previous run" to carry
-        from, since it was positively confirmed unfit rather than unseen.
-        """
-        if self._carry_last_fitted_single_form():
-            self._single_state_by_run[run_number] = self._single_tab.get_state()
-        else:
-            self._reset_single_fit_form()
-            self._set_single_fit_provenance("representation_default")
-
-    def _refresh_single_fit_form(
-        self, run_number: int, previous_source: CarrySource | None
-    ) -> None:
-        """REFRESHABLE (D5): no mediator opinion at all for this run.
-
-        Sources the refresh from ``_last_fitted_single_form`` when a fit
-        exists anywhere in the session — this supersedes even this run's own
-        stale cached carry, so navigating away and back doesn't resurrect it.
-        Only once nothing has been fitted yet does it fall back to today's
-        pre-D5 behaviour verbatim: this run's own previously-cached form when
-        one exists (``carried_session`` — a legacy/no-mediator run's session
-        cache, not a confirmed fit), else the previously active run's
-        currently-displayed form (``carried_from_run``), else the untouched
-        construction-time default (no badge) when nothing has even been
-        *shown* in this panel yet (see ``_carry_forward_single_fit_form``'s
-        docstring for why that case must not be badged as "carried").
-        """
-        if self._carry_last_fitted_single_form():
-            self._single_state_by_run[run_number] = self._single_tab.get_state()
-            return
-        if run_number in self._single_state_by_run:
-            self._single_tab.restore_state(self._single_state_by_run[run_number])
-            self._set_single_fit_provenance("carried_session")
-        elif previous_source is None:
-            self._carry_forward_single_fit_form()
-            self._set_single_fit_provenance("representation_default")
-        else:
-            self._carry_forward_single_fit_form()
-            self._set_single_fit_provenance("carried_from_run", previous_source)
-        self._single_state_by_run[run_number] = self._single_tab.get_state()
-
-    def _carry_last_fitted_single_form(self) -> bool:
-        if self._last_fitted_single_form is None:
-            return False
-        source, form = self._last_fitted_single_form
-        self._carry_forward_single_fit_form(source_state=form)
-        self._set_single_fit_provenance("carried_from_run", source)
-        return True
+    def update_single_dataset(self, dataset: MuonDataset | None) -> None:
+        """Replace the bound Single crop in place without resetting the visible form."""
+        update_single_dataset(self, dataset)
 
     def _set_single_fit_provenance(
         self, kind: str | None, source: CarrySource | None = None
@@ -561,50 +429,6 @@ class FitPanel(QWidget):
             self._single_fit_carry_source, self._active_single_projection, self.single_dataset()
         )
         self._single_tab._results_card.set_meta_tag(tag, tooltip)
-
-    def _carry_forward_single_fit_form(self, source_state: dict | None = None) -> None:
-        """Inherit *source_state*'s model + parameter setup, sans result.
-
-        Reuses the seen-dataset restore path (so the composite model, seeds,
-        bounds, fixed/free flags and link groups all transfer faithfully) but
-        clears the fitted uncertainties and the results card first — an unseen
-        run has not been fit, so it must not display another run's result.
-
-        ``source_state`` defaults to the form currently displayed (today's
-        last-*displayed* carry-forward, used once no fit exists anywhere in
-        the session yet); ``_refresh_single_fit_form`` passes the session's
-        last-*fitted* state explicitly (D5) so a refresh sources from what was
-        actually fit, not from whatever the previously active run happened to
-        be showing.
-        """
-        state = (
-            copy.deepcopy(source_state)
-            if source_state is not None
-            else self._single_tab.get_state()
-        )
-        for entry in state.get("parameters", []):
-            entry["uncertainty"] = None
-            entry["uncertainty_asymmetric"] = None
-        self._single_tab.restore_state(state)
-        if not self._single_tab._composite_model.missing_component_names:
-            self._single_tab._results_card.set_message("No fit performed yet")
-        # A run-bound value (the applied field and B_L, a frequency peak)
-        # describes the run the form came from, so it is re-seeded from the run
-        # the form has landed on; a value the user typed or fitted is kept as
-        # their starting guess. (Same-run session restore and project restore go
-        # through the seen-dataset / provider paths, not here, so those keep
-        # every saved value.)
-        self._single_tab.reseed_carried_form()
-
-    def _reset_single_fit_form(self) -> None:
-        """Blank the single-fit form to its domain default ("No fit yet")."""
-        default_model = (
-            default_frequency_model()
-            if self._domain == "frequency"
-            else CompositeModel(["Exponential", "Constant"], operators=["+"])
-        )
-        self._single_tab._set_composite_model(default_model)
-        self._single_tab._results_card.set_message("No fit performed yet")
 
     def set_single_fit_restore_provider(
         self, provider: Callable[[MuonDataset | None], dict | None] | None
@@ -640,7 +464,7 @@ class FitPanel(QWidget):
             if self._single_form_snapshot_state() is not None:
                 self._single_form_snapshot = None
         else:
-            self._reset_single_fit_form()
+            reset_single_fit_form(self)
 
     def set_datasets(
         self, datasets: list[MuonDataset], unavailable: Mapping[int, str] = NO_UNAVAILABLE
@@ -1202,7 +1026,7 @@ class FitPanel(QWidget):
     def show_saved_single_fit(self, payload: dict) -> None:
         """Show a saved fit the host just opened on the bound run, verbatim."""
         self._single_tab.set_has_recorded_fit(True)
-        self._restore_protected_single_fit_form(self._active_single_run_number, payload)
+        restore_protected_single_fit_form(self, self._active_single_run_number, payload)
         self._single_tab.refresh_saved_fits()
         self._single_tab.restore_saved_fit_verdict()
 

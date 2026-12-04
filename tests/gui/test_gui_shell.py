@@ -156,6 +156,9 @@ class _StubFitPanel(QWidget):
         self.last_dataset = dataset
         return
 
+    def update_single_dataset(self, dataset):
+        self.set_dataset(dataset)
+
     def is_grouped_time_domain_mode(self):
         return bool(self._grouped_mode)
 

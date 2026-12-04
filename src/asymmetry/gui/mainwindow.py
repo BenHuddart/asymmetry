@@ -347,7 +347,6 @@ from asymmetry.gui.utils.project_sources import (
 )
 from asymmetry.gui.utils.reduction_cache import (
     ReductionCache,
-    array_content_key,
     capture_histogram_observation,
     histogram_content_key,
 )
@@ -13790,14 +13789,15 @@ class MainWindow(QMainWindow):
             analysis_datasets, unavailable = self._selected_time_batch_inputs()
 
         # Refresh the single-fit tab with the currently active dataset so that
-        # bunch-factor or fit-range changes are reflected immediately.
+        # bunch-factor or fit-range changes are reflected immediately without
+        # overwriting the user's edited model or parameters.
         switching_run = (
             len(selected) == 1
             and self._current_dataset is not None
             and selected[0] is not self._current_dataset
         )
         if is_frequency_domain:
-            self._fit_panel.set_dataset(self._active_frequency_fit_dataset())
+            self._fit_panel.update_single_dataset(self._active_frequency_fit_dataset())
         elif self._current_dataset is not None and not switching_run:
             # A single selection that is not the current run is a run switch
             # in progress: the browser emits selection_changed first and
@@ -13808,7 +13808,7 @@ class MainWindow(QMainWindow):
             fit_dataset = (
                 self._single_fit_dataset(self._current_dataset) if updated is not None else None
             )
-            self._fit_panel.set_dataset(fit_dataset)
+            self._fit_panel.update_single_dataset(fit_dataset)
 
         self._update_fit_block_state()
         if not is_frequency_domain:
@@ -13957,53 +13957,8 @@ class MainWindow(QMainWindow):
         *,
         projection: str | None = None,
     ):
-        """Memoise the current reduction, projection and requested window per source.
-
-        Array identities change on reduction. A weak finalizer bounds memo lifetime
-        to the source, and refreshed labels retain the crop's requested coordinates.
-        """
-        if dataset is None or dataset.metadata.get("correction_error") is not None:
-            return None
-        snapshot = self._frame_snapshot(dataset) if projection in ROTATED_PROJECTIONS else None
-        if projection in ROTATED_PROJECTIONS and snapshot is None:
-            return None
-        # A rotated crop is the source's metadata plus what makes it rotated.
-        rotated_tags = (
-            {} if snapshot is None else {"projection": projection, FRAME_METADATA_KEY: snapshot}
-        )
-        plot_window = self._plot_panel.get_fit_range()
-        if fit_range is None:
-            requested = plot_window
-        else:
-            requested = tuple(
-                current if bound is None else float(bound)
-                for current, bound in zip(plot_window, fit_range, strict=True)
-            )
-
-        def prepare():
-            if snapshot is None:
-                return self._plot_panel.get_analysis_dataset(dataset)
-            curves = self._rotated_curves(dataset, snapshot)
-            if curves is None:
-                return None
-            source = curves[projection]
-            source.metadata = (
-                dict(dataset.metadata)
-                | rotated_tags
-                | {fit_inputs.INPUT_WITNESS_KEY: source.metadata[fit_inputs.INPUT_WITNESS_KEY]}
-            )
-            return self._plot_panel.get_analysis_dataset(source)
-
-        return fit_inputs.fit_crop(
-            self._fit_dataset_memo,
-            dataset,
-            (projection, self._plot_panel.get_bunch_factor(), snapshot),
-            requested,
-            prepare,
-            self._plot_panel.get_fit_dataset,
-            rotated_tags,
-            partial(array_content_key, parent=self),
-        )
+        """Memoise the current reduction, projection and requested window per source."""
+        return fit_inputs.prepare_fit_dataset(self, dataset, fit_range, projection=projection)
 
     def _get_full_fit_context(self):
         """Give the wizard the same observation as Single with its uncropped range."""
@@ -14018,16 +13973,7 @@ class MainWindow(QMainWindow):
 
     def _active_frequency_fit_dataset(self) -> MuonDataset | None:
         """Return a spectrum cropped to the Single fit range when one run is shown."""
-        panel = self._frequency_plot_panel
-        if (
-            (key := self._frequency_display_key) is None
-            or key[1] != self._active_frequency_rep_type()
-            or key in self._frequency_recompute_inflight
-            or (dataset := panel._current_dataset) is None
-            or not any(dataset is spectrum for spectrum in self._cached_frequency_spectra(*key))
-        ):
-            return None
-        return panel.get_fit_dataset(panel.get_analysis_dataset(dataset))
+        return fit_inputs.active_frequency_fit_dataset(self)
 
     def _frequency_fit_datasets_for_selected_runs(self) -> list[MuonDataset]:
         """Read cached spectra and classify misses for the off-thread fill."""
