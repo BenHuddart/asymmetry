@@ -68,34 +68,42 @@ results. Run an older Batch series again to capture file setpoints.
 Panel layout
 ------------
 
-The panel reads top to bottom, nothing scrolling at rest. A **chip rail**
-lists the active representation's recorded series as coloured pills,
-sectioned by the data group that owns them: a swatch-and-name header per
-group, an un-headered "Standalone" section for group-less series, and no
-header at all when every series is standalone. A chip under a group heading
-names only its model and fit window (``Exponential + Constant · 0–6 µs`` —
-the header already says which group); a Standalone chip, with no heading to
-lean on, keeps its member run range too. Either way the chip is a short
-handle elided in the middle, so the window at the end — what usually tells
-two otherwise-identical series apart — survives the elision, and the full
-name is always on the tooltip. Click a chip to make it the active series;
-**Shift+click** a second to overlay it (`Overlaying Several Series`_);
-double-click to jump straight to **Open in Batch tab**, the same action a
-right-click's chip menu leads with: **Open in Batch tab**, **Duplicate…**,
-**Rename…**, **Select members in browser**, **Show fit overlay** (the
-menu's way to make a series active without pressing its chip — ticked and
-disabled when it already is), and **Delete series…**, which removes only
-that series and its trend — other series and single fits on the same runs
-are untouched. The rail wraps onto
-further rows rather than widening the panel.
+The panel fits the default **Parameters** inspector width so the trend plot
+and rail actions (**Table**, **⋯**, **+**, **Subplots**, **Overlay**) remain
+visible without scrolling the dock horizontally. A single-row **chip rail**
+lists the active representation's recorded series as compact pills, scrolling
+horizontally within the rail itself (including via mouse wheel, and scrolling
+the active chip into view automatically) when many series are loaded so long
+lists never push the controls or plot off-screen. Data-group, phase, and
+joint-fit sections appear inline on that same row with their colour swatch and
+section header separated by subtle dividers, while a lone group-less
+"Standalone" section hides its header.
+
+Auto-named series use their compact member run range on the chip
+(``1234–1250``, ``2960``, ``1234, 1240``, or ``1234…1250 (7)`` for
+non-contiguous sets; colliding chips in one section append the fit window,
+model, or ordinal to stay distinct). Custom-named series display their label,
+elided in the middle when long so distinguishing suffixes survive. Hover any
+chip to read its full series name, **Model**, **Fit range**, and **Runs**
+count (plus any stale-series warning and the selection hint). Click a chip to
+make it the active series; **Shift+click** a second to overlay it
+(`Overlaying Several Series`_), leaving the active chip visually distinct from
+overlaid chips; double-click to jump straight to **Open in Batch tab**, the
+same action a right-click's chip menu leads with: **Open in Batch tab**,
+**Duplicate…**, **Rename…**, **Select members in browser**, **Show fit
+overlay** (the menu's way to make a series active without pressing its chip —
+ticked and disabled when it already is), and **Delete series…**, which removes
+only that series and its trend — other series and single fits on the same runs
+are untouched.
 
 The **x rail** carries the abscissa: the **x** picker (temperature, field,
-run number, angle, a fitted parameter, or a custom logbook column), the **ƒ**
-transform button (`Axis Transforms`_), a **log** axis-scale checkbox,
-**Fold:** (Angle x only), and, on the right, **Table** (opens the pop-out
-below) and **⋯** (``Export TSV…``, ``Export GLE (PDF)…``,
-``Export GLE (EPS)…``, checkable ``Show components``, and the unconditional
-``Knight shift window…``).
+run number, angle, a fitted parameter, or a custom logbook column), an
+auto-axis / skipped-row note that elides when space is tight, the **ƒ**
+transform button (`Axis Transforms`_), a **log** axis-scale checkbox, and, on
+the right, **Table** (opens the pop-out below) and **⋯** (``Export TSV…``,
+``Export GLE (PDF)…``, ``Export GLE (EPS)…``, checkable ``Show components``,
+and the unconditional ``Knight shift window…``). When Angle is the x-axis,
+**Fold:** appears on its own compact row directly below the x rail.
 
 The **y rail** carries one checkable chip per trendable parameter — checking
 one opens that parameter's card — the **+** menu (``Derived parameter…``,
@@ -103,15 +111,17 @@ one opens that parameter's card — the **+** menu (``Derived parameter…``,
 active series has a Knight-convertible component), and the
 **Subplots │ Overlay** toggle. The chip row wraps as it overflows.
 
-*Subplots* (the default) stacks one **card** per checked chip. A card's
-header carries a disclosure arrow, a colour swatch, the parameter's name, its
-**Fit** button (`Fitting a Trend Model`_), a **log** checkbox, its own **ƒ**
-transform button (`Axis Transforms`_), a focus button (**⤢**, grows the card
-to fill the stack — the rest collapse beneath it and are restored on exit)
-and a drag grip (**⠿**, reorders the stack). Collapsing a card (its
-disclosure arrow, or a click anywhere on the header) replaces the figure with
-a small sparkline. A derived parameter's card carries a ``derived`` tag;
-right-click its header for **Edit derived…** (composite parameters only) and
+*Subplots* (the default) stacks one **card** per checked chip. Each card's
+header uses two compact rows: the title row carries the disclosure arrow,
+colour swatch, parameter name, optional ``derived`` tag, focus button (**⤢**,
+grows the card to fill the stack — the rest collapse beneath it and are
+restored on exit), and drag grip (**⠿**, reorders the stack); beneath it, the
+controls row carries the **Fit…** button (`Fitting a Trend Model`_), the
+**χ²ᵣ** verdict chip once fitted, the **log** checkbox, and the card's own
+**ƒ** transform button (`Axis Transforms`_). Collapsing a card (its disclosure
+arrow, or a click anywhere on the header) hides the controls row and replaces
+the figure with a small sparkline in the title row. Right-click a derived
+parameter's header for **Edit derived…** (composite parameters only) and
 **Remove**. *Overlay* instead draws every checked parameter on one shared
 canvas (a twin y-axis for exactly two — see `Overlaying Several Series`_).
 

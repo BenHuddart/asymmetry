@@ -27,7 +27,10 @@ at record time so the chips stay distinguishable.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from asymmetry.core.representation.series import FitSeries
@@ -38,6 +41,7 @@ if TYPE_CHECKING:
 
 #: Axis unit rendered in a default label, per representation domain.
 _DOMAIN_UNITS = {"time": "µs", "frequency": "MHz"}
+_ORDINAL_SUFFIX = re.compile(r" \(\d+\)$")
 
 
 def composite_model_label(composite: object) -> str | None:
@@ -84,6 +88,137 @@ def member_range(series: FitSeries) -> str:
     if not span:
         return ""
     return f"groups {span}" if series.member_kind == "groups" else span
+
+
+def compact_run_range(runs: Iterable[int] | None) -> str:
+    """Format a run collection concisely for a series chip.
+
+    Single runs format as ``"2960"``, contiguous spans as ``"1234–1250"``,
+    two non-contiguous runs as ``"1234, 1240"``, and larger gapped sets as
+    ``"1234…1250 (7)"`` so non-contiguous sets never read like full ranges.
+    """
+    nums = sorted({int(r) for r in (runs or [])})
+    if not nums:
+        return ""
+    if len(nums) == 1:
+        return f"{nums[0]}"
+    if nums[-1] - nums[0] + 1 == len(nums):
+        return f"{nums[0]}–{nums[-1]}"
+    if len(nums) == 2:
+        return f"{nums[0]}, {nums[1]}"
+    return f"{nums[0]}…{nums[-1]} ({len(nums)})"
+
+
+def compact_member_range(series: FitSeries) -> str:
+    """Return the chip-oriented run range for *series* (accurate for gaps)."""
+    span = compact_run_range(series.source_runs())
+    if not span:
+        return ""
+    return f"groups {span}" if series.member_kind == "groups" else span
+
+
+def series_chip_metadata(series: FitSeries) -> tuple[str, str]:
+    """Return ``(model_name, fit_range)`` for a series chip's hover tooltip.
+
+    Unbounded fitted series report ``"full"`` for the fit range; model-less
+    computed series leave both empty unless a fit range was explicitly set.
+    """
+    model = composite_model_label(series.canonical_model) or ""
+    rng = fit_range_label(series)
+    if not rng and model:
+        rng = "full"
+    return model, rng
+
+
+@dataclass(frozen=True)
+class ChipSeriesDescriptor:
+    """Inputs for deriving one compact series chip label."""
+
+    batch_id: str
+    series: FitSeries
+    section_key: str | None = None
+    group_suffix: str | None = None
+    phase_prefix: str | None = None
+
+
+def _is_auto_series_label(series: FitSeries, group_suffix: str | None) -> bool:
+    """True when *series* has no custom user rename (unset or auto-disambiguated)."""
+    if not series.label:
+        return True
+    stripped = _ORDINAL_SUFFIX.sub("", series.label)
+    defaults = {default_series_label(series)}
+    if group_suffix:
+        defaults.add(default_series_label(series, group_name=group_suffix))
+    return stripped in defaults
+
+
+def compact_series_chip_labels(
+    descriptors: Sequence[ChipSeriesDescriptor],
+) -> dict[str, str]:
+    """Compute compact chip labels for a representation's series.
+
+    Custom-named series keep their user label (elided later by the chip strip
+    if long). Auto-named series show their compact member run range
+    (``"1234–1250"``, ``"2960"``, ``"1234, 1240"``, or ``"1234…1250 (7)"``),
+    disambiguated within a section only when two auto-named chips collide
+    (by fit window, then model, then group suffix, then ordinal).
+    """
+    labels: dict[str, str] = {}
+    auto_ids: set[str] = set()
+    by_id: dict[str, ChipSeriesDescriptor] = {}
+    for desc in descriptors:
+        by_id[desc.batch_id] = desc
+        if _is_auto_series_label(desc.series, desc.group_suffix):
+            auto_ids.add(desc.batch_id)
+            labels[desc.batch_id] = compact_member_range(desc.series) or default_series_label(
+                desc.series
+            )
+        else:
+            labels[desc.batch_id] = str(desc.series.label)
+
+    # Disambiguate colliding auto-named chips within each section.
+    for extractor in (
+        lambda d: fit_range_label(d.series),
+        lambda d: composite_model_label(d.series.canonical_model) or "",
+        lambda d: d.group_suffix or "",
+    ):
+        buckets: dict[tuple[str | None, str], list[str]] = {}
+        for desc in descriptors:
+            if desc.batch_id not in auto_ids:
+                continue
+            key = (desc.section_key, labels[desc.batch_id])
+            buckets.setdefault(key, []).append(desc.batch_id)
+        for colliding_ids in buckets.values():
+            if len(colliding_ids) < 2:
+                continue
+            parts = {bid: extractor(by_id[bid]) for bid in colliding_ids}
+            # Only append this differentiator when it actually separates chips.
+            if len(set(parts.values())) < 2:
+                continue
+            for bid, part in parts.items():
+                if part:
+                    labels[bid] = f"{labels[bid]} · {part}"
+
+    # Final ordinal fallback for identical runs + window + model in one section.
+    seen_counts: Counter[tuple[str | None, str]] = Counter()
+    totals = Counter(
+        (desc.section_key, labels[desc.batch_id])
+        for desc in descriptors
+        if desc.batch_id in auto_ids
+    )
+    for desc in descriptors:
+        if desc.batch_id not in auto_ids:
+            continue
+        key = (desc.section_key, labels[desc.batch_id])
+        if totals[key] > 1:
+            seen_counts[key] += 1
+            if seen_counts[key] > 1:
+                labels[desc.batch_id] = f"{labels[desc.batch_id]} ({seen_counts[key]})"
+
+    for desc in descriptors:
+        if desc.phase_prefix:
+            labels[desc.batch_id] = f"{desc.phase_prefix}: {labels[desc.batch_id]}"
+    return labels
 
 
 def _format_bound(value: float | None) -> str:

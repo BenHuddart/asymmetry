@@ -203,12 +203,14 @@ from asymmetry.core.project.restore import (
 )
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
 from asymmetry.core.representation import (
+    ChipSeriesDescriptor,
     FitSeries,
     FitSlot,
     JointFit,
     Representation,
     RepresentationType,
     build_maxent_reconstruction_datasets,
+    compact_series_chip_labels,
     composite_model_label,
     default_joint_fit_label,
     default_recipe,
@@ -217,7 +219,7 @@ from asymmetry.core.representation import (
     fit_range_label,
     format_run_range,
     joint_member_name,
-    member_range,
+    series_chip_metadata,
 )
 from asymmetry.core.representation.frequency import FrequencyFFT
 from asymmetry.core.representation.global_fit_study import (
@@ -9414,52 +9416,31 @@ class MainWindow(QMainWindow):
                 shared_params_by_id[batch_id] = dict(series.shared_params)
             highlight_map[batch_id] = series.source_runs()
 
-        # Standalone pills supply their member run range; grouped pills use the section header.
-        short_names_by_id: dict[str, str] = {}
-        for batch_id, series, _name in named_series:
-            if series.label:
-                short_names_by_id[batch_id] = series.label
-            elif series.group_id is not None:
-                short_names_by_id[batch_id] = default_series_label(series)
-            else:
-                short_names_by_id[batch_id] = default_series_label(
-                    series, group_name=member_range(series)
-                )
-        # A residual collision — same model and window, and for a group-less
-        # series the same member range too (only bounds/seeding differ) —
-        # still needs a differentiator: the member range for a grouped chip
-        # that doesn't already carry one, then the browser-group suffix for
-        # whichever chip still collides after that. Scoped to the chip's own
-        # group (or "no group" for a Standalone chip): two chips that read
-        # the same text under *different* section headers are not actually
-        # ambiguous — the header already tells them apart — so they are left
-        # alone rather than gaining a redundant, unrequested suffix.
-        for extra_part in (
-            lambda s: member_range(s) if s.group_id is not None else None,
-            self._series_group_suffix,
-        ):
-            counts = Counter(
-                (series.group_id, short_names_by_id[batch_id])
-                for batch_id, series, _name in named_series
-            )
-            for batch_id, series, _name in named_series:
-                key = (series.group_id, short_names_by_id[batch_id])
-                if series.label or counts[key] == 1:
-                    continue
-                part = extra_part(series)
-                if part:
-                    short_names_by_id[batch_id] = f"{short_names_by_id[batch_id]} · {part}"
-
-        # A phase-owned series (Global Fit Wizard sub-group, D1/D4) whose phase
-        # decoration is absent — no swatch icon on its chip — still names its
-        # phase, so it stays identifiable inside its parent's rail section
-        # (item 1). One already carrying the icon is not doubled up here.
+        sections = self._trend_panel_sections(named_series)
+        section_by_id = {
+            bid: f"section:{idx}" for idx, (_t, _c, ids, _tt) in enumerate(sections) for bid in ids
+        }
+        descriptors: list[ChipSeriesDescriptor] = []
+        model_names_by_id: dict[str, str] = {}
+        fit_ranges_by_id: dict[str, str] = {}
         for batch_id, series, _name in named_series:
             group = self._project_model.data_group(series.group_id) if series.group_id else None
-            if group is not None and group.is_phase and batch_id not in phase_by_id:
-                short_names_by_id[batch_id] = f"{group.name}: {short_names_by_id[batch_id]}"
-
-        sections = self._trend_panel_sections(named_series)
+            phase_prefix = (
+                group.name
+                if group is not None and group.is_phase and batch_id not in phase_by_id
+                else None
+            )
+            descriptors.append(
+                ChipSeriesDescriptor(
+                    batch_id=batch_id,
+                    series=series,
+                    section_key=section_by_id.get(batch_id),
+                    group_suffix=self._series_group_suffix(series),
+                    phase_prefix=phase_prefix,
+                )
+            )
+            model_names_by_id[batch_id], fit_ranges_by_id[batch_id] = series_chip_metadata(series)
+        short_names_by_id = compact_series_chip_labels(descriptors)
 
         refreshed = False
         if hasattr(self._fit_parameters_panel, "load_representation_series"):
@@ -9467,6 +9448,8 @@ class MainWindow(QMainWindow):
                 entries,
                 highlight_runs_by_id=highlight_map,
                 short_names_by_id=short_names_by_id,
+                model_names_by_id=model_names_by_id,
+                fit_ranges_by_id=fit_ranges_by_id,
                 select_id=select_batch_id,
                 preserve_selection=preserve_selection,
                 global_params_by_id=global_params_by_id,

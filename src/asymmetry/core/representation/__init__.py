@@ -33,6 +33,10 @@ from asymmetry.core.representation.global_fit_study import (
 from asymmetry.core.representation.group import DataGroup, PhaseSpec
 from asymmetry.core.representation.joint_fit import JointFit
 from asymmetry.core.representation.naming import (
+    ChipSeriesDescriptor,
+    compact_member_range,
+    compact_run_range,
+    compact_series_chip_labels,
     composite_model_label,
     default_joint_fit_label,
     default_series_label,
@@ -41,6 +45,7 @@ from asymmetry.core.representation.naming import (
     format_run_range,
     joint_member_name,
     member_range,
+    series_chip_metadata,
 )
 from asymmetry.core.representation.series import (
     MEMBER_KINDS,
@@ -82,6 +87,10 @@ __all__ = [
     "TimeGroups",
     "TimeMaxEntReconstruction",
     "build_maxent_reconstruction_datasets",
+    "ChipSeriesDescriptor",
+    "compact_member_range",
+    "compact_run_range",
+    "compact_series_chip_labels",
     "composite_model_label",
     "compute_group_input_digest",
     "default_joint_fit_label",
@@ -95,5 +104,6 @@ __all__ = [
     "member_range",
     "normalise_recipe",
     "representation_from_dict",
+    "series_chip_metadata",
     "study_from_legacy_cross_group_payload",
 ]

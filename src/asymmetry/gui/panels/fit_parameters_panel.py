@@ -19,8 +19,8 @@ from matplotlib.backend_bases import FigureCanvasBase
 from matplotlib.collections import PathCollection
 from matplotlib.colors import to_hex
 from matplotlib.lines import Line2D
-from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QCursor, QIcon, QPixmap
+from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QCursor
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -127,7 +127,6 @@ from asymmetry.gui.styles.widgets import (
     build_segmented_button_qss,
     clear_layout,
     fit_quality_chip_appearance,
-    make_section_header,
     style_group_state_button,
 )
 from asymmetry.gui.tasks import TaskRunner
@@ -163,6 +162,11 @@ from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.widgets.parameter_card import ParameterCard, ParameterCardStack
 from asymmetry.gui.widgets.screen_sizing import resize_to_available
+from asymmetry.gui.widgets.series_chip_strip import (
+    SeriesChipSection,
+    SeriesChipSpec,
+    SeriesChipStrip,
+)
 from asymmetry.gui.widgets.series_dialogs import SERIES, confirm_delete, prompt_rename
 from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_mask
 from asymmetry.gui.windows.fit_results_window import (
@@ -181,13 +185,17 @@ _TABLE_DIALOG_TITLE = "Fitted parameters"
 #: Widths of the x picker and of a y chip, in characters of the live font. A
 #: longer label elides on the chip (the tooltip carries it in full) and shows in
 #: the picker's popup, so neither grows the panel's minimum width.
-_X_PICKER_CHARS = 8
-_CHIP_MAX_CHARS = 14
+_X_PICKER_CHARS = 6
+_CHIP_MAX_CHARS = 11
 #: Share of the screen's work area the table pop-out may open at — the table is
 #: as wide as the fit has parameters, so a wide series must stop somewhere.
 _TABLE_DIALOG_SCREEN_FRACTION = 0.9
 #: The ⋯ and + rail buttons are their glyph; Qt's menu-indicator arrow would double it.
-_MENU_BUTTON_QSS = "QToolButton::menu-indicator { image: none; }"
+_MENU_BUTTON_QSS = (
+    "QToolButton { padding: 4px 5px; } QToolButton::menu-indicator { image: none; width: 0px; }"
+)
+#: Compact padding for y-parameter chips so a single chip never pushes Overlay off-screen.
+_Y_CHIP_BASE_QSS = "QPushButton, QPushButton:checked { padding: 3px 7px; }"
 
 #: Human-readable labels for the advisory member-quality flags (Phase 2).
 _QUALITY_FLAG_LABELS = {
@@ -356,6 +364,8 @@ class _GroupFitData:
     # The host re-supplies these display facts from the project model after restore.
     phase: PhaseDecoration | None = None
     short_name: str = ""
+    model_name: str = ""
+    fit_range: str = ""
     joint_fit_id: str | None = None
     joint_fit_label: str = ""
     shared_params: dict[str, str] = field(default_factory=dict)
@@ -363,6 +373,10 @@ class _GroupFitData:
     def __post_init__(self) -> None:
         if not self.short_name:
             self.short_name = self.group_name
+        if not self.model_name:
+            models = {row.model_name.strip() for row in self.rows if row.model_name.strip()}
+            if len(models) == 1:
+                self.model_name = next(iter(models))
 
 
 class FitParametersPanel(QWidget):
@@ -567,6 +581,8 @@ class FitParametersPanel(QWidget):
         self._log_y_params: set[str] = set()
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(6)
 
         # Empty-state hint: until a batch series is loaded the whole panel is a
         # wall of greyed controls with no cue as to where the data comes from.
@@ -585,23 +601,19 @@ class FitParametersPanel(QWidget):
         layout.addWidget(self._empty_state_hint)
 
         # ── Series strip ─────────────────────────────────────────────────────
-        # Group and phase sections wrap their chips. The header is hidden
-        # when standalone series fill the rail on their own.
-        self._group_tabs_widget = QWidget()
-        self._group_tabs_layout = QVBoxLayout(self._group_tabs_widget)
-        self._group_tabs_layout.setContentsMargins(0, 0, 0, 0)
-        self._group_tabs_layout.setSpacing(4)
-        # Like the y chip strip: the pills wrap, so the strip's height follows the
-        # width the dock gives it rather than the panel widening to fit the row.
-        strip_policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        strip_policy.setHeightForWidth(True)
-        self._group_tabs_widget.setSizePolicy(strip_policy)
-        self._group_tabs_widget.setVisible(False)
-        layout.addWidget(self._group_tabs_widget)
+        # Single horizontally scrollable row so long series lists never push
+        # the axis rails or trend plots off-screen.
+        self._series_strip = SeriesChipStrip(self)
+        self._series_strip.setVisible(False)
+        self._series_strip.chip_clicked.connect(self._on_group_button_clicked)
+        self._series_strip.chip_double_clicked.connect(self.series_open_requested.emit)
+        self._series_strip.chip_context_menu_requested.connect(self._show_group_button_context_menu)
+        self._group_tabs_widget = self._series_strip
+        layout.addWidget(self._series_strip)
 
         x_row = QHBoxLayout()
         x_row.setContentsMargins(0, 0, 0, 0)
-        x_row.setSpacing(6)
+        x_row.setSpacing(4)
         x_row.addWidget(QLabel("x"))
 
         self._x_combo = QComboBox()
@@ -614,7 +626,8 @@ class FitParametersPanel(QWidget):
         self._x_combo.currentTextChanged.connect(self._on_x_axis_changed)
         x_row.addWidget(self._x_combo)
 
-        self._x_auto_hint = QLabel("")
+        self._x_auto_hint = ElidedLabel("")
+        self._x_auto_hint.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         x_row.addWidget(self._x_auto_hint)
 
         self._x_transform_button = ElidedToolButton(minimum_caption="1/x")
@@ -624,16 +637,6 @@ class FitParametersPanel(QWidget):
         self._log_x_check = QCheckBox("log")
         self._log_x_check.stateChanged.connect(self._refresh_plot)
         x_row.addWidget(self._log_x_check)
-
-        # Fold a periodic Angle abscissa into one period so equivalent crystal
-        # orientations overlay (visible only when Angle is the x-axis).
-        self._angle_fold_label = QLabel("Fold:")
-        self._angle_fold_combo = QComboBox()
-        for text, period in (("Off", None), ("180°", 180.0), ("360°", 360.0)):
-            self._angle_fold_combo.addItem(text, userData=period)
-        self._angle_fold_combo.currentIndexChanged.connect(self._on_angle_fold_changed)
-        x_row.addWidget(self._angle_fold_label)
-        x_row.addWidget(self._angle_fold_combo)
         x_row.addStretch(1)
 
         self._table_button = QPushButton("Table")
@@ -673,9 +676,26 @@ class FitParametersPanel(QWidget):
         x_row.addWidget(self._more_button)
         layout.addLayout(x_row)
 
+        # Fold a periodic Angle abscissa into one period on its own conditional
+        # row so Angle selection never widens the x rail past the dock width.
+        self._angle_fold_row = QWidget(self)
+        angle_fold_layout = QHBoxLayout(self._angle_fold_row)
+        angle_fold_layout.setContentsMargins(0, 0, 0, 0)
+        angle_fold_layout.setSpacing(6)
+        self._angle_fold_label = QLabel("Fold:")
+        self._angle_fold_combo = QComboBox()
+        for text, period in (("Off", None), ("180°", 180.0), ("360°", 360.0)):
+            self._angle_fold_combo.addItem(text, userData=period)
+        self._angle_fold_combo.currentIndexChanged.connect(self._on_angle_fold_changed)
+        angle_fold_layout.addWidget(self._angle_fold_label)
+        angle_fold_layout.addWidget(self._angle_fold_combo)
+        angle_fold_layout.addStretch(1)
+        self._angle_fold_row.setVisible(False)
+        layout.addWidget(self._angle_fold_row)
+
         y_row = QHBoxLayout()
         y_row.setContentsMargins(0, 0, 0, 0)
-        y_row.setSpacing(6)
+        y_row.setSpacing(4)
         y_row.addWidget(QLabel("y"))
 
         self._y_chip_strip = QWidget()
@@ -772,17 +792,14 @@ class FitParametersPanel(QWidget):
         # excluded from the trendable Y list. A user trending an amplitude curve
         # (where A_1 defaults to Global) would otherwise find their curve missing
         # with no explanation — the tooltip points them at Local + re-fit.
-        self._global_param_hint = QLabel("")
+        self._global_param_hint = ElidedLabel("")
         self._global_param_hint.setObjectName("trendGlobalParamHint")
-        self._global_param_hint.setStyleSheet(
-            f"QLabel {{ color: {tokens.TEXT_MUTED}; font-style: italic; }}"
-        )
+        self._global_param_hint.set_pen_color(tokens.TEXT_MUTED)
+        self._global_param_hint.setStyleSheet("font-style: italic;")
         self._global_param_hint.setVisible(False)
-        # Fixed: the note is the footer's actionable half, so a long provenance
-        # line beside it must elide rather than squeeze it out.
-        self._global_param_hint.setSizePolicy(
-            QSizePolicy.Policy.Fixed, self._global_param_hint.sizePolicy().verticalPolicy()
-        )
+        # Maximum: takes its full width beside a long provenance line when room
+        # exists, yet elides instead of widening the dock for many Global params.
+        self._global_param_hint.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         footer_row.addWidget(self._global_param_hint)
         layout.addLayout(footer_row)
 
@@ -1398,6 +1415,8 @@ class FitParametersPanel(QWidget):
         *,
         highlight_runs_by_id: dict[str, list[int]] | None = None,
         short_names_by_id: dict[str, str] | None = None,
+        model_names_by_id: dict[str, str] | None = None,
+        fit_ranges_by_id: dict[str, str] | None = None,
         select_id: str | None = None,
         preserve_selection: bool = False,
         global_params_by_id: dict[str, dict[str, dict[str, float]]] | None = None,
@@ -1550,6 +1569,8 @@ class FitParametersPanel(QWidget):
                 knight_observables=observables,
                 phase=(phase_by_id or {}).get(batch_id),
                 short_name=(short_names_by_id or {}).get(batch_id, ""),
+                model_name=(model_names_by_id or {}).get(batch_id, ""),
+                fit_range=(fit_ranges_by_id or {}).get(batch_id, ""),
                 joint_fit_id=joint_fit_id,
                 joint_fit_label=joint_fit_label,
                 shared_params=dict((shared_params_by_id or {}).get(batch_id, {})),
@@ -1688,97 +1709,31 @@ class FitParametersPanel(QWidget):
         )
         return [("Standalone", None, ids, None)] if ids else []
 
-    def _build_section_header(self, title: str, colour: str | None, tooltip: str | None) -> QWidget:
-        """A muted uppercase section label, preceded by a 10 px kind swatch.
-
-        *tooltip* is the joint-fit section's full member list (one line per
-        member, ``MainWindow._trend_panel_sections``) — ``None`` for a plain
-        data-group section, whose title already names the group.
-        """
-        row = QWidget()
-        row_layout = QHBoxLayout(row)
-        row_layout.setContentsMargins(0, 4, 0, 0)
-        row_layout.setSpacing(6)
-        if colour:
-            swatch = QLabel()
-            swatch.setFixedSize(10, 10)
-            swatch.setStyleSheet(f"background-color: {colour}; border-radius: 2px;")
-            row_layout.addWidget(swatch)
-        header_label = make_section_header(title)
-        row_layout.addWidget(header_label)
-        row_layout.addStretch(1)
-        if tooltip:
-            row.setToolTip(tooltip)
-            header_label.setToolTip(tooltip)
-        return row
-
-    def _build_group_chip(self, group: _GroupFitData, strip_metrics) -> QPushButton:
-        """One series pill: icon, tooltip, click/double-click and context menu."""
-        # A stale series (its results no longer describe its runs) carries a
-        # warning glyph + its reasons on its pill's tooltip. The clean
-        # ``group_name`` is left untouched so rename/sort/delete still read
-        # the user-facing label.
-        stale_reason = self._stale_series_reasons.get(group.group_id, "")
-        # Same rule as the y chips: the pill is a short handle capped at a
-        # character count, and the full name lives on the tooltip. A pill that
-        # grew with the series name was what pushed the dock past 13 inches.
-        # Elide in the middle: a default name is "<model> · <range>", and the
-        # range at the end is what tells two series in one section apart.
-        pill_text = strip_metrics.elidedText(
-            group.short_name, Qt.TextElideMode.ElideMiddle, metrics.char_width(_CHIP_MAX_CHARS)
-        )
-        button = QPushButton(f"{pill_text} ⚠" if stale_reason else pill_text)
-        if group.phase is not None:
-            button.setIcon(self._phase_swatch_icon(group.phase.color))
-            button.setIconSize(QSize(10, 10))
-        # Every pill names its series in full and teaches the overlay gesture;
-        # a stale one prepends its own warning to the same tooltip.
-        tooltip = [
-            group.group_name,
-            "Click to view this series · Shift+click to overlay it with the selected series.",
-        ]
-        if stale_reason:
-            tooltip.insert(0, stale_reason)
-        button.setToolTip("\n".join(tooltip))
-        button.setCheckable(True)
-        button.clicked.connect(self._on_group_button_clicked)
-        button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        button.customContextMenuRequested.connect(
-            lambda pos, gid=group.group_id, b=button: self._show_group_button_context_menu(
-                gid, b, pos
-            )
-        )
-        if not group.rows or group.rows[0].is_acquisition:
-            button.setProperty("_series_chip_id", group.group_id)
-            button.installEventFilter(self)
-        return button
-
     def _rebuild_group_buttons(self) -> None:
-        clear_layout(self._group_tabs_layout)
-
-        self._group_button_map = {}
-        sections = self._resolved_sections()
-        # A lone group-less section is today's flat rail; a lone *group*
-        # section still earns its swatch-and-name header.
-        single_section = len(sections) <= 1 and all(colour is None for _, colour, _, _ in sections)
-        strip_metrics = self._group_tabs_widget.fontMetrics()
-        for title, colour, batch_ids, tooltip in sections:
-            chip_ids = [gid for gid in batch_ids if gid in self._group_fit_results]
-            if not chip_ids:
-                continue
-            if not single_section:
-                self._group_tabs_layout.addWidget(
-                    self._build_section_header(title, colour, tooltip)
+        sections: list[SeriesChipSection] = []
+        for title, colour, batch_ids, tooltip in self._resolved_sections():
+            specs = []
+            for gid in batch_ids:
+                group = self._group_fit_results.get(gid)
+                if group is None:
+                    continue
+                specs.append(
+                    SeriesChipSpec(
+                        series_id=group.group_id,
+                        full_name=group.group_name,
+                        chip_label=group.short_name,
+                        model_name=group.model_name,
+                        fit_range=group.fit_range,
+                        run_count=len(group.rows),
+                        stale_reason=self._stale_series_reasons.get(group.group_id, ""),
+                        phase_color=group.phase.color if group.phase is not None else None,
+                        is_acquisition=not group.rows or group.rows[0].is_acquisition,
+                    )
                 )
-            row = QWidget()
-            row_layout = FlowLayout(row)
-            row_layout.setContentsMargins(0, 0, 0, 0)
-            for gid in chip_ids:
-                button = self._build_group_chip(self._group_fit_results[gid], strip_metrics)
-                row_layout.addWidget(button)
-                self._group_button_map[gid] = button
-            self._group_tabs_layout.addWidget(row)
-        self._group_tabs_widget.setVisible(bool(self._group_button_map))
+            if specs:
+                sections.append(SeriesChipSection(title, colour, tuple(specs), tooltip))
+        self._series_strip.set_sections(sections)
+        self._group_button_map = self._series_strip.buttons()
         self._refresh_group_button_styles()
 
     def _exec_menu(self, menu: QMenu, pos) -> object:
@@ -1872,16 +1827,7 @@ class FitParametersPanel(QWidget):
         elif selected_ids:
             active_gid = next(iter(selected_ids))
 
-        base = "QPushButton, QPushButton:checked { border-radius: 11px; padding: 5px 13px; }"
-
-        for gid, button in self._group_button_map.items():
-            if gid == active_gid:
-                state = "active"
-            elif gid in selected_ids:
-                state = "selected"
-            else:
-                state = "unselected"
-            style_group_state_button(button, state, base=base, palette="red")
+        self._series_strip.set_selection(active_gid, selected_ids)
 
         # Footer row 1 follows the strip: this is the one funnel every path that
         # changes which series is shown (rebuild, click, delete, rename) reaches.
@@ -1901,15 +1847,15 @@ class FitParametersPanel(QWidget):
             self._active_series_label.setText("")
         self._active_series_label.setVisible(bool(self._active_series_label.text()))
 
-    def _on_group_button_clicked(self) -> None:
+    def _on_group_button_clicked(self, clicked_gid: str | None = None) -> None:
         self._sync_active_group_state()
 
-        clicked_gid: str | None = None
-        sender = self.sender()
-        for gid, button in self._group_button_map.items():
-            if button is sender:
-                clicked_gid = gid
-                break
+        if clicked_gid is None:
+            sender = self.sender()
+            for gid, button in self._group_button_map.items():
+                if button is sender:
+                    clicked_gid = gid
+                    break
 
         modifiers = QApplication.keyboardModifiers()
         shift_pressed = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
@@ -2817,11 +2763,10 @@ class FitParametersPanel(QWidget):
         leaving the viewport over a row (or closing the window outright) needs
         these two events.
         """
-        if event.type() == QEvent.Type.MouseButtonDblClick:
-            chip_id = watched.property("_series_chip_id")
-            if chip_id:
-                self.series_open_requested.emit(str(chip_id))
-                return True
+        if event.type() == QEvent.Type.MouseButtonDblClick and self._series_strip.eventFilter(
+            watched, event
+        ):
+            return True
         leaving_rows = watched is self._table_viewport and event.type() == QEvent.Type.Leave
         dialog_hidden = watched is self._table_dialog and event.type() == QEvent.Type.Hide
         if leaving_rows or dialog_hidden:
@@ -3231,6 +3176,7 @@ class FitParametersPanel(QWidget):
     def _update_angle_fold_visibility(self) -> None:
         """Show the fold control only while the Angle axis is selected."""
         visible = self._angle_axis_active()
+        self._angle_fold_row.setVisible(visible)
         self._angle_fold_label.setVisible(visible)
         self._angle_fold_combo.setVisible(visible)
 
@@ -3497,12 +3443,13 @@ class FitParametersPanel(QWidget):
         names = self._shared_held_constant_params()
         if not names:
             self._global_param_hint.setText("")
+            self._global_param_hint.set_hover_text("")
             self._global_param_hint.setVisible(False)
             return
         labels = ", ".join(self._held_constant_param_label(name) for name in names)
         subject = "it is" if len(names) == 1 else "they are"
         self._global_param_hint.setText(f"{labels} Global — held constant")
-        self._global_param_hint.setToolTip(
+        self._global_param_hint.set_hover_text(
             f"{labels} fitted as Global (one shared value), so {subject} held "
             "constant and not shown as a trend. To trend across runs, set to "
             "Local in the Batch tab and re-fit."
@@ -3510,7 +3457,9 @@ class FitParametersPanel(QWidget):
         self._global_param_hint.setVisible(True)
 
     def _style_chip(self, chip: QPushButton, checked: bool) -> None:
-        style_group_state_button(chip, "active" if checked else "unselected", palette="blue")
+        style_group_state_button(
+            chip, "active" if checked else "unselected", base=_Y_CHIP_BASE_QSS, palette="blue"
+        )
 
     def _rebuild_y_controls(self, *, preferred_selected: list[str] | None = None) -> None:
         """Rebuild the chip rail and, from the checked chips, the card stack."""
@@ -5562,12 +5511,6 @@ class FitParametersPanel(QWidget):
                 zorder=0,
                 linewidth=0,
             )
-
-    def _phase_swatch_icon(self, color: str) -> QIcon:
-        """A 10 px filled square icon in *color*, for a phase-owned series pill."""
-        swatch = QPixmap(10, 10)
-        swatch.fill(QColor(color))
-        return QIcon(swatch)
 
     def _draw_single_series(
         self, y_params: list[str], x_key: str, axes_by_tag: dict[str, object]

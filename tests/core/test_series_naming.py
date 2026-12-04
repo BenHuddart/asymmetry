@@ -9,13 +9,18 @@ from __future__ import annotations
 
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.representation import (
+    ChipSeriesDescriptor,
     FitSeries,
     RepresentationType,
+    compact_member_range,
+    compact_run_range,
+    compact_series_chip_labels,
     default_joint_fit_label,
     default_series_label,
     disambiguate_series_label,
     joint_member_name,
     member_range,
+    series_chip_metadata,
 )
 from asymmetry.core.representation.group import DataGroup
 
@@ -173,3 +178,79 @@ def test_joint_member_name_falls_back_to_the_model_label_without_a_group():
 def test_joint_member_name_falls_back_to_series_with_no_model_or_group():
     scan = FitSeries("s", _FB, canonical_model=None)
     assert joint_member_name(scan, None) == "Series"
+
+
+# ── compact series chip labels and tooltip metadata ──────────────────────────
+
+
+def test_compact_run_range_handles_single_contiguous_and_gapped_sets():
+    assert compact_run_range([]) == ""
+    assert compact_run_range([2960]) == "2960"
+    assert compact_run_range([1234, 1235, 1236, 1237]) == "1234–1237"
+    assert compact_run_range([1237, 1234, 1236, 1235, 1235]) == "1234–1237"
+    assert compact_run_range([1234, 1240]) == "1234, 1240"
+    assert compact_run_range([2923, 2941, 2960]) == "2923…2960 (3)"
+    assert compact_run_range([100, 101, 102, 105, 106]) == "100…106 (5)"
+
+
+def test_compact_member_range_prefixes_detector_group_series():
+    series = _series(
+        member_kind="groups",
+        runs=(-2961001, -2962001, -2965001),
+        member_source_run={-2961001: 2961, -2962001: 2962, -2965001: 2965},
+    )
+    assert compact_member_range(series) == "groups 2961…2965 (3)"
+
+
+def test_series_chip_metadata_reports_model_and_fit_range():
+    assert series_chip_metadata(_series(fit_range=(0.0, 12.0))) == (
+        "Exponential + Constant",
+        "0–12 µs",
+    )
+    assert series_chip_metadata(_series(fit_range=(None, None))) == (
+        "Exponential + Constant",
+        "full",
+    )
+    computed = FitSeries("t", _FB, member_kind="trend", canonical_model=None)
+    assert series_chip_metadata(computed) == ("", "")
+
+
+def test_compact_series_chip_labels_uses_run_ranges_and_disambiguates_collisions():
+    a = _series("a", runs=(10, 11, 12), fit_range=(0.0, 8.0))
+    b = _series("b", runs=(10, 11, 12), fit_range=(0.0, 6.0))
+    c = _series("c", runs=(20, 21, 22), fit_range=(0.0, 6.0))
+    renamed = _series("d", runs=(30, 31))
+    renamed.label = "Cooldown"
+    labels = compact_series_chip_labels(
+        [
+            ChipSeriesDescriptor("a", a, section_key="sec-1"),
+            ChipSeriesDescriptor("b", b, section_key="sec-1"),
+            ChipSeriesDescriptor("c", c, section_key="sec-1"),
+            ChipSeriesDescriptor("d", renamed, section_key="sec-1"),
+        ]
+    )
+    assert labels == {
+        "a": "10–12 · 0–8 µs",
+        "b": "10–12 · 0–6 µs",
+        "c": "20–22",
+        "d": "Cooldown",
+    }
+
+
+def test_compact_series_chip_labels_disambiguates_same_range_by_model_then_ordinal():
+    exp = _series("exp", runs=(10, 11), model=_model(("Exponential",)), fit_range=(0.0, 6.0))
+    gauss = _series("gauss", runs=(10, 11), model=_model(("Gaussian",)), fit_range=(0.0, 6.0))
+    dup = _series("dup", runs=(10, 11), model=_model(("Gaussian",)), fit_range=(0.0, 6.0))
+    dup.label = default_series_label(dup) + " (2)"
+    labels = compact_series_chip_labels(
+        [
+            ChipSeriesDescriptor("exp", exp, section_key="s"),
+            ChipSeriesDescriptor("gauss", gauss, section_key="s"),
+            ChipSeriesDescriptor("dup", dup, section_key="s"),
+        ]
+    )
+    assert labels == {
+        "exp": "10–11 · Exponential",
+        "gauss": "10–11 · Gaussian",
+        "dup": "10–11 · Gaussian (2)",
+    }

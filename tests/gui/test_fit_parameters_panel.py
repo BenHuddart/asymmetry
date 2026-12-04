@@ -56,7 +56,6 @@ from asymmetry.gui.styles.widgets import CONTEXT_CHIP_OBJECT_NAME
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import format_param_label as _format_param_label
 from asymmetry.gui.utils.gle_bounds import GleBounds
-from asymmetry.gui.widgets.flow_layout import FlowLayout
 from asymmetry.gui.windows.fit_results_window import FitResultsWindow
 from tests._qt_helpers import wait_for
 from tests.gui._trend_panel import axes_for, card, select_params
@@ -433,8 +432,8 @@ def test_exports_embed_model_global_params_and_chi2(
 
 
 def test_panel_layout_is_rail_over_plot_area(panel: FitParametersPanel) -> None:
-    """The dock scrolls the panel, so it owns no scroll area or splitter itself."""
-    assert panel.findChild(QScrollArea) is None
+    """Only the single-row series strip scrolls inside the panel; the dock scrolls the rest."""
+    assert panel.findChildren(QScrollArea) == [panel._series_strip]
     assert panel.findChild(QSplitter) is None
     assert panel._plot_pages.count() == 2
     assert panel._plot_pages.widget(0) is panel._card_stack
@@ -2559,6 +2558,7 @@ def test_series_pill_shows_short_name_with_full_name_on_tooltip(qapp: QApplicati
     assert button.text() == "390–393"
     assert button.toolTip().splitlines() == [
         "StretchedExponential + Constant · 390–393 · high",
+        "Runs: 1",
         "Click to view this series · Shift+click to overlay it with the selected series.",
     ]
     # The pill is a short handle: it never takes the full name's width.
@@ -2620,82 +2620,6 @@ def test_series_pill_falls_back_to_full_name_without_short_names(
         short_names_by_id={"batch-1": "1"},
     )
     assert panel._group_button_map["batch-1"].text() == "1"
-
-
-def _row_dicts_for(run_number: int) -> list[dict]:
-    return [
-        {
-            "run_number": run_number,
-            "run_label": str(run_number),
-            "field": 100.0,
-            "temperature": 10.0,
-            "values": {"Lambda": 0.1},
-            "errors": {"Lambda": 0.01},
-        }
-    ]
-
-
-def test_sections_group_chips_under_a_swatched_header(panel: FitParametersPanel) -> None:
-    """A section header carries the group's kind swatch and name (item 1)."""
-    from asymmetry.gui.styles.widgets import SECTION_HEADER_OBJECT_NAME
-
-    panel.load_representation_series(
-        [
-            ("batch-1", "Series 1", _row_dicts_for(1)),
-            ("batch-2", "Series 2", _row_dicts_for(2)),
-            ("batch-3", "Series 3", _row_dicts_for(3)),
-        ],
-        sections=[
-            ("T scan — EuO", tokens.GROUP_HEADER_BG, ["batch-1", "batch-2"], None),
-            ("Standalone", None, ["batch-3"], None),
-        ],
-    )
-    # header, chip row, header, chip row: two sections, each with its own.
-    assert panel._group_tabs_layout.count() == 4
-
-    header1 = panel._group_tabs_layout.itemAt(0).widget()
-    label1 = header1.findChild(QLabel, SECTION_HEADER_OBJECT_NAME)
-    assert label1.text() == "T SCAN — EUO"
-    # Swatch + name label + trailing stretch: the swatch is there for a real group.
-    assert header1.layout().count() == 3
-
-    row1 = panel._group_tabs_layout.itemAt(1).widget()
-    assert isinstance(row1.layout(), FlowLayout)
-    chips_in_row1 = [row1.layout().itemAt(i).widget() for i in range(row1.layout().count())]
-    assert chips_in_row1 == [panel._group_button_map["batch-1"], panel._group_button_map["batch-2"]]
-
-    header2 = panel._group_tabs_layout.itemAt(2).widget()
-    label2 = header2.findChild(QLabel, SECTION_HEADER_OBJECT_NAME)
-    assert label2.text() == "STANDALONE"
-    # No swatch for a group-less section: name label + trailing stretch only.
-    assert header2.layout().count() == 2
-
-
-def test_sections_header_hidden_for_a_group_less_project(panel: FitParametersPanel) -> None:
-    """A single "Standalone" section (no groups at all) shows no header (item 1)."""
-    panel.load_representation_series(
-        [("batch-1", "Series 1", _row_dicts_for(1))],
-        sections=[("Standalone", None, ["batch-1"], None)],
-    )
-    # Just the one chip row — no header widget precedes it.
-    assert panel._group_tabs_layout.count() == 1
-    row = panel._group_tabs_layout.itemAt(0).widget()
-    assert isinstance(row.layout(), FlowLayout)
-
-
-def test_series_strip_wraps_instead_of_widening(qapp: QApplication) -> None:
-    panel = _panel_with_long_series(qapp, count=4)
-    # A group-less project is one "Standalone" section: no header, one row
-    # widget wrapping the pills in a FlowLayout (item 1).
-    assert panel._group_tabs_layout.count() == 1
-    row_widget = panel._group_tabs_layout.itemAt(0).widget()
-    layout = row_widget.layout()
-    assert isinstance(layout, FlowLayout)
-
-    one_row = layout.heightForWidth(1000)
-    assert layout.heightForWidth(180) > one_row
-    # A strip of four pills asks for the width of one, not of the row.
-    assert layout.minimumSize().width() < 150
 
 
 def test_footer_names_the_active_series_and_counts_an_overlay(qapp: QApplication) -> None:
