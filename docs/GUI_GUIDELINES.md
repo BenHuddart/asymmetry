@@ -116,6 +116,10 @@ structural harness.)
   over one widget while work is in flight.
 - **`DockHeader`** (`widgets/dock_header.py`) — BENCH dock title bar
   (`setTitleBarWidget`).
+- **`PinnedFirstColumnTable`** (`widgets/pinned_column_table.py`) —
+  `QTableWidget` with a synced frozen column-0 overlay view, bidirectional
+  vertical scroll and width sync, header click/context-menu signals, and
+  left-edge reveal on keyboard navigation and editing.
 - **Wizard cards / decision trail** — `WizardAnswerCard`, `DecisionTrail`,
   `ModelFamilyPicker` (`widgets/`).
 - **Wizard stepper and comparison surfaces** — `WizardStepper` (step

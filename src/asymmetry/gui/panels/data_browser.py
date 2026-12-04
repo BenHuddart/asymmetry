@@ -31,7 +31,6 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QIcon,
-    QMouseEvent,
     QPalette,
     QPixmap,
     QPolygon,
@@ -105,6 +104,7 @@ from asymmetry.gui.utils.run_metadata import (
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
 from asymmetry.gui.widgets.phase_info_popover import PhaseInfoPopover
+from asymmetry.gui.widgets.pinned_column_table import PinnedFirstColumnTable
 
 _GROUP_TEMP_ABS_TOL_K = 5e-3
 _GROUP_TEMP_REL_TOL = 2e-3
@@ -629,21 +629,6 @@ class _RowHighlightDelegate(QStyledItemDelegate):
             self._draw_phase_stripe(painter, option, index)
 
 
-class _DataBrowserTable(QTableWidget):
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        pos = event.position().toPoint()
-        if event.button() != Qt.MouseButton.LeftButton or not self.indexAt(pos).isValid():
-            super().mousePressEvent(event)
-            return
-        # Suppress Qt's delayed reveal of a partly visible cell after a click.
-        auto_scroll = self.hasAutoScroll()
-        self.setAutoScroll(False)
-        try:
-            super().mousePressEvent(event)
-        finally:
-            self.setAutoScroll(auto_scroll)
-
-
 class DataBrowserPanel(QWidget):
     """Logbook-style run table with grouping, sorting, filtering and co-add."""
 
@@ -823,7 +808,7 @@ class DataBrowserPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self._table = _DataBrowserTable(0, len(self._COLUMNS))
+        self._table = PinnedFirstColumnTable(0, len(self._COLUMNS))
         self._refresh_column_headers()
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
@@ -845,29 +830,32 @@ class DataBrowserPanel(QWidget):
         self._table.setSortingEnabled(False)
         # The indicator appears once the user actually sorts (see _sort_table);
         # the design-handoff header row has no arrow at rest.
-        self._table.horizontalHeader().setSortIndicatorShown(False)
-        self._table.horizontalHeader().setSectionsClickable(False)
-        self._table.horizontalHeader().viewport().installEventFilter(self)
+        self._table.set_sort_indicator(-1, Qt.SortOrder.AscendingOrder)
+        header.setSectionsClickable(False)
+        self._table.header_clicked.connect(self._on_header_clicked)
+        self._table.header_context_menu_requested.connect(self._open_header_context_menu)
         self._table.viewport().installEventFilter(self)
+        self._table.pinned_viewport().installEventFilter(self)
         self._table.installEventFilter(self)
 
         self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._table.viewport().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._table.customContextMenuRequested.connect(self._show_table_context_menu)
         self._table.viewport().customContextMenuRequested.connect(self._show_table_context_menu)
+        self._table.pinned_view().customContextMenuRequested.connect(self._show_pinned_context_menu)
+        self._table.pinned_viewport().customContextMenuRequested.connect(
+            self._show_pinned_context_menu
+        )
         self._table.itemSelectionChanged.connect(self._on_selection_changed)
         self._table.itemChanged.connect(self._on_item_changed)
 
         self._table.verticalHeader().hide()
 
         self._table.setFont(mono_font())
-        self._table.horizontalHeader().setFont(header_font())
+        header.setFont(header_font())
 
         self._row_delegate = _RowHighlightDelegate(self._table)
         self._table.setItemDelegate(self._row_delegate)
-        # currentItemChanged doesn't automatically repaint both old and new rows
-        # in all Qt versions; an explicit viewport update is cheap and safe.
-        self._table.currentItemChanged.connect(lambda *_: self._table.viewport().update())
 
         # Table sits beside a trailing "add custom field" rail: the "+" perches on
         # a header-toned strip (so it reads as a final header slot) while the rail
@@ -4086,13 +4074,16 @@ class DataBrowserPanel(QWidget):
         self.add_dataset(reduced)
         return reduced
 
-    def _show_table_context_menu(self, position: QPoint) -> None:
-        viewport_pos = position
-        item = self._table.itemAt(viewport_pos)
-        if item is None:
+    def _show_pinned_context_menu(self, position: QPoint) -> None:
+        self._show_table_context_menu(position, view=self._table.pinned_view())
+
+    def _show_table_context_menu(self, position: QPoint, *, view=None) -> None:
+        target = self._table if view is None else view
+        index = target.indexAt(position)
+        if not index.isValid():
             return
 
-        row = item.row()
+        row = index.row()
         selected_rows = {idx.row() for idx in self._table.selectedIndexes()}
         if row not in selected_rows:
             self._table.selectRow(row)
@@ -4101,7 +4092,7 @@ class DataBrowserPanel(QWidget):
         if menu is None:
             return
 
-        global_pos = self._table.viewport().mapToGlobal(viewport_pos)
+        global_pos = target.viewport().mapToGlobal(position)
         menu.popup(global_pos)
 
     def _form_data_group(self) -> None:
@@ -4142,15 +4133,16 @@ class DataBrowserPanel(QWidget):
     # Event filter, selection, sorting, filtering
     # ------------------------------------------------------------------
 
-    def _chevron_right_edge(self, row: int) -> int:
+    def _chevron_right_edge(self, row: int, *, view=None) -> int:
         """Viewport right edge of a group header's chevron.
 
         The hit area follows the header's indentation in viewport coordinates.
         """
+        target = self._table if view is None else view
         item = self._table.item(row, 0)
         level = int(item.data(_INDENT_LEVEL_ROLE))
         indent_px = QFontMetrics(self._table.font()).horizontalAdvance(_INDENT)
-        return self._table.columnViewportPosition(0) + level * indent_px + _CHEVRON_ZONE_PX
+        return target.columnViewportPosition(0) + level * indent_px + _CHEVRON_ZONE_PX
 
     def _hit_info_indicator(self, row: int, x: int) -> bool:
         """Whether *x* hits the ⓘ indicator at the count column's right edge."""
@@ -4177,8 +4169,6 @@ class DataBrowserPanel(QWidget):
         self._phase_popover.show()
 
     def eventFilter(self, watched, event):  # noqa: N802
-        header = self._table.horizontalHeader()
-
         if watched is self._table and event.type() == QEvent.Type.KeyPress:
             if (
                 event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
@@ -4212,16 +4202,23 @@ class DataBrowserPanel(QWidget):
                     self._selection_anchor_row = anchor_row
                     return True
 
-        if watched is self._table.viewport():
+        if watched is self._table.viewport() or watched is self._table.pinned_viewport():
+            view = self._table if watched is self._table.viewport() else self._table.pinned_view()
             if (
                 event.type() == QEvent.Type.MouseButtonDblClick
                 and event.button() == Qt.MouseButton.LeftButton
             ):
-                item = self._table.itemAt(event.position().toPoint())
-                if item is not None:
-                    gid = self._group_id_from_key(item.data(self._GROUP_ROLE))
+                pos = event.position().toPoint()
+                index = view.indexAt(pos)
+                if index.isValid() and index.column() == 0:
+                    item = self._table.item(index.row(), 0)
+                    gid = (
+                        self._group_id_from_key(item.data(self._GROUP_ROLE))
+                        if item is not None
+                        else None
+                    )
                     if gid is not None:
-                        if event.position().toPoint().x() <= self._chevron_right_edge(item.row()):
+                        if pos.x() <= self._chevron_right_edge(index.row(), view=view):
                             return True  # single-click already toggled; absorb silently
                         self._toggle_group_collapsed(gid)
                         return True
@@ -4231,7 +4228,7 @@ class DataBrowserPanel(QWidget):
                 and event.button() == Qt.MouseButton.LeftButton
             ):
                 pos = event.position().toPoint()
-                row = self._table.rowAt(pos.y())
+                row = view.rowAt(pos.y())
                 if row >= 0:
                     modifiers = event.modifiers()
                     # Group controls leave selection untouched.
@@ -4239,10 +4236,10 @@ class DataBrowserPanel(QWidget):
                     if label_item is not None:
                         gid = self._group_id_from_key(label_item.data(self._GROUP_ROLE))
                         if gid is not None:
-                            if pos.x() <= self._chevron_right_edge(row):
+                            if pos.x() <= self._chevron_right_edge(row, view=view):
                                 self._toggle_group_collapsed(gid)
                                 return True
-                            if self._hit_info_indicator(row, pos.x()):
+                            if view is self._table and self._hit_info_indicator(row, pos.x()):
                                 self._open_phase_popover(gid, row)
                                 return True
 
@@ -4262,26 +4259,12 @@ class DataBrowserPanel(QWidget):
                             return True
                     else:
                         self._selection_anchor_row = row
-                        if not self._table.indexAt(pos).isValid():
+                        if not view.indexAt(pos).isValid():
                             self._table.selectionModel().setCurrentIndex(
                                 self._table.model().index(row, 0),
                                 QItemSelectionModel.SelectionFlag.NoUpdate,
                             )
 
-        if watched is header.viewport():
-            if event.type() == QEvent.Type.MouseButtonRelease:
-                pos = event.position().toPoint()
-                logical_index = header.logicalIndexAt(pos)
-                if logical_index < 0:
-                    return False
-                if event.button() == Qt.MouseButton.LeftButton:
-                    self._on_header_clicked(logical_index)
-                    return True
-                if event.button() == Qt.MouseButton.RightButton:
-                    QTimer.singleShot(
-                        0, lambda ci=logical_index: self._open_header_context_menu(ci)
-                    )
-                    return True
         return super().eventFilter(watched, event)
 
     def _open_header_context_menu(self, col_idx: int) -> None:
@@ -4466,10 +4449,7 @@ class DataBrowserPanel(QWidget):
         else:
             self._display_order = sorted_runs
 
-        self._table.horizontalHeader().setSortIndicatorShown(self._current_sort_column >= 0)
-        self._table.horizontalHeader().setSortIndicator(
-            self._current_sort_column, self._current_sort_order
-        )
+        self._table.set_sort_indicator(self._current_sort_column, self._current_sort_order)
         if rebuild:
             self._rebuild_table()
 
@@ -4830,10 +4810,10 @@ class DataBrowserPanel(QWidget):
     def _set_combine_busy(self, busy: bool, label: str = "") -> None:
         """Show/clear the busy affordances for an in-flight combine."""
         if busy:
-            self._table.viewport().setCursor(Qt.CursorShape.BusyCursor)
+            self._table.set_viewport_cursor(Qt.CursorShape.BusyCursor)
             self.combine_status.emit(f"Combining runs {label}…")
         else:
-            self._table.viewport().unsetCursor()
+            self._table.set_viewport_cursor(None)
             self.combine_status.emit("")
 
     def shutdown_workers(self, timeout_ms: int = 10_000) -> None:
@@ -5123,6 +5103,7 @@ class DataBrowserPanel(QWidget):
         self._field_from_log_overrides.clear()
         self._current_sort_column = -1
         self._current_sort_order = Qt.SortOrder.AscendingOrder
+        self._table.set_sort_indicator(-1, Qt.SortOrder.AscendingOrder)
         # Clear series-highlight state so stale run numbers from the previous
         # project cannot tint rows in the next project.
         self._highlighted_runs = set()
