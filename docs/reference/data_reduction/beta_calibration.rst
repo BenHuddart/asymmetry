@@ -229,9 +229,10 @@ its exponential model.
 
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012) — musrfit, whose
   asymmetry fit (fit type 2) defines :math:`\beta`.
-- musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  ("Asymmetry Fit (fit type 2)") and `Single Histograms tutorial
-  <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_.
+- musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0, "Asymmetry Fit (fit type 2)") and `Single Histograms
+  tutorial <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_.
 - F\. L. Pratt, Physica B **289–290**, 710 (2000);
   `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
 - Mantid 6.16.1, `AlphaCalc v1

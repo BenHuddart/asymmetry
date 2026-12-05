@@ -49,9 +49,9 @@ selected time intervals, uncertainties, and recorded settings in more detail.
    * - 1
      - Acquisition & selection
      - Select run histograms :math:`N_{d,k}` with native bin width :math:`w`,
-       file time-zero :math:`n_d` (and optional exact :math:`T_{0,d}`), and
-       independent variance :math:`v_{d,k}=N_{d,k}` (or supplied
-       ``count_variance``).
+       file time-zero :math:`n_d^{\mathrm{file}}` (and optional exact
+       :math:`T_{0,d}^{\mathrm{file}}`), and independent variance
+       :math:`v_{d,k}=N_{d,k}` (or supplied ``count_variance``).
      - :doc:`/reference/loading_data`
    * - 2
      - Period mapping
@@ -67,11 +67,12 @@ selected time intervals, uncertainties, and recorded settings in more detail.
      - :doc:`/reference/data_reduction/detector_exclusion`
    * - 4
      - Time-zero & alignment
-     - Whole-bin alignment over selected channels :math:`S` with
+     - Resolve policy effective anchors :math:`n_i` (**From file**, **Manual**,
+       or **Auto-detect**) over selected channels :math:`S` with
        :math:`c=\max_{i\in S}n_i`, leading crop
-       :math:`L=\max(0,\max_{i\in S}(c-n_i))`, local index
-       :math:`r=k+c-n_i-L`, and centre timestamp
-       :math:`t_r=(r+\tfrac{1}{2})w - T_0`.
+       :math:`L=\max(0,\max_{i\in S}(c-n_i))`, raw-to-local index
+       :math:`r=k+c-n_i-L` (inverse :math:`k_i(r)=r-c+n_i+L`), and centre
+       timestamp :math:`t_r=(r+\tfrac{1}{2})w - T_0`.
      - :doc:`/reference/data_reduction/t0_search`
    * - 5
      - Per-detector deadtime
@@ -82,10 +83,11 @@ selected time intervals, uncertainties, and recorded settings in more detail.
      - :doc:`/reference/data_reduction/deadtime`
    * - 6
      - Detector grouping
-     - Sum aligned counts and independent variances over common observed
-       support: :math:`F_r=\sum_{d\in F\setminus E}C_{d,r}`,
-       :math:`V_{F,r}=\sum_{d\in F\setminus E}v_{d,r}` (and identically for
-       :math:`B_r, V_{B,r}`).
+     - Sum each detector's inverse-mapped raw bins
+       :math:`k_d(r)=r-c+n_d+L` over common observed support:
+       :math:`F_r=\sum_{d\in F\setminus E}C_{d,\,k_d(r)}`,
+       :math:`V_{F,r}=\sum_{d\in F\setminus E}v_{d,\,k_d(r)}` (and identically
+       for :math:`B_r, V_{B,r}`).
      - :doc:`/reference/detector_grouping`
    * - 7
      - Group background
@@ -471,8 +473,10 @@ for the bounded reuse checks, reference comparisons, and repair paths.
   An Introduction* (Oxford University Press, Oxford, 2022).
 * F\. L. Pratt, Physica B **289–290**, 710 (2000),
   `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
-* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012),
-  `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_ (version 1.12.1).
+* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
 * Mantid 6.16.1, `GeneratePythonScript v1
   <https://docs.mantidproject.org/v6.16.1/algorithms/GeneratePythonScript-v1.html>`_;
   `Mantid v6.9.0 muon reduction tutorial

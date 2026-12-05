@@ -168,15 +168,21 @@
          gives fractional :math:`A=2/3`. APIs that report percent return
          :math:`100A`, with errors in percentage points.
       :Uncertainty: Disjoint F and B groups have independent counting
-         observations, so :math:`\operatorname{cov}(F,B)\equiv 0` for a single
-         F/B curve; first-order propagation combines :math:`V_F` and
-         :math:`V_B` (each carrying its own within-group shared-background
-         variance and overlap terms) as
-         :math:`\sigma_A^2=\alpha^2(1+\beta)^2(B^2V_F+F^2V_B)/(\beta F+\alpha B)^4`.
+         observations, so within any single output bin
+         :math:`\operatorname{cov}(F_I,B_I)\equiv 0`; first-order marginal
+         propagation combines :math:`V_{F,I}` and :math:`V_{B,I}` (each
+         carrying its own within-group shared-background variance and overlap
+         terms) as
+         :math:`\sigma_{A,I}^2=\alpha^2(1+\beta)^2(B_I^2V_{F,I}+F_I^2V_{B,I})/(\beta F_I+\alpha B_I)^4`.
          For independent raw Poisson counts at :math:`\alpha=\beta=1`, this
-         reduces to :math:`\sigma_A^2=4FB/(F+B)^3`. Cross-covariance enters
-         only when distinct reduced curves share observations — specifically
-         G−R period differences sharing a subtracted reference run, or
+         reduces to :math:`\sigma_{A,I}^2=4F_IB_I/(F_I+B_I)^3`. Single-bin
+         F–B independence does not imply bin-to-bin or point-to-point
+         independence: subtracting a shared range-average or tail-fit
+         background correlates bins along the same asymmetry curve (which
+         ``MuonDataset.merge_curve_bins`` propagates when retained influences
+         are present), and distinct curves or scan points can also share
+         underlying observations — for example G−R period differences or
+         condition-scan points sharing a subtracted reference run, or
          vector-polarisation rotations whose transverse pairs share detectors.
          These errors hold calibration and supplied correction quantities
          fixed; uncertainty in those quantities is not included. Sparse bins

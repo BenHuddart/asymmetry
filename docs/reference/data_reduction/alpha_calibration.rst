@@ -151,14 +151,17 @@ of prepared counts, independently of the display bunching factor:
    :math:`N_{\mathrm{target}} = 200.0` combined counts per packed bin (with at
    least 10 packed bins). If :math:`C_{\mathrm{tot}} \le 200` or
    :math:`n_{\mathrm{out}} = \max(10, \min(\lfloor C_{\mathrm{tot}}/200 \rfloor, n)) \ge n`,
-   native bins are retained; otherwise bin edges are placed where the
-   cumulative combined count crosses :math:`j C_{\mathrm{tot}} / n_{\mathrm{out}}`
-   for :math:`j = 1, \dots, n_{\mathrm{out}} - 1` (deduplicated) and
-   :math:`F, B` are summed within each edge interval.
-2. **Trailing remainder drop.** If the final packed bin has combined count
+   ``_pack_for_estimation`` returns the native bins immediately without
+   repacking; otherwise bin edges are placed where the cumulative combined
+   count crosses :math:`j C_{\mathrm{tot}} / n_{\mathrm{out}}` for
+   :math:`j = 1, \dots, n_{\mathrm{out}} - 1` (deduplicated) and :math:`F, B`
+   are summed within each edge interval.
+2. **Trailing remainder drop (when repacked).** Only after repacking forms new
+   packed-bin edges, if the final packed bin has combined count
    :math:`F_{\mathrm{last}} + B_{\mathrm{last}} < 100.0` (half of
    :math:`N_{\mathrm{target}}`) and more than one packed bin is present, that
-   trailing bin is discarded.
+   trailing bin is discarded. When native bins are returned directly in rule 1,
+   no trailing bin is dropped.
 3. **Positivity mask.** Only packed bins with finite, strictly positive counts
    in both groups (:math:`F_i > 0` and :math:`B_i > 0`) enter the sum.
 4. **Packed variance weights.** Each retained bin is weighted by the nominal
@@ -208,9 +211,10 @@ the first bin where :math:`\sum_{j \le k} [\max(F_j, 0) + \max(B_j, 0)]`
 reaches half the window total (falling back to :math:`\lfloor n/2 \rfloor` if
 either half would hold fewer than two bins), forming an early window
 :math:`W_1` and a late window :math:`W_2`. Within each window
-:math:`m \in \{1, 2\}`, it forms inverse-variance-weighted lifetime-corrected
-densities using weights :math:`w_i = e^{-2 t_i / \tau_\mu}` (matching the
-:math:`e^{2 t_i / \tau_\mu}` variance growth of lifetime-corrected counts):
+:math:`m \in \{1, 2\}`, it forms exponentially time-weighted lifetime-corrected
+densities using deterministic time weights :math:`w_i = e^{-2 t_i / \tau_\mu}`
+(chosen to track the nominal :math:`e^{2 t_i / \tau_\mu}` decay-envelope
+scaling without dividing by measured count variances :math:`V_i`):
 
 .. math::
 
@@ -807,8 +811,9 @@ acquired physical alpha truth, a universal default, or uncertainty coverage.
 - `musrfit Single Histograms tutorial
   <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_, global histogram
   calibration and shared geometric parameters;
+  musrfit 1.12.1 (executed build);
   `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (version 1.12.1).
+  (edition V1.10.0).
 - S\. Baker and R. D. Cousins, Nucl. Instrum. Methods Phys. Res. **221**, 437 (1984),
   `doi:10.1016/0167-5087(84)90016-4 <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
 - `CERN Minuit2 manual <https://root.cern.ch/root/htmldoc/guides/minuit2/Minuit2.html>`_,

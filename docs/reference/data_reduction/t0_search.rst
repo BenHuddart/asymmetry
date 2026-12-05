@@ -169,19 +169,33 @@ over the common observed support of length
 :math:`c_{\mathrm{loc}} = c - L`.
 
 The reference detector :math:`i^*` is the channel achieving
-:math:`\max_{i \in S} n_i`, with acquired-channel ordinal breaking ties. Its
-exact file origin on the cropped local grid is
-:math:`T_0 = T_{0,i^*} + (c_{\mathrm{loc}} - n_{i^*})w` (or
-:math:`(c_{\mathrm{loc}} + \tfrac{1}{2})w` when no exact file time zero is
-recorded). Each local bin :math:`r` is stamped at its centre relative to
-:math:`T_0`:
+:math:`\max_{i \in S} n_i`, with acquired-channel ordinal breaking ties. Let
+:math:`n_{i^*}^{\mathrm{file}}` denote that reference channel's **file** integer
+anchor (distinct from its policy-resolved effective anchor :math:`n_{i^*}` under
+**Manual** or **Auto-detect** shifts) and :math:`T_{0,i^*}^{\mathrm{file}}` its
+exact file time zero. On the cropped local grid, ``common_t0_time_us`` places
+the exact origin at
+
+.. math::
+
+   T_0 = T_{0,i^*}^{\mathrm{file}}
+         + \left(c_{\mathrm{loc}} - n_{i^*}^{\mathrm{file}}\right)w
+
+(or :math:`(c_{\mathrm{loc}} + \tfrac{1}{2})w` when no exact file time zero is
+recorded). Because this subtracts :math:`n_{i^*}^{\mathrm{file}}` rather than
+:math:`n_{i^*}`, a policy shift :math:`\Delta = n_{i^*} - n_{i^*}^{\mathrm{file}}`
+advances :math:`T_0` by :math:`(\Delta - L)w` while preserving the file's
+sub-bin fractional residual. Each local bin :math:`r` is stamped at its centre
+relative to :math:`T_0`:
 
 .. math::
 
    t_r = \left(r + \tfrac{1}{2}\right)w - T_0
        = (r - c_{\mathrm{loc}})w + \delta_{t_0},
    \qquad
-   \delta_{t_0} = \left(c_{\mathrm{loc}} + \tfrac{1}{2}\right)w - T_0.
+   \delta_{t_0} = \left(c_{\mathrm{loc}} + \tfrac{1}{2}\right)w - T_0
+                = \left(n_{i^*}^{\mathrm{file}} + \tfrac{1}{2}\right)w
+                  - T_{0,i^*}^{\mathrm{file}}.
 
 Exact file origins therefore retain their fractional residuals
 :math:`\delta_{t_0}` under integer policy shifts (and :math:`\delta_{t_0} = 0`
@@ -244,8 +258,9 @@ References
 * S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
   An Introduction* (Oxford University Press, Oxford, 2022), time-zero calibration.
 * A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
   `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (version 1.12.1).
+  (edition V1.10.0).
 * Mantid 6.16.1, `MuonPreProcess v1
   <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`_.
 * F\. L. Pratt, Physica B **289–290**, 710 (2000);

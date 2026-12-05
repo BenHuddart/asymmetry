@@ -493,7 +493,9 @@ References
 .. [4] F\. Bloch and A. Siegert, Phys. Rev. **57**, 522 (1940).
 
 - `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`__ (version 1.326).
-- musrfit 1.12.1, `Asymmetry RRF fit <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#asymmetry-rrf-fit-fit-type-3>`__.
+- musrfit 1.12.1 (executed build); `Asymmetry RRF fit
+  <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#asymmetry-rrf-fit-fit-type-3>`__
+  (user manual edition V1.10.0).
 - Mantid 6.16.1, `RRFMuon v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`__.
 
 Related topics

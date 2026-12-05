@@ -785,7 +785,9 @@ References
   <https://docs.mantidproject.org/v6.16.1/algorithms/PlotAsymmetryByLogValue-v1.html>`_
   and `Fit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`_.
 * A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
-  musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
 
 Compared with other programs
 ----------------------------
@@ -818,13 +820,13 @@ cursor selection, and batch fit tables. That is a documented method, rather
 than a native WiMDA 1.326 ALC/RF comparison or a specification of its dedicated
 ALC-column/derivative operations. Asymmetry's table derivative uses positive
 steps, optional ``max_gap``, and selected-axis units.
-musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) packs counts before its fitting ratio
-using its own packed-bin boundary indexing and exclusive upper ``data`` bound
-convention; checked packed controls agree on 22 interior points per case at
-export precision where bin membership coincides, while boundary-index
-conventions differ. No complete packed-output, fresh native WiMDA
-ALC/RF, full Mantid, or four-program numerical agreement is claimed. See
-:doc:`/explanation/comparison` for the public method references and limits.
+musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) packs counts before its fitting
+ratio; checked packed controls agree on 22 interior points per case at export
+precision, while an unresolved first-point difference and an omitted final
+nominal group remain outside the matched comparison. No complete packed-output,
+fresh native WiMDA ALC/RF, full Mantid, or four-program numerical agreement is
+claimed. See :doc:`/explanation/comparison` for the public method references
+and limits.
 
 See also
 --------

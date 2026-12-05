@@ -276,7 +276,9 @@ References
 - F\. L. Pratt, Physica B **289–290**, 710 (2000);
   `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
-  musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
 - Mantid 6.16.1, `Scale v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Scale-v1.html>`_,
   `Plus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Plus-v1.html>`_,
   `Minus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Minus-v1.html>`_,

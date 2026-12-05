@@ -150,4 +150,6 @@ G−R keeps separate set preparation and independent marginal variance addition.
   and `MuonPairingAsymmetry v1
   <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPairingAsymmetry-v1.html>`_.
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
-  musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).

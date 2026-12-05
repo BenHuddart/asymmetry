@@ -250,10 +250,15 @@ validation; bare arrays do not acquire classification from sentinel values.
    scaling to percent) to zero-denominator and zero-first-order-variance bins.
    Passed directly to :meth:`~asymmetry.core.fitting.engine.FitEngine.fit_arrays`,
    those placeholder points still carry finite Gaussian weight
-   (:math:`1/100^2` in percent units). Filter degenerate bins explicitly, or
-   use :func:`~asymmetry.core.transform.asymmetry.ratio_with_count_errors` /
-   a reduced :class:`~asymmetry.core.data.dataset.MuonDataset` so unusable bins
-   are omitted automatically.
+   (:math:`1/100^2` in percent units).
+   :func:`~asymmetry.core.transform.asymmetry.ratio_with_count_errors` returns
+   full-length arrays alongside a ``RatioValidity`` object without dropping
+   invalid bins, and ``FitEngine.fit_arrays`` accepts no validity argument.
+   Direct ``fit_arrays`` callers must therefore mask ``time``, ``asymmetry``,
+   and ``error`` explicitly with ``validity.reasons == RatioReason.USABLE``
+   before fitting, or fit through a dataset-aware
+   :class:`~asymmetry.core.data.dataset.MuonDataset` route so unusable bins are
+   omitted automatically.
 
 A corrected zero group count can retain positive variance and a usable error.
 For raw :math:`F=5,B=10` with a fixed forward background of 10, the corrected

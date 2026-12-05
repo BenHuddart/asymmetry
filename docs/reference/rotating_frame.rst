@@ -168,5 +168,7 @@ References
    `BIPM <https://www.bipm.org/documents/20126/2071204/JCGM_100_2008_E.pdf>`_.
 
 - `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
-- musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+- musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
 - Mantid 6.16.1, `RRFMuon v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`_.

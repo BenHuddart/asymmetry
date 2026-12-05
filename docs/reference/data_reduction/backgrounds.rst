@@ -20,22 +20,28 @@ by a factor that grows as :math:`e^{t/\tau_\mu}` relative to the muon signal.
 At a continuous (CW) source (PSI, TRIUMF), muons arrive one at a time and an
 electronic **pileup-rejection gate** (typically ~8–10 μs around each muon
 arrival) discards events when a second muon enters the gate; uncorrelated
-accidentals remain significant and limit useful data to roughly 8–10 μs. On PSI
-ROOT instruments, **NPP** (*no post-pileup*) histograms store the standard
-pileup-rejected counts with raw Poisson statistics and a flat pre-:math:`t_0`
-accidental level, whereas **PPC** (*post-pileup-corrected*) histograms are
-already processed to recover post-pileup events — their bin statistics are no
-longer raw Poisson, and NPP and PPC banks must not be combined as independent
-observations (nor may PPC banks be fed as raw Poisson inputs to TF
-calibration). At a pulsed source (ISIS, 50 Hz = 20 ms repetition period), the
-32 μs DAE acquisition window gives a **DAE gate duty factor** of
-:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}`, while the actual
-**beam pulse duty factor** of a ~70 ns proton/muon pulse is far smaller,
-:math:`\sim 70\,\text{ns}/20\,\text{ms} \approx 3.5\times10^{-6}` (about
-:math:`7\times10^{-6}` for a double pulse). Together, this pulsed timing
-structure suppresses uncorrelated background to nearly nothing — but "nearly
-nothing" can still matter when fitting weak relaxation out to 20–32 μs, which
-is exactly the regime pulsed sources exist for.
+accidentals remain significant and limit useful data to roughly 8–10 μs. On
+evidenced legacy LEM/ROOT alternative-bank layouts (not every PSI ROOT
+instrument — for instance, GPS uses combined/split readout banks), **NPP**
+(*no post-pileup*) histograms store the standard pileup-rejected acquisition
+counts modelled as raw Poisson observations, whereas **PPC**
+(*post-pileup-corrected*) histograms are already processed for post-pileup
+events so their bin statistics are no longer raw Poisson; NPP and PPC banks
+must not be combined as independent observations (nor may PPC banks be fed as
+raw Poisson inputs to TF calibration). Whether a pre-:math:`t_0` interval is
+flat and signal-free remains a separate empirical check on the run itself. At a
+pulsed source (ISIS, 50 Hz = 20 ms repetition period), a stationary
+uncorrelated room/cosmic accidental rate accumulates throughout the open 32 μs
+DAE acquisition gate, giving a **DAE gate duty factor** of
+:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}` that suppresses
+uncorrelated accidentals far below continuous-source levels. Separately, the
+~70 ns muon-pulse width (a **beam-on duty factor** of
+:math:`\sim 70\,\text{ns}/20\,\text{ms} \approx 3.5\times10^{-6}` per single
+pulse, or :math:`\sim 7\times10^{-6}` for a double pulse) is a beam
+timing-response property governing high-frequency attenuation rather than the
+acquisition live time for stationary accidentals. Even this suppressed
+pulsed-source background can matter when fitting weak relaxation out to
+20–32 μs, which is exactly the regime pulsed sources exist for.
 
 The grouping dialog's **Background** selector chooses the mode per dataset;
 facility and instrument labels guide defaults and advice, rather than method access. The correction is
@@ -201,21 +207,25 @@ or separate ``background_ranges``. Choose bounds that lie within the observed
 aligned support; loading a file does not enable subtraction.
 
 With no authored interval, the automatic suggestion is ``int(0.1 * t0)`` through
-``int(0.6 * t0)``. A clean pre-:math:`t_0` interval is typically available on
-continuous-source runs (where the pileup-rejection gate isolates uncorrelated
-accidentals before the prompt peak). On pulsed sources, pre-:math:`t_0` bins
-are generally unsuitable even when :math:`t_0 > 0`: prompt relativistic beam
-positrons and Cherenkov flash arrive ~100–130 ns before :math:`t_0`, the muon
-pulse has a finite leading edge, a target-strike step background turns on at
-proton arrival (and is therefore absent before :math:`t_0`), and any variance
-:math:`\sigma_\theta^2` in an estimated constant background inflates merged
-late-time bin variances by :math:`m^2\sigma_\theta^2` (see
-:ref:`background-count-uncertainty`). At ``t0=0`` no automatic pre-:math:`t_0`
-default exists either: the preview asks "Select an explicit background interval;
-no pre-t0 default is available." The method remains accessible and the file
-remains inspectable; supply an interval only when the acquisition provides a
-suitable signal-free region, and prefer **Tail fit** for late-time pulsed-source
-background estimation.
+``int(0.6 * t0)``. A flat, signal-free pre-:math:`t_0` interval is often
+available on continuous-source runs (where the pileup-rejection gate isolates
+uncorrelated accidentals before the prompt peak, though flatness should still
+be inspected). On pulsed sources, pre-:math:`t_0` bins are generally unsuitable
+even when :math:`t_0 > 0`: prompt target-strike radiation turns on at
+**proton impact** on the production target rather than at muon arrival
+:math:`t_0` at the sample — so bins before proton impact miss the post-impact
+step background, whereas bins between proton impact and muon arrival can
+already be contaminated by prompt relativistic beam positrons, Cherenkov flash
+(arriving typically ~100–130 ns before :math:`t_0` on ISIS-like beamlines,
+depending on flight path and momentum), and the finite leading edge of the muon
+pulse. In addition, any variance :math:`\sigma_\theta^2` in an estimated
+constant background inflates merged late-time bin variances by
+:math:`m^2\sigma_\theta^2` (see :ref:`background-count-uncertainty`). At
+``t0=0`` no automatic pre-:math:`t_0` default exists either: the preview asks
+"Select an explicit background interval; no pre-t0 default is available." The
+method remains accessible and the file remains inspectable; supply an interval
+only when the acquisition provides a suitable signal-free region, and prefer
+**Tail fit** for late-time pulsed-source background estimation.
 
 Every valid explicit interval is used exactly, including separate F/B bounds and
 values equal to the automatic suggestion. Only automatic pre-:math:`t_0`
@@ -659,8 +669,9 @@ treats its points as independent and does not carry these shared components.
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
   `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (version 1.12.1).
+  (edition V1.10.0).
 - F\. L. Pratt, Physica B **289–290**, 710 (2000);
   `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
 - Mantid 6.16.1, `Scale v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Scale-v1.html>`_

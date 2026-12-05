@@ -355,13 +355,16 @@ sparse-, or corrected-count error treatment.
 
 musrfit 1.12.1 (revision ``708f777b``, ROOT 6.40.04) uses integer packing for
 ordinary count/asymmetry fits; this is not the same two-knob nonuniform law.
-Matched interior count sums and means of native centre timestamps agree in
-controlled packing cases. Packed-bin boundary indexing (including musrfit's
-exclusive upper ``data`` bound and initial/terminal packed-bin edges) and
-integer-t0 versus exact-t0 coordinates follow each program's own conventions
-and must be matched separately. See the `musrfit packing guide
-<https://musruser.psi.ch/Tutorial/Tutorial1.html>`_ and `musrfit user manual
-<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+In controlled summed-count packing cases, all exported interior groups agree in
+count sums and mean native centre timestamps (for example, all nine exported
+packing-four groups starting at raw bin 20 match, while the tenth complete
+group is not exported by that build). Separately, the packed F/B control
+retains an unresolved first-point difference in addition to its omitted
+terminal group; integer-t0 versus exact-t0 coordinates also follow each
+program's own convention and must be matched separately. See the `musrfit
+packing guide <https://musruser.psi.ch/Tutorial/Tutorial1.html>`_ and `musrfit
+user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+(edition V1.10.0).
 
 In Mantid 6.16.1, histogram `Rebunch v1
 <https://docs.mantidproject.org/v6.16.1/algorithms/Rebunch-v1.html>`_ combines
@@ -401,8 +404,9 @@ in :ref:`asymmetry-error-fallback`.
   `WiMDA homepage and manual <https://shadow.nd.rl.ac.uk/wimda/>`_
   (version 1.326; original manual v1.2, 2005).
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
   `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (version 1.12.1).
+  (edition V1.10.0).
 - Mantid 6.16.1, `Rebunch v1
   <https://docs.mantidproject.org/v6.16.1/algorithms/Rebunch-v1.html>`_,
   `Rebin v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Rebin-v1.html>`_,
