@@ -24,6 +24,7 @@ from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import (
     fitted_trend_axis_context,
     format_fit_statistic,
+    resolve_fit_range_observable_info,
     resolve_model_param_info,
     resolve_row_param_info,
     split_axis_label,
@@ -418,13 +419,14 @@ class ParameterExportData:
         """Describe successful ranges in their recorded fitting coordinates."""
         angle_x_key = self._angle_x_key()
         series = f", series {series_name!r}" if series_name else ""
+        included_rows = [row for row in self._rows if row.include_in_trend]
         for name, index, fit_range in ParameterExportData._iter_active_fit_ranges(
             self, x_key, y_params, visible_only=False
         ):
             result = fit_range.result
             assert result is not None
             model = fit_range.model
-            observable = resolve_row_param_info(name, self._rows)
+            observable = resolve_fit_range_observable_info(name, fit_range, included_rows)
             x_coordinate, y_coordinate, fitted_x_unit, fitted_y_unit = fitted_trend_axis_context(
                 x_key, x_label, angle_x_key, observable, self._model_fits[name].axis_transforms
             )

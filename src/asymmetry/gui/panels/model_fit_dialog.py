@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -60,7 +59,13 @@ from asymmetry.core.fitting.parameter_models import (
     validate_fit_windows,
     windows_mask,
 )
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet, ParamInfo, get_param_info
+from asymmetry.core.fitting.parameters import (
+    Parameter,
+    ParameterSet,
+    ParamInfo,
+    get_param_info,
+    split_parameter_name,
+)
 from asymmetry.core.fitting.polynomial_extrema import fitted_polynomial_extrema
 from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConventionError
@@ -97,6 +102,7 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
+    resolve_model_param_info,
     split_axis_label,
     trend_coefficient_axis_unit,
 )
@@ -173,16 +179,11 @@ def _component_sort_key(name: str) -> str:
     return _POLY_DEGREE_ALIAS.get(name, name)
 
 
-def _base_param_name(name: str) -> str:
-    match = re.match(r"^(.+)_\d+$", name)
-    return match.group(1) if match else name
-
-
 def _format_model_param_label(
     model: ParameterCompositeModel, name: str, x_unit: str | None, y_unit: str | None
 ) -> str:
-    info = model.param_info.get(name)
-    unit = info.unit if info is not None and info.unit not in (None, "dimensionless") else None
+    info = resolve_model_param_info(model, name)
+    unit = info.unit if info.unit not in (None, "dimensionless") else None
     unit = unit or trend_coefficient_axis_unit(model, name, x_unit, y_unit, show_placeholders=True)
     return f"{name} [{unit}]" if unit else name
 
@@ -193,7 +194,7 @@ def _component_pool_for_context(x_key: str, parameter_name: str) -> list[str]:
     if x_key != "field":
         return available
 
-    base = _base_param_name(parameter_name).strip().lower()
+    base = split_parameter_name(parameter_name)[0].strip().lower()
     is_lambda_like = base.startswith("lambda") or base.startswith("λ")
 
     if is_lambda_like:
@@ -243,21 +244,16 @@ def _normalize_parameter_limits(
     return value, p_min, p_max, notes
 
 
-def _in_test_mode() -> bool:
-    """Return True when running under pytest to avoid modal popups."""
-    return bool(os.environ.get("PYTEST_CURRENT_TEST"))
-
-
 def _show_info(parent: QWidget, title: str, text: str) -> None:
     """Show informational message in interactive mode only."""
-    if _in_test_mode():
+    if os.environ.get("PYTEST_CURRENT_TEST"):
         return
     QMessageBox.information(parent, title, text)
 
 
 def _show_warning(parent: QWidget, title: str, text: str) -> None:
     """Show warning message in interactive mode only."""
-    if _in_test_mode():
+    if os.environ.get("PYTEST_CURRENT_TEST"):
         return
     QMessageBox.warning(parent, title, text)
 
@@ -269,7 +265,7 @@ def _last_model_memory_key(parameter_name: str, x_key: str) -> str:
     per-group index does not fragment the memory across otherwise-identical
     trends.
     """
-    return f"{_base_param_name(parameter_name)}|{x_key}"
+    return f"{split_parameter_name(parameter_name)[0]}|{x_key}"
 
 
 def _store_last_model_expression(
@@ -486,7 +482,7 @@ class ModelFitDialog(QDialog):
                 else {"field": "G", "temperature": "K", "run": "run"}.get(x_key)
             )
         self._x_unit = x_transform.transformed_unit(x_unit)
-        observable = observable_info or get_param_info(_base_param_name(parameter_name))
+        observable = observable_info or get_param_info(parameter_name)
         self._y_unit = y_transform.transformed_unit(observable.unit)
         self._component_pool = _component_pool_for_context(x_key, parameter_name)
         self._x = np.asarray(x_values, dtype=float)

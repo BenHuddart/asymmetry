@@ -40,6 +40,7 @@ rst_epilog = f"""
 .. |muon_gamma_over_2pi_mhz_per_kg_3dp| replace:: {MUON_GYROMAGNETIC_RATIO_MHZ_PER_T / 10.0:.3f}
 .. |muon_gamma_over_2pi_mhz_per_g_6dp| replace:: {_MUON_GAMMA_OVER_2PI_MHZ_PER_G:.6f}
 .. |electron_gamma_over_2pi_mhz_per_g_4dp| replace:: {_ELECTRON_GAMMA_OVER_2PI_MHZ_PER_G:.4f}
+.. |electron_over_muon_gamma_2dp| replace:: {_ELECTRON_GAMMA_OVER_2PI_MHZ_PER_G / _MUON_GAMMA_OVER_2PI_MHZ_PER_G:.2f}
 .. |alc_d1_g_per_mhz_2dp| replace:: {_ALC_D1_G_PER_MHZ:.2f}
 .. |proton_gamma_over_2pi_mhz_per_t_3dp| replace:: {PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}
 .. |fluorine_gamma_over_2pi_mhz_per_t_3dp| replace:: {FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}

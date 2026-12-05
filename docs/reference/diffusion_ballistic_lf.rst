@@ -57,7 +57,7 @@ convention; divide :math:`|A|` by :math:`2\pi` to obtain
 is evaluated solely at the electron angular Larmor frequency
 :math:`\omega_e = \gamma_e B_{LF}` (not the muon frequency
 :math:`\omega_\mu = \gamma_\mu B_{LF}`, which is smaller by a factor of
-:math:`\gamma_e/\gamma_\mu \approx 206.77`): these components assume
+:math:`\gamma_e/\gamma_\mu \approx` |electron_over_muon_gamma_2dp|): these components assume
 **contact-dominated** electronic hyperfine coupling
 (:math:`A^2 \gg D_{\mathrm{dip}}^2`), where muon–electron flip-flop transitions
 probe :math:`\omega_e` and any subleading non-secular dipolar weight at

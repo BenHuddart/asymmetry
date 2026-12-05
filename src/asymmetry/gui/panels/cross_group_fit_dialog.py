@@ -49,7 +49,10 @@ from asymmetry.gui.panels.model_fit_dialog import (
 )
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import error_html, info_html, success_html
-from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.formatting import (
+    format_fit_statistic,
+    resolve_width_context_param_info,
+)
 from asymmetry.gui.widgets.trend_preview import PreviewSeries
 
 
@@ -131,6 +134,9 @@ class CrossGroupFitDialog(ModelFitDialog):
             parent=parent,
             x_errors=all_xe,
             x_label=x_label,
+            observable_info=resolve_width_context_param_info(
+                parameter_name, [group.width_context for group in groups]
+            ),
         )
         self.setWindowTitle(f"Cross-group fit: {parameter_name}")
 

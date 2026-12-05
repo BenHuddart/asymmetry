@@ -117,6 +117,7 @@ from asymmetry.core.fitting.sc.trend_width import (
     derived_width_source,
 )
 from asymmetry.core.representation import compact_run_range
+from asymmetry.core.utils.coerce import optional_float
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.fit_settings import fit_quality_confidence
 from asymmetry.gui.panels.composite_parameter_dialog import CompositeParameterDialog
@@ -137,7 +138,9 @@ from asymmetry.gui.utils.formatting import (
     fitted_trend_axis_context,
     format_fit_statistic,
     format_value_uncertainty,
+    resolve_fit_range_observable_info,
     resolve_row_param_info,
+    resolve_width_context_param_info,
     split_axis_label,
 )
 from asymmetry.gui.utils.parameter_export_data import (
@@ -183,6 +186,8 @@ from asymmetry.gui.windows.fit_results_window import (
     FitRangeResults,
     FitResults,
     FitResultsWindow,
+    first_solved_range,
+    format_range_bounds,
     parameter_rows_for_range,
 )
 
@@ -235,18 +240,6 @@ def _format_gle_legend_label(name: str) -> str:
     return get_param_info(name).gle
 
 
-def _first_solved_range(fit: ParameterModelFit | None) -> ModelFitRange | None:
-    """The first range of an *active* fit that solved — the card's headline fit."""
-    if fit is None or not fit.active:
-        return None
-    return next((r for r in fit.ranges if r.result is not None and r.result.success), None)
-
-
-def _bound_text(bound: float | None) -> str:
-    """An open (unbounded) fit-range edge reads as "…", not as a made-up number."""
-    return "…" if bound is None else f"{bound:.6g}"
-
-
 def _transform_button_labels(transform: AxisTransform, base: str) -> tuple[str, str]:
     """The (label, tooltip) a lens button shows for *transform* of axis *base*."""
     if transform.is_identity:
@@ -256,21 +249,6 @@ def _transform_button_labels(transform: AxisTransform, base: str) -> tuple[str, 
         )
     described = transform.describe(base)
     return described, f"Plotting {described}; the table and exports keep the raw values."
-
-
-def _optional_float(value: object) -> float | None:
-    """Coerce to a finite float, or ``None`` when missing/non-numeric.
-
-    Used for the optional χ² provenance fields, which legacy projects and
-    computed (model-less) series may not carry.
-    """
-    if value is None:
-        return None
-    try:
-        out = float(value)
-    except (TypeError, ValueError):
-        return None
-    return out if np.isfinite(out) else None
 
 
 def _custom_values_from_metadata(meta: object) -> dict[str, str]:
@@ -1140,8 +1118,8 @@ class FitParametersPanel(QWidget):
                             covariance=self._deserialize_row_covariance(entry.get("covariance")),
                             custom_values=_custom_values_from_row_dict(entry),
                             model_name=str(entry.get("model_name") or ""),
-                            chi_squared=_optional_float(entry.get("chi_squared")),
-                            reduced_chi_squared=_optional_float(entry.get("reduced_chi_squared")),
+                            chi_squared=optional_float(entry.get("chi_squared")),
+                            reduced_chi_squared=optional_float(entry.get("reduced_chi_squared")),
                         )
                     )
                 except Exception:
@@ -1329,8 +1307,8 @@ class FitParametersPanel(QWidget):
                     else None,
                     covariance=fit_result_covariance_map(fit_result),
                     custom_values=_custom_values_from_metadata(meta),
-                    chi_squared=_optional_float(getattr(fit_result, "chi_squared", None)),
-                    reduced_chi_squared=_optional_float(
+                    chi_squared=optional_float(getattr(fit_result, "chi_squared", None)),
+                    reduced_chi_squared=optional_float(
                         getattr(fit_result, "reduced_chi_squared", None)
                     ),
                 )
@@ -1506,8 +1484,8 @@ class FitParametersPanel(QWidget):
                             combined_from=rd.get("combined_from"),
                             custom_values=_custom_values_from_row_dict(rd),
                             model_name=str(rd.get("model_name") or ""),
-                            chi_squared=_optional_float(rd.get("chi_squared")),
-                            reduced_chi_squared=_optional_float(rd.get("reduced_chi_squared")),
+                            chi_squared=optional_float(rd.get("chi_squared")),
+                            reduced_chi_squared=optional_float(rd.get("reduced_chi_squared")),
                             batch_id=(str(rd["batch_id"]) if rd.get("batch_id") else batch_id),
                             trend_member_key=(
                                 int(rd["trend_member_key"])
@@ -3586,7 +3564,7 @@ class FitParametersPanel(QWidget):
         x_key = self._effective_x_key()
         for card in self._card_stack.cards():
             fit = self._model_fits.get(card.name)
-            solved = _first_solved_range(fit)
+            solved = first_solved_range(fit)
             if n_groups >= 2:
                 card.set_fit_label(
                     f"Global fit ×{n_groups}…",
@@ -3613,7 +3591,7 @@ class FitParametersPanel(QWidget):
                 self._close_fit_results_windows([card.name])
                 continue
             chi_squared, verdict, colours = self._fit_verdict(solved)
-            _, x_unit, y_unit = self._fitted_axis_context(card.name, fit)
+            _, x_unit, y_unit = self._fitted_axis_context(card.name, fit, solved)
             lines = [f"{chi_squared} · {verdict}"]
             lines += [
                 f"{row.symbol} = {format_value_uncertainty(row.value, row.error)}"
@@ -3628,16 +3606,22 @@ class FitParametersPanel(QWidget):
                 window.set_results(self._fit_results(card.name))
 
     def _fitted_axis_context(
-        self, name: str, fit: ParameterModelFit
+        self, name: str, fit: ParameterModelFit, fit_range: ModelFitRange | None = None
     ) -> tuple[str, str | None, str | None]:
         """Return ``(x_label, x_unit, y_unit)`` in *fit*'s recorded transform coordinates."""
         if fit.axis_transforms is None:
             return "Unknown fitted coordinate", None, None
+        included_rows = self._included_trend_rows(fit.x_key)
+        observable = (
+            resolve_fit_range_observable_info(name, fit_range, included_rows)
+            if fit_range is not None
+            else self._param_info(name, included_rows)
+        )
         x_coord, _, x_unit, y_unit = fitted_trend_axis_context(
             fit.x_key,
             self._x_axis_display_label(fit.x_key),
             self._angle_x_key(),
-            self._param_info(name),
+            observable,
             fit.axis_transforms,
         )
         return x_coord, x_unit, y_unit
@@ -3654,12 +3638,16 @@ class FitParametersPanel(QWidget):
     def _fit_results(self, name: str) -> FitResults:
         """Snapshot *name*'s model fit for its :class:`FitResultsWindow`."""
         fit = self._model_fits[name]
-        included = len(self._included_trend_rows(fit.x_key))
-        x_label, x_unit, y_unit = self._fitted_axis_context(name, fit)
+        included_rows = self._included_trend_rows(fit.x_key)
+        x_label, _, _ = self._fitted_axis_context(name, fit)
         ranges = []
+        contexts = []
         for fit_range in fit.ranges:
             if fit_range.result is None or not fit_range.result.success:
                 continue
+            if fit_range.result.input_width_context is not None:
+                contexts.append(fit_range.result.input_width_context)
+            _, x_unit, y_unit = self._fitted_axis_context(name, fit, fit_range)
             chi_squared, verdict, colours = self._fit_verdict(fit_range)
             low, high = effective_range_bounds(fit_range)
             ranges.append(
@@ -3668,16 +3656,21 @@ class FitParametersPanel(QWidget):
                     chi_squared=chi_squared,
                     verdict=verdict,
                     colours=colours,
-                    bounds=f"{_bound_text(low)} – {_bound_text(high)}",
+                    bounds=format_range_bounds(low, high),
                     error_mode=fit_range.result.effective_error_mode or "unknown",
                     parameters=parameter_rows_for_range(fit_range, x_unit=x_unit, y_unit=y_unit),
                 )
             )
+        title_info = (
+            resolve_width_context_param_info(name, contexts)
+            if contexts
+            else self._param_info(name, included_rows)
+        )
         return FitResults(
-            title=f"Fit results — {self._param_info(name).unicode_label()}",
+            title=f"Fit results — {title_info.unicode_label()}",
             parameter_name=name,
             x_label=x_label,
-            runs=f"{included} / {len(self._rows)} runs · {len(fit.ranges)} range(s)",
+            runs=f"{len(included_rows)} / {len(self._rows)} runs · {len(fit.ranges)} range(s)",
             ranges=tuple(ranges),
         )
 

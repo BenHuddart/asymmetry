@@ -14,7 +14,11 @@ from asymmetry.core.fitting.parameter_models import (
     evaluate_parameter_model_fit,
 )
 from asymmetry.gui.tasks import TaskCancelledError
-from asymmetry.gui.utils.formatting import format_fit_statistic, resolve_model_param_info
+from asymmetry.gui.utils.formatting import (
+    format_fit_statistic,
+    resolve_model_param_info,
+    resolve_width_context_param_info,
+)
 from asymmetry.gui.utils.gle_export import (
     safe_file_token,
 )
@@ -482,5 +486,7 @@ class GlobalExportData:
     def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
             return "y"
-        model = self._model if model_param else None
-        return resolve_model_param_info(model, name).gle_label()
+        if model_param:
+            return resolve_model_param_info(self._model, name).gle_label()
+        contexts = [g.width_context for g in self._groups]
+        return resolve_width_context_param_info(name, contexts).gle_label()

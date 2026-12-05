@@ -253,7 +253,7 @@ def test_recorded_model_fit_series_preserves_component_units_in_trends_and_expor
     assert a2_info.latex == r"$A_{2}$"
     assert "2π A_hf" in (a2_info.description or "")
 
-    # Conflicting row sources fall back to the global registry rather than guessing.
+    # Conflicting row sources omit a shared unit rather than stamping a false one.
     mixed_rows = [
         rows[0],
         _FitRow(
@@ -266,7 +266,12 @@ def test_recorded_model_fit_series_preserves_component_units_in_trends_and_expor
             parameter_sources={"nu": {"component": "Abragam", "index": 0, "parameter": "nu"}},
         ),
     ]
-    assert resolve_row_param_info("nu", mixed_rows).unit == "µs⁻¹"
+    assert resolve_row_param_info("nu", mixed_rows).unit is None
+    mixed_unsourced = [
+        rows[0],
+        _FitRow(10, "10", 0.0, 200.0, {"nu": 25.0}, {"nu": 0.1}),
+    ]
+    assert resolve_row_param_info("nu", mixed_unsourced).unit is None
 
     linear = ParameterCompositeModel(["Linear"])
     linear_params = ParameterSet([Parameter("m", value=0.1), Parameter("b", value=5.0)])
@@ -358,6 +363,8 @@ def test_resolve_model_param_info_and_range_rows_reject_unknown_model_parameter(
     )
     with pytest.raises(KeyError, match=r"bogus.*Redfield"):
         parameter_rows_for_range(bad_range)
+    with pytest.raises(KeyError, match=r"bogus.*Redfield"):
+        _format_model_param_label(model, "bogus", "G", "µs⁻¹")
 
 
 def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports(
@@ -442,3 +449,268 @@ def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports
     assert "err_nu (MHz)" in data_text
     assert "nu (µs⁻¹)" not in data_text
     window.close()
+
+
+def test_global_table_exports_preserve_redfield_and_diffusion_lf_units() -> None:
+    import csv
+    import io
+
+    from asymmetry.gui.windows.global_fit_window_helpers import (
+        build_global_table_rows,
+        global_table_csv,
+        global_table_latex,
+        global_table_tsv,
+    )
+
+    model = ParameterCompositeModel(["Redfield", "DiffusionLF_2D"])
+    result = CrossGroupFitResult(
+        success=True,
+        chi_squared=1.5,
+        reduced_chi_squared=0.75,
+        n_points=6,
+        global_parameters=ParameterSet(
+            [Parameter("D", value=5.0), Parameter("nu", value=12.0), Parameter("A", value=3.2)]
+        ),
+        global_uncertainties={"D": 0.2, "nu": 0.8, "A": 0.1},
+        fixed_parameters=ParameterSet([Parameter("m", value=2.0, fixed=True)]),
+    )
+
+    rows = {r["name"]: r for r in build_global_table_rows(result, model=model)}
+    assert rows["D"]["unit"] == "MHz"
+    assert rows["nu"]["unit"] == "MHz"
+    assert rows["A"]["unit"] == "µs⁻¹"
+    assert rows["m"]["unit"] == ""
+
+    tsv = global_table_tsv(result, model=model)
+    tsv_units = {line.split("\t")[0]: line.split("\t")[5] for line in tsv.splitlines()[1:]}
+    assert tsv_units["ν"] == "MHz"
+    assert tsv_units["A"] == "µs⁻¹"
+    assert tsv_units["m (fixed)"] == ""
+
+    csv_rows = list(csv.reader(io.StringIO(global_table_csv(result, model=model))))
+    csv_units = {r[0]: r[5] for r in csv_rows[1:]}
+    assert csv_units["nu"] == "MHz"
+    assert csv_units["A"] == "µs⁻¹"
+    assert csv_units["m (fixed)"] == ""
+
+    latex = global_table_latex(result, parameter_name="Lambda", model=model)
+    assert r"$\nu$ & 12.0(8) & MHz \\" in latex
+    assert r"$A$ & 3.20(10) & µs⁻¹ \\" in latex
+    assert "%" not in latex.splitlines()[3]  # no percent asymmetry unit on A
+
+
+def test_cross_group_ordinates_use_width_context_units(qapp: QApplication) -> None:
+    from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthSource
+    from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupFitDialog
+    from asymmetry.gui.utils.formatting import resolve_width_context_param_info
+
+    redfield_ctx = TrendWidthContext(
+        "nu",
+        (WidthSource("Redfield", 0, "nu"), WidthSource("Redfield", 0, "nu")),
+    )
+    abragam_ctx = TrendWidthContext(
+        "nu",
+        (WidthSource("Abragam", 0, "nu"), WidthSource("Abragam", 0, "nu")),
+    )
+    assert resolve_width_context_param_info("nu", [redfield_ctx, redfield_ctx]).unit == "MHz"
+    assert resolve_width_context_param_info("nu", [redfield_ctx, abragam_ctx]).unit is None
+
+    groups = [
+        ParameterGroupData(
+            group_id="g1",
+            group_name="Series 1",
+            x=np.array([10.0, 50.0]),
+            y=np.array([6.0, 10.0]),
+            yerr=np.array([0.2, 0.2]),
+            group_variable_value=1.0,
+            width_context=redfield_ctx,
+        ),
+        ParameterGroupData(
+            group_id="g2",
+            group_name="Series 2",
+            x=np.array([10.0, 50.0]),
+            y=np.array([7.0, 11.0]),
+            yerr=np.array([0.2, 0.2]),
+            group_variable_value=2.0,
+            width_context=redfield_ctx,
+        ),
+    ]
+    dlg = CrossGroupFitDialog(
+        parameter_name="nu",
+        x_key="temperature",
+        groups=groups,
+        x_label="T (K)",
+    )
+    labels = [dlg._param_table.item(r, 0).text() for r in range(dlg._param_table.rowCount())]
+    assert any("m [MHz / K]" in text for text in labels)
+    assert any("b [MHz]" in text for text in labels)
+    dlg.close()
+
+    window = GlobalParameterFitWindow()
+    window._model = ParameterCompositeModel(["Linear"])
+    window._groups = groups
+    window._result = CrossGroupFitResult(
+        success=True,
+        chi_squared=1.0,
+        reduced_chi_squared=0.5,
+        n_points=4,
+        global_parameters=ParameterSet([Parameter("m", value=0.1), Parameter("b", value=5.0)]),
+    )
+    window._parameter_name = "nu"
+    window._x_key = "temperature"
+    assert window._parameter_label("nu", model_param=False) == r"$\nu$ (MHz)"
+    assert window._gle_snapshot()._parameter_label_gle("nu", model_param=False) == r"\nu{} (MHz)"
+    window.close()
+
+
+def test_global_fit_compare_dialog_preserves_model_units_and_guards_mismatch(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtCore import Qt
+
+    from asymmetry.core import computation
+    from asymmetry.core.representation.global_fit_study import GlobalFitStudy
+    from asymmetry.gui.windows.global_fit_compare_dialog import GlobalFitCompareDialog
+
+    groups = [
+        ParameterGroupData(
+            group_id="g0",
+            group_name="G0",
+            x=np.array([10.0, 100.0, 500.0]),
+            y=np.array([0.5, 0.3, 0.1]),
+            yerr=np.array([0.02, 0.02, 0.02]),
+            group_variable_value=10.0,
+        )
+    ]
+
+    def _make_study(sid: str, name: str, model, nu_val: float) -> GlobalFitStudy:
+        res = CrossGroupFitResult(
+            success=True,
+            chi_squared=2.0,
+            reduced_chi_squared=1.0,
+            n_points=3,
+            global_parameters=ParameterSet([Parameter("nu", value=nu_val)]),
+            global_uncertainties={"nu": 0.1},
+            local_parameters={"g0": ParameterSet()},
+            computation_revision=computation.COMPUTATION_REVISION,
+        )
+        return GlobalFitStudy(
+            study_id=sid,
+            name=name,
+            parameter_name="Lambda",
+            x_key="field",
+            x_label="B (G)",
+            group_variable_key="temperature",
+            group_variable_label="T (K)",
+            created="",
+            updated="",
+            source_group_ids=["g0"],
+            groups=groups,
+            model=model,
+            config={},
+            result=res,
+            input_digest="same",
+        )
+
+    # Matching Redfield models: shared MHz unit and >2σ discrepancy highlighted.
+    redfield = ParameterCompositeModel(["Redfield"])
+    same_dlg = GlobalFitCompareDialog(
+        _make_study("a", "Redfield A", redfield, 10.0),
+        _make_study("b", "Redfield B", redfield, 20.0),
+    )
+    assert same_dlg._param_table.item(0, 0).text() == "ν (MHz)"
+    assert same_dlg._param_table.item(0, 1).background().style() != Qt.BrushStyle.NoBrush
+    assert "|Δ|" in same_dlg._param_table.item(0, 1).toolTip()
+    same_dlg.close()
+
+    # Incompatible units (Redfield MHz vs legacy model=None µs⁻¹): no shared row
+    # unit and numeric discrepancy is suppressed.
+    mismatch_dlg = GlobalFitCompareDialog(
+        _make_study("a", "Redfield", redfield, 10.0),
+        _make_study("b", "Legacy", None, 20.0),
+    )
+    assert mismatch_dlg._param_table.item(0, 0).text() == "ν"
+    assert "MHz" in mismatch_dlg._param_table.item(0, 1).text()
+    assert "µs⁻¹" in mismatch_dlg._param_table.item(0, 2).text()
+    assert mismatch_dlg._param_table.item(0, 1).background().style() == Qt.BrushStyle.NoBrush
+    assert "Δ = —" in mismatch_dlg._param_table.item(0, 1).toolTip()
+    mismatch_dlg.close()
+
+
+def test_solved_fit_range_preserves_input_width_context_units_when_rows_change(
+    qapp: QApplication,
+) -> None:
+    from asymmetry.core.fitting.sc.trend_width import WidthSource
+    from asymmetry.gui.windows.fit_results_window import FitResultsWindow
+
+    redfield_src = {"nu": WidthSource("Redfield", 0, "nu").to_dict()}
+    abragam_src = {"nu": WidthSource("Abragam", 0, "nu").to_dict()}
+    rows = [
+        _FitRow(1, "1", 0.0, 10.0, {"nu": 6.0}, {"nu": 0.1}, parameter_sources=redfield_src),
+        _FitRow(2, "2", 0.0, 50.0, {"nu": 10.0}, {"nu": 0.1}, parameter_sources=redfield_src),
+        _FitRow(3, "3", 0.0, 100.0, {"nu": 15.0}, {"nu": 0.1}, parameter_sources=redfield_src),
+        _FitRow(
+            4,
+            "4",
+            0.0,
+            150.0,
+            {"nu": 20.0},
+            {"nu": 0.1},
+            include_in_trend=False,
+            parameter_sources=abragam_src,
+        ),
+    ]
+
+    panel = FitParametersPanel()
+    panel._rows = rows
+    panel._varying_params = ["nu"]
+    panel._inferred_x_key = panel._x_key = "temperature"
+    panel._rebuild_y_controls(preferred_selected=["nu"])
+
+    included = panel._included_trend_rows("temperature")
+    width_ctx = panel._trend_width_context(included, "nu").to_dict()
+
+    linear = ParameterCompositeModel(["Linear"])
+    params = ParameterSet([Parameter("m", value=0.1), Parameter("b", value=5.0)])
+    result = ParameterModelFitResult(
+        success=True,
+        chi_squared=1.0,
+        reduced_chi_squared=0.5,
+        parameters=params,
+        uncertainties={"m": 0.01, "b": 0.2},
+        input_width_context=width_ctx,
+    )
+    panel._model_fits["nu"] = ParameterModelFit(
+        parameter_name="nu",
+        x_key="temperature",
+        ranges=[
+            ModelFitRange(x_min=10.0, x_max=100.0, model=linear, parameters=params, result=result)
+        ],
+        axis_transforms=(AxisTransform.preset(IDENTITY), AxisTransform.preset(IDENTITY)),
+    )
+
+    # Re-including the Abragam row later creates a live row-unit conflict, but
+    # the already-solved range keeps its recorded Redfield MHz ordinate unit.
+    rows[3].include_in_trend = True
+    panel._refresh_model_fit_button_labels()
+
+    card = next(c for c in panel._card_stack.cards() if c.name == "nu")
+    assert "m = 0.100(10) MHz / K" in card.result_chip.toolTip()
+    assert "b = 5.00(20) MHz" in card.result_chip.toolTip()
+
+    snapshot = panel._fit_results("nu")
+    assert snapshot.title == "Fit results — ν (MHz)"
+    win = FitResultsWindow(snapshot)
+    by_name = {p.name: p for p in snapshot.ranges[0].parameters}
+    assert by_name["m"].unit == "MHz / K"
+    assert by_name["b"].unit == "MHz"
+    win.close()
+
+    comments = "".join(
+        panel._gle_snapshot().trend_fit_tsv_comments("temperature", ["nu"], "T (K)", "M1")
+    )
+    assert "#   Y coordinate: ν (MHz)\n" in comments
+    assert "#   m (MHz / K) = " in comments
+    assert "#   b (MHz) = " in comments
+    assert "µs⁻¹" not in comments
+    panel.close()

@@ -46,15 +46,32 @@ from asymmetry.gui.utils.formatting import (
 )
 
 if TYPE_CHECKING:
-    from asymmetry.core.fitting.parameter_models import ModelFitRange
+    from asymmetry.core.fitting.parameter_models import ModelFitRange, ParameterModelFit
 
 __all__ = [
     "FitParameterRow",
     "FitRangeResults",
     "FitResults",
     "FitResultsWindow",
+    "first_solved_range",
+    "format_range_bounds",
     "parameter_rows_for_range",
 ]
+
+
+def first_solved_range(fit: ParameterModelFit | None) -> ModelFitRange | None:
+    """Return the first solved range of an active fit."""
+    if fit is None or not fit.active:
+        return None
+    return next((r for r in fit.ranges if r.result is not None and r.result.success), None)
+
+
+def format_range_bounds(low: float | None, high: float | None) -> str:
+    """Format a fit range's numeric bounds, rendering open edges as ``…``."""
+    lo = "…" if low is None else f"{low:.6g}"
+    hi = "…" if high is None else f"{high:.6g}"
+    return f"{lo} – {hi}"
+
 
 #: The table's columns, in order.
 _COLUMNS = ("Parameter", "Value", "Unit")

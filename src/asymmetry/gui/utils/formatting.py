@@ -51,31 +51,85 @@ def _component_param_info(component_name: str, local_name: str) -> ParamInfo | N
     return None
 
 
+def _finalize_resolved_param_info(
+    base: ParamInfo, resolved: Sequence[tuple[str | None, str | None]]
+) -> ParamInfo:
+    base_unit = None if base.unit == "dimensionless" else base.unit
+    if not resolved:
+        return replace(base, unit=base_unit)
+    units = {unit for unit, _ in resolved}
+    if len(units) != 1:
+        return replace(base, unit=None, description=None)
+    (unit,) = units
+    descriptions = {desc for _, desc in resolved if desc}
+    if len(descriptions) == 1:
+        description = next(iter(descriptions))
+    else:
+        description = base.description if unit == base_unit else None
+    return replace(base, unit=unit, description=description)
+
+
 def resolve_row_param_info(name: str, rows: Sequence[Any] = ()) -> ParamInfo:
     """Resolve *name*'s metadata from recorded ``parameter_sources`` on *rows*."""
     base = get_param_info(name)
+    base_unit = None if base.unit == "dimensionless" else base.unit
     resolved: list[tuple[str | None, str | None]] = []
     for row in rows:
         source = row.parameter_sources.get(name) if row.parameter_sources else None
-        if not isinstance(source, dict):
+        if isinstance(source, dict):
+            comp_name, local_name = source.get("component"), source.get("parameter")
+            if isinstance(comp_name, str) and isinstance(local_name, str):
+                comp_info = _component_param_info(comp_name, local_name)
+                if comp_info is not None:
+                    unit = None if comp_info.unit == "dimensionless" else comp_info.unit
+                    resolved.append((unit, comp_info.description))
+                    continue
+        val = row.values.get(name) if row.values else None
+        if val is not None and math.isfinite(float(val)):
+            resolved.append((base_unit, base.description))
+    return _finalize_resolved_param_info(base, resolved)
+
+
+def resolve_width_context_param_info(name: str, contexts: Sequence[Any]) -> ParamInfo:
+    """Resolve *name*'s ordinate metadata from captured ``TrendWidthContext`` records."""
+    base = get_param_info(name)
+    base_unit = None if base.unit == "dimensionless" else base.unit
+    resolved: list[tuple[str | None, str | None]] = []
+    for ctx in contexts:
+        if ctx is None:
+            resolved.append((base_unit, base.description))
             continue
-        comp_name, local_name = source.get("component"), source.get("parameter")
-        if not isinstance(comp_name, str) or not isinstance(local_name, str):
-            continue
-        comp_info = _component_param_info(comp_name, local_name)
-        if comp_info is None:
-            return base
-        unit = None if comp_info.unit == "dimensionless" else comp_info.unit
-        resolved.append((unit, comp_info.description))
-    if not resolved:
-        return base
-    units = {unit for unit, _ in resolved}
-    if len(units) != 1:
-        return base
-    (unit,) = units
-    descriptions = {desc for _, desc in resolved if desc}
-    description = next(iter(descriptions)) if len(descriptions) == 1 else base.description
-    return replace(base, unit=unit, description=description)
+        sources = ctx.get("sources", ()) if isinstance(ctx, dict) else ctx.sources
+        for source in sources:
+            if source is None:
+                resolved.append((base_unit, base.description))
+                continue
+            comp_name, local_name = (
+                (source.get("component"), source.get("parameter"))
+                if isinstance(source, dict)
+                else (source.component, source.parameter)
+            )
+            comp_info = (
+                _component_param_info(comp_name, local_name)
+                if isinstance(comp_name, str) and isinstance(local_name, str)
+                else None
+            )
+            if comp_info is not None:
+                unit = None if comp_info.unit == "dimensionless" else comp_info.unit
+                resolved.append((unit, comp_info.description))
+            else:
+                resolved.append((base_unit, base.description))
+    return _finalize_resolved_param_info(base, resolved)
+
+
+def resolve_fit_range_observable_info(
+    name: str, fit_range: Any, fallback_rows: Sequence[Any] = ()
+) -> ParamInfo:
+    """Resolve *name*'s ordinate metadata for a solved *fit_range*."""
+    ctx = fit_range.result.input_width_context if fit_range.result is not None else None
+    if ctx is not None:
+        return resolve_width_context_param_info(name, [ctx])
+    return resolve_row_param_info(name, fallback_rows)
 
 
 def fitted_trend_axis_context(
