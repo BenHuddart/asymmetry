@@ -311,10 +311,12 @@ def test_clipped_panels_keep_a_scroll_fallback_in_the_dock(
         # rather than clipping silently.
         assert panel.findChild(QScrollArea) is not None
         return
-    # FitParametersPanel only owns its strictly horizontal SeriesChipStrip; the
-    # dock's ancestor QScrollArea owns vertical/fallback scrolling for the panel.
+    # FitParametersPanel only owns bounded internal scroll areas (SeriesChipStrip, TrendLegendStrip);
+    # the dock's ancestor QScrollArea still owns fallback scrolling for the panel.
     assert [
-        area for area in panel.findChildren(QScrollArea) if area.objectName() != "seriesChipStrip"
+        area
+        for area in panel.findChildren(QScrollArea)
+        if area.objectName() not in {"seriesChipStrip", "trendLegendStrip"}
     ] == []
     ancestor = panel.parentWidget()
     while ancestor is not None and not isinstance(ancestor, QScrollArea):

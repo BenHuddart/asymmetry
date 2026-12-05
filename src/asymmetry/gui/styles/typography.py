@@ -49,6 +49,14 @@ def status_font() -> QFont:
     return mono_font(SIZE_STATUS)
 
 
+def legend_font(weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    """Compact proportional sans at status size — plot legend strip captions."""
+    f = QFont()
+    f.setPointSizeF(SIZE_STATUS)
+    f.setWeight(weight)
+    return f
+
+
 def footer_font() -> QFont:
     """Monospace — footer hints and badge counts."""
     return mono_font(SIZE_FOOTER)

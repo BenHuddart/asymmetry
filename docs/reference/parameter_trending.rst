@@ -122,7 +122,11 @@ The **y rail** carries one checkable chip per trendable parameter — checking
 one opens that parameter's card — the **+** menu (``Derived parameter…``,
 ``Trend shared Batch parameter…``, and ``Knight shift window…`` when the
 active series has a Knight-convertible component), and the
-**Subplots │ Overlay** toggle. The chip row wraps as it overflows.
+**Subplots │ Overlay** toggle. The chip row wraps as it overflows. When two or
+more series are overlaid, or when three or more parameters share a single
+*Overlay* axis, a compact wrapping **legend strip** appears directly beneath
+the y rail above the plot area so legends never obscure plotted points or
+compress the axes.
 
 *Subplots* (the default) stacks one **card** per checked chip. Each card's
 header uses two compact rows: the title row carries the disclosure arrow,
@@ -289,8 +293,9 @@ curve appears after a fit in the current coordinates. An ordinate
 transform on :math:`\lambda` leaves :math:`\beta`'s fit alone, while an
 abscissa transform affects every parameter.
 In *Overlay* mode with three or more parameters on one axis, the axis reads
-``Parameter value`` and each legend entry names that parameter's lens
-(``1/λ (µs)`` beside a raw ``β``), in the plot and in the GLE export alike.
+``Parameter value`` and each entry in the legend strip above the plot names
+that parameter's lens (``1/λ (µs)`` beside a raw ``β``), matching the GLE
+export legend.
 
 The **field** axis is labelled in gauss (the loaders' native field unit), so a
 transform squares or inverts that unit accordingly (``B² (G²)``); a dataset held
@@ -367,26 +372,43 @@ Overlaying several series
 
 The series buttons above the plot are multi-select: **Shift+click** a second
 series to overlay it on the first (the same selection also arms a joint
-`Cross-Group Fitting`_). Overlaid series are
-distinguished by colour, with a legend of their names — the natural way to
-compare, say, :math:`\sigma(T)` measured at two applied fields, or the same
-observable across two samples. When more than one parameter is also selected,
-each parameter takes a distinct marker shape so colour stays free to encode the
-series; the twin-axis layout is used only for a single series. Model-fit trend
-curves are drawn for the active (last-clicked) series — flagged ``(active)`` in
-the legend — which retains ownership of the parameter table, composites, and the
-model-fit controls.
+`Cross-Group Fitting`_). Overlaid series are distinguished by colour in a
+compact wrapping legend strip directly above the plot area — the natural way
+to compare, say, :math:`\sigma(T)` measured at two applied fields, or the same
+observable across two samples. Each series entry uses its compact chip label
+(preserving the chip strip's disambiguated labels, with full name, **Model**,
+**Fit range**, and **Runs** / **Sources** on hover) and flags the active
+series with ``(active)``. When more than one parameter is also selected in
+*Overlay* mode, the legend strip factors into two groups separated by a
+hairline — colour swatches for the overlaid series above and neutral marker
+shapes for each selected parameter below (showing its symbol or active y-axis
+lens) — so colour stays free to encode the series; the twin-axis layout is
+used only for a single series. When many series are overlaid, the legend strip
+caps its height and scrolls vertically within itself so the plotted axes keep
+their full width and usable height. Model-fit trend curves are drawn for the
+active (last-clicked) series — flagged ``(active)`` in the legend strip —
+which retains ownership of the parameter table, composites, and the model-fit
+controls.
 
 .. image:: /_generated/screenshots/parameter_trending_overlay.png
-   :alt: The trending panel overlaying σ(T) at 400 G and 200 G as two colour-coded series
+   :alt: The trending panel overlaying σ(T) at 400 G and 200 G as two colour-coded series with a legend strip above the card
    :width: 100%
 
 *Two synthetic* :math:`\sigma(T)` *series at 400 G and 200 G*
-*overlaid on the* ``σ (µs⁻¹)`` *card. Colour encodes the series (legend*
-*top-right, the active series flagged); with two series pills selected, the*
-*footer reads* ``2 series`` *and the card's Fit button reads*
-**Global fit ×2…** *— see* `Cross-Group Fitting`_
+*overlaid on the* ``σ (µs⁻¹)`` *card. Colour encodes the series (compact*
+*legend strip above the card, the active series flagged* ``(active)``\ *);*
+*with two series pills selected, the footer reads* ``2 series`` *and the*
+*card's Fit button reads* **Global fit ×2…** *— see* `Cross-Group Fitting`_
 *below.*
+
+.. image:: /_generated/screenshots/parameter_trending_overlay_factored.png
+   :alt: Default-width Parameters inspector overlaying four series and two parameters with a wrapping two-group colour-and-shape legend strip above the plot
+   :width: 340px
+
+*Default-width* **Parameters** *inspector in* **Overlay** *mode with four*
+*synthetic series and two parameters (*\ ``λ`` *and* ``β``\ *). The wrapping*
+*legend strip above the canvas separates series colours from neutral parameter*
+*marker shapes with a hairline while the plotted axes keep their full width.*
 
 .. _trend-phase-owned-series:
 

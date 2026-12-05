@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Move multi-series and multi-parameter trend legends into a compact wrapping strip
+  above the **Parameters** plot so overlaid plots keep full width at default dock width.
+
 - Pin the Data Browser's **Run** column on the left while scrolling horizontally
   through metadata and custom columns so run identity stays visible during edits.
 

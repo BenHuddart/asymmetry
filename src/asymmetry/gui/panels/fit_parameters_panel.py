@@ -169,6 +169,12 @@ from asymmetry.gui.widgets.series_chip_strip import (
     SeriesChipStrip,
 )
 from asymmetry.gui.widgets.series_dialogs import SERIES, confirm_delete, prompt_rename
+from asymmetry.gui.widgets.trend_legend_strip import (
+    OVERLAY_MARKERS,
+    TrendLegendParamEntry,
+    TrendLegendSeriesEntry,
+    TrendLegendStrip,
+)
 from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_mask
 from asymmetry.gui.windows.fit_results_window import (
     FitParameterRow,
@@ -216,10 +222,6 @@ def _quality_flags_tooltip(flags: list[str]) -> str:
 
 def _format_plot_label(name: str) -> str:
     return get_param_info(name).latex_label()
-
-
-def _format_plot_legend_label(name: str) -> str:
-    return get_param_info(name).latex
 
 
 def _format_gle_label(name: str) -> str:
@@ -753,6 +755,9 @@ class FitParametersPanel(QWidget):
         self._subplots_button.setChecked(True)
         self._subplots_button.toggled.connect(self._on_plot_mode_changed)
         layout.addLayout(y_row)
+
+        self._legend_strip = TrendLegendStrip(self)
+        layout.addWidget(self._legend_strip)
 
         self._plot_pages = _PlotPages()
         self._card_stack = ParameterCardStack()
@@ -1726,28 +1731,28 @@ class FitParametersPanel(QWidget):
         )
         return [("Standalone", None, ids, None)] if ids else []
 
+    def _series_chip_spec(self, group: _GroupFitData) -> SeriesChipSpec:
+        return SeriesChipSpec(
+            series_id=group.group_id,
+            full_name=group.group_name,
+            chip_label=group.short_name,
+            model_name=group.model_name,
+            fit_range=group.fit_range,
+            run_range=group.run_range,
+            run_count=group.run_count,
+            stale_reason=self._stale_series_reasons.get(group.group_id, ""),
+            phase_color=group.phase.color if group.phase is not None else None,
+            is_acquisition=not group.rows or group.rows[0].is_acquisition,
+        )
+
     def _rebuild_group_buttons(self) -> None:
         sections: list[SeriesChipSection] = []
         for title, colour, batch_ids, tooltip in self._resolved_sections():
-            specs = []
-            for gid in batch_ids:
-                group = self._group_fit_results.get(gid)
-                if group is None:
-                    continue
-                specs.append(
-                    SeriesChipSpec(
-                        series_id=group.group_id,
-                        full_name=group.group_name,
-                        chip_label=group.short_name,
-                        model_name=group.model_name,
-                        fit_range=group.fit_range,
-                        run_range=group.run_range,
-                        run_count=group.run_count,
-                        stale_reason=self._stale_series_reasons.get(group.group_id, ""),
-                        phase_color=group.phase.color if group.phase is not None else None,
-                        is_acquisition=not group.rows or group.rows[0].is_acquisition,
-                    )
-                )
+            specs = [
+                self._series_chip_spec(group)
+                for gid in batch_ids
+                if (group := self._group_fit_results.get(gid)) is not None
+            ]
             if specs:
                 sections.append(SeriesChipSection(title, colour, tuple(specs), tooltip))
         self._series_strip.set_sections(sections)
@@ -5229,6 +5234,7 @@ class FitParametersPanel(QWidget):
 
         y_params = self._selected_y_parameters()
         if not self._rows or not y_params:
+            self._legend_strip.clear()
             self._update_trend_provenance(self._rows)
             self._figure.clear()
             ax = self._figure.add_subplot(111)
@@ -5241,6 +5247,7 @@ class FitParametersPanel(QWidget):
 
         x_key = self._effective_x_key()
         series = self._series_to_plot()
+        self._update_legend_strip(series, y_params)
         # The skip note reports genuine empty/non-numeric custom-x values, so it
         # must see the *raw* abscissa — a transform-induced NaN (1/0, ln≤0) is a
         # different cause, counted separately on the provenance line.
@@ -5276,39 +5283,50 @@ class FitParametersPanel(QWidget):
             self._figure.tight_layout(pad=1.2)
         self._canvas.draw_idle()
 
+    def _sorted_transformed_x(
+        self, source_rows: list[_FitRow], x_key: str
+    ) -> tuple[list[_FitRow], np.ndarray, np.ndarray | None]:
+        """Return *source_rows* ordered by *x_key* with transformed x values and errors."""
+        rows = sorted(source_rows, key=lambda r: self._x_value(r, x_key))
+        raw_x = np.array([self._x_value(r, x_key) for r in rows], dtype=float)
+        x_vals, x_err = self._apply_x_transform(raw_x, self._x_error_array(rows, x_key))
+        return rows, x_vals, x_err
+
+    def _render_card_body(
+        self,
+        card: ParameterCard,
+        x_key: str,
+        rows: list[_FitRow],
+        x_vals: np.ndarray,
+        series: list[_PlotSeries],
+        color: str,
+        expanded: list[ParameterCard],
+    ):
+        """Render *card* as either a collapsed sparkline or an expanded axes."""
+        card.set_swatch(color)
+        card.figure.clear()
+        if not card.is_expanded():
+            card.set_sparkline(x_vals, self._series_y_arrays(rows, card.name)[0], color)
+            return None
+        ax = card.figure.add_subplot(111)
+        self._axes_tag_map[id(ax)] = card.name
+        self._add_hover_ring(ax)
+        x_label = self._transformed_x_axis_label(x_key) if card is expanded[-1] else None
+        self._draw_param_axes(ax, card.name, x_key, series, x_label=x_label)
+        return ax
+
     def _draw_cards(
         self, series: list[_PlotSeries], x_key: str, axes_by_tag: dict[str, object]
     ) -> None:
         """Draw every card: axes for an expanded one, a sparkline for a collapsed one."""
-        x_label = self._transformed_x_axis_label(x_key)
         color = self._card_series_color()
         cards = self._card_stack.cards()
         expanded = [card for card in cards if card.is_expanded()]
-        last_expanded = expanded[-1] if expanded else None
-        rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-        x_vals, _ = self._apply_x_transform(
-            np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-            self._x_error_array(rows, x_key),
-        )
+        rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key)
         for card in cards:
-            card.set_swatch(color)
-            if not card.is_expanded():
-                card.set_sparkline(x_vals, self._series_y_arrays(rows, card.name)[0], color)
-                card.figure.clear()
-                continue
-            card.figure.clear()
-            ax = card.figure.add_subplot(111)
-            self._axes_tag_map[id(ax)] = card.name
-            self._add_hover_ring(ax)
-            axes_by_tag[card.name] = ax
-            self._draw_param_axes(
-                ax,
-                card.name,
-                x_key,
-                series,
-                x_label=x_label if card is last_expanded else None,
-                show_legend=card is expanded[0],
-            )
+            ax = self._render_card_body(card, x_key, rows, x_vals, series, color, expanded)
+            if ax is not None:
+                axes_by_tag[card.name] = ax
 
     def _draw_card(self, name: str) -> None:
         """Redraw one card after a change that only touches it (log, collapse).
@@ -5317,37 +5335,20 @@ class FitParametersPanel(QWidget):
         Overlay canvas keep the artists they already have.
         """
         card = self._card_stack.card(name)
-        color = self._card_series_color()
-        card.set_swatch(color)
         x_key = self._effective_x_key()
-        rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-        x_vals, _ = self._apply_x_transform(
-            np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-            self._x_error_array(rows, x_key),
-        )
+        rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key)
         stale_axes = {k for k, v in self._axes_tag_map.items() if v == name}
         self._axes_tag_map = {k: v for k, v in self._axes_tag_map.items() if v != name}
         self._hover_rings = {k: v for k, v in self._hover_rings.items() if k not in stale_axes}
         self._hover_backgrounds.pop(card.canvas, None)
-        if not card.is_expanded():
-            card.set_sparkline(x_vals, self._series_y_arrays(rows, name)[0], color)
-            card.figure.clear()
-            card.canvas.draw_idle()
-            return
         expanded = [c for c in self._card_stack.cards() if c.is_expanded()]
-        card.figure.clear()
-        ax = card.figure.add_subplot(111)
-        self._axes_tag_map[id(ax)] = name
-        self._add_hover_ring(ax)
-        self._draw_param_axes(
-            ax,
-            name,
-            x_key,
-            self._series_to_plot(),
-            x_label=self._transformed_x_axis_label(x_key) if card is expanded[-1] else None,
-            show_legend=card is expanded[0],
+        series = self._series_to_plot()
+        self._update_legend_strip(series, self._selected_y_parameters())
+        ax = self._render_card_body(
+            card, x_key, rows, x_vals, series, self._card_series_color(), expanded
         )
-        self._draw_plot_annotations({name: ax}, keep_missing=True)
+        if ax is not None:
+            self._draw_plot_annotations({name: ax}, keep_missing=True)
         card.canvas.draw_idle()
 
     def _draw_param_axes(
@@ -5358,36 +5359,21 @@ class FitParametersPanel(QWidget):
         series: list[_PlotSeries],
         *,
         x_label: str | None,
-        show_legend: bool,
     ) -> None:
         """Draw one parameter's trend onto *ax* — the body of a Subplots panel.
 
-        One series is the parameter's own curve (series identity, so it takes the
-        active series' phase colour); several are overlaid by colour with the
-        series legend carried by the first expanded card only.
+        One series takes the active series' phase colour; several are overlaid
+        by colour with the series key carried by :attr:`_legend_strip`.
         """
         set_trend_scales(ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y([y_name]))
         if len(series) > 1:
             for plot_series in series:
-                self._plot_series_param(
-                    ax,
-                    plot_series,
-                    x_key,
-                    y_name,
-                    marker="o",
-                    label=self._series_legend_name(plot_series) if show_legend else None,
-                )
+                self._plot_series_param(ax, plot_series, x_key, y_name, marker="o")
             phase = self._gated_phase_decoration(
                 next((s.phase for s in series if s.is_active), None), x_key
             )
-            if show_legend:
-                ax.legend(loc="best", fontsize="small")
         else:
-            rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-            x_vals, x_err = self._apply_x_transform(
-                np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-                self._x_error_array(rows, x_key),
-            )
+            rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key)
             y_vals, y_err = self._series_y_arrays(rows, y_name)
             self._draw_model_overlay_mpl(ax, y_name)
             series_color = self._single_series_color()
@@ -5528,9 +5514,7 @@ class FitParametersPanel(QWidget):
         self, y_params: list[str], x_key: str, axes_by_tag: dict[str, object]
     ) -> None:
         """Draw one series onto the Overlay canvas (twin y axis for two params)."""
-        rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-        raw_x = np.array([self._x_value(r, x_key) for r in rows], dtype=float)
-        x_vals, x_err = self._apply_x_transform(raw_x, self._x_error_array(rows, x_key))
+        rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key)
         x_label = self._transformed_x_axis_label(x_key)
         phase = self._active_phase_decoration_for_axis(x_key)
 
@@ -5551,8 +5535,8 @@ class FitParametersPanel(QWidget):
             self._add_hover_ring(ax2)
             axes_by_tag[left_name] = ax
             axes_by_tag[right_name] = ax2
-            left_color = "C0"
-            right_color = "C1"
+            left_color = self._overlay_param_color(0, 2)
+            right_color = self._overlay_param_color(1, 2)
 
             set_trend_scales(
                 ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y([left_name])
@@ -5582,24 +5566,24 @@ class FitParametersPanel(QWidget):
                 ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y(y_params)
             )
             for idx, y_name in enumerate(y_params):
-                color = self._single_series_color() if len(y_params) == 1 else f"C{idx % 10}"
+                color = self._overlay_param_color(idx, len(y_params))
                 y_vals, y_err = self._series_y_arrays(rows, y_name)
-                label = self._legend_param_label(y_name) if len(y_params) > 1 else None
                 self._draw_model_overlay_mpl(ax, y_name, color=color)
-                self._draw_trend_points(
-                    ax, rows, x_vals, y_vals, x_err, y_err, color=color, label=label
-                )
+                self._draw_trend_points(ax, rows, x_vals, y_vals, x_err, y_err, color=color)
 
             if len(y_params) == 1:
                 ax.set_ylabel(self._transformed_y_axis_label(y_params[0]))
             else:
                 ax.set_ylabel("Parameter value")
-                ax.legend(loc="best")
             if self._show_components_action.isChecked():
                 ax.set_ylim(bottom=0.0)
             ax.grid(True, alpha=0.3)
             if phase is not None:
                 self._draw_phase_band(ax, phase)
+
+    def _overlay_param_color(self, index: int, param_count: int) -> str:
+        """Colour for parameter *index* in single-series Overlay mode."""
+        return self._single_series_color() if param_count == 1 else f"C{index % 10}"
 
     def _draw_multi_series(
         self,
@@ -5616,7 +5600,6 @@ class FitParametersPanel(QWidget):
         per-series model-fit overlays are drawn only for the active series (whose
         curves ride the off-thread cache)."""
         multi_param = len(y_params) > 1
-        markers = ["o", "s", "^", "D", "v", "P", "X", "*"]
         x_label = self._transformed_x_axis_label(x_key)
         # Only the *active* series' phase decorates the overlay — the others'
         # ranges/boundaries would compete visually and are already implied by
@@ -5635,44 +5618,57 @@ class FitParametersPanel(QWidget):
         self._add_hover_ring(ax)
         axes_by_tag["main"] = ax
         for pj, y_name in enumerate(y_params):
-            marker = markers[pj % len(markers)] if multi_param else "o"
+            marker = OVERLAY_MARKERS[pj % len(OVERLAY_MARKERS)] if multi_param else "o"
             for s in series:
-                label = self._series_param_legend_label(s, y_name, multi_param)
-                self._plot_series_param(ax, s, x_key, y_name, marker=marker, label=label)
+                self._plot_series_param(ax, s, x_key, y_name, marker=marker)
         ax.set_xlabel(x_label)
         ax.set_ylabel(
             self._transformed_y_axis_label(y_params[0]) if not multi_param else "Parameter value"
         )
-        ax.legend(loc="best", fontsize="small")
         ax.grid(True, alpha=0.3)
         if active_phase is not None:
             self._draw_phase_band(ax, active_phase)
 
-    def _series_legend_name(self, series: _PlotSeries) -> str:
-        """Series legend label, flagging the active series (which owns the table,
-        composites, Model-Fit controls, and the fit overlay)."""
-        name = series.name or "Series"
-        return f"{name} (active)" if series.is_active else name
-
-    def _series_param_legend_label(
-        self, series: _PlotSeries, y_name: str, multi_param: bool
-    ) -> str:
-        name = self._series_legend_name(series)
-        if multi_param:
-            return f"{name} · {self._legend_param_label(y_name)}"
-        return name
+    def _update_legend_strip(self, series: list[_PlotSeries], y_params: list[str]) -> None:
+        series_entries = [
+            TrendLegendSeriesEntry.from_series(
+                series_id=plot_series.group_id or f"series-{idx}",
+                fallback_name=plot_series.name,
+                color=plot_series.color,
+                is_active=plot_series.is_active,
+                chip_meta=self._series_strip.chip_meta(plot_series.group_id or ""),
+            )
+            for idx, plot_series in enumerate(series)
+        ]
+        param_entries = [
+            TrendLegendParamEntry(
+                param_name=name,
+                label=self._legend_param_label(name),
+                color=self._overlay_param_color(idx, len(y_params)),
+                tooltip=(
+                    format_param_label(name, include_unit=True)
+                    if self._y_transform_for(name).is_identity
+                    else self._transformed_y_export_header(name)
+                ),
+            )
+            for idx, name in enumerate(y_params)
+        ]
+        self._legend_strip.set_plot_legend(
+            self._plot_mode(),
+            series_entries,
+            param_entries,
+            has_expanded_cards=any(c.is_expanded() for c in self._card_stack.cards()),
+        )
 
     def _legend_param_label(self, y_name: str, *, gle: bool = False) -> str:
-        """A parameter's legend entry: its symbol, or its lens when one is set.
-
-        Several parameters on one Overlay axis share a neutral axis label, so
-        the legend is the only place a per-parameter lens (1/λ, ln σ) can show.
-        """
+        """A parameter's legend entry: its symbol, or its lens when one is set."""
         if self._y_transform_for(y_name).is_identity:
-            return _format_gle_legend_label(y_name) if gle else _format_plot_legend_label(y_name)
-        if gle:
-            return self._transformed_y_export_header(y_name)
-        return self._transformed_y_axis_label(y_name)
+            return (
+                _format_gle_legend_label(y_name)
+                if gle
+                else format_param_label(y_name, include_unit=False)
+            )
+        return self._transformed_y_export_header(y_name)
 
     def _plot_series_param(
         self,
@@ -5682,19 +5678,14 @@ class FitParametersPanel(QWidget):
         y_name: str,
         *,
         marker: str,
-        label: str | None,
     ) -> None:
         """Scatter one (series, parameter) pair with transformed coords + errors."""
-        rows = sorted(series.rows, key=lambda r: self._x_value(r, x_key))
-        x_vals, x_err = self._apply_x_transform(
-            np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-            self._x_error_array(rows, x_key),
-        )
+        rows, x_vals, x_err = self._sorted_transformed_x(series.rows, x_key)
         y_vals, y_err = self._series_y_arrays(rows, y_name)
         if series.is_active:
             self._draw_model_overlay_mpl(ax, y_name, color=series.color)
         self._draw_trend_points(
-            ax, rows, x_vals, y_vals, x_err, y_err, color=series.color, marker=marker, label=label
+            ax, rows, x_vals, y_vals, x_err, y_err, color=series.color, marker=marker
         )
 
     def _draw_trend_points(
@@ -5708,7 +5699,6 @@ class FitParametersPanel(QWidget):
         *,
         color: str,
         marker: str = "o",
-        label: str | None = None,
         error_color: str | None = None,
     ) -> None:
         """Draw trend observations and errors within the display axes' domain."""
@@ -5717,7 +5707,7 @@ class FitParametersPanel(QWidget):
         ye = yerr[visible]
         ye = ye if np.any(np.isfinite(ye) & (ye > 0)) else None
         xe = xerr[visible] if xerr is not None else None
-        scatter = ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker, label=label)
+        scatter = ax.scatter(xs, ys, s=16, zorder=6, color=color, marker=marker)
         point_rows = [row for row, show in zip(rows, visible, strict=True) if show]
         self._trend_point_rows[scatter] = point_rows
         self._overlay_member_markers(ax, xs, ys, point_rows)
