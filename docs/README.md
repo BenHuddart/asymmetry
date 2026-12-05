@@ -59,7 +59,9 @@ fail before capture or Sphinx starts. Generated HTML is in `docs/_build/html/`.
 
 All modes check scenario references, use a fresh Sphinx environment (`-E -a`),
 reject Sphinx warnings (`-W --keep-going`), preserve process/extension failure
-exits, and check every output HTML page against the 600 KB budget. Missing
+exits, prune unused theme text fonts (`Lato` and `RobotoSlab`, retaining
+`FontAwesome`), omit copied page sources (`_sources/`), and check every output
+HTML page against the 600 KB budget. Missing
 logos, static images, downloads, unknown generated names, malformed RST,
 ambiguous or broken authored local/API references, and unknown/untyped warnings
 are errors. The gate also rejects literal math roles in prose and alphabetic
@@ -196,6 +198,8 @@ docs/
 └── api/                  # API reference (auto-generated)
     ├── index.rst
     ├── core.rst
+    ├── instruments.rst
+    ├── simulate.rst
     └── ...
 ```
 
@@ -261,10 +265,10 @@ Every built HTML page must stay under **600 KB** raw (uncompressed).
 `tools/harness.py docs` checks the whole output tree after a successful build
 and fails listing each offender, largest first. The budget exists because the
 site's perceived slowness is dominated by browser DOM parse and render cost,
-which tracks raw page size rather than transfer size; 600 KB clears the current
-largest page (`api/core.html`, ~549 KB) with headroom. A page that outgrows it
-should be split into subpages or generated differently — that is how the 1.6 MB
-`api/fitting.html` and the multi-MB `_modules/` source pages were fixed.
+which tracks raw page size rather than transfer size; 600 KB clears the largest
+content pages (including `genindex.html` and the subsystem API pages, with
+`api/core.html` under 200 KB) with headroom. A page that outgrows it
+should be split into subpages or generated differently.
 
 ### Science content
 

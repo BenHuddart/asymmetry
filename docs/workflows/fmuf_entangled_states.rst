@@ -315,7 +315,7 @@ Cross-references
   with the dipolar Hamiltonian behind them.
 - :doc:`/reference/grouping_calibration` — the grouping profile and α
   calibration used in Step 1.
-- :doc:`/reference/fourier_analysis` — the FFT and MaxEnt frequency-domain views
+- :doc:`/reference/fourier_analysis` and :doc:`/reference/maxent` — the FFT and MaxEnt frequency-domain views
   and the apodisation controls of Step 4.
 - :doc:`/reference/composite_models` — building composite models such as
   ``FmuF_Linear * Gaussian + Constant``.

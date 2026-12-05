@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,33 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCS_HTML_DIR = ROOT / "docs" / "_build" / "html"
 DOCS_PAGE_SIZE_BUDGET_BYTES = 600_000
+_UNUSED_FONT_DIRS = ("Lato", "RobotoSlab")
+_UNUSED_CSS_FONT_PREFIXES = ("lato-", "roboto-slab-")
+
+
+def prune_unused_theme_fonts(html_dir: Path = DOCS_HTML_DIR) -> list[str]:
+    """Remove unreferenced Lato and RobotoSlab font assets while retaining FontAwesome."""
+    static_dir = html_dir / "_static"
+    if not static_dir.is_dir():
+        return []
+    removed: list[str] = []
+    fonts_dir = static_dir / "fonts"
+    for family in _UNUSED_FONT_DIRS:
+        target = fonts_dir / family
+        if target.is_dir():
+            for child in sorted(target.rglob("*")):
+                if child.is_file():
+                    removed.append(child.relative_to(html_dir).as_posix())
+            shutil.rmtree(target)
+    if fonts_dir.is_dir() and not any(fonts_dir.iterdir()):
+        fonts_dir.rmdir()
+    css_fonts_dir = static_dir / "css" / "fonts"
+    if css_fonts_dir.is_dir():
+        for font_file in sorted(css_fonts_dir.iterdir()):
+            if font_file.is_file() and font_file.name.lower().startswith(_UNUSED_CSS_FONT_PREFIXES):
+                removed.append(font_file.relative_to(html_dir).as_posix())
+                font_file.unlink()
+    return sorted(removed)
 
 
 def oversized_docs_pages(
@@ -54,6 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     if result.returncode:
         return result.returncode
+    prune_unused_theme_fonts(args.output_dir)
+    sources_dir = args.output_dir / "_sources"
+    if sources_dir.is_dir() and not any(sources_dir.iterdir()):
+        sources_dir.rmdir()
     oversized = oversized_docs_pages(args.output_dir)
     for entry in oversized:
         print(

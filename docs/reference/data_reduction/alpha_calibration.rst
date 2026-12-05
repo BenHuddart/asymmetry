@@ -838,7 +838,7 @@ and alpha and beta retain their joint covariance. Different packing can change
 a nonlinear fit; compare fitted values and covariance only on identical
 observations. Saved results load as captured, without refitting.
 
-The :doc:`../agent_workflow` ``alpha`` command and ``--alpha-from`` accept
+The :doc:`../cli` ``alpha`` command and ``--alpha-from`` accept
 ``--calibration-method tf_calibration_fit`` for the shared TF operation.
 Omitting options in ``calibrate_run`` selects this fresh explicit default;
 passing ``CalibrationOptions()`` deliberately retains automatic ratio.

@@ -208,8 +208,8 @@ For a published release, pipx can keep its environment separate:
 Use ``agent,hdf4`` or ``agent,root`` when those readers are needed. If Asymmetry
 is already installed in your activated virtual environment, use its
 ``asymmetry`` command directly; a second pipx installation is unnecessary.
-See :doc:`/reference/agent_workflow` for skill upgrades, restart requirements,
-and the command reference.
+See :doc:`/reference/agent_workflow` for skill upgrades and restart requirements,
+and :doc:`/reference/cli` for the command reference.
 
 .. _source-installation:
 

@@ -26,6 +26,8 @@ for parameter-trend fits, and
    :maxdepth: 2
 
    core
+   instruments
+   simulate
    project
    gui
    io

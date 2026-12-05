@@ -19,7 +19,7 @@ the format boundary; drawing and figure export belong outside core.
 | `core.project` | Grouping policies, versioned persistence, detached project preparation, and source replay | [Grouping](reference/detector_grouping.rst), [projects](reference/project_files.rst) |
 | `core.transform`, `core.fitting`, `core.fourier`, `core.maxent`, and `core.negmu` | Numerical preparation, likelihoods, models, calibration, and analysis | [Feature reference](reference/index.rst), [numerical accuracy](explanation/numerical_accuracy.rst) |
 | `core.representation` | Analysis recipes, single-fit collections, series, studies, and project ownership | [Fitting](reference/fitting.rst), [projects](reference/project_files.rst) |
-| `core.workflow` and `cli` | Scriptable operations, work-directory persistence, command parsing, and output | [Python API](api/index.rst), [CLI](reference/agent_workflow.rst) |
+| `core.workflow` and `cli` | Scriptable operations, work-directory persistence, command parsing, and output | [Python API](api/index.rst), [CLI](reference/cli.rst), [agent workflow](reference/agent_workflow.rst) |
 | `gui` | Widgets, editable drafts, queued work, plotting, and application orchestration | [GUI guidelines](GUI_GUIDELINES.md) |
 | `tools` and `tests` | Generated review material, structural checks, and executable contracts | [Harness](HARNESS.md), [test placement](../tests/README.md) |
 

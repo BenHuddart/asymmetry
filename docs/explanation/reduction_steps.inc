@@ -48,7 +48,7 @@
          or a count rate at which the correction formula breaks down raises an error.
       :What to keep with the result: Requested correction, whether it was
          applied, the coefficient source, and exposure. See
-         :doc:`/reference/detector_grouping` and the
+         :doc:`/reference/data_reduction/deadtime` and the
          :ref:`deadtime comparison <comparison-deadtime-scope>` for the reviewed
          program versions and evidence.
 
@@ -292,7 +292,7 @@
          observation's resolved time origin.
       :What to keep with the result: Input groups, measured time interval,
          field grid, regularisation, phase, and response. See
-         :doc:`/reference/fourier_analysis` and the
+         :doc:`/reference/maxent` and the
          :ref:`MaxEnt comparison <comparison-spectral-conventions>` for
          the reviewed program versions and evidence.
 

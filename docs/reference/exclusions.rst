@@ -32,7 +32,7 @@ The six at a glance
      - :math:`(t_1, t_2)` μs
      - *(persisted from reconciliation Phase 2; see note)*
    * - **MaxEnt exclude window**
-       (:doc:`fourier_analysis` — "De-weight from / to (μs)")
+       (:doc:`maxent` — "De-weight from / to (μs)")
      - time points
      - **σ-inflate ×10⁸** — the points are de-weighted (error bars blown up)
        but kept, so the time grid and any derived frequency resolution are
@@ -150,7 +150,7 @@ See also
 --------
 
 * :doc:`count_domain_fitting` — the count-fit window and the count model.
-* :doc:`fourier_analysis` — the MaxEnt exclude window.
+* :doc:`maxent` — the MaxEnt exclude window.
 * :doc:`frequency_finishers` — the Fourier exclusion table and the diamagnetic
   band.
 * :doc:`data_reduction/detector_exclusion` — excluding a detector at reduction

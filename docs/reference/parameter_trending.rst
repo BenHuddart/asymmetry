@@ -1461,7 +1461,7 @@ half-rise, each contributing its own :math:`a_{\mathrm{Mu}}` and
 :math:`a_{\mathrm{Dia}}` should be left free; the shared low-field
 diamagnetic plateau the curve starts from cannot be resolved into a separate
 baseline per term, and the model sums every term's own. ``asymmetry
-integral-scan --model`` (:doc:`agent_workflow`) seeds each term from a
+integral-scan --model`` (:doc:`cli`) seeds each term from a
 successive half-rise in the data — the field at which the curve has covered
 half its rise *is* that term's :math:`B_0`, by the identity above — the way
 ``LorentzianLCR`` terms are seeded from successive resonances. A genuinely

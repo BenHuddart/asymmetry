@@ -902,7 +902,7 @@ the calculation, and a missing unused File coefficient cannot suppress it.
 A required missing coefficient skips the entire participating sample/reference
 operation with a warning; a required pole remains an error. Original detector
 ordinals and raw-bin coordinates are preserved. See
-:doc:`/reference/detector_grouping` for the inverse and uncertainty convention.
+:doc:`/reference/data_reduction/deadtime` for the inverse and uncertainty convention.
 One joint count fit, selected Fourier average, or MaxEnt reconstruction is
 one cohort for File fallback. A final exclusion does not remove samples used
 by earlier normalisation, background estimation, conditioning, or phase fits.
@@ -924,7 +924,7 @@ Asymmetry preserves finite signed calibration coefficients. A fitted negative
 coefficient reduces raw counts under the non-paralysable inverse; it is an
 empirical fit parameter, distinct from a detector's physical recovery time.
 The published ISIS silver-calibration method and the numerical domain are
-explained in :doc:`/reference/detector_grouping`.
+explained in :doc:`/reference/data_reduction/deadtime`.
 
 A native **Mantid 6.16.1** check of ``ApplyDeadTimeCorr`` v1 used raw counts
 [5, 20], 1 µs bins, 10 good frames and coefficients −0.1, 0 and +0.1 µs.
@@ -961,7 +961,7 @@ lifetime, and no count background or polarisation term. Weights use the observed
 count with a floor of one; supplied variance is not used by this calibration
 fit. The published transformed ISIS line is algebraically equivalent to the
 mean, but fitting that line is a different objective. Source histograms and
-windows also matter; :doc:`/reference/detector_grouping` distinguishes the
+windows also matter; :doc:`/reference/data_reduction/deadtime` distinguishes the
 Grouping buttons, scripted API, and MaxEnt caller.
 
 **Cal** retains per-detector coefficients. **Estimate** averages those fitted
@@ -1047,7 +1047,7 @@ coefficients and frame exposure are fixed in this propagation; the error bars
 do not include their uncertainty or physical deadtime-induced correlations.
 These comparisons do not assert equality of low-count asymmetry formulas,
 background treatment, or fit objectives.
-The formulas and limitations are in :doc:`/reference/detector_grouping`.
+The formulas and limitations are in :doc:`/reference/data_reduction/deadtime`.
 
 .. _comparison-count-deadtime-models:
 
@@ -1485,7 +1485,7 @@ Mantid's `MuonMaxent v1 documentation
 (6.16 development documentation snapshot) describes an iterative muon spectrum
 reconstruction with detector phases, deadtimes, and a forward response. This
 is a relevant workflow comparison, not an executed full reconstruction match.
-The :doc:`Fourier reference </reference/fourier_analysis>` gives the separately
+The :doc:`MaxEnt reference </reference/maxent>` gives the separately
 pinned standalone pulse-kernel control and its clock conversion; that control
 does not compare the fitted spectrum, objective, or covariance.
 
@@ -1869,7 +1869,7 @@ identify it separately from amplitude, phase, and count scale. Source uncertaint
 is not included in conditional fitted errors. Ordinary asymmetry fitting and
 TF balance calibration do not gain a finite-width response from this setting.
 See :doc:`/reference/count_domain_fitting` for the supported count targets and
-:doc:`/reference/fourier_analysis` for the complex response and explicit origin
+:doc:`/reference/maxent` for the complex response and explicit origin
 conversion used in the standalone Mantid kernel comparison. No fresh native
 WiMDA or full Mantid pulse solve is claimed. An explicit musrfit 1.12.1
 post-arrival two-component TF composition is a model control, not a verified

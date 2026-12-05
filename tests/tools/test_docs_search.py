@@ -25,6 +25,7 @@ def test_task_queries_prefer_guidance_and_dotted_queries_keep_api_access(tmp_pat
         f"html_show_search_summary = {config['html_show_search_summary']!r}\n"
     )
     documents = {
+        "reference/data_reduction/deadtime": "Deadtime correction",
         "reference/detector_grouping": "Detector grouping",
         "reference/data_reduction/alpha_calibration": "Alpha calibration",
     }
@@ -75,7 +76,8 @@ def test_task_queries_prefer_guidance_and_dotted_queries_keep_api_access(tmp_pat
     assert result.returncode == 0, result.stderr
     rows = json.loads(result.stdout)
     expected = [
-        *["reference/detector_grouping"] * 2,
+        "reference/data_reduction/deadtime",
+        "reference/detector_grouping",
         "reference/data_reduction/alpha_calibration",
         "api",
     ]

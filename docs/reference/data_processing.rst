@@ -39,7 +39,7 @@ precession you intend to fit (rule of thumb: at least eight samples per
 cycle). ISIS NeXus files carry raw counts and may supply per-detector deadtime
 coefficients; enable **File** in the Grouping window to apply them. PSI BIN/MDU
 and ROOT can use separately calibrated coefficients in their whole-acquisition
-normalisation. See :doc:`detector_grouping` for the correction's domain and
+normalisation. See :doc:`data_reduction/deadtime` for the correction's domain and
 signed coefficients. Compare the raw and processed traces before fitting.
 
 .. image:: /_generated/screenshots/bunching_comparison.png
@@ -208,7 +208,7 @@ ratio derivatives give
 Deadtime correction changes the count values while retaining measured counting
 variance, or explicitly supplied independent variance. Coefficients and frame
 exposure are fixed; their uncertainty and physical deadtime-induced correlations
-are excluded. See :doc:`detector_grouping` for the convention and limitations.
+are excluded. See :doc:`data_reduction/deadtime` for the convention and limitations.
 
 Background is subtracted from the grouped count histograms before the pair
 formula is evaluated. The value retains the same alpha convention. Error

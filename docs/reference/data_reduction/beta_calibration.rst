@@ -259,5 +259,5 @@ Without ``--fit-beta`` the request fixes beta at one, without a fitted error or
 alpha/beta correlation. Applying the captured record replaces both coefficient
 policies, including fixed beta one, and retains their common full covariance
 and conditional error meaning in the workflow workdir. See
-:doc:`../agent_workflow` for source-period and envelope options. Reduced-signal
+:doc:`../cli` for source-period and envelope options. Reduced-signal
 errors retain the existing conditional counting convention.

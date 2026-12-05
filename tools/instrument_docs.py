@@ -574,6 +574,15 @@ def generate_review_pages(app, config):
         )
 
 
+def prioritize_review_pages(app, env, docnames):
+    """Read generated instrument review pages first so their SVG diagrams exist for callers."""
+    directory = app.config.instrument_review_directory
+    if directory is None:
+        return
+    prefix = Path(directory).as_posix().strip("/") + "/"
+    docnames.sort(key=lambda name: not name.startswith(prefix))
+
+
 def setup(app):
     from docutils import nodes
     from docutils.parsers.rst import Directive
@@ -602,6 +611,7 @@ def setup(app):
 
     app.add_config_value("instrument_review_directory", None, "env", types=(str, type(None)))
     app.connect("config-inited", generate_review_pages)
+    app.connect("env-before-read-docs", prioritize_review_pages)
     app.add_directive("instrument-profile", InstrumentProfileDirective)
     return {"parallel_read_safe": False, "parallel_write_safe": True}
 

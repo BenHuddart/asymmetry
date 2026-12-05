@@ -19,9 +19,9 @@ grouping payload (see :doc:`/reference/detector_grouping`) and is
 what :func:`asymmetry.core.io.load` returns for raw-histogram files.
 The :class:`~asymmetry.core.data.logbook.Logbook` collects multiple
 runs into a searchable, tag-filterable run table (see
-:doc:`/reference/logbook`), and the instrument-geometry classes below
-define the detector banks and preset groupings for the supported
-spectrometers.
+:doc:`/reference/logbook`). Instrument-geometry layouts and resolution
+helpers live in :doc:`instruments`, and synthetic-run simulation and pull
+diagnostics live in :doc:`simulate`.
 
 Dataset
 -------
@@ -97,107 +97,6 @@ semantics and :ref:`temperature-selection-example` for a synthetic example.
 
 .. autofunction:: asymmetry.core.workflow.select_logged_temperature
 
-Instrument geometry
--------------------
-
-.. autoclass:: asymmetry.core.instrument.DetectorSegment
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: asymmetry.core.instrument.BankLayout
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: asymmetry.core.instrument.GroupDefinition
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: asymmetry.core.instrument.PresetGrouping
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: asymmetry.core.instrument.ReferenceArrow
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: asymmetry.core.instrument.InstrumentLayout
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: asymmetry.core.instruments.geometry.BeamDirection
-   :members:
-
-.. autoclass:: asymmetry.core.instruments.geometry.ViewOrientation
-   :members:
-
-.. autoclass:: asymmetry.core.instruments.geometry.BeamProjection
-   :members:
-
-.. autofunction:: asymmetry.core.instruments.geometry.project_beam
-
-.. autofunction:: asymmetry.core.instruments.numbering.numbering_template
-
-.. autoclass:: asymmetry.core.instruments.numbering.NumberingSlot
-   :members:
-
-.. autofunction:: asymmetry.core.instrument.get_instrument_layout
-
-.. autofunction:: asymmetry.core.instrument.detect_instrument
-
-.. autofunction:: asymmetry.core.instruments.resolution.resolve_instrument
-
-.. autoclass:: asymmetry.core.instruments.resolution.RecordedInstrumentChoice
-   :members: to_dict, from_dict
-
-.. autofunction:: asymmetry.core.instruments.resolution.choice_for_layout
-
-.. autofunction:: asymmetry.core.project.profiles.choose_instrument_for_run
-
-Simulation
-----------
-
-Synthetic-run generation and statistics degradation (see
-:doc:`/reference/simulation`): Poisson draws of expected per-detector
-counts from an instrument template — a loaded run or a built-in idealised
-instrument — exact binomial thinning of measured runs, per-group amplitude
-and phase simulation, and the promoted screenshot-archetype builders.
-
-.. automodule:: asymmetry.core.simulate
-   :members:
-   :undoc-members:
-
-Archetype presets
-~~~~~~~~~~~~~~~~~~
-
-One-click textbook archetypes (generic Kubo–Toyabe, EuO T-scan, F-μ-F, YBCO)
-that generate badged synthetic runs through the simulate pipeline.
-
-.. automodule:: asymmetry.core.simulate_presets
-   :members:
-   :undoc-members:
-
-Pull-distribution diagnostic
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Simulate and refit under an explicit ideal-count experiment, retaining seeds,
-outcomes, source/synthetic recipes, and descriptive usable-subset pulls.
-
-.. automodule:: asymmetry.core.pull_diagnostic
-   :members:
-   :undoc-members:
-
-.. automodule:: asymmetry.core.pull_request
-   :members: PullRequest, make_pull_request
-
-.. automodule:: asymmetry.core.pull_refit
-   :members: EngineRefit, PullFitInput
-
 .. _physical-constants-api:
 
 Physical constants
@@ -253,14 +152,6 @@ Ratio validity
 .. autoclass:: asymmetry.core.data.ratio_validity.RatioValidity
    :no-members:
    :no-special-members:
-
-Instrument
-----------
-
-.. autodata:: asymmetry.core.instrument.INSTRUMENT_NAMES
-   :no-value:
-
-.. autofunction:: asymmetry.core.instrument.instrument_choices_for
 
 Global fit studies
 ------------------

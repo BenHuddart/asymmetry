@@ -132,7 +132,7 @@ For a narrative introduction rather than isolated definitions, read the
       The short interval after a detected event during which a detector cannot
       register a second one, which suppresses counts at high rate. Asymmetry
       corrects for dead time during reduction, using the values recorded
-      alongside the detector grouping; see :doc:`/reference/detector_grouping`.
+      alongside the detector grouping; see :doc:`/reference/data_reduction/deadtime`.
 
    good-bin range
       The span of time bins retained for analysis — after t0 and before the
@@ -155,7 +155,7 @@ For a narrative introduction rather than isolated definitions, read the
       A spectral estimator that reconstructs the frequency spectrum as the least
       structured distribution consistent with the data, giving sharper lines
       than a plain Fourier transform on short or noisy records. See
-      :doc:`/reference/fourier_analysis`.
+      :doc:`/reference/maxent`.
 
    penetration depth
       The length :math:`\lambda` over which a magnetic field is screened at the
