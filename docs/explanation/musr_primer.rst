@@ -61,6 +61,34 @@ time evolution of the spin polarisation as the **asymmetry** between the groups
 (:doc:`/getting_started/key_concepts`). The asymmetry is proportional to the muon
 spin polarisation function :math:`P(t)`, the quantity that carries the physics.
 
+Measurements are made at either a **pulsed** or a **continuous (CW)** muon
+source, which sets the usable time window and background behaviour:
+
+* At a **pulsed source** (for example, the ISIS 50 Hz / 20 ms synchrotron cycle
+  — 4 pulses in 5, or 40 Hz average, on Target Station 1), an intense ~70 ns
+  muon burst arrives on each extracted pulse (beam-on duty factor
+  :math:`\sim 3.5\times10^{-6}` per single pulse at 50 Hz), while a 32 μs
+  data-acquisition gate gives a DAE gate duty factor of
+  :math:`1.6\times10^{-3}` at 50 Hz (:math:`1.28\times10^{-3}` at 40 Hz) — the
+  fraction of a stationary uncorrelated room/cosmic accidental rate recorded
+  per wall-clock second (a direct comparison to a CW measurement also depends on
+  trigger exposure and rates).
+  High-frequency precession attenuation is governed by the pulse arrival-time
+  distribution (not the repetition period or duty factor), and prompt
+  target-strike radiation and beam positrons between proton impact and muon
+  arrival can contaminate pre-:math:`t_0` bins, while the low uncorrelated
+  background allows relaxation to be followed out to 20–32 μs.
+* At a **continuous source** (such as PSI or TRIUMF), muons arrive one at a
+  time and are timed individually with sub-nanosecond resolution. An electronic
+  **pileup-rejection veto** (for example, an ~8–10 μs veto window around each
+  arrival) discards overlapping muon events; that veto interval is distinct
+  from both the recorded histogram stop time and the usable signal-to-background
+  time range (which is often ~8–10 μs as uncorrelated accidentals grow relative
+  to the decaying muon signal). Pre-:math:`t_0` bins often provide a flat
+  accidental level (evidenced legacy LEM/ROOT layouts separate raw
+  pileup-rejected ``NPP`` banks from post-pileup-corrected ``PPC`` banks; see
+  :doc:`/reference/data_reduction/backgrounds`).
+
 Static and dynamic fields
 -------------------------
 

@@ -333,7 +333,8 @@ def test_gui_source_keeps_acquired_or_mapped_set_identity(qapp, period, mapped):
     _wait_until(lambda: section._tasks.active_count == 0)
     identity = f"Mapped set {period}" if mapped else f"Period {period}"
     assert section._note_label.text().startswith(identity)
-    assert f"{direct.selected.n_bins_used} packed bins used" in section._note_label.text()
+    assert f"{direct.selected.n_bins_used} bins used" in section._note_label.text()
+    assert "packed bins used" not in section._note_label.text()
     assert "first-order errors" in section._note_label.text()
     section.shutdown()
 
@@ -581,3 +582,40 @@ def test_repaired_source_count_request_ignores_old_curve_failure(qapp):
     finally:
         dialog._clear_dirty()
         dialog.close()
+
+
+@pytest.mark.parametrize(
+    ("method", "relaxing", "expected_unit"),
+    [
+        ("diamagnetic", False, "packed bins used"),
+        ("general", True, "bins used"),
+        ("ratio", False, "bins used"),
+    ],
+)
+def test_quick_method_summary_labels_packed_bins_only_for_diamagnetic(
+    qapp, method, relaxing, expected_unit
+):
+    from docs.screenshots.data.calibration import calibration_control
+
+    data = calibration_control(relaxing=relaxing)
+    profile = profile_from_payload(
+        data.run.grouping, "quick", profile_fingerprint_for_run(data.run)
+    )
+    section = AlphaSectionWidget()
+    try:
+        section.configure(
+            datasets=[data],
+            selected_run_number=data.run_number,
+            context_provider=lambda: lambda slot, dataset: (profile, None),
+        )
+        section._method_combo.setCurrentIndex(section._method_combo.findData(method))
+        section._on_estimate()
+        _wait_until(lambda: section._tasks.active_count == 0)
+        outcome = section.pending()["single"]
+        assert outcome.alpha is not None, outcome.message
+        note = section._note_label.text()
+        assert f" · {outcome.selected.n_bins_used} {expected_unit} · " in note
+        if method != "diamagnetic":
+            assert "packed bins used" not in note
+    finally:
+        section.shutdown()

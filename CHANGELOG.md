@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Report `{n} bins used` for unpacked **Decay balance** and **Count ratio ΣF/ΣB** calibrations
+  (reserving `{n} packed bins used` for **Diamagnetic**) and complete data-reduction equations and comparisons.
+
 - Clarify instrument review pages and SVGs with preset legends, active-vs-context
   styling, unverified beamline tags, MuSR's 90° LF/TF notes, and a reviewer checklist.
 

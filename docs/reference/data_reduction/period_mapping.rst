@@ -116,16 +116,19 @@ See :doc:`backgrounds` for the selection and uncertainty contract.
 Compared with other programs
 ----------------------------
 
-WiMDA 1.326 pools mapped raw counts before correcting the resulting set.
-Asymmetry corrects acquired constituents before pooling, following the order
-of Mantid's documented per-workspace ``MuonPreProcess``. musrfit 1.12.1 also
+WiMDA 1.326 maps acquired periods into red/green count sets and forms one
+pooled-count G+R ratio, as does Asymmetry; the recorded unity-correction
+controls do not establish WiMDA's deadtime-correction order for nonzero
+coefficients. Asymmetry corrects acquired constituents before pooling,
+following the order of Mantid 6.16.1's documented per-workspace
+``MuonPreProcess``. musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) also
 corrects selected histogram contributions before grouping, and its grouping
 and ADDRUN support whole-bin timing shifts. Asymmetry also checks compatible
 native widths and common observed support for the requested combination;
 a failed combination leaves individual observations available. These are selection
 and operation comparisons, not equivalence of exposure or error models.
-WiMDA's G+R forms one pooled-count ratio, as does Asymmetry. In Mantid,
-``MuonPairingAsymmetry`` pools ``SummedPeriods`` before taking the ratio.
+In Mantid 6.16.1, ``MuonPairingAsymmetry`` pools ``SummedPeriods`` before
+taking the ratio.
 With equal-total 20% and 80% inputs, G+R is 50% and G−R is 60%. Unequal totals
 do not generally give the arithmetic mean. One group-background operation acts
 on pooled G+R, including Manual levels in the requested observation's count
@@ -136,13 +139,17 @@ G−R keeps separate set preparation and independent marginal variance addition.
 **References**
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022). —
+  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) —
   photoexcitation and RF alternating-frame acquisition.
-- F\. L. Pratt, Physica B **289–290**, 710 (2000).
-
-- `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`_.
-- Mantid, `MuonPreProcess v1 <https://docs.mantidproject.org/nightly/algorithms/MuonPreProcess-v1.html>`_
-  and `LoadAndApplyMuonDetectorGrouping v1 <https://docs.mantidproject.org/nightly/algorithms/LoadAndApplyMuonDetectorGrouping-v1.html>`_
-  (6.16 development documentation).
-- musrfit, `User manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (1.12.1).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
+- Mantid 6.16.1, `MuonPreProcess v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`_,
+  `LoadAndApplyMuonDetectorGrouping v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/LoadAndApplyMuonDetectorGrouping-v1.html>`_,
+  and `MuonPairingAsymmetry v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPairingAsymmetry-v1.html>`_.
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).

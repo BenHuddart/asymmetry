@@ -130,6 +130,22 @@ with their original results.
 Source decisions before restoration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+Supported fresh reductions retain the whole-file content identity **when
+available at acquisition** for each acquired input (sample, reference,
+calibration, and ordered signed constituents, each with its own source facts
+and period selections); if capture is unavailable at load (for example, a
+built-in read whose file stability could not be established), the reduction
+retains unknown source identity and reopens unverified. A retained
+reference cache supplies its captured identity with its counts; a new hash of
+its path is never attached to those cached observations, and legacy recipes or
+frozen calibrations are never backfilled from today's files. The publishable
+recipe projection retains these digests and interpretation facts while omitting
+local locators and diagnostic prose. Byte equality establishes source content
+only, independently of sampled-observation, scientific-computation, noise, or
+calibration identity; a content digest alone neither alters numerical recipe
+identity nor certifies physical validity (see :doc:`/api/io` for explicit
+content comparison and cancellation).
+
 The **Opening Project** worker displays **Verifying project sources…** and remains
 cancellable. Byte-identical sources, including relocated files, continue normally.
 Verification hashes the complete file and compares file identity, size, modification
@@ -146,10 +162,12 @@ reference inputs affected by the decision:
   inputs. A project does not store raw detector arrays or ordinary reduced arrays;
   a saved fit summary cannot reconstruct missing historical observations.
 * **Accept Replacement** updates the listed current input expectations to the
-  observed bytes and recomputes supported current observations using the recorded
-  requests. It does not refit models, rerun calibration, or disable a requested
-  correction. Saved fits, series, constraints, calibration records, and effective
-  recipes retain their original source context, even when sampled arrays coincide.
+  observed bytes and recomputes supported current observations through the same
+  reduction operations using the recorded requests. It never substitutes changed
+  bytes for arrays that were not saved, and does not refit models, rerun
+  calibration, or disable a requested correction. Saved fits, series,
+  constraints, calibration records, and effective recipes retain their original
+  source context, even when sampled arrays coincide.
 * **Cancel** retains the outgoing session, unsaved work, project path, and tabs
   before restoration starts.
 

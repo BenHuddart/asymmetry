@@ -342,16 +342,14 @@ Asymmetry's rational calibration agrees on these noiseless inputs within
 Mantid fits the transformed regression, so noisy-data estimator equivalence is
 not asserted.
 
-**WiMDA** preserves negative coefficients through NeXus and calibration-text loading,
-manual input, and the standard ISIS correction path. Its uniform estimate
-pools early-time detector observations before fitting; its per-detector
-calibration fits detectors separately. Both retain signed fit
-results. Its dedicated fitting mean differs from Asymmetry's rational mean.
-No binary numerical agreement or behaviour of the optional extended correction
-models is established here. The public manual describes the
-workflows [wimda_deadtime]_. See :doc:`/explanation/comparison` for the bounds of
-these comparisons. See :ref:`comparison-deadtime-calibration` for estimator
-and uncertainty distinctions, including Mantid and the compared musrfit option.
+**WiMDA** (original manual v1.2, Sec. 5.9 and Appendix B [wimda_deadtime]_)
+describes per-detector file/manual deadtime correction, calibration-file
+loading, and uniform and individual calibration workflows. Those manual
+descriptions do not establish WiMDA 1.326's signed-coefficient acceptance,
+detailed fitting objective, pooling rules, or binary numerical agreement. See
+:doc:`/explanation/comparison` for the bounds of these comparisons and
+:ref:`comparison-deadtime-calibration` for estimator and uncertainty
+distinctions, including Mantid 6.16.1 and musrfit 1.12.1.
 
 .. image:: /_generated/screenshots/signed_deadtime.png
    :alt: Deadtime card showing finite negative and positive manual coefficients
@@ -365,12 +363,18 @@ References
 .. [isis_silver] S\. Manolopoulos, RAL-TR-2004-013 (2004), p. 4,
    `instrument report <https://discovery.ucl.ac.uk/id/eprint/10081716/1/RAL-TR-2004-013%20mSR%20spectrometer%20upgrade.pdf>`__.
 .. [wimda_deadtime] F\. L. Pratt, WiMDA Manual, v1.2 (2005), Sec. 5.9 and Appendix B,
-   `author-hosted manual <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`__.
-.. [mantid_deadtime] Mantid 6.13.1 documentation,
-   `ApplyDeadTimeCorr v1 <https://docs.mantidproject.org/v6.13.1/algorithms/ApplyDeadTimeCorr-v1.html>`__
-   and `CalMuonDeadTime v1 <https://docs.mantidproject.org/v6.13.1/algorithms/CalMuonDeadTime-v1.html>`__.
+   `author-hosted manual <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`__
+   (WiMDA 1.326 overview: `shadow.nd.rl.ac.uk/wimda/ <https://shadow.nd.rl.ac.uk/wimda/>`__).
+.. [mantid_deadtime] Mantid 6.16.1 documentation,
+   `ApplyDeadTimeCorr v1 <https://docs.mantidproject.org/v6.16.1/algorithms/ApplyDeadTimeCorr-v1.html>`__
+   and `CalMuonDeadTime v1 <https://docs.mantidproject.org/v6.16.1/algorithms/CalMuonDeadTime-v1.html>`__.
 .. [mantid_deadtime_errors] Mantid 6.16.1 documentation,
    `ApplyDeadTimeCorr v1 <https://docs.mantidproject.org/v6.16.1/algorithms/ApplyDeadTimeCorr-v1.html>`__.
 .. [counting_uncertainty] S\. Pommé, R. Fitzgerald, and J. Keightley,
    Metrologia **52**, S3 (2015),
    `doi:10.1088/0026-1394/52/3/S3 <https://doi.org/10.1088/0026-1394/52/3/S3>`__.
+
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).

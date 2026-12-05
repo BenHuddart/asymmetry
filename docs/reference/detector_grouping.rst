@@ -555,12 +555,16 @@ An explicitly empty saved group map stays empty in the editor. Select a preset
 or define groups in **Detector Layout…**; opening the editor does not replace
 an authored empty or incomplete map with a half/half grouping.
 
-Grouped Fourier and MaxEnt signals share a time-zero reference over every
-authored group, including auxiliary groups that are not enabled for analysis.
-Exclusions do not move that reference. Empty, malformed, or missing channels
-in an auxiliary group make this shared spectral reference unavailable. Correct
-or remove the invalid group before computing grouped spectra; valid groups
-retain their common alignment and time window.
+Grouped Fourier and MaxEnt signals share a time-zero reference over the
+effective channels of every authored group, including auxiliary groups that are
+not enabled for analysis. Detector exclusions are subtracted before that shared
+reference :math:`t_0` is computed (``group_reference_t0``), so excluding a
+detector — for instance the channel with the largest :math:`t_0` — can move the
+shared spectral reference :math:`t_0`. Empty, malformed, or out-of-range
+channels in an authored auxiliary group (or exclusions that leave no remaining
+detectors across all groups) make this shared spectral reference unavailable.
+Correct or remove the invalid group before computing grouped spectra; valid
+groups retain their common alignment and time window.
 
 
 The grouping payload stores:
@@ -1018,28 +1022,30 @@ Compared with other programs
 ----------------------------
 
 Asymmetry uses unique acquired-channel membership and requires disjoint,
-nonempty effective F/B pairs for its independent-count model. musrfit permits
-repeated and overlapping selections in the compared paths; Mantid rejects
-identical pairs but accepts partial overlap. Reuse across separate projections
-remains supported. See :ref:`comparison-membership` for versions, matched count
-comparisons, and uncertainty limits.
+nonempty effective F/B pairs for its independent-count model. musrfit 1.12.1
+permits repeated and overlapping selections in the compared paths; Mantid
+6.16.1 ``MuonPairingAsymmetry`` rejects identical pairs but accepts partial
+overlap. Reuse across separate projections remains supported. See
+:ref:`comparison-membership` for versions, matched count comparisons, and
+uncertainty limits.
 
-The executed musrfit comparison covers whole-bin alignment; Mantid
+The executed musrfit 1.12.1 comparison covers whole-bin alignment; Mantid 6.16.1
 also offers coordinate-preserving and common-grid operations. The selected exact
 origin, residuals, common observed support, and inclusive window contract are
 defined above; :ref:`comparison-timing` and :ref:`comparison-psi-intervals`
 state the versioned comparisons and explain the different defaults.
 
 For NeXus physical good times, the matched Mantid 6.16.1 crop and musrfit
-1.12.1 explicit-channel checks, fractional-timing difference, and documented WiMDA timing
-controls are described in :ref:`comparison-nexus-good-times`. Equal defaults
-are not implied by agreement on matched raw observations.
+1.12.1 explicit-channel checks, fractional-timing difference, and documented
+WiMDA (original manual v1.2, 2005) timing controls are described in
+:ref:`comparison-nexus-good-times`. Equal defaults are not implied by agreement
+on matched raw observations.
 
 Stored and one-shot coefficients remain fixed; enabled automatic policies use
 current inputs. See :ref:`comparison-calibration-policies` for the distinctions
-from WiMDA's explicit Estimate, Mantid's AlphaCalc, and musrfit configuration.
-The operation order and dependencies are illustrated in
-:doc:`/explanation/reduction_pipeline`.
+from WiMDA 1.326's explicit Estimate, Mantid 6.16.1's ``AlphaCalc``, and
+musrfit 1.12.1 configuration. The operation order and dependencies are
+illustrated in :doc:`/explanation/reduction_pipeline`.
 
 Background correction
 ----------------------

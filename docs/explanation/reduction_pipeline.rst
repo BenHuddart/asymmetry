@@ -33,8 +33,97 @@ passes through.
 The full reduction sequence
 ---------------------------
 
-The diagram connects all the branches. The sections below explain their
+The diagram connects all the branches. The table below summarises the nine
+stages of the standard count-to-asymmetry reduction in order, linking each
+stage to its full reference specification, and the sections that follow explain
 selected time intervals, uncertainties, and recorded settings in more detail.
+
+.. list-table:: Nine-stage mathematical reduction summary
+   :header-rows: 1
+   :widths: 6 22 48 24
+
+   * - Step
+     - Stage
+     - Operation and equation
+     - Reference
+   * - 1
+     - Acquisition & selection
+     - Select run histograms :math:`N_{d,k}` with native bin width :math:`w`,
+       file time-zero :math:`n_d^{\mathrm{file}}` (and optional exact
+       :math:`T_{0,d}^{\mathrm{file}}`), and independent variance
+       :math:`v_{d,k}=N_{d,k}` (or supplied ``count_variance``).
+     - :doc:`/reference/loading_data`
+   * - 2
+     - Period mapping
+     - Resolve acquired periods into Red/Green sets with per-period exposure
+       and facts retained, select the period operation, and establish common
+       native support for combined modes (G+R pools prepared counts before
+       Step 7; G−R prepares Red and Green separately through Step 9 and
+       subtracts :math:`A_G - A_R` afterwards).
+     - :doc:`/reference/data_reduction/period_mapping`
+   * - 3
+     - Detector exclusion
+     - Remove excluded channel ordinals :math:`E` from authored groups
+       :math:`F, B`; independent F/B pairs require disjoint non-empty
+       :math:`F\setminus E` and :math:`B\setminus E`.
+     - :doc:`/reference/data_reduction/detector_exclusion`
+   * - 4
+     - Time-zero & alignment
+     - Resolve policy effective anchors :math:`n_i` (**From file**, **Manual**,
+       or **Auto-detect**) over selected channels :math:`S` with
+       :math:`c=\max_{i\in S}n_i`, leading crop
+       :math:`L=\max(0,\max_{i\in S}(c-n_i))`, raw-to-local index
+       :math:`r=k+c-n_i-L` (inverse :math:`k_i(r)=r-c+n_i+L`), and centre
+       timestamp :math:`t_r=(r+\tfrac{1}{2})w - T_0`.
+     - :doc:`/reference/data_reduction/t0_search`
+   * - 5
+     - Per-detector deadtime
+     - Invert the non-paralysable model per required detector and raw bin,
+       :math:`C_{d,k}=N_{d,k}/[1-N_{d,k}\tau_d/(wN_{\mathrm{frames}})]`
+       (occupancy :math:`<1`), retaining measured/supplied variance
+       :math:`v_{d,k}`.
+     - :doc:`/reference/data_reduction/deadtime`
+   * - 6
+     - Detector grouping
+     - Sum each detector's inverse-mapped raw bins
+       :math:`k_d(r)=r-c+n_d+L` over common observed support:
+       :math:`F_r=\sum_{d\in F\setminus E}C_{d,\,k_d(r)}`,
+       :math:`V_{F,r}=\sum_{d\in F\setminus E}v_{d,\,k_d(r)}` (and identically
+       for :math:`B_r, V_{B,r}`).
+     - :doc:`/reference/detector_grouping`
+   * - 7
+     - Group background
+     - Subtract one mutually exclusive mode on grouped counts to form prepared
+       bin counts :math:`c_{F,r}` and independent bin variances :math:`v_{F,r}`
+       (and :math:`c_{B,r}, v_{B,r}`): **Range average**
+       (:math:`c_{F,r}=F_r-\bar{F}_W`, :math:`v_{F,r}=V_{F,r}`), **Tail fit**
+       (:math:`c_{F,r}=F_r-w\hat{p}_2` via Poisson MLE, with
+       :math:`v_{F,r}=\hat\mu_{F,r}` inside the fit window when raw Poisson
+       variance is used), **Fixed values** (:math:`c_{F,r}=F_r-b_F`,
+       :math:`v_{F,r}=V_{F,r}`), or **Background run**
+       (:math:`c_{F,r}=F_r-sF_{\mathrm{ref},r}`,
+       :math:`v_{F,r}=V_{F,r}+s^2V_{\mathrm{ref},r}`); range and tail modes also
+       retain shared-level variance :math:`\sigma_{\theta,F}^2` and raw-bin
+       covariance :math:`\kappa_{F,r}=\operatorname{cov}(F_r,\hat\theta_F)`.
+     - :doc:`/reference/data_reduction/backgrounds`
+   * - 8
+     - Counts-first binning
+     - Within the inclusive good-bin window, sum counts and full variance over
+       each output bin :math:`I` of :math:`m` raw bins:
+       :math:`F_I=\sum_{r\in I}c_{F,r}`,
+       :math:`V_{F,I}=\sum_{r\in I}v_{F,r}+m^2\sigma_{\theta,F}^2-2m\sum_{r\in I}\kappa_{F,r}`
+       (and identically for :math:`B_I,V_{B,I}`), stamped at the midpoint of
+       contributing native centres.
+     - :doc:`/reference/data_reduction/binning`
+   * - 9
+     - Asymmetry & α/β balance
+     - Form :math:`A_I=(F_I-\alpha B_I)/(\beta F_I+\alpha B_I)` (×100 in
+       percent APIs) with conditional variance
+       :math:`\sigma_{A,I}^2=\alpha^2(1+\beta)^2(B_I^2V_{F,I}+F_I^2V_{B,I})/(\beta F_I+\alpha B_I)^4`;
+       for G−R, subtract the two independently binned period ratios
+       :math:`A_G - A_R` after this step.
+     - :doc:`/reference/data_reduction/alpha_calibration`,
+       :doc:`/reference/data_reduction/beta_calibration`
 
 An explicitly selected :ref:`ordinary double-pulse time response
 <ordinary-time-response>` acts on the fitted prediction after reduction. It
@@ -109,16 +198,16 @@ Compared with other programs
 
 musrfit 1.12.1 declares sources, grouping, timing, packing, and calibration in its
 explicit analysis configuration; see its `user manual
-<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_. Mantid records applied
+<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_. Mantid 6.16.1 records applied
 algorithms and properties in workspace history and can `generate a Python script
-<https://docs.mantidproject.org/nightly/algorithms/GeneratePythonScript-v1.html>`_.
+<https://docs.mantidproject.org/v6.16.1/algorithms/GeneratePythonScript-v1.html>`_.
 That operation record is distinct from saved processed data and from the availability
 of external inputs needed for replay. WiMDA 1.326 annotates reduced exports with
 grouping and correction settings; its `overview and manual
 <https://shadow.nd.rl.ac.uk/wimda/>`_ describe the broader workflow. These are
 configuration and annotation comparisons, without a claim of numerical equivalence
-or identical identity guarantees. The Mantid comparison uses its public history
-documentation, without a matched native execution.
+or identical identity guarantees. The Mantid comparison uses its public 6.16.1
+history documentation, without a matched native execution.
 
 Asymmetry also checks that its captured recipe has a stable canonical numerical
 identity. Dictionary order, local source paths, and display labels do not affect
@@ -392,10 +481,14 @@ for the bounded reuse checks, reference comparisons, and repair paths.
 * S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
   An Introduction* (Oxford University Press, Oxford, 2022).
 * F\. L. Pratt, Physica B **289–290**, 710 (2000),
-  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_.
-* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012),
-  `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
-* `Mantid muon reduction tutorial
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
+* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+* Mantid 6.16.1, `GeneratePythonScript v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/GeneratePythonScript-v1.html>`_;
+  `Mantid v6.9.0 muon reduction tutorial
   <https://docs.mantidproject.org/v6.9.0/tutorials/muon_GUI_course/basics_of_data_reductions.html>`_.
 
 Pulse response belongs to prediction
@@ -430,32 +523,15 @@ Conditional fit errors exclude source/selection uncertainty. Apply transfers
 coefficients and a frozen source record while retaining target timing and its
 ordinary-fit/Fourier response; see :ref:`alpha-calibration`.
 
-Captured acquisition content
------------------------------
+Persistence and reopening
+-------------------------
 
-Supported fresh reductions capture the whole-file content identity available
-with each acquired input. Sample, reference, calibration, and ordered signed
-constituents retain their own source facts and period selections. A retained
-reference cache supplies its captured identity with its counts; a new hash of its
-path is never attached to those cached observations. Legacy recipes and frozen
-calibrations are not completed by consulting today's files.
-
-The publishable recipe projection retains these digests and interpretation facts
-while omitting local locators and diagnostic prose. Whole-file identity records
-bytes, independently of the sampled-observation and scientific-computation
-identities. A content digest alone does not change sampled-observation identity
-or numerical recipe identity. It supplies neither covariance nor a claim of physical validity.
-See :doc:`/api/io` for explicit content comparison and cancellation.
-
-
-Verified reopening and new observations
----------------------------------------
-
-Project reopening verifies current acquisition candidates before application.
-Byte equality establishes source content only, independently of observation,
-computation, noise, or calibration identity. Known changed current inputs require
-**Open History Only**, **Accept Replacement**, or **Cancel**; legacy unknowns
-remain loadable and unverified. Replacement recomputes supported current
-observations through the same reduction operations while preserving historical
-fit and calibration expectations. It never substitutes changed bytes for arrays
-that were not saved. See :doc:`/reference/project_files`.
+Supported reductions retain the whole-file acquisition content identity
+**when available at acquisition** alongside their effective recipes so that
+saved ``.asymp`` projects can verify source inputs on reopen and handle changed
+files explicitly; if content capture is unavailable at load (including a
+built-in read whose stability could not be established), the reduction succeeds
+with unknown source identity and reopens unverified. See
+:doc:`/reference/project_files` for acquisition-content capture, publishable
+recipe projections, and the reopening decision workflow, and :doc:`/api/io`
+for explicit content comparison and cancellation.

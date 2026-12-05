@@ -21,7 +21,30 @@ export function traceRoute(result, deadtime, background, fourierSource) {
     steps.push(...destinations[result].steps);
   }
   const unavailable = result === "countfit" && background === "reference";
-  return {steps, unavailable};
+  const skippedNotes = [];
+  if (result === "countfit") {
+    if (background === "estimated") {
+      skippedNotes.push({
+        step: "background",
+        reason: "Grouping background subtraction is skipped: count-domain fits do not subtract Grouping background counts, instead fitting flat accidental levels in the count model while still checking active Grouping background windows for compatibility (and extending deadtime support over them).",
+      });
+    }
+    skippedNotes.push({
+      step: "bin",
+      reason: "Asymmetry ratio binning is skipped: count-domain fits operate directly on grouped detector counts using their own fixed count packing rather than forming a binned F/B asymmetry.",
+    });
+  } else if (result === "fourier" && fourierSource !== "ratio") {
+    skippedNotes.push({
+      step: "bin",
+      reason: "Asymmetry ratio binning is skipped: grouped Fourier transforms operate on uniform, lifetime-corrected detector-group signals rather than on variable-binned F/B asymmetry.",
+    });
+  } else if (result === "maxent") {
+    skippedNotes.push({
+      step: "bin",
+      reason: "Asymmetry ratio binning is skipped: maximum-entropy reconstruction operates on uniform, lifetime-corrected detector-group signals rather than on binned F/B asymmetry.",
+    });
+  }
+  return {steps, unavailable, skippedNotes};
 }
 
 export function enhanceGuide(guide) {
@@ -55,6 +78,10 @@ export function enhanceGuide(guide) {
   const status = document.createElement("p");
   status.className = "reduction-status";
   status.setAttribute("role", "status");
+  const skipped = document.createElement("ul");
+  skipped.className = "reduction-skipped";
+  skipped.setAttribute("aria-label", "Skipped steps");
+  skipped.hidden = true;
   const overview = document.createElement("nav");
   overview.setAttribute("aria-label", "Reduction route");
   const route = document.createElement("ol");
@@ -85,7 +112,7 @@ export function enhanceGuide(guide) {
   controls.append(showAll);
   const interaction = document.createElement("div");
   interaction.className = "reduction-interaction";
-  interaction.append(controls, status, overview, pager);
+  interaction.append(controls, status, skipped, overview, pager);
   guide.prepend(interaction);
   guide.append(context);
   guide.classList.add("reduction-enhanced");
@@ -106,7 +133,7 @@ export function enhanceGuide(guide) {
     if (moveFocus) panels.get(key).querySelector(".rubric").focus();
   };
   const update = () => {
-    const {steps, unavailable} = traceRoute(result.value, deadtime.value === "on",
+    const {steps, unavailable, skippedNotes} = traceRoute(result.value, deadtime.value === "on",
       background.value, fourierSource.value);
     activeSteps = steps;
     fourierSource.parentElement.hidden = result.value !== "fourier";
@@ -114,6 +141,14 @@ export function enhanceGuide(guide) {
       ? "This combination is unavailable: fits to detector-group counts cannot use reference-run subtraction. Choose Off or a compatible non-reference method; the model fits its own accidental-background levels."
       : `${destinations[result.value].label} — ${steps.length} steps from detector counts. Select a step to read how it works.`;
     status.classList.toggle("reduction-unavailable", unavailable);
+    skipped.replaceChildren();
+    for (const note of skippedNotes) {
+      const item = document.createElement("li");
+      item.dataset.skippedStep = note.step;
+      item.textContent = note.reason;
+      skipped.append(item);
+    }
+    skipped.hidden = skippedNotes.length === 0;
     route.replaceChildren();
     alternatives.replaceChildren();
     buttons.clear();

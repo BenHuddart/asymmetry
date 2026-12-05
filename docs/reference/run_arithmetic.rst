@@ -234,7 +234,7 @@ count/variance controls and their limits.
 
 musrfit 1.12.1 distinguishes standalone ``addRun`` from fit-time ``ADDRUN``.
 The `musrfit manual
-<https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`_ documents histogram
+<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_ documents histogram
 addition and whole-bin timing shifts. Standalone file addition is distinct from the fit-time ADDRUN correction
 context; identical master-metadata policies are not established here. Matched correction-off fit-time ADDRUN
 controls agree on unit-addition values and interior asymmetry values formed
@@ -247,20 +247,20 @@ is independent of the primary run under shared authored intent. This unequal-fac
 case is a deliberate difference, not native numerical agreement.
 
 Mantid 6.16.1 `Scale v1
-<https://docs.mantidproject.org/nightly/algorithms/Scale-v1.html>`_ and `Plus v1
-<https://docs.mantidproject.org/nightly/algorithms/Plus-v1.html>`_ provide the
+<https://docs.mantidproject.org/v6.16.1/algorithms/Scale-v1.html>`_ and `Plus v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/Plus-v1.html>`_ provide the
 weighted-arithmetic analogue: multiplication scales errors and independent
 addition adds variances. `Minus v1
-<https://docs.mantidproject.org/nightly/algorithms/Minus-v1.html>`_ subtracts the
+<https://docs.mantidproject.org/v6.16.1/algorithms/Minus-v1.html>`_ subtracts the
 supplied quantity, so subtracting counts and subtracting asymmetries are
 different requests. Matched count/error controls reproduce the 50/90,
 supplied 30/74, and signed 190/405 examples, including counterpart WorkspaceGroup
 arithmetic. A workspace group alone does not declare acquired-period identity.
 `MuonPreProcess v1
-<https://docs.mantidproject.org/nightly/algorithms/MuonPreProcess-v1.html>`_
+<https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`_
 can correct each workspace before merging. Generic merge alone does not choose
 the correction order. `MergeRuns v1
-<https://docs.mantidproject.org/nightly/algorithms/MergeRuns-v1.html>`_ requires
+<https://docs.mantidproject.org/v6.16.1/algorithms/MergeRuns-v1.html>`_ requires
 matching instrument names, spectrum counts, and units for histogram inputs and
 supports configurable sample-log merging. Asymmetry deliberately uses the
 bounded known-role/unknown-assumption policy above rather than a name-only gate.
@@ -273,4 +273,14 @@ References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-- F\. L. Pratt, Physica B **289–290**, 710 (2000).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+- Mantid 6.16.1, `Scale v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Scale-v1.html>`_,
+  `Plus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Plus-v1.html>`_,
+  `Minus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Minus-v1.html>`_,
+  `MuonPreProcess v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`_,
+  and `MergeRuns v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MergeRuns-v1.html>`_.

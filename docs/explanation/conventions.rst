@@ -240,6 +240,29 @@ automatic packing, or likelihood switch is applied. Custom, rotated, and legacy
 curves without verified histogram classification keep strict Gaussian input
 validation; bare arrays do not acquire classification from sentinel values.
 
+.. note::
+
+   **Direct** ``FitEngine.fit_arrays`` **callers:** the low-level primitives
+   :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry` and
+   :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry_with_count_errors`
+   return bare NumPy arrays without ``RatioValidity`` metadata, assigning the
+   placeholder error of ``1.0`` fraction (``100`` percentage points after
+   scaling to percent) to zero-denominator and zero-first-order-variance bins.
+   Passed directly to :meth:`~asymmetry.core.fitting.engine.FitEngine.fit_arrays`,
+   those placeholder points still carry finite Gaussian weight
+   (:math:`1/100^2` in percent units).
+   :func:`~asymmetry.core.transform.asymmetry.ratio_with_count_errors` returns
+   full-length arrays alongside a ``RatioValidity`` object without dropping
+   invalid bins, and ``FitEngine.fit_arrays`` accepts no validity argument.
+   Direct ``fit_arrays`` callers must therefore mask ``time``, ``asymmetry``,
+   and ``error`` explicitly with ``validity.reasons == RatioReason.USABLE``
+   before fitting. Wrapping bare arrays in a
+   :class:`~asymmetry.core.data.dataset.MuonDataset` leaves
+   ``ratio_validity=None``, so placeholders would still enter Gaussian fits;
+   automatic omission requires either using a histogram-reduction path that
+   populates ``ratio_validity`` or attaching the returned ``RatioValidity``
+   explicitly to the ``MuonDataset``.
+
 A corrected zero group count can retain positive variance and a usable error.
 For raw :math:`F=5,B=10` with a fixed forward background of 10, the corrected
 counts are :math:`-5,10` with variances :math:`5,10`, giving :math:`A=-3` and

@@ -17,11 +17,37 @@ alone does not calibrate its contribution.
 Subtracting a count-rate background matters because the asymmetry is a ratio:
 a flat rate :math:`\eta` added to both groups pulls :math:`A(t)` toward zero
 by a factor that grows as :math:`e^{t/\tau_\mu}` relative to the muon signal.
-At a continuous source (PSI, TRIUMF) the uncorrelated rate is significant and
-limits useful data to roughly 8 μs; at a pulsed source (ISIS) the beam duty
-factor of about :math:`1.6\times10^{-3}` suppresses it to nearly nothing —
-but "nearly nothing" can still matter when fitting weak relaxation out to
-20–32 μs, which is exactly the regime pulsed sources exist for.
+At a continuous (CW) source (PSI, TRIUMF), muons arrive one at a time and an
+electronic **pileup-rejection veto** (for example, an ~8–10 μs veto interval
+around each muon arrival) discards events when a second muon enters the veto
+gate. The pileup veto interval, the recorded histogram stop time, and the
+usable signal-to-background time range (often around 8–10 μs where
+uncorrelated accidentals begin to dominate the decaying muon signal) are
+distinct quantities. On evidenced legacy LEM/ROOT alternative-bank layouts
+(not every PSI ROOT instrument — for instance, GPS uses combined/split readout
+banks), **NPP** (*no post-pileup*) histograms store the standard
+pileup-rejected acquisition counts modelled as raw Poisson observations,
+whereas **PPC** (*post-pileup-corrected*) histograms are already processed for
+post-pileup events so their bin statistics are no longer raw Poisson; NPP and
+PPC banks must not be combined as independent observations (nor may PPC banks
+be fed as raw Poisson inputs to TF calibration). Whether a pre-:math:`t_0`
+interval is flat and signal-free remains a separate empirical check on the run
+itself. At a pulsed source (for example, the textbook ISIS synchrotron cycle at
+50 Hz with a 20 ms period — 4 pulses in 5, or 40 Hz average, to Target Station
+1 — and a 32 μs DAE acquisition gate), a stationary uncorrelated
+room/cosmic accidental rate accumulates throughout the open gate — so the **DAE
+gate duty factor** (:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}` at
+50 Hz, or :math:`1.28\times10^{-3}` at 40 Hz)
+sets the fraction of a stationary accidental rate recorded per wall-clock
+second (a full comparison against a CW experiment also depends on trigger
+exposure and count rates). Separately, the ~70 ns pulse width (a **beam-on duty
+factor** of :math:`\sim 70\,\text{ns}/20\,\text{ms} \approx 3.5\times10^{-6}`
+per single pulse, or :math:`\sim 7\times10^{-6}` for a double pulse) is not
+the live time for stationary accidentals, and high-frequency precession
+attenuation is governed by the pulse arrival-time distribution rather than by
+the repetition period or duty factor. Even this low pulsed-source background
+can matter when fitting weak relaxation out to 20–32 μs, which is exactly the
+regime pulsed sources exist for.
 
 The grouping dialog's **Background** selector chooses the mode per dataset;
 facility and instrument labels guide defaults and advice, rather than method access. The correction is
@@ -187,20 +213,54 @@ or separate ``background_ranges``. Choose bounds that lie within the observed
 aligned support; loading a file does not enable subtraction.
 
 With no authored interval, the automatic suggestion is ``int(0.1 * t0)`` through
-``int(0.6 * t0)``. A usable pre-t0 interval is often available at continuous
-sources. At ``t0=0`` no such default exists: the preview asks
-"Select an explicit background interval; no pre-t0 default is available."
-The method remains accessible and the file remains inspectable. Supply an interval
-only when the acquisition provides a suitable signal-free region.
+``int(0.6 * t0)``. A flat, signal-free pre-:math:`t_0` interval is often
+available on continuous-source runs (where the pileup-rejection gate isolates
+uncorrelated accidentals before the prompt peak, though flatness should still
+be inspected). On pulsed sources, pre-:math:`t_0` bins are generally unsuitable
+even when :math:`t_0 > 0`: prompt target-strike radiation turns on at
+**proton impact** on the production target rather than at muon arrival
+:math:`t_0` at the sample (while an upstream Cherenkov counter in the muon
+beamline provides the DAE common-start timing reference at ISIS) — so bins
+recorded before proton impact miss the post-impact step background, whereas
+bins between proton impact and muon arrival can already be contaminated by
+prompt target-strike radiation (gamma flash), relativistic beam positrons, and
+the finite leading edge of the muon pulse. In addition, for a **disjoint** (e.g. pre-:math:`t_0`) estimation window, any
+variance :math:`\sigma_\theta^2` in an estimated constant background adds
+:math:`+m^2\sigma_\theta^2` to the variance of a late-time bin merging
+:math:`m` raw bins (whereas an overlapping estimation window also introduces
+the :math:`-2m\sum\kappa_j` covariance term; see
+:ref:`background-count-uncertainty`). At
+``t0=0`` no automatic pre-:math:`t_0` default exists either: the preview asks
+"Select an explicit background interval; no pre-t0 default is available." The
+method remains accessible and the file remains inspectable; supply an interval
+only when the acquisition provides a suitable signal-free region, and prefer
+**Tail fit** for late-time pulsed-source background estimation.
 
 Every valid explicit interval is used exactly, including separate F/B bounds and
-values equal to the automatic suggestion. Only automatic defaults use the
-PSI/TRIUMF accelerator-period convention, rounded using native bin width before
-output merging. Defaults shorter than one period are not shortened. Inclusive
-endpoints and integer rounding do not imply exact whole-cycle exposure or removal
-of periodic-background bias. Pass ``metadata=run.metadata`` to histogram-level
-reduction APIs to resolve the facility; ``facility=""`` opts out of this default
-adjustment and a nonempty value overrides the metadata.
+values equal to the automatic suggestion. Only automatic pre-:math:`t_0`
+defaults receive cyclotron RF-period window trimming on native bins before
+output merging. For an automatic interval :math:`[a, b]`, native bin width
+:math:`w > 0`, and RF period :math:`T_{\mathrm{RF}} > 0`, Asymmetry computes
+
+.. math::
+
+   k = \left\lfloor \frac{(b - a)\,w}{T_{\mathrm{RF}}} \right\rfloor,
+   \qquad
+   \Delta n = \left\lfloor \frac{k\,T_{\mathrm{RF}}}{w} \right\rfloor,
+
+and shortens the automatic window to :math:`[a, a + \Delta n]` when
+:math:`\Delta n > 0` (leaving :math:`[a, b]` unchanged when :math:`\Delta n = 0`,
+i.e. when the default is shorter than one RF period). The established RF-period
+table remains separate from source classification: explicit PSI/``psi_format``
+hints use :math:`T_{\mathrm{RF}} = 0.01975\,\mu\text{s}`, TRIUMF uses
+:math:`0.04337\,\mu\text{s}`, and other labels (including instrument-only GPS
+and pulsed facilities) use :math:`0` (no trimming). A profile source
+classification does not enable RF trimming or alter explicit intervals or
+pulse-response requests. Inclusive endpoints and integer rounding do not imply
+exact whole-cycle exposure or complete removal of periodic-background bias. Pass
+``metadata=run.metadata`` to histogram-level reduction APIs to resolve the
+facility; ``facility=""`` opts out of this default adjustment and a nonempty
+value overrides the metadata.
 
 Declared range endpoints are inclusive acquisition-bin integers. The window
 must be ordered and contained in the aligned count record. For example,
@@ -245,12 +305,6 @@ this is an estimating objective; its uncertainty uses the supplied count
 variance through the estimator's linearised influence. The fitted rate is reported with its
 uncertainty, e.g. 0.23(11) counts/μs, and flagged when it is consistent
 with zero.
-
-The established automatic-range RF adjustment remains separate from source
-classification: instrument-only GPS keeps period zero, explicit PSI/``psi_format``
-hints retain 0.01975 μs, and TRIUMF retains 0.04337 μs. An explicit API
-``facility=""`` opts out. A profile source classification does not enable an
-additional RF adjustment or alter explicit intervals or pulse-response requests.
 
 This mode is useful for pulsed-source data analysed to long times. Persistent
 polarisation or another departure from the exponential-plus-flat model can
@@ -623,8 +677,17 @@ treats its points as independent and does not carry these shared components.
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012).
-- F\. L. Pratt, Physica B **289–290**, 710 (2000).
+- S\. R. Giblin *et al.*, Nucl. Instrum. Methods Phys. Res. A **751**, 70–78
+  (2014), `doi:10.1016/j.nima.2014.03.010
+  <https://doi.org/10.1016/j.nima.2014.03.010>`_.
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
+- Mantid 6.16.1, `Scale v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Scale-v1.html>`_
+  and `Minus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Minus-v1.html>`_.
 
 .. [Fisher1922] R\. A. Fisher, Philos. Trans. R. Soc. A **222**,
    309–368 (1922). `doi:10.1098/rsta.1922.0009 <https://doi.org/10.1098/rsta.1922.0009>`_.

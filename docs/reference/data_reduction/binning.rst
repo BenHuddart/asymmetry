@@ -285,12 +285,27 @@ Curves without raw counts
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 :meth:`MuonDataset.merge_curve_bins <asymmetry.core.data.dataset.MuonDataset.merge_curve_bins>`
-and :func:`~asymmetry.core.transform.rebin.merge_curve_bins` compute the mean
-of consecutive curve points. The dataset method propagates retained counting
-influences through the mean, preserving known shared acquisition and
-background-estimator noise. The array helper assumes independent inputs.
-Curve merging gives different values and uncertainties from counts-first
-reduction for sparse or background-subtracted counts. Workdir-stored curves,
+and :func:`~asymmetry.core.transform.rebin.merge_curve_bins` compute the
+**unweighted arithmetic mean** (not an inverse-variance weighted mean) of
+consecutive curve points. For each complete group of :math:`k` consecutive
+points,
+
+.. math::
+
+   \bar{t}_I = \frac{1}{k}\sum_{j=1}^{k} t_j, \qquad
+   \bar{A}_I = \frac{1}{k}\sum_{j=1}^{k} A_j, \qquad
+   \sigma_{\bar{A},I} = \frac{1}{k}\sqrt{\sum_{j=1}^{k}\sigma_j^2},
+
+where the error formula applies to independent inputs without retained counting
+noise; when :meth:`~asymmetry.core.data.dataset.MuonDataset.merge_curve_bins`
+carries retained counting influences, it propagates those influences through
+the same :math:`1/k` unweighted mean, preserving known shared acquisition and
+background-estimator noise. Because every point in a merged group receives
+equal weight :math:`1/k` regardless of its uncertainty, unweighted curve
+merging gives different values and uncertainties from both counts-first
+reduction (which sums counts before forming the ratio) and an inverse-variance
+weighted mean whenever counts are sparse, background-subtracted, or
+heteroscedastic. Workdir-stored curves,
 rotated-frame projections and unresolved custom/historical curves use this
 explicitly named curve operation.
 Single/global wizard merging instead uses counts-first preparation when the
@@ -302,12 +317,10 @@ before a subsequent merge; base, toolbar, and wizard factors compose once.
 
    coarse = dataset.merge_curve_bins(8)
 
-A factor of one returns a copy. A trailing partial group is dropped. The
-per-point uncertainty for independent inputs without retained noise is
-:math:`\sqrt{\sum\sigma^2}/factor`. Unknown correlations cannot be recovered
-from marginal errors alone. Values and uncertainties retain the input's fraction
-or percent scale, and timestamps are averaged. The raw acquisition record remains
-unchanged.
+A factor of one returns a copy. A trailing partial group is dropped. Unknown
+correlations cannot be recovered from marginal errors alone. Values and
+uncertainties retain the input's fraction or percent scale. The raw
+acquisition record remains unchanged.
 
 Notes
 -----
@@ -342,33 +355,34 @@ sparse-, or corrected-count error treatment.
 
 musrfit 1.12.1 (revision ``708f777b``, ROOT 6.40.04) uses integer packing for
 ordinary count/asymmetry fits; this is not the same two-knob nonuniform law.
-Matched interior count sums and means of native centre timestamps agree in
-controlled packing cases. Terminal selection and integer-t0 versus exact-t0
-coordinates must be matched separately; an observed terminal omission in that
-build is not reproduced by Asymmetry. See the `musrfit packing guide
-<https://musruser.psi.ch/Tutorial/Tutorial1.html>`_.
+In controlled summed-count packing cases, all exported interior groups agree in
+count sums and mean native centre timestamps (for example, all nine exported
+packing-four groups starting at raw bin 20 match, while the tenth complete
+group is not exported by that build). Separately, packed F/B ratios exhibit an
+unresolved first-point difference (so recorded F/B equivalence is scoped to
+``packing 1``); integer-t0 versus exact-t0 coordinates also follow each
+program's own convention and must be matched separately. See the `musrfit
+packing guide <https://musruser.psi.ch/Tutorial/Tutorial1.html>`_ and `musrfit
+user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+(edition V1.10.0).
 
-In Mantid, histogram `Rebunch
-<https://docs.mantidproject.org/nightly/algorithms/Rebunch-v1.html>`_ combines
-whole bins and retains a partial final group; `Rebin
-<https://docs.mantidproject.org/nightly/algorithms/Rebin-v1.html>`_ can redistribute
+In Mantid 6.16.1, histogram `Rebunch v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/Rebunch-v1.html>`_ combines
+whole bins and retains a partial final group; `Rebin v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/Rebin-v1.html>`_ can redistribute
 fractional overlaps and offers ``FullBinsOnly``. Histogram-centre coordinates
 identify the actual retained edges. These are distinct operations, not the
-same Variable/Constant error controls. This comparison uses the documented
-algorithms (reviewed Mantid 6.16 development); no matched native Variable or
+same Variable/Constant error controls. This comparison uses the Mantid 6.16.1
+algorithm documentation; no matched native Variable or
 Constant error comparison is claimed. The recorded fixed-packing/history control
-in :doc:`/explanation/comparison` has a different scope. `Fit
-<https://docs.mantidproject.org/nightly/algorithms/Fit-v1.html>`_ defaults to
+in :doc:`/explanation/comparison` has a different scope. `Fit v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`_ defaults to
 ``CentrePoint`` and separately offers histogram evaluation for supported models.
 
 The controls establish their stated count/bin membership, rather than identical
 spectral or no-bin diagnostics across these programs. Asymmetry honours authored
 binning without a spectral veto, retaining sampling guards on actual FFT requests.
-
-Asymmetry also checks positive finite native widths, compatible count/variance
-arrays, and valid selected windows at their input boundaries. A malformed
-request raises a contextual error; these checks do not impose new facility-file
-admission rules. See :ref:`comparison-binning` for the comparison scope.
+See :ref:`comparison-binning` for the comparison scope.
 
 Gaussian fitting support
 ------------------------
@@ -386,5 +400,14 @@ in :ref:`asymmetry-error-fallback`.
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) —
   rebinning schemes and counting statistics.
-- F\. L. Pratt, Physica B **289–290**, 710 (2000).
-- `WiMDA homepage and manual <https://shadow.nd.rl.ac.uk/wimda/>`_.
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA homepage and manual <https://shadow.nd.rl.ac.uk/wimda/>`_
+  (version 1.326; original manual v1.2, 2005).
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+- Mantid 6.16.1, `Rebunch v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/Rebunch-v1.html>`_,
+  `Rebin v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Rebin-v1.html>`_,
+  and `Fit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`_.

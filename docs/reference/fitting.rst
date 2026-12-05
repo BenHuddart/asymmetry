@@ -111,8 +111,8 @@ Compared with other programs
 
 The WiMDA author's overview lists simulation, without establishing a native
 match to Asymmetry's double-pulse fitting or count generator here. In Mantid
-6.16 development,
-`DoublePulseFit v1 <https://docs.mantidproject.org/nightly/algorithms/DoublePulseFit-v1.html>`_
+6.16.1,
+`DoublePulseFit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_
 uses supplied shifted functions and weights. Matching the late normalised model
 requires the same origin and survival weights; arbitrary equal observed weights
 or onset extrapolation need not match. An authored shifted-TF composition in
@@ -699,9 +699,8 @@ References
 [2] F. L. Pratt, Physica B **289–290**, 710 (2000),
 `WiMDA <https://www.isis.stfc.ac.uk/Pages/wimda-paper.pdf>`_.
 
-[3] Mantid, `DoublePulseFit v1
-<https://docs.mantidproject.org/nightly/algorithms/DoublePulseFit-v1.html>`_,
-6.16 development documentation.
+[3] Mantid 6.16.1, `DoublePulseFit v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_.
 
 See also
 --------

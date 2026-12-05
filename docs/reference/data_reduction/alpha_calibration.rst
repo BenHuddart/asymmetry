@@ -40,8 +40,10 @@ The compact result summary identifies the period or mapped set and F/B pair.
 TF fits show ``Poisson deviance/ν`` or ``χ²/ν`` and the number of degrees of
 freedom, with ``conditional errors`` marked when unavailable or unreliable.
 These are diagnostics of the selected fit, without a model-truth verdict.
-Quick methods show ``{n} packed bins used`` and ``first-order errors`` or
-``no error estimate``. The calibration-run selector identifies the source;
+Quick methods show ``{n} packed bins used`` for **Diamagnetic** (which packs
+counts internally) or ``{n} bins used`` for **Decay balance** and
+**Count ratio ΣF/ΣB** (which operate on unpacked native bins), together with
+``first-order errors`` or ``no error estimate``. The calibration-run selector identifies the source;
 the complete source context remains in the captured record. Quick records retain
 the resolved forward/backward channel members, and quick and TF records retain
 authored channel exclusions. These are frozen at execution, independently of
@@ -129,16 +131,52 @@ count likelihoods still receive their own diagnostics.
 Diamagnetic method
 ------------------
 
-Minimises the weighted asymmetry power
+Minimises the weighted asymmetry power over internally packed bins:
 
 .. math::
 
    S(\alpha) = \sum_i \left( \frac{A_i(\alpha)}{\sigma_i(\alpha)} \right)^2,
+   \qquad
+   A_i(\alpha) = \frac{F_i - \alpha B_i}{F_i + \alpha B_i},
+   \qquad
+   \sigma_i(\alpha) = \frac{2\alpha\sqrt{F_i B_i (F_i + B_i)}}
+                           {(F_i + \alpha B_i)^2}.
 
-where :math:`\sigma_i` is a nominal first-order Poisson weight computed from
-the prepared counts. For corrected input this objective does not model the
-full correction covariance. In
-a transverse field the muons in a diamagnetic environment precess, so the
+The estimator is fully specified by five rules applied to the good-bin window
+of prepared counts, independently of the display bunching factor:
+
+1. **Equal-statistics internal packing.** Clipped combined counts
+   :math:`C_k = \max(F_k, 0) + \max(B_k, 0)` with total
+   :math:`C_{\mathrm{tot}} = \sum_k C_k` are grouped toward a target of
+   :math:`N_{\mathrm{target}} = 200.0` combined counts per packed bin (with at
+   least 10 packed bins). If :math:`C_{\mathrm{tot}} \le 200` or
+   :math:`n_{\mathrm{out}} = \max(10, \min(\lfloor C_{\mathrm{tot}}/200 \rfloor, n)) \ge n`,
+   ``_pack_for_estimation`` returns the native bins immediately without
+   repacking; otherwise slice boundaries :math:`k_j + 1` are placed just after
+   the first 0-based bin :math:`k_j` where
+   :math:`\sum_{m=0}^{k_j} C_m \ge j C_{\mathrm{tot}} / n_{\mathrm{out}}` for
+   :math:`j = 1, \dots, n_{\mathrm{out}} - 1` (including the crossing bin
+   :math:`k_j` in the left packed group, with boundaries deduplicated) and
+   :math:`F, B` are summed within each interval.
+2. **Trailing remainder drop (when repacked).** Only after repacking forms new
+   packed-bin edges, if the final packed bin has combined count
+   :math:`F_{\mathrm{last}} + B_{\mathrm{last}} < 100.0` (half of
+   :math:`N_{\mathrm{target}}`) and more than one packed bin is present, that
+   trailing bin is discarded. When native bins are returned directly in rule 1,
+   no trailing bin is dropped.
+3. **Positivity mask.** Only packed bins with finite, strictly positive counts
+   in both groups (:math:`F_i > 0` and :math:`B_i > 0`) enter the sum.
+4. **Packed variance weights.** Each retained bin is weighted by the nominal
+   first-order Poisson error :math:`\sigma_i(\alpha)` above computed from its
+   packed counts; for corrected input this quick objective does not model the
+   full correction covariance.
+5. **Bounded Brent search on** :math:`\ln\alpha`. Asymmetry minimises
+   :math:`S(e^x)` over :math:`x = \ln\alpha \in [\ln 0.01, \ln 100]`
+   (symmetric about :math:`\alpha = 1` on the log scale) using SciPy's bounded
+   Brent scalar minimiser (``xatol = 1e-10``) and returns
+   :math:`\hat\alpha = e^{\hat{x}}`.
+
+In a transverse field the muons in a diamagnetic environment precess, so the
 true asymmetry oscillates symmetrically about zero — any imbalance shows up
 as a net offset that inflates :math:`S`. The minimum of :math:`S(\alpha)`
 is a quick balance estimate; finite windows and the alpha-dependent weights
@@ -149,16 +187,14 @@ diamagnetic (non-magnetic, non-relaxing) state — the standard calibration
 measurement. A resolved oscillation provides a useful balance reference;
 precision depends on its amplitude, window, corrections, and count statistics.
 Avoid it on magnetically ordered samples (spontaneous fields shift the
-oscillation) and on data where the diamagnetic fraction is small.
-
-Asymmetry uses bounded continuous minimisation on internally packed
-equal-statistics bins, independently of the display bunching factor. The
+oscillation) and on data where the diamagnetic fraction is small. The
 matched quick-estimate outputs below do not identify WiMDA's internal search.
 
 General method
 --------------
 
-The General method uses the lifetime-corrected balanced count
+The General method (labelled **Decay balance** in the GUI) uses the
+lifetime-corrected balanced count
 
 .. math::
 
@@ -169,10 +205,32 @@ At the correct alpha, the polarisation cancels under a common muon-decay
 envelope, equal forward/backward polarisation magnitudes (beta = 1), and
 correct background subtraction. Flatness alone does not uniquely identify
 alpha: constant polarisation makes every alpha give a flat envelope.
-Asymmetry equates weighted lifetime-corrected densities in an early and a late
-equal-statistics window. With densities :math:`F_1,F_2,B_1,B_2`, this gives
-:math:`\alpha=(F_1-F_2)/(B_2-B_1)`. The sums are linear, but their ratio is
-nonlinear and need not be statistically unbiased.
+
+General operates directly on the **unpacked** native good-bin window (requiring
+at least four bins and a positive total clipped combined count). It splits the
+window at the **median cumulative combined count**: letting :math:`k` be the
+first 0-based bin where :math:`\sum_{j=0}^{k} [\max(F_j, 0) + \max(B_j, 0)]`
+reaches half the window total, the split boundary is placed at :math:`s = k + 1`
+so the early window :math:`W_1 = \{0, \dots, k\}` **includes** the crossing bin
+:math:`k` and the late window is :math:`W_2 = \{k + 1, \dots, n - 1\}` (falling
+back to :math:`s = \lfloor n/2 \rfloor` if either half would hold fewer than
+two bins). Within each window :math:`m \in \{1, 2\}`, it forms exponentially time-weighted lifetime-corrected
+densities using deterministic time weights :math:`w_i = e^{-2 t_i / \tau_\mu}`
+(chosen to track the nominal :math:`e^{2 t_i / \tau_\mu}` decay-envelope
+scaling without dividing by measured count variances :math:`V_i`):
+
+.. math::
+
+   F_m = \frac{\sum_{i \in W_m} w_i F_i e^{t_i/\tau_\mu}}
+              {\sum_{i \in W_m} w_i},
+   \qquad
+   B_m = \frac{\sum_{i \in W_m} w_i B_i e^{t_i/\tau_\mu}}
+              {\sum_{i \in W_m} w_i},
+   \qquad
+   \hat\alpha = \frac{F_1 - F_2}{B_2 - B_1}.
+
+The sums are linear, but their ratio is nonlinear and need not be statistically
+unbiased.
 
 Use **General** on relaxing LF/ZF data when no TF calibration is available,
 provided the two windows have different mean polarisation. Time variation can
@@ -383,6 +441,8 @@ start exactly at the non-negative boundary; this is a starting value, not a
 fixed background or prior. The :doc:`/api/fitting/calibration` reference describes
 selection and result fields.
 
+.. _tf-calibration-pulse-response:
+
 Fixed supplied pulse response
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -440,8 +500,12 @@ the raw-count Poisson objective. An applied File/manual deadtime correction
 selects the existing weighted count fit automatically, retaining measured-count
 variance or explicitly supplied independent variance. No cost selector is needed.
 Corrections act on each required native detector bin before grouping and packing;
-variances sum over the same observations. The weighting uses a variance floor of
-one count squared per packed bin, matching the existing count-fit preparation.
+variances sum over the same observations. For raw histograms with
+``count_variance is None`` (and unit constituent coefficients), the count-fit
+preparation applies a variance floor of one count squared per packed bin
+(:math:`\max(V, 1)`). When any histogram in a group carries an explicit
+``count_variance`` (or a non-unit constituent coefficient is present), the
+retained variance is used directly without a :math:`1\,\text{count}^2` floor.
 This does not propagate uncertainty through the deadtime correction formula or
 include coefficient/exposure uncertainty.
 
@@ -712,11 +776,11 @@ not full propagation through deadtime correction. Conditions and limits are in
 :ref:`comparison-count-calibration`.
 
 No matched native WiMDA pulse-calibration or beta-calibration result is
-established here. Mantid's `DoublePulseFit v1
-<https://docs.mantidproject.org/nightly/algorithms/DoublePulseFit-v1.html>`_
+established here. Mantid 6.16.1 `DoublePulseFit v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_
 uses supplied shifted functions and weights, a forward-model analogue rather
-than the same TF count estimator or covariance calculation. musrfit's authored
-count models require reciprocal count-balance and amplitude/phase conventions
+than the same TF count estimator or covariance calculation. musrfit 1.12.1
+authored count models require reciprocal count-balance and amplitude/phase conventions
 to be matched. A post-arrival shifted-TF polarisation check does not establish
 onset integration or calibration uncertainty agreement.
 
@@ -742,20 +806,25 @@ acquired physical alpha truth, a universal default, or uncertainty coverage.
 **References**
 
 - `PSI MuSRFit interface <https://musruser.psi.ch/?page_id=148>`_, exponential,
-  Gaussian, and Stretch Cosine components.
-- `Mantid StretchExpMuon documentation
-  <https://docs.mantidproject.org/nightly/fitting/fitfunctions/StretchExpMuon.html>`_,
-  stretched relaxation convention.
+  Gaussian, and Stretch Cosine components (musrfit 1.12.1).
+- Mantid 6.16.1, `DoublePulseFit v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_
+  and `StretchExpMuon
+  <https://docs.mantidproject.org/v6.16.1/fitting/fitfunctions/StretchExpMuon.html>`_.
 - `musrfit Single Histograms tutorial
   <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_, global histogram
-  calibration and shared geometric parameters.
+  calibration and shared geometric parameters;
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
 - S\. Baker and R. D. Cousins, Nucl. Instrum. Methods Phys. Res. **221**, 437 (1984),
   `doi:10.1016/0167-5087(84)90016-4 <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
 - `CERN Minuit2 manual <https://root.cern.ch/root/htmldoc/guides/minuit2/Minuit2.html>`_,
   function normalisation, HESSE, and MINOS.
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-- F\. L. Pratt, Physica B **289–290**, 710 (2000).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
 - A\. Yaouanc and P. Dalmas de Réotier, *Muon Spin Rotation, Relaxation, and
   Resonance: Applications to Condensed Matter* (Oxford University Press,
   Oxford, 2011).

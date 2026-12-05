@@ -167,13 +167,27 @@
          With :math:`\alpha=\beta=1`, the example :math:`F=10,B=2`
          gives fractional :math:`A=2/3`. APIs that report percent return
          :math:`100A`, with errors in percentage points.
-      :Uncertainty: First-order error propagation includes the F and B
-         variances and any retained covariance, which describes their shared
-         fluctuations. For independent raw Poisson counts and both balance
-         coefficients equal to one, :math:`\sigma_A^2=4FB/(F+B)^3`.
+      :Uncertainty: Disjoint F and B groups have independent counting
+         observations, so within any single output bin
+         :math:`\operatorname{cov}(F_I,B_I)\equiv 0`; first-order marginal
+         propagation combines :math:`V_{F,I}` and :math:`V_{B,I}` (each
+         carrying its own within-group shared-background variance and overlap
+         terms) as
+         :math:`\sigma_{A,I}^2=\alpha^2(1+\beta)^2(B_I^2V_{F,I}+F_I^2V_{B,I})/(\beta F_I+\alpha B_I)^4`.
+         For independent raw Poisson counts at :math:`\alpha=\beta=1`, this
+         reduces to :math:`\sigma_{A,I}^2=4F_IB_I/(F_I+B_I)^3`. Single-bin
+         F–B independence does not imply bin-to-bin or point-to-point
+         independence: subtracting a shared range-average or tail-fit
+         background correlates bins along the same asymmetry curve (which
+         ``MuonDataset.merge_curve_bins`` propagates when retained influences
+         are present), and distinct curves or scan points can also share
+         underlying observations — for example G−R period differences or
+         condition-scan points sharing a subtracted reference run, or
+         vector-polarisation rotations whose transverse pairs share detectors.
          These errors hold calibration and supplied correction quantities
-         fixed; uncertainty in those quantities is not included. Sparse bins and unusable ratios need the treatment described
-         in :ref:`asymmetry-counting-errors`.
+         fixed; uncertainty in those quantities is not included. Sparse bins
+         and unusable ratios need the treatment described in
+         :ref:`asymmetry-counting-errors`.
       :When this applies: Detector labels do not determine α or β. Estimating
          α from each run's count integrals is a different method from a
          diamagnetic calibration fit. Signed corrected counts and general β

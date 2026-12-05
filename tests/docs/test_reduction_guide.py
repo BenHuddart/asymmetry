@@ -78,6 +78,9 @@ def test_routes_preserve_observable_and_eligibility_contracts():
         if row["result"] == "countfit":
             assert steps[-1] == "countfit"
             assert not {"background", "bin", "ratio", "lifetime"} & set(steps)
+            skipped_steps = [note["step"] for note in row["skippedNotes"]]
+            assert "bin" in skipped_steps
+            assert ("background" in skipped_steps) == (row["background"] == "estimated")
         if row["result"] in {"integral", "mean"}:
             assert steps[-1] == "scan"
             assert not {"bin", "ratio", "lifetime"} & set(steps)
@@ -86,6 +89,12 @@ def test_routes_preserve_observable_and_eligibility_contracts():
         if row["result"] == "fourier":
             assert ("lifetime" in steps) == (row["source"] == "grouped")
             assert ("ratio" in steps) == (row["source"] == "ratio")
+            skipped_steps = [note["step"] for note in row["skippedNotes"]]
+            assert ("bin" in skipped_steps) == (row["source"] == "grouped")
+        if row["result"] == "maxent":
+            assert [note["step"] for note in row["skippedNotes"]] == ["bin"]
+        if row["result"] == "asymmetry":
+            assert row["skippedNotes"] == []
         assert not {"scalar", "vector"} <= set(steps)
     assert covered == known
 
@@ -133,15 +142,23 @@ def test_guide_browser_selection_keyboard_and_unavailable_choice(tmp_path, windo
           check(visible()[0].id === 'guide-fit', 'next step');
           check(document.activeElement === visible()[0].querySelector('.rubric'), 'next heading focus');
           select('result', 'countfit');
+          select('background', 'estimated');
+          check(!guide.querySelector('.reduction-skipped').hidden, 'countfit skipped notes visible');
+          check(guide.querySelector('[data-skipped-step="background"]'), 'countfit skipped background note');
+          check(guide.querySelector('[data-skipped-step="bin"]'), 'countfit skipped bin note');
           select('background', 'reference');
           check(guide.querySelector('[role="status"]').textContent.includes('This combination is unavailable'), 'unsupported combination');
           check(!guide.querySelector('.reduction-route button[aria-controls="guide-background"]'), 'no reference-subtracted count-fit path');
           select('background', 'none');
           check(!guide.querySelector('[role="status"]').textContent.includes('This combination is unavailable'), 'availability recovery');
           select('result', 'fourier');
+          check(guide.querySelector('[data-skipped-step="bin"]'), 'grouped Fourier skipped bin note');
           select('fourier-source', 'ratio');
+          check(guide.querySelector('.reduction-skipped').hidden, 'ratio Fourier has no skipped notes');
           check(guide.querySelector('.reduction-route button[aria-controls="guide-ratio"]'), 'ratio Fourier path');
           check(!guide.querySelector('.reduction-route button[aria-controls="guide-lifetime"]'), 'distinct Fourier inputs');
+          select('result', 'maxent');
+          check(guide.querySelector('[data-skipped-step="bin"]'), 'MaxEnt skipped bin note');
           button('scalar').click();
           check(visible()[0].id === 'guide-scalar', 'alternative context is selectable');
           check(document.activeElement === visible()[0].querySelector('.rubric'), 'alternative heading focus');

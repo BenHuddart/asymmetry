@@ -587,7 +587,7 @@ The control uses 1000 points at 0.016 μs, 256 frequency channels, zero fine
 offset, half-width 0.05 μs, separation 0.324 μs, and one or two pulses. Its
 source lifetimes are 0.026 μs (pion) and 2.19704 μs (muon); the origin conversion
 is explicit. This source identity is separate from installed Mantid 6.16.1. See
-`MuonMaxent v1 <https://docs.mantidproject.org/nightly/algorithms/MuonMaxent-v1.html>`_.
+Mantid 6.16.1 `MuonMaxent v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MuonMaxent-v1.html>`_.
 WiMDA's original manual, version 1.2, Sec. 9, describes Gaussian Fourier
 frequency-response compensation. That documented model differs from Asymmetry's
 parabolic-plus-pion response; no matched native compensation result is claimed.
