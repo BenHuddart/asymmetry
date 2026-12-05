@@ -158,6 +158,140 @@ def test_open_project_into_touched_tab_opens_new_tab(shell: ProjectShell, tmp_pa
     assert page._data_browser.all_datasets()
 
 
+def test_open_project_focuses_already_open_tab(shell: ProjectShell, tmp_path) -> None:
+    first = shell.add_project()
+    path_a = tmp_path / "a.asymp"
+    path_b = tmp_path / "b.asymp"
+    save_project(first.collect_project_state(), path_a)
+    save_project(first.collect_project_state(), path_b)
+
+    shell.open_project(str(path_a))
+    shell.open_project(str(path_b))
+    assert shell._tabs.count() == 2
+    assert shell.current_page()._current_project_path == str(path_b)
+
+    # Reopening via a non-canonical spelling focuses tab 0 instead of duplicating it.
+    shell.open_project(str(tmp_path / "." / "a.asymp"))
+    assert shell._tabs.count() == 2
+    assert shell.current_page() is first
+    assert shell._tabs.currentIndex() == 0
+
+
+def test_open_project_rejection_closes_empty_added_tab(
+    shell: ProjectShell, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = shell.add_project()
+    valid = tmp_path / "valid.asymp"
+    save_project(first.collect_project_state(), valid)
+    shell.open_project(str(valid))
+
+    measurement = tmp_path / "MUSR00001276.nxs"
+    measurement.write_bytes(b"\x89HDF\r\n\x1a\n")
+    errors = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: errors.append(args[1:]))
+
+    shell.open_project(str(measurement))
+
+    assert len(errors) == 1
+    assert errors[0][0] == "Could Not Open Project"
+    assert shell.pages() == [first]
+    assert first._current_project_path == str(valid)
+
+
+def test_open_projects_waits_for_active_restore_without_clobbering(
+    shell: ProjectShell, qapp: QApplication, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from threading import Event
+
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    from asymmetry.gui.utils import project_preparation
+
+    first = shell.add_project()
+    path_a = tmp_path / "a.asymp"
+    path_b = tmp_path / "b.asymp"
+    save_project(first.collect_project_state(), path_a)
+    save_project(first.collect_project_state(), path_b)
+
+    entered, release = Event(), Event()
+    real_read = project_preparation._read_project
+
+    def pause_first_read(worker, path):
+        if path == str(path_a):
+            entered.set()
+            assert release.wait(5)
+        return real_read(worker, path)
+
+    monkeypatch.setattr(project_preparation, "_read_project", pause_first_read)
+    loop = QEventLoop()
+    watchdog = QTimer(loop)
+    watchdog.setSingleShot(True)
+    watchdog.timeout.connect(loop.quit)
+    watchdog.start(5000)
+
+    poll = QTimer(loop)
+
+    def queue_warm_start_while_restoring():
+        if entered.is_set():
+            poll.stop()
+            shell.open_projects([path_b])
+            QTimer.singleShot(20, release.set)
+
+    check_done = QTimer(loop)
+
+    def stop_when_both_open():
+        if [p._current_project_path for p in shell.pages()] == [str(path_a), str(path_b)]:
+            check_done.stop()
+            loop.quit()
+
+    poll.timeout.connect(queue_warm_start_while_restoring)
+    check_done.timeout.connect(stop_when_both_open)
+
+    def start():
+        poll.start(10)
+        check_done.start(10)
+        shell.open_project(str(path_a))
+
+    QTimer.singleShot(0, shell, start)
+    try:
+        loop.exec()
+    finally:
+        release.set()
+        watchdog.stop()
+        poll.stop()
+        check_done.stop()
+
+    assert [p._current_project_path for p in shell.pages()] == [str(path_a), str(path_b)]
+
+
+def test_open_projects_stops_when_shell_closes_mid_sequence(
+    shell: ProjectShell, qapp: QApplication, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = shell.add_project()
+    path_a = tmp_path / "a.asymp"
+    path_b = tmp_path / "b.asymp"
+    save_project(page.collect_project_state(), path_a)
+    save_project(page.collect_project_state(), path_b)
+
+    opened = []
+    real_open = MainWindow._open_project_file
+
+    def close_after_first(self_page, project):
+        opened.append(project)
+        result = real_open(self_page, project)
+        if project == str(path_a):
+            shell.close()
+        return result
+
+    monkeypatch.setattr(MainWindow, "_open_project_file", close_after_first)
+    shell.open_projects([path_a, path_b])
+    for _ in range(5):
+        qapp.processEvents()
+
+    assert opened == [str(path_a)]
+    assert not shell.isVisible()
+
+
 def test_new_project_from_hosted_page_opens_new_tab(
     shell: ProjectShell, qapp: QApplication
 ) -> None:

@@ -30,6 +30,8 @@ From the command line:
 .. code-block:: bash
 
    asymmetry-gui
+   asymmetry-gui project.asymp
+   asymmetry-gui first.asymp second.asymp
 
 Or from Python:
 
@@ -38,12 +40,21 @@ Or from Python:
    from asymmetry.gui.app import main
    main()
 
+Pass one or more ``.asymp`` project paths to open them directly on startup,
+each in its own tab without leaving an empty **Untitled** tab behind. Identical
+resolved paths are opened once in order; use ``--`` before a filename that
+starts with ``-``. Missing, directory, or unreadable paths print an error and
+exit with status ``1`` before starting the window.
+
 The splash screen displays **Loading analysis tools...** while Asymmetry
 loads the analysis tools in the background. Click the splash to dismiss it
 while loading continues. It also closes when the first project window opens.
 
 Launching Asymmetry again brings the existing window forward and restores it
-if minimised. The open project tabs and selected tab stay as they are. To work
+if minimised. With no project paths, the open project tabs and selected tab
+stay as they are. When project paths are given to a running instance, each
+file opens in the current tab if it is untouched or in a new tab, and any
+project already open is focused instead of opening a duplicate tab. To work
 on another project alongside the current one, choose **File → New Project**
 and switch between projects using their tabs.
 
@@ -1928,10 +1939,15 @@ Opening a project
    **Asymmetry projects (\*.asymp)** to show only project files.
 * **File → Recent Projects** lists up to the 10 most recently opened projects
    for one-click access.
+* From the command line, run ``asymmetry-gui project.asymp`` (or pass several
+   project paths) to open saved projects on startup or forward them to an
+   already-running window.
 
-Both open the project into the current tab when that tab is an untouched,
-empty project — no datasets loaded, no unsaved changes, never saved — and
-otherwise open it in a new tab, leaving the current tab exactly as it was.
+If the requested project is already open in a tab, Asymmetry focuses that tab
+instead of opening a duplicate. Otherwise it opens the project into the current
+tab when that tab is an untouched, empty project — no datasets loaded, no
+unsaved changes, never saved — and into a new tab when the current tab has
+existing work, leaving that tab untouched.
 
 Export save dialogs start in the last export folder, and **Open Project…** and
 **Save Project As…** start in the last folder where you opened or saved a project.

@@ -10,6 +10,8 @@ and the quit sequence.
 from __future__ import annotations
 
 import os
+from collections import deque
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -107,30 +109,45 @@ def quit_prompt(
     return box, discard_all
 
 
-class _DeferredAutosaveOffer(QObject):
-    """Wait for the shell's startup loop to regain control of the window."""
+def _canonical_project_path(path: str | Path) -> str:
+    """Return a canonical comparable path key for tab deduplication."""
+    try:
+        resolved = Path(path).resolve()
+    except (OSError, RuntimeError):
+        resolved = Path(os.path.abspath(os.fspath(path)))
+    return os.path.normcase(str(resolved))
 
-    def __init__(self, shell: ProjectShell, scanned: _AutosaveScan, startup_level: int) -> None:
+
+class _DeferredShellAction(QObject):
+    """Wait for the shell's event loop to become idle before running a callback."""
+
+    def __init__(
+        self,
+        shell: ProjectShell,
+        is_blocked: Callable[[], bool],
+        callback: Callable[[], None],
+        *,
+        on_hidden: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(shell)
         self._shell = shell
-        self._scanned = scanned
-        self._startup_level = startup_level
+        self._is_blocked = is_blocked
+        self._callback = callback
+        self._on_hidden = on_hidden
         self._dispatcher = QAbstractEventDispatcher.instance()
         self._dispatcher.aboutToBlock.connect(self._resume_when_idle)
 
     @Slot()
     def _resume_when_idle(self) -> None:
         visible = self._shell.isVisible()
-        if visible and self._shell._autosave_offer_blocked(self._startup_level):
+        if visible and self._is_blocked():
             return
         self._dispatcher.aboutToBlock.disconnect(self._resume_when_idle)
         self.deleteLater()
         if visible:
-            QTimer.singleShot(
-                0,
-                self._shell,
-                partial(self._shell._offer_untitled_autosaves, self._scanned, self._startup_level),
-            )
+            QTimer.singleShot(0, self._shell, self._callback)
+        elif self._on_hidden is not None:
+            self._on_hidden()
 
 
 class ProjectShell(QWidget):
@@ -151,6 +168,9 @@ class ProjectShell(QWidget):
         # rather than handing every tab a budget of its own.
         self._reduction_cache = ReductionCache()
         self._startup_tasks = TaskRunner(self)
+        self._pending_project_opens: deque[Path] = deque()
+        self._project_open_waiter: _DeferredShellAction | None = None
+        self._closed = False
         # A floating dock is a child *window*: hiding its page does not hide
         # it, so the outgoing page's floating docks are hidden by hand and
         # restored when that page comes back.
@@ -210,32 +230,32 @@ class ProjectShell(QWidget):
         """Return the project shown in the active tab."""
         return self._pages.currentWidget()
 
-    @Slot(bytes)
-    def activate_existing(self, token: bytes) -> None:
-        """Restore the shell and keep the current project selection."""
+    def activate_existing(self, token: bytes, project_paths: Sequence[Path] = ()) -> None:
+        """Restore the shell and queue any forwarded projects without blocking activation."""
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
             self.show()
         self.raise_()
         if not token or not QApplication.platformName().startswith("wayland"):
             self.activateWindow()
-            return
-
-        # Qt consumes the token in the native environment inside requestActivate().
-        environment = QProcessEnvironment.systemEnvironment()
-        previous = (
-            environment.value(WAYLAND_ACTIVATION_TOKEN)
-            if environment.contains(WAYLAND_ACTIVATION_TOKEN)
-            else None
-        )
-        os.environ[WAYLAND_ACTIVATION_TOKEN] = os.fsdecode(token)
-        try:
-            self.activateWindow()
-        finally:
-            if previous is None:
-                os.environ.pop(WAYLAND_ACTIVATION_TOKEN, None)
-            else:
-                os.environ[WAYLAND_ACTIVATION_TOKEN] = previous
+        else:
+            # Qt consumes the token in the native environment inside requestActivate().
+            environment = QProcessEnvironment.systemEnvironment()
+            previous = (
+                environment.value(WAYLAND_ACTIVATION_TOKEN)
+                if environment.contains(WAYLAND_ACTIVATION_TOKEN)
+                else None
+            )
+            os.environ[WAYLAND_ACTIVATION_TOKEN] = os.fsdecode(token)
+            try:
+                self.activateWindow()
+            finally:
+                if previous is None:
+                    os.environ.pop(WAYLAND_ACTIVATION_TOKEN, None)
+                else:
+                    os.environ[WAYLAND_ACTIVATION_TOKEN] = previous
+        if project_paths:
+            self.open_projects(project_paths)
 
     def add_project(self) -> MainWindow:
         """Open an empty project in a new tab and make it current."""
@@ -266,6 +286,46 @@ class ProjectShell(QWidget):
                 self._tabs.setCurrentIndex(index)
                 command(page)
 
+    @staticmethod
+    def _page_is_touched(page: MainWindow) -> bool:
+        return bool(
+            page._dirty
+            or page._current_project_path is not None
+            or page._data_browser.all_datasets()
+        )
+
+    def _find_open_page_index(self, path: str | Path) -> int | None:
+        target = _canonical_project_path(path)
+        for index, page in enumerate(self.pages()):
+            if (
+                page._current_project_path is not None
+                and _canonical_project_path(page._current_project_path) == target
+            ):
+                return index
+        return None
+
+    def _open_project_in_tab(self, path: str) -> None:
+        existing = self._find_open_page_index(path)
+        if existing is not None:
+            self._tabs.setCurrentIndex(existing)
+            return
+        page = self.current_page()
+        added = False
+        if self._page_is_touched(page):
+            page = self.add_project()
+            added = True
+        opened = page._open_project_file(path)
+        if (
+            added
+            and not opened
+            and not self._closed
+            and self._pages.indexOf(page) >= 0
+            and page._replacement_project_path is None
+            and not self._page_is_touched(page)
+            and self._pages.count() > 1
+        ):
+            self.close_page(page)
+
     def open_project(self, path: str) -> None:
         """Open the project at *path*, in the current tab if it is still untouched."""
         page = self.current_page()
@@ -274,13 +334,52 @@ class ProjectShell(QWidget):
         if any(project._bulk_load_active for project in self.pages()):
             page._report_project_open_busy()
             return
-        if (
-            page._dirty
-            or page._current_project_path is not None
-            or page._data_browser.all_datasets()
-        ):
-            page = self.add_project()
-        page._open_project_file(path)
+        self._open_project_in_tab(path)
+
+    def open_projects(self, paths: Sequence[str | Path]) -> None:
+        """Queue one or more project paths to open sequentially once the shell is idle."""
+        if self._closed or not paths:
+            return
+        self._pending_project_opens.extend(Path(path) for path in paths)
+        QTimer.singleShot(0, self, self._drain_pending_project_opens)
+
+    def _project_open_blocked(self) -> bool:
+        return QApplication.activeModalWidget() is not None or any(
+            page._bulk_load_active
+            or page._project_restore is not None
+            or page._replacement_project_path is not None
+            for page in self.pages()
+        )
+
+    def _wait_for_idle_project_open(self) -> None:
+        if self._project_open_waiter is not None:
+            return
+
+        def resume() -> None:
+            self._project_open_waiter = None
+            self._drain_pending_project_opens()
+
+        def clear_on_hidden() -> None:
+            self._project_open_waiter = None
+            self._pending_project_opens.clear()
+
+        self._project_open_waiter = _DeferredShellAction(
+            self, self._project_open_blocked, resume, on_hidden=clear_on_hidden
+        )
+
+    def _drain_pending_project_opens(self) -> None:
+        if self._closed or not self._pending_project_opens:
+            return
+        if not self.isVisible():
+            self._pending_project_opens.clear()
+            return
+        if self._project_open_blocked():
+            self._wait_for_idle_project_open()
+            return
+        path = str(self._pending_project_opens.popleft())
+        self._open_project_in_tab(path)
+        if not self._closed and self._pending_project_opens and self.isVisible():
+            QTimer.singleShot(0, self, self._drain_pending_project_opens)
 
     def recover_untitled_autosaves(self) -> None:
         """Discover unclaimed snapshots without holding a project open."""
@@ -311,13 +410,18 @@ class ProjectShell(QWidget):
             QThread.currentThread().loopLevel() > startup_level
             or QApplication.activeModalWidget() is not None
             or any(page._bulk_load_active for page in self.pages())
+            or bool(self._pending_project_opens)
         )
 
     def _offer_untitled_autosaves(self, scanned: _AutosaveScan, startup_level: int) -> None:
         if not self.isVisible():
             return
         if self._autosave_offer_blocked(startup_level):
-            _DeferredAutosaveOffer(self, scanned, startup_level)
+            _DeferredShellAction(
+                self,
+                partial(self._autosave_offer_blocked, startup_level),
+                partial(self._offer_untitled_autosaves, scanned, startup_level),
+            )
             return
         candidates, errors = scanned
         log = self.current_page()._log_panel.log
@@ -497,6 +601,8 @@ class ProjectShell(QWidget):
             if page._defer_project_change_while_saving():
                 event.ignore()
                 return
+        self._closed = True
+        self._pending_project_opens.clear()
         self._startup_tasks.shutdown()
         for page in pages:
             page._autosave.close()

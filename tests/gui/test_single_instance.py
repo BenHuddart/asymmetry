@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -15,11 +16,13 @@ from unittest.mock import Mock, call
 
 import pytest
 
+from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, save_project
 from asymmetry.gui import single_instance
 
 pytestmark = pytest.mark.gui
 
 _LAUNCH = """
+import json
 import sys
 from pathlib import Path
 from time import monotonic, sleep
@@ -34,6 +37,7 @@ from asymmetry.gui.utils import app_data
 root = Path(sys.argv[1])
 launch = sys.argv[2]
 runtime = Path(sys.argv[3])
+cli_args = sys.argv[4:]
 single_instance._runtime_directory = lambda: runtime
 check_tabs = launch == "two-projects"
 app_data.app_data_dir = lambda: root / "data"
@@ -47,6 +51,12 @@ def record(event):
 def prompt(box):
     record(f"prompt: {box.windowTitle()}")
     return QMessageBox.StandardButton.Cancel.value
+
+def critical(_parent, title, text):
+    record(f"critical: {title}")
+    if (root / f"{launch}.block-modal").exists():
+        wait_for_file(f"{launch}.release-modal")
+    return QMessageBox.StandardButton.Ok
 
 def show_splash(*args):
     record("splash")
@@ -85,7 +95,7 @@ def prepare(worker):
         def __init__(self):
             super().__init__()
             self.watcher = QTimer(self)
-            self.watcher.timeout.connect(self.check_close)
+            self.watcher.timeout.connect(self.check_state)
             self.watcher.start(20)
             QTimer.singleShot(0, self, self.ready)
 
@@ -103,7 +113,10 @@ def prepare(worker):
 
         def activate_existing(self, *args):
             if launch == "token-primary":
-                assert args == (b"synthetic-wayland-token",)
+                assert args == (b"synthetic-wayland-token", ())
+            elif launch == "token-and-paths-primary":
+                token, paths = args
+                record("activated: " + json.dumps([token.decode("utf-8"), [str(p) for p in paths]]))
             super().activate_existing(*args)
 
         def raise_(self):
@@ -115,7 +128,14 @@ def prepare(worker):
                 assert self.current_page()._dirty
             record("raised")
 
-        def check_close(self):
+        def check_state(self):
+            snapshot = {
+                "paths": [page._current_project_path for page in self.pages()],
+                "current": self._tabs.currentIndex(),
+            }
+            tmp_file = root / f"{launch}.tabs.json.tmp"
+            tmp_file.write_text(json.dumps(snapshot), encoding="utf-8")
+            tmp_file.replace(root / f"{launch}.tabs.json")
             if (root / f"{launch}.close").exists():
                 for page in self.pages():
                     page._clear_dirty()
@@ -124,6 +144,7 @@ def prepare(worker):
     return InstrumentedShell, stylesheet
 
 QMessageBox.exec = prompt
+QMessageBox.critical = staticmethod(critical)
 original_listen, QLocalServer.listen = QLocalServer.listen, listen
 original_connect, QLocalSocket.connectToServer = QLocalSocket.connectToServer, connect
 original_next_connection = QLocalServer.nextPendingConnection
@@ -135,7 +156,7 @@ app._prepare_startup = prepare
 
 record("waiting")
 wait_for_file("start")
-sys.argv = ["asymmetry-gui"]
+sys.argv = ["asymmetry-gui", *cli_args]
 try:
     app.main()
 except SystemExit as error:
@@ -158,18 +179,24 @@ def launches(tmp_path):
         runtime = Path(stack.enter_context(TemporaryDirectory(prefix="asym870-")))
         processes = {}
 
-        def launch(name, **environment):
+        def launch(name, cli_args=(), *, cwd=None, **environment):
             log = stack.enter_context((tmp_path / f"{name}.log").open("wb"))
+            env = {
+                **os.environ,
+                "QT_QPA_PLATFORM": "offscreen",
+                "XDG_ACTIVATION_TOKEN": "",
+                **environment,
+            }
+            if env.get("PYTHONPATH"):
+                env["PYTHONPATH"] = os.pathsep.join(
+                    os.path.abspath(entry) for entry in env["PYTHONPATH"].split(os.pathsep) if entry
+                )
             process = subprocess.Popen(
-                [sys.executable, str(script), str(tmp_path), name, str(runtime)],
+                [sys.executable, str(script), str(tmp_path), name, str(runtime), *cli_args],
                 stdout=log,
                 stderr=subprocess.STDOUT,
-                env={
-                    **os.environ,
-                    "QT_QPA_PLATFORM": "offscreen",
-                    "XDG_ACTIVATION_TOKEN": "",
-                    **environment,
-                },
+                cwd=cwd,
+                env=env,
             )
             stack.callback(process.wait, 5)
             stack.callback(process.kill)
@@ -371,3 +398,210 @@ def test_wayland_token_is_present_only_during_the_activation_request(qapp, monke
         assert os.environ.get(key) == (None if consumed else "existing-token")
     finally:
         shell.close()
+
+
+def _minimal_project_state() -> dict:
+    return {"schema_version": CURRENT_SCHEMA_VERSION, "datasets": []}
+
+
+def _read_tabs(tmp_path: Path, name: str) -> dict | None:
+    path = tmp_path / f"{name}.tabs.json"
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_relaunch_with_project_paths_opens_and_focuses_existing_tabs(tmp_path, launches):
+    launch, events, wait_for, _ = launches
+    projects_dir = tmp_path / "projects"
+    other_cwd = tmp_path / "caller_cwd"
+    projects_dir.mkdir()
+    other_cwd.mkdir()
+    first = projects_dir / "first.asymp"
+    second = projects_dir / "second.asymp"
+    save_project(_minimal_project_state(), first)
+    save_project(_minimal_project_state(), second)
+
+    (tmp_path / "start").touch()
+    primary = launch("primary-open", cli_args=[str(first)])
+    wait_for(lambda: _read_tabs(tmp_path, "primary-open") == {"paths": [str(first)], "current": 0})
+
+    # Warm-start from a different CWD with a relative path opens in tab 1.
+    rel_second = os.path.relpath(second, other_cwd)
+    secondary = launch("open-second", cli_args=[rel_second], cwd=str(other_cwd))
+    assert secondary.wait(10) == 0
+    assert events("open-second") == ["waiting", "returned"]
+    wait_for(
+        lambda: (
+            _read_tabs(tmp_path, "primary-open")
+            == {"paths": [str(first), str(second)], "current": 1}
+        )
+    )
+
+    # Warm-start with an already-open path focuses its tab instead of duplicating it.
+    rel_first = os.path.relpath(first, other_cwd)
+    refocus = launch("refocus-first", cli_args=[rel_first], cwd=str(other_cwd))
+    assert refocus.wait(10) == 0
+    assert events("refocus-first") == ["waiting", "returned"]
+    wait_for(
+        lambda: (
+            _read_tabs(tmp_path, "primary-open")
+            == {"paths": [str(first), str(second)], "current": 0}
+        )
+    )
+
+    (tmp_path / "primary-open.close").touch()
+    assert primary.wait(5) == 0
+
+
+def test_relaunch_forwards_wayland_token_and_multiple_paths_together(tmp_path, launches):
+    launch, events, wait_for, _ = launches
+    first = tmp_path / "one.asymp"
+    second = tmp_path / "two.asymp"
+    save_project(_minimal_project_state(), first)
+    save_project(_minimal_project_state(), second)
+
+    (tmp_path / "start").touch()
+    primary = launch("token-and-paths-primary")
+    wait_for(lambda: "ready" in events("token-and-paths-primary"))
+
+    secondary = launch(
+        "token-and-paths-launch",
+        cli_args=[str(first), str(second)],
+        XDG_ACTIVATION_TOKEN="wayland-open-token",
+    )
+    assert secondary.wait(10) == 0
+    assert events("token-and-paths-launch") == ["waiting", "returned"]
+    wait_for(
+        lambda: (
+            _read_tabs(tmp_path, "token-and-paths-primary")
+            == {"paths": [str(first), str(second)], "current": 1}
+        )
+    )
+    expected_activation = "activated: " + json.dumps(
+        ["wayland-open-token", [str(first), str(second)]]
+    )
+    assert expected_activation in events("token-and-paths-primary")
+
+    (tmp_path / "token-and-paths-primary.close").touch()
+    assert primary.wait(5) == 0
+
+
+def test_relaunch_acknowledges_without_waiting_for_modal_project_open(tmp_path, launches):
+    launch, events, wait_for, _ = launches
+    bad = tmp_path / "measurement.nxs"
+    bad.write_bytes(b"\x89HDF\r\n\x1a\n")
+    (tmp_path / "modal-primary.block-modal").touch()
+
+    (tmp_path / "start").touch()
+    primary = launch("modal-primary")
+    wait_for(lambda: "ready" in events("modal-primary"))
+
+    secondary = launch("modal-open", cli_args=[str(bad)])
+    # Secondary exits promptly while primary's modal error dialog is still blocked.
+    assert secondary.wait(10) == 0
+    assert events("modal-open") == ["waiting", "returned"]
+    wait_for(lambda: "critical: Could Not Open Project" in events("modal-primary"))
+
+    (tmp_path / "modal-primary.release-modal").touch()
+    (tmp_path / "modal-primary.close").touch()
+    assert primary.wait(5) == 0
+
+
+def test_relaunch_with_invalid_cli_path_exits_without_contacting_primary(tmp_path, launches):
+    launch, events, wait_for, _ = launches
+    missing = tmp_path / "does-not-exist.asymp"
+
+    (tmp_path / "start").touch()
+    primary = launch("quiet-primary")
+    wait_for(lambda: "ready" in events("quiet-primary"))
+
+    secondary = launch("bad-cli", cli_args=[str(missing)])
+    assert secondary.wait(10) == 1
+    assert not (tmp_path / "bad-cli.contact").exists()
+    assert "raised" not in events("quiet-primary")
+    log_text = (tmp_path / "bad-cli.log").read_text(encoding="utf-8", errors="replace")
+    assert "project file not found" in log_text
+
+    (tmp_path / "quiet-primary.close").touch()
+    assert primary.wait(5) == 0
+
+
+def test_activation_frame_encoding_and_decoding_validation(tmp_path):
+    first = tmp_path / "a.asymp"
+    second = tmp_path / "b.asymp"
+
+    frame = single_instance._encode_activation_request(b"tok", (first, second))
+    command, token_size, paths_size = single_instance._HEADER.unpack_from(frame, 0)
+    assert command == single_instance._ACTIVATE
+    assert token_size == 3
+    assert paths_size == len(frame) - single_instance._HEADER.size - token_size
+    paths_blob = frame[single_instance._HEADER.size + token_size :]
+    assert single_instance._decode_paths_payload(paths_blob) == (first, second)
+
+    # NUL or oversized Wayland tokens are dropped cleanly.
+    dropped = single_instance._encode_activation_request(b"bad\x00tok", (first,))
+    assert single_instance._HEADER.unpack_from(dropped, 0)[1] == 0
+    oversized = single_instance._encode_activation_request(
+        b"x" * (single_instance._MAX_TOKEN_BYTES + 1), ()
+    )
+    assert single_instance._HEADER.unpack_from(oversized, 0)[1] == 0
+
+    # Invalid paths or payloads are rejected explicitly.
+    with pytest.raises(ValueError, match="Invalid project path"):
+        single_instance._encode_activation_request(b"", (Path("bad\x00.asymp"),))
+    with pytest.raises(ValueError, match="Too many project files"):
+        single_instance._encode_activation_request(
+            b"", tuple(Path(f"p{i}.asymp") for i in range(single_instance._MAX_PATH_COUNT + 1))
+        )
+
+    assert single_instance._decode_paths_payload(b"") == ()
+    assert single_instance._decode_paths_payload(b"\x00\x00") is None
+    assert single_instance._decode_paths_payload(single_instance._PATH_LENGTH.pack(0)) is None
+    assert (
+        single_instance._decode_paths_payload(single_instance._PATH_LENGTH.pack(10) + b"short")
+        is None
+    )
+    assert (
+        single_instance._decode_paths_payload(single_instance._PATH_LENGTH.pack(4) + b"a\x00b!")
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        single_instance._HEADER.pack(b"X", 0, 0),
+        single_instance._HEADER.pack(b"A", 0, single_instance._MAX_PATHS_BYTES + 1),
+        single_instance._HEADER.pack(b"A", 0, 0) + b"extra",
+        single_instance._HEADER.pack(b"A", 3, 0) + b"a\x00b",
+        single_instance._HEADER.pack(b"A", 0, 7) + single_instance._PATH_LENGTH.pack(3) + b"a\x00b",
+    ],
+    ids=["bad-command", "oversized-paths", "trailing-byte", "nul-token", "nul-path"],
+)
+def test_primary_instance_aborts_malformed_activation_frames(qapp, payload):
+    from PySide6.QtCore import QLockFile
+    from PySide6.QtNetwork import QLocalSocket
+
+    from tests._qt_helpers import wait_for
+
+    with TemporaryDirectory(prefix="asym977-") as runtime_dir:
+        runtime = Path(runtime_dir)
+        lock = QLockFile(str(runtime / "server.lock"))
+        assert lock.tryLock(0)
+        server = single_instance.PrimaryInstance(lock)
+        endpoint = f"asymmetry-test-{os.getpid()}" if os.name == "nt" else str(runtime / "sock")
+        assert server.listen(endpoint)
+        delivered = []
+        server.route_activation_to(lambda token, paths: delivered.append((token, paths)))
+        client = QLocalSocket()
+        try:
+            client.connectToServer(endpoint)
+            assert client.waitForConnected(2000)
+            client.write(payload)
+            client.flush()
+            wait_for(lambda: client.state() == QLocalSocket.LocalSocketState.UnconnectedState, qapp)
+            assert delivered == []
+        finally:
+            client.abort()
+            server.release()

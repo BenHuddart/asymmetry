@@ -2,15 +2,20 @@
 
 Launch with::
 
-    python -m asymmetry.gui.app
+    python -m asymmetry.gui.app [project.asymp ...]
     # or via the installed console script:
-    asymmetry-gui
+    asymmetry-gui [project.asymp ...]
 """
 
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
+import stat
 import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -18,6 +23,189 @@ if TYPE_CHECKING:
 
 _SMOKE_QT_PREVIOUS_HANDLER = None
 _SMOKE_QT_MESSAGE_HANDLER = None
+
+# Qt options that consume the following argv token as their value when written
+# without an inline ``=value``. Unknown flag-like tokens stay in ``qt_argv`` so
+# Qt plugins and platform launchers (such as macOS ``-psn_...``) still see them.
+_QT_VALUE_OPTIONS = frozenset(
+    {
+        "-bg",
+        "-background",
+        "--background",
+        "-btn",
+        "-button",
+        "--button",
+        "-display",
+        "--display",
+        "-fg",
+        "-foreground",
+        "--foreground",
+        "-fn",
+        "-font",
+        "--font",
+        "-geometry",
+        "--geometry",
+        "-im",
+        "--im",
+        "-inputstyle",
+        "--inputstyle",
+        "-name",
+        "--name",
+        "-ncols",
+        "--ncols",
+        "-platform",
+        "--platform",
+        "-platformpluginpath",
+        "--platformpluginpath",
+        "-platformtheme",
+        "--platformtheme",
+        "-plugin",
+        "--plugin",
+        "-qmljsdebugger",
+        "--qmljsdebugger",
+        "-qwindowgeometry",
+        "--qwindowgeometry",
+        "-qwindowicon",
+        "--qwindowicon",
+        "-qwindowtitle",
+        "--qwindowtitle",
+        "-session",
+        "--session",
+        "-style",
+        "--style",
+        "-stylesheet",
+        "--stylesheet",
+        "-title",
+        "--title",
+        "-visual",
+        "--visual",
+    }
+)
+
+_USAGE = (
+    "Usage: asymmetry-gui [Qt options] [--] [PROJECT ...]\n"
+    "\n"
+    "Launch the Asymmetry desktop application and optionally open one or more\n"
+    "saved .asymp project files."
+)
+
+
+@dataclass(frozen=True)
+class _GuiCliArgs:
+    qt_argv: list[str]
+    raw_project_paths: tuple[str, ...]
+    smoke_test: bool
+    root_smoke_test: bool
+    show_help: bool
+
+
+def _write_cli_message(stream, message: str) -> None:
+    """Write a CLI message when a console stream is attached."""
+    if stream is not None:
+        print(message, file=stream)
+
+
+def _parse_cli_args(argv: Sequence[str]) -> _GuiCliArgs:
+    """Split launcher flags, Qt options, and positional project paths."""
+    program = argv[0] if argv else "asymmetry-gui"
+    qt_argv = [program]
+    raw_project_paths: list[str] = []
+    smoke_test = False
+    root_smoke_test = False
+    show_help = False
+    end_of_options = False
+
+    index = 1
+    while index < len(argv):
+        arg = argv[index]
+        if end_of_options:
+            raw_project_paths.append(arg)
+            index += 1
+            continue
+        if arg == "--":
+            end_of_options = True
+            index += 1
+            continue
+        if arg in ("-h", "--help"):
+            show_help = True
+            index += 1
+            continue
+        if arg == "--smoke-test":
+            smoke_test = True
+            index += 1
+            continue
+        if arg == "--smoke-test-root":
+            root_smoke_test = True
+            index += 1
+            continue
+        if arg in _QT_VALUE_OPTIONS:
+            qt_argv.append(arg)
+            if index + 1 < len(argv):
+                qt_argv.append(argv[index + 1])
+                index += 2
+            else:
+                index += 1
+            continue
+        if len(arg) > 1 and arg.startswith("-"):
+            qt_argv.append(arg)
+            index += 1
+            continue
+        raw_project_paths.append(arg)
+        index += 1
+
+    return _GuiCliArgs(
+        qt_argv=qt_argv,
+        raw_project_paths=tuple(raw_project_paths),
+        smoke_test=smoke_test,
+        root_smoke_test=root_smoke_test,
+        show_help=show_help,
+    )
+
+
+def _validate_project_paths(raw_paths: Sequence[str]) -> tuple[Path, ...]:
+    """Validate CLI project paths at the boundary and deduplicate resolved targets."""
+    resolved_paths: list[Path] = []
+    seen: set[str] = set()
+    for raw in raw_paths:
+        if not raw or "\x00" in raw:
+            raise ValueError(f"asymmetry-gui: invalid project path: {raw!r}")
+        try:
+            resolved = Path(raw).resolve()
+            info = resolved.stat()
+        except FileNotFoundError as exc:
+            raise ValueError(f"asymmetry-gui: project file not found: {raw}") from exc
+        except PermissionError as exc:
+            raise ValueError(
+                f"asymmetry-gui: cannot read project file (permission denied): {raw}"
+            ) from exc
+        except (OSError, RuntimeError) as exc:
+            detail = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
+            raise ValueError(
+                f"asymmetry-gui: cannot access project file '{raw}': {detail}"
+            ) from exc
+
+        if stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"asymmetry-gui: cannot open directory as project file: {raw}")
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"asymmetry-gui: project path is not a regular file: {raw}")
+
+        try:
+            with resolved.open("rb"):
+                pass
+        except PermissionError as exc:
+            raise ValueError(
+                f"asymmetry-gui: cannot read project file (permission denied): {raw}"
+            ) from exc
+        except OSError as exc:
+            detail = exc.strerror or str(exc)
+            raise ValueError(f"asymmetry-gui: cannot read project file '{raw}': {detail}") from exc
+
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
+            resolved_paths.append(resolved)
+
+    return tuple(resolved_paths)
 
 
 def _install_smoke_qt_message_filter() -> None:
@@ -228,7 +416,12 @@ def _prepare_startup(worker):
 
 
 def _start_project_window(
-    app, splash, *, smoke_test: bool, instance: PrimaryInstance | None = None
+    app,
+    splash,
+    *,
+    smoke_test: bool,
+    instance: PrimaryInstance | None = None,
+    project_paths: Sequence[Path] = (),
 ) -> int:
     """Keep the event loop running while startup dependencies load."""
     from PySide6.QtCore import Qt, QTimer
@@ -273,9 +466,17 @@ def _start_project_window(
             # Applying the stylesheet after building the first page avoids
             # polishing each subtree as it is attached to the window.
             app.setStyleSheet(stylesheet)
-            splash.finish_when_painted(
-                shell, None if smoke_test else shell.recover_untitled_autosaves
-            )
+            if smoke_test:
+                after_paint = None
+            elif project_paths:
+
+                def after_paint() -> None:
+                    shell.open_projects(project_paths)
+                    shell.recover_untitled_autosaves()
+
+            else:
+                after_paint = shell.recover_untitled_autosaves
+            splash.finish_when_painted(shell, after_paint)
             shell.show()
             if instance is not None:
                 shell.destroyed.connect(instance.stop_accepting)
@@ -298,21 +499,32 @@ def _start_project_window(
 def main() -> None:
     mp.freeze_support()
 
-    if "--scientific-acceptance" in sys.argv:
+    args_after_prog = sys.argv[1:]
+    sep_index = args_after_prog.index("--") if "--" in args_after_prog else len(args_after_prog)
+    if "--scientific-acceptance" in args_after_prog[:sep_index]:
         from asymmetry.gui.scientific_acceptance import main as acceptance_main
 
-        sys.exit(acceptance_main([arg for arg in sys.argv[1:] if arg != "--scientific-acceptance"]))
+        sys.exit(
+            acceptance_main([arg for arg in args_after_prog if arg != "--scientific-acceptance"])
+        )
 
-    smoke_test = "--smoke-test" in sys.argv
-    root_smoke_test = "--smoke-test-root" in sys.argv
+    parsed = _parse_cli_args(sys.argv)
+    if parsed.show_help:
+        _write_cli_message(sys.stdout, _USAGE)
+        sys.exit(0)
+
+    try:
+        project_paths = _validate_project_paths(parsed.raw_project_paths)
+    except ValueError as exc:
+        _write_cli_message(sys.stderr, str(exc))
+        sys.exit(1)
+
+    smoke_test = parsed.smoke_test
+    root_smoke_test = parsed.root_smoke_test
     if smoke_test:
-        import os
-
         # Force a headless backend so this check can run on CI runners.
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        sys.argv = [arg for arg in sys.argv if arg != "--smoke-test"]
     if root_smoke_test:
-        sys.argv = [arg for arg in sys.argv if arg != "--smoke-test-root"]
         import awkward  # noqa: F401
         import awkward_cpp  # noqa: F401
         import uproot  # noqa: F401
@@ -337,10 +549,10 @@ def main() -> None:
     if smoke_test:
         _install_smoke_qt_message_filter()
 
-    app = QApplication(sys.argv)
+    app = QApplication(parsed.qt_argv)
     app.setApplicationName("Asymmetry")
     app.setOrganizationName("Asymmetry")
-    instance = None if smoke_test else claim_primary(app_data_dir())
+    instance = None if smoke_test else claim_primary(app_data_dir(), project_paths=project_paths)
     if instance is None and not smoke_test:
         sys.exit(0)
     if instance is not None:
@@ -367,7 +579,13 @@ def main() -> None:
         from asymmetry.gui.styles.fonts import register_bundled_fonts
 
         register_bundled_fonts()
-        exit_code = _start_project_window(app, splash, smoke_test=smoke_test, instance=instance)
+        exit_code = _start_project_window(
+            app,
+            splash,
+            smoke_test=smoke_test,
+            instance=instance,
+            project_paths=project_paths,
+        )
     finally:
         if instance is not None:
             instance.release()
