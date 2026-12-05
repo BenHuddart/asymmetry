@@ -531,7 +531,8 @@ name in ``CompositeModel``:
    * - ``OscillatoryField``
      - :math:`A \cos(\gamma_\mu B t + \phi)`
      - ``A``, ``field`` (Gauss), ``phase``. The precession frequency is
-       computed internally using :math:`\gamma_\mu/(2\pi) = 13.554\,\mathrm{MHz/kG}`.
+       computed internally using
+       :math:`\gamma_\mu/(2\pi) \approx` |muon_gamma_over_2pi_mhz_per_kg_3dp| MHz/kG.
        Use this component when the fit parameter should be the applied field
        rather than the precession frequency directly.
    * - ``StretchedExponential``

@@ -514,8 +514,8 @@ _LCR_PARAM_INFO = {
 _TRANSPORT_A_INFO = replace(
     get_param_info("A"),
     unit="µs⁻¹",
-    default_min=None,
-    description="Hyperfine coupling (angular, 2π A_hf).",
+    default_min=0.0,  # coupling magnitude in A²
+    description="Hyperfine coupling magnitude (angular, 2π A_hf).",
 )
 _DIFFUSION_LF_PARAM_INFO = {
     "A": _TRANSPORT_A_INFO,

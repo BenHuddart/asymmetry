@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import (
     VERDICT_CHIP_OBJECT_NAME,
@@ -42,6 +41,7 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.utils.formatting import (
     format_value_error,
     format_value_uncertainty,
+    resolve_model_param_info,
     trend_coefficient_axis_unit,
 )
 
@@ -90,7 +90,7 @@ def parameter_rows_for_range(
     free_names = {param.name for param in fit_range.parameters.free_parameters}
     rows = []
     for param in result.parameters:
-        info = fit_range.model.param_info.get(param.name, get_param_info(param.name))
+        info = resolve_model_param_info(fit_range.model, param.name)
         unit = None if info.unit in (None, "dimensionless") else info.unit
         unit = unit or trend_coefficient_axis_unit(fit_range.model, param.name, x_unit, y_unit)
         rows.append(

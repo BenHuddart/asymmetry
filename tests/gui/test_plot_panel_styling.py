@@ -337,17 +337,22 @@ class TestHandoffPlotGrammar:
         include the monospace fallback chain and draw µs⁻¹ with zero glyph warnings."""
         import warnings
 
+        import matplotlib as mpl
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         from matplotlib.figure import Figure
 
-        from asymmetry.gui.styles.fonts import MONO_FONT_FAMILIES
+        from asymmetry.gui.styles.fonts import MONO_FONT_FAMILIES, configure_plot_fonts
         from asymmetry.gui.styles.plots import style_axes, style_legend
+
+        configure_plot_fonts()
+        assert mpl.rcParams["font.monospace"] != list(MONO_FONT_FAMILIES)
 
         fig = Figure(figsize=(4, 3), dpi=100)
         canvas = FigureCanvasAgg(fig)
         ax = fig.add_subplot(111)
         style_axes(ax)
         ax.plot([0.0, 1.0], [1.0, 0.5], label="Rate = 0.1 µs⁻¹")
+        ax.text(0.5, 0.5, "ν = 5 µs⁻¹", fontfamily="monospace")
         legend = ax.legend()
         style_legend(legend)
 

@@ -127,10 +127,10 @@ def configure_plot_fonts() -> None:
 
     mpl.rcParams.update(
         {
-            # Font family — sans-serif to match the Qt UI stack; monospace chain
-            # puts bundled IBM Plex Mono ahead of the scientific-glyph fallbacks.
+            # Font family — sans-serif to match the Qt UI stack; keep generic
+            # font.monospace on Matplotlib's glyph-complete default while
+            # styles/plots.py passes MONO_FONT_FAMILIES per artist for fallback.
             "font.family": "sans-serif",
-            "font.monospace": list(MONO_FONT_FAMILIES),
             # Italic symbols inside $...$ use a sans-serif math set so they
             # blend with surrounding roman label text.
             "mathtext.fontset": "dejavusans",

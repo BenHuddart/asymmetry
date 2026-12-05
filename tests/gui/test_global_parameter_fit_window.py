@@ -324,12 +324,12 @@ def test_local_parameter_subplots_do_not_show_titles(qapp: QApplication) -> None
         chi_squared=1.0,
         reduced_chi_squared=1.0,
         local_parameters={
-            "g0": ParameterSet([Parameter("Lambda", value=0.1), Parameter("nu", value=1.0)]),
-            "g1": ParameterSet([Parameter("Lambda", value=0.2), Parameter("nu", value=2.0)]),
+            "g0": ParameterSet([Parameter("m", value=-0.005), Parameter("b", value=0.25)]),
+            "g1": ParameterSet([Parameter("m", value=-0.006), Parameter("b", value=0.28)]),
         },
         local_uncertainties={
-            "g0": {"Lambda": 0.01, "nu": 0.1},
-            "g1": {"Lambda": 0.01, "nu": 0.1},
+            "g0": {"m": 0.001, "b": 0.01},
+            "g1": {"m": 0.001, "b": 0.01},
         },
     )
 
@@ -1363,21 +1363,21 @@ def test_restore_state_local_selected_y_applies_on_refresh(qapp: QApplication) -
         chi_squared=1.0,
         reduced_chi_squared=1.0,
         local_parameters={
-            "g0": ParameterSet([Parameter("Lambda", value=0.1), Parameter("nu", value=1.0)]),
-            "g1": ParameterSet([Parameter("Lambda", value=0.2), Parameter("nu", value=2.0)]),
+            "g0": ParameterSet([Parameter("m", value=-0.005), Parameter("b", value=0.25)]),
+            "g1": ParameterSet([Parameter("m", value=-0.006), Parameter("b", value=0.28)]),
         },
         local_uncertainties={
-            "g0": {"Lambda": 0.01, "nu": 0.1},
-            "g1": {"Lambda": 0.01, "nu": 0.1},
+            "g0": {"m": 0.001, "b": 0.01},
+            "g1": {"m": 0.001, "b": 0.01},
         },
     )
 
-    window.restore_state({"local_selected_y": ["nu"]})
+    window.restore_state({"local_selected_y": ["b"]})
     window.set_results(
         parameter_name="Lambda", x_key="field", groups=groups, model=model, result=result
     )
     selected = window._selected_local_y_parameters()
-    assert selected == ["nu"]
+    assert selected == ["b"]
 
 
 def test_local_parameter_plot_supports_log_axes(qapp: QApplication) -> None:
@@ -1409,12 +1409,12 @@ def test_local_parameter_plot_supports_log_axes(qapp: QApplication) -> None:
         chi_squared=1.0,
         reduced_chi_squared=1.0,
         local_parameters={
-            "g0": ParameterSet([Parameter("Lambda", value=0.1)]),
-            "g1": ParameterSet([Parameter("Lambda", value=0.2)]),
+            "g0": ParameterSet([Parameter("b", value=0.1)]),
+            "g1": ParameterSet([Parameter("b", value=0.2)]),
         },
         local_uncertainties={
-            "g0": {"Lambda": 0.01},
-            "g1": {"Lambda": 0.01},
+            "g0": {"b": 0.01},
+            "g1": {"b": 0.01},
         },
     )
 
@@ -1427,7 +1427,7 @@ def test_local_parameter_plot_supports_log_axes(qapp: QApplication) -> None:
     )
 
     # Per-parameter log-y control should drive y scaling.
-    controls = window._local_y_controls.get("Lambda", {})
+    controls = window._local_y_controls.get("b", {})
     checkbox = controls.get("log") if isinstance(controls, dict) else None
     assert checkbox is not None
     checkbox.setChecked(True)

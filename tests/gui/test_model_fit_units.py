@@ -201,6 +201,7 @@ def test_folded_angle_and_run_number_linear_fits_report_clean_units(qapp: QAppli
     assert "µs⁻¹ / °" in tooltip
     assert "folded 180°" not in tooltip
 
+    panel._inferred_x_key = panel._x_key = "run"
     panel._model_fits["nu"] = ParameterModelFit(
         parameter_name="nu",
         x_key="run",
@@ -209,9 +210,154 @@ def test_folded_angle_and_run_number_linear_fits_report_clean_units(qapp: QAppli
     )
     run_snapshot = panel._fit_results("nu")
     run_by_name = {row.name: row for row in run_snapshot.ranges[0].parameters}
+    assert run_snapshot.x_label == "Run"
     assert run_by_name["m"].unit == "µs⁻¹ / run"
     assert run_by_name["b"].unit == "µs⁻¹"
+    tsv_comments = "".join(
+        panel._gle_snapshot().trend_fit_tsv_comments("run", ["nu"], "Run", "Series 1")
+    )
+    assert "#   X coordinate: Run\n" in tsv_comments
+    assert "Run (run)" not in tsv_comments
+    assert "#   m (µs⁻¹ / run) = " in tsv_comments
+    assert "#   b (µs⁻¹) = " in tsv_comments
     panel.close()
+
+
+def test_recorded_model_fit_series_preserves_component_units_in_trends_and_exports(
+    qapp: QApplication,
+) -> None:
+    from asymmetry.core.fitting.sc.trend_width import model_width_sources
+    from asymmetry.gui.utils.formatting import resolve_row_param_info
+
+    source_model = ParameterCompositeModel(
+        ["Redfield", "DiffusionLF_2D", "DiffusionLF_3D"], operators=["+", "+"]
+    )
+    sources = model_width_sources(source_model)
+
+    rows = [
+        _FitRow(
+            i,
+            str(i),
+            0.0,
+            float(temp),
+            {"nu": 5.0 + 0.1 * temp, "A_2": 1.2 + 0.01 * temp},
+            {"nu": 0.1, "A_2": 0.02},
+            parameter_sources=sources,
+        )
+        for i, temp in enumerate((10.0, 50.0, 100.0), start=1)
+    ]
+
+    assert resolve_row_param_info("nu", rows).unit == "MHz"
+    a2_info = resolve_row_param_info("A_2", rows)
+    assert a2_info.unit == "µs⁻¹"
+    assert a2_info.latex == r"$A_{2}$"
+    assert "2π A_hf" in (a2_info.description or "")
+
+    # Conflicting row sources fall back to the global registry rather than guessing.
+    mixed_rows = [
+        rows[0],
+        _FitRow(
+            9,
+            "9",
+            0.0,
+            150.0,
+            {"nu": 20.0},
+            {"nu": 0.1},
+            parameter_sources={"nu": {"component": "Abragam", "index": 0, "parameter": "nu"}},
+        ),
+    ]
+    assert resolve_row_param_info("nu", mixed_rows).unit == "µs⁻¹"
+
+    linear = ParameterCompositeModel(["Linear"])
+    linear_params = ParameterSet([Parameter("m", value=0.1), Parameter("b", value=5.0)])
+    linear_result = ParameterModelFitResult(
+        success=True,
+        chi_squared=1.0,
+        reduced_chi_squared=0.5,
+        parameters=linear_params,
+        uncertainties={"m": 0.01, "b": 0.2},
+    )
+    linear_range = ModelFitRange(
+        x_min=10.0, x_max=100.0, model=linear, parameters=linear_params, result=linear_result
+    )
+
+    panel = FitParametersPanel()
+    panel._rows = rows
+    panel._varying_params = ["nu", "A_2"]
+    panel._inferred_x_key = panel._x_key = "temperature"
+    panel._rebuild_y_controls(preferred_selected=["nu", "A_2"])
+    for pname in ("nu", "A_2"):
+        panel._model_fits[pname] = ParameterModelFit(
+            parameter_name=pname,
+            x_key="temperature",
+            ranges=[linear_range],
+            axis_transforms=(AxisTransform.preset(IDENTITY), AxisTransform.preset(IDENTITY)),
+        )
+    panel._refresh_model_fit_button_labels()
+
+    assert panel._transformed_y_axis_label("nu") == r"$\nu$ (MHz)"
+    assert panel._transformed_y_axis_label("A_2") == r"$A_{2}$ (µs⁻¹)"
+    assert panel._y_chips["nu"].toolTip() == "ν (MHz)"
+    assert panel._y_chips["A_2"].toolTip() == "A_2 (µs⁻¹)"
+
+    nu_results = {row.name: row for row in panel._fit_results("nu").ranges[0].parameters}
+    assert nu_results["m"].unit == "MHz / K"
+    assert nu_results["b"].unit == "MHz"
+
+    a2_results = {row.name: row for row in panel._fit_results("A_2").ranges[0].parameters}
+    assert a2_results["m"].unit == "µs⁻¹ / K"
+    assert a2_results["b"].unit == "µs⁻¹"
+
+    dlg = ModelFitDialog(
+        parameter_name="nu",
+        x_key="temperature",
+        x_values=np.array([10.0, 50.0, 100.0]),
+        y_values=np.array([6.0, 10.0, 15.0]),
+        y_errors=np.array([0.1, 0.1, 0.1]),
+        existing_fit=panel._model_fits["nu"],
+        x_label="T (K)",
+        x_unit="K",
+        observable_info=panel._param_info("nu", rows),
+    )
+    dlg_labels = [dlg._param_table.item(r, 0).text() for r in range(dlg._param_table.rowCount())]
+    assert any("m [MHz / K]" in text for text in dlg_labels)
+    assert any("b [MHz]" in text for text in dlg_labels)
+    dlg.close()
+
+    comments = "".join(
+        panel._gle_snapshot().trend_fit_tsv_comments("temperature", ["nu", "A_2"], "T (K)", "M1")
+    )
+    assert "#   Y coordinate: ν (MHz)\n" in comments
+    assert "#   m (MHz / K) = " in comments
+    assert "#   b (MHz) = " in comments
+    assert "#   Y coordinate: A_2 (µs⁻¹)\n" in comments
+    assert "#   m (µs⁻¹ / K) = " in comments
+    assert "#   b (µs⁻¹) = " in comments
+    assert "%" not in comments
+    panel.close()
+
+
+def test_resolve_model_param_info_and_range_rows_reject_unknown_model_parameter() -> None:
+    from asymmetry.gui.utils.global_export_data import resolve_model_param_info
+
+    assert resolve_model_param_info(None, "nu").unit == "µs⁻¹"
+    model = ParameterCompositeModel(["Redfield"])
+    with pytest.raises(KeyError, match=r"bogus.*Redfield"):
+        resolve_model_param_info(model, "bogus")
+
+    bad_params = ParameterSet([Parameter("bogus", value=1.0)])
+    bad_result = ParameterModelFitResult(
+        success=True,
+        chi_squared=1.0,
+        reduced_chi_squared=1.0,
+        parameters=bad_params,
+        uncertainties={"bogus": 0.1},
+    )
+    bad_range = ModelFitRange(
+        x_min=10.0, x_max=100.0, model=model, parameters=bad_params, result=bad_result
+    )
+    with pytest.raises(KeyError, match=r"bogus.*Redfield"):
+        parameter_rows_for_range(bad_range)
 
 
 def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports(

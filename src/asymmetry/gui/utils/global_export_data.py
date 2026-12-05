@@ -13,20 +13,14 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterGroupData,
     evaluate_parameter_model_fit,
 )
-from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.gui.tasks import TaskCancelledError
-from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.formatting import format_fit_statistic, resolve_model_param_info
 from asymmetry.gui.utils.gle_export import (
     safe_file_token,
 )
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 
-
-def resolve_model_param_info(model: Any, name: str) -> ParamInfo:
-    """Resolve parameter metadata from *model* before falling back to the global registry."""
-    if model is not None and name in model.param_info:
-        return model.param_info[name]
-    return get_param_info(name)
+__all__ = ["GlobalExportData", "ParameterGroupData", "resolve_model_param_info"]
 
 
 @dataclass(frozen=True)

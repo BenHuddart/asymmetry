@@ -99,6 +99,7 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.core.fitting.parameters import (
     Parameter,
     ParameterSet,
+    ParamInfo,
     get_param_info,
     register_derived_param_info,
     split_parameter_name,
@@ -133,9 +134,10 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import (
+    fitted_trend_axis_context,
     format_fit_statistic,
-    format_param_label,
     format_value_uncertainty,
+    resolve_row_param_info,
     split_axis_label,
 )
 from asymmetry.gui.utils.parameter_export_data import (
@@ -151,6 +153,7 @@ from asymmetry.gui.utils.parameter_export_data import (
     _x_param_name,
     execution_revision_comments,
     fit_parameter_columns,
+    format_x_label_gle,
     infer_fit_trend_axis,
     recorded_fit_comments,
     varying_fit_parameters,
@@ -220,34 +223,16 @@ def _quality_flags_tooltip(flags: list[str]) -> str:
     )
 
 
-def _format_plot_label(name: str) -> str:
-    return get_param_info(name).latex_label()
+def _format_plot_label(name: str, rows: Sequence[_FitRow] = ()) -> str:
+    return resolve_row_param_info(name, rows).latex_label()
 
 
-def _format_gle_label(name: str) -> str:
-    return get_param_info(name).gle_label()
+def _format_gle_label(name: str, rows: Sequence[_FitRow] = ()) -> str:
+    return resolve_row_param_info(name, rows).gle_label()
 
 
 def _format_gle_legend_label(name: str) -> str:
     return get_param_info(name).gle
-
-
-def _format_x_label_gle(x_key: str, custom_labels: dict[str, str] | None = None) -> str:
-    if x_key == "field":
-        return "{\\it{B}} (G)"
-    if x_key == "temperature":
-        return "{\\it{T}} (K)"
-    name = _x_param_name(x_key)
-    if name is not None:
-        return _format_gle_label(name)
-    custom_id = _x_custom_id(x_key)
-    if custom_id is not None:
-        return str((custom_labels or {}).get(custom_id, custom_id))
-    # First-class Angle (and any non-"custom:" keyed label) resolves by direct
-    # key lookup in the supplied label map.
-    if custom_labels and x_key in custom_labels:
-        return str(custom_labels[x_key])
-    return "Run Number"
 
 
 def _first_solved_range(fit: ParameterModelFit | None) -> ModelFitRange | None:
@@ -3270,7 +3255,7 @@ class FitParametersPanel(QWidget):
         if self._angle_x_field is not None:
             combo.addItem(self._angle_x_field[0], userData=self._angle_x_field[1])
         for name in self._display_y_parameters():
-            combo.addItem(format_param_label(name), userData=f"param:{name}")
+            combo.addItem(self._param_info(name).unicode_label(), userData=f"param:{name}")
         # Data-browser custom columns (param:<…> and custom:<…> both carry their
         # key as item data so the selection survives label collisions / renames).
         for label, key in self._custom_x_fields:
@@ -3427,9 +3412,12 @@ class FitParametersPanel(QWidget):
             names.append(name)
         return names
 
+    def _param_info(self, name: str, rows: Sequence[_FitRow] | None = None) -> ParamInfo:
+        return resolve_row_param_info(name, self._rows if rows is None else rows)
+
     def _held_constant_param_label(self, name: str) -> str:
         """Name the joint fit that shares a held-constant parameter, when applicable."""
-        label = format_param_label(name)
+        label = self._param_info(name).unicode_label()
         group = self._group_fit_results.get(self._active_group_id)
         if group is None or name not in group.shared_params:
             return label
@@ -3488,7 +3476,7 @@ class FitParametersPanel(QWidget):
         self._y_chips = {}
         chip_metrics = self._y_chip_strip.fontMetrics()
         for name in display_params:
-            label = format_param_label(name)
+            label = self._param_info(name).unicode_label()
             chip = QPushButton(
                 chip_metrics.elidedText(
                     label, Qt.TextElideMode.ElideRight, metrics.char_width(_CHIP_MAX_CHARS)
@@ -3521,13 +3509,15 @@ class FitParametersPanel(QWidget):
                 # debounced redraw that follows.
                 self._hover_backgrounds.pop(card.canvas, None)
                 self._card_stack.remove_card(card.name).deleteLater()
-        existing = {card.name for card in self._card_stack.cards()}
+        existing = {card.name: card for card in self._card_stack.cards()}
         for name in wanted:
+            label = self._param_info(name).unicode_label()
             if name in existing:
+                existing[name].set_label(label)
                 continue
             card = ParameterCard(
                 name,
-                format_param_label(name),
+                label,
                 derived=self._is_composite_parameter(name) or name in self._knight_shift_names,
             )
             # Restore the persisted collapse before wiring expanded_changed: the
@@ -3643,16 +3633,14 @@ class FitParametersPanel(QWidget):
         """Return ``(x_label, x_unit, y_unit)`` in *fit*'s recorded transform coordinates."""
         if fit.axis_transforms is None:
             return "Unknown fitted coordinate", None, None
-        x_transform, y_transform = fit.axis_transforms
-        base_x = self._x_axis_display_label(fit.x_key)
-        x_symbol, raw_x_unit = ParameterExportData._trend_x_axis_terms(self, fit.x_key, base_x)
-        _, raw_y_unit = self._axis_symbol_and_unit(format_param_label(name))
-        fit_x_unit = "run" if fit.x_key == "run" else (raw_x_unit or None)
-        return (
-            x_transform.describe_with_unit(x_symbol, raw_x_unit),
-            x_transform.transformed_unit(fit_x_unit),
-            y_transform.transformed_unit(raw_y_unit or None),
+        x_coord, _, x_unit, y_unit = fitted_trend_axis_context(
+            fit.x_key,
+            self._x_axis_display_label(fit.x_key),
+            self._angle_x_key(),
+            self._param_info(name),
+            fit.axis_transforms,
         )
+        return x_coord, x_unit, y_unit
 
     def _fit_verdict(self, fit_range: ModelFitRange) -> tuple[str, str, tuple[str, str, str]]:
         """Return the reduced statistic, verdict phrase and chip colours."""
@@ -3686,7 +3674,7 @@ class FitParametersPanel(QWidget):
                 )
             )
         return FitResults(
-            title=f"Fit results — {format_param_label(name)}",
+            title=f"Fit results — {self._param_info(name).unicode_label()}",
             parameter_name=name,
             x_label=x_label,
             runs=f"{included} / {len(self._rows)} runs · {len(fit.ranges)} range(s)",
@@ -4020,6 +4008,7 @@ class FitParametersPanel(QWidget):
             axis_transforms=transforms,
             model_memory=self._trend_model_memory,
             width_context=self._trend_width_context(rows, param_name),
+            observable_info=self._param_info(param_name, rows),
             log_x=self._log_x_check.isChecked(),
             log_y=self._trend_log_y(axes_parameters),
         )
@@ -4431,7 +4420,7 @@ class FitParametersPanel(QWidget):
         if self._angle_x_field is not None:
             x_options.append((self._angle_x_field[0], self._angle_x_field[1]))
         for name in self._display_y_parameters():
-            x_options.append((format_param_label(name), f"param:{name}"))
+            x_options.append((self._param_info(name).unicode_label(), f"param:{name}"))
         for label, key in self._custom_x_fields:
             x_options.append((str(label), str(key)))
 
@@ -4818,7 +4807,7 @@ class FitParametersPanel(QWidget):
         else:
             lines = []
             for param in self._global_params:
-                unit = get_param_info(param.name).unit
+                unit = self._param_info(param.name, rows).unit
                 unit_text = f" {unit}" if unit else ""
                 err = self._global_param_uncertainties.get(param.name)
                 if err is not None:
@@ -5641,7 +5630,7 @@ class FitParametersPanel(QWidget):
                 label=self._legend_param_label(name),
                 color=self._overlay_param_color(idx, len(y_params)),
                 tooltip=(
-                    format_param_label(name, include_unit=True)
+                    self._param_info(name).unicode_label(include_unit=True)
                     if self._y_transform_for(name).is_identity
                     else self._transformed_y_export_header(name)
                 ),
@@ -5658,11 +5647,8 @@ class FitParametersPanel(QWidget):
     def _legend_param_label(self, y_name: str, *, gle: bool = False) -> str:
         """A parameter's legend entry: its symbol, or its lens when one is set."""
         if self._y_transform_for(y_name).is_identity:
-            return (
-                _format_gle_legend_label(y_name)
-                if gle
-                else format_param_label(y_name, include_unit=False)
-            )
+            info = self._param_info(y_name)
+            return info.gle if gle else info.unicode_label(include_unit=False)
         return self._transformed_y_export_header(y_name)
 
     def _plot_series_param(
@@ -5743,10 +5729,11 @@ class FitParametersPanel(QWidget):
         return self._x_transform.describe_with_unit(symbol, unit)
 
     def _transformed_y_axis_label(self, y_name: str) -> str:
+        info = self._param_info(y_name)
         transform = self._y_transform_for(y_name)
         if transform.is_identity:
-            return _format_plot_label(y_name)
-        symbol, unit = self._axis_symbol_and_unit(format_param_label(y_name))
+            return info.latex_label()
+        symbol, unit = self._axis_symbol_and_unit(info.unicode_label())
         return transform.describe_with_unit(symbol, unit)
 
     def _model_fit_x_labels(self, x_key: str) -> tuple[str, str, str]:
@@ -5764,7 +5751,7 @@ class FitParametersPanel(QWidget):
         """Plain-text quantity and unit for a trend abscissa."""
         name = _x_param_name(x_key)
         if name is not None:
-            return format_param_label(name)
+            return self._param_info(name).unicode_label()
         labels = self._custom_x_labels()
         if x_key in labels:
             return labels[x_key]
@@ -5773,7 +5760,7 @@ class FitParametersPanel(QWidget):
     def _x_axis_label_mpl(self, x_key: str) -> str:
         name = _x_param_name(x_key)
         if name is not None:
-            return _format_plot_label(name)
+            return _format_plot_label(name, self._rows)
         if self._angle_x_field is not None and x_key == self._angle_x_field[1]:
             return self._angle_x_field[0] + self._angle_fold_suffix()
         custom_id = _x_custom_id(x_key)
@@ -5905,7 +5892,7 @@ class FitParametersPanel(QWidget):
         return self._x_transform.describe_with_unit(symbol, unit)
 
     def _transformed_y_export_header(self, name: str) -> str:
-        symbol, unit = self._axis_symbol_and_unit(format_param_label(name))
+        symbol, unit = self._axis_symbol_and_unit(self._param_info(name).unicode_label())
         return self._y_transform_for(name).describe_with_unit(symbol, unit)
 
     @staticmethod
@@ -5982,7 +5969,7 @@ class FitParametersPanel(QWidget):
             if self._global_params is not None:
                 tsvfile.write("# Global fitting parameters:\n")
                 for param in self._global_params:
-                    unit = get_param_info(param.name).unit
+                    unit = self._param_info(param.name).unit
                     label = f"{param.name} ({unit})" if unit else param.name
                     err = self._global_param_uncertainties.get(param.name)
                     if err is not None:
@@ -6375,12 +6362,12 @@ class FitParametersPanel(QWidget):
 
     def _gle_effective_x_label(self, x_key: str) -> str:
         if self._x_transform.is_identity:
-            return _format_x_label_gle(x_key, self._custom_x_labels())
+            return format_x_label_gle(x_key, self._custom_x_labels(), self._rows)
         return self._transformed_x_export_header(x_key)
 
     def _gle_effective_y_label(self, name: str) -> str:
         if self._y_transform_for(name).is_identity:
-            return _format_gle_label(name)
+            return _format_gle_label(name, self._rows)
         return self._transformed_y_export_header(name)
 
     def _export_gle(self, output_format: str) -> None:

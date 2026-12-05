@@ -198,6 +198,7 @@ def test_diffusion_and_ballistic_lf_coupling_unit_and_description() -> None:
     ):
         comp = PARAMETER_MODEL_COMPONENTS[name]
         assert comp.param_info["A"].unit == "µs⁻¹", name
+        assert comp.param_info["A"].default_min == 0.0, name
         desc = comp.param_info["A"].description or ""
         assert "angular" in desc.lower(), name
         assert "2π A_hf" in desc, name

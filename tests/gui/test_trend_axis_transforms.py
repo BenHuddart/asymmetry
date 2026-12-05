@@ -29,6 +29,7 @@ from asymmetry.gui.panels.fit_parameters_panel import (
     _FitRow,
     _GroupFitData,
 )
+from asymmetry.gui.utils.formatting import format_param_label
 from tests.gui._trend_panel import card, forbid_trend_optimization
 
 
@@ -759,7 +760,7 @@ def test_overlay_legend_carries_each_parameters_lens(qapp) -> None:
     assert ax.get_legend() is None
     labels = [item.text() for item in panel._legend_strip.param_items()]
     assert panel._transformed_y_export_header("Lambda") in labels
-    assert fpp.format_param_label("Beta", include_unit=False) in labels
+    assert format_param_label("Beta", include_unit=False) in labels
     assert all("$" not in text for text in labels)
     assert ax.get_ylabel() == "Parameter value"
     # The export legend says the same thing about the same parameter.

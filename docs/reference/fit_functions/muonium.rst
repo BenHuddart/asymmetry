@@ -201,9 +201,7 @@ line reaches zero) — producing the characteristic asymmetric (Pake-like) powde
 broadening. Use for bond-centred
 muonium in semiconductors or muoniated radicals in powders; :math:`D = 0`
 reduces exactly to ``MuoniumHighTF``, and for single crystals fit the
-orientation-dependent lines directly. (WiMDA's ``AnisMuoniumPairRot`` instead
-splits its two signed line frequencies by a symmetric :math:`\pm d/2`, which
-is only approximate — fitted :math:`D` values are not directly comparable.)
+orientation-dependent lines directly.
 
 Here the tensor principal values are
 :math:`(A_{\mathrm{hf}}-D/2,A_{\mathrm{hf}}-D/2,A_{\mathrm{hf}}+D)`.

@@ -1160,7 +1160,8 @@ Available components in the builder:
 * **Gaussian**: :math:`A e^{-(\sigma t)^2}`
 * **Oscillatory**: :math:`A\cos(2\pi f t + \phi)` — frequency :math:`f` in MHz
 * **OscillatoryField**: :math:`A\cos(\gamma_\mu B t + \phi)` — field :math:`B` in Gauss;
-  frequency is derived automatically from :math:`\gamma_\mu/(2\pi) = 13.554\,\mathrm{MHz/kG}`
+  frequency is derived automatically from
+  :math:`\gamma_\mu/(2\pi) \approx` |muon_gamma_over_2pi_mhz_per_kg_3dp| MHz/kG
 * **StretchedExponential**: :math:`A e^{-(|\lambda|t)^\beta}`
 * **StaticGKT_ZF**: Static Gaussian Kubo-Toyabe
 * **LongitudinalFieldKT**: Hayano LF-KT; :math:`B_L` initialised from run field. See :ref:`fit-lf-kubo-toyabe`.

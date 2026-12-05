@@ -47,11 +47,13 @@ frequency,
    \lambda(B_{LF}) \;=\; \frac{A^2}{4}\,J(\omega_e),
    \qquad \omega_e = \gamma_e B_{LF}.
 
-The amplitude :math:`A` is the angular-frequency hyperfine coupling strength,
-:math:`A = \omega_{\mathrm{hf}} = 2\pi A_{\mathrm{hf}}^{(\mathrm{MHz})}`,
+The amplitude :math:`A` is the angular-frequency hyperfine coupling magnitude,
+:math:`A = \omega_{\mathrm{hf}} = 2\pi |A_{\mathrm{hf}}^{(\mathrm{MHz})}|`,
 reported in ``µs⁻¹`` (radians omitted) — there is no extra :math:`(2\pi)^2`
-factor in :math:`(A^2/4)\,J(\omega_e)`. To convert a fitted :math:`A` into a
-cyclic hyperfine coupling in MHz, divide by :math:`2\pi`. The spectral density
+factor in :math:`(A^2/4)\,J(\omega_e)`, which depends only on :math:`A^2` and
+therefore identifies only the coupling magnitude (:math:`A \ge 0` by
+convention; divide :math:`|A|` by :math:`2\pi` to obtain
+:math:`|A_{\mathrm{hf}}|` in MHz). The spectral density
 is evaluated solely at the electron angular Larmor frequency
 :math:`\omega_e = \gamma_e B_{LF}` (not the muon frequency
 :math:`\omega_\mu = \gamma_\mu B_{LF}`, which is smaller by a factor of
@@ -131,7 +133,7 @@ Parameters
 ==============  ==================  ===========  ===================================================
 Name            Symbol              Unit         Description
 ==============  ==================  ===========  ===================================================
-``A``           :math:`A`           µs⁻¹         Hyperfine coupling (angular, :math:`2\pi A_{\mathrm{hf}}`).
+``A``           :math:`A`           µs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
 ``D_2D``        :math:`D_{nD}`      µs⁻¹         In-plane / in-chain diffusion rate (parameter name is ``D_2D`` in 1D, 2D, and 3D).
 ``D_perp``      :math:`D_\perp`     µs⁻¹         Perpendicular diffusion rate.
 ``B_LF``        :math:`B_{LF}`      G            Longitudinal field (independent variable).
@@ -199,7 +201,7 @@ Parameters
 ============  ========================  ===========  ===================================================
 Name          Symbol                    Unit         Description
 ============  ========================  ===========  ===================================================
-``A``         :math:`A`                 µs⁻¹         Hyperfine coupling (angular, :math:`2\pi A_{\mathrm{hf}}`).
+``A``         :math:`A`                 µs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
 ``D_hop``     :math:`D_{\mathrm{hop}}`  µs⁻¹         Ballistic hopping rate.
 ``B_LF``      :math:`B_{LF}`            G            Longitudinal field (independent variable).
 ============  ========================  ===========  ===================================================

@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import math
 import re
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
-from asymmetry.core.fitting.parameters import get_param_info, split_parameter_name
+from asymmetry.core.fitting.composite import COMPONENTS
+from asymmetry.core.fitting.parameter_models import PARAMETER_MODEL_COMPONENTS
+from asymmetry.core.fitting.parameters import ParamInfo, get_param_info, split_parameter_name
 from asymmetry.core.fitting.polynomial_extrema import POLYNOMIAL_TREND_COMPONENTS
 
 if TYPE_CHECKING:
+    from asymmetry.core.fitting.axis_transforms import AxisTransform
     from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
 
 
@@ -26,6 +31,77 @@ _Y_UNIT_COMPONENTS = {
 def format_param_label(name: str, *, include_unit: bool = True) -> str:
     """Return a display label with Greek symbols, and units where applicable."""
     return get_param_info(name).unicode_label(include_unit=include_unit)
+
+
+def resolve_model_param_info(model: Any, name: str) -> ParamInfo:
+    """Resolve parameter metadata from *model*, or from the global registry when *model* is None."""
+    if model is None:
+        return get_param_info(name)
+    if name not in model.param_info:
+        expr = model.component_expression_string()
+        raise KeyError(f"Parameter {name!r} is missing from model {expr!r} param_info")
+    return model.param_info[name]
+
+
+def _component_param_info(component_name: str, local_name: str) -> ParamInfo | None:
+    for registry in (PARAMETER_MODEL_COMPONENTS, COMPONENTS):
+        comp = registry.get(component_name)
+        if comp is not None and local_name in comp.param_info:
+            return comp.param_info[local_name]
+    return None
+
+
+def resolve_row_param_info(name: str, rows: Sequence[Any] = ()) -> ParamInfo:
+    """Resolve *name*'s metadata from recorded ``parameter_sources`` on *rows*."""
+    base = get_param_info(name)
+    resolved: list[tuple[str | None, str | None]] = []
+    for row in rows:
+        source = row.parameter_sources.get(name) if row.parameter_sources else None
+        if not isinstance(source, dict):
+            continue
+        comp_name, local_name = source.get("component"), source.get("parameter")
+        if not isinstance(comp_name, str) or not isinstance(local_name, str):
+            continue
+        comp_info = _component_param_info(comp_name, local_name)
+        if comp_info is None:
+            return base
+        unit = None if comp_info.unit == "dimensionless" else comp_info.unit
+        resolved.append((unit, comp_info.description))
+    if not resolved:
+        return base
+    units = {unit for unit, _ in resolved}
+    if len(units) != 1:
+        return base
+    (unit,) = units
+    descriptions = {desc for _, desc in resolved if desc}
+    description = next(iter(descriptions)) if len(descriptions) == 1 else base.description
+    return replace(base, unit=unit, description=description)
+
+
+def fitted_trend_axis_context(
+    x_key: str,
+    x_label: str,
+    angle_x_key: str | None,
+    observable: ParamInfo,
+    axis_transforms: tuple[AxisTransform, AxisTransform] | None,
+) -> tuple[str, str, str | None, str | None]:
+    """Return ``(x_coordinate, y_coordinate, fitted_x_unit, fitted_y_unit)``."""
+    if axis_transforms is None:
+        return "unknown", "unknown", None, None
+    x_transform, y_transform = axis_transforms
+    x_symbol, raw_x_unit = ("Angle", "°") if x_key == angle_x_key else split_axis_label(x_label)
+    y_symbol, raw_y_unit = (
+        (observable.unicode, observable.unit)
+        if observable.unit
+        else split_axis_label(observable.unicode)
+    )
+    fit_x_unit = "run" if x_key == "run" else (raw_x_unit or None)
+    return (
+        x_transform.describe_with_unit(x_symbol, raw_x_unit),
+        y_transform.describe_with_unit(y_symbol, raw_y_unit),
+        x_transform.transformed_unit(fit_x_unit),
+        y_transform.transformed_unit(raw_y_unit or None),
+    )
 
 
 def split_axis_label(label: str) -> tuple[str, str]:
