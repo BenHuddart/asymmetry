@@ -200,7 +200,7 @@ assumption-light trend; a lineshape fit gives the interpreted physics.
 
 .. seealso::
 
-   - :doc:`fourier_analysis` for the FFT and MaxEnt spectra;
+   - :doc:`fourier_analysis` and :doc:`maxent` for the FFT and MaxEnt spectra;
    - :doc:`frequency_finishers` for the conditioning ladder that prepares them;
    - :doc:`parameter_trending` and :doc:`sc_penetration_depth` for fitting the
      resulting :math:`B_{\mathrm{rms}}(T)`.

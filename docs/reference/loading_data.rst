@@ -312,7 +312,7 @@ HiFi's field-state stamp is not reliable evidence of the applied field's
 *direction* (see :ref:`agent-workflow-precession`); the coils it logs are.
 Where ``nexus_time_series`` carries active-run means for ``Field_Main``,
 ``Field_Z``, ``Field_X`` and ``Field_Y``, the survey's ``coils`` geometry
-source (:doc:`agent_workflow`) compares the axial field
+source (:doc:`cli`) compares the axial field
 (``Field_Main + Field_Z``) against the transverse
 (:math:`\sqrt{\mathrm{Field\_X}^2 + \mathrm{Field\_Z}^2}`, i.e.
 :math:`\mathrm{hypot}(\mathrm{Field\_X}, \mathrm{Field\_Y})`): an axial
@@ -334,7 +334,7 @@ It records the red median minus the green median as ``period_hall_offset``,
 in the Hall probe's own units, alongside the original logs and declared units.
 This is a log summary, not evidence of a calibrated gauss step, RF switching,
 or experimental geometry. Physical model choices need the acquisition context;
-see :doc:`alc_mode` and :doc:`agent_workflow` for explicit field-step/RF inputs.
+see :doc:`alc_mode` and :doc:`cli` for explicit field-step/RF inputs.
 
 For NeXus good-data windows, a supported integer ``counts`` attribute
 (``first_good_bin`` or ``last_good_bin``) takes precedence independently for
@@ -879,7 +879,7 @@ raw source detector; Estimate averages the coefficients, rather than fitting
 a pooled spectrum. Their availability does not establish physical suitability
 for continuous PSI acquisitions. The stored unity exposure convention is not
 a measured pulsed frame count. Preprocessed ROOT banks are not automatically
-raw Poisson observations. See :doc:`detector_grouping` for source/window and
+raw Poisson observations. See :doc:`data_reduction/deadtime` for source/window and
 conditional-error assumptions; no different exposure is inferred at loading.
 
 Reference subtraction exposure is separate from the deadtime denominator.

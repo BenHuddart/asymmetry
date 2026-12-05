@@ -103,7 +103,7 @@ in the Fourier panel's display-mode list. Two controls appear:
   lines more strongly; set 0 for a plain product.
 
 From a script or an agent, ``asymmetry fourier --run N --correlation``
-(:doc:`agent_workflow`) builds the same spectrum on the command line, with
+(:doc:`cli`) builds the same spectrum on the command line, with
 ``--correlation-field`` and ``--correlation-order`` for the two controls
 above; the stored peak table is already on the hyperfine-coupling axis, so
 no unit conversion is needed after it. An ordinary CLI FFT with several lines

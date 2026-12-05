@@ -64,6 +64,9 @@ graphical interface where the feature lives.
    * - Subtract a background before forming the asymmetry
      - :doc:`data_reduction/backgrounds`, :doc:`data_reduction/background_ladder`
      - Grouping window
+   * - Correct detector counts for deadtime
+     - :doc:`data_reduction/deadtime`
+     - Grouping window → Deadtime
    * - Rebin histograms or set the fit time-range
      - :doc:`data_reduction/binning`, :doc:`data_processing`
      - Grouping window → Binning
@@ -112,6 +115,9 @@ graphical interface where the feature lives.
    * - View a Fourier spectrum of the asymmetry
      - :doc:`fourier_analysis`
      - Frequency-domain workspace
+   * - Reconstruct a frequency spectrum with maximum entropy (MaxEnt)
+     - :doc:`maxent`
+     - Frequency-domain workspace → MaxEnt
    * - Fit lines directly in the frequency domain
      - :doc:`frequency_domain_fitting`
      - Fourier panel
@@ -143,7 +149,7 @@ graphical interface where the feature lives.
      - :doc:`gui_usage`
      - —
    * - Drive Asymmetry from a shell or an AI agent
-     - :doc:`agent_workflow`
+     - :doc:`cli`, :doc:`agent_workflow`
      - —
 
 Scripting
@@ -160,6 +166,7 @@ a shell or an AI coding agent without writing Python at all.
    :caption: Scripting
 
    cookbook
+   cli
    agent_workflow
 
 Data and projects
@@ -203,6 +210,7 @@ the program.
    asymmetry_units
    data_reduction/alpha_calibration
    data_reduction/beta_calibration
+   data_reduction/deadtime
    data_reduction/backgrounds
    data_reduction/background_ladder
    data_reduction/binning
@@ -278,6 +286,7 @@ the correlation spectrum that reads a muoniated radical's hyperfine coupling.
    :caption: Frequency-domain analysis
 
    fourier_analysis
+   maxent
    frequency_domain_fitting
    frequency_finishers
    spectral_moments

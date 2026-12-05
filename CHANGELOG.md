@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Split oversized docs into dedicated MaxEnt, CLI, deadtime, instrument-geometry, and simulation
+  pages; swap raster ISIS schematics for generated SVGs and prune unused theme fonts and `_sources/`.
+
 - Fix crashing and fraction-scaled Python examples across the documentation and
   clarify grouped count-domain objective and model contracts.
 

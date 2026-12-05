@@ -68,6 +68,8 @@ docs/
 ├── api/                   # API reference (auto-generated)
 │   ├── index.rst
 │   ├── core.rst
+│   ├── instruments.rst
+│   ├── simulate.rst
 │   └── ...
 ├── _generated/            # Generated screenshots (gitignored)
 └── _build/                # Generated output (gitignored)

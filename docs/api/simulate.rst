@@ -1,0 +1,38 @@
+Simulation
+==========
+
+Synthetic-run generation and statistics degradation (see
+:doc:`/reference/simulation`): Poisson draws of expected per-detector
+counts from an instrument template — a loaded run or a built-in idealised
+instrument — exact binomial thinning of measured runs, per-group amplitude
+and phase simulation, and the promoted screenshot-archetype builders.
+
+.. automodule:: asymmetry.core.simulate
+   :members:
+   :undoc-members:
+
+Archetype presets
+-----------------
+
+One-click textbook archetypes (generic Kubo–Toyabe, EuO T-scan, F-μ-F, YBCO)
+that generate badged synthetic runs through the simulate pipeline.
+
+.. automodule:: asymmetry.core.simulate_presets
+   :members:
+   :undoc-members:
+
+Pull-distribution diagnostic
+----------------------------
+
+Simulate and refit under an explicit ideal-count experiment, retaining seeds,
+outcomes, source/synthetic recipes, and descriptive usable-subset pulls.
+
+.. automodule:: asymmetry.core.pull_diagnostic
+   :members:
+   :undoc-members:
+
+.. automodule:: asymmetry.core.pull_request
+   :members: PullRequest, make_pull_request
+
+.. automodule:: asymmetry.core.pull_refit
+   :members: EngineRefit, PullFitInput

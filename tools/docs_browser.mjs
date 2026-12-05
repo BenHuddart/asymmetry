@@ -21,7 +21,7 @@ const base = new URL(values['base-url']);
 if (!['http:', 'https:'].includes(base.protocol)) throw new Error('Use an HTTP(S) documentation URL');
 
 const searchCases = [
-  ['deadtime', 'reference/detector_grouping.html'],
+  ['deadtime', 'reference/data_reduction/deadtime.html'],
   ['grouping', 'reference/detector_grouping.html'],
   ['alpha calibration', 'reference/data_reduction/alpha_calibration.html'],
   ['asymmetry.core.transform.deadtime', 'api/transforms.html'],

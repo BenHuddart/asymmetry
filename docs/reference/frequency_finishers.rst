@@ -164,7 +164,7 @@ Its pathologies — why it is never the quantitative answer:
 Treat a Burg spectrum as a magnifying glass for spotting structure. Once you
 know how many lines are present and roughly where, measure them with a
 :doc:`frequency-domain fit <frequency_domain_fitting>` or with
-:doc:`maximum entropy <fourier_analysis>` — those are the quantitative methods.
+:doc:`maximum entropy <maxent>` — those are the quantitative methods.
 See :ref:`choosing-spectral-estimator` for where Burg sits among the three
 (Blundell, De Renzi, Lancaster & Pratt, *Muon Spectroscopy: An Introduction*
 (Oxford University Press, Oxford, 2022), §15.5; Burg 1975).

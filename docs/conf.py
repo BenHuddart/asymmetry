@@ -46,6 +46,9 @@ exclude_patterns = ['_build', '_generated', 'Thumbs.db', '.DS_Store']
 html_css_files = ['custom.css']
 # Search uses titles and headings without fetching every matching page for a snippet.
 html_show_search_summary = False
+# Omit copied reStructuredText sources and "View page source" chrome from built HTML.
+html_copy_source = False
+html_show_sourcelink = False
 
 # -- Options for HTML output -------------------------------------------------
 html_theme = 'sphinx_rtd_theme'

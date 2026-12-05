@@ -460,7 +460,7 @@ WiMDA traverses requested group/bin observations; the compared musrfit 1.12.1
 path visits the selected histograms' raw arrays. Mantid 6.16.1 standard muon
 preprocessing corrects before cropping. These are preparation conventions,
 not agreement claims about each program's count-fit objective. See
-:ref:`comparison-deadtime-scope` and :doc:`detector_grouping`.
+:ref:`comparison-deadtime-scope` and :doc:`data_reduction/deadtime`.
 
 The per-detector rational mean used by dedicated Estimate/Cal is algebraically
 equivalent to the published ISIS regression :math:`M\exp(t/\tau_\mu)=N_0-N_0Md/(\Delta t F)`
@@ -473,7 +473,7 @@ pooled spectrum. The dedicated calibration fixes the lifetime and has no
 background or polarisation term; a count-domain fit instead uses its configured
 physical model, objective, and fit window. A residual DT₀, its rational mean,
 and a complete transferable calibration are distinct quantities. See
-:doc:`detector_grouping` for dedicated source/window and conditional-error
+:doc:`data_reduction/deadtime` for dedicated source/window and conditional-error
 assumptions, and :ref:`comparison-deadtime-calibration` for reference differences.
 
 A recorded Mantid 6.16.1 ``CalMuonDeadTime`` v1 binary check used noiseless
@@ -484,7 +484,7 @@ coefficients −0.02, 0 and +0.02 µs, :math:`N_0=10000` counts/bin, lifetime
 Asymmetry agrees within :math:`10^{-9}` µs. The weighting conventions differ
 for noisy data, so this check establishes agreement on the noiseless mean,
 not statistical equivalence of the estimators. See
-:doc:`detector_grouping` for the primary ISIS report and
+:doc:`data_reduction/deadtime` for the primary ISIS report and
 :doc:`/explanation/comparison` for the bounds of the program comparisons.
 
 The core F/B result also exposes ``joint_fit``: one complete parameter and

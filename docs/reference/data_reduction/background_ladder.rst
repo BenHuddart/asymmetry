@@ -47,7 +47,7 @@ The ladder at a glance
        noise)
      - when measuring peak heights or areas above a true zero
    * - MaxEnt SpecBG
-       (:doc:`../fourier_analysis`)
+       (:doc:`../maxent`)
      - spectrum, display, ZF/LF
      - the zero-frequency central peak of a ZF/LF field distribution
      - ZF/LF field distributions with weak satellite structure buried under the
@@ -137,7 +137,7 @@ which can bury weak satellite structure. The **Zero-frequency background
 model of that central peak from the *displayed* spectrum. Like the σ-clip
 baseline it is **display-only** and never alters the reconstructed spectrum;
 unlike it, it targets one specific feature — the ZF/LF central peak — rather
-than a broadband pedestal. See :doc:`../fourier_analysis` for the SpecBG
+than a broadband pedestal. See :doc:`../maxent` for the SpecBG
 controls.
 
 *When to enable.* Only for ZF/LF MaxEnt field distributions where a central
@@ -163,7 +163,8 @@ See also
 * :doc:`../count_domain_fitting` — the count model and its ``bg`` nuisance term.
 * :doc:`../frequency_finishers` — the σ-clip baseline and other post-FFT
   conditioning.
-* :doc:`../fourier_analysis` — the FFT background inheritance and MaxEnt SpecBG.
+* :doc:`../fourier_analysis` — the FFT background inheritance.
+* :doc:`../maxent` — MaxEnt SpecBG.
 
 **References**
 

@@ -9,7 +9,7 @@ agent rather than the GUI, **start here**. Self-contained examples create their 
 require your own files, already loaded datasets, or arrays from the preceding
 analysis; replace those inputs before running them against the public
 :mod:`asymmetry.core` API. If an AI coding agent is
-doing the driving, :doc:`agent_workflow` documents a packaged command-line
+doing the driving, :doc:`cli` and :doc:`agent_workflow` document the packaged command-line
 workflow and skill built on this same API, with no Python to write.
 
 .. contents:: Recipes
@@ -237,7 +237,7 @@ arguments (its first positional field is ``n_spectrum_points``):
    freqs, spectrum = result.frequencies_mhz, result.spectrum
 
 Passing the ``MuonDataset`` raises a ``TypeError`` telling you to pass
-``ds.run``. See :doc:`fourier_analysis`.
+``ds.run``. See :doc:`maxent`.
 
 For a large joint reconstruction, ``MaxEntConfig(..., backend="cuda")`` runs
 the same kernels on an optional CUDA GPU (install ``.[gpu]`` from your
