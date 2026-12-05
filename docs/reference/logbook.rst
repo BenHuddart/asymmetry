@@ -2,13 +2,15 @@ Logbook workflows
 =================
 
 .. image:: /_generated/screenshots/logbook_view.png
-   :alt: Data-browser logbook view of an EuO temperature scan sorted by T(K)
+   :alt: Data-browser logbook view of a synthetic EuO temperature scan sorted by T (K) with illustrative Steering current (A) and Angle (°) custom columns scrolled beside the pinned Run column
    :width: 100%
 
-*Logbook view of the EuO temperature scan, sorted by sample temperature.*
-*The data browser doubles as the run logbook in the Asymmetry GUI: the*
-*Run, Title, T(K) and B(G) columns expose the run-level metadata directly,*
-*and additional columns can be surfaced through* **Options → Add column…**
+*Illustrative logbook view of a synthetic EuO temperature scan sorted by*
+**T (K)** *with synthetic* **Steering current (A)** *and* **Angle (°)** *custom*
+*columns scrolled into view while* **Run** *stays pinned at the left edge.*
+*The Data Browser exposes* **Run**, **Title**, **T (K)**, *and* **B (G)**
+*directly, and additional metadata or custom columns can be added through the*
+*header* **Add column…** *menu or the* **+** *button on the right rail.*
 
 The Data Browser doubles as the run logbook in the Asymmetry GUI: a
 searchable, filterable, sortable run table that drives every downstream
@@ -42,12 +44,36 @@ of two ways:
 * **Right-click a header → Add column…** for the built-in run-quality fields
   (points, histograms, counts, events/frame, …).
 
-**Custom columns** are yours to fill in. Click the **＋ Column** button at the
-bottom-right of the browser, give the column a name, and an empty, editable
-column appears. Double-click any cell to type a value for that run — a label
-like ``annealed`` / ``as-grown``, a sample batch, an off-axis angle, anything.
-Values are free-form text: empty by default, entered per run, and saved with the
-project.
+**Custom columns** are yours to fill in. Click the **+** button on the
+top-right rail of the browser and choose **Custom column…** to append an empty,
+editable column of free-form text — a label like ``annealed`` / ``as-grown``, a
+steering current, a sample batch, anything — or choose **Angle (°)** for the
+built-in sample-orientation field, which accepts finite numeric degrees (or
+blank to clear) and rejects non-numeric input. Double-click any cell to type a
+value for that run; all custom-column values are empty by default, entered per
+run, and saved with the project.
+
+Pinned Run column while scrolling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When extra metadata or custom columns overflow the Data Browser horizontally,
+the **Run** column stays pinned at the left edge separated by a subtle vertical
+divider while the remaining columns scroll horizontally beside it. You can
+always identify which run you are editing in a rightmost column such as
+**Steering current (A)** or **Angle (°)** without widening the panel. If the
+panel is narrowed too far to leave usable scrolling space beside **Run**,
+pinning suspends automatically (falling back to normal full-table horizontal
+scrolling) and resumes when you widen the panel.
+
+* **Sorting, filtering, and resizing:** Click the pinned **Run** header to sort
+  by run number, right-click it for **Filter…** or **Add column…**, or drag its
+  right edge to resize the **Run** column.
+* **Groups and phases:** Group and phase headers remain aligned with the pinned
+  **Run** column while scrolled, and clicking a header's chevron collapses or
+  expands it in place.
+* **Keyboard navigation:** Moving left with the Left arrow or ``Shift+Tab`` —
+  or opening an inline editor on a cell tucked behind the pinned edge — scrolls
+  the target column cleanly into view to the right of **Run**.
 
 Renaming and the underlying field
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

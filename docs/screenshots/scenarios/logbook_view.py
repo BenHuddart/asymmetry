@@ -1,9 +1,10 @@
-"""Run-metadata logbook view backed by the EuO temperature scan.
+"""Run-metadata logbook view backed by the synthetic EuO temperature scan.
 
 The data browser doubles as the logbook in the Asymmetry GUI — there is
 no separate logbook panel — so this scenario foregrounds the data browser
-populated with the six-temperature EuO scan and sorted by T(K), making
-the run/title/temperature/field metadata visible at a glance.
+populated with the six-temperature synthetic EuO scan, sorted by T (K), with
+illustrative ``Steering current (A)`` and ``Angle (°)`` custom columns scrolled
+into view while the ``Run`` column stays pinned on the left.
 """
 
 from __future__ import annotations
@@ -14,13 +15,30 @@ from PySide6.QtWidgets import QWidget
 from ..data import make_euo_tf_tscan
 from ._base import Scenario, _process_events_for, register
 
+_SYNTHETIC_STEERING_A = {
+    3001: "0.00",
+    3002: "0.20",
+    3003: "0.40",
+    3004: "0.60",
+    3005: "0.80",
+    3006: "1.00",
+}
+_SYNTHETIC_ANGLES_DEG = {
+    3001: "0",
+    3002: "15",
+    3003: "30",
+    3004: "45",
+    3005: "60",
+    3006: "90",
+}
+
 
 class LogbookViewScenario(Scenario):
     name = "logbook_view"
-    description = "Data-browser logbook view of an EuO temperature scan sorted by T(K)."
-    # Wide enough that a 620 px data-browser dock still leaves the inspector
-    # deck its char-based minimum width (see settle()) instead of squeezing
-    # it below what MainWindow enforces.
+    description = (
+        "Data-browser logbook view of an EuO temperature scan sorted by T (K) with "
+        "custom columns scrolled into view beside the pinned Run column."
+    )
     size = (1180, 640)
 
     def build(self) -> QWidget:
@@ -35,10 +53,17 @@ class LogbookViewScenario(Scenario):
         window._dock_fourier.hide()
         window._dock_fit_parameters.hide()
         window._dock_log.hide()
-        for dataset in make_euo_tf_tscan():
-            window._data_browser.add_dataset(dataset)
-        # Sort by temperature column (index 2) so the scan reads top-to-bottom.
         browser = window._data_browser
+        for dataset in make_euo_tf_tscan():
+            browser.add_dataset(dataset)
+        steering_col = browser.add_custom_column("Steering current (A)")
+        angle_col = browser.add_angle_column()
+        assert steering_col is not None and angle_col is not None
+        for dataset in browser.get_all_datasets():
+            rn = int(dataset.run_number)
+            browser._set_custom_column_value(dataset, steering_col.id, _SYNTHETIC_STEERING_A[rn])
+            browser._set_custom_column_value(dataset, angle_col.id, _SYNTHETIC_ANGLES_DEG[rn])
+        # Sort by temperature column (index 2) so the scan reads top-to-bottom.
         browser._current_sort_column = 2
         browser._current_sort_order = Qt.SortOrder.AscendingOrder
         browser._sort_table(rebuild=True)
@@ -61,9 +86,12 @@ class LogbookViewScenario(Scenario):
         # issued in build(), before the window is shown, or even here before
         # that deferred call has run, is silently clobbered once it fires.
         # Pump the event loop first so MainWindow's own pass completes, then
-        # override it with the wide browser dock this scenario needs.
+        # size the browser dock to a laptop-realistic width so the extra
+        # columns scroll horizontally behind the pinned Run column.
         _process_events_for(milliseconds=50)
-        widget.resizeDocks([widget._dock_data_browser], [620], Qt.Orientation.Horizontal)
+        widget.resizeDocks([widget._dock_data_browser], [452], Qt.Orientation.Horizontal)
+        _process_events_for(milliseconds=50)
+        widget._data_browser._scroll_to_last_column()
         super().settle(widget)
 
 
