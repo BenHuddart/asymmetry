@@ -109,9 +109,25 @@ def quit_prompt(
     return box, discard_all
 
 
+_FileIdentity = tuple[int, int, int, int]
+
+
 def _canonical_project_path(path: str | Path) -> str:
     """Return a lexically normalized path key without touching the filesystem."""
     return os.path.normcase(os.path.abspath(os.fspath(path)))
+
+
+def _project_file_identity(path: str | Path) -> _FileIdentity | None:
+    """Return ``(parent_dev, parent_ino, file_dev, file_ino)`` for same-directory matching."""
+    target = Path(os.path.join(os.getcwd(), os.fspath(path)))
+    try:
+        parent_stat = target.parent.stat()
+        file_stat = target.lstat()
+    except OSError:
+        return None
+    if parent_stat.st_ino == 0 or file_stat.st_ino == 0:
+        return None
+    return (parent_stat.st_dev, parent_stat.st_ino, file_stat.st_dev, file_stat.st_ino)
 
 
 class _DeferredAutosaveOffer(QObject):
@@ -181,8 +197,11 @@ class ProjectShell(QWidget):
         # rather than handing every tab a budget of its own.
         self._reduction_cache = ReductionCache()
         self._startup_tasks = TaskRunner(self)
+        self._outer_loop_level = max(1, QThread.currentThread().loopLevel())
         self._pending_project_opens: deque[Path] = deque()
+        self._project_opens_deferred = False
         self._project_open_waiter: _DeferredProjectOpen | None = None
+        self._page_identities: dict[MainWindow, tuple[str, _FileIdentity | None, bool]] = {}
         self._closed = False
         # A floating dock is a child *window*: hiding its page does not hide
         # it, so the outgoing page's floating docks are hidden by hand and
@@ -309,24 +328,50 @@ class ProjectShell(QWidget):
 
     def _find_open_page_index(self, path: str | Path) -> int | None:
         target = _canonical_project_path(path)
-        for index, page in enumerate(self.pages()):
+        pages = self.pages()
+        for index, page in enumerate(pages):
             if (
                 page._current_project_path is not None
                 and _canonical_project_path(page._current_project_path) == target
             ):
                 return index
+        if not self._page_identities:
+            return None
+        target_identity = _project_file_identity(path)
+        if target_identity is None:
+            return None
+        for index, page in enumerate(pages):
+            entry = self._page_identities.get(page)
+            if entry is not None and entry[1] == target_identity:
+                return index
         return None
+
+    def _reopen_incomplete_page(self, page: MainWindow, path: str) -> None:
+        if not page._dirty:
+            page._open_project_file(path)
+            return
+        reply = QMessageBox.warning(
+            page,
+            "Unsaved Changes",
+            "This session has unsaved changes that will be lost on reopening this project.\n\n"
+            "Save the project first?",
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if reply == QMessageBox.StandardButton.Discard:
+            page._open_project_file(path)
+        elif reply == QMessageBox.StandardButton.Save and page._current_project_path is not None:
+            page._write_project(page._current_project_path)
 
     def _open_project_in_tab(self, path: str) -> None:
         existing = self._find_open_page_index(path)
         if existing is not None:
             self._tabs.setCurrentIndex(existing)
             page = self._pages.widget(existing)
-            if not page._project_load_incomplete:
-                return
-            if not page._maybe_save("reopening this project"):
-                return
-            page._open_project_file(path)
+            if page._project_load_incomplete:
+                self._reopen_incomplete_page(page, path)
             return
         page = self.current_page()
         added = False
@@ -355,20 +400,37 @@ class ProjectShell(QWidget):
             return
         self._open_project_in_tab(path)
 
+    def defer_project_opens(self, paths: Sequence[str | Path] = ()) -> None:
+        """Seed startup project paths and hold draining until first paint."""
+        self._project_opens_deferred = True
+        if not self._closed and paths:
+            self._pending_project_opens.extend(Path(path) for path in paths)
+
+    def start_project_opens(self) -> None:
+        """Release deferred startup and early-forwarded opens once the shell has painted."""
+        self._project_opens_deferred = False
+        if not self._closed and self._pending_project_opens:
+            QTimer.singleShot(0, self, self._drain_pending_project_opens)
+
     def open_projects(self, paths: Sequence[str | Path]) -> None:
         """Queue one or more project paths to open sequentially once the shell is idle."""
         if self._closed or not paths:
             return
         self._pending_project_opens.extend(Path(path) for path in paths)
-        QTimer.singleShot(0, self, self._drain_pending_project_opens)
+        if not self._project_opens_deferred:
+            QTimer.singleShot(0, self, self._drain_pending_project_opens)
 
     def _project_open_blocked(self) -> bool:
-        return QApplication.activeModalWidget() is not None or any(
-            page._bulk_load_active
-            or page._project_restore is not None
-            or page._replacement_project_path is not None
-            or page._project_save_active
-            for page in self.pages()
+        return (
+            QThread.currentThread().loopLevel() > self._outer_loop_level
+            or QApplication.activeModalWidget() is not None
+            or any(
+                page._bulk_load_active
+                or page._project_restore is not None
+                or page._replacement_project_path is not None
+                or page._project_save_active
+                for page in self.pages()
+            )
         )
 
     def _wait_for_idle_project_open(self) -> None:
@@ -376,7 +438,7 @@ class ProjectShell(QWidget):
             self._project_open_waiter = _DeferredProjectOpen(self)
 
     def _drain_pending_project_opens(self) -> None:
-        if self._closed or not self._pending_project_opens:
+        if self._closed or self._project_opens_deferred or not self._pending_project_opens:
             return
         if not self.isVisible():
             self._pending_project_opens.clear()
@@ -513,6 +575,7 @@ class ProjectShell(QWidget):
             return
         index = self._pages.indexOf(page)
         self._hidden_floating_docks.pop(page, None)
+        self._page_identities.pop(page, None)
         # The page stack shrinks before the tab does, so the currentChanged the
         # removal emits already sees matching indices.
         self._pages.removeWidget(page)
@@ -524,6 +587,14 @@ class ProjectShell(QWidget):
     def _refresh_tab(self, page: MainWindow) -> None:
         index = self._pages.indexOf(page)
         path = page._current_project_path
+        if path is None:
+            self._page_identities.pop(page, None)
+        else:
+            previous = self._page_identities.get(page)
+            if previous is None or previous[0] != path or (previous[2] and not page._dirty):
+                self._page_identities[page] = (path, _project_file_identity(path), page._dirty)
+            elif previous[2] != page._dirty:
+                self._page_identities[page] = (previous[0], previous[1], page._dirty)
         name = Path(path).stem if path else "Untitled"
         self._tabs.setTabText(index, f"{name}*" if page._dirty else name)
         self._tabs.setTabToolTip(index, path or "")

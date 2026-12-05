@@ -163,15 +163,16 @@ def _parse_cli_args(argv: Sequence[str]) -> _GuiCliArgs:
 
 
 def _validate_project_paths(raw_paths: Sequence[str]) -> tuple[Path, ...]:
-    """Validate CLI project paths at the boundary and deduplicate lexical targets."""
+    """Validate CLI project paths using OS traversal while preserving the final filename."""
     validated_paths: list[Path] = []
     seen: set[str] = set()
+    cwd = os.getcwd()
     for raw in raw_paths:
         if not raw or "\x00" in raw:
             raise ValueError(f"asymmetry-gui: invalid project path: {raw!r}")
-        normalized = Path(os.path.abspath(raw))
+        joined = Path(os.path.join(cwd, raw))
         try:
-            info = normalized.stat()
+            info = joined.stat()
         except FileNotFoundError as exc:
             raise ValueError(f"asymmetry-gui: project file not found: {raw}") from exc
         except PermissionError as exc:
@@ -190,14 +191,15 @@ def _validate_project_paths(raw_paths: Sequence[str]) -> tuple[Path, ...]:
             raise ValueError(f"asymmetry-gui: project path is not a regular file: {raw}")
 
         try:
-            with normalized.open("rb"):
+            with joined.open("rb"):
                 pass
+            normalized = joined.parent.resolve() / joined.name
         except PermissionError as exc:
             raise ValueError(
                 f"asymmetry-gui: cannot read project file (permission denied): {raw}"
             ) from exc
-        except OSError as exc:
-            detail = exc.strerror or str(exc)
+        except (OSError, RuntimeError) as exc:
+            detail = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
             raise ValueError(f"asymmetry-gui: cannot read project file '{raw}': {detail}") from exc
 
         key = os.path.normcase(str(normalized))
@@ -466,16 +468,15 @@ def _start_project_window(
             # Applying the stylesheet after building the first page avoids
             # polishing each subtree as it is attached to the window.
             app.setStyleSheet(stylesheet)
-            if smoke_test:
-                after_paint = None
-            elif project_paths:
+            if not smoke_test and (project_paths or instance is not None):
+                shell.defer_project_opens(project_paths)
 
                 def after_paint() -> None:
-                    shell.open_projects(project_paths)
+                    shell.start_project_opens()
                     shell.recover_untitled_autosaves()
 
             else:
-                after_paint = shell.recover_untitled_autosaves
+                after_paint = None if smoke_test else shell.recover_untitled_autosaves
             splash.finish_when_painted(shell, after_paint)
             shell.show()
             if instance is not None:
@@ -543,7 +544,7 @@ def main() -> None:
     from PySide6.QtWidgets import QApplication
 
     from asymmetry.gui.crash_log import CrashLog
-    from asymmetry.gui.single_instance import claim_primary
+    from asymmetry.gui.single_instance import UnsupportedInstanceProtocolError, claim_primary
     from asymmetry.gui.utils.app_data import app_data_dir
 
     if smoke_test:
@@ -557,7 +558,7 @@ def main() -> None:
     else:
         try:
             instance = claim_primary(app_data_dir(), project_paths=project_paths)
-        except ValueError as exc:
+        except (ValueError, UnsupportedInstanceProtocolError) as exc:
             _write_cli_message(sys.stderr, f"asymmetry-gui: {exc}")
             sys.exit(1)
     if instance is None and not smoke_test:

@@ -125,7 +125,10 @@ def test_validate_project_paths_normalizes_and_deduplicates_preserving_order(tmp
     validated = app_module._validate_project_paths(
         ["sub/first.asymp", "./sub/first.asymp", "sub/../sub/first.asymp", str(second)]
     )
-    assert validated == (Path(os.path.abspath(first)), Path(os.path.abspath(second)))
+    assert validated == (
+        first.parent.resolve() / first.name,
+        second.parent.resolve() / second.name,
+    )
 
 
 def test_validate_project_paths_symlink_handling(tmp_path, monkeypatch):
@@ -133,20 +136,33 @@ def test_validate_project_paths_symlink_handling(tmp_path, monkeypatch):
     sub.mkdir()
     target = sub / "first.asymp"
     target.write_text("{}", encoding="utf-8")
+
+    archive_run = tmp_path / "archive" / "run"
+    archive_run.mkdir(parents=True)
+    archive_sample = tmp_path / "archive" / "sample.asymp"
+    archive_sample.write_text("{}", encoding="utf-8")
+
     link = tmp_path / "alias.asymp"
+    dir_link = tmp_path / "run_link"
     broken = tmp_path / "broken.asymp"
     try:
         link.symlink_to(target)
+        dir_link.symlink_to(archive_run)
         broken.symlink_to(tmp_path / "missing.asymp")
     except OSError as exc:
         pytest.skip(f"Symlinks unavailable in this environment: {exc}")
 
     monkeypatch.chdir(tmp_path)
-    # Symlinks in a different directory keep the caller's parent directory and remain distinct.
+    # Cross-directory project symlinks keep the caller's parent directory, while
+    # symlinked directory traversal with ``..`` follows OS symlink semantics.
     validated = app_module._validate_project_paths(
-        ["sub/first.asymp", "alias.asymp", "./alias.asymp"]
+        ["sub/first.asymp", "alias.asymp", "./alias.asymp", "run_link/../sample.asymp"]
     )
-    assert validated == (Path(os.path.abspath(target)), Path(os.path.abspath(link)))
+    assert validated == (
+        target.parent.resolve() / target.name,
+        link.parent.resolve() / link.name,
+        archive_sample.parent.resolve() / archive_sample.name,
+    )
 
     with pytest.raises(ValueError, match="project file not found"):
         app_module._validate_project_paths([str(broken)])
@@ -253,15 +269,31 @@ except SystemExit as exc:
         assert "Usage: asymmetry-gui" in result.stdout
 
 
+@pytest.mark.parametrize(
+    ("error_kind", "expected_fragment"),
+    [
+        ("oversized", "asymmetry-gui: Too many project files"),
+        ("legacy", "asymmetry-gui: The running Asymmetry instance is an older version"),
+    ],
+)
 @pytest.mark.parametrize("null_stderr", [False, True], ids=["stderr-present", "stderr-none"])
-def test_cli_oversized_handoff_reports_error_and_exits_one(tmp_path, null_stderr):
+def test_cli_handoff_errors_report_cleanly_and_exit_one(
+    tmp_path, error_kind, expected_fragment, null_stderr
+):
     project = tmp_path / "sample.asymp"
     save_project(_minimal_project_state(), project)
     script = """
 import sys
 from asymmetry.gui import app, single_instance
 
+kind = sys.argv[3]
+
 def reject_handoff(_directory, project_paths=()):
+    if kind == "legacy":
+        raise single_instance.UnsupportedInstanceProtocolError(
+            "The running Asymmetry instance is an older version that cannot open "
+            "project files from the command line. Close it and try again."
+        )
     raise ValueError("Too many project files to forward to the running Asymmetry instance")
 
 single_instance.claim_primary = reject_handoff
@@ -271,11 +303,11 @@ sys.argv = ["asymmetry-gui", sys.argv[1]]
 app.main()
 """
     result = _run_cli_subprocess(
-        script, str(project), "1" if null_stderr else "0", tmp_path=tmp_path
+        script, str(project), "1" if null_stderr else "0", error_kind, tmp_path=tmp_path
     )
     assert result.returncode == 1
     if not null_stderr:
-        assert "asymmetry-gui: Too many project files" in result.stderr
+        assert expected_fragment in result.stderr
     assert "Traceback (most recent call last):" not in result.stderr
 
 
@@ -322,9 +354,9 @@ class ObservingShell(shell.ProjectShell):
         self._poll.timeout.connect(self._check_done)
         self._poll.start(20)
 
-    def open_projects(self, paths):
+    def start_project_opens(self):
         splash_visible_when_opened.append(bool(splash_ref and splash_ref[0].isVisible()))
-        super().open_projects(paths)
+        super().start_project_opens()
 
     def _check_done(self):
         paths = [page._current_project_path for page in self.pages()]

@@ -7,7 +7,7 @@ import json
 import os
 import subprocess
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
@@ -97,6 +97,7 @@ def prepare(worker):
     class InstrumentedShell(shell):
         def __init__(self):
             super().__init__()
+            self._last_snapshot = None
             self.watcher = QTimer(self)
             self.watcher.timeout.connect(self.check_state)
             self.watcher.start(20)
@@ -136,9 +137,10 @@ def prepare(worker):
                 "paths": [page._current_project_path for page in self.pages()],
                 "current": self._tabs.currentIndex(),
             }
-            tmp_file = root / f"{launch}.tabs.json.tmp"
-            tmp_file.write_text(json.dumps(snapshot), encoding="utf-8")
-            tmp_file.replace(root / f"{launch}.tabs.json")
+            if snapshot != self._last_snapshot:
+                self._last_snapshot = snapshot
+                with (root / f"{launch}.tabs.jsonl").open("a", encoding="utf-8") as stream:
+                    print(json.dumps(snapshot), file=stream, flush=True)
             if (root / f"{launch}.close").exists():
                 for page in self.pages():
                     page._clear_dirty()
@@ -410,10 +412,26 @@ def _minimal_project_state() -> dict:
 
 
 def _read_tabs(tmp_path: Path, name: str) -> dict | None:
-    path = tmp_path / f"{name}.tabs.json"
+    path = tmp_path / f"{name}.tabs.jsonl"
     if not path.exists():
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return json.loads(lines[-1]) if lines else None
+
+
+@contextmanager
+def _listening_primary(runtime: Path, name: str):
+    from PySide6.QtCore import QLockFile
+
+    lock = QLockFile(str(runtime / f"{name}.lock"))
+    assert lock.tryLock(0)
+    server = single_instance.PrimaryInstance(lock)
+    endpoint = f"asymmetry-test-{os.getpid()}-{name}" if os.name == "nt" else str(runtime / name)
+    try:
+        assert server.listen(endpoint)
+        yield server, endpoint
+    finally:
+        server.release()
 
 
 def test_relaunch_with_project_paths_opens_and_focuses_existing_tabs(tmp_path, launches):
@@ -579,39 +597,32 @@ def test_activation_frame_encoding_and_decoding_validation(tmp_path):
 
 
 def test_primary_instance_accepts_legacy_and_paths_activation_frames(qapp, tmp_path):
-    from PySide6.QtCore import QLockFile
     from PySide6.QtNetwork import QLocalSocket
 
     from tests._qt_helpers import wait_for
 
     project = tmp_path / "sample.asymp"
-    with TemporaryDirectory(prefix="asym977-") as runtime_dir:
-        runtime = Path(runtime_dir)
-        lock = QLockFile(str(runtime / "server.lock"))
-        assert lock.tryLock(0)
-        server = single_instance.PrimaryInstance(lock)
-        endpoint = f"asymmetry-test-{os.getpid()}" if os.name == "nt" else str(runtime / "sock")
-        assert server.listen(endpoint)
+    with (
+        TemporaryDirectory(prefix="asym977-") as runtime_dir,
+        _listening_primary(Path(runtime_dir), "legacy-modern") as (server, endpoint),
+    ):
         delivered = []
         server.route_activation_to(lambda token, paths: delivered.append((token, paths)))
-        try:
-            for frame in (
-                single_instance._ACTIVATE_HEADER.pack(b"A", 6) + b"legacy",
-                single_instance._encode_activation_request(b"modern", (project,)),
-            ):
-                client = QLocalSocket()
-                try:
-                    client.connectToServer(endpoint)
-                    assert client.waitForConnected(2000)
-                    client.write(frame)
-                    client.flush()
-                    wait_for(lambda c=client: c.bytesAvailable() >= 1, qapp)
-                    assert bytes(client.read(1)) == single_instance._ACKNOWLEDGEMENT
-                finally:
-                    client.abort()
-            assert delivered == [(b"legacy", ()), (b"modern", (project,))]
-        finally:
-            server.release()
+        for frame in (
+            single_instance._ACTIVATE_HEADER.pack(b"A", 6) + b"legacy",
+            single_instance._encode_activation_request(b"modern", (project,)),
+        ):
+            client = QLocalSocket()
+            try:
+                client.connectToServer(endpoint)
+                assert client.waitForConnected(2000)
+                client.write(frame)
+                client.flush()
+                wait_for(lambda c=client: c.bytesAvailable() >= 1, qapp)
+                assert bytes(client.read(1)) == single_instance._ACKNOWLEDGEMENT
+            finally:
+                client.abort()
+        assert delivered == [(b"legacy", ()), (b"modern", (project,))]
 
 
 @pytest.mark.parametrize(
@@ -640,18 +651,14 @@ def test_primary_instance_accepts_legacy_and_paths_activation_frames(qapp, tmp_p
     ],
 )
 def test_primary_instance_aborts_malformed_activation_frames(qapp, payload):
-    from PySide6.QtCore import QLockFile
     from PySide6.QtNetwork import QLocalSocket
 
     from tests._qt_helpers import wait_for
 
-    with TemporaryDirectory(prefix="asym977-") as runtime_dir:
-        runtime = Path(runtime_dir)
-        lock = QLockFile(str(runtime / "server.lock"))
-        assert lock.tryLock(0)
-        server = single_instance.PrimaryInstance(lock)
-        endpoint = f"asymmetry-test-{os.getpid()}" if os.name == "nt" else str(runtime / "sock")
-        assert server.listen(endpoint)
+    with (
+        TemporaryDirectory(prefix="asym977-") as runtime_dir,
+        _listening_primary(Path(runtime_dir), "malformed") as (server, endpoint),
+    ):
         delivered = []
         server.route_activation_to(lambda token, paths: delivered.append((token, paths)))
         client = QLocalSocket()
@@ -664,4 +671,135 @@ def test_primary_instance_aborts_malformed_activation_frames(qapp, payload):
             assert delivered == []
         finally:
             client.abort()
-            server.release()
+
+
+def test_startup_with_project_and_early_forwarded_project_preserves_order(tmp_path, launches):
+    launch, events, wait_for, _ = launches
+    first = tmp_path / "startup-first.asymp"
+    second = tmp_path / "forwarded-second.asymp"
+    save_project(_minimal_project_state(), first)
+    save_project(_minimal_project_state(), second)
+
+    (tmp_path / "start").touch()
+    (tmp_path / "listen").touch()
+    primary = launch("startup", cli_args=[str(first)])
+    wait_for(lambda: "splash" in events("startup"))
+    secondary = launch("early", cli_args=[str(second)])
+    wait_for(lambda: (tmp_path / "startup.accepted").exists())
+    (tmp_path / "prepare").touch()
+
+    assert secondary.wait(10) == 0
+    assert events("early") == ["waiting", "returned"]
+    wait_for(
+        lambda: (
+            _read_tabs(tmp_path, "startup") == {"paths": [str(first), str(second)], "current": 1}
+        )
+    )
+    (tmp_path / "startup.close").touch()
+    assert primary.wait(5) == 0
+
+
+def test_legacy_primary_rejecting_paths_fails_fast_with_explicit_error(tmp_path, monkeypatch):
+    legacy_script = """
+import os
+import sys
+from hashlib import blake2s
+from pathlib import Path
+from struct import Struct
+
+from PySide6.QtCore import QCoreApplication, QLockFile, QTimer
+from PySide6.QtNetwork import QLocalServer
+
+data_dir = Path(sys.argv[1])
+runtime = Path(sys.argv[2])
+ready = Path(sys.argv[3])
+stop = Path(sys.argv[4])
+
+app = QCoreApplication([])
+digest = blake2s(os.fsencode(os.path.normcase(data_dir.resolve())), digest_size=12).hexdigest()
+name = f"asymmetry-{digest}" if os.name == "nt" else str(runtime / digest)
+lock = QLockFile(str(runtime / f"{digest}.lock"))
+lock.setStaleLockTime(0)
+assert lock.tryLock(0)
+QLocalServer.removeServer(name)
+server = QLocalServer()
+assert server.listen(name)
+header = Struct("!cH")
+
+def on_connection():
+    while (client := server.nextPendingConnection()) is not None:
+        def handle(c=client):
+            if c.bytesAvailable() < header.size:
+                return
+            cmd, token_size = header.unpack(bytes(c.peek(header.size)))
+            if cmd != b"A":
+                c.abort()
+                return
+            if c.bytesAvailable() < header.size + token_size:
+                return
+            c.read(header.size + token_size)
+            c.write(b"\\x01")
+        client.readyRead.connect(handle)
+        handle()
+
+server.newConnection.connect(on_connection)
+watcher = QTimer()
+watcher.timeout.connect(lambda: app.quit() if stop.exists() else None)
+watcher.start(20)
+ready.touch()
+try:
+    app.exec()
+finally:
+    server.close()
+    lock.unlock()
+"""
+    project = tmp_path / "sample.asymp"
+    save_project(_minimal_project_state(), project)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    ready = tmp_path / "legacy.ready"
+    stop = tmp_path / "legacy.stop"
+
+    with TemporaryDirectory(prefix="asym977-") as runtime_dir:
+        runtime = Path(runtime_dir)
+        monkeypatch.setattr(single_instance, "_runtime_directory", lambda: runtime)
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                legacy_script,
+                str(data_dir),
+                str(runtime),
+                str(ready),
+                str(stop),
+            ],
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = monotonic() + 10
+            while not ready.exists():
+                assert proc.poll() is None, proc.communicate()
+                assert monotonic() < deadline
+                sleep(0.02)
+
+            # Plain activation still works against an older instance.
+            assert single_instance.claim_primary(data_dir, ()) is None
+
+            # Forwarding project paths fails fast with an explicit compatibility error.
+            started = monotonic()
+            with pytest.raises(
+                single_instance.UnsupportedInstanceProtocolError,
+                match="older version that cannot open project files from the command line",
+            ):
+                single_instance.claim_primary(data_dir, (project,))
+            assert monotonic() - started < 3.0
+        finally:
+            stop.touch()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(5)

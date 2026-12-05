@@ -31,6 +31,10 @@ _RETRY_MS = 50
 _CONNECTED = QLocalSocket.LocalSocketState.ConnectedState
 
 
+class UnsupportedInstanceProtocolError(OSError):
+    """Raised when an older running Asymmetry instance rejects project-path forwarding."""
+
+
 def _encode_activation_request(token: bytes, project_paths: Sequence[Path]) -> bytes:
     """Pack an activation token and optional project paths into one length-checked frame."""
     if len(token) > _MAX_TOKEN_BYTES or b"\x00" in token:
@@ -220,21 +224,23 @@ def _request_activation(
     socket: QLocalSocket,
     deadline: QDeadlineTimer,
     project_paths: Sequence[Path] = (),
-) -> bool:
+) -> str:
     token = os.fsencode(os.environ.get(WAYLAND_ACTIVATION_TOKEN, ""))
     request = _encode_activation_request(token, project_paths)
     if socket.write(request) != len(request):
-        return False
+        return "retry"
     while socket.bytesToWrite():
         if not socket.waitForBytesWritten(max(0, deadline.remainingTime())):
-            return False
+            return "retry"
     if not socket.bytesAvailable():
         socket.waitForReadyRead(max(0, deadline.remainingTime()))
     if not socket.bytesAvailable():
-        return False
+        if project_paths and socket.state() != _CONNECTED:
+            return "rejected"
+        return "retry"
     if bytes(socket.read(1)) != _ACKNOWLEDGEMENT:
         raise OSError("Invalid acknowledgment from the running Asymmetry instance")
-    return True
+    return "acknowledged"
 
 
 def claim_primary(directory: Path, project_paths: Sequence[Path] = ()) -> PrimaryInstance | None:
@@ -246,6 +252,7 @@ def claim_primary(directory: Path, project_paths: Sequence[Path] = ()) -> Primar
     lock.setStaleLockTime(0)
     socket = QLocalSocket()
     deadline = QDeadlineTimer(_ACTIVATION_TIMEOUT_MS)
+    rejected_handoffs = 0
 
     while not deadline.hasExpired():
         if lock.tryLock(0):
@@ -262,10 +269,24 @@ def claim_primary(directory: Path, project_paths: Sequence[Path] = ()) -> Primar
 
         socket.connectToServer(name)
         if socket.state() == _CONNECTED or socket.waitForConnected(_RETRY_MS):
-            if (os.name != "nt" or _authorize_windows_pipe(socket, lock)) and _request_activation(
-                socket, deadline, project_paths
-            ):
-                return None
+            if os.name == "nt" and not _authorize_windows_pipe(socket, lock):
+                rejected_handoffs = 0
+            else:
+                outcome = _request_activation(socket, deadline, project_paths)
+                if outcome == "acknowledged":
+                    return None
+                if outcome == "rejected":
+                    rejected_handoffs += 1
+                    if rejected_handoffs >= 2:
+                        socket.abort()
+                        raise UnsupportedInstanceProtocolError(
+                            "The running Asymmetry instance is an older version that cannot open "
+                            "project files from the command line. Close it and try again."
+                        )
+                else:
+                    rejected_handoffs = 0
+        else:
+            rejected_handoffs = 0
         socket.abort()
         # The lock can precede listening or outlive a closing endpoint.
         sleep(_RETRY_MS / 1000)
