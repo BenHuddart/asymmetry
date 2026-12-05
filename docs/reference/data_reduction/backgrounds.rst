@@ -18,30 +18,34 @@ Subtracting a count-rate background matters because the asymmetry is a ratio:
 a flat rate :math:`\eta` added to both groups pulls :math:`A(t)` toward zero
 by a factor that grows as :math:`e^{t/\tau_\mu}` relative to the muon signal.
 At a continuous (CW) source (PSI, TRIUMF), muons arrive one at a time and an
-electronic **pileup-rejection gate** (typically ~8–10 μs around each muon
-arrival) discards events when a second muon enters the gate; uncorrelated
-accidentals remain significant and limit useful data to roughly 8–10 μs. On
-evidenced legacy LEM/ROOT alternative-bank layouts (not every PSI ROOT
-instrument — for instance, GPS uses combined/split readout banks), **NPP**
-(*no post-pileup*) histograms store the standard pileup-rejected acquisition
-counts modelled as raw Poisson observations, whereas **PPC**
-(*post-pileup-corrected*) histograms are already processed for post-pileup
-events so their bin statistics are no longer raw Poisson; NPP and PPC banks
-must not be combined as independent observations (nor may PPC banks be fed as
-raw Poisson inputs to TF calibration). Whether a pre-:math:`t_0` interval is
-flat and signal-free remains a separate empirical check on the run itself. At a
-pulsed source (ISIS, 50 Hz = 20 ms repetition period), a stationary
-uncorrelated room/cosmic accidental rate accumulates throughout the open 32 μs
-DAE acquisition gate, giving a **DAE gate duty factor** of
-:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}` that suppresses
-uncorrelated accidentals far below continuous-source levels. Separately, the
-~70 ns muon-pulse width (a **beam-on duty factor** of
-:math:`\sim 70\,\text{ns}/20\,\text{ms} \approx 3.5\times10^{-6}` per single
-pulse, or :math:`\sim 7\times10^{-6}` for a double pulse) is a beam
-timing-response property governing high-frequency attenuation rather than the
-acquisition live time for stationary accidentals. Even this suppressed
-pulsed-source background can matter when fitting weak relaxation out to
-20–32 μs, which is exactly the regime pulsed sources exist for.
+electronic **pileup-rejection veto** (for example, an ~8–10 μs veto interval
+around each muon arrival) discards events when a second muon enters the veto
+gate. The pileup veto interval, the recorded histogram stop time, and the
+usable signal-to-background time range (often around 8–10 μs where
+uncorrelated accidentals begin to dominate the decaying muon signal) are
+distinct quantities. On evidenced legacy LEM/ROOT alternative-bank layouts
+(not every PSI ROOT instrument — for instance, GPS uses combined/split readout
+banks), **NPP** (*no post-pileup*) histograms store the standard
+pileup-rejected acquisition counts modelled as raw Poisson observations,
+whereas **PPC** (*post-pileup-corrected*) histograms are already processed for
+post-pileup events so their bin statistics are no longer raw Poisson; NPP and
+PPC banks must not be combined as independent observations (nor may PPC banks
+be fed as raw Poisson inputs to TF calibration). Whether a pre-:math:`t_0`
+interval is flat and signal-free remains a separate empirical check on the run
+itself. At a pulsed source (for example, ISIS operating at 50 Hz with a 20 ms
+repetition period and a 32 μs DAE acquisition gate), a stationary uncorrelated
+room/cosmic accidental rate accumulates throughout the open gate — so the **DAE
+gate duty factor** (:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}`)
+sets the fraction of a stationary accidental rate recorded per wall-clock
+second (a full comparison against a CW experiment also depends on trigger
+exposure and count rates). Separately, the ~70 ns pulse width (a **beam-on duty
+factor** of :math:`\sim 70\,\text{ns}/20\,\text{ms} \approx 3.5\times10^{-6}`
+per single pulse, or :math:`\sim 7\times10^{-6}` for a double pulse) is not
+the live time for stationary accidentals, and high-frequency precession
+attenuation is governed by the pulse arrival-time distribution rather than by
+the repetition period or duty factor. Even this low pulsed-source background
+can matter when fitting weak relaxation out to 20–32 μs, which is exactly the
+regime pulsed sources exist for.
 
 The grouping dialog's **Background** selector chooses the mode per dataset;
 facility and instrument labels guide defaults and advice, rather than method access. The correction is
@@ -218,9 +222,12 @@ step background, whereas bins between proton impact and muon arrival can
 already be contaminated by prompt relativistic beam positrons, Cherenkov flash
 (arriving typically ~100–130 ns before :math:`t_0` on ISIS-like beamlines,
 depending on flight path and momentum), and the finite leading edge of the muon
-pulse. In addition, any variance :math:`\sigma_\theta^2` in an estimated
-constant background inflates merged late-time bin variances by
-:math:`m^2\sigma_\theta^2` (see :ref:`background-count-uncertainty`). At
+pulse. In addition, for a **disjoint** (e.g. pre-:math:`t_0`) estimation window, any
+variance :math:`\sigma_\theta^2` in an estimated constant background adds
+:math:`+m^2\sigma_\theta^2` to the variance of a late-time bin merging
+:math:`m` raw bins (whereas an overlapping estimation window also introduces
+the :math:`-2m\sum\kappa_j` covariance term; see
+:ref:`background-count-uncertainty`). At
 ``t0=0`` no automatic pre-:math:`t_0` default exists either: the preview asks
 "Select an explicit background interval; no pre-t0 default is available." The
 method remains accessible and the file remains inspectable; supply an interval

@@ -151,22 +151,32 @@ shared manual offset.
 Alignment and windows
 ---------------------
 
-Alignment transports whole acquired bins without interpolation. For selected
-channels :math:`i \in S` with effective zero-based integer anchors :math:`n_i`
-and compatible native bin width :math:`w`, the uncropped common anchor is
-:math:`c = \max_{i \in S} n_i`, each detector shift is :math:`s_i = c - n_i`,
-and the leading crop removing unobserved padding is
-:math:`L = \max\!\left(0, \max_{i \in S} s_i\right)` (or an explicit
-:math:`L \ge \max(0, \max_i s_i)` when matching a reference grid). Raw bin
-:math:`k` of detector :math:`i` maps to local aligned bin
+Alignment transports whole acquired bins without interpolation. For standalone
+alignment of selected channels :math:`i \in S` with effective zero-based
+integer anchors :math:`n_i` and compatible native bin width :math:`w`, the
+uncropped common anchor is :math:`c = \max_{i \in S} n_i`, each detector shift
+is :math:`s_i = c - n_i`, and the leading crop removing unobserved padding is
+:math:`L = \max\!\left(0, \max_{i \in S} s_i\right)`. Raw bin :math:`k` of
+detector :math:`i` maps to local aligned bin
 
 .. math::
 
    r = k + c - n_i - L,
 
 over the common observed support of length
-:math:`\min_{i \in S}(N_i + s_i) - L`, with local common anchor
+:math:`M = \min_{i \in S}(N_i + s_i) - L`, with local common anchor
 :math:`c_{\mathrm{loc}} = c - L`.
+
+For reference-run subtraction, ``reference_timing`` instead passes the
+**sample's** uncropped common anchor :math:`c_{\mathrm{sample}}`, leading crop
+:math:`L_{\mathrm{sample}}`, and output length :math:`M_{\mathrm{sample}}` to
+``resolve_alignment`` alongside the reference's own effective anchors
+:math:`n_i`: the reference must satisfy
+:math:`L_{\mathrm{sample}} \ge \max\!\left(0, \max_{i \in S}(c_{\mathrm{sample}} - n_i)\right)`
+and
+:math:`\min_{i \in S}(N_i + c_{\mathrm{sample}} - n_i) - L_{\mathrm{sample}} \ge M_{\mathrm{sample}}`
+as an observed-support availability check on the sample grid, and the aligned
+reference is returned with length :math:`M_{\mathrm{sample}}`.
 
 The reference detector :math:`i^*` is the channel achieving
 :math:`\max_{i \in S} n_i`, with acquired-channel ordinal breaking ties. Let

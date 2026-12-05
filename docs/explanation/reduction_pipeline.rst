@@ -56,8 +56,10 @@ selected time intervals, uncertainties, and recorded settings in more detail.
    * - 2
      - Period mapping
      - Resolve acquired periods into Red/Green sets with per-period exposure
-       and facts retained; G+R pools prepared counts before background and
-       binning, whereas G−R forms :math:`A_G - A_R` on common native support.
+       and facts retained, select the period operation, and establish common
+       native support for combined modes (G+R pools prepared counts before
+       Step 7; G−R prepares Red and Green separately through Step 9 and
+       subtracts :math:`A_G - A_R` afterwards).
      - :doc:`/reference/data_reduction/period_mapping`
    * - 3
      - Detector exclusion
@@ -112,7 +114,9 @@ selected time intervals, uncertainties, and recorded settings in more detail.
      - Asymmetry & α/β balance
      - Form :math:`A_I=(F_I-\alpha B_I)/(\beta F_I+\alpha B_I)` (×100 in
        percent APIs) with conditional variance
-       :math:`\sigma_{A,I}^2=\alpha^2(1+\beta)^2(B_I^2V_{F,I}+F_I^2V_{B,I})/(\beta F_I+\alpha B_I)^4`.
+       :math:`\sigma_{A,I}^2=\alpha^2(1+\beta)^2(B_I^2V_{F,I}+F_I^2V_{B,I})/(\beta F_I+\alpha B_I)^4`;
+       for G−R, subtract the two independently binned period ratios
+       :math:`A_G - A_R` after this step.
      - :doc:`/reference/data_reduction/alpha_calibration`,
        :doc:`/reference/data_reduction/beta_calibration`
 
@@ -517,9 +521,12 @@ ordinary-fit/Fourier response; see :ref:`alpha-calibration`.
 Persistence and reopening
 -------------------------
 
-Fresh reductions capture whole-file acquisition content identities alongside
-their effective recipes so that saved ``.asymp`` projects can verify source
-inputs on reopen and handle changed files explicitly. See
+Supported reductions retain the whole-file acquisition content identity
+**when available at acquisition** alongside their effective recipes so that
+saved ``.asymp`` projects can verify source inputs on reopen and handle changed
+files explicitly; if content capture is unavailable at load (including a
+built-in read whose stability could not be established), the reduction succeeds
+with unknown source identity and reopens unverified. See
 :doc:`/reference/project_files` for acquisition-content capture, publishable
 recipe projections, and the reopening decision workflow, and :doc:`/api/io`
 for explicit content comparison and cancellation.

@@ -256,9 +256,12 @@ validation; bare arrays do not acquire classification from sentinel values.
    invalid bins, and ``FitEngine.fit_arrays`` accepts no validity argument.
    Direct ``fit_arrays`` callers must therefore mask ``time``, ``asymmetry``,
    and ``error`` explicitly with ``validity.reasons == RatioReason.USABLE``
-   before fitting, or fit through a dataset-aware
-   :class:`~asymmetry.core.data.dataset.MuonDataset` route so unusable bins are
-   omitted automatically.
+   before fitting. Wrapping bare arrays in a
+   :class:`~asymmetry.core.data.dataset.MuonDataset` leaves
+   ``ratio_validity=None``, so placeholders would still enter Gaussian fits;
+   automatic omission requires either using a histogram-reduction path that
+   populates ``ratio_validity`` or attaching the returned ``RatioValidity``
+   explicitly to the ``MuonDataset``.
 
 A corrected zero group count can retain positive variance and a usable error.
 For raw :math:`F=5,B=10` with a fixed forward background of 10, the corrected

@@ -130,9 +130,12 @@ with their original results.
 Source decisions before restoration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Supported fresh reductions capture the whole-file content identity available
-with each acquired input (sample, reference, calibration, and ordered signed
-constituents, each with its own source facts and period selections). A retained
+Supported fresh reductions retain the whole-file content identity **when
+available at acquisition** for each acquired input (sample, reference,
+calibration, and ordered signed constituents, each with its own source facts
+and period selections); if capture is unavailable at load (for example, a
+built-in read whose file stability could not be established), the reduction
+retains unknown source identity and reopens unverified. A retained
 reference cache supplies its captured identity with its counts; a new hash of
 its path is never attached to those cached observations, and legacy recipes or
 frozen calibrations are never backfilled from today's files. The publishable

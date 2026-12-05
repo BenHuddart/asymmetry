@@ -169,24 +169,27 @@ For a narrative introduction rather than isolated definitions, read the
       symmetries and is a standard target of vortex-state μSR.
 
    pulsed source
-      A muon source that delivers muons in intense, widely spaced pulses (as at
-      ISIS, where a ~70 ns pulse repeats at 50 Hz — beam-on duty factor
-      :math:`\sim 3.5\times10^{-6}` setting the timing response, while the
-      32 μs DAE gate has duty factor :math:`1.6\times10^{-3}`, suppressing
-      stationary uncorrelated background). Prompt beam positrons and
-      target-strike effects after proton impact can contaminate pre-:math:`t_0`
-      bins, while the low uncorrelated background favours slow relaxation out
-      to 20–32 μs. Contrast with a continuous source; see
+      A muon source that delivers muons in intense, widely spaced pulses (for
+      example, ISIS at 50 Hz with a ~70 ns pulse — beam-on duty factor
+      :math:`\sim 3.5\times10^{-6}` — and a 32 μs DAE acquisition gate of duty
+      factor :math:`1.6\times10^{-3}`, which gives the fraction of a stationary
+      accidental rate recorded per wall-clock second). High-frequency
+      precession attenuation depends on the pulse arrival-time distribution
+      rather than the duty factor, and prompt beam positrons/target-strike
+      effects after proton impact can contaminate pre-:math:`t_0` bins, while
+      the low uncorrelated background favours slow relaxation out to 20–32 μs.
+      Contrast with a continuous source; see
       :doc:`/reference/data_reduction/backgrounds`.
 
    continuous source
       A muon source that delivers muons one at a time (as at PSI or TRIUMF). A
       single muon is timed individually with fine time resolution, while an
-      electronic pileup-rejection gate (~8–10 μs) discards overlapping muons,
-      bounding the data-collection window and often leaving a flat
-      pre-:math:`t_0` accidental background (evidenced legacy LEM/ROOT layouts
-      separate pileup-rejected ``NPP`` from post-pileup-corrected ``PPC``
-      banks). Contrast with a pulsed source; see
+      electronic pileup-rejection veto (for example, ~8–10 μs) discards
+      overlapping muons; that veto interval is distinct from the recorded
+      histogram stop time and the usable signal-to-background time range.
+      Pre-:math:`t_0` bins often provide a flat accidental background
+      (evidenced legacy LEM/ROOT layouts separate pileup-rejected ``NPP`` from
+      post-pileup-corrected ``PPC`` banks). Contrast with a pulsed source; see
       :doc:`/reference/data_reduction/backgrounds`.
 
    decimation
