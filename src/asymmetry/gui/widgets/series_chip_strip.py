@@ -38,6 +38,7 @@ __all__ = [
     "SeriesChipSection",
     "SeriesChipSpec",
     "SeriesChipStrip",
+    "distinct_compact_labels",
     "format_series_chip_tooltip",
 ]
 
@@ -87,6 +88,7 @@ def format_series_chip_tooltip(
     *,
     section_title: str = "",
     section_tooltip: str | None = None,
+    include_gesture_hint: bool = True,
 ) -> str:
     """Build the hover tooltip carrying full name, group, model, fit range, and runs."""
     lines: list[str] = []
@@ -116,7 +118,8 @@ def format_series_chip_tooltip(
         lines.append(f"Sources: {spec.run_count}")
     if section_tooltip:
         lines.append(section_tooltip)
-    lines.append(_CHIP_GESTURE_HINT)
+    if include_gesture_hint:
+        lines.append(_CHIP_GESTURE_HINT)
     return "\n".join(lines)
 
 
@@ -129,72 +132,79 @@ def _swatch_icon(color: str) -> QIcon:
 
 def _differing_slice_start(labels: Sequence[str]) -> int:
     """Return the index where colliding *labels* diverge, snapped to a token boundary."""
+    if len(set(labels)) <= 1:
+        return 0
     prefix = os.path.commonprefix(list(labels))
     if not prefix:
         return 0
+    min_len = min(len(lbl) for lbl in labels)
     # Prefer the separator right before the disambiguating fragment ("run · detail").
     sep = prefix.rfind(" · ")
-    if sep >= 0:
-        return sep + 3
+    if sep >= 0 and sep + 3 < min_len:
+        candidate = sep + 3
+        if all(lbl[candidate:].strip() for lbl in labels):
+            return candidate
     # Otherwise step back to the start of the token where the labels diverge so
     # numbers and words stay readable (e.g. "0.015" rather than "15").
     index = len(prefix)
-    while index > 0 and not labels[0][index - 1].isspace() and labels[0][index - 1] != "·":
+    while (
+        index > 0 and not labels[0][index - 1].isspace() and labels[0][index - 1] not in ("·", "_")
+    ):
         index -= 1
-    return index
+    if 0 < index < min_len and all(lbl[index:].strip() for lbl in labels):
+        return index
+    return 0
 
 
-def _distinct_chip_captions(
-    specs: Sequence[SeriesChipSpec], strip_metrics, max_px: int
+def distinct_compact_labels(
+    items: Sequence[tuple[str, str]], font_metrics, max_px: int
 ) -> dict[str, str]:
-    """Elide chip labels while ensuring every chip in a section has unique visible text."""
+    """Elide ``(key, raw_label)`` pairs while ensuring every visible label is distinct."""
     rendered = {
-        spec.series_id: strip_metrics.elidedText(
-            spec.chip_label, Qt.TextElideMode.ElideMiddle, max_px
-        )
-        for spec in specs
+        key: font_metrics.elidedText(label, Qt.TextElideMode.ElideMiddle, max_px)
+        for key, label in items
     }
-    buckets: dict[str, list[SeriesChipSpec]] = {}
-    for spec in specs:
-        buckets.setdefault(rendered[spec.series_id], []).append(spec)
+    buckets: dict[str, list[tuple[str, str]]] = {}
+    for pair in items:
+        buckets.setdefault(rendered[pair[0]], []).append(pair)
 
-    # Reserve already-unique captions across the whole section so disambiguated
-    # ordinals never collide with another chip's existing text (e.g. "Cool (1)").
+    # Reserve already-unique captions across the whole scope so disambiguated
+    # ordinals never collide with another item's existing text (e.g. "Cool (1)").
     used_captions: set[str] = {caption for caption, group in buckets.items() if len(group) == 1}
 
     for colliding in buckets.values():
         if len(colliding) < 2:
             continue
-        raw_labels = [spec.chip_label for spec in colliding]
+        raw_labels = [label for _, label in colliding]
         slice_start = _differing_slice_start(raw_labels)
         if slice_start > 0:
-            for spec in colliding:
-                candidate = f"…{spec.chip_label[slice_start:]}"
-                rendered[spec.series_id] = strip_metrics.elidedText(
+            for key, label in colliding:
+                candidate = f"…{label[slice_start:]}"
+                rendered[key] = font_metrics.elidedText(
                     candidate, Qt.TextElideMode.ElideRight, max_px
                 )
 
-        # Final guarantee checked against the entire section, not only this bucket.
-        still_buckets: dict[str, list[SeriesChipSpec]] = {}
-        for spec in colliding:
-            still_buckets.setdefault(rendered[spec.series_id], []).append(spec)
+        # Final guarantee checked against the entire scope, not only this bucket.
+        still_buckets: dict[str, list[tuple[str, str]]] = {}
+        for pair in colliding:
+            still_buckets.setdefault(rendered[pair[0]], []).append(pair)
         for caption, dup_group in still_buckets.items():
             if len(dup_group) == 1 and caption not in used_captions:
                 used_captions.add(caption)
                 continue
             ordinal = 1
-            for spec in dup_group:
+            for key, _ in dup_group:
                 while True:
                     suffix = f" ({ordinal})"
-                    suffix_px = strip_metrics.horizontalAdvance(suffix)
+                    suffix_px = font_metrics.horizontalAdvance(suffix)
                     base_px = max(0, max_px - suffix_px)
-                    base = strip_metrics.elidedText(
-                        rendered[spec.series_id], Qt.TextElideMode.ElideRight, base_px
+                    base = font_metrics.elidedText(
+                        rendered[key], Qt.TextElideMode.ElideRight, base_px
                     )
                     candidate = f"{base}{suffix}"
                     ordinal += 1
                     if candidate not in used_captions:
-                        rendered[spec.series_id] = candidate
+                        rendered[key] = candidate
                         used_captions.add(candidate)
                         break
     return rendered
@@ -224,6 +234,7 @@ class SeriesChipStrip(QScrollArea):
 
         self._buttons: dict[str, QPushButton] = {}
         self._buttons_view: Mapping[str, QPushButton] = MappingProxyType(self._buttons)
+        self._chip_meta: dict[str, tuple[SeriesChipSpec, str, tuple[str, str | None]]] = {}
         self._section_headers: list[QWidget] = []
         self._has_overflow = False
         self._active_id: str | None = None
@@ -233,6 +244,16 @@ class SeriesChipStrip(QScrollArea):
     def buttons(self) -> Mapping[str, QPushButton]:
         """Return a live read-only ``{series_id: QPushButton}`` view of the strip."""
         return self._buttons_view
+
+    def chip_captions(self) -> dict[str, str]:
+        """Return clean assigned chip captions (without stale warning glyphs) by series id."""
+        return {sid: caption for sid, (_spec, caption, _meta) in self._chip_meta.items()}
+
+    def chip_meta(
+        self, series_id: str
+    ) -> tuple[SeriesChipSpec, str, tuple[str, str | None]] | None:
+        """Return ``(spec, caption, (section_title, section_tooltip))`` for a rendered chip."""
+        return self._chip_meta.get(series_id)
 
     def section_headers(self) -> list[QWidget]:
         """Return the inline section header widgets rendered in the current strip."""
@@ -256,6 +277,7 @@ class SeriesChipStrip(QScrollArea):
         """Rebuild the single horizontal row for *sections*."""
         clear_layout(self._content_layout)
         self._buttons.clear()
+        self._chip_meta.clear()
         self._section_headers = []
         self._active_id = None
         self._pending_reveal_id = None
@@ -275,7 +297,13 @@ class SeriesChipStrip(QScrollArea):
             for spec in section.chips
         ]
         unheaded_captions = (
-            _distinct_chip_captions(unheaded_specs, strip_metrics, max_px) if unheaded_specs else {}
+            distinct_compact_labels(
+                [(spec.series_id, spec.chip_label) for spec in unheaded_specs],
+                strip_metrics,
+                max_px,
+            )
+            if unheaded_specs
+            else {}
         )
 
         prev_was_headed = False
@@ -286,25 +314,41 @@ class SeriesChipStrip(QScrollArea):
                 header = self._build_section_header(section)
                 self._content_layout.addWidget(header)
                 self._section_headers.append(header)
-                captions = _distinct_chip_captions(section.chips, strip_metrics, max_px)
+                captions = distinct_compact_labels(
+                    [(spec.series_id, spec.chip_label) for spec in section.chips],
+                    strip_metrics,
+                    max_px,
+                )
                 for spec in section.chips:
-                    button = self._build_chip(spec, captions[spec.series_id])
+                    caption = captions[spec.series_id]
+                    button = self._build_chip(spec, caption)
                     self._content_layout.addWidget(button)
                     self._buttons[spec.series_id] = button
+                    self._chip_meta[spec.series_id] = (
+                        spec,
+                        caption,
+                        (section.title, section.tooltip),
+                    )
             else:
                 for spec in section.chips:
                     swatch_color = (
                         spec.phase_color if spec.phase_color is not None else section.color
                     )
+                    caption = unheaded_captions[spec.series_id]
                     button = self._build_chip(
                         spec,
-                        unheaded_captions[spec.series_id],
+                        caption,
                         swatch_color=swatch_color,
                         section_title=section.title,
                         section_tooltip=section.tooltip,
                     )
                     self._content_layout.addWidget(button)
                     self._buttons[spec.series_id] = button
+                    self._chip_meta[spec.series_id] = (
+                        spec,
+                        caption,
+                        (section.title, section.tooltip),
+                    )
             prev_was_headed = headed
 
         self._content_layout.addStretch(1)

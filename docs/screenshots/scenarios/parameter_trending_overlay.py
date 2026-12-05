@@ -11,6 +11,8 @@ Referenced from ``parameter_trending.rst``.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+
 import numpy as np
 from PySide6.QtWidgets import QWidget
 
@@ -72,6 +74,74 @@ class ParameterTrendingOverlayScenario(Scenario):
         _process_events_for(milliseconds=200)
 
 
+def _build_narrow_scan_inspector(
+    *,
+    series_count: int,
+    temp_step: int,
+    runs_per_series: int,
+    field_step: float,
+    id_prefix: str,
+    model_name: str,
+    row_values: Callable[[int, int], tuple[dict[str, float], dict[str, float]]],
+    overlay_params: Sequence[str] = (),
+) -> QWidget:
+    """Build a default-width Parameters inspector populated with synthetic temperature scans."""
+    from asymmetry.gui.mainwindow import _inspector_scroll_area
+    from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
+    from asymmetry.gui.styles import tokens
+
+    entries = []
+    shorts = {}
+    models = {}
+    ranges = {}
+    run_ranges = {}
+    sections = []
+    series_ids: list[str] = []
+    for idx in range(series_count):
+        temp = 100 + idx * temp_step
+        first_run = 2001 + idx * runs_per_series
+        bid = f"{id_prefix}-{idx}"
+        series_ids.append(bid)
+        rows = []
+        for offset in range(runs_per_series):
+            values, errors = row_values(idx, offset)
+            rows.append(
+                {
+                    "run_number": first_run + offset,
+                    "run_label": str(first_run + offset),
+                    "field": float(offset * field_step),
+                    "temperature": float(temp),
+                    "values": values,
+                    "errors": errors,
+                }
+            )
+        scan_name = f"Scan {temp} K"
+        entries.append((bid, f"{model_name} · 0–10 µs · {scan_name}", rows))
+        shorts[bid] = scan_name
+        models[bid] = model_name
+        ranges[bid] = "0–10 µs"
+        run_ranges[bid] = f"{first_run}–{first_run + runs_per_series - 1}"
+        sections.append((scan_name, tokens.GROUP_HEADER_BG, [bid], None))
+
+    panel = FitParametersPanel()
+    panel.load_representation_series(
+        entries,
+        short_names_by_id=shorts,
+        model_names_by_id=models,
+        fit_ranges_by_id=ranges,
+        run_ranges_by_id=run_ranges,
+        sections=sections,
+        select_id=series_ids[0],
+    )
+    if overlay_params:
+        panel._overlay_button.setChecked(True)
+        for name in overlay_params:
+            panel._y_chips[name].setChecked(True)
+        panel.select_series(series_ids)
+    _process_events_for(milliseconds=80)
+    return _inspector_scroll_area(panel)
+
+
 class ParameterTrendingNarrowStripScenario(Scenario):
     name = "parameter_trending_narrow_strip"
     description = (
@@ -82,51 +152,52 @@ class ParameterTrendingNarrowStripScenario(Scenario):
     requires_fit = False
 
     def build(self) -> QWidget:
-        from asymmetry.gui.mainwindow import _inspector_scroll_area
-        from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
-        from asymmetry.gui.styles import tokens
-
-        entries = []
-        shorts = {}
-        models = {}
-        ranges = {}
-        run_ranges = {}
-        sections = []
-        for idx in range(13):
-            temp = 100 + idx * 20
-            first_run = 2001 + idx * 3
-            bid = f"scan-{idx}"
-            rows = [
-                {
-                    "run_number": first_run + offset,
-                    "run_label": str(first_run + offset),
-                    "field": float(offset * 10),
-                    "temperature": float(temp),
-                    "values": {"Lambda": 0.15 + 0.05 * offset + 0.02 * idx},
-                    "errors": {"Lambda": 0.01},
-                }
-                for offset in range(3)
-            ]
-            scan_name = f"Scan {temp} K"
-            entries.append((bid, f"Exponential + Constant · 0–10 µs · {scan_name}", rows))
-            shorts[bid] = scan_name
-            models[bid] = "Exponential + Constant"
-            ranges[bid] = "0–10 µs"
-            run_ranges[bid] = f"{first_run}–{first_run + 2}"
-            sections.append((scan_name, tokens.GROUP_HEADER_BG, [bid], None))
-
-        panel = FitParametersPanel()
-        panel.load_representation_series(
-            entries,
-            short_names_by_id=shorts,
-            model_names_by_id=models,
-            fit_ranges_by_id=ranges,
-            run_ranges_by_id=run_ranges,
-            sections=sections,
-            select_id="scan-0",
+        return _build_narrow_scan_inspector(
+            series_count=13,
+            temp_step=20,
+            runs_per_series=3,
+            field_step=10.0,
+            id_prefix="scan",
+            model_name="Exponential + Constant",
+            row_values=lambda idx, offset: (
+                {"Lambda": 0.15 + 0.05 * offset + 0.02 * idx},
+                {"Lambda": 0.01},
+            ),
         )
-        _process_events_for(milliseconds=80)
-        return _inspector_scroll_area(panel)
+
+    def settle(self, widget: QWidget) -> None:
+        _process_events_for(milliseconds=200)
+        panel = widget.widget()
+        panel._refresh_plot()
+        _process_events_for(milliseconds=200)
+
+
+class ParameterTrendingOverlayFactoredScenario(Scenario):
+    name = "parameter_trending_overlay_factored"
+    description = (
+        "Default-width Parameters inspector in Overlay mode with four long-named "
+        "series and two parameters showing the factored colour-and-shape legend strip."
+    )
+    size = (340, 560)
+    requires_fit = False
+
+    def build(self) -> QWidget:
+        return _build_narrow_scan_inspector(
+            series_count=4,
+            temp_step=60,
+            runs_per_series=4,
+            field_step=15.0,
+            id_prefix="overlay-scan",
+            model_name="Stretched Exponential + Constant",
+            row_values=lambda idx, offset: (
+                {
+                    "Lambda": 0.25 + 0.08 * idx + 0.05 * offset,
+                    "beta": 0.85 + 0.14 * idx + 0.06 * offset,
+                },
+                {"Lambda": 0.015, "beta": 0.025},
+            ),
+            overlay_params=("Lambda", "beta"),
+        )
 
     def settle(self, widget: QWidget) -> None:
         _process_events_for(milliseconds=200)
@@ -137,3 +208,4 @@ class ParameterTrendingNarrowStripScenario(Scenario):
 
 register(ParameterTrendingOverlayScenario())
 register(ParameterTrendingNarrowStripScenario())
+register(ParameterTrendingOverlayFactoredScenario())

@@ -51,11 +51,19 @@ def _style_spacing(orientation: Qt.Orientation) -> int:
 class FlowLayout(QLayout):
     """A layout that arranges its items in rows, wrapping at the available width."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        h_spacing: int | None = None,
+        v_spacing: int | None = None,
+    ) -> None:
         super().__init__(parent)
         self._items: list[QLayoutItem] = []
-        self._h_space = _style_spacing(Qt.Orientation.Horizontal)
-        self._v_space = _style_spacing(Qt.Orientation.Vertical)
+        self._h_space = (
+            _style_spacing(Qt.Orientation.Horizontal) if h_spacing is None else h_spacing
+        )
+        self._v_space = _style_spacing(Qt.Orientation.Vertical) if v_spacing is None else v_spacing
 
     def horizontalSpacing(self) -> int:  # noqa: N802 — Qt naming, as QGridLayout
         """The gap between neighbouring items on a line."""

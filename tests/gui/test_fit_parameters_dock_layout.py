@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
@@ -630,6 +632,37 @@ def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> No
     assert g1_text != g2_text
     assert "100" in g1_text and "120" in g2_text
 
+    # Case 5: identical names ending with '_' preserve the name (never collapse to "… (1)").
+    panel.load_representation_series(
+        [
+            ("dup1", "Sample_run_", row(3001)),
+            ("dup2", "Sample_run_", row(3002)),
+        ],
+        short_names_by_id={"dup1": "Sample_run_", "dup2": "Sample_run_"},
+        select_id="dup1",
+    )
+    _settle(qapp)
+    dup1_text = panel._group_button_map["dup1"].text()
+    dup2_text = panel._group_button_map["dup2"].text()
+    assert dup1_text != dup2_text
+    assert dup1_text.startswith("Sample") and dup1_text.endswith("(1)")
+    assert dup2_text.startswith("Sample") and dup2_text.endswith("(2)")
+    assert not dup1_text.startswith("…")
+    assert not dup2_text.startswith("…")
+
+    # Case 6: prefix-of-sibling names never slice the shorter label to an empty string.
+    panel.load_representation_series(
+        [
+            ("p1", "Scan ", row(3001)),
+            ("p2", "Scan 2", row(3002)),
+        ],
+        short_names_by_id={"p1": "Scan ", "p2": "Scan 2"},
+        select_id="p1",
+    )
+    _settle(qapp)
+    assert panel._group_button_map["p1"].text() == "Scan "
+    assert panel._group_button_map["p2"].text() == "Scan 2"
+
 
 @pytest.mark.parametrize("load_before_show", [False, True])
 def test_initial_offscreen_active_chip_is_revealed_after_layout(
@@ -751,3 +784,173 @@ def test_series_chip_strip_scrolls_on_touchpad_pixel_delta(qapp: QApplication) -
     )
     strip.wheelEvent(pixel_y_wheel)
     assert bar.value() > after_x
+
+
+def _load_four_long_named_multi_param_series(panel) -> list[str]:
+    entries = []
+    shorts = {}
+    models = {}
+    ranges = {}
+    run_ranges = {}
+    sections = []
+    ids: list[str] = []
+    for index in range(4):
+        temp = 100 + index * 60
+        first_run = 2001 + index * 3
+        bid = f"long-scan-{index}"
+        ids.append(bid)
+        rows = [
+            {
+                "run_number": first_run + offset,
+                "run_label": str(first_run + offset),
+                "field": float(offset * 15),
+                "temperature": float(temp),
+                "values": {
+                    "Lambda": 0.25 + 0.08 * index + 0.04 * offset,
+                    "Beta": 0.9 + 0.12 * index + 0.05 * offset,
+                    "A_bg": 4.8 + 0.2 * index + 0.1 * offset,
+                },
+                "errors": {"Lambda": 0.01, "Beta": 0.02, "A_bg": 0.04},
+            }
+            for offset in range(3)
+        ]
+        scan_name = f"Scan {temp} K"
+        run_span = f"{first_run}–{first_run + 2}"
+        entries.append((bid, f"Exponential + Constant · 0–10 µs · {scan_name}", rows))
+        shorts[bid] = scan_name
+        models[bid] = "Exponential + Constant"
+        ranges[bid] = "0–10 µs"
+        run_ranges[bid] = run_span
+        sections.append((scan_name, tokens.GROUP_HEADER_BG, [bid], None))
+    panel.load_representation_series(
+        entries,
+        short_names_by_id=shorts,
+        model_names_by_id=models,
+        fit_ranges_by_id=ranges,
+        run_ranges_by_id=run_ranges,
+        sections=sections,
+        select_id=ids[0],
+    )
+    return ids
+
+
+def _set_checked_y_params(panel, wanted: list[str]) -> None:
+    wanted_set = set(wanted)
+    for name, chip in panel._y_chips.items():
+        if chip.isChecked() != (name in wanted_set):
+            chip.setChecked(name in wanted_set)
+
+
+@pytest.mark.parametrize(("win_w", "win_h"), [(1280, 720), (1280, 800)])
+def test_multi_series_legend_keeps_plot_usable_and_compact_at_default_width(
+    qapp: QApplication, win_w: int, win_h: int
+) -> None:
+    """Multi-series Subplots and Overlay legends stay outside axes without collapsing plots."""
+    window, dock = _open_parameters_dock(qapp, win_w, win_h)
+    panel = window._fit_parameters_panel
+    ids = _load_four_long_named_multi_param_series(panel)
+    _settle(qapp)
+
+    viewport = dock.widget().viewport()
+
+    # Hidden in single-series Subplots, single-series 1-param Overlay, and 2-param twin Overlay.
+    assert panel._legend_strip.isHidden()
+    panel._overlay_button.setChecked(True)
+    _set_checked_y_params(panel, ["Lambda"])
+    panel._draw_plot()
+    _settle(qapp)
+    assert panel._legend_strip.isHidden()
+
+    _set_checked_y_params(panel, ["Lambda", "Beta"])
+    panel._draw_plot()
+    _settle(qapp)
+    assert panel._legend_strip.isHidden()
+
+    cases = [
+        ("Subplots", ids[:2], ["Lambda"], 2, 0),
+        ("Subplots", ids[:4], ["Lambda"], 4, 0),
+        ("Overlay", ids[:2], ["Lambda"], 2, 0),
+        ("Overlay", ids[:2], ["Lambda", "Beta"], 2, 2),
+        ("Overlay", ids[:4], ["Lambda", "Beta"], 4, 2),
+        ("Overlay", ids[:1], ["Lambda", "Beta", "A_bg"], 0, 3),
+    ]
+    for mode, sel_ids, y_names, expected_series, expected_params in cases:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            if mode == "Subplots":
+                panel._subplots_button.setChecked(True)
+            else:
+                panel._overlay_button.setChecked(True)
+            _set_checked_y_params(panel, y_names)
+            panel.select_series(sel_ids)
+            panel._draw_plot()
+            _settle(qapp)
+
+            if mode == "Subplots":
+                card = panel._card_stack.cards()[0]
+                card.canvas.draw()
+                ax = card.figure.axes[0]
+            else:
+                panel._canvas.draw()
+                ax = panel._figure.axes[0]
+
+        cl_warnings = [str(w.message) for w in caught if "constrained_layout" in str(w.message)]
+        assert cl_warnings == [], f"{mode} {len(sel_ids)}s/{len(y_names)}p: {cl_warnings}"
+        assert ax.get_legend() is None
+        assert ax.get_position().width >= 0.65, (
+            f"{mode} {len(sel_ids)}s/{len(y_names)}p axes width collapsed to "
+            f"{ax.get_position().width:.3f}"
+        )
+
+        area = dock.widget()
+        assert area.horizontalScrollBar().maximum() == 0
+        assert area.horizontalScrollBar().value() == 0
+        for action_name, widget in (
+            ("Table", panel._table_button),
+            ("Export (⋯)", panel._more_button),
+            ("Add (+)", panel._add_button),
+            ("Subplots", panel._subplots_button),
+            ("Overlay", panel._overlay_button),
+        ):
+            _assert_fully_in_viewport(viewport, widget, action_name)
+        strip = panel._legend_strip
+        _assert_fully_in_viewport(viewport, strip, "TrendLegendStrip")
+        if win_h >= 800:
+            _assert_actions_and_plot_visible(dock)
+        else:
+            # At 1280x720 with 3 stacked y-chips + multi-row legend, the dock may scroll
+            # vertically over the plot area, while plot widgets stay 100% unclipped horizontally.
+            plot_widgets = (
+                [w for card in panel._card_stack.cards() for w in (card, card.canvas)]
+                if mode == "Subplots"
+                else [panel._plot_pages, panel._canvas]
+            )
+            for w in plot_widgets:
+                tl = w.mapTo(viewport, w.rect().topLeft())
+                br = w.mapTo(viewport, w.rect().bottomRight())
+                assert 0 <= tl.x() and br.x() < viewport.width()
+
+        series_items = strip.series_items()
+        param_items = strip.param_items()
+        assert len(series_items) == expected_series
+        assert len(param_items) == expected_params
+        assert strip.has_group_divider() is (expected_series > 0 and expected_params > 0)
+
+        if expected_series:
+            labels = [item.text() for item in series_items]
+            assert len(set(labels)) == expected_series
+            assert sum(label.endswith("(active)") for label in labels) == 1
+            assert "Exponential + Constant" not in labels[0]
+            assert "Exponential + Constant · 0–10 µs · Scan 100 K" in series_items[0].toolTip()
+            assert "Model: Exponential + Constant" in series_items[0].toolTip()
+            assert "Fit range: 0–10 µs" in series_items[0].toolTip()
+            assert "Runs: 2001–2003 (3)" in series_items[0].toolTip()
+
+        if expected_params:
+            param_labels = [item.text() for item in param_items]
+            assert len(set(param_labels)) == expected_params
+            assert all("$" not in text for text in param_labels)
+
+        strip_vp = strip.viewport()
+        for idx, item in enumerate([*series_items, *param_items]):
+            _assert_fully_in_viewport(strip_vp, item, f"LegendItem({idx})")

@@ -618,7 +618,8 @@ def test_active_series_flagged_in_legend(qapp):
     panel.select_series(["A", "B"])
     panel._draw_plot()
     ax = panel._figure.axes[0]
-    labels = [t.get_text() for t in ax.get_legend().get_texts()]
+    assert ax.get_legend() is None
+    labels = [item.text() for item in panel._legend_strip.series_items()]
     assert any(lbl.endswith("(active)") for lbl in labels)
     assert sum(lbl.endswith("(active)") for lbl in labels) == 1
 
@@ -755,9 +756,11 @@ def test_overlay_legend_carries_each_parameters_lens(qapp) -> None:
     panel._draw_plot()
 
     ax = panel._figure.axes[0]
-    labels = [t.get_text() for t in ax.get_legend().get_texts()]
-    assert panel._transformed_y_axis_label("Lambda") in labels
-    assert fpp._format_plot_legend_label("Beta") in labels
+    assert ax.get_legend() is None
+    labels = [item.text() for item in panel._legend_strip.param_items()]
+    assert panel._transformed_y_export_header("Lambda") in labels
+    assert fpp.format_param_label("Beta", include_unit=False) in labels
+    assert all("$" not in text for text in labels)
     assert ax.get_ylabel() == "Parameter value"
     # The export legend says the same thing about the same parameter.
     assert panel._legend_param_label("Lambda", gle=True) == panel._transformed_y_export_header(

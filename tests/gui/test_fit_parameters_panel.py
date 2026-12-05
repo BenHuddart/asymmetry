@@ -49,7 +49,6 @@ from asymmetry.gui.panels.fit_parameters_panel import (
     _format_gle_label,
     _format_gle_legend_label,
     _format_plot_label,
-    _format_plot_legend_label,
     _GroupFitData,
 )
 from asymmetry.gui.styles import tokens
@@ -433,8 +432,8 @@ def test_exports_embed_model_global_params_and_chi2(
 
 
 def test_panel_layout_is_rail_over_plot_area(panel: FitParametersPanel) -> None:
-    """Only the single-row series strip scrolls inside the panel; the dock scrolls the rest."""
-    assert panel.findChildren(QScrollArea) == [panel._series_strip]
+    """Only the bounded series and legend strips scroll inside the panel; the dock scrolls the rest."""
+    assert panel.findChildren(QScrollArea) == [panel._series_strip, panel._legend_strip]
     assert panel.findChild(QSplitter) is None
     assert panel._plot_pages.count() == 2
     assert panel._plot_pages.widget(0) is panel._card_stack
@@ -972,7 +971,6 @@ def test_delete_group_fits_removes_only_that_series(
 
 def test_background_labels_use_subscript_formatting() -> None:
     assert _format_plot_label("A_bg") == "$A_{bg}$ (%)"
-    assert _format_plot_legend_label("A_bg") == "$A_{bg}$"
     assert _format_gle_label("A_bg") == "{\\it A}_{bg} (%)"
     assert _format_gle_legend_label("A_bg") == "{\\it A}_{bg}"
 
