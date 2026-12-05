@@ -216,6 +216,34 @@ COMBINED_PRESET_NAMES = (
     "Spin-rotated (combined)",
     "WEP (combined)",
 )
+_GPS_COMBINED_PRESET_BASE = dict(zip(COMBINED_PRESET_NAMES, PRESET_NAMES, strict=True))
+_GPS_PRESET_EVIDENCE = {
+    "Longitudinal": (
+        "Explicit compatibility memberships and leg order B minus alpha F, "
+        "consistent with Amato et al. (2017) Eq. (2); alpha remains experiment-specific."
+    ),
+    "Transverse (Vector)": (
+        "Explicit compatibility memberships for Up-Down and Left-Right projections; "
+        "initial alpha=1 and vector labels do not certify calibrated components."
+    ),
+    "Spin-rotated (B+U/F+D)": (
+        "Explicit spin-rotated compatibility pair (B+U vs F+D); "
+        "balance remains experiment-specific."
+    ),
+    "WEP (spin-rotated)": (
+        "Explicit WEP compatibility projections; initial projection balances 0.75 (FB) "
+        "and 1.0 (UD) are nominal defaults, not universal measured calibrations."
+    ),
+}
+
+
+def _gps_preset_evidence(preset_name: str) -> str:
+    canonical = _GPS_COMBINED_PRESET_BASE.get(preset_name, preset_name)
+    if canonical not in _GPS_PRESET_EVIDENCE:
+        raise ValueError(f"GPS preset {preset_name!r} is missing an explicit Evidence description")
+    return _GPS_PRESET_EVIDENCE[canonical]
+
+
 PRESETS = tuple(
     ConfigurationPresets(
         key,
@@ -336,7 +364,7 @@ PROFILE = InstrumentProfile(
         (
             Reference(
                 "gps-paper",
-                "A. Amato *et al.*, Rev. Sci. Instrum. **88**, 093301 (2017)",
+                "A. Amato et al., Rev. Sci. Instrum. 88, 093301 (2017)",
                 "https://arxiv.org/abs/1705.10687",
             ),
             Reference("gps-page", "PSI GPS instrument", "https://www.psi.ch/en/smus/gps"),
@@ -435,36 +463,7 @@ PROFILE = InstrumentProfile(
                 Evidence(
                     f"preset.{entry.acquisition}.{preset.name}",
                     EvidenceStatus.AUTHORED,
-                    {
-                        "Longitudinal": (
-                            "Explicit compatibility memberships and leg order B minus alpha F, "
-                            "consistent with Amato et al. (2017) Eq. (2); alpha remains experiment-specific."
-                        ),
-                        "Transverse (Vector)": (
-                            "Explicit compatibility memberships for Up-Down and Left-Right projections; "
-                            "initial alpha=1 and vector labels do not certify calibrated components."
-                        ),
-                        "Transverse (Vector, combined)": (
-                            "Explicit compatibility memberships for Up-Down and Left-Right projections; "
-                            "initial alpha=1 and vector labels do not certify calibrated components."
-                        ),
-                        "Spin-rotated (B+U/F+D)": (
-                            "Explicit spin-rotated compatibility pair (B+U vs F+D); "
-                            "balance remains experiment-specific."
-                        ),
-                        "Spin-rotated (combined)": (
-                            "Explicit spin-rotated compatibility pair (B+U vs F+D); "
-                            "balance remains experiment-specific."
-                        ),
-                        "WEP (spin-rotated)": (
-                            "Explicit WEP compatibility projections; initial projection balances 0.75 (FB) "
-                            "and 1.0 (UD) are nominal defaults, not universal measured calibrations."
-                        ),
-                        "WEP (combined)": (
-                            "Explicit WEP compatibility projections; initial projection balances 0.75 (FB) "
-                            "and 1.0 (UD) are nominal defaults, not universal measured calibrations."
-                        ),
-                    }[preset.name],
+                    _gps_preset_evidence(preset.name),
                 )
                 for entry in PRESETS
                 for preset in entry.presets

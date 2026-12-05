@@ -339,9 +339,15 @@ def _evidence_rows(profile: InstrumentProfile):
     ]
 
 
+_ET_AL_RE = re.compile(r"\bet al\.")
+_APS_VOLUME_RE = re.compile(r"\b(\d+),\s*(\d+\s*\(\d{4}\))")
+
+
 def _format_reference(reference) -> str:
-    if "*" in reference.title:
-        return f"* ``{reference.key}``: {reference.title} (`source <{reference.url}>`_)."
+    formatted = _ET_AL_RE.sub("*et al.*", reference.title)
+    formatted = _APS_VOLUME_RE.sub(r"**\1**, \2", formatted)
+    if "*" in formatted:
+        return f"* ``{reference.key}``: {formatted} (`source <{reference.url}>`_)."
     return f"* ``{reference.key}``: `{reference.title} <{reference.url}>`_."
 
 

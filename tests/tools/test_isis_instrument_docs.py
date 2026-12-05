@@ -16,9 +16,9 @@ def test_isis_review_page_and_labelled_diagram_disclose_unverified_mapping(tmp_p
     text = page.read_text()
     assert "No instrument-scientist review recorded" in text
     expected_beamline = (
-        "HiFi beamline (ISIS EC muon facility)"
+        "HiFi beamline (ISIS muon facility)"
         if profile is HIFI
-        else "MuSR beamline (ISIS EC muon facility)"
+        else "MuSR beamline (ISIS muon facility)"
     )
     assert f"Beamline: **{expected_beamline}**." in text
     assert "exact export wiring has not been independently established" in text
@@ -55,5 +55,8 @@ def test_isis_review_page_and_labelled_diagram_disclose_unverified_mapping(tmp_p
         assert "Forward (LF ref)" in labels
         assert "Viewed from downstream looking upstream" in text
         assert "rotates physically by 90°" in text
+        assert "Top = 17–24, 49–56 and Bottom = 1–8, 33–40 remain invariant" in text
+        assert "https://www.isis.stfc.ac.uk/Pages/MuSR.aspx" in text
+        assert "Section 2.1–2.2, Fig. 1, p. 5; Section 2.6.1, p. 12; Fig. 9, p. 13" in text
         assert "no Left-Right preset" in text
         assert "Instrument rotation and applied-field orientation remain run-specific" in text

@@ -211,3 +211,76 @@ class TestMuSRLayout:
             for gdef in preset.groups.values():
                 for det_id in gdef.detector_ids:
                     assert 1 <= det_id <= 64, f"{det_id} out of range for MuSR"
+
+
+def test_legacy_musr_rev2_project_preserves_group_labels_while_resolving_lf_ref_banks(tmp_path):
+    from asymmetry.core.instruments.resolution import (
+        InstrumentSelection,
+        RecordedInstrumentChoice,
+        layout_key_for_selection,
+    )
+    from asymmetry.core.project import prepare_project
+    from asymmetry.core.project.profiles import (
+        GroupingProfile,
+        assigned_profile_for_run,
+        resolve_effective_grouping,
+    )
+    from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
+
+    selection = InstrumentSelection("isis.musr", "nexus64", "2", "metadata")
+    choice = RecordedInstrumentChoice(
+        selection,
+        (("instrument", "MuSR"), ("histogram_count", "64")),
+    )
+    saved_profile = GroupingProfile(
+        name="Default (MuSR)",
+        fingerprint=ProfileFingerprint("isis.musr", 64, "nexus64"),
+        groups={1: list(range(1, 33)), 2: list(range(33, 65))},
+        group_names={1: "Backward", 2: "Forward"},
+        forward_group=2,
+        backward_group=1,
+        extra={"grouping_preset": "Longitudinal"},
+    )
+    project_path = tmp_path / "musr_rev2.asymp"
+    save_project(
+        {
+            "schema_version": CURRENT_SCHEMA_VERSION,
+            "datasets": [
+                {
+                    "run_number": 42,
+                    "source_file": "musr00042.nxs",
+                    "profile": "Default (MuSR)",
+                    "instrument_choice": choice.to_dict(),
+                }
+            ],
+            "combined_datasets": [],
+            "grouping_profiles": [saved_profile.to_dict()],
+        },
+        project_path,
+    )
+
+    loaded = load_project(project_path)
+    prepared = prepare_project(loaded)
+    restored_choice = prepared.instrument_choices[42]
+    assert isinstance(restored_choice.selection, InstrumentSelection)
+    assert restored_choice.selection.profile_revision == "2"
+
+    run = Run(
+        run_number=42,
+        histograms=[Histogram(np.full(8, float(number)), 0.1, 0, 0, 7) for number in range(1, 65)],
+        metadata={"instrument": "MuSR"},
+        source_file="musr00042.nxs",
+        instrument_choice=restored_choice,
+        grouping={"good_frames": 100000, "background_correction": False},
+    )
+    matched = assigned_profile_for_run(prepared.profiles, run, loaded["datasets"][0]["profile"])
+    assert matched is not None
+    effective = resolve_effective_grouping(matched, run)
+    assert effective["grouping_preset"] == "Longitudinal"
+    assert effective["group_names"] == {1: "Backward", 2: "Forward"}
+    assert effective["groups"] == {1: list(range(1, 33)), 2: list(range(33, 65))}
+
+    layout_key = layout_key_for_selection(restored_choice.selection, 64)
+    assert layout_key == "MuSR"
+    for layout in (layout_from_profile(MUSR, "nexus64"), get_instrument_layout(layout_key)):
+        assert [bank.name for bank in layout.banks] == ["Backward (LF ref)", "Forward (LF ref)"]

@@ -25,8 +25,17 @@ _READONLY_CONTEXT_STYLE = {
 }
 
 
-def _build_legend(layout, preset, memberships, *, blank: bool):
+def _group_patch_style(group_id: int) -> dict[str, object]:
     import matplotlib as mpl
+
+    return {
+        "facecolor": mpl.colors.to_rgba(f"C{(group_id - 1) % 10}", 0.42),
+        "edgecolor": "0.28",
+        "linewidth": 0.75,
+    }
+
+
+def _build_legend(layout, preset, memberships, *, blank: bool):
     from matplotlib.patches import Patch
 
     segments = tuple(
@@ -54,14 +63,7 @@ def _build_legend(layout, preset, memberships, *, blank: bool):
         if preset is not None:
             for group_id, group in preset.groups.items():
                 if group_id in present_groups:
-                    handles.append(
-                        Patch(
-                            facecolor=mpl.colors.to_rgba(f"C{(group_id - 1) % 10}", 0.42),
-                            edgecolor="0.28",
-                            linewidth=0.75,
-                            label=group.name,
-                        )
-                    )
+                    handles.append(Patch(**_group_patch_style(group_id), label=group.name))
             if present_groups:
                 title = f"{preset.name} preset"
         if has_ungrouped_active and (present_groups or has_readonly_context):
@@ -119,6 +121,8 @@ def render_profile_diagram(
     max_cols = 4 if fig_width < 8.0 else 5
     ncol = min(len(legend_handles), max_cols) if legend_handles else 0
     legend_rows = math.ceil(len(legend_handles) / ncol) if ncol else 0
+    # Header and legend vertical offsets (0.22, 0.32, 0.10, 0.28, 0.50, 0.62) are in figure
+    # inches and divide by fig_height to convert into Matplotlib figure-fraction coordinates.
     legend_height_in = (
         ((0.32 if legend_title else 0.10) + 0.28 * legend_rows) if legend_handles else 0.0
     )
@@ -178,10 +182,7 @@ def render_profile_diagram(
             elif segment.read_only:
                 patch.set(**_READONLY_CONTEXT_STYLE)
             elif not blank and segment.detector_id in memberships:
-                group_color = f"C{(memberships[segment.detector_id] - 1) % 10}"
-                patch.set_facecolor(mpl.colors.to_rgba(group_color, 0.42))
-                patch.set_edgecolor("0.28")
-                patch.set_linewidth(0.75)
+                patch.set(**_group_patch_style(memberships[segment.detector_id]))
             else:
                 patch.set(**_ACTIVE_UNGROUPED_STYLE)
             axes.add_patch(patch)

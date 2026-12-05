@@ -137,7 +137,7 @@ def test_unknown_and_unverified_beamlines_are_explicitly_qualified():
         assert f"Beamline: **{profile.identity.beamline} (unverified)**." in profile_rst(
             profile, {}
         )
-    assert "Beamline: **EMU beamline (ISIS EC muon facility)**." in profile_rst(PROFILE, {})
+    assert "Beamline: **EMU beamline (ISIS European Muon Facility)**." in profile_rst(PROFILE, {})
 
 
 def test_psi_review_preserves_legacy_variants_and_declared_direction_cues(tmp_path):
@@ -404,3 +404,68 @@ def test_blank_templates_have_one_editable_table_row_per_acquired_slot(tmp_path)
                 assert all(slot.channel in labels for slot in slots)
                 all_ids.update(slot.id for slot in slots)
             assert all_ids == {slot.id for slot in numbering_template(profile, config.key)}
+
+
+def test_plain_text_profile_references_render_aps_typography_in_rst_and_html():
+    import docutils.core
+
+    from asymmetry.core.instruments import GPS
+    from asymmetry.core.instruments.catalog import PROFILES as BUNDLED_PROFILES
+    from asymmetry.core.instruments.isis_musr import PROFILE as MUSR
+
+    for profile in BUNDLED_PROFILES:
+        for reference in profile.sources.references:
+            assert "*" not in reference.title, (
+                f"{profile.identity.key}/{reference.key} contains markup in core Reference.title"
+            )
+
+    gps_rst = profile_rst(GPS, {})
+    assert (
+        "* ``gps-paper``: A. Amato *et al.*, Rev. Sci. Instrum. **88**, 093301 (2017) "
+        "(`source <https://arxiv.org/abs/1705.10687>`_)."
+    ) in gps_rst
+    assert "Baker *et al.*" in profile_rst(MUSR, {})
+
+    refs_rst = "References\n----------\n\n" + gps_rst.split("References\n----------\n\n", 1)[1]
+    docutils.core.publish_parts(
+        refs_rst,
+        writer="html5",
+        settings_overrides={"halt_level": 2},
+    )
+    html_body = docutils.core.publish_parts(
+        gps_rst,
+        writer="html5",
+        settings_overrides={"report_level": 5},
+    )["html_body"]
+    gps_paper_line = next(line for line in html_body.splitlines() if "Rev. Sci. Instrum." in line)
+    assert "<em>et al.</em>" in gps_paper_line
+    assert "<strong>88</strong>" in gps_paper_line
+    assert "*" not in gps_paper_line
+
+
+def test_diagram_without_matching_preset_groups_or_context_omits_legend(tmp_path):
+    from asymmetry.core.instruments.layout import GroupDefinition, PresetGrouping
+    from asymmetry.core.instruments.resolve import layout_from_profile
+    from asymmetry.core.instruments.schema import ConfigurationPresets
+    from tools.instrument_diagram import _build_legend
+
+    grid = synthetic_profiles()["grid"]
+    no_preset_profile = replace(
+        grid,
+        presets=(ConfigurationPresets("test", ()),),
+        sources=replace(
+            grid.sources,
+            evidence=tuple(e for e in grid.sources.evidence if e.fact != "preset.test.Pair"),
+        ),
+    )
+    layout = layout_from_profile(no_preset_profile, "test")
+    assert _build_legend(layout, None, {}, blank=False) == ([], None)
+    disjoint_preset = PresetGrouping("Disjoint", {1: GroupDefinition("Missing", (99,))}, 1, 1)
+    assert _build_legend(layout, disjoint_preset, {99: 1}, blank=False) == ([], None)
+
+    svg_path = tmp_path / "no-legend.svg"
+    render_profile_diagram(no_preset_profile, "test", svg_path, blank=False)
+    svg_text = " ".join(ElementTree.parse(svg_path).getroot().itertext())
+    assert "preset" not in svg_text
+    assert "Ungrouped (active)" not in svg_text
+    assert "Repeated context" not in svg_text

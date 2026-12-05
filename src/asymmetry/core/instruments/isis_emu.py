@@ -79,7 +79,7 @@ PROFILE = InstrumentProfile(
         "3",
         "EMU",
         "EMU",
-        "EMU beamline (ISIS EC muon facility)",
+        "EMU beamline (ISIS European Muon Facility)",
     ),
     source=Source(
         "pulsed",
@@ -241,9 +241,9 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "identity",
                 EvidenceStatus.SOURCE,
-                "EMU beamline branching from the ISIS EC muon facility (first source bunch split with HiFi; see also emu-guide Introduction); this is not a dated hardware-configuration certification.",
-                "musr-guide",
-                "Section 2.4, p. 7",
+                "EMU beamline branching from the European Muon Facility at ISIS (first source bunch split with HiFi; see also musr-guide Section 2.4, p. 7; Fig. 4, p. 8); this is not a dated hardware-configuration certification.",
+                "emu-guide",
+                "Section 1.1, Fig. 1, p. 5",
             ),
             Evidence(
                 "source",

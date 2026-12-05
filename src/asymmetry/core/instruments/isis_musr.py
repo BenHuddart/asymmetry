@@ -34,6 +34,20 @@ from asymmetry.core.instruments.schema import (
 BACKWARD = tuple(f"c{number}" for number in range(1, 33))
 FORWARD = tuple(f"c{number}" for number in range(33, 65))
 
+_MUSR_VIEW_CONVENTION = (
+    "Viewed from downstream looking upstream in longitudinal-field (LF/ZF) geometry, "
+    "where the two coaxial 32-detector rings sit downstream (Backward, 1–32) and upstream "
+    "(Forward, 33–64) of the sample (for surface muons, initial polarisation points upstream). "
+    "Backward numbering is counterclockwise and forward numbering clockwise in this schematic; "
+    "exact angular centres and normalised radii are not measured coordinates. "
+    "In transverse-field (TF) mode the spectrometer rotates physically by 90° in the horizontal "
+    "plane about the vertical axis so the rings lie parallel to the beam: Top = 17–24, 49–56 and "
+    "Bottom = 1–8, 33–40 remain invariant (forming Top-Bottom), while 9–16, 57–64 rotate to "
+    "upstream Forward and 25–32, 41–48 rotate to downstream Backward (forming Fwd-Back, with "
+    "no Left-Right preset). The axial beam cue applies only to the LF/ZF reference orientation. "
+    "Instrument rotation and applied-field orientation remain run-specific."
+)
+
 PROFILE = InstrumentProfile(
     identity=Identity(
         "isis.musr",
@@ -42,7 +56,7 @@ PROFILE = InstrumentProfile(
         "3",
         "MuSR",
         "MuSR",
-        "MuSR beamline (ISIS EC muon facility)",
+        "MuSR beamline (ISIS muon facility)",
     ),
     source=Source(
         "pulsed", "Second source bunch routed toward MuSR; no pulse-response default is inferred."
@@ -72,7 +86,7 @@ PROFILE = InstrumentProfile(
                         bank,
                         label,
                         "radial",
-                        "Viewed from downstream looking upstream in longitudinal-field (LF/ZF) geometry, where the two coaxial 32-detector rings sit downstream (Backward, 1–32) and upstream (Forward, 33–64) of the sample (for surface muons, initial polarisation points upstream). Backward numbering is counterclockwise and forward numbering clockwise in this schematic; exact angular centres and normalised radii are not measured coordinates. In transverse-field (TF) mode the spectrometer rotates physically by 90° about the vertical axis so the rings lie parallel to the beam: quadrants 9–16, 57–64 (Fwd-Back Forward) and 25–32, 41–48 (Fwd-Back Backward) form Fwd-Back, while 17–24, 49–56 (Top) and 1–8, 33–40 (Bottom) form Top-Bottom, with no Left-Right preset. The axial beam cue applies only to the LF/ZF reference orientation. Instrument rotation and applied-field orientation remain run-specific.",
+                        _MUSR_VIEW_CONVENTION,
                         Circular(
                             rows=tuple((Occurrence(channel=channel),) for channel in channels),
                             shapes=(Wedge(0.28, 1.0, 5.625),),
@@ -150,14 +164,19 @@ PROFILE = InstrumentProfile(
                 "MuSR Manual, Baker et al., 29 June 2011",
                 "https://www.isis.stfc.ac.uk/wp-content/uploads/2025/04/MuSR_manual.pdf",
             ),
+            Reference(
+                "musr-page",
+                "ISIS MuSR instrument",
+                "https://www.isis.stfc.ac.uk/Pages/MuSR.aspx",
+            ),
         ),
         evidence=(
             Evidence(
                 "identity",
                 EvidenceStatus.SOURCE,
-                "MuSR straight-through beamline at the ISIS EC muon facility (second source bunch); no dated hardware certification is asserted.",
-                "musr-guide",
-                "Section 2.4, p. 7; Section 2.6.1, pp. 12–13",
+                "64-detector MuSR spectrometer on the straight-through ISIS muon beamline (second source bunch), rotatable through 90° between longitudinal and transverse orientations; no dated hardware certification is asserted.",
+                "musr-page",
+                "Instrument overview (see also musr-guide Section 2.4, p. 7; Fig. 4, p. 8)",
             ),
             Evidence(
                 "source",
@@ -174,9 +193,9 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "physical.banks",
                 EvidenceStatus.SOURCE,
-                "Two axially separated 32-element arrays that rotate physically by 90° between LF/ZF (coaxial with the beam) and TF (parallel to the beam); no numerical radii, separation, or acceptance model is declared.",
+                "Two axially separated 32-element arrays that rotate physically by 90° between LF/ZF (coaxial with the beam) and TF (parallel to the beam; see also musr-page); no numerical radii, separation, or acceptance model is declared.",
                 "musr-guide",
-                "Section 2.6.1, p. 12; Fig. 9, p. 13",
+                "Section 2.1–2.2, Fig. 1, p. 5; Section 2.6.1, p. 12; Fig. 9, p. 13",
             ),
             Evidence(
                 "physical.elements",
@@ -216,7 +235,7 @@ PROFILE = InstrumentProfile(
                 EvidenceStatus.SOURCE,
                 "Manual TF-mode quadrant groups after the physical 90° spectrometer rotation (rings parallel to the beam: Top-Bottom = 17–24, 49–56 vs 1–8, 33–40; Fwd-Back = 9–16, 57–64 vs 25–32, 41–48; no Left-Right preset). Only manual group memberships are source-backed. The combined two-projection presentation and initial alpha=1 are Asymmetry conventions, not a quantitative vector-sensitivity calibration.",
                 "musr-guide",
-                "Section 2.6.1, p. 12",
+                "Section 2.2, Fig. 1, p. 5; Section 2.6.1, p. 12; Fig. 9, p. 13",
             ),
             Evidence(
                 "quirks",
