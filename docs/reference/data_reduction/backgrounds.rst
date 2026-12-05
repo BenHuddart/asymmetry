@@ -32,10 +32,12 @@ post-pileup events so their bin statistics are no longer raw Poisson; NPP and
 PPC banks must not be combined as independent observations (nor may PPC banks
 be fed as raw Poisson inputs to TF calibration). Whether a pre-:math:`t_0`
 interval is flat and signal-free remains a separate empirical check on the run
-itself. At a pulsed source (for example, ISIS operating at 50 Hz with a 20 ms
-repetition period and a 32 μs DAE acquisition gate), a stationary uncorrelated
+itself. At a pulsed source (for example, the textbook ISIS synchrotron cycle at
+50 Hz with a 20 ms period — 4 pulses in 5, or 40 Hz average, to Target Station
+1 — and a 32 μs DAE acquisition gate), a stationary uncorrelated
 room/cosmic accidental rate accumulates throughout the open gate — so the **DAE
-gate duty factor** (:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}`)
+gate duty factor** (:math:`32\,\mu\text{s}/20\,\text{ms} = 1.6\times10^{-3}` at
+50 Hz, or :math:`1.28\times10^{-3}` at 40 Hz)
 sets the fraction of a stationary accidental rate recorded per wall-clock
 second (a full comparison against a CW experiment also depends on trigger
 exposure and count rates). Separately, the ~70 ns pulse width (a **beam-on duty
@@ -217,12 +219,12 @@ uncorrelated accidentals before the prompt peak, though flatness should still
 be inspected). On pulsed sources, pre-:math:`t_0` bins are generally unsuitable
 even when :math:`t_0 > 0`: prompt target-strike radiation turns on at
 **proton impact** on the production target rather than at muon arrival
-:math:`t_0` at the sample — so bins before proton impact miss the post-impact
-step background, whereas bins between proton impact and muon arrival can
-already be contaminated by prompt relativistic beam positrons, Cherenkov flash
-(arriving typically ~100–130 ns before :math:`t_0` on ISIS-like beamlines,
-depending on flight path and momentum), and the finite leading edge of the muon
-pulse. In addition, for a **disjoint** (e.g. pre-:math:`t_0`) estimation window, any
+:math:`t_0` at the sample (while an upstream Cherenkov counter in the muon
+beamline provides the DAE common-start timing reference at ISIS) — so bins
+recorded before proton impact miss the post-impact step background, whereas
+bins between proton impact and muon arrival can already be contaminated by
+prompt target-strike radiation (gamma flash), relativistic beam positrons, and
+the finite leading edge of the muon pulse. In addition, for a **disjoint** (e.g. pre-:math:`t_0`) estimation window, any
 variance :math:`\sigma_\theta^2` in an estimated constant background adds
 :math:`+m^2\sigma_\theta^2` to the variance of a late-time bin merging
 :math:`m` raw bins (whereas an overlapping estimation window also introduces
@@ -675,6 +677,9 @@ treats its points as independent and does not carry these shared components.
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
+- S\. R. Giblin *et al.*, Nucl. Instrum. Methods Phys. Res. A **751**, 70–78
+  (2014), `doi:10.1016/j.nima.2014.03.010
+  <https://doi.org/10.1016/j.nima.2014.03.010>`_.
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
   musrfit 1.12.1 (executed build);
   `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_

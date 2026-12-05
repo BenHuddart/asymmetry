@@ -93,13 +93,18 @@ selected time intervals, uncertainties, and recorded settings in more detail.
      - :doc:`/reference/detector_grouping`
    * - 7
      - Group background
-     - Subtract one mutually exclusive mode on grouped counts: **Range
-       average** (:math:`\bar{F}_W`), **Tail fit** (:math:`w\hat{p}_2` via
-       Poisson MLE), **Fixed values** (:math:`b_F`), or **Background run**
-       (:math:`F_r - sF_{\mathrm{ref},r}`, variance
-       :math:`V_F + s^2V_{\mathrm{ref}}`); range and tail modes retain
-       shared-level variance :math:`\sigma_\theta^2` and raw-bin covariance
-       :math:`\kappa_r=\operatorname{cov}(r_r,\hat\theta)`.
+     - Subtract one mutually exclusive mode on grouped counts to form prepared
+       bin counts :math:`c_{F,r}` and independent bin variances :math:`v_{F,r}`
+       (and :math:`c_{B,r}, v_{B,r}`): **Range average**
+       (:math:`c_{F,r}=F_r-\bar{F}_W`, :math:`v_{F,r}=V_{F,r}`), **Tail fit**
+       (:math:`c_{F,r}=F_r-w\hat{p}_2` via Poisson MLE, with
+       :math:`v_{F,r}=\hat\mu_{F,r}` inside the fit window when raw Poisson
+       variance is used), **Fixed values** (:math:`c_{F,r}=F_r-b_F`,
+       :math:`v_{F,r}=V_{F,r}`), or **Background run**
+       (:math:`c_{F,r}=F_r-sF_{\mathrm{ref},r}`,
+       :math:`v_{F,r}=V_{F,r}+s^2V_{\mathrm{ref},r}`); range and tail modes also
+       retain shared-level variance :math:`\sigma_{\theta,F}^2` and raw-bin
+       covariance :math:`\kappa_{F,r}=\operatorname{cov}(F_r,\hat\theta_F)`.
      - :doc:`/reference/data_reduction/backgrounds`
    * - 8
      - Counts-first binning

@@ -821,12 +821,13 @@ than a native WiMDA 1.326 ALC/RF comparison or a specification of its dedicated
 ALC-column/derivative operations. Asymmetry's table derivative uses positive
 steps, optional ``max_gap``, and selected-axis units.
 musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) packs counts before its fitting
-ratio; checked packed controls agree on 22 interior points per case at export
-precision, while an unresolved first-point difference and an omitted final
-nominal group remain outside the matched comparison. No complete packed-output,
-fresh native WiMDA ALC/RF, full Mantid, or four-program numerical agreement is
-claimed. See :doc:`/explanation/comparison` for the public method references
-and limits.
+ratio; committed controls establish ``packing 1`` F/B and ``packing 3``/``4``
+summed-count agreement at export precision (with the tenth complete
+``packing 4`` summed-count group omitted by that build), while packed F/B
+ratios separately exhibit an unresolved first-point difference and remain
+outside recorded equivalence. No packed-F/B, fresh native WiMDA ALC/RF, full
+Mantid, or four-program numerical agreement is claimed. See
+:doc:`/explanation/comparison` for the public method references and limits.
 
 See also
 --------

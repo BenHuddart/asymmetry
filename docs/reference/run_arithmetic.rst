@@ -284,4 +284,3 @@ References
   `Minus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Minus-v1.html>`_,
   `MuonPreProcess v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`_,
   and `MergeRuns v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MergeRuns-v1.html>`_.
-- F\. L. Pratt, Physica B **289–290**, 710 (2000).

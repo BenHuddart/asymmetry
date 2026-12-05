@@ -358,9 +358,9 @@ ordinary count/asymmetry fits; this is not the same two-knob nonuniform law.
 In controlled summed-count packing cases, all exported interior groups agree in
 count sums and mean native centre timestamps (for example, all nine exported
 packing-four groups starting at raw bin 20 match, while the tenth complete
-group is not exported by that build). Separately, the packed F/B control
-retains an unresolved first-point difference in addition to its omitted
-terminal group; integer-t0 versus exact-t0 coordinates also follow each
+group is not exported by that build). Separately, packed F/B ratios exhibit an
+unresolved first-point difference (so recorded F/B equivalence is scoped to
+``packing 1``); integer-t0 versus exact-t0 coordinates also follow each
 program's own convention and must be matched separately. See the `musrfit
 packing guide <https://musruser.psi.ch/Tutorial/Tutorial1.html>`_ and `musrfit
 user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_

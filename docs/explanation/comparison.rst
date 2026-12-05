@@ -159,11 +159,10 @@ The bounded synthetic controls cover complementary operations:
   Summed-count packing three agrees for thirteen complete groups. In the
   summed-count packing-four control, all nine exported groups starting at raw
   bin 20 agree with Asymmetry, while the tenth complete group retained by
-  Asymmetry is not exported by that build. Separately, the packed F/B control
-  retains an unresolved first-point discrepancy (and terminal-group difference)
-  whose cause is not established here; matched packed F/B controls therefore
-  compare interior points where outputs coincide, without claiming whole-output
-  packed F/B equality.
+  Asymmetry is not exported by that build. Separately, packed F/B ratios
+  exhibit an unresolved first-point discrepancy whose cause is not established
+  here, so recorded F/B numerical agreement in this suite is scoped to
+  ``packing 1`` rather than claiming packed F/B output equality.
 * **Supplied-error constant fit:** Mantid 6.16.1 and musrfit 1.12.1
   (``708f777b``, ROOT 6.40.04) fit all three values 2, 4, 7 with errors 1, 2, 1.
   Independent normal equations give :math:`40/9`, standard error :math:`2/3`,
@@ -1659,11 +1658,12 @@ control follows from cancellation of the identical reference responses; it is
 not a native-program comparison. Unequal responses do not cancel in general.
 
 The documented Mantid 6.16.1 ``AsymmetryCalc`` error approximation differs from
-Asymmetry's derivative propagation. The checked musrfit 1.12.1
-(``708f777b``, ROOT 6.40.04) positive-count packing comparison agrees on 22
-interior points per case within 5×10⁻⁷ export tolerance, while an unresolved
-first-point difference and an omitted final nominal group remain outside the
-matched comparison.
+Asymmetry's derivative propagation. In the committed ``musrfit`` 1.12.1
+(``708f777b``, ROOT 6.40.04) controls, ``packing 1`` F/B ratios/errors and
+``packing 3``/``4`` summed-count groups agree at ASCII export precision (with
+the tenth complete ``packing 4`` summed-count group not exported by that
+build), while packed F/B ratios separately exhibit an unresolved first-point
+difference and remain outside recorded numerical equivalence.
 These workflows do not establish a common reused-observation covariance
 contract. No fresh native WiMDA ALC/RF replay or full Mantid execution is claimed,
 and the analytic shared-reference control does not extend their agreement.
@@ -1880,14 +1880,17 @@ derivative uses pair midpoints, positive spacing, an explicit optional
 musrfit 1.12.1 (revision ``708f777b``, ROOT 6.40.04) packs counts before forming its
 fitting ratio, as described in its `user manual
 <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__ (edition V1.10.0).
-Executed positive-count and alternating-count controls with α=β=1, fixed zero
-background, and packing 20 agree on 22 interior values/errors per case within
-5 × 10⁻⁷ (ASCII precision); the first packed point differs for reasons not
-established here, and the final nominal group is not exported by that build, so
-both boundary points remain outside the matched comparison. No
-whole-output or four-program numerical equivalence is claimed. Non-unit balance
-comparisons must also match musrfit's reciprocal-alpha convention and
-fitting-coordinate transformation.
+Committed controls with α=β=1 and fixed zero background establish ``packing 1``
+F/B value/error agreement across all 40 selected bins within relative
+:math:`5\times10^{-6}`, and ``packing 3``/``4`` summed-count agreement on all
+13 and 9 exported groups (exact integer count sums, centre times within
+relative :math:`3\times10^{-8}`, and Poisson errors within relative
+:math:`5\times10^{-6}` at ASCII precision, with the tenth complete ``packing 4``
+summed-count group not exported by that build); separately, packed F/B ratios
+exhibit an unresolved first-point difference and are not claimed as numerically
+equivalent. No whole-output or four-program numerical equivalence is claimed.
+Non-unit balance comparisons must also match musrfit's reciprocal-alpha
+convention and fitting-coordinate transformation.
 
 Asymmetry propagates retained shared counting responses into each scalar, with
 errors conditional on the chosen calibration and corrections. Its two-stage

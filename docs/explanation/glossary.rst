@@ -170,14 +170,17 @@ For a narrative introduction rather than isolated definitions, read the
 
    pulsed source
       A muon source that delivers muons in intense, widely spaced pulses (for
-      example, ISIS at 50 Hz with a ~70 ns pulse — beam-on duty factor
-      :math:`\sim 3.5\times10^{-6}` — and a 32 μs DAE acquisition gate of duty
-      factor :math:`1.6\times10^{-3}`, which gives the fraction of a stationary
+      example, the ISIS 50 Hz / 20 ms synchrotron cycle — 4 pulses in 5, or
+      40 Hz average, on Target Station 1 — with a ~70 ns pulse of beam-on duty
+      factor :math:`\sim 3.5\times10^{-6}` at 50 Hz and a 32 μs DAE acquisition
+      gate of duty factor :math:`1.6\times10^{-3}` at 50 Hz, or
+      :math:`1.28\times10^{-3}` at 40 Hz, giving the fraction of a stationary
       accidental rate recorded per wall-clock second). High-frequency
       precession attenuation depends on the pulse arrival-time distribution
-      rather than the duty factor, and prompt beam positrons/target-strike
-      effects after proton impact can contaminate pre-:math:`t_0` bins, while
-      the low uncorrelated background favours slow relaxation out to 20–32 μs.
+      rather than the duty factor, and prompt target-strike radiation (gamma
+      flash) and beam positrons after proton impact can contaminate
+      pre-:math:`t_0` bins, while the low uncorrelated background favours slow
+      relaxation out to 20–32 μs.
       Contrast with a continuous source; see
       :doc:`/reference/data_reduction/backgrounds`.
 

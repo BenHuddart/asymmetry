@@ -26,7 +26,7 @@ export function traceRoute(result, deadtime, background, fourierSource) {
     if (background === "estimated") {
       skippedNotes.push({
         step: "background",
-        reason: "Grouping background subtraction is skipped: count-domain fits ignore Grouping-dialog background subtraction and model flat accidental backgrounds directly in the count likelihood.",
+        reason: "Grouping background subtraction is skipped: count-domain fits do not subtract Grouping background counts, instead fitting flat accidental levels in the count model while still checking active Grouping background windows for compatibility (and extending deadtime support over them).",
       });
     }
     skippedNotes.push({

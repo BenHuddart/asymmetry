@@ -152,10 +152,12 @@ of prepared counts, independently of the display bunching factor:
    least 10 packed bins). If :math:`C_{\mathrm{tot}} \le 200` or
    :math:`n_{\mathrm{out}} = \max(10, \min(\lfloor C_{\mathrm{tot}}/200 \rfloor, n)) \ge n`,
    ``_pack_for_estimation`` returns the native bins immediately without
-   repacking; otherwise bin edges are placed where the cumulative combined
-   count crosses :math:`j C_{\mathrm{tot}} / n_{\mathrm{out}}` for
-   :math:`j = 1, \dots, n_{\mathrm{out}} - 1` (deduplicated) and :math:`F, B`
-   are summed within each edge interval.
+   repacking; otherwise slice boundaries :math:`k_j + 1` are placed just after
+   the first 0-based bin :math:`k_j` where
+   :math:`\sum_{m=0}^{k_j} C_m \ge j C_{\mathrm{tot}} / n_{\mathrm{out}}` for
+   :math:`j = 1, \dots, n_{\mathrm{out}} - 1` (including the crossing bin
+   :math:`k_j` in the left packed group, with boundaries deduplicated) and
+   :math:`F, B` are summed within each interval.
 2. **Trailing remainder drop (when repacked).** Only after repacking forms new
    packed-bin edges, if the final packed bin has combined count
    :math:`F_{\mathrm{last}} + B_{\mathrm{last}} < 100.0` (half of
@@ -206,12 +208,13 @@ alpha: constant polarisation makes every alpha give a flat envelope.
 
 General operates directly on the **unpacked** native good-bin window (requiring
 at least four bins and a positive total clipped combined count). It splits the
-window at the **median cumulative combined count**, placing the split index at
-the first bin where :math:`\sum_{j \le k} [\max(F_j, 0) + \max(B_j, 0)]`
-reaches half the window total (falling back to :math:`\lfloor n/2 \rfloor` if
-either half would hold fewer than two bins), forming an early window
-:math:`W_1` and a late window :math:`W_2`. Within each window
-:math:`m \in \{1, 2\}`, it forms exponentially time-weighted lifetime-corrected
+window at the **median cumulative combined count**: letting :math:`k` be the
+first 0-based bin where :math:`\sum_{j=0}^{k} [\max(F_j, 0) + \max(B_j, 0)]`
+reaches half the window total, the split boundary is placed at :math:`s = k + 1`
+so the early window :math:`W_1 = \{0, \dots, k\}` **includes** the crossing bin
+:math:`k` and the late window is :math:`W_2 = \{k + 1, \dots, n - 1\}` (falling
+back to :math:`s = \lfloor n/2 \rfloor` if either half would hold fewer than
+two bins). Within each window :math:`m \in \{1, 2\}`, it forms exponentially time-weighted lifetime-corrected
 densities using deterministic time weights :math:`w_i = e^{-2 t_i / \tau_\mu}`
 (chosen to track the nominal :math:`e^{2 t_i / \tau_\mu}` decay-envelope
 scaling without dividing by measured count variances :math:`V_i`):

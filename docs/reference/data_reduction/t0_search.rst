@@ -192,11 +192,17 @@ the exact origin at
          + \left(c_{\mathrm{loc}} - n_{i^*}^{\mathrm{file}}\right)w
 
 (or :math:`(c_{\mathrm{loc}} + \tfrac{1}{2})w` when no exact file time zero is
-recorded). Because this subtracts :math:`n_{i^*}^{\mathrm{file}}` rather than
-:math:`n_{i^*}`, a policy shift :math:`\Delta = n_{i^*} - n_{i^*}^{\mathrm{file}}`
-advances :math:`T_0` by :math:`(\Delta - L)w` while preserving the file's
-sub-bin fractional residual. Each local bin :math:`r` is stamped at its centre
-relative to :math:`T_0`:
+recorded). For standalone alignment on the run's own grid
+(:math:`c_{\mathrm{loc}} = n_{i^*} - L`), the net offset of cropped-grid
+:math:`T_0` from :math:`T_{0,i^*}^{\mathrm{file}}` is :math:`(\Delta - L)w`
+with :math:`\Delta = n_{i^*} - n_{i^*}^{\mathrm{file}}` (including the
+:math:`-Lw` coordinate offset of the :math:`L` cropped leading bins): an
+unclamped uniform **Manual** offset :math:`\Delta` (where
+:math:`n_i^{\mathrm{file}} + \Delta \ge 0` for all :math:`i \in S`, leaving
+:math:`i^*` and :math:`L` unchanged) therefore advances :math:`T_0` by
+:math:`\Delta w` and shifts :math:`t_r` by :math:`-\Delta w` while preserving
+the file's sub-bin fractional residual. Each local bin :math:`r` is stamped at
+its centre relative to :math:`T_0`:
 
 .. math::
 

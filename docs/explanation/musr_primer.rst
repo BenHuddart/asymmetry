@@ -64,13 +64,15 @@ spin polarisation function :math:`P(t)`, the quantity that carries the physics.
 Measurements are made at either a **pulsed** or a **continuous (CW)** muon
 source, which sets the usable time window and background behaviour:
 
-* At a **pulsed source** (for example, ISIS operating at 50 Hz with a 20 ms
-  period), an intense ~70 ns muon burst arrives every 20 ms (beam-on duty
-  factor :math:`\sim 3.5\times10^{-6}` per single pulse), while a 32 μs
+* At a **pulsed source** (for example, the ISIS 50 Hz / 20 ms synchrotron cycle
+  — 4 pulses in 5, or 40 Hz average, on Target Station 1), an intense ~70 ns
+  muon burst arrives on each extracted pulse (beam-on duty factor
+  :math:`\sim 3.5\times10^{-6}` per single pulse at 50 Hz), while a 32 μs
   data-acquisition gate gives a DAE gate duty factor of
-  :math:`1.6\times10^{-3}` — the fraction of a stationary uncorrelated
-  room/cosmic accidental rate recorded per wall-clock second (a direct
-  comparison to a CW measurement also depends on trigger exposure and rates).
+  :math:`1.6\times10^{-3}` at 50 Hz (:math:`1.28\times10^{-3}` at 40 Hz) — the
+  fraction of a stationary uncorrelated room/cosmic accidental rate recorded
+  per wall-clock second (a direct comparison to a CW measurement also depends on
+  trigger exposure and rates).
   High-frequency precession attenuation is governed by the pulse arrival-time
   distribution (not the repetition period or duty factor), and prompt
   target-strike radiation and beam positrons between proton impact and muon
