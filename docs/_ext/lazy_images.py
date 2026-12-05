@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
-from html import escape
+from html import escape, unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,10 @@ from docs.screenshots.capture import write_webp_sidecar
 
 _IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 _PICTURE_BLOCK_RE = re.compile(r"<picture\b[^>]*>.*?</picture>", re.IGNORECASE | re.DOTALL)
+_GENERATED_WEBP_PICTURE_RE = re.compile(
+    r'<picture><source type="image/webp" srcset="([^"]+)">(<img\b[^>]*>)</picture>',
+    re.IGNORECASE,
+)
 _ARTICLE_BODY_OPEN_RE = re.compile(
     r'<[a-z]+\b[^>]*\bitemprop=["\']articleBody["\'][^>]*>', re.IGNORECASE
 )
@@ -165,11 +169,26 @@ def _stage_webp_siblings(srcdir: Path, outdir: Path, images: dict[str, str]) -> 
     return staged
 
 
+def _unwrap_stale_webp_pictures(html: str, html_dir: Path) -> str:
+    """Unwrap generated WebP ``<picture>`` tags whose ``.webp`` asset is absent."""
+
+    def reconcile(match: re.Match[str]) -> str:
+        srcset, img_tag = match.groups()
+        source = urlsplit(unescape(srcset))
+        if not source.scheme and not source.netloc and source.path:
+            if (html_dir / unquote(source.path)).is_file():
+                return match.group()
+        return img_tag
+
+    return _GENERATED_WEBP_PICTURE_RE.sub(reconcile, html)
+
+
 def _patch_html_file(path: Path) -> bool:
     """Reserve image dimensions, load lead figures eagerly, and wrap WebP siblings."""
     original = path.read_text(encoding="utf-8")
-    lead_offset = _lead_image_offset(original)
-    picture_spans = [m.span() for m in _PICTURE_BLOCK_RE.finditer(original)]
+    reconciled = _unwrap_stale_webp_pictures(original, path.parent)
+    lead_offset = _lead_image_offset(reconciled)
+    picture_spans = [m.span() for m in _PICTURE_BLOCK_RE.finditer(reconciled)]
 
     def image_layout(match: re.Match[str]) -> str:
         tag = match.group()
@@ -212,7 +231,7 @@ def _patch_html_file(path: Path) -> bool:
             )
         return patched_img
 
-    patched = _IMG_TAG_RE.sub(image_layout, original)
+    patched = _IMG_TAG_RE.sub(image_layout, reconciled)
     if patched == original:
         return False
     path.write_text(patched, encoding="utf-8")

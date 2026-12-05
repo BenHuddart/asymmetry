@@ -46,7 +46,7 @@ const pages = values.page || [
   ...searchCases.map(([query]) => `search.html?q=${encodeURIComponent(query)}`),
 ];
 const rows = [];
-const apiMathChecks = [];
+const mathChecks = [];
 let failed = false;
 let environment;
 for (const page of pages) {
@@ -109,7 +109,7 @@ for (const page of pages) {
     });
     const call = (method, params = {}) => new Promise((resolve, reject) => {
       const id = ++serial;
-      const timer = setTimeout(() => reject(new Error(`${method} exceeded 30 seconds`)), 30000);
+      const timer = setTimeout(() => reject(new Error(`${method} exceeded 45 seconds`)), 45000);
       pending.set(id, {resolve, reject, timer});
       socket.send(JSON.stringify({id, method, params}));
     });
@@ -221,11 +221,13 @@ for (const page of pages) {
               (values['expect-revision'] && row.revision !== values['expect-revision'])) failed = true;
         }
       }
-      if (apiMath.length) {
-        // Scroll and verify lazy-typeset API equations once per (page, viewport)
-        // after all cold/warm startup trials so scrolling never pollutes
-        // startup request counts or primes the HTTP cache for warm trials.
-        const apiMathResult = await evaluate(`(async () => {
+      const pageHasMath = await evaluate(`!!document.querySelector('.math')`);
+      if (pageHasMath || apiMath.length) {
+        // After all cold/warm startup trials complete for this (page, viewport),
+        // scroll through lazy-typeset equations across the entire page so every
+        // off-screen equation (including dropdown derivations and API anchors)
+        // is validated without polluting startup metrics or warm caches.
+        const mathResult = await evaluate(`(async () => {
           const apiMathFailures = [];
           for (const {anchor, precedingInlineMath, followingParagraph} of ${JSON.stringify(apiMath)}) {
             const entry = document.getElementById(anchor)?.nextElementSibling;
@@ -265,18 +267,45 @@ for (const page of pages) {
             if (entry.querySelector('mjx-merror')) problems.push('MathJax error');
             if (problems.length) apiMathFailures.push({anchor, problems});
           }
-          return {apiMathFailures, mathErrors: document.querySelectorAll('mjx-merror').length};
+          for (const details of document.querySelectorAll('details')) {
+            if (details.querySelector('.math')) details.open = true;
+          }
+          const visibleUntypeset = () => [...document.querySelectorAll('.math')].filter(el => {
+            if (el.querySelector('mjx-container, mjx-merror')) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 || rect.height > 0;
+          });
+          const sweepDeadline = performance.now() + 25000;
+          while (performance.now() < sweepDeadline) {
+            const pending = visibleUntypeset();
+            if (!pending.length) break;
+            const target = pending[0];
+            target.scrollIntoView({block: 'start'});
+            const batchDeadline = Math.min(sweepDeadline, performance.now() + 4000);
+            while (performance.now() < batchDeadline) {
+              if (target.querySelector('mjx-container, mjx-merror')) break;
+              await new Promise(resolve => setTimeout(resolve, 40));
+            }
+            if (!target.querySelector('mjx-container, mjx-merror')) break;
+          }
+          return {
+            mathElements: document.querySelectorAll('.math').length,
+            untypesetMath: visibleUntypeset().length,
+            mathErrors: document.querySelectorAll('mjx-merror').length,
+            ...(${apiMath.length} ? {apiMathFailures} : {}),
+          };
         })()`);
-        const apiMathRecord = {page, viewport, check: 'apiMath', ...apiMathResult};
-        apiMathChecks.push(apiMathRecord);
-        console.log(JSON.stringify(apiMathRecord));
-        if (values.check && (apiMathResult.apiMathFailures.length || apiMathResult.mathErrors)) failed = true;
+        const mathRecord = {page, viewport, check: 'math', ...mathResult};
+        mathChecks.push(mathRecord);
+        console.log(JSON.stringify(mathRecord));
+        if (values.check && (mathResult.apiMathFailures?.length || mathResult.mathErrors || mathResult.untypesetMath))
+          failed = true;
       }
     }
    } finally {
     try {
       if (values.output) await writeFile(values.output, JSON.stringify({environment, measurements: rows,
-        ...(apiMathChecks.length ? {apiMathChecks} : {}),
+        ...(mathChecks.length ? {mathChecks} : {}),
         complete: rows.length === pages.length * 2 * trials * 2}, null, 2) + '\n');
     } finally {
       if (socket?.readyState === WebSocket.OPEN) {

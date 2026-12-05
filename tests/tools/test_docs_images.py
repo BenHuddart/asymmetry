@@ -164,3 +164,57 @@ def test_stage_webp_siblings_matches_disambiguated_sphinx_destinations(tmp_path)
         assert img_b.size == (8, 8)
         assert img_b.getpixel((0, 0)) == (200, 40, 50)
     assert not (outdir / "_images/only.webp").exists()
+
+
+def test_incremental_build_unwraps_stale_webp_picture_on_unchanged_page(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    src = tmp_path / "src"
+    out = tmp_path / "html"
+    doctrees = tmp_path / "doctrees"
+    src.mkdir()
+    (src / "conf.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(root)!r})\n"
+        f"sys.path.insert(0, {str(root / 'docs/_ext')!r})\n"
+        "extensions = ['lazy_images']\n"
+        "project = 'Incremental WebP'\n"
+    )
+    png = src / "shared.png"
+    webp = src / "shared.webp"
+    Image.new("RGB", (64, 32), (10, 80, 140)).save(png, "PNG")
+    Image.new("RGB", (64, 32), (10, 80, 140)).save(
+        webp, format="WEBP", lossless=True, quality=100, method=4
+    )
+    (src / "index.rst").write_text(
+        "Home\n====\n\n.. image:: shared.png\n\n.. toctree::\n\n   unchanged\n"
+    )
+    (src / "unchanged.rst").write_text("Unchanged\n=========\n\n.. image:: shared.png\n")
+
+    cmd = [sys.executable, "-m", "sphinx", "-b", "html", "-d", str(doctrees), str(src), str(out)]
+    subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
+    assert (out / "_images/shared.webp").is_file()
+    for page in ("index.html", "unchanged.html"):
+        parsed = Images((out / page).read_text(encoding="utf-8"))
+        assert len(parsed.pictures) == 1
+        assert parsed.pictures[0]["sources"] == [
+            {"type": "image/webp", "srcset": "_images/shared.webp"}
+        ]
+
+    # Remove the WebP sidecar and touch only index.rst so unchanged.rst is not rewritten by Sphinx.
+    webp.unlink()
+    (src / "index.rst").write_text(
+        "Home\n====\n\nUpdated intro.\n\n.. image:: shared.png\n\n.. toctree::\n\n   unchanged\n"
+    )
+    subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
+    assert not (out / "_images/shared.webp").exists()
+    for page in ("index.html", "unchanged.html"):
+        html = (out / page).read_text(encoding="utf-8")
+        parsed = Images(html)
+        assert parsed.pictures == []
+        assert "<picture>" not in html
+        imgs = [t for t in parsed.tags if t.get("src") == "_images/shared.png"]
+        assert len(imgs) == 1
+        assert (imgs[0]["width"], imgs[0]["height"]) == ("64", "32")
