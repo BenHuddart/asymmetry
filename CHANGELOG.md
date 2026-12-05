@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Fix fit-model parameter units (`nu` in `µs⁻¹` for time-domain models, `MHz` for `Redfield`;
-  `DiffusionLF_*`/`BallisticLF_*` `A` in `rad µs⁻¹`), `Abragam` TF tagging, and `2π` parity, equations, and citations in docs.
+  `DiffusionLF_*`/`BallisticLF_*` angular `A` in `µs⁻¹`), `Abragam` TF tagging, and `2π` parity, equations, and citations in docs.
 
 - Report `{n} bins used` for unpacked **Decay balance** and **Count ratio ΣF/ΣB** calibrations
   (reserving `{n} packed bins used` for **Diamagnetic**) and complete data-reduction equations and comparisons.

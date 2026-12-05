@@ -30,8 +30,8 @@ interface, the fitted parameters, and the exported data:
      - Å
      - muon–nucleus distances in dipolar models
    * - Relaxation rate
-     - μs⁻¹
-     - relaxation rates and field-distribution widths
+     - µs⁻¹
+     - relaxation rates, angular field-distribution widths, and angular coupling rates (radians omitted)
    * - Phase
      - radians
      - oscillation phases

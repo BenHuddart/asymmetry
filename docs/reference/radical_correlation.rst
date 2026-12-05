@@ -146,8 +146,8 @@ radical.
 and sweeps it, recording the time-integral asymmetry; a resonance appears as a
 **dip** where two spin states cross and mix. ALC reads couplings that TF cannot:
 
-- A :math:`\Delta_1` resonance (muon spin flip) sits near
-  :math:`B_{\mathrm{res}} \approx \pi A_\mu / \gamma_\mu = A_\mu / [2(\gamma_\mu/2\pi)]`
+- A :math:`\Delta_1` resonance (muon spin flip) sits at
+  :math:`B_{\mathrm{res}} = \pi A_\mu(\gamma_\mu^{-1} - \gamma_e^{-1}) \approx \pi A_\mu / \gamma_\mu = A_\mu / [2(\gamma_\mu/2\pi)]`
   and gives the **same** :math:`A_\mu` as the TF correlation — a useful
   cross-check.
 - A :math:`\Delta_0` resonance (muon–nucleus flip-flop) appears once for **each

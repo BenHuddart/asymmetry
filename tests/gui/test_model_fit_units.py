@@ -60,14 +60,14 @@ def test_range_parameter_name_displays_model_specific_units(qapp: QApplication) 
     labels = [dlg._param_table.item(row, 0).text() for row in range(dlg._param_table.rowCount())]
     assert any("D [MHz]" in text for text in labels)
     assert any("nu [MHz]" in text for text in labels)
-    assert any("A [rad µs⁻¹]" in text for text in labels)
+    assert any("A [µs⁻¹]" in text for text in labels)
     assert "m" in labels
 
 
 def test_format_model_param_label_uses_component_units_for_ballistic_and_critical() -> None:
     ballistic = ParameterCompositeModel(["BallisticLF_1D"])
-    assert _format_model_param_label(ballistic, "A", "G", "µs⁻¹") == "A [rad µs⁻¹]"
-    assert _format_model_param_label(ballistic, "D_hop", "G", "µs⁻¹") == "D_hop [µs⁻¹]"
+    assert _format_model_param_label(ballistic, "A", "G", "%") == "A [µs⁻¹]"
+    assert _format_model_param_label(ballistic, "D_hop", "G", "%") == "D_hop [µs⁻¹]"
 
     critical = ParameterCompositeModel(["CriticalDivergence"])
     assert _format_model_param_label(critical, "nu", "K", "µs⁻¹") == "nu"
@@ -92,7 +92,7 @@ def test_parameter_rows_for_range_preserves_model_specific_units() -> None:
     )
     by_name = {row.name: row for row in parameter_rows_for_range(fit_range)}
     assert by_name["nu"].unit == "MHz"
-    assert by_name["A"].unit == "rad µs⁻¹"
+    assert by_name["A"].unit == "µs⁻¹"
     assert by_name["D_2D"].unit == "µs⁻¹"
 
 

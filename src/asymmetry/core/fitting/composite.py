@@ -1004,8 +1004,8 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         },
         formula_template="{A}*TFmuonium(t; {field}, {A_hf}, {phase})",
         latex_equation=(
-            r"A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi w_{ij} t + \phi),"
-            r"\ \ w_{ij}=E_i-E_j,\ \delta=\frac{x}{\sqrt{1+x^2}},"
+            r"A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi|w_{ij}|t + \phi),"
+            r"\ \ |w_{ij}|=|E_i-E_j|,\ \delta=\frac{x}{\sqrt{1+x^2}},"
             r"\ x=\frac{(\gamma_e+\gamma_\mu)B}{2\pi A_\mu}"
         ),
         category="Muonium",
@@ -1035,8 +1035,8 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         },
         formula_template="{A}*LowTFmuonium(t; {field}, {A_hf}, {phase})",
         latex_equation=(
-            r"A(t) = \frac{A}{4}\left[(1+\delta)\cos(2\pi w_{12} t + \phi)"
-            r"+(1-\delta)\cos(2\pi w_{23} t + \phi)\right]"
+            r"A(t) = \frac{A}{4}\left[(1+\delta)\cos(2\pi|w_{12}|t + \phi)"
+            r"+(1-\delta)\cos(2\pi|w_{23}|t + \phi)\right],\ |w_{ij}|=|E_i-E_j|"
         ),
         category="Muonium",
         field_geometries=frozenset({FieldGeometry.TF}),

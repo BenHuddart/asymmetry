@@ -121,9 +121,9 @@ Name          Symbol              Unit   Description
 
 **References**
 
-- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press, Oxford,
-  1961).
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 
 .. _fit-electron-dipole:
 
@@ -143,9 +143,9 @@ the :doc:`muonium` components) or for dense magnets (use ``Oscillatory`` or
 
 **References**
 
-- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press, Oxford,
-  1961).
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 
 .. _fit-dipolar-pair-field:
 
@@ -164,9 +164,9 @@ nucleus is identified. Parameters: ``A`` (%), ``B_dip`` (G), ``lambda_T``
 
 **References**
 
-- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press, Oxford,
-  1961).
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 
 .. _fit-dipolar-spin-j:
 
@@ -285,9 +285,10 @@ for a third *fluorine*, use ``FmuF_Triangle``).
 
 **References**
 
-- M\. Celio, Phys. Rev. Lett. **56**, 2720 (1986).
-- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
+- J\. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell,
+  Phys. Rev. B **87**, 121108(R) (2013).
 
 .. _fit-fmuf-triangle:
 
@@ -319,7 +320,6 @@ analytic F–μ–F forms.
 
 **References**
 
-- M\. Celio, Phys. Rev. Lett. **56**, 2720 (1986).
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
 - T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
 - J\. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell,

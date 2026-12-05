@@ -511,17 +511,19 @@ _LCR_PARAM_INFO = {
     "Bwid": replace(get_param_info("Bwid"), default_min=1e-12),  # width divides B - B0
 }
 
+_TRANSPORT_A_INFO = replace(
+    get_param_info("A"),
+    unit="µs⁻¹",
+    default_min=None,
+    description="Hyperfine coupling (angular, 2π A_hf).",
+)
 _DIFFUSION_LF_PARAM_INFO = {
-    "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "rad µs⁻¹"),
+    "A": _TRANSPORT_A_INFO,
     # Both the n-dimensional and transverse hopping rates in J(B) allow zero.
     "D_2D": replace(get_param_info("D_2D"), default_min=0.0),
     "D_perp": replace(get_param_info("D_perp"), default_min=0.0),
 }
-
-_BALLISTIC_LF_PARAM_INFO = {
-    "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "rad µs⁻¹"),
-    "D_hop": get_param_info("D_hop"),
-}
+_BALLISTIC_LF_PARAM_INFO = {"A": _TRANSPORT_A_INFO, "D_hop": get_param_info("D_hop")}
 
 
 PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {

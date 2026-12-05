@@ -617,6 +617,30 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
     ),
 }
 
+_BLUNDELL_INTRO_REFERENCE = (
+    "S. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, "
+    "Muon Spectroscopy: An Introduction (Oxford University Press, Oxford, 2022)."
+)
+_HAYANO_1979_REFERENCE = (
+    "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
+    "Phys. Rev. B 20, 850 (1979)."
+)
+_PRATT_2023_REFERENCE = "F. L. Pratt et al., J. Phys.: Conf. Ser. 2462, 012038 (2023)."
+_FMUF_BASE_REFERENCES: tuple[str, ...] = (
+    "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
+    "T. Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007).",
+    "J. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell, "
+    "Phys. Rev. B 87, 121108(R) (2013).",
+)
+_DIPOLAR_PAIR_REFERENCES: tuple[str, ...] = (
+    "P. F. Meier, Hyperfine Interact. 18, 427 (1984).",
+    _BLUNDELL_INTRO_REFERENCE,
+)
+_BALLISTIC_LF_REFERENCES: tuple[str, ...] = (
+    _PRATT_2023_REFERENCE,
+    "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
+)
+
 #: APS-style literature references shown below the applicability text.
 FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
     "StretchedExponential": (
@@ -659,11 +683,13 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "(Oxford University Press, Oxford, 2011).",
     ),
     "VortexLattice": (
+        "R. Kadono et al., Phys. Rev. B 76, 094501 (2007).",
         "J. A. T. Barker et al., Phys. Rev. B 98, 104506 (2018).",
         "E. H. Brandt, Phys. Rev. B 68, 054506 (2003).",
         "J. E. Sonier, J. H. Brewer, and R. F. Kiefl, Rev. Mod. Phys. 72, 769 (2000).",
     ),
     "VortexLatticePowder": (
+        "R. Kadono et al., Phys. Rev. B 76, 094501 (2007).",
         "J. A. T. Barker et al., Phys. Rev. B 98, 104506 (2018).",
         "E. H. Brandt, Phys. Rev. B 68, 054506 (2003).",
         "F. L. Pratt et al., Phys. Rev. B 79, 052508 (2009).",
@@ -671,17 +697,10 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
     "StaticGKT_ZF": (
         "R. Kubo and T. Toyabe, in Magnetic Resonance and Relaxation, "
         "edited by R. Blinc (North-Holland, Amsterdam, 1967), p. 810.",
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
+        _HAYANO_1979_REFERENCE,
     ),
-    "LongitudinalFieldKT": (
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
-    ),
-    "DynamicGaussianKT": (
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
-    ),
+    "LongitudinalFieldKT": (_HAYANO_1979_REFERENCE,),
+    "DynamicGaussianKT": (_HAYANO_1979_REFERENCE,),
     "DynamicLorentzianKT": (
         "Y. J. Uemura, T. Yamazaki, D. R. Harshman, M. Senba, and E. J. Ansaldo, "
         "Phys. Rev. B 31, 546 (1985).",
@@ -705,23 +724,14 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "R. Kadono and T. U. Ito, J. Phys. Soc. Jpn. 94, 064601 (2025).",
     ),
     "MuF": ("T. Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007).",),
-    "FmuF_Linear": ("J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",),
-    "FmuF_General": (
-        "T. Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007).",
-        "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
-    ),
-    "DynamicFmuF": (
-        "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
-    ),
-    "FmuF_Triangle": (
-        "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
-        "J. M. Wilkinson and S. J. Blundell, Phys. Rev. Lett. 125, 087201 (2020).",
-    ),
-    "DipolarPairField": ("P. F. Meier, Hyperfine Interact. 18, 427 (1984).",),
-    "ProtonDipole": ("P. F. Meier, Hyperfine Interact. 18, 427 (1984).",),
-    "ElectronDipole": ("P. F. Meier, Hyperfine Interact. 18, 427 (1984).",),
+    "FmuF_Linear": _FMUF_BASE_REFERENCES,
+    "FmuF_General": _FMUF_BASE_REFERENCES,
+    "DynamicFmuF": _FMUF_BASE_REFERENCES + (_HAYANO_1979_REFERENCE,),
+    "FmuF_Triangle": _FMUF_BASE_REFERENCES
+    + ("J. M. Wilkinson and S. J. Blundell, Phys. Rev. Lett. 125, 087201 (2020).",),
+    "DipolarPairField": _DIPOLAR_PAIR_REFERENCES,
+    "ProtonDipole": _DIPOLAR_PAIR_REFERENCES,
+    "ElectronDipole": _DIPOLAR_PAIR_REFERENCES,
     "DipolarSpinJ": (
         "M. Celio and P. F. Meier, Hyperfine Interact. 18, 435 (1984).",
         "O. Hartmann, Phys. Rev. Lett. 39, 832 (1977).",
@@ -730,8 +740,7 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
 
 PARAMETER_MODEL_REFERENCES: dict[str, tuple[str, ...]] = {
     "MuRepolarisation": (
-        "S. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, "
-        "Muon Spectroscopy: An Introduction (Oxford University Press, Oxford, 2022).",
+        _BLUNDELL_INTRO_REFERENCE,
         "B. D. Patterson, Rev. Mod. Phys. 60, 69 (1988).",
     ),
     "Redfield": (
@@ -741,21 +750,17 @@ PARAMETER_MODEL_REFERENCES: dict[str, tuple[str, ...]] = {
     "GaussianLCR": ("S. R. Kreitzman et al., Phys. Rev. Lett. 56, 181 (1986).",),
     "LorentzianLCR": ("S. R. Kreitzman et al., Phys. Rev. Lett. 56, 181 (1986).",),
     "LorentzianLCRPair": ("S. R. Kreitzman et al., Phys. Rev. Lett. 56, 181 (1986).",),
-    "DiffusionLF_1D": ("F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",),
-    "DiffusionLF_2D": ("F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",),
-    "DiffusionLF_3D": ("F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",),
-    "BallisticLF_1D": (
-        "F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",
-        "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
+    "DiffusionLF_1D": (_PRATT_2023_REFERENCE,),
+    "DiffusionLF_2D": (
+        _PRATT_2023_REFERENCE,
+        "F. L. Pratt, F. Lang, W. Steinhardt, S. Haravifard, and S. J. Blundell, "
+        "Phys. Rev. B 106, L060401 (2022).",
+        "H. C. H. Wu et al., Phys. Rev. Lett. 135, 046704 (2025).",
     ),
-    "BallisticLF_2D": (
-        "F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",
-        "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
-    ),
-    "BallisticLF_3D": (
-        "F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",
-        "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
-    ),
+    "DiffusionLF_3D": (_PRATT_2023_REFERENCE,),
+    "BallisticLF_1D": _BALLISTIC_LF_REFERENCES,
+    "BallisticLF_2D": _BALLISTIC_LF_REFERENCES,
+    "BallisticLF_3D": _BALLISTIC_LF_REFERENCES,
     "RFResonanceMuP": (
         "I. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker, "
         "J. Phys. Chem. B 117, 13614 (2013).",

@@ -34,8 +34,8 @@ MuoniumTF
 
 .. math::
 
-   A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi\nu_{ij} t + \phi),
-   \qquad \nu_{ij} = E_i - E_j
+   A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi|\nu_{ij}| t + \phi),
+   \qquad |\nu_{ij}| = |E_i - E_j|
 
 The general transverse-field muonium component: all four hyperfine
 transitions (:math:`\nu_{12}`, :math:`\nu_{23}`, :math:`\nu_{14}`,
@@ -69,8 +69,9 @@ MuoniumLowTF
 
 .. math::
 
-   A(t) = \frac{A}{4}\left[(1+\delta)\cos(2\pi\nu_{12} t + \phi)
-   + (1-\delta)\cos(2\pi\nu_{23} t + \phi)\right]
+   A(t) = \frac{A}{4}\left[(1+\delta)\cos(2\pi|\nu_{12}| t + \phi)
+   + (1-\delta)\cos(2\pi|\nu_{23}| t + \phi)\right],
+   \qquad |\nu_{ij}| = |E_i - E_j|
 
 The low-field approximation: only the two intratriplet transitions
 :math:`\nu_{12}` and :math:`\nu_{23}`, which are the lines observable at low
