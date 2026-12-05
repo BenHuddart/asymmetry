@@ -33,6 +33,7 @@ extensions = [
     'sphinx.ext.intersphinx',
     'sphinx.ext.mathjax',
     'sphinx_design',
+    'defer_scripts',
     'lazy_images',
     'reduction_guide',
     'tools.docs_policy',
@@ -64,7 +65,13 @@ html_theme_options = {
 # tag) so the CDN URL is immutable and can be cached long-term, and use the
 # tex-chtml bundle (rather than tex-mml-chtml) to drop the unused MathML
 # input processor -- this repo only authors math with the tex extension.
+# Load ui/lazy so off-screen equations typeset on demand instead of blocking
+# initial render, and disable the context menu extension.
 mathjax_path = 'https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-chtml.js'
+mathjax3_config = {
+    'loader': {'load': ['ui/lazy']},
+    'options': {'enableMenu': False},
+}
 
 # -- Extension configuration -------------------------------------------------
 

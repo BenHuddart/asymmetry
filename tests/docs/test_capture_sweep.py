@@ -34,11 +34,13 @@ if name == "hang":
     time.sleep(60)
 elif name != "missing":
     (out / f"{name}.png").write_bytes(b"test capture")
+    if name != "missing_webp":
+        (out / f"{name}.webp").write_bytes(b"test webp")
     if name == "crash":
         os.kill(os.getpid(), signal.SIGTERM)
     elif name == "realtime_crash":
         os.kill(os.getpid(), signal.SIGRTMIN + 1)
-    elif os.name == "posix":
+    elif name == "success" and os.name == "posix":
         import fcntl
 
         assert (out / "worker.ready").is_file(), "the timed-out worker never started"
@@ -59,16 +61,19 @@ elif name != "missing":
     out = tmp_path / "images"
     out.mkdir()
     (out / "missing.png").write_bytes(b"stale capture")
+    (out / "missing.webp").write_bytes(b"stale webp")
     logs = tmp_path / "logs"
 
     crashes = ("crash", "realtime_crash") if sys.platform == "linux" else ("crash",)
-    names = (*crashes, "hang", "missing", "success")
+    names = (*crashes, "hang", "missing", "missing_webp", "success")
     assert (
         capture_sweep.run_capture_sweep(names, out, logs, case_timeout_s=1, sweep_timeout_s=10) == 1
     )
 
     assert [path.name for path in out.glob("*.png")] == ["success.png"]
+    assert [path.name for path in out.glob("*.webp")] == ["success.webp"]
     assert (out / "success.png").read_bytes() == b"test capture"
+    assert (out / "success.webp").read_bytes() == b"test webp"
     for name in names:
         assert f"diagnostic from {name}" in (logs / f"{name}.log").read_text()
     report = capsys.readouterr().out
@@ -78,6 +83,7 @@ elif name != "missing":
         assert f"realtime_crash: terminated by signal {signal.SIGRTMIN + 1}" in report
     assert "hang: timed out" in report
     assert "missing: expected PNG was not written" in report
+    assert "missing_webp: expected WebP was not written" in report
     assert "success: captured" in report
 
 

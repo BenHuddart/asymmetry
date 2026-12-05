@@ -615,3 +615,127 @@ def test_real_gate_omits_sources_and_prunes_unused_rtd_fonts(site):
     ]
     assert not any("lato" in p or "roboto" in p for p in static_files)
     assert any("fontawesome-webfont.woff2" in p for p in static_files)
+
+
+def test_defer_scripts_defers_head_scripts_preserves_order_and_guards_inline_jquery(tmp_path):
+    from docs._ext.defer_scripts import _patch_html_file
+
+    page = tmp_path / "page.html"
+    page.write_text(
+        "<html><head>"
+        '<script src="_static/jquery.js"></script>'
+        '<script data-prefix="tabs-" src="_static/design-tabs.js"></script>'
+        '<script>window.MathJax = {"loader": {"load": ["ui/lazy"]}};</script>'
+        '<script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-chtml.js"></script>'
+        '<script type="module" src="_static/reduction-guide.mjs"></script>'
+        '<script src="_static/js/theme.js"></script>'
+        "</head><body>"
+        "<script>jQuery(function () { SphinxRtdTheme.Navigation.enable(true); });</script>"
+        "<script>jQuery(function () { Search.loadIndex('searchindex.js'); });</script>"
+        "</body></html>",
+        encoding="utf-8",
+    )
+    assert _patch_html_file(page)
+    html = page.read_text(encoding="utf-8")
+    assert '<script defer src="_static/jquery.js"></script>' in html
+    assert '<script defer data-prefix="tabs-" src="_static/design-tabs.js"></script>' in html
+    assert '<script>window.MathJax = {"loader": {"load": ["ui/lazy"]}};</script>' in html
+    assert '<script type="module" src="_static/reduction-guide.mjs"></script>' in html
+    assert '<script defer src="_static/js/theme.js"></script>' in html
+    assert html.index("_static/jquery.js") < html.index("_static/js/theme.js")
+    assert html.count('document.addEventListener("DOMContentLoaded"') == 2
+    assert not _patch_html_file(page)
+
+
+def test_real_site_defers_scripts_adds_conditional_preconnect_mathjax_lazy_and_webp_picture(site):
+    import re
+    import shutil
+
+    from docs.screenshots.capture import write_webp_sidecar
+
+    png = complete_capture(site)
+    write_webp_sidecar(png)
+    shutil.copytree(ROOT / "docs/_templates", site / "_templates")
+    (site / "math_page.rst").write_text(
+        "Math Page\n=========\n\nAn equation :math:`A(t) = A_0 e^{-\\lambda t}`.\n"
+    )
+    with (site / "index.rst").open("a") as stream:
+        stream.write("\n.. toctree::\n\n   math_page\n")
+    with (site / "conf.py").open("a") as stream:
+        stream.write(
+            f"sys.path.insert(0, {str(ROOT / 'docs/_ext')!r})\n"
+            "extensions.extend(['sphinx.ext.mathjax', 'defer_scripts', 'lazy_images'])\n"
+            "templates_path = ['_templates']\n"
+            "html_theme = 'sphinx_rtd_theme'\n"
+            "html_context = {'docs_source_label': 'test', 'docs_source_revision': None}\n"
+            "mathjax_path = 'https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-chtml.js'\n"
+            "mathjax3_config = {'loader': {'load': ['ui/lazy']}, 'options': {'enableMenu': False}}\n"
+        )
+    result = build(site, "publish")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    html_dir = site.parent / "html"
+    assert (html_dir / "_images/example.webp").is_file()
+
+    index_html = (html_dir / "index.html").read_text(encoding="utf-8")
+    math_html = (html_dir / "math_page.html").read_text(encoding="utf-8")
+    search_html = (html_dir / "search.html").read_text(encoding="utf-8")
+
+    for page_name, html in (
+        ("index.html", index_html),
+        ("math_page.html", math_html),
+        ("search.html", search_html),
+    ):
+        head = re.search(r"<head\b[^>]*>(.*?)</head>", html, re.S | re.I).group(1)
+        for tag in re.findall(r"<script\b[^>]*>", head, re.I):
+            if "src=" in tag:
+                assert any(tok in tag for tok in ("defer", "async", 'type="module"')), (
+                    f"Blocking script in {page_name}: {tag}"
+                )
+        assert head.index("jquery.js") < head.index("js/theme.js")
+        assert 'document.addEventListener("DOMContentLoaded"' in html
+
+    assert 'rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin' not in index_html
+    assert 'rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin' in math_html
+    assert '"load": ["ui/lazy"]' in math_html
+    assert '"enableMenu": false' in math_html
+    assert "window.MathJax" not in index_html
+    assert '<picture><source type="image/webp" srcset="_images/example.webp"><img ' in index_html
+    assert 'loading="eager"' in index_html
+    assert search_html.count('document.addEventListener("DOMContentLoaded"') >= 2
+
+
+def test_pages_mode_reencodes_stale_stub_webp_to_match_verified_corpus_png(site):
+    from PIL import Image
+
+    from docs.screenshots.capture_corpus import _write_stub_png, write_capture_receipt
+
+    complete_capture(site)
+    scenarios = site / "screenshots/scenarios/corpus"
+    scenarios.mkdir()
+    (scenarios / "example.py").write_text("class CorpusExample:\n    name = 'corpus_example'\n")
+    with (site / "index.rst").open("a") as stream:
+        stream.write("\n.. figure:: _generated/corpus_screenshots/corpus_example.png\n")
+    with (site / "conf.py").open("a") as stream:
+        stream.write(
+            f"sys.path.insert(0, {str(ROOT / 'docs/_ext')!r})\nextensions.append('lazy_images')\n"
+        )
+
+    image = site / "_generated/corpus_screenshots/corpus_example.png"
+    image.parent.mkdir(parents=True)
+    # First write a stub (which creates both a grey 600x380 PNG and stub WebP).
+    _write_stub_png(image, "corpus_example")
+    assert image.with_suffix(".webp").is_file()
+    # Replace only the PNG with a verified real capture, leaving the stale stub WebP on disk.
+    Image.new("RGB", (12, 8), (220, 30, 30)).save(image, "PNG")
+    write_capture_receipt(image)
+
+    result = build(site, "pages")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    staged_webp = site.parent / "html/_images/corpus_example.webp"
+    assert staged_webp.is_file()
+    with Image.open(staged_webp) as decoded:
+        assert decoded.format == "WEBP"
+        assert decoded.size == (12, 8)
+        assert decoded.getpixel((0, 0)) == (220, 30, 30)

@@ -33,6 +33,7 @@ from .capture import (
     _parse_args,
     _start_watchdog,
     referenced_screenshot_names,
+    write_webp_sidecar,
 )
 
 CORPUS_SCREENSHOTS_DIR = Path(__file__).resolve().parents[1] / "_generated" / "corpus_screenshots"
@@ -109,6 +110,7 @@ def _write_stub_png(path: Path, name: str) -> None:
         anchor="mm",
     )
     image.save(str(path), "PNG")
+    write_webp_sidecar(path)
 
 
 def _write_stubs(scenario_names: list[str], out_dir: Path) -> int:
@@ -294,8 +296,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[corpus-screenshots] capturing {name}...", flush=True)
             t0 = time.monotonic()
             _capture_receipt(args.out / f"{name}.png").unlink(missing_ok=True)
+            (args.out / f"{name}.webp").unlink(missing_ok=True)
             try:
                 path = scenario.capture(ctx)
+                write_webp_sidecar(path)
             except Exception:
                 import traceback
 

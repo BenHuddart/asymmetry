@@ -46,6 +46,7 @@ const pages = values.page || [
   ...searchCases.map(([query]) => `search.html?q=${encodeURIComponent(query)}`),
 ];
 const rows = [];
+const mathChecks = [];
 let failed = false;
 let environment;
 for (const page of pages) {
@@ -108,7 +109,7 @@ for (const page of pages) {
     });
     const call = (method, params = {}) => new Promise((resolve, reject) => {
       const id = ++serial;
-      const timer = setTimeout(() => reject(new Error(`${method} exceeded 30 seconds`)), 30000);
+      const timer = setTimeout(() => reject(new Error(`${method} exceeded 45 seconds`)), 45000);
       pending.set(id, {resolve, reject, timer});
       socket.send(JSON.stringify({id, method, params}));
     });
@@ -174,31 +175,12 @@ for (const page of pages) {
           const contentReadyMs = performance.now();
           await new Promise(resolve => setTimeout(resolve, 250));
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const observationEndMs = performance.now();
           const nav = performance.getEntriesByType('navigation')[0];
           const resources = performance.getEntriesByType('resource');
           const {clientWidth, scrollWidth: documentWidth} = document.documentElement;
           const article = document.querySelector('[itemprop="articleBody"]');
-          const apiMathFailures = ${JSON.stringify(apiMath)}.flatMap(({anchor, precedingInlineMath, followingParagraph}) => {
-            const entry = document.getElementById(anchor)?.nextElementSibling;
-            if (!entry?.matches('dd')) return [{anchor, problems: ['Missing API description']}];
-            const problems = [];
-            const display = entry.querySelector(':scope > div.math');
-            if (!display?.querySelector(':scope > mjx-container[display="true"] > mjx-math'))
-              problems.push('Missing typeset display equation');
-            if (precedingInlineMath) {
-              const before = display?.previousElementSibling;
-              const rendered = before?.querySelectorAll('span.math > mjx-container:not([display="true"]) > mjx-math');
-              if (!before?.matches('p') || rendered.length !== precedingInlineMath)
-                problems.push('Missing typeset inline equations before display equation');
-            }
-            if (followingParagraph) {
-              const after = display?.nextElementSibling;
-              if (!after?.matches('p') || !after.textContent.includes(followingParagraph))
-                problems.push('Missing prose paragraph after display equation');
-            }
-            if (entry.querySelector('mjx-merror')) problems.push('MathJax error');
-            return problems.length ? [{anchor, problems}] : [];
-          });
+          const lcpMs = docsMetrics.lcp;
           let cls = 0, session = 0, start = 0, previous = -Infinity;
           for (const shift of docsMetrics.shifts) {
             if (shift.time - previous > 1000 || shift.time - start > 5000) {session = 0; start = shift.time;}
@@ -214,11 +196,10 @@ for (const page of pages) {
               .map(entry => ({url: entry.name, bytes: entry.transferSize})),
             loadMs: nav.loadEventEnd || null,
             fcpMs: performance.getEntriesByName('first-contentful-paint')[0]?.startTime || null,
-            lcpMs: docsMetrics.lcp, contentReadyMs, observationEndMs: performance.now(), cls,
+            lcpMs, contentReadyMs, observationEndMs, cls,
             fontsReady, mathReady, clientWidth, documentWidth, overflow: documentWidth > clientWidth,
             literalMath: article?.textContent.includes(':math:') || false,
             mathErrors: document.querySelectorAll('mjx-merror').length,
-            ...(${apiMath.length} ? {apiMathFailures} : {}),
             search: searchPage ? {
               firstResultMs: docsMetrics.firstResult, finishedMs: docsMetrics.searchFinished,
               results: document.querySelectorAll('#search-results ul.search>li').length,
@@ -234,16 +215,97 @@ for (const page of pages) {
         if (values.check) {
           const expected = searchCases.find(([query]) => new URL(url).searchParams.get('q') === query)?.[1];
           if (httpStatus === null || httpStatus < 200 || httpStatus >= 400 || row.overflow || row.literalMath ||
-              row.mathErrors || row.apiMathFailures?.length || !row.fontsReady || !row.mathReady ||
+              row.mathErrors || !row.fontsReady || !row.mathReady ||
               (row.search && (!row.search.finishedMs || (expected &&
                 new URL(row.search.top[0]?.href || 'about:blank').pathname !== new URL(expected, base).pathname))) ||
               (values['expect-revision'] && row.revision !== values['expect-revision'])) failed = true;
         }
       }
+      const pageHasMath = await evaluate(`!!document.querySelector('.math')`);
+      if (pageHasMath || apiMath.length) {
+        // After all cold/warm startup trials complete for this (page, viewport),
+        // scroll through lazy-typeset equations across the entire page so every
+        // off-screen equation (including dropdown derivations and API anchors)
+        // is validated without polluting startup metrics or warm caches.
+        const mathResult = await evaluate(`(async () => {
+          const apiMathFailures = [];
+          for (const {anchor, precedingInlineMath, followingParagraph} of ${JSON.stringify(apiMath)}) {
+            const entry = document.getElementById(anchor)?.nextElementSibling;
+            if (!entry?.matches('dd')) {
+              apiMathFailures.push({anchor, problems: ['Missing API description']});
+              continue;
+            }
+            const display = entry.querySelector(':scope > div.math');
+            const before = display?.previousElementSibling;
+            (display ?? entry).scrollIntoView({block: 'center'});
+            const lazyDeadline = performance.now() + 8000;
+            while (performance.now() < lazyDeadline) {
+              const displayReady = !display || !!display.querySelector(':scope > mjx-container[display="true"] > mjx-math');
+              const inlineReady = !precedingInlineMath || (
+                !!before?.matches('p') &&
+                before.querySelectorAll('span.math > mjx-container:not([display="true"]) > mjx-math').length === precedingInlineMath
+              );
+              if ((displayReady && inlineReady) || entry.querySelector('mjx-merror')) break;
+              if (displayReady && !inlineReady && before?.matches('p')) {
+                before.scrollIntoView({block: 'center'});
+              }
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            const problems = [];
+            if (!display?.querySelector(':scope > mjx-container[display="true"] > mjx-math'))
+              problems.push('Missing typeset display equation');
+            if (precedingInlineMath) {
+              const rendered = before?.querySelectorAll('span.math > mjx-container:not([display="true"]) > mjx-math');
+              if (!before?.matches('p') || rendered.length !== precedingInlineMath)
+                problems.push('Missing typeset inline equations before display equation');
+            }
+            if (followingParagraph) {
+              const after = display?.nextElementSibling;
+              if (!after?.matches('p') || !after.textContent.includes(followingParagraph))
+                problems.push('Missing prose paragraph after display equation');
+            }
+            if (entry.querySelector('mjx-merror')) problems.push('MathJax error');
+            if (problems.length) apiMathFailures.push({anchor, problems});
+          }
+          for (const details of document.querySelectorAll('details')) {
+            if (details.querySelector('.math')) details.open = true;
+          }
+          const visibleUntypeset = () => [...document.querySelectorAll('.math')].filter(el => {
+            if (el.querySelector('mjx-container, mjx-merror')) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 || rect.height > 0;
+          });
+          const sweepDeadline = performance.now() + 25000;
+          while (performance.now() < sweepDeadline) {
+            const pending = visibleUntypeset();
+            if (!pending.length) break;
+            const target = pending[0];
+            target.scrollIntoView({block: 'start'});
+            const batchDeadline = Math.min(sweepDeadline, performance.now() + 4000);
+            while (performance.now() < batchDeadline) {
+              if (target.querySelector('mjx-container, mjx-merror')) break;
+              await new Promise(resolve => setTimeout(resolve, 40));
+            }
+            if (!target.querySelector('mjx-container, mjx-merror')) break;
+          }
+          return {
+            mathElements: document.querySelectorAll('.math').length,
+            untypesetMath: visibleUntypeset().length,
+            mathErrors: document.querySelectorAll('mjx-merror').length,
+            ...(${apiMath.length} ? {apiMathFailures} : {}),
+          };
+        })()`);
+        const mathRecord = {page, viewport, check: 'math', ...mathResult};
+        mathChecks.push(mathRecord);
+        console.log(JSON.stringify(mathRecord));
+        if (values.check && (mathResult.apiMathFailures?.length || mathResult.mathErrors || mathResult.untypesetMath))
+          failed = true;
+      }
     }
    } finally {
     try {
       if (values.output) await writeFile(values.output, JSON.stringify({environment, measurements: rows,
+        ...(mathChecks.length ? {mathChecks} : {}),
         complete: rows.length === pages.length * 2 * trials * 2}, null, 2) + '\n');
     } finally {
       if (socket?.readyState === WebSocket.OPEN) {

@@ -57,7 +57,7 @@ Parameter trend models
    The available parameter-trend component registry is exposed as
    ``asymmetry.core.fitting.parameter_models.PARAMETER_MODEL_COMPONENTS``.
 
-   The angle-only :math:`K(\theta)` basis models ``KnightAnisotropy``,
+   The angle-only *K*\ (θ) basis models ``KnightAnisotropy``,
    ``AngularCos2``, and ``AngularFourier2`` are registered alongside the
    others (``scope="angle"``).
 

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Speed up documentation page loads by deferring scripts, loading lead figures eagerly,
+  typesetting off-screen equations lazily, and serving lossless WebP screenshots.
+
 - Split oversized docs into dedicated MaxEnt, CLI, deadtime, instrument-geometry, and simulation
   pages; swap raster ISIS schematics for generated SVGs and prune unused theme fonts and `_sources/`.
 

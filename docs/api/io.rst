@@ -17,7 +17,7 @@ NeXus V1 and V2, including multi-period files, which return a list of
 histograms, with discovery of PSI ``.mon`` temperature sidecars), and
 :class:`~asymmetry.core.io.root.RootLoader` (MusrRoot and LEM ROOT
 files, including slow-control histograms). The format-specific quirks
-each loader handles — bin-index conventions, per-detector :math:`t_0`,
+each loader handles — bin-index conventions, per-detector *t*\ :sub:`0`,
 deadtime and background metadata — are documented in
 :doc:`/reference/loading_data`. Custom formats can be added by
 subclassing :class:`~asymmetry.core.io.base.BaseLoader` and

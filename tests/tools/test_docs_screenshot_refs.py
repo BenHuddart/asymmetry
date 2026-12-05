@@ -386,4 +386,79 @@ def test_published_corpus_capture_imports_only_the_selected_module(tmp_path, mon
     out = tmp_path / "output"
     status = capture_corpus.main(["--out", str(out), "--module", "published_probe", "--published"])
     assert status == 0
-    assert sorted(p.name for p in out.iterdir()) == ["corpus_used.png", "corpus_used.sha256"]
+    assert sorted(p.name for p in out.iterdir()) == [
+        "corpus_used.png",
+        "corpus_used.sha256",
+        "corpus_used.webp",
+    ]
+
+
+def test_capture_runner_writes_webp_for_custom_capture_override(
+    monkeypatch, tmp_path: Path
+) -> None:
+    from contextlib import nullcontext
+
+    from PIL import Image
+
+    from docs.screenshots import capture
+    from docs.screenshots.scenarios import _base
+
+    class CustomOverride:
+        name = "custom_override"
+        requires_fit = False
+
+        def capture(self, ctx):
+            path = ctx.output_dir / f"{self.name}.png"
+            Image.new("RGB", (24, 16), (30, 140, 210)).save(path, "PNG")
+            return path
+
+    monkeypatch.setattr(capture, "_start_watchdog", lambda *_a, **_k: None)
+    monkeypatch.setattr(capture, "_boot_qapplication", lambda: None)
+    monkeypatch.setattr(capture, "_import_scenarios", lambda: None)
+    monkeypatch.setattr(_base, "auto_dismiss_modals", nullcontext)
+    monkeypatch.setattr(_base, "_REGISTRY", {"custom_override": CustomOverride()})
+
+    out = tmp_path / "out"
+    assert capture.main(["--out", str(out), "--only", "custom_override"]) == 0
+    webp = out / "custom_override.webp"
+    assert webp.is_file()
+    with Image.open(webp) as decoded:
+        assert decoded.format == "WEBP"
+        assert decoded.size == (24, 16)
+        assert decoded.getpixel((0, 0)) == (30, 140, 210)
+
+
+def test_write_webp_sidecar_is_deterministic_lossless_webp(tmp_path: Path) -> None:
+    from PIL import Image
+
+    capture = _load_capture()
+    png = tmp_path / "sample.png"
+    src = Image.new("RGB", (64, 48), (18, 52, 86))
+    src.putpixel((10, 12), (240, 120, 30))
+    src.save(png, "PNG")
+
+    webp_first = capture.write_webp_sidecar(png)
+    first_bytes = webp_first.read_bytes()
+    webp_second = capture.write_webp_sidecar(png)
+    assert webp_first == png.with_suffix(".webp")
+    assert webp_second.read_bytes() == first_bytes
+    with Image.open(webp_first) as decoded:
+        assert decoded.format == "WEBP"
+        assert decoded.size == (64, 48)
+        assert decoded.getpixel((10, 12)) == (240, 120, 30)
+
+
+def test_corpus_stubs_write_png_and_webp_siblings_without_qt(monkeypatch, tmp_path: Path) -> None:
+    from docs.screenshots import capture_corpus
+
+    def _boom(*_args, **_kwargs):
+        raise AssertionError("Qt must not boot for --stubs")
+
+    monkeypatch.setattr(capture_corpus, "_boot_qapplication", _boom)
+    out = tmp_path / "stubs"
+    assert (
+        capture_corpus.main(["--stubs", "--out", str(out), "--only", "corpus_quickstart_first_fit"])
+        == 0
+    )
+    assert (out / "corpus_quickstart_first_fit.png").is_file()
+    assert (out / "corpus_quickstart_first_fit.webp").is_file()

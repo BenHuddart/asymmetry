@@ -3,7 +3,7 @@ Numerical accuracy
 
 Numerical evaluation error should be negligible beside the scientific
 uncertainty for which a calculation is intended. For revised polarisation
-models, Asymmetry targets an absolute error of at most :math:`10^{-5}` in
+models, Asymmetry targets an absolute error of at most 10\ :sup:`−5` in
 normalised polarisation, before amplitude and baseline are applied. This
 is an evaluation target: it does not specify fit convergence, parameter
 uncertainty, statistical coverage, or the adequacy of a physical model.

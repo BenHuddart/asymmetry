@@ -60,6 +60,7 @@ def run_capture_sweep(
     logs.mkdir(parents=True, exist_ok=True)
     for name in names:
         (out / f"{name}.png").unlink(missing_ok=True)
+        (out / f"{name}.webp").unlink(missing_ok=True)
         (logs / f"{name}.log").unlink(missing_ok=True)
 
     failed: list[str] = []
@@ -75,6 +76,7 @@ def run_capture_sweep(
             break
 
         png = out / f"{name}.png"
+        webp = out / f"{name}.webp"
         log = logs / f"{name}.log"
         print(f"[screenshots] running {name} (log: {log})", flush=True)
         start = time.monotonic()
@@ -94,12 +96,15 @@ def run_capture_sweep(
             status = _wait_for_capture(process, timeout_s)
             if not status and not png.is_file():
                 status = "expected PNG was not written"
+            elif not status and not webp.is_file():
+                status = "expected WebP was not written"
             outcome = status or f"captured in {time.monotonic() - start:.1f}s"
             print(f"[screenshots] {name}: {outcome}", file=stream)
 
         print(f"[screenshots] {name}: {outcome}", flush=True)
         if status:
             png.unlink(missing_ok=True)
+            webp.unlink(missing_ok=True)
             failed.append(name)
             with log.open(encoding="utf-8", errors="replace") as stream:
                 print("".join(deque(stream, maxlen=40)), end="", flush=True)
