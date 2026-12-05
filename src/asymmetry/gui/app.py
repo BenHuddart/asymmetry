@@ -163,23 +163,23 @@ def _parse_cli_args(argv: Sequence[str]) -> _GuiCliArgs:
 
 
 def _validate_project_paths(raw_paths: Sequence[str]) -> tuple[Path, ...]:
-    """Validate CLI project paths at the boundary and deduplicate resolved targets."""
-    resolved_paths: list[Path] = []
+    """Validate CLI project paths at the boundary and deduplicate lexical targets."""
+    validated_paths: list[Path] = []
     seen: set[str] = set()
     for raw in raw_paths:
         if not raw or "\x00" in raw:
             raise ValueError(f"asymmetry-gui: invalid project path: {raw!r}")
+        normalized = Path(os.path.abspath(raw))
         try:
-            resolved = Path(raw).resolve()
-            info = resolved.stat()
+            info = normalized.stat()
         except FileNotFoundError as exc:
             raise ValueError(f"asymmetry-gui: project file not found: {raw}") from exc
         except PermissionError as exc:
             raise ValueError(
                 f"asymmetry-gui: cannot read project file (permission denied): {raw}"
             ) from exc
-        except (OSError, RuntimeError) as exc:
-            detail = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
+        except OSError as exc:
+            detail = exc.strerror or str(exc)
             raise ValueError(
                 f"asymmetry-gui: cannot access project file '{raw}': {detail}"
             ) from exc
@@ -190,7 +190,7 @@ def _validate_project_paths(raw_paths: Sequence[str]) -> tuple[Path, ...]:
             raise ValueError(f"asymmetry-gui: project path is not a regular file: {raw}")
 
         try:
-            with resolved.open("rb"):
+            with normalized.open("rb"):
                 pass
         except PermissionError as exc:
             raise ValueError(
@@ -200,12 +200,12 @@ def _validate_project_paths(raw_paths: Sequence[str]) -> tuple[Path, ...]:
             detail = exc.strerror or str(exc)
             raise ValueError(f"asymmetry-gui: cannot read project file '{raw}': {detail}") from exc
 
-        key = os.path.normcase(str(resolved))
+        key = os.path.normcase(str(normalized))
         if key not in seen:
             seen.add(key)
-            resolved_paths.append(resolved)
+            validated_paths.append(normalized)
 
-    return tuple(resolved_paths)
+    return tuple(validated_paths)
 
 
 def _install_smoke_qt_message_filter() -> None:
@@ -552,7 +552,14 @@ def main() -> None:
     app = QApplication(parsed.qt_argv)
     app.setApplicationName("Asymmetry")
     app.setOrganizationName("Asymmetry")
-    instance = None if smoke_test else claim_primary(app_data_dir(), project_paths=project_paths)
+    if smoke_test:
+        instance = None
+    else:
+        try:
+            instance = claim_primary(app_data_dir(), project_paths=project_paths)
+        except ValueError as exc:
+            _write_cli_message(sys.stderr, f"asymmetry-gui: {exc}")
+            sys.exit(1)
     if instance is None and not smoke_test:
         sys.exit(0)
     if instance is not None:

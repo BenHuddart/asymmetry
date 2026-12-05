@@ -31,6 +31,7 @@ from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QMessageBox
 
+from asymmetry.core import plugins
 from asymmetry.gui import app, single_instance
 from asymmetry.gui.utils import app_data
 
@@ -40,9 +41,11 @@ runtime = Path(sys.argv[3])
 cli_args = sys.argv[4:]
 single_instance._runtime_directory = lambda: runtime
 check_tabs = launch == "two-projects"
-app_data.app_data_dir = lambda: root / "data"
+plugins.USER_FUNCTIONS_DIR = root / "plugins"
+app_data.app_data_dir = lambda *, local=False: root / ("local-data" if local else "data")
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(root / "settings"))
+for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
+    QSettings.setPath(QSettings.Format.IniFormat, scope, str(root / "settings"))
 
 def record(event):
     with (root / launch).open("a") as stream:
@@ -185,6 +188,8 @@ def launches(tmp_path):
                 **os.environ,
                 "QT_QPA_PLATFORM": "offscreen",
                 "XDG_ACTIVATION_TOKEN": "",
+                "XDG_CONFIG_HOME": str(tmp_path / "config"),
+                "XDG_DATA_HOME": str(tmp_path / "xdg-data"),
                 **environment,
             }
             if env.get("PYTHONPATH"):
@@ -531,21 +536,26 @@ def test_activation_frame_encoding_and_decoding_validation(tmp_path):
     first = tmp_path / "a.asymp"
     second = tmp_path / "b.asymp"
 
+    # Empty project paths keep the legacy b"A" (!cH) wire format.
+    plain = single_instance._encode_activation_request(b"tok", ())
+    assert plain == single_instance._ACTIVATE_HEADER.pack(b"A", 3) + b"tok"
+
+    # Non-empty project paths use b"P" (!cHI) followed by token and length-prefixed paths.
     frame = single_instance._encode_activation_request(b"tok", (first, second))
-    command, token_size, paths_size = single_instance._HEADER.unpack_from(frame, 0)
-    assert command == single_instance._ACTIVATE
+    command, token_size, paths_size = single_instance._PATHS_HEADER.unpack_from(frame, 0)
+    assert command == single_instance._ACTIVATE_PATHS
     assert token_size == 3
-    assert paths_size == len(frame) - single_instance._HEADER.size - token_size
-    paths_blob = frame[single_instance._HEADER.size + token_size :]
+    assert paths_size == len(frame) - single_instance._PATHS_HEADER.size - token_size
+    paths_blob = frame[single_instance._PATHS_HEADER.size + token_size :]
     assert single_instance._decode_paths_payload(paths_blob) == (first, second)
 
     # NUL or oversized Wayland tokens are dropped cleanly.
     dropped = single_instance._encode_activation_request(b"bad\x00tok", (first,))
-    assert single_instance._HEADER.unpack_from(dropped, 0)[1] == 0
+    assert single_instance._PATHS_HEADER.unpack_from(dropped, 0)[1] == 0
     oversized = single_instance._encode_activation_request(
         b"x" * (single_instance._MAX_TOKEN_BYTES + 1), ()
     )
-    assert single_instance._HEADER.unpack_from(oversized, 0)[1] == 0
+    assert oversized == single_instance._ACTIVATE_HEADER.pack(b"A", 0)
 
     # Invalid paths or payloads are rejected explicitly.
     with pytest.raises(ValueError, match="Invalid project path"):
@@ -568,16 +578,66 @@ def test_activation_frame_encoding_and_decoding_validation(tmp_path):
     )
 
 
+def test_primary_instance_accepts_legacy_and_paths_activation_frames(qapp, tmp_path):
+    from PySide6.QtCore import QLockFile
+    from PySide6.QtNetwork import QLocalSocket
+
+    from tests._qt_helpers import wait_for
+
+    project = tmp_path / "sample.asymp"
+    with TemporaryDirectory(prefix="asym977-") as runtime_dir:
+        runtime = Path(runtime_dir)
+        lock = QLockFile(str(runtime / "server.lock"))
+        assert lock.tryLock(0)
+        server = single_instance.PrimaryInstance(lock)
+        endpoint = f"asymmetry-test-{os.getpid()}" if os.name == "nt" else str(runtime / "sock")
+        assert server.listen(endpoint)
+        delivered = []
+        server.route_activation_to(lambda token, paths: delivered.append((token, paths)))
+        try:
+            for frame in (
+                single_instance._ACTIVATE_HEADER.pack(b"A", 6) + b"legacy",
+                single_instance._encode_activation_request(b"modern", (project,)),
+            ):
+                client = QLocalSocket()
+                try:
+                    client.connectToServer(endpoint)
+                    assert client.waitForConnected(2000)
+                    client.write(frame)
+                    client.flush()
+                    wait_for(lambda c=client: c.bytesAvailable() >= 1, qapp)
+                    assert bytes(client.read(1)) == single_instance._ACKNOWLEDGEMENT
+                finally:
+                    client.abort()
+            assert delivered == [(b"legacy", ()), (b"modern", (project,))]
+        finally:
+            server.release()
+
+
 @pytest.mark.parametrize(
     "payload",
     [
-        single_instance._HEADER.pack(b"X", 0, 0),
-        single_instance._HEADER.pack(b"A", 0, single_instance._MAX_PATHS_BYTES + 1),
-        single_instance._HEADER.pack(b"A", 0, 0) + b"extra",
-        single_instance._HEADER.pack(b"A", 3, 0) + b"a\x00b",
-        single_instance._HEADER.pack(b"A", 0, 7) + single_instance._PATH_LENGTH.pack(3) + b"a\x00b",
+        single_instance._ACTIVATE_HEADER.pack(b"X", 0),
+        single_instance._ACTIVATE_HEADER.pack(b"A", single_instance._MAX_TOKEN_BYTES + 1),
+        single_instance._ACTIVATE_HEADER.pack(b"A", 0) + b"extra",
+        single_instance._ACTIVATE_HEADER.pack(b"A", 3) + b"a\x00b",
+        single_instance._PATHS_HEADER.pack(b"P", 0, single_instance._MAX_PATHS_BYTES + 1),
+        single_instance._PATHS_HEADER.pack(b"P", 0, 0) + b"extra",
+        single_instance._PATHS_HEADER.pack(b"P", 3, 0) + b"a\x00b",
+        single_instance._PATHS_HEADER.pack(b"P", 0, 7)
+        + single_instance._PATH_LENGTH.pack(3)
+        + b"a\x00b",
     ],
-    ids=["bad-command", "oversized-paths", "trailing-byte", "nul-token", "nul-path"],
+    ids=[
+        "bad-command",
+        "oversized-legacy-token",
+        "legacy-trailing-byte",
+        "legacy-nul-token",
+        "oversized-paths",
+        "paths-trailing-byte",
+        "paths-nul-token",
+        "paths-nul-path",
+    ],
 )
 def test_primary_instance_aborts_malformed_activation_frames(qapp, payload):
     from PySide6.QtCore import QLockFile

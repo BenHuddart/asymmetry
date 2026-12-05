@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -110,44 +110,57 @@ def quit_prompt(
 
 
 def _canonical_project_path(path: str | Path) -> str:
-    """Return a canonical comparable path key for tab deduplication."""
-    try:
-        resolved = Path(path).resolve()
-    except (OSError, RuntimeError):
-        resolved = Path(os.path.abspath(os.fspath(path)))
-    return os.path.normcase(str(resolved))
+    """Return a lexically normalized path key without touching the filesystem."""
+    return os.path.normcase(os.path.abspath(os.fspath(path)))
 
 
-class _DeferredShellAction(QObject):
-    """Wait for the shell's event loop to become idle before running a callback."""
+class _DeferredAutosaveOffer(QObject):
+    """Wait for the shell's startup loop to regain control of the window."""
 
-    def __init__(
-        self,
-        shell: ProjectShell,
-        is_blocked: Callable[[], bool],
-        callback: Callable[[], None],
-        *,
-        on_hidden: Callable[[], None] | None = None,
-    ) -> None:
+    def __init__(self, shell: ProjectShell, scanned: _AutosaveScan, startup_level: int) -> None:
         super().__init__(shell)
         self._shell = shell
-        self._is_blocked = is_blocked
-        self._callback = callback
-        self._on_hidden = on_hidden
+        self._scanned = scanned
+        self._startup_level = startup_level
         self._dispatcher = QAbstractEventDispatcher.instance()
         self._dispatcher.aboutToBlock.connect(self._resume_when_idle)
 
     @Slot()
     def _resume_when_idle(self) -> None:
         visible = self._shell.isVisible()
-        if visible and self._is_blocked():
+        if visible and self._shell._autosave_offer_blocked(self._startup_level):
             return
         self._dispatcher.aboutToBlock.disconnect(self._resume_when_idle)
         self.deleteLater()
         if visible:
-            QTimer.singleShot(0, self._shell, self._callback)
-        elif self._on_hidden is not None:
-            self._on_hidden()
+            QTimer.singleShot(
+                0,
+                self._shell,
+                partial(self._shell._offer_untitled_autosaves, self._scanned, self._startup_level),
+            )
+
+
+class _DeferredProjectOpen(QObject):
+    """Wait for the shell to become idle before draining queued CLI project opens."""
+
+    def __init__(self, shell: ProjectShell) -> None:
+        super().__init__(shell)
+        self._shell = shell
+        self._dispatcher = QAbstractEventDispatcher.instance()
+        self._dispatcher.aboutToBlock.connect(self._resume_when_idle)
+
+    @Slot()
+    def _resume_when_idle(self) -> None:
+        visible = self._shell.isVisible()
+        if visible and self._shell._project_open_blocked():
+            return
+        self._dispatcher.aboutToBlock.disconnect(self._resume_when_idle)
+        self._shell._project_open_waiter = None
+        self.deleteLater()
+        if visible:
+            QTimer.singleShot(0, self._shell, self._shell._drain_pending_project_opens)
+        else:
+            self._shell._pending_project_opens.clear()
 
 
 class ProjectShell(QWidget):
@@ -169,7 +182,7 @@ class ProjectShell(QWidget):
         self._reduction_cache = ReductionCache()
         self._startup_tasks = TaskRunner(self)
         self._pending_project_opens: deque[Path] = deque()
-        self._project_open_waiter: _DeferredShellAction | None = None
+        self._project_open_waiter: _DeferredProjectOpen | None = None
         self._closed = False
         # A floating dock is a child *window*: hiding its page does not hide
         # it, so the outgoing page's floating docks are hidden by hand and
@@ -308,6 +321,12 @@ class ProjectShell(QWidget):
         existing = self._find_open_page_index(path)
         if existing is not None:
             self._tabs.setCurrentIndex(existing)
+            page = self._pages.widget(existing)
+            if not page._project_load_incomplete:
+                return
+            if not page._maybe_save("reopening this project"):
+                return
+            page._open_project_file(path)
             return
         page = self.current_page()
         added = False
@@ -348,24 +367,13 @@ class ProjectShell(QWidget):
             page._bulk_load_active
             or page._project_restore is not None
             or page._replacement_project_path is not None
+            or page._project_save_active
             for page in self.pages()
         )
 
     def _wait_for_idle_project_open(self) -> None:
-        if self._project_open_waiter is not None:
-            return
-
-        def resume() -> None:
-            self._project_open_waiter = None
-            self._drain_pending_project_opens()
-
-        def clear_on_hidden() -> None:
-            self._project_open_waiter = None
-            self._pending_project_opens.clear()
-
-        self._project_open_waiter = _DeferredShellAction(
-            self, self._project_open_blocked, resume, on_hidden=clear_on_hidden
-        )
+        if self._project_open_waiter is None:
+            self._project_open_waiter = _DeferredProjectOpen(self)
 
     def _drain_pending_project_opens(self) -> None:
         if self._closed or not self._pending_project_opens:
@@ -417,11 +425,7 @@ class ProjectShell(QWidget):
         if not self.isVisible():
             return
         if self._autosave_offer_blocked(startup_level):
-            _DeferredShellAction(
-                self,
-                partial(self._autosave_offer_blocked, startup_level),
-                partial(self._offer_untitled_autosaves, scanned, startup_level),
-            )
+            _DeferredAutosaveOffer(self, scanned, startup_level)
             return
         candidates, errors = scanned
         log = self.current_page()._log_panel.log

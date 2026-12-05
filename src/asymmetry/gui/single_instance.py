@@ -17,9 +17,11 @@ from asymmetry.gui.utils import app_data
 
 WAYLAND_ACTIVATION_TOKEN = "XDG_ACTIVATION_TOKEN"
 
-_HEADER = Struct("!cHI")
+_ACTIVATE_HEADER = Struct("!cH")
+_PATHS_HEADER = Struct("!cHI")
 _PATH_LENGTH = Struct("!I")
 _ACTIVATE = b"A"
+_ACTIVATE_PATHS = b"P"
 _ACKNOWLEDGEMENT = b"\x01"
 _MAX_TOKEN_BYTES = 4096
 _MAX_PATHS_BYTES = 262_144
@@ -30,9 +32,11 @@ _CONNECTED = QLocalSocket.LocalSocketState.ConnectedState
 
 
 def _encode_activation_request(token: bytes, project_paths: Sequence[Path]) -> bytes:
-    """Pack an activation token and resolved project paths into one length-checked frame."""
+    """Pack an activation token and optional project paths into one length-checked frame."""
     if len(token) > _MAX_TOKEN_BYTES or b"\x00" in token:
         token = b""
+    if not project_paths:
+        return _ACTIVATE_HEADER.pack(_ACTIVATE, len(token)) + token
     if len(project_paths) > _MAX_PATH_COUNT:
         raise ValueError(
             "Too many project files to forward to the running Asymmetry instance "
@@ -50,7 +54,9 @@ def _encode_activation_request(token: bytes, project_paths: Sequence[Path]) -> b
             raise ValueError("Project path list exceeds the single-instance handoff size limit")
         parts.append(chunk)
     paths_payload = b"".join(parts)
-    return _HEADER.pack(_ACTIVATE, len(token), len(paths_payload)) + token + paths_payload
+    return (
+        _PATHS_HEADER.pack(_ACTIVATE_PATHS, len(token), len(paths_payload)) + token + paths_payload
+    )
 
 
 def _decode_paths_payload(payload: bytes) -> tuple[Path, ...] | None:
@@ -98,7 +104,7 @@ class PrimaryInstance(QLocalServer):
             if client.state() != _CONNECTED:
                 client.deleteLater()
                 continue
-            client.setReadBufferSize(_HEADER.size + _MAX_TOKEN_BYTES + _MAX_PATHS_BYTES + 1)
+            client.setReadBufferSize(_PATHS_HEADER.size + _MAX_TOKEN_BYTES + _MAX_PATHS_BYTES + 1)
             client.readyRead.connect(self._deliver_ready_activation)
             QTimer.singleShot(_ACTIVATION_TIMEOUT_MS, client, client.abort)
             self._deliver_activation(client)
@@ -112,25 +118,38 @@ class PrimaryInstance(QLocalServer):
         if activate is None or client.state() != _CONNECTED:
             return
         available = client.bytesAvailable()
-        if available < _HEADER.size:
+        if available < 1:
             return
-        command, token_size, paths_size = _HEADER.unpack(bytes(client.peek(_HEADER.size)))
-        if command != _ACTIVATE or token_size > _MAX_TOKEN_BYTES or paths_size > _MAX_PATHS_BYTES:
+        command = bytes(client.peek(1))
+        if command == _ACTIVATE:
+            if available < _ACTIVATE_HEADER.size:
+                return
+            _, token_size = _ACTIVATE_HEADER.unpack(bytes(client.peek(_ACTIVATE_HEADER.size)))
+            header_size, paths_size = _ACTIVATE_HEADER.size, 0
+        elif command == _ACTIVATE_PATHS:
+            if available < _PATHS_HEADER.size:
+                return
+            _, token_size, paths_size = _PATHS_HEADER.unpack(bytes(client.peek(_PATHS_HEADER.size)))
+            header_size = _PATHS_HEADER.size
+        else:
             client.abort()
             return
-        request_size = _HEADER.size + token_size + paths_size
+        if token_size > _MAX_TOKEN_BYTES or paths_size > _MAX_PATHS_BYTES:
+            client.abort()
+            return
+        request_size = header_size + token_size + paths_size
         if available > request_size:
             client.abort()
             return
         if available < request_size:
             return
         payload = bytes(client.read(request_size))
-        token = payload[_HEADER.size : _HEADER.size + token_size]
-        paths_blob = payload[_HEADER.size + token_size :]
+        token = payload[header_size : header_size + token_size]
+        paths_blob = payload[header_size + token_size :]
         if b"\x00" in token:
             client.abort()
             return
-        project_paths = _decode_paths_payload(paths_blob)
+        project_paths = _decode_paths_payload(paths_blob) if paths_blob else ()
         if project_paths is None:
             client.abort()
             return

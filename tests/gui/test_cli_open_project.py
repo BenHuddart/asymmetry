@@ -113,21 +113,43 @@ def test_parse_cli_args_supports_end_of_options_and_flags():
     assert help_parsed.show_help is True
 
 
-def test_validate_project_paths_resolves_and_deduplicates_preserving_order(tmp_path, monkeypatch):
+def test_validate_project_paths_normalizes_and_deduplicates_preserving_order(tmp_path, monkeypatch):
     sub = tmp_path / "sub"
     sub.mkdir()
     first = sub / "first.asymp"
     second = tmp_path / "second.asymp"
     first.write_text("{}", encoding="utf-8")
     second.write_text("{}", encoding="utf-8")
-    link = tmp_path / "alias.asymp"
-    link.symlink_to(first)
 
     monkeypatch.chdir(tmp_path)
-    resolved = app_module._validate_project_paths(
-        ["sub/first.asymp", "sub/../sub/first.asymp", str(second), "alias.asymp"]
+    validated = app_module._validate_project_paths(
+        ["sub/first.asymp", "./sub/first.asymp", "sub/../sub/first.asymp", str(second)]
     )
-    assert resolved == (first.resolve(), second.resolve())
+    assert validated == (Path(os.path.abspath(first)), Path(os.path.abspath(second)))
+
+
+def test_validate_project_paths_symlink_handling(tmp_path, monkeypatch):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    target = sub / "first.asymp"
+    target.write_text("{}", encoding="utf-8")
+    link = tmp_path / "alias.asymp"
+    broken = tmp_path / "broken.asymp"
+    try:
+        link.symlink_to(target)
+        broken.symlink_to(tmp_path / "missing.asymp")
+    except OSError as exc:
+        pytest.skip(f"Symlinks unavailable in this environment: {exc}")
+
+    monkeypatch.chdir(tmp_path)
+    # Symlinks in a different directory keep the caller's parent directory and remain distinct.
+    validated = app_module._validate_project_paths(
+        ["sub/first.asymp", "alias.asymp", "./alias.asymp"]
+    )
+    assert validated == (Path(os.path.abspath(target)), Path(os.path.abspath(link)))
+
+    with pytest.raises(ValueError, match="project file not found"):
+        app_module._validate_project_paths([str(broken)])
 
 
 def test_validate_project_paths_rejects_missing_dir_invalid_and_unreadable(tmp_path):
@@ -143,11 +165,6 @@ def test_validate_project_paths_rejects_missing_dir_invalid_and_unreadable(tmp_p
 
     with pytest.raises(ValueError, match="invalid project path"):
         app_module._validate_project_paths(["bad\x00name.asymp"])
-
-    broken = tmp_path / "broken.asymp"
-    broken.symlink_to(missing)
-    with pytest.raises(ValueError, match="project file not found"):
-        app_module._validate_project_paths([str(broken)])
 
     if hasattr(os, "mkfifo"):
         fifo = tmp_path / "pipe.asymp"
@@ -236,6 +253,32 @@ except SystemExit as exc:
         assert "Usage: asymmetry-gui" in result.stdout
 
 
+@pytest.mark.parametrize("null_stderr", [False, True], ids=["stderr-present", "stderr-none"])
+def test_cli_oversized_handoff_reports_error_and_exits_one(tmp_path, null_stderr):
+    project = tmp_path / "sample.asymp"
+    save_project(_minimal_project_state(), project)
+    script = """
+import sys
+from asymmetry.gui import app, single_instance
+
+def reject_handoff(_directory, project_paths=()):
+    raise ValueError("Too many project files to forward to the running Asymmetry instance")
+
+single_instance.claim_primary = reject_handoff
+if sys.argv[2] == "1":
+    sys.stderr = None
+sys.argv = ["asymmetry-gui", sys.argv[1]]
+app.main()
+"""
+    result = _run_cli_subprocess(
+        script, str(project), "1" if null_stderr else "0", tmp_path=tmp_path
+    )
+    assert result.returncode == 1
+    if not null_stderr:
+        assert "asymmetry-gui: Too many project files" in result.stderr
+    assert "Traceback (most recent call last):" not in result.stderr
+
+
 def test_cold_start_opens_single_and_multiple_projects_without_stray_untitled(tmp_path):
     first = tmp_path / "alpha.asymp"
     second = tmp_path / "beta.asymp"
@@ -247,6 +290,7 @@ import json
 import sys
 from pathlib import Path
 from PySide6.QtCore import QSettings, QTimer
+from asymmetry.core import plugins
 from asymmetry.gui import app, shell, single_instance
 from asymmetry.gui.utils import app_data
 
@@ -256,9 +300,11 @@ expected = json.loads(sys.argv[3])
 cli_args = sys.argv[4:]
 
 single_instance._runtime_directory = lambda: runtime
+plugins.USER_FUNCTIONS_DIR = test_dir / "plugins"
 app_data.app_data_dir = lambda *, local=False: test_dir / ("local-data" if local else "data")
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(test_dir / "settings"))
+for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
+    QSettings.setPath(QSettings.Format.IniFormat, scope, str(test_dir / "settings"))
 
 splash_visible_when_opened = []
 original_splash = app._create_splash_screen
@@ -353,6 +399,7 @@ import sys
 from pathlib import Path
 from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtWidgets import QMessageBox
+from asymmetry.core import plugins
 from asymmetry.gui import app, shell, single_instance
 from asymmetry.gui.utils import app_data
 
@@ -361,9 +408,11 @@ runtime = Path(sys.argv[2])
 project = sys.argv[3]
 
 single_instance._runtime_directory = lambda: runtime
+plugins.USER_FUNCTIONS_DIR = test_dir / "plugins"
 app_data.app_data_dir = lambda *, local=False: test_dir / ("local-data" if local else "data")
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(test_dir / "settings"))
+for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
+    QSettings.setPath(QSettings.Format.IniFormat, scope, str(test_dir / "settings"))
 
 events = []
 shell_ref = []
@@ -402,7 +451,7 @@ print(json.dumps(events), flush=True)
 
 
 def test_cold_start_measurement_file_surfaces_normal_could_not_open_dialog(tmp_path):
-    measurement = tmp_path / "MUSR00001276.nxs"
+    measurement = tmp_path / "SYNTH00000001.nxs"
     measurement.write_bytes(b"\x89HDF\r\n\x1a\n")
 
     script = """
@@ -411,6 +460,7 @@ import sys
 from pathlib import Path
 from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtWidgets import QMessageBox
+from asymmetry.core import plugins
 from asymmetry.gui import app, shell, single_instance
 from asymmetry.gui.utils import app_data
 
@@ -419,9 +469,11 @@ runtime = Path(sys.argv[2])
 target = sys.argv[3]
 
 single_instance._runtime_directory = lambda: runtime
+plugins.USER_FUNCTIONS_DIR = test_dir / "plugins"
 app_data.app_data_dir = lambda *, local=False: test_dir / ("local-data" if local else "data")
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(test_dir / "settings"))
+for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
+    QSettings.setPath(QSettings.Format.IniFormat, scope, str(test_dir / "settings"))
 
 errors = []
 shell_ref = []

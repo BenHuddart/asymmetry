@@ -41,10 +41,10 @@ Or from Python:
    main()
 
 Pass one or more ``.asymp`` project paths to open them directly on startup,
-each in its own tab without leaving an empty **Untitled** tab behind. Identical
-resolved paths are opened once in order; use ``--`` before a filename that
-starts with ``-``. Missing, directory, or unreadable paths print an error and
-exit with status ``1`` before starting the window.
+each in its own tab without leaving an empty **Untitled** tab behind. Duplicate
+paths are opened once in order; use ``--`` before a filename that starts with
+``-``. Missing, directory, or unreadable paths print an error and exit with
+status ``1`` before starting the window.
 
 The splash screen displays **Loading analysis tools...** while Asymmetry
 loads the analysis tools in the background. Click the splash to dismiss it
