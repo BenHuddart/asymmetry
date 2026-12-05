@@ -576,10 +576,14 @@ def generate_review_pages(app, config):
 
 def prioritize_review_pages(app, env, docnames):
     """Read generated instrument review pages first so their SVG diagrams exist for callers."""
-    directory = app.config.instrument_review_directory
-    if directory is None:
+    configured = app.config.instrument_review_directory
+    if configured is None:
         return
-    prefix = Path(directory).as_posix().strip("/") + "/"
+    source = Path(app.srcdir).resolve()
+    directory = (source / configured).resolve()
+    if directory == source or not directory.is_relative_to(source):
+        return
+    prefix = directory.relative_to(source).as_posix() + "/"
     docnames.sort(key=lambda name: not name.startswith(prefix))
 
 

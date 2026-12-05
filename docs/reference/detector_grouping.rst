@@ -1003,8 +1003,11 @@ shows the live mode summary even while collapsed, and the card adapts to the
 active mode (editable ``Per-detector values (ns)`` table with **Fill all** and
 **Cal** in ``Manual`` mode, or a one-line summary with **Show per-detector
 values** in ``File`` and ``Estimate`` modes, plus the source-run picker and
-**Estimate** button in ``Estimate`` mode). The resolved values are stored on
-the profile's deadtime policy so every run following the profile shares them.
+**Estimate** button in ``Estimate`` mode). The profile stores the deadtime
+policy for every run following it: ``File`` uses each run's own file deadtime
+table (skipping correction with a warning when required coefficients are
+unavailable), whereas ``Manual``, ``Cal``, and ``Estimate`` share the resolved
+coefficients across every run following the profile.
 
 See :doc:`data_reduction/deadtime` for the full specification: the
 non-paralysable inverse formula, signed coefficients, rational forward-model

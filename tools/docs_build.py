@@ -16,9 +16,10 @@ _UNUSED_CSS_FONT_PREFIXES = ("lato-", "roboto-slab-")
 
 
 def prune_unused_theme_fonts(html_dir: Path = DOCS_HTML_DIR) -> list[str]:
-    """Remove unreferenced Lato and RobotoSlab font assets while retaining FontAwesome."""
+    """Remove unreferenced Lato and RobotoSlab font assets when custom CSS replaces theme fonts."""
     static_dir = html_dir / "_static"
-    if not static_dir.is_dir():
+    custom_css = static_dir / "custom.css"
+    if not custom_css.is_file() or "font-family:" not in custom_css.read_text(encoding="utf-8"):
         return []
     removed: list[str] = []
     fonts_dir = static_dir / "fonts"
@@ -59,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source-dir", type=Path, default=ROOT / "docs")
     parser.add_argument("--output-dir", type=Path, default=DOCS_HTML_DIR)
     args = parser.parse_args(argv)
+    sources_dir = args.output_dir / "_sources"
+    if sources_dir.is_dir() and not sources_dir.is_symlink():
+        shutil.rmtree(sources_dir)
     result = subprocess.run(
         [
             sys.executable,
@@ -83,7 +87,6 @@ def main(argv: list[str] | None = None) -> int:
     if result.returncode:
         return result.returncode
     prune_unused_theme_fonts(args.output_dir)
-    sources_dir = args.output_dir / "_sources"
     if sources_dir.is_dir() and not any(sources_dir.iterdir()):
         sources_dir.rmdir()
     oversized = oversized_docs_pages(args.output_dir)

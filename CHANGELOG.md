@@ -7,7 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Split the largest documentation pages into focused references — dedicated **Maximum entropy reconstruction**, **Command-line interface**, and **Deadtime correction** user pages, plus separate **Instrument geometry** and **Simulation** API pages — and replace raster ISIS detector schematics with generated vector SVGs while omitting unused theme fonts and copied page sources from built HTML.
+- Split oversized docs into dedicated MaxEnt, CLI, deadtime, instrument-geometry, and simulation
+  pages; swap raster ISIS schematics for generated SVGs and prune unused theme fonts and `_sources/`.
 
 - Fix crashing and fraction-scaled Python examples across the documentation and
   clarify grouped count-domain objective and model contracts.

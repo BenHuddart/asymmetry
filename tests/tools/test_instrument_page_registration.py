@@ -291,12 +291,18 @@ def test_new_profile_page_name_must_stay_local_to_the_review_directory(review_si
     assert not Path(key.replace(".", "_") + ".rst").exists()
 
 
+@pytest.mark.parametrize("absolute_review_dir", [False, True])
 def test_clean_build_generates_instrument_svgs_before_earlier_pages_embed_them(
-    review_site, monkeypatch
+    review_site, monkeypatch, absolute_review_dir
 ):
     from asymmetry.core.instruments.isis_musr import PROFILE as MUSR
 
     source, _ = review_site
+    if absolute_review_dir:
+        with (source / "conf.py").open("a") as stream:
+            stream.write(
+                f"instrument_review_directory = {str((source / 'reference/instruments').resolve())!r}\n"
+            )
     monkeypatch.setattr(instrument_docs, "PROFILES", {MUSR.identity.key: MUSR})
     (source / "a_consumer.rst").write_text(
         "Earlier page\n============\n\n.. figure:: /_generated/instruments/isis_musr-nexus64.svg\n"

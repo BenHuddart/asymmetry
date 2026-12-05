@@ -551,6 +551,15 @@ def test_prune_unused_theme_fonts_removes_lato_and_roboto_and_keeps_fontawesome(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"font")
 
+    # Without replacement font rules in custom.css, default theme fonts stay intact.
+    assert prune_unused_theme_fonts(html_dir) == []
+    assert (static / "fonts/Lato/lato-regular.woff2").is_file()
+    (static / "custom.css").write_text("body { color: #111; }\n", encoding="utf-8")
+    assert prune_unused_theme_fonts(html_dir) == []
+
+    (static / "custom.css").write_text(
+        "body { font-family: system-ui, sans-serif; }\n", encoding="utf-8"
+    )
     removed = prune_unused_theme_fonts(html_dir)
     assert removed == [
         "_static/css/fonts/Roboto-Slab-Regular.woff",
@@ -566,15 +575,37 @@ def test_prune_unused_theme_fonts_removes_lato_and_roboto_and_keeps_fontawesome(
 
 
 def test_real_gate_omits_sources_and_prunes_unused_rtd_fonts(site):
+    # A default RTD site without custom font overrides keeps its theme fonts.
+    with (site / "conf.py").open("a") as stream:
+        stream.write("html_theme = 'sphinx_rtd_theme'\n")
+    default_result = build(site)
+    assert default_result.returncode == 0, default_result.stdout + default_result.stderr
+    html_dir = site.parent / "html"
+    default_static = [
+        p.relative_to(html_dir).as_posix().lower()
+        for p in (html_dir / "_static").rglob("*")
+        if p.is_file()
+    ]
+    assert any("lato" in p for p in default_static)
+    assert (html_dir / "_sources/index.rst.txt").is_file()
+
+    # Rebuilding into an existing output tree with custom font overrides and
+    # html_copy_source = False removes stale _sources/ files and prunes unused fonts.
+    (html_dir / "_sources/stale.rst.txt").write_text("stale\n", encoding="utf-8")
+    static_src = site / "_static"
+    static_src.mkdir()
+    (static_src / "custom.css").write_text(
+        "body { font-family: system-ui, sans-serif; }\n", encoding="utf-8"
+    )
     with (site / "conf.py").open("a") as stream:
         stream.write(
-            "html_theme = 'sphinx_rtd_theme'\n"
+            "html_static_path = ['_static']\n"
+            "html_css_files = ['custom.css']\n"
             "html_copy_source = False\n"
             "html_show_sourcelink = False\n"
         )
     result = build(site)
     assert result.returncode == 0, result.stdout + result.stderr
-    html_dir = site.parent / "html"
     assert not (html_dir / "_sources").exists()
     assert "View page source" not in (html_dir / "index.html").read_text()
     static_files = [
