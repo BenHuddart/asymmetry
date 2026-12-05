@@ -115,6 +115,7 @@ from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     derived_width_source,
 )
+from asymmetry.core.representation import compact_run_range
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.fit_settings import fit_quality_confidence
 from asymmetry.gui.panels.composite_parameter_dialog import CompositeParameterDialog
@@ -366,6 +367,7 @@ class _GroupFitData:
     short_name: str = ""
     model_name: str = ""
     fit_range: str = ""
+    run_range: str = ""
     run_count: int = 0
     joint_fit_id: str | None = None
     joint_fit_label: str = ""
@@ -378,11 +380,14 @@ class _GroupFitData:
             models = {row.model_name.strip() for row in self.rows if row.model_name.strip()}
             if len(models) == 1:
                 self.model_name = next(iter(models))
-        if self.run_count <= 0 and self.rows:
-            if self.rows[0].is_acquisition:
-                self.run_count = len({row.run_number for row in self.rows})
-            else:
-                self.run_count = len(self.rows)
+        if self.rows and self.rows[0].is_acquisition:
+            row_runs = {row.run_number for row in self.rows}
+            if self.run_count <= 0:
+                self.run_count = len(row_runs)
+            if not self.run_range and self.run_count == len(row_runs):
+                self.run_range = compact_run_range(row_runs)
+        elif self.run_count <= 0 and self.rows:
+            self.run_count = len(self.rows)
 
 
 class FitParametersPanel(QWidget):
@@ -1425,6 +1430,7 @@ class FitParametersPanel(QWidget):
         short_names_by_id: dict[str, str] | None = None,
         model_names_by_id: dict[str, str] | None = None,
         fit_ranges_by_id: dict[str, str] | None = None,
+        run_ranges_by_id: dict[str, str] | None = None,
         run_counts_by_id: dict[str, int] | None = None,
         select_id: str | None = None,
         preserve_selection: bool = False,
@@ -1580,6 +1586,7 @@ class FitParametersPanel(QWidget):
                 short_name=(short_names_by_id or {}).get(batch_id, ""),
                 model_name=(model_names_by_id or {}).get(batch_id, ""),
                 fit_range=(fit_ranges_by_id or {}).get(batch_id, ""),
+                run_range=(run_ranges_by_id or {}).get(batch_id, ""),
                 run_count=(run_counts_by_id or {}).get(batch_id, 0),
                 joint_fit_id=joint_fit_id,
                 joint_fit_label=joint_fit_label,
@@ -1734,6 +1741,7 @@ class FitParametersPanel(QWidget):
                         chip_label=group.short_name,
                         model_name=group.model_name,
                         fit_range=group.fit_range,
+                        run_range=group.run_range,
                         run_count=group.run_count,
                         stale_reason=self._stale_series_reasons.get(group.group_id, ""),
                         phase_color=group.phase.color if group.phase is not None else None,

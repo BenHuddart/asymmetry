@@ -90,6 +90,7 @@ class ParameterTrendingNarrowStripScenario(Scenario):
         shorts = {}
         models = {}
         ranges = {}
+        run_ranges = {}
         sections = []
         for idx in range(13):
             temp = 100 + idx * 20
@@ -106,11 +107,13 @@ class ParameterTrendingNarrowStripScenario(Scenario):
                 }
                 for offset in range(3)
             ]
-            entries.append((bid, f"Exponential + Constant · 0–10 µs · {temp} K", rows))
-            shorts[bid] = f"{first_run}–{first_run + 2}"
+            scan_name = f"Scan {temp} K"
+            entries.append((bid, f"Exponential + Constant · 0–10 µs · {scan_name}", rows))
+            shorts[bid] = scan_name
             models[bid] = "Exponential + Constant"
             ranges[bid] = "0–10 µs"
-            sections.append((f"{temp} K", tokens.GROUP_HEADER_BG, [bid], None))
+            run_ranges[bid] = f"{first_run}–{first_run + 2}"
+            sections.append((scan_name, tokens.GROUP_HEADER_BG, [bid], None))
 
         panel = FitParametersPanel()
         panel.load_representation_series(
@@ -118,6 +121,7 @@ class ParameterTrendingNarrowStripScenario(Scenario):
             short_names_by_id=shorts,
             model_names_by_id=models,
             fit_ranges_by_id=ranges,
+            run_ranges_by_id=run_ranges,
             sections=sections,
             select_id="scan-0",
         )

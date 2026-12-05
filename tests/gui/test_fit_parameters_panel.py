@@ -2559,7 +2559,7 @@ def test_series_pill_shows_short_name_with_full_name_on_tooltip(qapp: QApplicati
     assert button.text() == "390–393"
     assert button.toolTip().splitlines() == [
         "StretchedExponential + Constant · 390–393 · high",
-        "Runs: 1",
+        "Runs: 390 (1)",
         "Click to view this series · Shift+click to overlay it with the selected series.",
     ]
     # The pill is a short handle: it never takes the full name's width.

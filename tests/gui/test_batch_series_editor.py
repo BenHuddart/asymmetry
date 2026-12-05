@@ -486,4 +486,5 @@ def test_standalone_chip_short_name_uses_compact_run_range(mw):
     assert standalone.group_id is None
 
     panel = mw._fit_parameters_panel
+    assert panel._group_fit_results[grouped_id].short_name == "Scan A"
     assert panel._group_fit_results["batch-standalone"].short_name == "10–11"

@@ -733,7 +733,7 @@ class TestShortSeriesPillNames:
         assert tooltip.startswith("Exponential\n")
         assert "Model: Exponential" in tooltip
         assert "Fit range:" not in tooltip
-        assert "Runs: 2" in tooltip
+        assert "Runs: 10–11 (2)" in tooltip
 
     def test_standalone_series_pill_uses_compact_run_range(self, mw, monkeypatch):
         first = _setup_one_series(mw, monkeypatch)
@@ -743,8 +743,8 @@ class TestShortSeriesPillNames:
             bid: group.short_name
             for bid, group in mw._fit_parameters_panel._group_fit_results.items()
         }
-        assert short[first.batch_id] == "10–11"
-        assert short[second.batch_id] == "10–11"
+        assert short[first.batch_id] == "10–11 · Exponential"
+        assert short[second.batch_id] == "10–11 · Gaussian"
 
     def test_renamed_series_keeps_its_label_as_the_pill(self, mw, monkeypatch):
         first = _setup_one_series(mw, monkeypatch)

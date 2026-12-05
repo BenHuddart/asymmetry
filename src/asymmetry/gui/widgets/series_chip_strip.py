@@ -65,6 +65,7 @@ class SeriesChipSpec:
     chip_label: str
     model_name: str = ""
     fit_range: str = ""
+    run_range: str = ""
     run_count: int = 0
     stale_reason: str = ""
     phase_color: str | None = None
@@ -81,25 +82,46 @@ class SeriesChipSection:
     tooltip: str | None = None
 
 
-def format_series_chip_tooltip(spec: SeriesChipSpec) -> str:
-    """Build the hover tooltip carrying full name, model, fit range, and member count."""
+def format_series_chip_tooltip(
+    spec: SeriesChipSpec,
+    *,
+    section_title: str = "",
+    section_tooltip: str | None = None,
+) -> str:
+    """Build the hover tooltip carrying full name, group, model, fit range, and runs."""
     lines: list[str] = []
     if spec.stale_reason:
         lines.append(spec.stale_reason)
     lines.append(spec.full_name)
+    if (
+        section_title
+        and section_title != "Standalone"
+        and section_title != spec.chip_label
+        and section_title != f"Runs {spec.run_range}"
+    ):
+        lines.append(f"Group: {section_title}")
     if spec.model_name:
         lines.append(f"Model: {spec.model_name}")
     if spec.fit_range:
         lines.append(f"Fit range: {spec.fit_range}")
-    if spec.run_count > 0:
-        count_label = "Runs" if spec.is_acquisition else "Sources"
-        lines.append(f"{count_label}: {spec.run_count}")
+    if spec.is_acquisition:
+        if spec.run_range:
+            if spec.run_count > 0 and not spec.run_range.endswith(f"({spec.run_count})"):
+                lines.append(f"Runs: {spec.run_range} ({spec.run_count})")
+            else:
+                lines.append(f"Runs: {spec.run_range}")
+        elif spec.run_count > 0:
+            lines.append(f"Runs: {spec.run_count}")
+    elif spec.run_count > 0:
+        lines.append(f"Sources: {spec.run_count}")
+    if section_tooltip:
+        lines.append(section_tooltip)
     lines.append(_CHIP_GESTURE_HINT)
     return "\n".join(lines)
 
 
 def _swatch_icon(color: str) -> QIcon:
-    """Return a 10×10 solid colour swatch icon for phase-owned chips."""
+    """Return a 10×10 solid colour swatch icon for phase- or group-owned chips."""
     pixmap = QPixmap(10, 10)
     pixmap.fill(QColor(color))
     return QIcon(pixmap)
@@ -216,6 +238,20 @@ class SeriesChipStrip(QScrollArea):
         """Return the inline section header widgets rendered in the current strip."""
         return list(self._section_headers)
 
+    @staticmethod
+    def _section_shows_header(
+        section: SeriesChipSection, populated: Sequence[SeriesChipSection]
+    ) -> bool:
+        """Show an inline header only for multi-chip sections (except a lone bare Standalone)."""
+        if len(section.chips) < 2:
+            return False
+        return not (
+            len(populated) == 1
+            and section.color is None
+            and section.title == "Standalone"
+            and not section.tooltip
+        )
+
     def set_sections(self, sections: Sequence[SeriesChipSection]) -> None:
         """Rebuild the single horizontal row for *sections*."""
         clear_layout(self._content_layout)
@@ -225,22 +261,51 @@ class SeriesChipStrip(QScrollArea):
         self._pending_reveal_id = None
 
         populated = [section for section in sections if section.chips]
-        single_section = len(populated) <= 1 and all(section.color is None for section in populated)
+        headed_flags = [self._section_shows_header(section, populated) for section in populated]
         strip_metrics = self.fontMetrics()
         max_px = metrics.char_width(SERIES_CHIP_MAX_CHARS, self.font())
 
-        for index, section in enumerate(populated):
-            if not single_section:
-                if index > 0:
-                    self._content_layout.addWidget(self._build_section_divider())
+        # All unheaded chips (collapsed 1-chip sections and bare Standalone) share
+        # the flat strip without section headers, so post-elision distinctness runs
+        # across all of them together rather than per 1-chip section.
+        unheaded_specs = [
+            spec
+            for section, headed in zip(populated, headed_flags, strict=True)
+            if not headed
+            for spec in section.chips
+        ]
+        unheaded_captions = (
+            _distinct_chip_captions(unheaded_specs, strip_metrics, max_px) if unheaded_specs else {}
+        )
+
+        prev_was_headed = False
+        for index, (section, headed) in enumerate(zip(populated, headed_flags, strict=True)):
+            if index > 0 and (headed or prev_was_headed):
+                self._content_layout.addWidget(self._build_section_divider())
+            if headed:
                 header = self._build_section_header(section)
                 self._content_layout.addWidget(header)
                 self._section_headers.append(header)
-            captions = _distinct_chip_captions(section.chips, strip_metrics, max_px)
-            for spec in section.chips:
-                button = self._build_chip(spec, captions[spec.series_id])
-                self._content_layout.addWidget(button)
-                self._buttons[spec.series_id] = button
+                captions = _distinct_chip_captions(section.chips, strip_metrics, max_px)
+                for spec in section.chips:
+                    button = self._build_chip(spec, captions[spec.series_id])
+                    self._content_layout.addWidget(button)
+                    self._buttons[spec.series_id] = button
+            else:
+                for spec in section.chips:
+                    swatch_color = (
+                        spec.phase_color if spec.phase_color is not None else section.color
+                    )
+                    button = self._build_chip(
+                        spec,
+                        unheaded_captions[spec.series_id],
+                        swatch_color=swatch_color,
+                        section_title=section.title,
+                        section_tooltip=section.tooltip,
+                    )
+                    self._content_layout.addWidget(button)
+                    self._buttons[spec.series_id] = button
+            prev_was_headed = headed
 
         self._content_layout.addStretch(1)
         self._content_layout.activate()
@@ -397,13 +462,28 @@ class SeriesChipStrip(QScrollArea):
             label.setToolTip(section.tooltip)
         return header
 
-    def _build_chip(self, spec: SeriesChipSpec, pill_text: str) -> QPushButton:
+    def _build_chip(
+        self,
+        spec: SeriesChipSpec,
+        pill_text: str,
+        *,
+        swatch_color: str | None = None,
+        section_title: str = "",
+        section_tooltip: str | None = None,
+    ) -> QPushButton:
         button = QPushButton(f"{pill_text} ⚠" if spec.stale_reason else pill_text, self._content)
         button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        if spec.phase_color is not None:
-            button.setIcon(_swatch_icon(spec.phase_color))
+        color = swatch_color if swatch_color is not None else spec.phase_color
+        if color is not None:
+            button.setIcon(_swatch_icon(color))
             button.setIconSize(QSize(10, 10))
-        button.setToolTip(format_series_chip_tooltip(spec))
+        button.setToolTip(
+            format_series_chip_tooltip(
+                spec,
+                section_title=section_title,
+                section_tooltip=section_tooltip,
+            )
+        )
         button.setCheckable(True)
         button.clicked.connect(
             lambda _checked=False, sid=spec.series_id: self.chip_clicked.emit(sid)

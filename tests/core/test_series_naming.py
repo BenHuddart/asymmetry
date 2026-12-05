@@ -40,6 +40,7 @@ def _series(
     member_kind="runs",
     member_source_run=None,
     fit_range=(0.0, 6.0),
+    group_id: str | None = None,
 ) -> FitSeries:
     return FitSeries(
         batch_id,
@@ -50,6 +51,7 @@ def _series(
         canonical_model=model if model is not None else _model(),
         param_roles={"A": "local"},
         recipe={"fit_range": {"min": fit_range[0], "max": fit_range[1]}},
+        group_id=group_id,
     )
 
 
@@ -206,14 +208,14 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
     from asymmetry.core.io.periods import encode_period_run_number
     from asymmetry.core.representation.series import FitPublicationRef
 
-    # Explicit recipe fit range + physical run count (includes failed members).
+    # Explicit recipe fit range + physical run count + compact run range (includes failed members).
     with_failed = _series(runs=(10, 11, 12), fit_range=(0.0, 12.0))
     with_failed.results_by_run = {
         10: {"success": True},
         11: {"success": False},
         12: {"success": True},
     }
-    assert series_chip_metadata(with_failed) == ("Exponential + Constant", "0–12 µs", 3)
+    assert series_chip_metadata(with_failed) == ("Exponential + Constant", "0–12 µs", 3, "10–12")
 
     # Configured string fit_range stamped on member summaries wins over sampled attribution.
     grouped_text = _series(
@@ -236,7 +238,12 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
             "input_attribution": {"min": 0.116, "max": 7.984},
         },
     }
-    assert series_chip_metadata(grouped_text) == ("Exponential + Constant", "0.100–8.000 µs", 2)
+    assert series_chip_metadata(grouped_text) == (
+        "Exponential + Constant",
+        "0.100–8.000 µs",
+        2,
+        "groups 2961–2962",
+    )
 
     # Grouped Batch fit with numeric input_attribution bounds only.
     grouped_bounds = _series(runs=(10, 11), fit_range=(None, None))
@@ -244,7 +251,12 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
         10: {"input_attribution": {"min": 0.1, "max": 12.0}},
         11: {"input_attribution": {"min": 0.1, "max": 12.0}},
     }
-    assert series_chip_metadata(grouped_bounds) == ("Exponential + Constant", "0.1–12 µs", 2)
+    assert series_chip_metadata(grouped_bounds) == (
+        "Exponential + Constant",
+        "0.1–12 µs",
+        2,
+        "10–11",
+    )
 
     # Close-but-different numeric bounds are compared before 3-decimal display rounding.
     close_diff = _series(runs=(10, 11), fit_range=(None, None))
@@ -252,7 +264,7 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
         10: {"input_attribution": {"min": 0.0, "max": 6.0002}},
         11: {"input_attribution": {"min": 0.0, "max": 6.0004}},
     }
-    assert series_chip_metadata(close_diff) == ("Exponential + Constant", "varies", 2)
+    assert series_chip_metadata(close_diff) == ("Exponential + Constant", "varies", 2, "10–11")
 
     # Differing string fit_range values report "varies".
     varied_text = _series(runs=(10, 11), fit_range=(None, None))
@@ -260,16 +272,17 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
         10: {"fit_range": "0–8 µs"},
         11: {"fit_range": "0–12 µs"},
     }
-    assert series_chip_metadata(varied_text) == ("Exponential + Constant", "varies", 2)
+    assert series_chip_metadata(varied_text) == ("Exponential + Constant", "varies", 2, "10–11")
 
     # Unrecorded fit range stays empty (never falsely claims "full").
     assert series_chip_metadata(_series(runs=(10, 11), fit_range=(None, None))) == (
         "Exponential + Constant",
         "",
         2,
+        "10–11",
     )
 
-    # Period-selected members from one physical run collapse to that run (Runs: 1).
+    # Period-selected members from one physical run collapse to that run (Runs: 1234 (1)).
     p1 = encode_period_run_number(1234, 1)
     p2 = encode_period_run_number(1234, 2)
     period_series = _series(runs=(p1, p2), fit_range=(0.0, 6.0))
@@ -286,7 +299,7 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
         },
     }
     assert compact_member_range(period_series) == "1234"
-    assert series_chip_metadata(period_series) == ("Exponential + Constant", "0–6 µs", 1)
+    assert series_chip_metadata(period_series) == ("Exponential + Constant", "0–6 µs", 1, "1234")
     # Also works via live source_run_overrides when results_by_run lacks effective_recipe.
     period_live = _series(runs=(p1, p2), fit_range=(0.0, 6.0))
     overrides = {p1: 1234, p2: 1234}
@@ -295,9 +308,10 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
         "Exponential + Constant",
         "0–6 µs",
         1,
+        "1234",
     )
 
-    # Shared Batch parameter trend counts source Batch fits, not acquisition runs.
+    # Shared Batch parameter trend counts source Batch fits with empty run range.
     shared_trend = FitSeries(
         "t",
         _FB,
@@ -310,7 +324,7 @@ def test_series_chip_metadata_reports_recorded_fit_range_and_member_counts():
             3: FitPublicationRef("b3", "pub-3"),
         },
     )
-    assert series_chip_metadata(shared_trend) == ("", "", 3)
+    assert series_chip_metadata(shared_trend) == ("", "", 3, "")
 
 
 def test_compact_series_chip_labels_uses_run_ranges_and_disambiguates_collisions():
@@ -366,3 +380,58 @@ def test_compact_series_chip_labels_disambiguates_periods_model_then_ordinal():
         "gauss": "10–11 · Gaussian",
         "dup": "10–11 · Gaussian (2)",
     }
+
+
+def test_compact_series_chip_labels_uses_scan_name_for_single_chip_group_sections():
+    """1-chip named data groups put the scan/group name on the chip; multi-chip keep run ranges."""
+    s100 = _series("s100", runs=(2001, 2002, 2003), fit_range=(0.0, 10.0), group_id="g-100")
+    s120 = _series("s120", runs=(2004, 2005, 2006), fit_range=(0.0, 10.0), group_id="g-120")
+    custom = _series("custom", runs=(2007, 2008), fit_range=(0.0, 10.0), group_id="g-140")
+    custom.label = "Cooldown"
+    standalone = _series("solo", runs=(1001, 1002, 1003), fit_range=(0.0, 15.0))
+    subset_standalone = _series("sub", runs=(2001, 2002), fit_range=(0.0, 10.0))
+    multi_a = _series("m1", runs=(3001, 3002), fit_range=(0.0, 8.0), group_id="g-b60")
+    multi_b = _series("m2", runs=(3001, 3002), fit_range=(0.0, 6.0), group_id="g-b60")
+
+    labels = compact_series_chip_labels(
+        [
+            ChipSeriesDescriptor(s100, section_key="sec-100", group_suffix="Scan 100 K"),
+            ChipSeriesDescriptor(s120, section_key="sec-120", group_suffix="Scan 120 K"),
+            ChipSeriesDescriptor(custom, section_key="sec-140", group_suffix="Scan 140 K"),
+            ChipSeriesDescriptor(standalone, section_key="sec-solo", group_suffix=None),
+            ChipSeriesDescriptor(
+                subset_standalone, section_key="sec-sub", group_suffix="Scan 100 K"
+            ),
+            ChipSeriesDescriptor(multi_a, section_key="sec-b60", group_suffix="B = 60 G"),
+            ChipSeriesDescriptor(multi_b, section_key="sec-b60", group_suffix="B = 60 G"),
+        ]
+    )
+    assert labels == {
+        "s100": "Scan 100 K",
+        "s120": "Scan 120 K",
+        "custom": "Cooldown",
+        "solo": "1001–1003",
+        "sub": "2001–2002",
+        "m1": "3001–3002 · 0–8 µs",
+        "m2": "3001–3002 · 0–6 µs",
+    }
+
+    # Two distinct 1-chip groups with the same group name disambiguate by run range.
+    dup_a = _series("da", runs=(10, 11), fit_range=(0.0, 6.0), group_id="g-a")
+    dup_b = _series("db", runs=(20, 21), fit_range=(0.0, 6.0), group_id="g-b")
+    assert compact_series_chip_labels(
+        [
+            ChipSeriesDescriptor(dup_a, section_key="sec-a", group_suffix="Temp scan"),
+            ChipSeriesDescriptor(dup_b, section_key="sec-b", group_suffix="Temp scan"),
+        ]
+    ) == {"da": "Temp scan · 10–11", "db": "Temp scan · 20–21"}
+
+    # Phase prefix is not duplicated when a sole phase chip already carries its phase name.
+    phase_only = _series("ph", runs=(10, 11), fit_range=(0.0, 6.0), group_id="phase-1")
+    assert compact_series_chip_labels(
+        [
+            ChipSeriesDescriptor(
+                phase_only, section_key="sec-p", group_suffix="Low T", phase_prefix="Low T"
+            )
+        ]
+    ) == {"ph": "Low T"}

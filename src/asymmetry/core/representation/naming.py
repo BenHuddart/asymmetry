@@ -259,15 +259,17 @@ def series_chip_metadata(
     series: FitSeries,
     *,
     source_run_overrides: Mapping[int, int] | None = None,
-) -> tuple[str, str, int]:
-    """Return ``(model_name, fit_range, member_count)`` for a series chip tooltip.
+) -> tuple[str, str, int, str]:
+    """Return ``(model_name, fit_range, member_count, run_range)`` for a series chip tooltip.
 
     ``fit_range`` prefers the explicit recipe window, then falls back to the
     recorded member fit window (``"varies"`` when members differ), and stays
     ``""`` when no window was recorded rather than assuming a full-range fit.
     ``member_count`` counts physical source runs for acquisition series (even
     when individual fits failed or multiple periods belong to one run) and
-    source Batch fits for trend series.
+    source Batch fits for trend series. ``run_range`` is the compact physical
+    run span (e.g. ``"2001–2003"``) for acquisition series and ``""`` for
+    shared-Batch trend series.
     """
     model = composite_model_label(series.canonical_model) or ""
     rng = fit_range_label(series) or _recorded_member_fit_range(series)
@@ -277,9 +279,13 @@ def series_chip_metadata(
             or len(series.member_run_numbers)
             or len(series.results_by_run)
         )
+        run_range = ""
     else:
-        count = len(_physical_source_runs(series, source_run_overrides))
-    return model, rng, count
+        physical_runs = _physical_source_runs(series, source_run_overrides)
+        count = len(physical_runs)
+        span = compact_run_range(physical_runs)
+        run_range = f"groups {span}" if span and series.member_kind == "groups" else span
+    return model, rng, count, run_range
 
 
 @dataclass(frozen=True)
@@ -310,38 +316,53 @@ def compact_series_chip_labels(
     """Compute compact chip labels for a representation's series.
 
     Custom-named series keep their user label (elided later by the chip strip
-    if long). Auto-named series show their compact physical member run range
-    (``"1234–1250"``, ``"2960"``, ``"1234, 1240"``, or ``"1234…1250 (7)"``),
-    disambiguated within a section only when two auto-named chips collide
-    (by period, fit window, model, group suffix, then ordinal).
+    if long). Auto-named series that are the sole chip in a named data-group
+    section use their scan/group name directly (e.g. ``"Scan 100 K"``), letting
+    the strip omit a redundant inline section header. Standalone series and
+    chips inside multi-chip sections use their compact physical member run
+    range (``"1234–1250"``, ``"2960"``, ``"1234, 1240"``, or
+    ``"1234…1250 (7)"``), disambiguated only when two auto-named chips collide
+    within the same visible scope (by period, run range, fit window, model,
+    group suffix, then ordinal).
     """
+    section_counts = Counter(desc.section_key for desc in descriptors)
     labels: dict[str, str] = {}
     auto_ids: set[str] = set()
     by_id: dict[str, ChipSeriesDescriptor] = {}
+    scope_by_id: dict[str, str | None] = {}
     for desc in descriptors:
         bid = desc.series.batch_id
         by_id[bid] = desc
+        is_single_in_section = section_counts[desc.section_key] == 1
+        # Collapsed 1-chip sections sit side-by-side without section headers,
+        # so they share one flat disambiguation scope (None).
+        scope_by_id[bid] = None if is_single_in_section else desc.section_key
         if _is_auto_series_label(desc.series, desc.group_suffix):
             auto_ids.add(bid)
-            labels[bid] = compact_member_range(
-                desc.series, source_run_overrides=desc.source_run_overrides
-            ) or default_series_label(desc.series)
+            group_name = (desc.group_suffix or "").strip()
+            if is_single_in_section and desc.series.group_id is not None and group_name:
+                labels[bid] = group_name
+            else:
+                labels[bid] = compact_member_range(
+                    desc.series, source_run_overrides=desc.source_run_overrides
+                ) or default_series_label(desc.series)
         else:
             labels[bid] = str(desc.series.label)
 
-    # Disambiguate colliding auto-named chips within each section.
+    # Disambiguate colliding auto-named chips within each visible scope.
     for extractor in (
         lambda d: _member_period_label(d.series, d.source_run_overrides),
+        lambda d: compact_member_range(d.series, source_run_overrides=d.source_run_overrides),
         lambda d: fit_range_label(d.series) or _recorded_member_fit_range(d.series),
         lambda d: composite_model_label(d.series.canonical_model) or "",
-        lambda d: d.group_suffix or "",
+        lambda d: (d.group_suffix or "").strip(),
     ):
         buckets: dict[tuple[str | None, str], list[str]] = {}
         for desc in descriptors:
             bid = desc.series.batch_id
             if bid not in auto_ids:
                 continue
-            key = (desc.section_key, labels[bid])
+            key = (scope_by_id[bid], labels[bid])
             buckets.setdefault(key, []).append(bid)
         for colliding_ids in buckets.values():
             if len(colliding_ids) < 2:
@@ -351,13 +372,13 @@ def compact_series_chip_labels(
             if len(set(parts.values())) < 2:
                 continue
             for bid, part in parts.items():
-                if part:
+                if part and part not in labels[bid].split(" · "):
                     labels[bid] = f"{labels[bid]} · {part}"
 
-    # Final ordinal fallback for identical runs + window + model in one section.
+    # Final ordinal fallback for identical chips in one visible scope.
     seen_counts: Counter[tuple[str | None, str]] = Counter()
     totals = Counter(
-        (desc.section_key, labels[desc.series.batch_id])
+        (scope_by_id[desc.series.batch_id], labels[desc.series.batch_id])
         for desc in descriptors
         if desc.series.batch_id in auto_ids
     )
@@ -365,7 +386,7 @@ def compact_series_chip_labels(
         bid = desc.series.batch_id
         if bid not in auto_ids:
             continue
-        key = (desc.section_key, labels[bid])
+        key = (scope_by_id[bid], labels[bid])
         if totals[key] > 1:
             seen_counts[key] += 1
             if seen_counts[key] > 1:
@@ -374,7 +395,10 @@ def compact_series_chip_labels(
     for desc in descriptors:
         if desc.phase_prefix:
             bid = desc.series.batch_id
-            labels[bid] = f"{desc.phase_prefix}: {labels[bid]}"
+            if labels[bid] != desc.phase_prefix and not labels[bid].startswith(
+                f"{desc.phase_prefix} · "
+            ):
+                labels[bid] = f"{desc.phase_prefix}: {labels[bid]}"
     return labels
 
 

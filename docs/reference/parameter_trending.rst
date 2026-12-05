@@ -75,19 +75,26 @@ lists the active representation's recorded series as compact pills, scrolling
 horizontally within the rail itself (including via mouse wheel, and scrolling
 the active chip into view automatically) when many series are loaded so long
 lists never push the controls or plot off-screen. Data-group, phase, and
-joint-fit sections appear inline on that same row with their colour swatch and
-section header separated by subtle dividers, while a lone group-less
-"Standalone" section hides its header.
+joint-fit sections with two or more series appear inline on that same row
+with their colour swatch and section header separated by subtle dividers; a
+single-series data-group section collapses onto its chip (carrying the group's
+colour swatch directly), and a lone group-less "Standalone" section hides its
+header.
 
-Auto-named series use their compact member run range on the chip
-(``1234–1250``, ``2960``, ``1234, 1240``, or ``1234…1250 (7)`` for
-non-contiguous sets; colliding chips in one section append the fit window,
-model, or ordinal and keep distinct visible captions even after elision).
-Custom-named series display their label, elided in the middle when long so
-distinguishing suffixes survive. Hover any chip to read its full series name,
-**Model**, recorded **Fit range** (when available, or ``varies`` when members
-differ), and physical **Runs** count (**Sources** for shared Batch parameter
-trends), plus any stale-series warning and the selection hint. Click a chip to
+An auto-named series that is the sole chip in a named data group uses the
+group or scan name directly on its chip (e.g. ``Scan 100 K`` or ``B = 60 G``).
+Standalone auto-named series and chips inside multi-chip sections use their
+compact member run range (``1234–1250``, ``2960``, ``1234, 1240``, or
+``1234…1250 (7)`` for non-contiguous sets; colliding chips in the same visible
+scope append the period, run range, fit window, model, or ordinal and keep
+distinct visible captions even after elision). Custom-named series display
+their label, elided in the middle when long so distinguishing suffixes
+survive. Hover any chip to read its full series name, **Group** (when a
+custom-renamed chip collapses from a named group), **Model**, recorded
+**Fit range** (when available, or ``varies`` when members differ), and
+included **Runs** with their range and physical count (e.g.
+``Runs: 2001–2003 (3)``; **Sources** for shared Batch parameter trends), plus
+any stale-series warning and the selection hint. Click a chip to
 make it the active series; **Shift+click** a second to overlay it
 (`Overlaying Several Series`_), leaving the active chip visually distinct from
 overlaid chips; double-click to jump straight to **Open in Batch tab**, the

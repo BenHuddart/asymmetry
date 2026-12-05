@@ -172,6 +172,7 @@ def _load_thirteen_synthetic_series(panel, *, with_group_sections: bool) -> list
     shorts = {}
     models = {}
     ranges = {}
+    run_ranges = {}
     globals_by_id = {}
     sections = []
     ids: list[str] = []
@@ -197,22 +198,26 @@ def _load_thirteen_synthetic_series(panel, *, with_group_sections: bool) -> list
             }
             for offset in range(3)
         ]
-        entries.append((bid, f"Exponential + Constant · 0–10 µs · Scan {temp} K", rows))
-        shorts[bid] = f"{first_run}–{first_run + 2}"
+        scan_name = f"Scan {temp} K"
+        run_span = f"{first_run}–{first_run + 2}"
+        entries.append((bid, f"Exponential + Constant · 0–10 µs · {scan_name}", rows))
+        shorts[bid] = scan_name if with_group_sections else run_span
         models[bid] = "Exponential + Constant"
         ranges[bid] = "0–10 µs"
+        run_ranges[bid] = run_span
         globals_by_id[bid] = {
             "A_1": {"value": 15.0},
             "Delta": {"value": 0.3},
             "nu": {"value": 0.2 + 0.05 * index},
             "A_bg": {"value": 5.0},
         }
-        sections.append((f"Scan {temp} K", tokens.GROUP_HEADER_BG, [bid], None))
+        sections.append((scan_name, tokens.GROUP_HEADER_BG, [bid], None))
     panel.load_representation_series(
         entries,
         short_names_by_id=shorts,
         model_names_by_id=models,
         fit_ranges_by_id=ranges,
+        run_ranges_by_id=run_ranges,
         global_params_by_id=globals_by_id,
         sections=sections if with_group_sections else None,
         select_id=ids[0],
@@ -235,6 +240,17 @@ def test_thirteen_series_stay_single_row_and_keep_actions_and_plot_visible(
     assert strip.horizontalScrollBar().maximum() > 0
     assert dock.widget().horizontalScrollBar().maximum() == 0
     assert dock.widget().verticalScrollBar().maximum() == 0
+    assert strip.section_headers() == []
+
+    first_chip = panel._group_button_map[ids[0]]
+    if with_group_sections:
+        assert first_chip.text() == "Scan 100 K"
+        assert not first_chip.icon().isNull()
+        assert "Runs: 2001–2003 (3)" in first_chip.toolTip()
+        assert "Group:" not in first_chip.toolTip()
+    else:
+        assert first_chip.text() == "2001–2003"
+        assert first_chip.icon().isNull()
 
     # Every chip sits on the same single horizontal row (within 2 px for active 2px border).
     chip_ys = [panel._group_button_map[sid].pos().y() for sid in ids]
@@ -316,7 +332,7 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
         "Exponential + Constant · 0–10 µs · Scan 120 K",
         "Model: Exponential + Constant",
         "Fit range: 0–10 µs",
-        "Runs: 3",
+        "Runs: 3001–3003 (3)",
         "Click to view this series · Shift+click to overlay it with the selected series.",
     ]
 
@@ -324,7 +340,7 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
     assert short_btn.text() == "Cooldown"
     assert "Model: Exponential" in short_btn.toolTip()
     assert "Fit range:" not in short_btn.toolTip()
-    assert "Runs: 1" in short_btn.toolTip()
+    assert "Runs: 3001 (1)" in short_btn.toolTip()
 
     long_btn = panel._group_button_map["long-custom"]
     assert "…" in long_btn.text()
@@ -334,7 +350,7 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
         long_custom,
         "Model: Exponential + Constant",
         "Fit range: 0.1–10 µs",
-        "Runs: 3",
+        "Runs: 3001–3003 (3)",
         "Click to view this series · Shift+click to overlay it with the selected series.",
     ]
 
@@ -342,7 +358,7 @@ def test_chip_labels_and_tooltips_show_full_metadata_for_auto_and_custom_names(
 def test_inline_section_headers_and_active_vs_overlaid_selection(
     qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Multi-section headers stay inline on one row and active vs overlaid styling stays distinct."""
+    """Multi-chip sections show inline headers; 1-chip sections collapse onto their chips."""
     window, _dock = _open_parameters_dock(qapp, 1280, 800)
     panel = window._fit_parameters_panel
 
@@ -365,12 +381,29 @@ def test_inline_section_headers_and_active_vs_overlaid_selection(
     )
     assert panel._series_strip.section_headers() == []
 
-    # Multiple sections show inline headers with swatch + joint tooltip on the same row.
+    # Multi-chip sections show inline headers with swatch/tooltip; 1-chip group collapses cleanly.
     panel.load_representation_series(
-        [("j1", "Joint A", row(1)), ("j2", "Joint B", row(2)), ("g1", "Group C", row(3))],
+        [
+            ("j1", "Joint A", row(1)),
+            ("j2", "Joint B", row(2)),
+            ("m1", "B = 60 G · 0–8 µs", row(3)),
+            ("m2", "B = 60 G · 0–6 µs", row(4)),
+            ("g1", "Cooldown", row(5)),
+            ("j-solo", "Solo joint member", row(6)),
+        ],
+        short_names_by_id={
+            "j1": "1",
+            "j2": "2",
+            "m1": "3 · 0–8 µs",
+            "m2": "4 · 0–6 µs",
+            "g1": "Cooldown",
+            "j-solo": "6",
+        },
         sections=[
             ("Joint: A + B", None, ["j1", "j2"], "Joint A\nJoint B"),
+            ("B = 60 G", tokens.GROUP_HEADER_BG, ["m1", "m2"], None),
             ("T scan — EuO", tokens.GROUP_HEADER_BG, ["g1"], None),
+            ("Joint: Solo", None, ["j-solo"], "Solo joint member\nOther member"),
         ],
         select_id="j1",
     )
@@ -379,8 +412,19 @@ def test_inline_section_headers_and_active_vs_overlaid_selection(
     assert len(headers) == 2
     assert headers[0].findChild(QLabel, SECTION_HEADER_OBJECT_NAME).text() == "JOINT: A + B"
     assert headers[0].toolTip() == "Joint A\nJoint B"
-    assert headers[1].findChild(QLabel, SECTION_HEADER_OBJECT_NAME).text() == "T SCAN — EUO"
+    assert headers[1].findChild(QLabel, SECTION_HEADER_OBJECT_NAME).text() == "B = 60 G"
     assert headers[1].layout().count() == 2  # swatch + section label
+
+    # Collapsed 1-chip custom-renamed group chip carries group swatch + Group line in tooltip.
+    g1_btn = panel._group_button_map["g1"]
+    assert g1_btn.text() == "Cooldown"
+    assert not g1_btn.icon().isNull()
+    assert "Group: T scan — EuO" in g1_btn.toolTip()
+    assert "Runs: 5 (1)" in g1_btn.toolTip()
+
+    # Collapsed 1-chip section with tooltip retains its tooltip text on the chip.
+    j_solo_tip = panel._group_button_map["j-solo"].toolTip()
+    assert "Solo joint member\nOther member" in j_solo_tip
 
     # Shift+click overlays j2 while keeping j1 active and visually distinct.
     monkeypatch.setattr(
@@ -403,7 +447,7 @@ def test_inline_section_headers_and_active_vs_overlaid_selection(
 def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
     qapp: QApplication,
 ) -> None:
-    """Acquisition chips report physical runs (including failed members); trend chips report Sources."""
+    """Acquisition chips report physical run range + count; trend chips report Sources."""
     window, _dock = _open_parameters_dock(qapp, 1280, 800)
     panel = window._fit_parameters_panel
     acq_rows = [
@@ -424,6 +468,17 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
             "errors": {"nu": 0.01},
         },
     ]
+    gapped_rows = [
+        {
+            "run_number": run,
+            "run_label": str(run),
+            "field": float(idx * 10),
+            "temperature": 100.0,
+            "values": {"nu": 0.2},
+            "errors": {"nu": 0.01},
+        }
+        for idx, run in enumerate((2923, 2941, 2960))
+    ]
     shared_rows = [
         {
             "run_number": i + 1,
@@ -438,19 +493,45 @@ def test_tooltip_uses_physical_run_count_and_labels_shared_batch_sources(
     panel.load_representation_series(
         [
             ("acq", "Exponential + Constant · 0–10 µs", acq_rows),
+            ("acq-no-range", "Exponential + Constant · 0–10 µs", acq_rows),
+            ("gapped", "Exponential · 0–10 µs", gapped_rows),
             ("trend", "ν (shared)", shared_rows),
         ],
-        short_names_by_id={"acq": "3001–3003", "trend": "ν (shared)"},
-        model_names_by_id={"acq": "Exponential + Constant", "trend": ""},
-        fit_ranges_by_id={"acq": "0–10 µs", "trend": ""},
-        run_counts_by_id={"acq": 3, "trend": 4},
+        short_names_by_id={
+            "acq": "Scan 100 K",
+            "acq-no-range": "3001–3003",
+            "gapped": "Gapped",
+            "trend": "ν (shared)",
+        },
+        model_names_by_id={
+            "acq": "Exponential + Constant",
+            "acq-no-range": "Exponential + Constant",
+            "gapped": "Exponential",
+            "trend": "",
+        },
+        fit_ranges_by_id={
+            "acq": "0–10 µs",
+            "acq-no-range": "0–10 µs",
+            "gapped": "0–10 µs",
+            "trend": "",
+        },
+        run_ranges_by_id={"acq": "3001–3003", "gapped": "2923…2960 (3)"},
+        run_counts_by_id={"acq": 3, "acq-no-range": 3, "gapped": 3, "trend": 4},
         select_id="acq",
     )
     _settle(qapp)
 
     acq_tip = panel._group_button_map["acq"].toolTip()
-    assert "Runs: 3" in acq_tip
+    assert "Runs: 3001–3003 (3)" in acq_tip
     assert "Fit range: 0–10 µs" in acq_tip
+
+    # When run_counts_by_id exceeds rows and run_ranges_by_id is omitted, show count only.
+    no_range_tip = panel._group_button_map["acq-no-range"].toolTip()
+    assert "\nRuns: 3\n" in no_range_tip
+
+    # Gapped compact_run_range already carries "(3)"; never duplicate "(3) (3)".
+    gapped_tip = panel._group_button_map["gapped"].toolTip()
+    assert "\nRuns: 2923…2960 (3)\n" in gapped_tip
 
     trend_tip = panel._group_button_map["trend"].toolTip()
     assert "Sources: 4" in trend_tip
@@ -525,6 +606,29 @@ def test_elided_colliding_chips_stay_visually_distinct(qapp: QApplication) -> No
     texts = [panel._group_button_map[key].text() for key in ("c1", "c2", "c3")]
     assert len(set(texts)) == 3
     assert texts[2] == "Cool (1)"
+
+    # Case 4: collapsed 1-chip group sections with colliding elided names stay distinct strip-wide.
+    panel.load_representation_series(
+        [
+            ("g1", "Campaign alpha 100 K sweep", row(3001)),
+            ("g2", "Campaign alpha 120 K sweep", row(3002)),
+        ],
+        short_names_by_id={
+            "g1": "Campaign alpha 100 K sweep",
+            "g2": "Campaign alpha 120 K sweep",
+        },
+        sections=[
+            ("Campaign alpha 100 K sweep", tokens.GROUP_HEADER_BG, ["g1"], None),
+            ("Campaign alpha 120 K sweep", tokens.GROUP_HEADER_BG, ["g2"], None),
+        ],
+        select_id="g1",
+    )
+    _settle(qapp)
+    assert panel._series_strip.section_headers() == []
+    g1_text = panel._group_button_map["g1"].text()
+    g2_text = panel._group_button_map["g2"].text()
+    assert g1_text != g2_text
+    assert "100" in g1_text and "120" in g2_text
 
 
 @pytest.mark.parametrize("load_before_show", [False, True])
