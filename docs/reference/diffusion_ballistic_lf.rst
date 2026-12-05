@@ -159,8 +159,9 @@ rate is again
    \;=\; \frac{A^2}{4}\,J(\omega_e),
    \quad \omega_e = \gamma_e B_{LF}.
 
-In one dimension, the exact spectral density has compact support on the
-two-particle bandwidth and drops to zero above the exact band-edge cutoff
+In one dimension, the exact infinite-time cosine transform of
+:math:`[J_0(2 D_{\mathrm{hop}} t)]^2` has compact support on the two-particle
+bandwidth and vanishes identically above the band-edge cutoff
 :math:`\omega_e = 4 D_{\mathrm{hop}}` (:math:`J_{1D}(\omega_e) = 0` for
 :math:`\omega_e > 4 D_{\mathrm{hop}}`). At low frequency it has the
 logarithmic asymptotic form
@@ -175,10 +176,14 @@ be close to linear over the low-frequency window. Curvature relative
 to that prediction is usually the cleanest indicator that motion is not
 strictly one-dimensional or not strictly ballistic. Numerically,
 ``BallisticLF_1D`` switches directly from this asymptotic expression for
-:math:`\omega_e / D_{\mathrm{hop}} \le 2.0` to bounded cosine-weighted
-``scipy.integrate.quad`` integration in :math:`u = 2 D_{\mathrm{hop}} t` for
-:math:`\omega_e / D_{\mathrm{hop}} > 2.0`; this hard switch introduces a
-3.6 % step discontinuity at :math:`\omega_e / D_{\mathrm{hop}} = 2.0`.
+:math:`\omega_e / D_{\mathrm{hop}} \le 2.0` to bounded finite-interval
+cosine-weighted ``scipy.integrate.quad`` integration in
+:math:`u = 2 D_{\mathrm{hop}} t` for :math:`\omega_e / D_{\mathrm{hop}} > 2.0`
+(clamping negative quadrature results to zero). This hard branch switch
+introduces a 3.6 % step discontinuity at :math:`\omega_e / D_{\mathrm{hop}} = 2.0`,
+and because the high-frequency branch evaluates a finite-:math:`u` integral
+without enforcing an explicit cutoff at :math:`4 D_{\mathrm{hop}}`, residual
+finite-window quadrature leakage remains above the theoretical band edge.
 
 Parameters
 ~~~~~~~~~~

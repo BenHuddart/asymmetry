@@ -120,7 +120,8 @@ Name          Symbol              Unit   Description
 
 **References**
 
-- K\. G. Petzinger, Phys. Rev. B **26**, 6530 (1982).
+- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press, Oxford,
+  1961).
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
 
 .. _fit-electron-dipole:
@@ -141,7 +142,8 @@ the :doc:`muonium` components) or for dense magnets (use ``Oscillatory`` or
 
 **References**
 
-- K\. G. Petzinger, Phys. Rev. B **26**, 6530 (1982).
+- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press, Oxford,
+  1961).
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
 
 .. _fit-dipolar-pair-field:
@@ -161,7 +163,8 @@ nucleus is identified. Parameters: ``A`` (%), ``B_dip`` (G), ``lambda_T``
 
 **References**
 
-- K\. G. Petzinger, Phys. Rev. B **26**, 6530 (1982).
+- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press, Oxford,
+  1961).
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
 
 .. _fit-dipolar-spin-j:

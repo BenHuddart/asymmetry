@@ -37,8 +37,9 @@ interface, the fitted parameters, and the exported data:
      - oscillation phases
 
 The muon gyromagnetic ratio is taken as
-:math:`\gamma_\mu / (2\pi) = 135.5388095` MHz/T (CODATA 2018) and the muon
-lifetime as :math:`\tau_\mu = 2.1969811` μs (PDG 2024), both defined in
+:math:`\gamma_\mu / (2\pi) =` |muon_gamma_over_2pi_mhz_per_t| MHz/T
+(CODATA 2018) and the muon lifetime as
+:math:`\tau_\mu =` |muon_lifetime_us| μs (PDG 2024), both defined in
 :mod:`asymmetry.core.utils.constants`.
 
 .. _bin-number-conventions:

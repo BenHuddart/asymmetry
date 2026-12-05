@@ -229,9 +229,20 @@ def test_latex_equations_respect_angular_gyromagnetic_and_aniso_muonium_conventi
     assert r"2\pi A_{\mathrm{hf}}" in PARAMETER_MODEL_COMPONENTS["MuRepolarisation"].latex_equation
 
     aniso_eq = COMPONENTS["MuoniumHighTFAniso"].latex_equation
-    assert r"\nu_{12}(\theta)" in aniso_eq
-    assert r"\nu_{34}(\theta)" in aniso_eq
+    assert r"|\nu_{12}(\theta)|" in aniso_eq
+    assert r"|\nu_{34}(\theta)|" in aniso_eq
     assert r"\frac{d}{2}" not in aniso_eq
+
+    redfield = PARAMETER_MODEL_COMPONENTS["Redfield"]
+    assert "gamma_mu/(2*pi)" in redfield.formula_template
+    assert "f_mu" in redfield.description
+    assert "omega_mu" not in redfield.description
+
+    from asymmetry.core.fitting.component_docs import get_component_applicability
+
+    assert "2π A_hf/(γe + γµ)" in get_component_applicability("MuoniumHighTF")
+    assert "ten times weaker" not in get_component_applicability("ProtonDipole")
+    assert "6.3 %" in get_component_applicability("ProtonDipole")
 
 
 def test_get_param_info_free_text_name_stays_out_of_mathtext() -> None:

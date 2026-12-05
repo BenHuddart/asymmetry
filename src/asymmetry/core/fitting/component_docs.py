@@ -389,13 +389,14 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
         "The cutoff is an empirical bandwidth model; the full-polarization identity excludes filtering."
     ),
     "MuoniumHighTF": (
-        "Use for transverse-field muonium at high field, B well above B₀ = A_hf/(γe + γµ) (≈ 1585 G for "
+        "Use for transverse-field muonium at high field, B well above B₀ = 2π A_hf/(γe + γµ) (≈ 1585 G for "
         "vacuum muonium), where only the two muon-spin-flip transitions ν₁₂ and ν₃₄ carry appreciable "
-        "amplitude. Their frequencies sum to the hyperfine constant, ν₁₂ + ν₃₄ = A_hf, so fitting the pair "
-        "measures A_hf directly even when neither line is individually assigned. Both lines are given equal "
-        "weight (the high-field limit); at lower fields, where the transition amplitudes differ and the other "
-        "two transitions matter, use MuoniumTF. The frequencies are computed from the exact Breit–Rabi "
-        "levels."
+        "amplitude. Their signed frequencies sum to the hyperfine constant, ν₁₂ + ν₃₄ = A_hf (so the "
+        "unsigned line positions satisfy |ν₁₂| + |ν₃₄| = A_hf below the ν₁₂ zero-crossing and "
+        "|ν₃₄| − |ν₁₂| = A_hf above it), measuring A_hf directly even when neither line is individually "
+        "assigned. Both lines are given equal weight (the high-field limit); at lower fields, where the "
+        "transition amplitudes differ and the other two transitions matter, use MuoniumTF. The frequencies "
+        "are computed from the exact Breit–Rabi levels."
     ),
     "MuoniumHighTFAniso": (
         "Use for high transverse-field muonium with an axially anisotropic hyperfine interaction — "
@@ -548,9 +549,10 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
         "water of crystallization — where the zero-field signal shows the characteristic two-spin beat "
         "pattern. Identical physics to MuF but with the proton gyromagnetic ratio: the fitted r_µH is the "
         "muon–proton distance through the r⁻³ dipolar coupling. The transverse damping λ_T acts on the "
-        "oscillating part only, absorbing weaker couplings to more distant nuclei. Proton moments are roughly "
-        "ten times weaker than ¹⁹F at the same distance, so resolvable oscillations require a close, "
-        "well-defined µ–H pair."
+        "oscillating part only, absorbing weaker couplings to more distant nuclei. Although "
+        "γ_p/(2π) = 42.577 MHz/T is 6.3 % larger than ¹⁹F (40.069 MHz/T), typical µ–H distances in hydrates "
+        "and hydroxides are longer than in F–µ–F centres (scaling as r⁻³) and lack the collinear three-spin "
+        "√3 enhancement, so resolvable oscillations require a close, well-defined µ–H pair."
     ),
     "ElectronDipole": (
         "Use for a muon coupled by the dipolar interaction to a single localized electronic moment at "

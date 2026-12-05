@@ -740,7 +740,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
     ),
     "Redfield": ParameterModelComponentDefinition(
         name="Redfield",
-        description="(D^2/4) * (2/nu)/(1 + (omega_mu/nu)^m)",
+        description="(D^2/4) * (2/nu)/(1 + (f_mu/nu)^m), f_mu = (gamma_mu/(2*pi))|B|",
         function=_redfield,
         param_names=["D", "nu", "m"],
         param_defaults={"D": 10.0, "nu": 10.0, "m": 2},
@@ -749,13 +749,13 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
             "nu": replace(
                 get_param_info("nu"),
                 unit="MHz",
-                default_min=1e-12,  # divisor in 2/nu and (omega_mu/nu)^m
+                default_min=1e-12,  # divisor in 2/nu and (f_mu/nu)^m
                 description="Cyclic frequency scale in MHz; for m=2 the inverse correlation time is r=2πν.",
             ),
-            # A positive exponent gives field decoupling as |omega_mu/nu| increases.
+            # A positive exponent gives field decoupling as |f_mu/nu| increases.
             "m": replace(get_param_info("m"), default_min=1e-12),
         },
-        formula_template="(({D}^2)/4)*(2/{nu})/(1 + ((gamma_mu*x)/{nu})^{m})",
+        formula_template="(({D}^2)/4)*(2/{nu})/(1 + (((gamma_mu/(2*pi))*|x|)/{nu})^{m})",
         latex_equation=(
             r"\lambda(B) = \frac{D^2}{4} \cdot \frac{2/\nu}{1 + (\gamma_\mu B / (2\pi\nu))^m}"
         ),

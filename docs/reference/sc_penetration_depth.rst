@@ -488,9 +488,13 @@ where :math:`\sigma_0(\lambda)=\gamma_\mu\,C_B\,\Phi_0/\lambda^2` is the
 field-independent London limit (the :math:`b\to 0` maximum, the same scale used
 by :func:`asymmetry.core.fitting.sc.constants.lambda_nm_to_sigma_us`). The
 field factor is normalised so that :math:`\sigma(b\to0)=\sigma_0(\lambda)` and
-:math:`\sigma(b\ge1)=0`. Equivalently, in the commonly cited single-crystal
-form, :math:`\sigma\,[\mu s^{-1}] \approx 4.86\times10^{4}\,(1-b)[1+1.21
-(1-\sqrt{b})^3]\,\lambda^{-2}\,[\mathrm{nm}^{-2}]` [6]_.
+:math:`\sigma(b\ge1)=0`. Equivalently, with the implemented
+``BRANDT_COEFFICIENT = 0.0609``, the single-crystal form is
+:math:`\sigma\,[\mu s^{-1}] \approx 4.85\times10^{4}\,(1-b)[1+1.21
+(1-\sqrt{b})^3]\,\lambda^{-2}\,[\mathrm{nm}^{-2}]`
+(:math:`\sigma_0(1\,\mathrm{nm})/2.21 = 4.853\times10^{4}`; the rounded
+literature numerator :math:`1.07379\times10^{5}/2.21` gives
+:math:`4.86\times10^{4}`) [6]_.
 
 Here :math:`\sigma=\sigma_2`, so the field width is
 :math:`B_{\mathrm{rms}}=\sigma_2/\gamma_\mu=\sqrt{2}\sigma_G/\gamma_\mu`.

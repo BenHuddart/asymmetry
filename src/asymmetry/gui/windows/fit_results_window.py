@@ -42,6 +42,7 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.utils.formatting import (
     format_value_error,
     format_value_uncertainty,
+    trend_coefficient_axis_unit,
 )
 
 if TYPE_CHECKING:
@@ -78,19 +79,25 @@ class FitParameterRow:
     fixed: bool
 
 
-def parameter_rows_for_range(fit_range: ModelFitRange) -> tuple[FitParameterRow, ...]:
-    """Build parameter rows for a solved trend-fit range using model-specific units."""
+def parameter_rows_for_range(
+    fit_range: ModelFitRange,
+    *,
+    x_unit: str | None = None,
+    y_unit: str | None = None,
+) -> tuple[FitParameterRow, ...]:
+    """Build parameter rows for a solved trend-fit range using model and axis units."""
     result = fit_range.result
     free_names = {param.name for param in fit_range.parameters.free_parameters}
     rows = []
     for param in result.parameters:
         info = fit_range.model.param_info.get(param.name, get_param_info(param.name))
-        unit = "" if info.unit in (None, "dimensionless") else info.unit
+        unit = None if info.unit in (None, "dimensionless") else info.unit
+        unit = unit or trend_coefficient_axis_unit(fit_range.model, param.name, x_unit, y_unit)
         rows.append(
             FitParameterRow(
                 name=param.name,
                 symbol=info.unicode_label(include_unit=False),
-                unit=unit,
+                unit=unit or "",
                 value=float(param.value),
                 error=result.uncertainties.get(param.name),
                 fixed=param.name not in free_names,

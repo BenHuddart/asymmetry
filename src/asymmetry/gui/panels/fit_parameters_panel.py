@@ -3623,11 +3623,12 @@ class FitParametersPanel(QWidget):
                 self._close_fit_results_windows([card.name])
                 continue
             chi_squared, verdict, colours = self._fit_verdict(solved)
+            x_unit, y_unit = self._fitted_axis_units(card.name, fit)
             lines = [f"{chi_squared} · {verdict}"]
             lines += [
                 f"{row.symbol} = {format_value_uncertainty(row.value, row.error)}"
                 f"{' ' + row.unit if row.unit else ''}"
-                for row in parameter_rows_for_range(solved)
+                for row in parameter_rows_for_range(solved, x_unit=x_unit, y_unit=y_unit)
                 if not row.fixed
             ]
             lines.append("Click for the fit results.")
@@ -3635,6 +3636,20 @@ class FitParametersPanel(QWidget):
             window = self._fit_results_windows.get(card.name)
             if window is not None:
                 window.set_results(self._fit_results(card.name))
+
+    def _fitted_axis_units(
+        self, name: str, fit: ParameterModelFit
+    ) -> tuple[str | None, str | None]:
+        """Fitted ``(x_unit, y_unit)`` for *fit* in its recorded transform coordinates."""
+        if fit.axis_transforms is None:
+            return None, None
+        x_transform, y_transform = fit.axis_transforms
+        _, raw_x_unit = self._axis_symbol_and_unit(self._x_axis_display_label(fit.x_key))
+        _, raw_y_unit = self._axis_symbol_and_unit(format_param_label(name))
+        return (
+            x_transform.transformed_unit(raw_x_unit or None),
+            y_transform.transformed_unit(raw_y_unit or None),
+        )
 
     def _fit_verdict(self, fit_range: ModelFitRange) -> tuple[str, str, tuple[str, str, str]]:
         """Return the reduced statistic, verdict phrase and chip colours."""
@@ -3649,6 +3664,7 @@ class FitParametersPanel(QWidget):
         """Snapshot *name*'s model fit for its :class:`FitResultsWindow`."""
         fit = self._model_fits[name]
         included = len(self._included_trend_rows(fit.x_key))
+        x_unit, y_unit = self._fitted_axis_units(name, fit)
         x_label = "Unknown fitted coordinate"
         if fit.axis_transforms is not None:
             symbol, unit = self._axis_symbol_and_unit(self._x_axis_display_label(fit.x_key))
@@ -3667,7 +3683,7 @@ class FitParametersPanel(QWidget):
                     colours=colours,
                     bounds=f"{_bound_text(low)} – {_bound_text(high)}",
                     error_mode=fit_range.result.effective_error_mode or "unknown",
-                    parameters=parameter_rows_for_range(fit_range),
+                    parameters=parameter_rows_for_range(fit_range, x_unit=x_unit, y_unit=y_unit),
                 )
             )
         return FitResults(

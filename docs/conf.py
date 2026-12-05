@@ -14,7 +14,16 @@ sys.path.insert(0, str(_DOCS_ROOT.parent))
 # Imported as a module (not `from asymmetry import __version__`) because
 # `linkcode_resolve` below also needs `asymmetry.__file__` to anchor source paths.
 import asymmetry
+from asymmetry.core.utils.constants import (
+    MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
+    MUON_LIFETIME_US,
+)
 from tools.docs_source import source_identity
+
+rst_epilog = f"""
+.. |muon_gamma_over_2pi_mhz_per_t| replace:: {MUON_GYROMAGNETIC_RATIO_MHZ_PER_T}
+.. |muon_lifetime_us| replace:: {MUON_LIFETIME_US}
+"""
 
 # -- Project information -----------------------------------------------------
 project = 'Asymmetry'
