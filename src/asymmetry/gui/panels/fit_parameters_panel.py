@@ -1726,28 +1726,28 @@ class FitParametersPanel(QWidget):
         )
         return [("Standalone", None, ids, None)] if ids else []
 
+    def _series_chip_spec(self, group: _GroupFitData) -> SeriesChipSpec:
+        return SeriesChipSpec(
+            series_id=group.group_id,
+            full_name=group.group_name,
+            chip_label=group.short_name,
+            model_name=group.model_name,
+            fit_range=group.fit_range,
+            run_range=group.run_range,
+            run_count=group.run_count,
+            stale_reason=self._stale_series_reasons.get(group.group_id, ""),
+            phase_color=group.phase.color if group.phase is not None else None,
+            is_acquisition=not group.rows or group.rows[0].is_acquisition,
+        )
+
     def _rebuild_group_buttons(self) -> None:
         sections: list[SeriesChipSection] = []
         for title, colour, batch_ids, tooltip in self._resolved_sections():
-            specs = []
-            for gid in batch_ids:
-                group = self._group_fit_results.get(gid)
-                if group is None:
-                    continue
-                specs.append(
-                    SeriesChipSpec(
-                        series_id=group.group_id,
-                        full_name=group.group_name,
-                        chip_label=group.short_name,
-                        model_name=group.model_name,
-                        fit_range=group.fit_range,
-                        run_range=group.run_range,
-                        run_count=group.run_count,
-                        stale_reason=self._stale_series_reasons.get(group.group_id, ""),
-                        phase_color=group.phase.color if group.phase is not None else None,
-                        is_acquisition=not group.rows or group.rows[0].is_acquisition,
-                    )
-                )
+            specs = [
+                self._series_chip_spec(group)
+                for gid in batch_ids
+                if (group := self._group_fit_results.get(gid)) is not None
+            ]
             if specs:
                 sections.append(SeriesChipSection(title, colour, tuple(specs), tooltip))
         self._series_strip.set_sections(sections)
@@ -5276,39 +5276,52 @@ class FitParametersPanel(QWidget):
             self._figure.tight_layout(pad=1.2)
         self._canvas.draw_idle()
 
+    def _sorted_transformed_x(
+        self, source_rows: list[_FitRow], x_key: str
+    ) -> tuple[list[_FitRow], np.ndarray, np.ndarray | None]:
+        """Return *source_rows* ordered by *x_key* with transformed x values and errors."""
+        rows = sorted(source_rows, key=lambda r: self._x_value(r, x_key))
+        raw_x = np.array([self._x_value(r, x_key) for r in rows], dtype=float)
+        x_vals, x_err = self._apply_x_transform(raw_x, self._x_error_array(rows, x_key))
+        return rows, x_vals, x_err
+
+    def _render_card_body(
+        self,
+        card: ParameterCard,
+        x_key: str,
+        rows: list[_FitRow],
+        x_vals: np.ndarray,
+        series: list[_PlotSeries],
+        color: str,
+        expanded: list[ParameterCard],
+    ):
+        """Render *card* as either a collapsed sparkline or an expanded axes."""
+        card.set_swatch(color)
+        card.figure.clear()
+        if not card.is_expanded():
+            card.set_sparkline(x_vals, self._series_y_arrays(rows, card.name)[0], color)
+            return None
+        ax = card.figure.add_subplot(111)
+        self._axes_tag_map[id(ax)] = card.name
+        self._add_hover_ring(ax)
+        x_label = self._transformed_x_axis_label(x_key) if card is expanded[-1] else None
+        self._draw_param_axes(
+            ax, card.name, x_key, series, x_label=x_label, show_legend=card is expanded[0]
+        )
+        return ax
+
     def _draw_cards(
         self, series: list[_PlotSeries], x_key: str, axes_by_tag: dict[str, object]
     ) -> None:
         """Draw every card: axes for an expanded one, a sparkline for a collapsed one."""
-        x_label = self._transformed_x_axis_label(x_key)
         color = self._card_series_color()
         cards = self._card_stack.cards()
         expanded = [card for card in cards if card.is_expanded()]
-        last_expanded = expanded[-1] if expanded else None
-        rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-        x_vals, _ = self._apply_x_transform(
-            np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-            self._x_error_array(rows, x_key),
-        )
+        rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key)
         for card in cards:
-            card.set_swatch(color)
-            if not card.is_expanded():
-                card.set_sparkline(x_vals, self._series_y_arrays(rows, card.name)[0], color)
-                card.figure.clear()
-                continue
-            card.figure.clear()
-            ax = card.figure.add_subplot(111)
-            self._axes_tag_map[id(ax)] = card.name
-            self._add_hover_ring(ax)
-            axes_by_tag[card.name] = ax
-            self._draw_param_axes(
-                ax,
-                card.name,
-                x_key,
-                series,
-                x_label=x_label if card is last_expanded else None,
-                show_legend=card is expanded[0],
-            )
+            ax = self._render_card_body(card, x_key, rows, x_vals, series, color, expanded)
+            if ax is not None:
+                axes_by_tag[card.name] = ax
 
     def _draw_card(self, name: str) -> None:
         """Redraw one card after a change that only touches it (log, collapse).
@@ -5317,37 +5330,18 @@ class FitParametersPanel(QWidget):
         Overlay canvas keep the artists they already have.
         """
         card = self._card_stack.card(name)
-        color = self._card_series_color()
-        card.set_swatch(color)
         x_key = self._effective_x_key()
-        rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-        x_vals, _ = self._apply_x_transform(
-            np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-            self._x_error_array(rows, x_key),
-        )
+        rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key)
         stale_axes = {k for k, v in self._axes_tag_map.items() if v == name}
         self._axes_tag_map = {k: v for k, v in self._axes_tag_map.items() if v != name}
         self._hover_rings = {k: v for k, v in self._hover_rings.items() if k not in stale_axes}
         self._hover_backgrounds.pop(card.canvas, None)
-        if not card.is_expanded():
-            card.set_sparkline(x_vals, self._series_y_arrays(rows, name)[0], color)
-            card.figure.clear()
-            card.canvas.draw_idle()
-            return
         expanded = [c for c in self._card_stack.cards() if c.is_expanded()]
-        card.figure.clear()
-        ax = card.figure.add_subplot(111)
-        self._axes_tag_map[id(ax)] = name
-        self._add_hover_ring(ax)
-        self._draw_param_axes(
-            ax,
-            name,
-            x_key,
-            self._series_to_plot(),
-            x_label=self._transformed_x_axis_label(x_key) if card is expanded[-1] else None,
-            show_legend=card is expanded[0],
+        ax = self._render_card_body(
+            card, x_key, rows, x_vals, self._series_to_plot(), self._card_series_color(), expanded
         )
-        self._draw_plot_annotations({name: ax}, keep_missing=True)
+        if ax is not None:
+            self._draw_plot_annotations({name: ax}, keep_missing=True)
         card.canvas.draw_idle()
 
     def _draw_param_axes(
@@ -5383,11 +5377,7 @@ class FitParametersPanel(QWidget):
             if show_legend:
                 ax.legend(loc="best", fontsize="small")
         else:
-            rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-            x_vals, x_err = self._apply_x_transform(
-                np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-                self._x_error_array(rows, x_key),
-            )
+            rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key)
             y_vals, y_err = self._series_y_arrays(rows, y_name)
             self._draw_model_overlay_mpl(ax, y_name)
             series_color = self._single_series_color()
@@ -5528,9 +5518,7 @@ class FitParametersPanel(QWidget):
         self, y_params: list[str], x_key: str, axes_by_tag: dict[str, object]
     ) -> None:
         """Draw one series onto the Overlay canvas (twin y axis for two params)."""
-        rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
-        raw_x = np.array([self._x_value(r, x_key) for r in rows], dtype=float)
-        x_vals, x_err = self._apply_x_transform(raw_x, self._x_error_array(rows, x_key))
+        rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key)
         x_label = self._transformed_x_axis_label(x_key)
         phase = self._active_phase_decoration_for_axis(x_key)
 
@@ -5685,11 +5673,7 @@ class FitParametersPanel(QWidget):
         label: str | None,
     ) -> None:
         """Scatter one (series, parameter) pair with transformed coords + errors."""
-        rows = sorted(series.rows, key=lambda r: self._x_value(r, x_key))
-        x_vals, x_err = self._apply_x_transform(
-            np.array([self._x_value(r, x_key) for r in rows], dtype=float),
-            self._x_error_array(rows, x_key),
-        )
+        rows, x_vals, x_err = self._sorted_transformed_x(series.rows, x_key)
         y_vals, y_err = self._series_y_arrays(rows, y_name)
         if series.is_active:
             self._draw_model_overlay_mpl(ax, y_name, color=series.color)
