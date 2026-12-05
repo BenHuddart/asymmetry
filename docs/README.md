@@ -106,10 +106,19 @@ from a clean checkout to verify links intended for publication.
 
 Local image dimensions are read from the built assets and written into HTML so
 browsers can reserve the correct aspect ratio before loading them. Percentage
-widths remain responsive. The sidebar logo loads eagerly and content figures
-load lazily. Prose and headings use local fonts. API signatures wrap in the
-reading column, and wide equations and tables scroll within their containers.
-Review narrow viewports and enlarged text whenever a table or figure changes.
+widths remain responsive. The sidebar logo and a qualifying lead figure near
+the top of an article load eagerly, while deeper and subsequent figures load
+lazily. When a built PNG has a sibling lossless ``.webp`` capture, the build
+stages it alongside the PNG in ``_images/`` and wraps the ``<img>`` in a
+``<picture>`` element. Classic external ``<head>`` scripts carry ``defer``
+(with inline theme and search initialisers guarded by ``DOMContentLoaded``) so
+script fetches do not block first paint. Pages with mathematics add a
+``preconnect`` hint for ``cdn.jsdelivr.net`` and configure MathJax with
+``ui/lazy`` and ``enableMenu: false``; prose pages without real equations use
+plain Unicode symbols so they skip loading MathJax altogether. Prose and
+headings use local fonts. API signatures wrap in the reading column, and wide
+equations and tables scroll within their containers. Review narrow viewports
+and enlarged text whenever a table or figure changes.
 
 ### Browser checks and search relevance
 
@@ -246,7 +255,9 @@ registered in `capture.py::_import_scenarios()`. House rules:
   below the 12-minute CI backstop.
   Set `requires_fit = True` when a real fit runs.
 - **Budgeted**: ≤ 600 KB per PNG after the automatic lossless optimisation
-  (`structural` fails oversized images when they exist on disk).
+  (`structural` fails oversized images when they exist on disk). Each captured
+  PNG (and each corpus stub) also writes a deterministic lossless `.webp`
+  sibling alongside it for `<picture>` delivery.
 - **Referenced**: every scenario must be embedded by at least one page and
   every referenced image must have a scenario — `capture.py --check-refs`
   (run by `structural` and the docs CI smoke) fails on either mismatch.

@@ -38,6 +38,21 @@ GENERATED_SCREENSHOTS_DIR = DOCS_DIR / "_generated" / "screenshots"
 SCREENSHOT_SIZE_BUDGET_BYTES = 600 * 1024
 
 
+def write_webp_sidecar(png_path: Path) -> Path:
+    """Write a deterministic lossless WebP sibling alongside ``png_path``.
+
+    Lossless WebP (``lossless=True, quality=100, method=4``) preserves crisp
+    2x-DPR Qt text and plot lines pixel-for-pixel, produces byte-identical
+    output across repeated runs, and shrinks screenshots by ~50-65% vs PNG.
+    """
+    from PIL import Image
+
+    webp_path = png_path.with_suffix(".webp")
+    with Image.open(png_path) as image:
+        image.save(str(webp_path), format="WEBP", lossless=True, quality=100, method=4)
+    return webp_path
+
+
 def scenario_names_from_source(scenarios_dir: Path = SCENARIOS_DIR) -> set[str]:
     """Return every scenario ``name`` declared in the scenario modules.
 

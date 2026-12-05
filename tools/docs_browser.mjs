@@ -174,19 +174,44 @@ for (const page of pages) {
           const contentReadyMs = performance.now();
           await new Promise(resolve => setTimeout(resolve, 250));
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const observationEndMs = performance.now();
           const nav = performance.getEntriesByType('navigation')[0];
           const resources = performance.getEntriesByType('resource');
           const {clientWidth, scrollWidth: documentWidth} = document.documentElement;
           const article = document.querySelector('[itemprop="articleBody"]');
-          const apiMathFailures = ${JSON.stringify(apiMath)}.flatMap(({anchor, precedingInlineMath, followingParagraph}) => {
+          const lcpMs = docsMetrics.lcp;
+          let cls = 0, session = 0, start = 0, previous = -Infinity;
+          for (const shift of docsMetrics.shifts) {
+            if (shift.time - previous > 1000 || shift.time - start > 5000) {session = 0; start = shift.time;}
+            session += shift.value; previous = shift.time; cls = Math.max(cls, session);
+          }
+          const apiMathFailures = [];
+          for (const {anchor, precedingInlineMath, followingParagraph} of ${JSON.stringify(apiMath)}) {
             const entry = document.getElementById(anchor)?.nextElementSibling;
-            if (!entry?.matches('dd')) return [{anchor, problems: ['Missing API description']}];
-            const problems = [];
+            if (!entry?.matches('dd')) {
+              apiMathFailures.push({anchor, problems: ['Missing API description']});
+              continue;
+            }
             const display = entry.querySelector(':scope > div.math');
+            const before = display?.previousElementSibling;
+            (display ?? entry).scrollIntoView({block: 'center'});
+            const lazyDeadline = performance.now() + 8000;
+            while (performance.now() < lazyDeadline) {
+              const displayReady = !display || !!display.querySelector(':scope > mjx-container[display="true"] > mjx-math');
+              const inlineReady = !precedingInlineMath || (
+                !!before?.matches('p') &&
+                before.querySelectorAll('span.math > mjx-container:not([display="true"]) > mjx-math').length === precedingInlineMath
+              );
+              if ((displayReady && inlineReady) || entry.querySelector('mjx-merror')) break;
+              if (displayReady && !inlineReady && before?.matches('p')) {
+                before.scrollIntoView({block: 'center'});
+              }
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            const problems = [];
             if (!display?.querySelector(':scope > mjx-container[display="true"] > mjx-math'))
               problems.push('Missing typeset display equation');
             if (precedingInlineMath) {
-              const before = display?.previousElementSibling;
               const rendered = before?.querySelectorAll('span.math > mjx-container:not([display="true"]) > mjx-math');
               if (!before?.matches('p') || rendered.length !== precedingInlineMath)
                 problems.push('Missing typeset inline equations before display equation');
@@ -197,12 +222,7 @@ for (const page of pages) {
                 problems.push('Missing prose paragraph after display equation');
             }
             if (entry.querySelector('mjx-merror')) problems.push('MathJax error');
-            return problems.length ? [{anchor, problems}] : [];
-          });
-          let cls = 0, session = 0, start = 0, previous = -Infinity;
-          for (const shift of docsMetrics.shifts) {
-            if (shift.time - previous > 1000 || shift.time - start > 5000) {session = 0; start = shift.time;}
-            session += shift.value; previous = shift.time; cls = Math.max(cls, session);
+            if (problems.length) apiMathFailures.push({anchor, problems});
           }
           return {
             revision: document.querySelector('meta[name="asymmetry-source-revision"]')?.content || null,
@@ -214,7 +234,7 @@ for (const page of pages) {
               .map(entry => ({url: entry.name, bytes: entry.transferSize})),
             loadMs: nav.loadEventEnd || null,
             fcpMs: performance.getEntriesByName('first-contentful-paint')[0]?.startTime || null,
-            lcpMs: docsMetrics.lcp, contentReadyMs, observationEndMs: performance.now(), cls,
+            lcpMs, contentReadyMs, observationEndMs, cls,
             fontsReady, mathReady, clientWidth, documentWidth, overflow: documentWidth > clientWidth,
             literalMath: article?.textContent.includes(':math:') || false,
             mathErrors: document.querySelectorAll('mjx-merror').length,

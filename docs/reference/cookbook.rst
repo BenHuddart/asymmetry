@@ -459,11 +459,11 @@ Transverse-field frequency: let it float
 ----------------------------------------
 
 In a transverse-field (TF) fit the precession line sits at the Larmor frequency
-:math:`\nu = \gamma_\mu B / 2\pi` (use
+ν = γ\ :sub:`μ`\ B / 2π (use
 :func:`~asymmetry.core.fourier.units.gauss_to_mhz` to convert the run's field).
 It is tempting to **fix** ``frequency`` at the nominal applied field, but the
 *true* line can shift — most sharply in the vortex state of a type-II
-superconductor below :math:`T_c`, where the diamagnetic response lowers the
+superconductor below T\ :sub:`c`, where the diamagnetic response lowers the
 internal field. Pinning the line away from its true position pushes the misfit
 into the damping term and **inflates the fitted Gaussian** ``sigma`` (~8% on a
 real BiSCCO run). Let the frequency float:
@@ -488,10 +488,10 @@ real BiSCCO run). Let the frequency float:
    result = FitEngine().fit(ds, model.function, params)
 
 If you do fix ``frequency`` and the seed sits more than ~2% from
-:math:`\gamma_\mu B` implied by the run's ``field`` metadata, the engine emits a
+γ\ :sub:`μ`\ B implied by the run's ``field`` metadata, the engine emits a
 :class:`~asymmetry.core.fitting.engine.FixedFrequencyFieldMismatchWarning` pointing you
 back here. The guard stays silent for free frequencies and for zero-/low-field
-runs (where :math:`\gamma_\mu B` is not the relevant line). The message is carried
+runs (where γ\ :sub:`μ`\ B is not the relevant line). The message is carried
 on ``result.warnings`` and, **in the GUI, shown in the fit panel's result box**
 beneath the converged line, so the trap is visible without reading the log (see
 :ref:`fit-advisory-warnings`).
@@ -545,7 +545,7 @@ Fit a curve that is not a dataset's reduction
 ---------------------------------------------
 
 A custom detector pairing, a background-corrected export, or any other
-:math:`(t, A, \sigma)` triple goes straight into
+(t, A, σ) triple goes straight into
 :meth:`~asymmetry.core.fitting.engine.FitEngine.fit_arrays`, which shares its whole
 implementation with :meth:`~asymmetry.core.fitting.engine.FitEngine.fit` and takes the
 same keyword arguments:

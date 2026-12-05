@@ -103,8 +103,8 @@ and **Batch**.
   units. Changing amplitude units changes its value. Parameter uncertainties,
   MINOS intervals, and a χ² verdict are unavailable.
 * When some bins have positive errors, **Diagonal spectral errors** uses only
-  those bins. A bin with stated error :math:`\sigma_i` contributes its squared
-  residual divided by :math:`\sigma_i^2`. The result gives the numbers of
+  those bins. A bin with stated error σ\ :sub:`i` contributes its squared
+  residual divided by σ\ :sub:`i`\ :sup:`2`. The result gives the numbers of
   retained and omitted bins. If too few bins remain for the free parameters,
   widen the fit range or fix parameters. In a coupled fit, only runs that vary
   a shared parameter contribute to its fitted support.

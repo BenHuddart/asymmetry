@@ -16,6 +16,13 @@
   </div>
 {% endblock %}
 
+{% block scripts %}
+  {% if has_maths_elements %}
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  {% endif %}
+  {{ super() }}
+{% endblock %}
+
 {% block extrahead %}
   {{ super() }}
   {% if docs_source_revision %}

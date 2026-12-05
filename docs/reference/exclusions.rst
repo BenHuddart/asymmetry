@@ -29,7 +29,7 @@ The six at a glance
      - time bins
      - **hard drop** from the fit — the bins inside are removed (endpoints
        inclusive) and contribute nothing to the cost
-     - :math:`(t_1, t_2)` μs
+     - (t\ :sub:`1`, t\ :sub:`2`) μs
      - *(persisted from reconciliation Phase 2; see note)*
    * - **MaxEnt exclude window**
        (:doc:`maxent` — "De-weight from / to (μs)")
@@ -37,7 +37,7 @@ The six at a glance
      - **σ-inflate ×10⁸** — the points are de-weighted (error bars blown up)
        but kept, so the time grid and any derived frequency resolution are
        unchanged
-     - :math:`(t_1, t_2)` μs
+     - (t\ :sub:`1`, t\ :sub:`2`) μs
      - ``exclude_t_min_us`` /
        ``exclude_t_max_us``
    * - **Fourier exclusion ranges**
@@ -83,7 +83,7 @@ changes the result:
   does not enter the baseline, peak, or RF fit (though it stays drawn, greyed,
   so you can restore it).
 - **De-weight** (MaxEnt window) keeps the data on the grid but inflates its
-  error by a factor of :math:`10^8` so it carries essentially no weight. The
+  error by a factor of 10⁸ so it carries essentially no weight. The
   grid spacing — and therefore the FFT/MaxEnt frequency resolution derived from
   it — is preserved. This is the crucial difference from a drop.
 - **Hard-zero** (Fourier exclusion ranges, diamagnetic band) sets the displayed
@@ -94,7 +94,7 @@ changes the result:
 
    **The two time-window controls share a label but mean opposite things.**
    Both the count-fit and MaxEnt windows are labelled in μs with a
-   :math:`(t_1, t_2)` start/end, but the count fit **drops** its bins while
+   (t\ :sub:`1`, t\ :sub:`2`) start/end, but the count fit **drops** its bins while
    MaxEnt **de-weights** its points and keeps the grid. Setting "the same"
    window in both panels does not do the same thing: the count fit loses those
    bins from the statistics; MaxEnt keeps its frequency resolution intact and

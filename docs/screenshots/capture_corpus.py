@@ -33,6 +33,7 @@ from .capture import (
     _parse_args,
     _start_watchdog,
     referenced_screenshot_names,
+    write_webp_sidecar,
 )
 
 CORPUS_SCREENSHOTS_DIR = Path(__file__).resolve().parents[1] / "_generated" / "corpus_screenshots"
@@ -109,6 +110,7 @@ def _write_stub_png(path: Path, name: str) -> None:
         anchor="mm",
     )
     image.save(str(path), "PNG")
+    write_webp_sidecar(path)
 
 
 def _write_stubs(scenario_names: list[str], out_dir: Path) -> int:
