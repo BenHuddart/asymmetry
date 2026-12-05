@@ -452,13 +452,8 @@ def test_project_reload_reopens_the_series_the_tab_was_editing(mw, monkeypatch, 
 # ── Chip rail short names: group section vs Standalone (series-workflow item 2) ──
 
 
-def test_grouped_chip_short_name_omits_the_member_range_its_header_already_shows(mw):
-    """A chip under a named group's section reads "<model> · <range>" only.
-
-    Reproduces the lead's two-group render script: two series over the same
-    group ("Scan A") read the model and their own fit window — never the
-    member run range, which the section header (SCAN A) already names.
-    """
+def test_grouped_chips_sharing_runs_disambiguate_by_fit_window(mw):
+    """Colliding auto-named chips in one section append their fit window."""
     _group_over(mw, [10, 11, 12], "Scan A")
     _set_range(mw, 0.0, 8.0)
     a1 = _run(mw, [10, 11, 12])
@@ -466,20 +461,12 @@ def test_grouped_chip_short_name_omits_the_member_range_its_header_already_shows
     a2 = _run(mw, [10, 11, 12], value=0.3)
 
     panel = mw._fit_parameters_panel
-    assert panel._group_fit_results[a1].short_name == "Exponential + Constant · 0–8 µs"
-    assert panel._group_fit_results[a2].short_name == "Exponential + Constant · 0–6 µs"
+    assert panel._group_fit_results[a1].short_name == "10–12 · 0–8 µs"
+    assert panel._group_fit_results[a2].short_name == "10–12 · 0–6 µs"
 
 
-def test_standalone_chip_short_name_keeps_the_member_range(mw):
-    """A group-less chip has no section header to lean on, so its member run
-    range still rides along beside the model (item 2).
-
-    Every *recorded* batch/global fit auto-mints a group when it does not
-    already belong to one (D3's "Runs 10–11" auto-group), so a genuinely
-    group-less series — the actual "Standalone" bucket — is built directly
-    here rather than through the recording pipeline, the same way
-    ``test_trend_surface.py``'s ``_twin_series`` does.
-    """
+def test_standalone_chip_short_name_uses_compact_run_range(mw):
+    """A group-less auto-named chip displays its compact member run range."""
     group_id = _group_over(mw, [10, 11, 12], "Scan A")
     _set_range(mw, 0.0, 8.0)
     grouped_id = _run(mw, [10, 11, 12])
@@ -499,4 +486,5 @@ def test_standalone_chip_short_name_keeps_the_member_range(mw):
     assert standalone.group_id is None
 
     panel = mw._fit_parameters_panel
-    assert panel._group_fit_results["batch-standalone"].short_name == "Gaussian · 10–11"
+    assert panel._group_fit_results[grouped_id].short_name == "Scan A"
+    assert panel._group_fit_results["batch-standalone"].short_name == "10–11"

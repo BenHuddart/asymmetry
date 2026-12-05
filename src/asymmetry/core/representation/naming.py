@@ -27,7 +27,11 @@ at record time so the chips stay distinguishable.
 
 from __future__ import annotations
 
+import math
+import re
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from asymmetry.core.representation.series import FitSeries
@@ -38,6 +42,7 @@ if TYPE_CHECKING:
 
 #: Axis unit rendered in a default label, per representation domain.
 _DOMAIN_UNITS = {"time": "µs", "frequency": "MHz"}
+_ORDINAL_SUFFIX = re.compile(r" \(\d+\)$")
 
 
 def composite_model_label(composite: object) -> str | None:
@@ -84,6 +89,317 @@ def member_range(series: FitSeries) -> str:
     if not span:
         return ""
     return f"groups {span}" if series.member_kind == "groups" else span
+
+
+def compact_run_range(runs: Iterable[int] | None) -> str:
+    """Format a run collection concisely for a series chip.
+
+    Single runs format as ``"2960"``, contiguous spans as ``"1234–1250"``,
+    two non-contiguous runs as ``"1234, 1240"``, and larger gapped sets as
+    ``"1234…1250 (7)"`` so non-contiguous sets never read like full ranges.
+    """
+    nums = sorted({int(r) for r in (runs or [])})
+    if not nums:
+        return ""
+    if len(nums) == 1:
+        return f"{nums[0]}"
+    if nums[-1] - nums[0] + 1 == len(nums):
+        return f"{nums[0]}–{nums[-1]}"
+    if len(nums) == 2:
+        return f"{nums[0]}, {nums[1]}"
+    return f"{nums[0]}…{nums[-1]} ({len(nums)})"
+
+
+def _member_physical_identity(
+    series: FitSeries,
+    member_key: int,
+    source_run_overrides: Mapping[int, int] | None = None,
+) -> tuple[int | None, int | None]:
+    """Return ``(physical_run_number, period_number)`` for one member key.
+
+    Period-selected browser rows carry synthetic keys ``run * 1000 + period``
+    while their recorded ``input_attribution.effective_recipe.source`` (or live
+    browser metadata passed via *source_run_overrides*) retains the physical
+    source run number and acquired period number.
+    """
+    raw_run = series.source_run_for(member_key)
+    if raw_run is None:
+        return None, None
+    override = None
+    if source_run_overrides is not None:
+        override = source_run_overrides.get(member_key)
+        if override is None:
+            override = source_run_overrides.get(raw_run)
+    summary = series.results_by_run.get(member_key)
+    recorded_run: int | None = None
+    period: int | None = None
+    if isinstance(summary, Mapping):
+        attribution = summary.get("input_attribution")
+        recipe = attribution.get("effective_recipe") if isinstance(attribution, Mapping) else None
+        source = recipe.get("source") if isinstance(recipe, Mapping) else None
+        if isinstance(source, Mapping):
+            src_num = source.get("run_number")
+            if isinstance(src_num, int) and not isinstance(src_num, bool):
+                recorded_run = src_num
+            raw_period = source.get("data_period_number")
+            if isinstance(raw_period, int) and not isinstance(raw_period, bool) and raw_period >= 1:
+                period = raw_period
+    physical = (
+        override
+        if override is not None
+        else (recorded_run if recorded_run is not None else raw_run)
+    )
+    if period is None and physical != raw_run and raw_run > physical * 1000:
+        candidate = raw_run - physical * 1000
+        if 1 <= candidate < 1000:
+            period = candidate
+    return int(physical), period if physical != raw_run else None
+
+
+def _physical_source_runs(
+    series: FitSeries,
+    source_run_overrides: Mapping[int, int] | None = None,
+) -> list[int]:
+    """De-duplicated sorted physical run numbers backing *series*'s members."""
+    runs: set[int] = set()
+    for member_key in series.member_run_numbers:
+        physical, _period = _member_physical_identity(series, member_key, source_run_overrides)
+        if physical is not None:
+            runs.add(physical)
+    return sorted(runs)
+
+
+def _member_period_label(
+    series: FitSeries,
+    source_run_overrides: Mapping[int, int] | None = None,
+) -> str:
+    """Compact period qualifier (e.g. ``"P1"``) when members are period-selected."""
+    periods: set[int] = set()
+    for member_key in series.member_run_numbers:
+        _physical, period = _member_physical_identity(series, member_key, source_run_overrides)
+        if period is not None:
+            periods.add(period)
+    if not periods:
+        return ""
+    ordered = sorted(periods)
+    if len(ordered) == 1:
+        return f"P{ordered[0]}"
+    if ordered[-1] - ordered[0] + 1 == len(ordered):
+        return f"P{ordered[0]}–P{ordered[-1]}"
+    return ",".join(f"P{p}" for p in ordered)
+
+
+def compact_member_range(
+    series: FitSeries,
+    *,
+    source_run_overrides: Mapping[int, int] | None = None,
+) -> str:
+    """Return the chip-oriented physical run range for *series* (accurate for gaps and periods)."""
+    span = compact_run_range(_physical_source_runs(series, source_run_overrides))
+    if not span:
+        return ""
+    return f"groups {span}" if series.member_kind == "groups" else span
+
+
+def _bounds_close(
+    first: tuple[float | None, float | None],
+    second: tuple[float | None, float | None],
+) -> bool:
+    for a, b in zip(first, second, strict=True):
+        if a is None or b is None:
+            if a is not b:
+                return False
+        elif not math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9):
+            return False
+    return True
+
+
+def _recorded_member_fit_range(series: FitSeries) -> str:
+    """Format the fit window recorded on member results when the recipe has none.
+
+    Prefers each member's configured ``fit_range`` (text string stamped by fit
+    recording, or ``{"min", "max"}`` mapping) over the sampled support in
+    ``input_attribution``. Numeric bounds are compared before display rounding
+    so close-but-different windows report ``"varies"`` rather than collapsing.
+    Returns ``""`` when no member recorded a window.
+    """
+    text_windows: set[str] = set()
+    bound_windows: list[tuple[float | None, float | None]] = []
+    for summary in series.results_by_run.values():
+        if not isinstance(summary, Mapping):
+            continue
+        raw_range = summary.get("fit_range")
+        if isinstance(raw_range, str) and raw_range.strip():
+            text_windows.add(raw_range.strip())
+            continue
+        source = raw_range if isinstance(raw_range, Mapping) else summary.get("input_attribution")
+        if not isinstance(source, Mapping):
+            continue
+        low = source.get("min")
+        high = source.get("max")
+        low_f = float(low) if isinstance(low, (int, float)) and math.isfinite(low) else None
+        high_f = float(high) if isinstance(high, (int, float)) and math.isfinite(high) else None
+        if low_f is None and high_f is None:
+            continue
+        bound_windows.append((low_f, high_f))
+
+    if text_windows and bound_windows:
+        return "varies"
+    if text_windows:
+        return next(iter(text_windows)) if len(text_windows) == 1 else "varies"
+    if not bound_windows:
+        return ""
+    first = bound_windows[0]
+    if any(not _bounds_close(first, other) for other in bound_windows[1:]):
+        return "varies"
+    return fit_window_label({"min": first[0], "max": first[1]}, series.rep_type.domain)
+
+
+def series_chip_metadata(
+    series: FitSeries,
+    *,
+    source_run_overrides: Mapping[int, int] | None = None,
+) -> tuple[str, str, int, str]:
+    """Return ``(model_name, fit_range, member_count, run_range)`` for a series chip tooltip.
+
+    ``fit_range`` prefers the explicit recipe window, then falls back to the
+    recorded member fit window (``"varies"`` when members differ), and stays
+    ``""`` when no window was recorded rather than assuming a full-range fit.
+    ``member_count`` counts physical source runs for acquisition series (even
+    when individual fits failed or multiple periods belong to one run) and
+    source Batch fits for trend series. ``run_range`` is the compact physical
+    run span (e.g. ``"2001–2003"``) for acquisition series and ``""`` for
+    shared-Batch trend series.
+    """
+    model = composite_model_label(series.canonical_model) or ""
+    rng = fit_range_label(series) or _recorded_member_fit_range(series)
+    if series.member_kind == "trend":
+        count = (
+            len(series.shared_trend_sources)
+            or len(series.member_run_numbers)
+            or len(series.results_by_run)
+        )
+        run_range = ""
+    else:
+        physical_runs = _physical_source_runs(series, source_run_overrides)
+        count = len(physical_runs)
+        span = compact_run_range(physical_runs)
+        run_range = f"groups {span}" if span and series.member_kind == "groups" else span
+    return model, rng, count, run_range
+
+
+@dataclass(frozen=True)
+class ChipSeriesDescriptor:
+    """Inputs for deriving one compact series chip label."""
+
+    series: FitSeries
+    section_key: str | None = None
+    group_suffix: str | None = None
+    phase_prefix: str | None = None
+    source_run_overrides: Mapping[int, int] | None = None
+
+
+def _is_auto_series_label(series: FitSeries, group_suffix: str | None) -> bool:
+    """True when *series* has no custom user rename (unset or auto-disambiguated)."""
+    if not series.label:
+        return True
+    stripped = _ORDINAL_SUFFIX.sub("", series.label)
+    defaults = {default_series_label(series)}
+    if group_suffix:
+        defaults.add(default_series_label(series, group_name=group_suffix))
+    return stripped in defaults
+
+
+def compact_series_chip_labels(
+    descriptors: Sequence[ChipSeriesDescriptor],
+) -> dict[str, str]:
+    """Compute compact chip labels for a representation's series.
+
+    Custom-named series keep their user label (elided later by the chip strip
+    if long). Auto-named series that are the sole chip in a named data-group
+    section use their scan/group name directly (e.g. ``"Scan 100 K"``), letting
+    the strip omit a redundant inline section header. Standalone series and
+    chips inside multi-chip sections use their compact physical member run
+    range (``"1234–1250"``, ``"2960"``, ``"1234, 1240"``, or
+    ``"1234…1250 (7)"``), disambiguated only when two auto-named chips collide
+    within the same visible scope (by period, run range, fit window, model,
+    group suffix, then ordinal).
+    """
+    section_counts = Counter(desc.section_key for desc in descriptors)
+    labels: dict[str, str] = {}
+    auto_ids: set[str] = set()
+    by_id: dict[str, ChipSeriesDescriptor] = {}
+    scope_by_id: dict[str, str | None] = {}
+    for desc in descriptors:
+        bid = desc.series.batch_id
+        by_id[bid] = desc
+        is_single_in_section = section_counts[desc.section_key] == 1
+        # Collapsed 1-chip sections sit side-by-side without section headers,
+        # so they share one flat disambiguation scope (None).
+        scope_by_id[bid] = None if is_single_in_section else desc.section_key
+        if _is_auto_series_label(desc.series, desc.group_suffix):
+            auto_ids.add(bid)
+            group_name = (desc.group_suffix or "").strip()
+            if is_single_in_section and desc.series.group_id is not None and group_name:
+                labels[bid] = group_name
+            else:
+                labels[bid] = compact_member_range(
+                    desc.series, source_run_overrides=desc.source_run_overrides
+                ) or default_series_label(desc.series)
+        else:
+            labels[bid] = str(desc.series.label)
+
+    # Disambiguate colliding auto-named chips within each visible scope.
+    for extractor in (
+        lambda d: _member_period_label(d.series, d.source_run_overrides),
+        lambda d: compact_member_range(d.series, source_run_overrides=d.source_run_overrides),
+        lambda d: fit_range_label(d.series) or _recorded_member_fit_range(d.series),
+        lambda d: composite_model_label(d.series.canonical_model) or "",
+        lambda d: (d.group_suffix or "").strip(),
+    ):
+        buckets: dict[tuple[str | None, str], list[str]] = {}
+        for desc in descriptors:
+            bid = desc.series.batch_id
+            if bid not in auto_ids:
+                continue
+            key = (scope_by_id[bid], labels[bid])
+            buckets.setdefault(key, []).append(bid)
+        for colliding_ids in buckets.values():
+            if len(colliding_ids) < 2:
+                continue
+            parts = {bid: extractor(by_id[bid]) for bid in colliding_ids}
+            # Only append this differentiator when it actually separates chips.
+            if len(set(parts.values())) < 2:
+                continue
+            for bid, part in parts.items():
+                if part and part not in labels[bid].split(" · "):
+                    labels[bid] = f"{labels[bid]} · {part}"
+
+    # Final ordinal fallback for identical chips in one visible scope.
+    seen_counts: Counter[tuple[str | None, str]] = Counter()
+    totals = Counter(
+        (scope_by_id[desc.series.batch_id], labels[desc.series.batch_id])
+        for desc in descriptors
+        if desc.series.batch_id in auto_ids
+    )
+    for desc in descriptors:
+        bid = desc.series.batch_id
+        if bid not in auto_ids:
+            continue
+        key = (scope_by_id[bid], labels[bid])
+        if totals[key] > 1:
+            seen_counts[key] += 1
+            if seen_counts[key] > 1:
+                labels[bid] = f"{labels[bid]} ({seen_counts[key]})"
+
+    for desc in descriptors:
+        if desc.phase_prefix:
+            bid = desc.series.batch_id
+            if labels[bid] != desc.phase_prefix and not labels[bid].startswith(
+                f"{desc.phase_prefix} · "
+            ):
+                labels[bid] = f"{desc.phase_prefix}: {labels[bid]}"
+    return labels
 
 
 def _format_bound(value: float | None) -> str:

@@ -72,4 +72,68 @@ class ParameterTrendingOverlayScenario(Scenario):
         _process_events_for(milliseconds=200)
 
 
+class ParameterTrendingNarrowStripScenario(Scenario):
+    name = "parameter_trending_narrow_strip"
+    description = (
+        "Default-width Parameters inspector showing 13 series in a single "
+        "horizontally scrollable chip row while actions and plot stay in view."
+    )
+    size = (340, 560)
+    requires_fit = False
+
+    def build(self) -> QWidget:
+        from asymmetry.gui.mainwindow import _inspector_scroll_area
+        from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
+        from asymmetry.gui.styles import tokens
+
+        entries = []
+        shorts = {}
+        models = {}
+        ranges = {}
+        run_ranges = {}
+        sections = []
+        for idx in range(13):
+            temp = 100 + idx * 20
+            first_run = 2001 + idx * 3
+            bid = f"scan-{idx}"
+            rows = [
+                {
+                    "run_number": first_run + offset,
+                    "run_label": str(first_run + offset),
+                    "field": float(offset * 10),
+                    "temperature": float(temp),
+                    "values": {"Lambda": 0.15 + 0.05 * offset + 0.02 * idx},
+                    "errors": {"Lambda": 0.01},
+                }
+                for offset in range(3)
+            ]
+            scan_name = f"Scan {temp} K"
+            entries.append((bid, f"Exponential + Constant · 0–10 µs · {scan_name}", rows))
+            shorts[bid] = scan_name
+            models[bid] = "Exponential + Constant"
+            ranges[bid] = "0–10 µs"
+            run_ranges[bid] = f"{first_run}–{first_run + 2}"
+            sections.append((scan_name, tokens.GROUP_HEADER_BG, [bid], None))
+
+        panel = FitParametersPanel()
+        panel.load_representation_series(
+            entries,
+            short_names_by_id=shorts,
+            model_names_by_id=models,
+            fit_ranges_by_id=ranges,
+            run_ranges_by_id=run_ranges,
+            sections=sections,
+            select_id="scan-0",
+        )
+        _process_events_for(milliseconds=80)
+        return _inspector_scroll_area(panel)
+
+    def settle(self, widget: QWidget) -> None:
+        _process_events_for(milliseconds=200)
+        panel = widget.widget()
+        panel._refresh_plot()
+        _process_events_for(milliseconds=200)
+
+
 register(ParameterTrendingOverlayScenario())
+register(ParameterTrendingNarrowStripScenario())

@@ -715,24 +715,27 @@ def _twin_series(mw, first, model: str) -> FitSeries:
 
 
 class TestShortSeriesPillNames:
-    """The host computes the short pill label and disambiguates collisions.
+    """The host computes compact run-range chip labels and rich tooltips.
 
-    A batch/global fit always records into a data group — an explicit binding,
-    or an auto-minted one named after the run range ("Runs 10–11", D3) when
-    the user never bound one — so ``_setup_one_series``'s series sits under a
-    real (non-"Standalone") section header (item 1). Its own chip therefore
-    reads ``<model> · <range>`` only; ``_twin_series`` deliberately adds its
-    series with no ``group_id`` at all, landing it in the "Standalone"
-    section, whose chip still carries the member run range (item 2).
+    Auto-named series use their compact member run range (e.g. ``10–11``) on
+    the single-row chip strip, with the full series name, model, fit range, and
+    run count carried in the hover tooltip. User-renamed series keep their
+    custom label on the chip.
     """
 
-    def test_single_series_pill_is_just_the_model_under_its_group_header(self, mw, monkeypatch):
+    def test_single_series_pill_uses_compact_run_range_and_rich_tooltip(self, mw, monkeypatch):
         series = _setup_one_series(mw, monkeypatch)
         panel = mw._fit_parameters_panel
-        assert panel._group_fit_results[series.batch_id].short_name == "Exponential"
-        assert panel._group_button_map[series.batch_id].text() == "Exponential"
+        assert panel._group_fit_results[series.batch_id].short_name == "10–11"
+        button = panel._group_button_map[series.batch_id]
+        assert button.text() == "10–11"
+        tooltip = button.toolTip()
+        assert tooltip.startswith("Exponential\n")
+        assert "Model: Exponential" in tooltip
+        assert "Fit range:" not in tooltip
+        assert "Runs: 10–11 (2)" in tooltip
 
-    def test_standalone_series_pill_carries_the_model_and_the_member_range(self, mw, monkeypatch):
+    def test_standalone_series_pill_uses_compact_run_range(self, mw, monkeypatch):
         first = _setup_one_series(mw, monkeypatch)
         second = _twin_series(mw, first, "Gaussian")
 
@@ -740,10 +743,8 @@ class TestShortSeriesPillNames:
             bid: group.short_name
             for bid, group in mw._fit_parameters_panel._group_fit_results.items()
         }
-        # first: grouped, so just the model (no configured fit range here).
-        assert short[first.batch_id] == "Exponential"
-        # second: group-less, so the model plus its own member range.
-        assert short[second.batch_id] == "Gaussian · 10–11"
+        assert short[first.batch_id] == "10–11 · Exponential"
+        assert short[second.batch_id] == "10–11 · Gaussian"
 
     def test_renamed_series_keeps_its_label_as_the_pill(self, mw, monkeypatch):
         first = _setup_one_series(mw, monkeypatch)
@@ -751,12 +752,9 @@ class TestShortSeriesPillNames:
         mw._on_series_rename_requested(first.batch_id, "Cooldown")
 
         panel = mw._fit_parameters_panel
-        # The user's name is never shortened, and never disambiguated; the
-        # group-less second series' short name does not depend on the first's
-        # label (it was never a collision-driven suffix to begin with).
         assert panel._group_fit_results[first.batch_id].short_name == "Cooldown"
         assert panel._group_button_map[first.batch_id].text() == "Cooldown"
-        assert panel._group_fit_results[second.batch_id].short_name == "Gaussian · 10–11"
+        assert panel._group_fit_results[second.batch_id].short_name == "10–11"
 
 
 class TestSeriesRenameAndLabel:
@@ -777,13 +775,8 @@ class TestSeriesRenameAndLabel:
         mw._on_series_rename_requested(series.batch_id, "Field sweep")
         mw._on_series_rename_requested(series.batch_id, "")
         assert mw._project_model.batch(series.batch_id).label is None
-        # Clearing the label reverts to the unified default (D10: "<model> ·
-        # <fit range>", the window omitted when the recipe leaves it open), not
-        # a bare positional "Series N": the pill drops to the model alone (its
-        # auto-minted group's own section header already names the run range,
-        # item 2) and the full default name moves to the tooltip.
         button = mw._fit_parameters_panel._group_button_map.get(series.batch_id)
-        assert button is not None and button.text() == "Exponential"
+        assert button is not None and button.text() == "10–11"
         assert button.toolTip().startswith("Exponential\n")
 
     def test_add_to_series_chooser_shows_user_label(self, mw, monkeypatch):

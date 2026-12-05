@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the **Parameters** dock plot and actions (**Table**, **⋯**, **+**, **Subplots**, **Overlay**)
+  visible at default width, with a scrollable single-row strip of compact scan/group chips and hover run details.
+
 - Keep the visible **Single** model and parameter edits when changing the
   **Fit range** on the current run in either the time or frequency domain.
 

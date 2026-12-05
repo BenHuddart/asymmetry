@@ -91,6 +91,14 @@ _BODY_ROWS = 6
 #: the stack's request, so the cards divide the dock's height between them.
 _FIGURE_INCHES = (4.0, 2.2)
 
+#: Compact auto-raise chrome for the disclosure arrow and focus toggle so they
+#: do not inherit the global 7 px button padding from bench.qss.
+_ICON_TOOL_BUTTON_QSS = (
+    "QToolButton { background: transparent; border: none; border-radius: 3px; padding: 2px 3px; }"
+    f" QToolButton:hover {{ background: {tokens.SURFACE_HI}; }}"
+    f" QToolButton:pressed {{ background: {tokens.SURFACE_PRESS}; }}"
+)
+
 
 def sparkline_pixmap(
     xs: Sequence[float],
@@ -228,76 +236,91 @@ class ParameterCard(QFrame):
         outer.addWidget(self._surface)
 
         surface_layout = QVBoxLayout(self._surface)
-        surface_layout.setContentsMargins(8, 6, 8, 6)
+        surface_layout.setContentsMargins(6, 6, 6, 6)
         surface_layout.setSpacing(4)
 
         # ── Header ──────────────────────────────────────────────────────────
+        # Two compact rows inside the header keep the title, Fit/χ²ᵣ controls,
+        # and transform button comfortably inside the default inspector width.
         self._header = _CardHeader(self._toggle_expanded, self._surface)
         self._header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._header.customContextMenuRequested.connect(self._on_header_context_menu)
-        header_layout = QHBoxLayout(self._header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(6)
+        header_vbox = QVBoxLayout(self._header)
+        header_vbox.setContentsMargins(0, 0, 0, 0)
+        header_vbox.setSpacing(4)
         surface_layout.addWidget(self._header)
+
+        title_layout = QHBoxLayout()
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(5)
+        header_vbox.addLayout(title_layout)
 
         self._arrow = QToolButton(self._header)
         self._arrow.setAutoRaise(True)
+        self._arrow.setStyleSheet(_ICON_TOOL_BUTTON_QSS)
         self._arrow.clicked.connect(self._toggle_expanded)
-        header_layout.addWidget(self._arrow)
+        title_layout.addWidget(self._arrow)
 
         self._swatch = QLabel(self._header)
         self._swatch.setFixedSize(_SWATCH_SIZE, _SWATCH_SIZE)
-        header_layout.addWidget(self._swatch)
+        title_layout.addWidget(self._swatch)
 
         self._name_label = ElidedLabel(label, self._header, minimum_chars=_HEADER_TITLE_MIN_CHARS)
         # ElidedLabel paints its own text, so its colour comes from the pen, not
         # from a QSS `color:` rule; the weight still rides on the widget font.
         self._name_label.set_pen_color(tokens.TEXT)
         self._name_label.setStyleSheet("font-weight: 600;")
-        header_layout.addWidget(self._name_label)
-
-        self.fit_button = QPushButton("Fit…", self._header)
-        self.fit_button.setStyleSheet(build_segmented_button_qss())
-        self.fit_button.clicked.connect(self._on_fit_clicked)
-        header_layout.addWidget(self.fit_button)
-
-        self.result_chip = QPushButton(self._header)
-        self.result_chip.setObjectName(VERDICT_CHIP_OBJECT_NAME)
-        self.result_chip.setFlat(True)
-        self.result_chip.setFont(mono_font(SIZE_NUMERIC))
-        self.result_chip.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.result_chip.clicked.connect(self._on_result_clicked)
-        header_layout.addWidget(self.result_chip)
-
-        self.log_check = QCheckBox("log", self._header)
-        self.log_check.toggled.connect(self._on_log_toggled)
-        header_layout.addWidget(self.log_check)
-
-        self.transform_button = ElidedToolButton(self._header, minimum_caption="1/y")
-        self.transform_button.setText(_IDENTITY_TRANSFORM_LABEL)
-        self.transform_button.setToolTip("Transform this parameter's y axis")
-        self.transform_button.clicked.connect(self._on_transform_clicked)
-        header_layout.addWidget(self.transform_button)
+        title_layout.addWidget(self._name_label, 1)
 
         if derived:
-            header_layout.addWidget(make_context_chip("derived"))
-
-        header_layout.addStretch(1)
+            title_layout.addWidget(make_context_chip("derived"))
 
         self._sparkline_label = QLabel(self._header)
         self._sparkline_label.setFixedSize(
             QSize(metrics.char_width(_SPARKLINE_CHARS), metrics.row_height())
         )
-        header_layout.addWidget(self._sparkline_label)
+        title_layout.addWidget(self._sparkline_label)
 
         self.focus_button = QToolButton(self._header)
         self.focus_button.setText(_FOCUS_GLYPH)
         self.focus_button.setToolTip("Show this parameter on its own")
         self.focus_button.setAutoRaise(True)
+        self.focus_button.setStyleSheet(_ICON_TOOL_BUTTON_QSS)
         self.focus_button.clicked.connect(self._on_focus_clicked)
-        header_layout.addWidget(self.focus_button)
+        title_layout.addWidget(self.focus_button)
 
-        header_layout.addWidget(_DragGrip(self._start_drag, self._header))
+        title_layout.addWidget(_DragGrip(self._start_drag, self._header))
+
+        self._controls_bar = QWidget(self._header)
+        controls_layout = QHBoxLayout(self._controls_bar)
+        controls_layout.setContentsMargins(0, 0, 0, 0)
+        controls_layout.setSpacing(4)
+        header_vbox.addWidget(self._controls_bar)
+
+        self.fit_button = QPushButton("Fit…", self._controls_bar)
+        self.fit_button.setStyleSheet(build_segmented_button_qss())
+        self.fit_button.clicked.connect(self._on_fit_clicked)
+        controls_layout.addWidget(self.fit_button)
+
+        self.result_chip = QPushButton(self._controls_bar)
+        self.result_chip.setObjectName(VERDICT_CHIP_OBJECT_NAME)
+        self.result_chip.setFlat(True)
+        self.result_chip.setFont(mono_font(SIZE_NUMERIC))
+        self.result_chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.result_chip.clicked.connect(self._on_result_clicked)
+        controls_layout.addWidget(self.result_chip)
+
+        self.log_check = QCheckBox("log", self._controls_bar)
+        self.log_check.toggled.connect(self._on_log_toggled)
+        controls_layout.addWidget(self.log_check)
+
+        self.transform_button = ElidedToolButton(self._controls_bar, minimum_caption="1/y")
+        self.transform_button.setText(_IDENTITY_TRANSFORM_LABEL)
+        self.transform_button.setToolTip("Transform this parameter's y axis")
+        self.transform_button.clicked.connect(self._on_transform_clicked)
+        controls_layout.addWidget(self.transform_button)
+
+        controls_layout.addStretch(1)
 
         # ── Body ────────────────────────────────────────────────────────────
         self._body = QWidget(self._surface)
@@ -401,6 +424,7 @@ class ParameterCard(QFrame):
             Qt.ArrowType.DownArrow if self._expanded else Qt.ArrowType.RightArrow
         )
         self._body.setVisible(self._expanded)
+        self._controls_bar.setVisible(self._expanded)
         self.fit_button.setVisible(self._expanded)
         # A collapsed strip carries only the name, the derived tag and the
         # sparkline, so the chip rides with the rest of the controls.
