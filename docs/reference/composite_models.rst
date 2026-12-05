@@ -234,10 +234,10 @@ observations, this layer leaves the component defaults in place.
    from asymmetry.core.fitting.seeding import SeedContext, seed_parameters
 
    model = CompositeModel(["Exponential", "Constant"], operators=["+"])
-   # ``record`` is a MuonDataset decaying from ~0.22 onto a 0.02 tail.
+   # ``record`` is a percent-scale MuonDataset decaying from ~22 onto a 2 tail.
    seeds = seed_parameters(model, SeedContext(dataset=record, field_gauss=150.0))
    print({name: round(seed.value, 3) for name, seed in seeds.items()})
-   # {'A_1': 0.158, 'Lambda': 0.5, 'A_bg': 0.02}
+   # {'A_1': 15.8, 'Lambda': 0.5, 'A_bg': 2.0}
 
 Feed them to a fit by building each :class:`~asymmetry.core.fitting.parameters.Parameter`
 from its seed's ``value``, ``fixed`` and bounds.
@@ -295,9 +295,9 @@ attribute (a plain ``list``, not a method):
 
    from asymmetry.core.fitting import Parameter, ParameterSet
 
-   ps = ParameterSet([Parameter("A_1", value=0.2), Parameter("Lambda", value=0.4)])
+   ps = ParameterSet([Parameter("A_1", value=20.0), Parameter("Lambda", value=0.4)])
    ps.names          # ['A_1', 'Lambda']  (attribute, not ps.names())
-   ps["A_1"]         # Parameter(name='A_1', value=0.2, ...)
+   ps["A_1"]         # Parameter(name='A_1', value=20.0, ...)
    ps[0]             # KeyError: 0  — there is no positional access
 
 So the safe recipe is always: compile the model, read ``model.param_names``,

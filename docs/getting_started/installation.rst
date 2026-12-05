@@ -257,8 +257,8 @@ Verifying installation
 
    from asymmetry.core import workflow
    from asymmetry.core.fitting.models import exponential_relaxation
-   print(exponential_relaxation(0.0, A0=0.25, Lambda=0.7, baseline=0.05))
-   # 0.3
+   print(exponential_relaxation(0.0, A0=25.0, Lambda=0.7, baseline=5.0))
+   # 30.0
 
 The core install also provides CLI help:
 

@@ -199,6 +199,14 @@ scale it was given: it is safe on either, and never converts.
      - **percent** parameters
      - The data is raw counts; the physics amplitude is still percent, divided
        down internally.
+   * - :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`,
+       :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_series`
+     - fraction (nuisance) / unit ``P(t)``
+     - Per-group ``amplitude`` is a dimensionless fraction in
+       :math:`N_0[1 + A\,P(t)]`; composite models fix physics ``A = 1.0`` and
+       background ``0.0`` (:func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`).
+       Build groups with ``lifetime_corrected=False`` for ``cost="poisson"``
+       (default) or ``lifetime_corrected=True`` for ``cost="gaussian"``.
    * - :func:`~asymmetry.core.fitting.mu_kinetics.fit_mu_relaxation_series`,
        ``MuRelaxationSeriesResult.shared_amplitude``,
        :func:`~asymmetry.core.fitting.mu_kinetics.mu_relaxation_from_amplitude`

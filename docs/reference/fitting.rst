@@ -345,15 +345,17 @@ A stuck χ² ≈ 200? Free the background amplitude (TF data)
 
 A frequent cause of a huge, stubborn reduced :math:`\chi^2` (often
 :math:`\chi^2_r \approx 200`) on **muSR transverse-field** data is a background
-amplitude pinned at a non-physical lower bound. The constant background term
-``A_bg`` (and the standalone ``baseline``) defaults to a **zero lower bound**,
-but for TF data the fitted background is routinely **negative** — commonly around
-:math:`-20\%` of the full asymmetry — because of detector-pair imbalance and the
-asymmetry baseline convention. Clamped at zero, the minimiser cannot reach the
-true minimum and the fit parks at a large :math:`\chi^2`.
+amplitude pinned at a non-physical zero lower bound. In ``PARAM_INFO_REGISTRY``,
+``A_bg`` and the standalone ``baseline`` are **unbounded by default**
+(``default_min=None``) specifically because TF backgrounds are routinely
+**negative** — commonly around :math:`-20` in percent-scale asymmetry — owing
+to detector-pair imbalance and the asymmetry baseline convention. Adding an
+explicit ``min=0.0`` floor (as used for positive-definite amplitudes and rates)
+prevents the minimiser from reaching the true minimum and parks the fit at a
+large :math:`\chi^2`.
 
-The fix is to initialise the background **unbounded** (or with an explicitly
-negative lower bound) so it can go negative:
+Keep the background **unbounded** (or give it a percent-scale negative lower
+bound) so it can go negative:
 
 .. code-block:: python
 
@@ -364,13 +366,13 @@ negative lower bound) so it can go negative:
 
    # RIGHT: leave it unbounded so the background can settle negative
    bg = Parameter("A_bg", value=0.0)              # min=-inf, max=+inf by default
-   # ...or pin a generous negative floor if you want some guard rails:
-   bg = Parameter("A_bg", value=-0.05, min=-0.5, max=0.5)
+   # ...or pin a generous negative floor (percent scale) if you want guard rails:
+   bg = Parameter("A_bg", value=-5.0, min=-50.0, max=50.0)
 
-In the GUI parameter table, clear the ``min`` cell for the background row (or set
-it negative) before fitting TF data. If a TF fit converges with a glued-to-zero
-background and a :math:`\chi^2_r` in the hundreds, this bound is the first thing
-to check.
+If a script or GUI table entry sets a non-negative ``min`` on the background
+row, clear the ``min`` cell (or set it negative) before fitting TF data. If a
+TF fit converges with a glued-to-zero background and a :math:`\chi^2_r` in the
+hundreds, this bound is the first thing to check.
 
 Parameter values and Hessian uncertainties come from
 ``result.parameters`` and ``result.uncertainties``:

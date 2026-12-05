@@ -61,9 +61,9 @@ The fitted count-domain model is
 
 where:
 
-* :math:`P(t)` is the shared physical polarisation function from the chosen fit function
+* :math:`P(t)` is the shared unit-normalised physical polarisation function from the chosen fit function. For a :class:`~asymmetry.core.fitting.composite.CompositeModel`, :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract` requires physics amplitudes fixed to ``1.0`` and physics backgrounds fixed to ``0.0`` so the per-group nuisance block owns the count scale and background
 * :math:`N_0` is the group normalisation
-* :math:`A` is the group amplitude scale
+* :math:`A` (nuisance parameter ``amplitude``) is the per-group asymmetry scale as a **dimensionless fraction** (for example ``0.2`` for 20 %), not percent
 * :math:`B` is the group background term
 * the optional group ``relative_phase`` is added onto the model ``phase`` parameter when the model supports phase
 
@@ -238,14 +238,22 @@ Gaussian fits may use lifetime-corrected counts. The raw expectation is the
 model documented above multiplied by :math:`e^{-t/\tau_\mu}`. The API does
 not fit ``.asymmetry`` arrays.
 
-Build Poisson inputs with ``build_grouped_time_domain_groups(...,
-lifetime_corrected=False)``. The fitter never reconstructs raw counts by
-inverting a lifetime correction. Poisson inputs reject applied deadtime
-correction; use the raw-count DT₀ model or Gaussian weighting as described in
-:doc:`count_domain_fitting`. Invalid Gaussian errors use the shared
-:doc:`fitting` input requirements. Result cards and completion logs name
-**Poisson deviance/ν** or **χ²/ν** from the recorded objective. Sparse Poisson
-fits retain their statistic without a χ² quality verdict; see
+Build Poisson inputs for :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`
+and :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_series` with
+``build_grouped_time_domain_groups(..., lifetime_corrected=False)``: both
+functions default to ``cost="poisson"``, which rejects ``lifetime_corrected=True``
+groups (the builder's default) with ``FitInputError``. Pass ``cost="gaussian"``
+when fitting the builder's default ``lifetime_corrected=True`` traces. The
+fitter never reconstructs raw counts by inverting a lifetime correction.
+Composite models must satisfy
+:func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`
+(unit-normalised ``A = 1.0`` fixed, physics backgrounds ``0.0`` fixed), with
+per-group ``amplitude`` seeded as a dimensionless fraction. Poisson inputs
+reject applied deadtime correction; use the raw-count DT₀ model or Gaussian
+weighting as described in :doc:`count_domain_fitting`. Invalid Gaussian errors
+use the shared :doc:`fitting` input requirements. Result cards and completion
+logs name **Poisson deviance/ν** or **χ²/ν** from the recorded objective. Sparse
+Poisson fits retain their statistic without a χ² quality verdict; see
 :doc:`assessing_a_fit`.
 
 The ``relationship`` argument selects the sharing mode. The valid values are
