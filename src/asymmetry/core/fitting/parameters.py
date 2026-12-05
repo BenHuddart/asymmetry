@@ -420,7 +420,7 @@ PARAM_INFO_REGISTRY: dict[str, ParamInfo] = {
     ),
     "Ea": ParamInfo("Ea", "Ea", "E_a", r"$E_a$", r"{\it E}_{a}", "meV", default_min=0.0),
     "D": ParamInfo("D", "D", "D", r"$D$", r"{\it D}", "MHz", default_min=0.0),
-    "nu": ParamInfo("nu", "nu", "ν", r"$\nu$", r"\nu", "MHz", default_min=0.0),
+    "nu": ParamInfo("nu", "nu", "ν", r"$\nu$", r"\nu", "µs⁻¹", default_min=0.0),
     "m": ParamInfo("m", "m", "m", r"$m$", r"{\it m}"),
     "f": ParamInfo("f", "f", "f", r"$f$", r"{\it f}", "µs⁻¹", default_min=0.0),
     "D_2D": ParamInfo(

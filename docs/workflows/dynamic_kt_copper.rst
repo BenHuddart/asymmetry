@@ -196,7 +196,7 @@ exponential :math:`\exp(-2\Delta^2 t/\nu)`. The rate :math:`\nu` *is* the muon
 hop rate, so fitting it at each temperature is the measurement.
 
 In **Fit → Single**, use ``DynamicGaussianKT + Constant``. The parameters are the amplitude ``A_1`` (%), the static width ``Delta``
-(:math:`\mu\mathrm{s}^{-1}`), the fluctuation rate ``nu`` (MHz), a longitudinal
+(:math:`\mu\mathrm{s}^{-1}`), the fluctuation rate ``nu`` (µs⁻¹), a longitudinal
 field ``B_L`` (G) held at zero, and the background ``A_bg`` (%). Two settings
 matter:
 
@@ -223,7 +223,7 @@ matter:
      - 0.37
      - **fixed**
      - Static Gaussian width, from the low-:math:`T` reference
-   * - ``nu`` (MHz)
+   * - ``nu`` (µs⁻¹)
      - 1.0
      - free
      - Field-fluctuation / hop rate — the quantity of interest
@@ -264,17 +264,17 @@ the quantities the **Fit** panel calls ``A_1`` and ``A_bg``.
    result = FitEngine().fit(ds, model.function, params)
 
    fitted = {p.name: p.value for p in result.parameters}
-   print(round(fitted["nu"], 2))                       # demonstration: 2.40 MHz
+   print(round(fitted["nu"], 2))                       # demonstration: 2.40 µs^-1
 
 The fit converges with :math:`A_0 \approx 21.7\,\%` and
 
 .. math::
 
-   \nu \approx 2.40\;\mathrm{MHz} \quad (\text{reduced } \chi^2 \approx 0.94),
+   \nu \approx 2.40\;\mu\mathrm{s}^{-1} \quad (\text{reduced } \chi^2 \approx 0.94),
 
 a clear sign the muon is hopping rapidly at 200 K. Releasing :math:`\Delta` lands
 at :math:`\Delta \approx 0.31\;\mu\mathrm{s}^{-1}`,
-:math:`\nu \approx 1.6\;\mathrm{MHz}` at the *same* :math:`\chi^2` — the
+:math:`\nu \approx 1.6\;\mu\mathrm{s}^{-1}` at the *same* :math:`\chi^2` — the
 :math:`\Delta`–:math:`\nu` degeneracy that motivates holding :math:`\Delta`
 fixed.
 
@@ -298,7 +298,7 @@ remaining parameters **Local** and use **Bounds** to enter their limits.
    * - ``Delta`` (µs⁻¹)
      - 0.38
      - 0.1 to 0.8
-   * - ``nu`` (MHz)
+   * - ``nu`` (µs⁻¹)
      - 0.05
      - 0 to 20
    * - ``A_bg`` (%)
@@ -309,7 +309,7 @@ Under **Seeding**, choose **Chain from previous run** and click **Run
 series** to fit in temperature order. Check the sensitivity to ``Delta``
 using the fixed-width fit above.
 
-Open **View → Show Fit Parameters** and plot ``ν (MHz)`` against
+Open **View → Show Fit Parameters** and plot ``ν (µs⁻¹)`` against
 ``𝑇 (K)``. On the rate card, use **Fit…** to fit ``Arrhenius + Constant``
 over 90–200 K, with **Column (stabilised errors)** under **Errors**.
 Read the activation energy from the fitted ``Ea`` parameter in meV.
@@ -324,9 +324,9 @@ Read the activation energy from the fitted ``Ea`` parameter in meV.
 
    The :math:`\nu(T)` trend in the parameter-trending panel, with the **log**
    toggle on the :math:`\nu` axis enabled so the two-decade span reads in one
-   frame. The rate falls from :math:`\approx 0.10` MHz at ~5 K to a **minimum**
-   of :math:`\approx 0.02` MHz near 60 K — the mobility minimum — and then climbs
-   steeply to :math:`\approx 2.3` MHz at 200 K. The blue curve is the
+   frame. The rate falls from :math:`\approx 0.10` µs⁻¹ at ~5 K to a **minimum**
+   of :math:`\approx 0.02` µs⁻¹ near 60 K — the mobility minimum — and then climbs
+   steeply to :math:`\approx 2.3` µs⁻¹ at 200 K. The blue curve is the
    ``Arrhenius + Constant`` fit to the rates against temperature over
    90–200 K. Its fitted ``Ea`` is about 74 meV. The logarithmic y axis
    is for display.
@@ -344,8 +344,8 @@ about 62 meV over a slightly different window.
    **The low-temperature upturn is resolved but not fully mapped.** There is only
    one sub-40 K zero-field run per instrument (EMU ``20887`` at ~5 K) and no
    sub-kelvin data, so the mobility *minimum* is clear — the ~5 K rate
-   (:math:`\approx 0.10` MHz) sits well above the ~60 K minimum
-   (:math:`\approx 0.02` MHz) — but the full coherent-tunnelling upturn that
+   (:math:`\approx 0.10` µs⁻¹) sits well above the ~60 K minimum
+   (:math:`\approx 0.02` µs⁻¹) — but the full coherent-tunnelling upturn that
    Luke *et al.* traced below ~1 K is out of range. Read the low-T side as
    "minimum plus a single elevated point", not as a complete quantum-diffusion
    curve.
@@ -355,8 +355,8 @@ Cross-check: the transverse-field Abragam line shape
 
 The same hop rate can be measured a second, independent way, in transverse
 field. Applying a field perpendicular to the initial muon spin makes the muons
-precess at their Larmor frequency :math:`f = \gamma_\mu B`
-(:math:`\gamma_\mu = 135.5` MHz T⁻¹); the nuclear-dipolar dephasing then shows up
+precess at their Larmor frequency :math:`f = (\gamma_\mu / 2\pi) B`
+(:math:`\gamma_\mu / (2\pi) = 135.539` MHz T⁻¹); the nuclear-dipolar dephasing then shows up
 as a *damping envelope* on the precession. As the muon starts to hop, that
 envelope changes shape — Gaussian at low temperature where the field is static,
 crossing over to exponential at high temperature as motion narrows it. The
@@ -380,7 +380,7 @@ components, so the composite collapses to a single amplitude
    :align: center
    :alt: Abragam fit to the EMU 100 G transverse-field copper run 20885 at 100 K,
       showing about eight precession cycles over 0–6 µs under a decaying
-      envelope, with the red fit overlay and Δ = 0.385 µs⁻¹, ν = 0.267 MHz in
+      envelope, with the red fit overlay and Δ = 0.385 µs⁻¹, ν = 0.267 µs⁻¹ in
       the parameters table.
 
    The ``Oscillatory × Abragam + Constant`` fit to the EMU 100 G transverse-field
@@ -388,7 +388,7 @@ components, so the composite collapses to a single amplitude
    its damping envelope are both resolved. The **PARAMETERS** table reports
    :math:`f = 1.395` MHz (near the expected Larmor frequency at 100 G),
    :math:`\varphi = 0.22` rad, a width :math:`\Delta = 0.385` µs⁻¹, and a hop
-   rate :math:`\nu = 0.267` MHz. The **χ²ᵣ** indicator beside **Fit** shows
+   rate :math:`\nu = 0.267` µs⁻¹. The **χ²ᵣ** indicator beside **Fit** shows
    1.12. The fitted width cross-checks the zero-field static width to within
    a few percent — the same nuclear-dipolar distribution, seen in a different
    geometry — and the transverse-field hop rate is consistent with the ZF
@@ -473,7 +473,7 @@ Assumptions and limitations
   drifts lower (motional narrowing), which is expected but also a reminder that
   the fixed value is an approximation there.
 
-- **The activation energy is window-dependent.** :math:`E_a \approx 73` meV comes
+- **The activation energy is window-dependent.** :math:`E_a \approx 74` meV comes
   from an Arrhenius fit to the :math:`T \ge 90` K branch; a different low-T cut-off
   shifts it by several meV (WiMDA obtained ~62 meV over a nearby
   window). Quote it with the fit window, not as a hard number, and note the
@@ -490,10 +490,12 @@ Assumptions and limitations
   uncertainties. The scan also rides a sloping baseline, so a **Linear**
   baseline must be fitted before the dip depth is meaningful.
 
-- **ν units carry a 2π ambiguity.** Fluctuation rates in the Kubo–Toyabe and
-  Abragam parameterisations are variously quoted in MHz or in angular µs⁻¹, which
-  differ by :math:`2\pi`. The values here follow the program's convention as
-  displayed; do not assume a conversion when comparing across sources.
+- **ν units differ across conventions.** In Asymmetry's time-domain
+  Kubo–Toyabe and Abragam components, :math:`\nu = 1/\tau_c` is an inverse
+  correlation time in µs⁻¹ (whereas some literature labels the same numerical
+  value "MHz" or defines a cyclic frequency differing by :math:`2\pi`, and the
+  parameter-trending ``Redfield`` component uses cyclic MHz). Check the
+  definition before comparing numbers across sources.
 
 References
 ----------
@@ -504,7 +506,7 @@ References
 - R\. Kubo and T. Toyabe, in *Magnetic Resonance and Relaxation*, edited by
   R\. Blinc (North-Holland, Amsterdam, 1967), p. 810 — the original Kubo–Toyabe
   zero-field relaxation function.
-- A\. Abragam, *The Principles of Nuclear Magnetism* (Oxford University Press,
+- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press,
   Oxford, 1961) — the Gaussian-to-exponential crossover envelope used on the
   transverse-field line shape.
 - G\. M. Luke, J. H. Brewer, S. R. Kreitzman, D. R. Noakes, M. Celio, R. Kadono,

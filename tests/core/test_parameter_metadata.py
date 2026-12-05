@@ -177,11 +177,61 @@ def test_composite_model_propagates_indexed_param_info() -> None:
 
 def test_parameter_composite_model_keeps_component_specific_units() -> None:
     model = ParameterCompositeModel(["DiffusionLF_2D"], operators=[])
-    assert model.param_info["A"].unit == "MHz"
+    assert model.param_info["A"].unit == "rad µs⁻¹"
 
     indexed = ParameterCompositeModel(["DiffusionLF_2D", "DiffusionLF_3D"], operators=["+"])
-    assert indexed.param_info["A_1"].unit == "MHz"
-    assert indexed.param_info["A_2"].unit == "MHz"
+    assert indexed.param_info["A_1"].unit == "rad µs⁻¹"
+    assert indexed.param_info["A_2"].unit == "rad µs⁻¹"
+
+
+def test_diffusion_and_ballistic_lf_coupling_unit_is_rad_per_us() -> None:
+    for name in (
+        "DiffusionLF_1D",
+        "DiffusionLF_2D",
+        "DiffusionLF_3D",
+        "BallisticLF_1D",
+        "BallisticLF_2D",
+        "BallisticLF_3D",
+    ):
+        comp = PARAMETER_MODEL_COMPONENTS[name]
+        assert comp.param_info["A"].unit == "rad µs⁻¹", name
+
+
+def test_nu_unit_distinguishes_time_domain_from_redfield_and_critical() -> None:
+    assert get_param_info("nu").unit == "µs⁻¹"
+    for name in (
+        "DynamicGaussianKT",
+        "DynamicLorentzianKT",
+        "Keren",
+        "Abragam",
+        "DynamicFmuF",
+    ):
+        assert COMPONENTS[name].param_info["nu"].unit == "µs⁻¹", name
+    assert PARAMETER_MODEL_COMPONENTS["Redfield"].param_info["nu"].unit == "MHz"
+    assert PARAMETER_MODEL_COMPONENTS["CriticalDivergence"].param_info["nu"].unit == "dimensionless"
+
+
+def test_abragam_supports_tf_as_well_as_zf_and_lf() -> None:
+    from asymmetry.core.fitting.component_tags import FieldGeometry
+
+    assert COMPONENTS["Abragam"].field_geometries == frozenset(
+        {FieldGeometry.ZF, FieldGeometry.TF, FieldGeometry.LF}
+    )
+
+
+def test_latex_equations_respect_angular_gyromagnetic_and_aniso_muonium_conventions() -> None:
+    for name in ("OscillatoryField", "VortexLattice", "VortexLatticePowder"):
+        eq = COMPONENTS[name].latex_equation
+        assert r"2\pi" not in eq, (name, eq)
+        assert r"\gamma_\mu" in eq, (name, eq)
+
+    assert r"2\pi A_\mu" in COMPONENTS["MuoniumTF"].latex_equation
+    assert r"2\pi A_{\mathrm{hf}}" in PARAMETER_MODEL_COMPONENTS["MuRepolarisation"].latex_equation
+
+    aniso_eq = COMPONENTS["MuoniumHighTFAniso"].latex_equation
+    assert r"\nu_{12}(\theta)" in aniso_eq
+    assert r"\nu_{34}(\theta)" in aniso_eq
+    assert r"\frac{d}{2}" not in aniso_eq
 
 
 def test_get_param_info_free_text_name_stays_out_of_mathtext() -> None:

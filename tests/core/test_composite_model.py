@@ -670,7 +670,7 @@ def test_lhs_additive_group_with_constant_suppresses_rhs_amplitude() -> None:
     assert "A_3" not in model.param_names
 
     formula = model.formula_string()
-    assert "(A_1*exp(-(sigma*t)^2) + A_bg) * cos(2*pi*gamma_mu*field*t + phase)" in formula
+    assert "(A_1*exp(-(sigma*t)^2) + A_bg) * cos(gamma_mu*field*t + phase)" in formula
 
 
 def test_lhs_additive_group_suppresses_rhs_constant_amplitude() -> None:

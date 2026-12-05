@@ -6,9 +6,11 @@ Kubo–Toyabe
 The Kubo–Toyabe family describes depolarisation by a random *static* (or
 stochastically fluctuating) distribution of local fields, with the
 characteristic zero-field dip and :math:`1/3` tail. The notation follows
-Chapter 5 of Blundell, De Renzi, Lancaster and Pratt: the Gaussian width is
+Chapter 5 of Blundell, De Renzi, Lancaster, and Pratt: the Gaussian width is
 :math:`\Delta` (μs⁻¹), the Lorentzian half-width :math:`a_L` (μs⁻¹), the
-fluctuation (hop) rate :math:`\nu` (MHz ≡ μs⁻¹), and the applied longitudinal
+fluctuation (hop) rate :math:`\nu = 1/\tau_c` (μs⁻¹ — an inverse correlation
+time, distinct from cyclic frequency in MHz; note that the parameter-trending
+``Redfield`` model instead uses cyclic MHz), and the applied longitudinal
 field :math:`B_L` (Gauss). Two useful limits for dynamic Gaussian KT are:
 
 - :math:`\nu \to 0` recovers the static function (with its zero-field
@@ -196,6 +198,8 @@ A standalone ``LFKuboToyabe`` model is available in the ``MODELS`` registry.
 
 - R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and
   R\. Kubo, Phys. Rev. B **20**, 850 (1979).
+- R\. Kubo, Hyperfine Interact. **8**, 731 (1981).
+- C\. Boekema *et al.*, Phys. Rev. B **26**, 2341 (1982).
 - A\. D. Hillier and R. Cywinski, Appl. Magn. Reson. **13**, 95 (1997).
 
 .. _fit-dynamic-gaussian-kt:
@@ -207,7 +211,7 @@ DynamicGaussianKT
    :alt: Synthetic Gaussian strong-collision rate sweep at the illustrative Gaussian-field width
    :width: 100%
 
-*An imposed rate sweep at Δ = 0.39 μs⁻¹: ν = 0, 0.1, 0.5, 2, and 20 MHz.
+*An imposed rate sweep at Δ = 0.39 μs⁻¹: ν = 0, 0.1, 0.5, 2, and 20 μs⁻¹.
 Intermediate fluctuations relax the tail; fast fluctuations narrow the decay.
 These rates illustrate the model, rather than measured diffusion in any material.*
 
@@ -237,7 +241,7 @@ Name       Symbol           Unit   Description
 =========  ===============  =====  ===========================================
 ``A``      :math:`A`        %      Component asymmetry amplitude.
 ``Delta``  :math:`\Delta`   μs⁻¹   Static Gaussian field-distribution width.
-``nu``     :math:`\nu`      MHz    Fluctuation (hop) rate.
+``nu``     :math:`\nu`      μs⁻¹   Fluctuation (hop) rate.
 ``B_L``    :math:`B_L`      G      Applied longitudinal field.
 =========  ===============  =====  ===========================================
 
@@ -279,6 +283,8 @@ convergence or statistical coverage.
 
 - R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and
   R\. Kubo, Phys. Rev. B **20**, 850 (1979).
+- R\. Kubo, Hyperfine Interact. **8**, 731 (1981).
+- C\. Boekema *et al.*, Phys. Rev. B **26**, 2341 (1982).
 
 .. _fit-dynamic-lorentzian-kt:
 
@@ -360,7 +366,7 @@ Name       Symbol           Unit   Description
 =========  ===============  =====  ===========================================
 ``A``      :math:`A`        %      Component asymmetry amplitude.
 ``a_L``    :math:`a_L`      μs⁻¹   Lorentzian field-distribution half-width.
-``nu``     :math:`\nu`      MHz    Fluctuation (hop) rate.
+``nu``     :math:`\nu`      μs⁻¹   Fluctuation (hop) rate.
 ``B_L``    :math:`B_L`      G      Applied longitudinal field.
 =========  ===============  =====  ===========================================
 

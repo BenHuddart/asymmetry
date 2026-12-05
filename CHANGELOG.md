@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Relabel time-domain fluctuation rates (`nu`) as `µs⁻¹` (keeping `Redfield` in cyclic `MHz`) and
+  `DiffusionLF_*`/`BallisticLF_*` coupling `A` as `rad µs⁻¹`, tag `Abragam` for transverse-field
+  fits, and fix gyromagnetic `2π` parity, displayed model equations, physics notes, and citations
+  across the fit-function documentation.
+
 - Report `{n} bins used` for unpacked **Decay balance** and **Count ratio ΣF/ΣB** calibrations
   (reserving `{n} packed bins used` for **Diamagnetic**) and complete data-reduction equations and comparisons.
 

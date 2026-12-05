@@ -83,7 +83,7 @@ asymmetry, disorder, or anisotropic powder geometry.
 
 Both helpers operate elementwise on scalar and array inputs. For positive
 finite inputs, the London relation gives :math:`\sigma\propto\lambda^{-2}`
-[5, Eq. (11)]. Zero width maps to :math:`\lambda=+\infty`, and that depth
+([5]_, Eq. (11)). Zero width maps to :math:`\lambda=+\infty`, and that depth
 maps back to zero width. NaN inputs remain NaN. Negative or infinite widths
 and zero or negative depths, including :math:`-\infty`, are outside the
 conversion domain and give NaN at the corresponding positions. Extremely
@@ -133,7 +133,7 @@ or the quadrature convention
 
 The quadrature form is motivated when superconducting and non-superconducting
 linewidth channels are treated as statistically independent Gaussian
-contributions to the field-distribution second moment [3].
+contributions to the field-distribution second moment [3]_.
 
 The gap is factorised as
 
@@ -167,7 +167,7 @@ basis; they do not establish a pairing symmetry from a fit alone.
 ``SC_NonmonotonicD`` defines
 :math:`g_\beta=\beta\cos2\phi+(1-\beta)\cos6\phi`, with the declared
 :math:`a=4/3` temperature interpolation. The example on p. 5 of Prozorov and
-Giannetta [1] prints :math:`1.43\cos2\phi+0.43\cos6\phi`, gap ratio 1.19
+Giannetta [1]_ prints :math:`1.43\cos2\phi+0.43\cos6\phi`, gap ratio 1.19
 and :math:`a=0.38`. The literal printed angular expression equals :math:`1.86g_\beta` at
 :math:`\beta=1.43/1.86`. Matching that complete example would require a gap
 coefficient scaled by 1.86 and :math:`a=1.86^2\times0.38=1.314648`;
@@ -216,7 +216,7 @@ Model selection at a glance
    * - ``SC_TwoGap_SS``
      - Two nodeless gaps
      - Curvature from two energy scales
-     - MgB2-style multiband superconductivity [2]
+     - MgB2-style multiband superconductivity [2]_
    * - ``SC_TwoGap_SD``
      - Mixed nodal and nodeless
      - Interpolates between s and d signatures
@@ -224,7 +224,7 @@ Model selection at a glance
 
 .. dropdown:: Mathematical detail: the normalised superfluid-density integral
 
-   The semiclassical response tensor form used in the literature is [1]
+   The semiclassical response tensor form used in the literature is [1]_
 
    .. math::
 
@@ -256,14 +256,14 @@ Model selection at a glance
    symmetry.
 
    For isotropic s-wave-derived channels, the reduced gap uses the
-   Carrington-Manzano interpolation [2]
+   Carrington-Manzano interpolation [2]_
 
    .. math::
 
        \delta_{CM}(t)=\tanh\left(1.82[1.018(1/t-1)]^{0.51}\right),\quad t=T/T_c,
 
    while models with tabulated symmetry-dependent weak-coupling shape factors
-   use the generalised Gross-style form discussed in the review literature [1]
+   use the generalised Gross-style form discussed in the review literature [1]_
 
    .. math::
 
@@ -309,7 +309,7 @@ Isotropic s-wave
    g(\phi)=1,\qquad \Delta_0(0)/(k_B T_c)\approx 1.764.
 
 Use when low-T behaviour is exponentially activated and no nodal signatures are
-required [1].
+required [1]_.
 
 .. autofunction:: asymmetry.core.fitting.sc.models.rho_s_wave
    :noindex:
@@ -325,7 +325,7 @@ d_{x^2-y^2} d-wave
    g(\phi)=\cos(2\phi),\qquad \Delta_0(0)/(k_B T_c)\approx 2.14.
 
 Use when line nodes are physically expected (for example cuprate-like systems)
-and low-T data are inconsistent with activated behaviour [1].
+and low-T data are inconsistent with activated behaviour [1]_.
 
 .. autofunction:: asymmetry.core.fitting.sc.models.rho_d_wave
    :noindex:
@@ -360,7 +360,7 @@ s+g anisotropic singlet
    g(\theta,\phi)=\frac{1-\sin^4\theta\cos(4\phi)}{2}.
 
 Use when strong anisotropy is indicated but pure
-:math:`d_{x^2-y^2}` does not capture the observed shape [1].
+:math:`d_{x^2-y^2}` does not capture the observed shape [1]_.
 
 .. autofunction:: asymmetry.core.fitting.sc.models.rho_s_plus_g
    :noindex:
@@ -379,7 +379,7 @@ This component compares a defined mixture of second and sixth angular
 harmonics. Nodes and extrema depend on β; the default β=0.8 is monotonic
 between an antinode and the adjacent node. The name does not establish a
 nonmonotonic material gap. See :ref:`derived-sc-definitions` for the basis
-normalisation and temperature-interpolation limits of comparison with [1].
+normalisation and temperature-interpolation limits of comparison with [1]_.
 
 .. autofunction:: asymmetry.core.fitting.sc.models.rho_nonmonotonic_d
    :noindex:
@@ -393,7 +393,7 @@ Extended s-wave
 The extended-s channel is implemented from the :math:`\cos(2\phi)` basis
 (:math:`\cos(2\phi)` or :math:`|\cos(2\phi)|`) and uses the generalised
 weak-coupling reduced-gap form with :math:`a=4/3`, consistent with the same
-angular basis used for the d-wave tabulation in Ref. [1].
+angular basis used for the d-wave tabulation in Ref. [1]_.
 
 .. autofunction:: asymmetry.core.fitting.sc.models.rho_extended_s
    :noindex:
@@ -422,7 +422,8 @@ reduced-gap law with that value.
 MgB2-style two-gap weighted sums
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The standard multiband weighted-sum form is [2]
+The standard multiband weighted-sum form [2]_, also widely used in
+iron-pnictide penetration-depth studies [4]_, is
 
 .. math::
 
@@ -472,7 +473,7 @@ The models above fit the line width as a function of **temperature** at fixed
 field. The complementary measurement sweeps the **applied field** at fixed
 (low) temperature: in a type-II superconductor the vortex-lattice
 field-distribution second moment depends on field through Brandt's
-Ginzburg-Landau result [5], and fitting it yields the absolute penetration
+Ginzburg-Landau result [5]_, and fitting it yields the absolute penetration
 depth :math:`\lambda` and the upper critical field :math:`B_{c2}` directly.
 
 For an ideal triangular flux-line lattice (:math:`\kappa \gg 1`) the
@@ -488,8 +489,8 @@ field-independent London limit (the :math:`b\to 0` maximum, the same scale used
 by :func:`asymmetry.core.fitting.sc.constants.lambda_nm_to_sigma_us`). The
 field factor is normalised so that :math:`\sigma(b\to0)=\sigma_0(\lambda)` and
 :math:`\sigma(b\ge1)=0`. Equivalently, in the commonly cited single-crystal
-form, :math:`\sigma\,[\mu s^{-1}] \approx 4.85\times10^{4}\,(1-b)[1+1.21
-(1-\sqrt{b})^3]\,\lambda^{-2}\,[\mathrm{nm}^{-2}]` [6].
+form, :math:`\sigma\,[\mu s^{-1}] \approx 4.86\times10^{4}\,(1-b)[1+1.21
+(1-\sqrt{b})^3]\,\lambda^{-2}\,[\mathrm{nm}^{-2}]` [6]_.
 
 Here :math:`\sigma=\sigma_2`, so the field width is
 :math:`B_{\mathrm{rms}}=\sigma_2/\gamma_\mu=\sqrt{2}\sigma_G/\gamma_\mu`.
@@ -497,7 +498,7 @@ Convert a time-domain ``Gaussian`` width using the :ref:`width convention
 <sc-width-convention>` before fitting a Brandt field model. An optional
 field-independent nuclear/background channel ``sigma_bg``
 adds in quadrature, :math:`\sigma=\sqrt{\sigma_{VL}^2+\sigma_{bg}^2}` (Pratt
-*et al.* Eq. (2) [6]).
+*et al.* Eq. (2) [6]_).
 
 These are **field-scope** components (they appear for field-trend fits, not
 temperature trends). ``x`` is the applied field in **gauss**; ``Bc2`` is a
@@ -514,7 +515,7 @@ keeps the optimiser away from the singularity of :math:`\lambda^{-2}` at zero.
 ``SC_Brandt_VortexLattice_Powder``
    Polycrystalline variant applying the :math:`3^{1/4}` ab-plane powder
    average (so the line width is the single-crystal value divided by
-   :math:`\sqrt{3}`, Pratt Eq. (3) [6]). Use this for powder samples — a
+   :math:`\sqrt{3}`, Pratt Eq. (3) [6]_). Use this for powder samples — a
    single-crystal fit of powder data under-estimates :math:`\lambda_{ab}` by a
    factor :math:`3^{1/4}=1.316`.
 
@@ -613,7 +614,7 @@ the ``description`` field. Parameter-level helper text is provided by
 Numerical evaluation of the thermal kernel
 ------------------------------------------
 
-The thermal response in Prozorov and Giannetta [1], Eq. (16), can be evaluated
+The thermal response in Prozorov and Giannetta [1]_, Eq. (16), can be evaluated
 without the density-of-states endpoint singularity. With
 :math:`u=\sqrt{E^2-\Delta^2}/(k_BT)` and :math:`d=\Delta/(k_BT)`, its integral
 is
@@ -649,7 +650,7 @@ Independent adaptive integration and a modified-Bessel series verify the
 thermal kernel across :math:`0\le d\le80`. The zero-gap value is
 :math:`I(0)=-1/2`. The small-gap limit is
 :math:`\rho_s/d^2\to7\zeta(3)/(4\pi^2)`; the low-temperature leading term is
-:math:`1-\rho_s\sim\sqrt{2\pi d}e^{-d}` [1], Eq. (20).
+:math:`1-\rho_s\sim\sqrt{2\pi d}e^{-d}` [1]_, Eq. (20).
 The default s-wave curve agrees with independent integration of its stated
 Carrington–Manzano gap interpolation to :math:`10^{-10}` on the tested grid.
 This verifies evaluation of the interpolation; its physical approximation is
@@ -740,18 +741,18 @@ Example: Fit sigma(T) with an s-wave model
 References
 ----------
 
-[1] R. Prozorov and R. W. Giannetta, Supercond. Sci. Technol. **19**, R41 (2006).
+.. [1] R\. Prozorov and R. W. Giannetta, Supercond. Sci. Technol. **19**, R41 (2006).
 
-[2] A. Carrington and F. Manzano, Physica C **385**, 205 (2003).
+.. [2] A\. Carrington and F. Manzano, Physica C **385**, 205 (2003).
 
-[3] J. E. Sonier, J. H. Brewer, and R. F. Kiefl, Rev. Mod. Phys. **72**, 769 (2000).
+.. [3] J\. E. Sonier, J. H. Brewer, and R. F. Kiefl, Rev. Mod. Phys. **72**, 769 (2000).
 
-[4] R. Prozorov, M. A. Tanatar, R. T. Gordon, C. Martin, H. Kim, V. G. Kogan,
-N\. Ni, M. E. Tillman, S. L. Bud'ko, and P. C. Canfield, Physica C **469**, 582
-(2009).
+.. [4] R\. Prozorov, M. A. Tanatar, R. T. Gordon, C. Martin, H. Kim, V. G. Kogan,
+   N\. Ni, M. E. Tillman, S. L. Bud'ko, and P. C. Canfield, Physica C **469**, 582
+   (2009).
 
-[5] E. H. Brandt, Phys. Rev. B **37**, 2349 (1988); Phys. Rev. B **68**, 054506 (2003).
+.. [5] E\. H. Brandt, Phys. Rev. B **37**, 2349 (1988); Phys. Rev. B **68**, 054506 (2003).
 
-[6] F. L. Pratt, P. J. Baker, S. J. Blundell, T. Lancaster, H. J. Lewtas,
-P\. Adamson, M. J. Pitcher, D. R. Parker, and S. J. Clarke, Phys. Rev. B **79**,
-052508 (2009).
+.. [6] F\. L. Pratt, P. J. Baker, S. J. Blundell, T. Lancaster, H. J. Lewtas,
+   P\. Adamson, M. J. Pitcher, D. R. Parker, and S. J. Clarke, Phys. Rev. B **79**,
+   052508 (2009).

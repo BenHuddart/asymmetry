@@ -192,7 +192,7 @@ def test_the_strip_traces_every_local_parameter_of_a_and_b(qapp, hopping) -> Non
     )
 
     assert not strip.isHidden() and panel._trend_canvas.isHidden()
-    assert [axes.get_title(loc="left") for axes in strip.figure.axes] == ["ν (MHz) — trend 0.99"]
+    assert [axes.get_title(loc="left") for axes in strip.figure.axes] == ["ν (µs⁻¹) — trend 0.99"]
     assert strip.figure.axes[0].get_xlabel() == "Temperature (K)"
     (trace,) = strip._traces
     (a_series,) = trace.series
@@ -202,7 +202,7 @@ def test_the_strip_traces_every_local_parameter_of_a_and_b(qapp, hopping) -> Non
     assert np.flatnonzero(a_series.exempt).tolist() == [2, 7]
     assert strip.findChild(type(panel._caption)).text() == EXEMPT_LEGEND
     assert trace.tooltip.splitlines()[:2] == [
-        "ν (MHz)",
+        "ν (µs⁻¹)",
         f"A: trend quality {a_series.quality.quality:.2f} = "
         f"determined share {a_series.quality.determined:.0%} × "
         f"signal {a_series.quality.signal:.2f} × "

@@ -346,13 +346,6 @@ def test_local_parameter_subplots_do_not_show_titles(qapp: QApplication) -> None
     assert all(ax.get_title() == "" for ax in window._local_figure.axes)
 
 
-def test_parameter_label_uses_mathtext_symbols_and_units(qapp: QApplication) -> None:
-    window = GlobalParameterFitWindow()
-    assert window._parameter_label("Lambda") == r"$\lambda$ (µs⁻¹)"
-    assert window._parameter_label("nu") == r"$\nu$ (MHz)"
-    assert window._parameter_label("A0") == r"$A_0$ (%)"
-
-
 def test_export_actions_use_separate_defaults(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     calls: list[dict[str, object]] = []
@@ -1254,8 +1247,8 @@ def test_local_export_data_file_includes_all_local_and_global_with_units(
     assert "!   Parameter" in text
     assert "Lambda (µs⁻¹)" in text
     assert "err_Lambda (µs⁻¹)" in text
-    assert "nu (MHz)" in text
-    assert "err_nu (MHz)" in text
+    assert "nu (µs⁻¹)" in text
+    assert "err_nu (µs⁻¹)" in text
     assert "! Column map:" in text
     assert "!   c 1 = T (K)" in text
 

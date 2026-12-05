@@ -100,7 +100,7 @@ from asymmetry.core.fitting.parameter_carry import (
     GroupAmplitude,
     ParameterIdentity,
 )
-from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
+from asymmetry.core.fitting.parameters import ParamInfo, get_param_info, param_info_map
 from asymmetry.core.fitting.sc.lineshape import (
     vortex_lattice_component,
     vortex_lattice_powder_component,
@@ -640,24 +640,20 @@ COMPONENTS: dict[str, ComponentDefinition] = {
     ),
     "OscillatoryField": ComponentDefinition(
         name="OscillatoryField",
-        description="A cos(2 pi gamma_mu B t + phase)",
+        description="A cos(gamma_mu B t + phase)",
         label="Precession in field units",
         use_when="Same, fitted as a field B",
         function=_oscillatory_field_component,
         param_names=["A", "field", "phase"],
         param_defaults={"A": 25.0, "field": 100.0, "phase": 0.0},
-        param_info={
-            "A": get_param_info("A"),
-            "field": get_param_info("field"),
-            "phase": get_param_info("phase"),
-        },
+        param_info=param_info_map(["A", "field", "phase"]),
         param_kinds={
             "A": ParameterKind.AMPLITUDE,
             "field": ParameterKind.FIELD,
             "phase": ParameterKind.PHASE,
         },
-        formula_template="{A}*cos(2*pi*gamma_mu*{field}*t + {phase})",
-        latex_equation=r"A(t) = A \cos(2\pi \gamma_\mu B t + \phi)",
+        formula_template="{A}*cos(gamma_mu*{field}*t + {phase})",
+        latex_equation=r"A(t) = A \cos(\gamma_\mu B t + \phi)",
         category="Oscillation",
         knight_observable="field",
         field_geometries=frozenset({FieldGeometry.ZF, FieldGeometry.TF}),
@@ -675,13 +671,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         function=vortex_lattice_component,
         param_names=["A", "field", "phase", "lambda_ab", "Bc2"],
         param_defaults={"A": 20.0, "field": 100.0, "phase": 0.0, "lambda_ab": 200.0, "Bc2": 10.0},
-        param_info={
-            "A": get_param_info("A"),
-            "field": get_param_info("field"),
-            "phase": get_param_info("phase"),
-            "lambda_ab": get_param_info("lambda_ab"),
-            "Bc2": get_param_info("Bc2"),
-        },
+        param_info=param_info_map(["A", "field", "phase", "lambda_ab", "Bc2"]),
         param_kinds={
             "A": ParameterKind.AMPLITUDE,
             "field": ParameterKind.FIELD,
@@ -689,8 +679,8 @@ COMPONENTS: dict[str, ComponentDefinition] = {
             "lambda_ab": ParameterKind.STATIC_WIDTH,
             "Bc2": ParameterKind.FIELD,
         },
-        formula_template="{A}*Re[exp(i(2*pi*gamma_mu*{field}*t + {phase})) * R_VL(t; {lambda_ab}, {Bc2})]",
-        latex_equation=r"A(t) = A\,\mathrm{Re}\!\left[e^{i(2\pi\gamma_\mu B t + \phi)} R_{VL}(t;\lambda,B_{c2})\right]",
+        formula_template="{A}*Re[exp(i(gamma_mu*{field}*t + {phase})) * R_VL(t; {lambda_ab}, {Bc2})]",
+        latex_equation=r"A(t) = A\,\mathrm{Re}\!\left[e^{i(\gamma_\mu B t + \phi)} R_{VL}(t;\lambda,B_{c2})\right]",
         category="Oscillation",
         fixed_params=("field",),
         field_geometries=frozenset({FieldGeometry.TF}),
@@ -708,13 +698,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         function=vortex_lattice_powder_component,
         param_names=["A", "field", "phase", "lambda_ab", "Bc2"],
         param_defaults={"A": 20.0, "field": 100.0, "phase": 0.0, "lambda_ab": 200.0, "Bc2": 10.0},
-        param_info={
-            "A": get_param_info("A"),
-            "field": get_param_info("field"),
-            "phase": get_param_info("phase"),
-            "lambda_ab": get_param_info("lambda_ab"),
-            "Bc2": get_param_info("Bc2"),
-        },
+        param_info=param_info_map(["A", "field", "phase", "lambda_ab", "Bc2"]),
         param_kinds={
             "A": ParameterKind.AMPLITUDE,
             "field": ParameterKind.FIELD,
@@ -722,8 +706,8 @@ COMPONENTS: dict[str, ComponentDefinition] = {
             "lambda_ab": ParameterKind.STATIC_WIDTH,
             "Bc2": ParameterKind.FIELD,
         },
-        formula_template="{A}*Re[exp(i(2*pi*gamma_mu*{field}*t + {phase})) * R_VL_powder(t; {lambda_ab}, {Bc2})]",
-        latex_equation=r"A(t) = A\,\mathrm{Re}\!\left[e^{i(2\pi\gamma_\mu B t + \phi)} R_{VL}^{\mathrm{pow}}(t;\lambda_{ab},B_{c2})\right]",
+        formula_template="{A}*Re[exp(i(gamma_mu*{field}*t + {phase})) * R_VL_powder(t; {lambda_ab}, {Bc2})]",
+        latex_equation=r"A(t) = A\,\mathrm{Re}\!\left[e^{i(\gamma_\mu B t + \phi)} R_{VL}^{\mathrm{pow}}(t;\lambda_{ab},B_{c2})\right]",
         category="Oscillation",
         fixed_params=("field",),
         field_geometries=frozenset({FieldGeometry.TF}),
@@ -1022,7 +1006,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         latex_equation=(
             r"A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi w_{ij} t + \phi),"
             r"\ \ w_{ij}=E_i-E_j,\ \delta=\frac{x}{\sqrt{1+x^2}},"
-            r"\ x=\frac{(\gamma_e+\gamma_\mu)B}{A_\mu}"
+            r"\ x=\frac{(\gamma_e+\gamma_\mu)B}{2\pi A_\mu}"
         ),
         category="Muonium",
         field_geometries=frozenset({FieldGeometry.TF}),
@@ -1140,13 +1124,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
             "D_mu": 10.0,
             "phase": 0.0,
         },
-        param_info={
-            "A": get_param_info("A"),
-            "field": get_param_info("field"),
-            "A_hf": get_param_info("A_hf"),
-            "D_mu": get_param_info("D_mu"),
-            "phase": get_param_info("phase"),
-        },
+        param_info=param_info_map(["A", "field", "A_hf", "D_mu", "phase"]),
         param_kinds={
             "A": ParameterKind.AMPLITUDE,
             "field": ParameterKind.FIELD,
@@ -1156,9 +1134,9 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         },
         formula_template="{A}*HighTFmuoniumAniso(t; {field}, {A_hf}, {D_mu}, {phase})",
         latex_equation=(
-            r"A(t) = \frac{A}{2}\left\langle\cos\left(2\pi(\nu_{34}+\frac{d}{2})t+\phi\right)"
-            r"+\cos\left(2\pi(\nu_{12}-\frac{d}{2})t+\phi\right)\right\rangle_{\cos\theta},"
-            r"\ d=\frac{D}{2}(3\cos^2\theta-1)"
+            r"A(t) = \frac{A}{2}\left\langle\cos\left(2\pi\nu_{12}(\theta)t+\phi\right)"
+            r"+\cos\left(2\pi\nu_{34}(\theta)t+\phi\right)\right\rangle_{\cos\theta},"
+            r"\ \nu_{12}(\theta)+\nu_{34}(\theta)\approx A_\mu+\frac{D}{2}(3\cos^2\theta-1)"
         ),
         category="Muonium",
         field_geometries=frozenset({FieldGeometry.TF}),
@@ -1436,11 +1414,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         function=_abragam_component,
         param_names=["A", "Delta", "nu"],
         param_defaults={"A": 25.0, "Delta": 0.5, "nu": 1.0},
-        param_info={
-            "A": get_param_info("A"),
-            "Delta": get_param_info("Delta"),
-            "nu": get_param_info("nu"),
-        },
+        param_info=param_info_map(["A", "Delta", "nu"]),
         param_kinds={
             "A": ParameterKind.AMPLITUDE,
             "Delta": ParameterKind.STATIC_WIDTH,
@@ -1451,7 +1425,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
             r"A(t)=A\exp\!\left[-\frac{\Delta^2}{\nu^2}\left(e^{-\nu t}-1+\nu t\right)\right]"
         ),
         category="Relaxation",
-        field_geometries=frozenset({FieldGeometry.ZF, FieldGeometry.LF}),
+        field_geometries=frozenset({FieldGeometry.ZF, FieldGeometry.TF, FieldGeometry.LF}),
         physics_classes=frozenset({PhysicsClass.DYNAMICS, PhysicsClass.GENERIC_RELAXATION}),
         cost=ComputationalCost.CHEAP,
     ),

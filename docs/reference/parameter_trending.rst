@@ -1682,7 +1682,7 @@ References
 1. I\. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker,
    J\. Phys. Chem. B **117**, 13614 (2013).
 2. E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
-   Lecture Notes in Chemistry Vol. 40 (Springer, Berlin, 1988).
+   Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
 
 Compared with other programs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

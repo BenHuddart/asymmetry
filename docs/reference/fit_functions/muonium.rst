@@ -15,7 +15,7 @@ reduced field
 .. math::
 
    x = \frac{B}{B_0}, \qquad
-   B_0 = \frac{A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}
+   B_0 = \frac{2\pi A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}
    \;(\approx 1585\ \mathrm{G\ for\ vacuum\ Mu}),
 
 and the observable transverse-field transitions :math:`\nu_{ij}` carry
@@ -180,7 +180,7 @@ averaged: writing the hyperfine tensor as an isotropic part
 :math:`A_{\mathrm{hf}}` plus an axial (traceless) part :math:`D`, the two
 muon-spin-flip frequencies are obtained for each crystallite orientation by
 **exact diagonalisation of the 4-level Hamiltonian**
-:math:`H = \gamma_e B S_z^e - \gamma_\mu B S_z^\mu + S^e\!\cdot\!A(\theta)\!\cdot\!S^\mu`,
+:math:`H/h = \frac{\gamma_e}{2\pi} B S_z^e - \frac{\gamma_\mu}{2\pi} B S_z^\mu + \mathbf{S}^e\!\cdot\!\mathbf{A}(\theta)\!\cdot\!\mathbf{S}^\mu`,
 batched over a 32-node Gauss–Legendre :math:`\cos\theta` grid. Both lines
 co-shift so that each orientation's pair sum tracks the secular effective
 coupling :math:`A_{\mathrm{eff}}(\theta) = A_{\mathrm{hf}} +

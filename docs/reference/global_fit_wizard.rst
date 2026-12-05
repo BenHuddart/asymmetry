@@ -411,7 +411,7 @@ and can be picked.
 
 Beneath the list, a strip plots every parameter that A leaves local against
 the sweep axis, with its error bars, each plot titled with the parameter and
-its trend quality ("ν (MHz) — trend 0.99"). Hover a plot for the three factors
+its trend quality ("ν (µs⁻¹) — trend 0.99"). Hover a plot for the three factors
 behind the number. B's values are overlaid hollow and dashed, and a parameter
 only B leaves local gets a plot of its own, so pinning the rung below A shows
 directly what sharing one more parameter did to the others. Runs that keep

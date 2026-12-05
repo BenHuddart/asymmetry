@@ -155,23 +155,6 @@ _ERROR_MODE_TOOLTIP = (
     "points themselves. Use it when the trend has no trustworthy error bars."
 )
 
-_PARAM_UNITS = {
-    "f": "us^-1",
-    "A": "MHz",
-    "D": "MHz",
-    "nu": "MHz",
-    "B0": "G",
-    "Bwid": "G",
-    "Tc": "K",
-    "Ea": "meV",
-    "C": "MHz",  # legacy alias used in older saved model-fit states
-    "D_2D": "us^-1",
-    "D_nD": "us^-1",
-    "D_perp": "us^-1",
-    "lambda_BG": "us^-1",
-    "lambda_0D": "us^-1",
-}
-
 # The fixed-degree polynomial family reads as one group in *degree* order
 # (Linear, Quadratic, Cubic, …) rather than scattered alphabetically. Aliasing
 # each to ``Polynomial <n>`` sorts them together, in degree order, at the
@@ -198,9 +181,9 @@ def _base_param_name(name: str) -> str:
 def _format_model_param_label(
     model: ParameterCompositeModel, name: str, x_unit: str | None, y_unit: str | None
 ) -> str:
-    unit = _PARAM_UNITS.get(_base_param_name(name)) or trend_coefficient_axis_unit(
-        model, name, x_unit, y_unit, show_placeholders=True
-    )
+    info = model.param_info.get(name)
+    unit = info.unit if info is not None and info.unit not in (None, "dimensionless") else None
+    unit = unit or trend_coefficient_axis_unit(model, name, x_unit, y_unit, show_placeholders=True)
     return f"{name} [{unit}]" if unit else name
 
 

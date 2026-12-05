@@ -14,6 +14,7 @@ changes, and drops it when the parameter's card goes away.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
@@ -29,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import (
     VERDICT_CHIP_OBJECT_NAME,
@@ -42,11 +44,15 @@ from asymmetry.gui.utils.formatting import (
     format_value_uncertainty,
 )
 
+if TYPE_CHECKING:
+    from asymmetry.core.fitting.parameter_models import ModelFitRange
+
 __all__ = [
     "FitParameterRow",
     "FitRangeResults",
     "FitResults",
     "FitResultsWindow",
+    "parameter_rows_for_range",
 ]
 
 #: The table's columns, in order.
@@ -70,6 +76,27 @@ class FitParameterRow:
     #: uncertainty for.
     error: float | None
     fixed: bool
+
+
+def parameter_rows_for_range(fit_range: ModelFitRange) -> tuple[FitParameterRow, ...]:
+    """Build parameter rows for a solved trend-fit range using model-specific units."""
+    result = fit_range.result
+    free_names = {param.name for param in fit_range.parameters.free_parameters}
+    rows = []
+    for param in result.parameters:
+        info = fit_range.model.param_info.get(param.name, get_param_info(param.name))
+        unit = "" if info.unit in (None, "dimensionless") else info.unit
+        rows.append(
+            FitParameterRow(
+                name=param.name,
+                symbol=info.unicode_label(include_unit=False),
+                unit=unit,
+                value=float(param.value),
+                error=result.uncertainties.get(param.name),
+                fixed=param.name not in free_names,
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: row.fixed))
 
 
 @dataclass(frozen=True)

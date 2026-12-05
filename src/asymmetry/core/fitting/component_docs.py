@@ -615,21 +615,25 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "R. Risch and K. W. Kehr, Phys. Rev. B 46, 5246 (1992).",
         "M. T. F. Telling and S. H. Kilcoyne, J. Phys.: Condens. Matter 19, 026221 (2007).",
     ),
-    "Bessel": ("L. P. Le et al., Phys. Rev. B 48, 7284 (1993).",),
+    "Bessel": (
+        "A. W. Overhauser, Phys. Rev. 128, 1437 (1962).",
+        "L. P. Le et al., Phys. Rev. B 48, 7284 (1993).",
+    ),
     "OverhauserPowder": (
+        "A. W. Overhauser, Phys. Rev. 128, 1437 (1962).",
         "A. T. Savici et al., Phys. Rev. B 66, 014524 (2002).",
         "L. P. Le et al., Phys. Rev. B 48, 7284 (1993).",
-        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).",
+        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. 551, 012005 (2014).",
     ),
     "OverhauserPowderCutoff": (
         "A. Amato et al., Phys. Rev. B 89, 184425 (2014).",
         "P. Dalmas de Réotier et al., Phys. Rev. B 93, 144419 (2016).",
-        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).",
+        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. 551, 012005 (2014).",
     ),
     "OverhauserPowderCentre": (
         "A. Amato et al., Phys. Rev. B 89, 184425 (2014).",
         "P. Dalmas de Réotier et al., Phys. Rev. B 93, 144419 (2016).",
-        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).",
+        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. 551, 012005 (2014).",
     ),
     "HelicalPowder": (
         "A. Amato et al., Phys. Rev. B 89, 184425 (2014).",
@@ -642,10 +646,12 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "(Oxford University Press, Oxford, 2011).",
     ),
     "VortexLattice": (
+        "J. A. T. Barker et al., Phys. Rev. B 98, 104506 (2018).",
         "E. H. Brandt, Phys. Rev. B 68, 054506 (2003).",
         "J. E. Sonier, J. H. Brewer, and R. F. Kiefl, Rev. Mod. Phys. 72, 769 (2000).",
     ),
     "VortexLatticePowder": (
+        "J. A. T. Barker et al., Phys. Rev. B 98, 104506 (2018).",
         "E. H. Brandt, Phys. Rev. B 68, 054506 (2003).",
         "F. L. Pratt et al., Phys. Rev. B 79, 052508 (2009).",
     ),
@@ -669,7 +675,7 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
     ),
     "Keren": ("A. Keren, Phys. Rev. B 50, 10039 (1994).",),
     "Abragam": (
-        "A. Abragam, The Principles of Nuclear Magnetism (Oxford University Press, Oxford, 1961).",
+        "A. Abragam, The Principles of Nuclear Magnetism (Clarendon Press, Oxford, 1961).",
     ),
     "GaussianBroadenedKT": ("D. R. Noakes and G. M. Kalvius, Phys. Rev. B 56, 2352 (1997).",),
     "MuoniumTF": ("B. D. Patterson, Rev. Mod. Phys. 60, 69 (1988).",),
@@ -741,7 +747,7 @@ PARAMETER_MODEL_REFERENCES: dict[str, tuple[str, ...]] = {
         "I. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker, "
         "J. Phys. Chem. B 117, 13614 (2013).",
         "E. Roduner, The Positive Muon as a Probe in Free Radical Chemistry, "
-        "Lecture Notes in Chemistry Vol. 40 (Springer, Berlin, 1988).",
+        "Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).",
     ),
 }
 

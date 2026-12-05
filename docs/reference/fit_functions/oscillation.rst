@@ -149,6 +149,7 @@ Name           Symbol        Unit   Description
 
 **References**
 
+- A\. W. Overhauser, Phys. Rev. **128**, 1437 (1962).
 - L\. P. Le *et al.*, Phys. Rev. B **48**, 7284 (1993).
 
 .. _fit-overhauser-powder:
@@ -190,9 +191,10 @@ from diffraction where possible.
 
 **References**
 
+- A\. W. Overhauser, Phys. Rev. **128**, 1437 (1962).
 - A\. T. Savici *et al.*, Phys. Rev. B **66**, 014524 (2002).
 - L\. P. Le *et al.*, Phys. Rev. B **48**, 7284 (1993).
-- P\. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).
+- P\. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. **551**, 012005 (2014).
 
 .. _fit-overhauser-powder-two-cutoff:
 
@@ -323,7 +325,7 @@ cut-off form.
 
 - A\. Amato *et al.*, Phys. Rev. B **89**, 184425 (2014).
 - P\. Dalmas de Réotier *et al.*, Phys. Rev. B **93**, 144419 (2016).
-- P\. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).
+- P\. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. **551**, 012005 (2014).
 
 .. _fit-helical-powder:
 
@@ -479,7 +481,7 @@ VortexLattice / VortexLatticePowder
 
 .. math::
 
-   A(t) = A\,\mathrm{Re}\!\left[e^{i(2\pi\gamma_\mu B t + \phi)}\,
+   A(t) = A\,\mathrm{Re}\!\left[e^{i(\gamma_\mu B t + \phi)}\,
           R_{VL}(t;\lambda,B_{c2})\right]
 
 Transverse-field precession in the **mixed state of a type-II superconductor**.
@@ -487,7 +489,7 @@ Below :math:`T_c` the muon samples the inhomogeneous field of the flux-line
 lattice, whose distribution :math:`p(B)` is strongly **non-Gaussian** — a sharp
 low-field cutoff, a most-probable field below the mean, and
 a long tail to high field near the vortex cores (a positively skewed line). The
-relaxation :math:`R(t)=\langle e^{i 2\pi\gamma_\mu(B-\bar B)t}\rangle` is the
+relaxation :math:`R(t)=\langle e^{i\gamma_\mu(B-\bar B)t}\rangle` is the
 characteristic function of the *Gaussian-cutoff London* field distribution of an ideal
 triangular lattice. It is an explicit London approximation with a
 Gaussian reciprocal-space core cutoff

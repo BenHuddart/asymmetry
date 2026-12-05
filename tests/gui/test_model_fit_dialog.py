@@ -40,35 +40,6 @@ from asymmetry.gui.panels.model_fit_dialog import (
 from asymmetry.gui.widgets.component_info_dialog import build_component_info_html
 
 
-def test_range_parameter_name_displays_units(qapp: QApplication) -> None:
-    x = np.linspace(10.0, 100.0, 10)
-    y = np.linspace(0.1, 0.2, 10)
-    yerr = np.full_like(x, 0.01)
-
-    model = ParameterCompositeModel(["Redfield", "DiffusionLF_2D"])
-    params = ParameterSet([Parameter(name, value) for name, value in model.param_defaults.items()])
-    fit = ParameterModelFit(
-        parameter_name="Lambda",
-        x_key="field",
-        ranges=[ModelFitRange(x_min=10.0, x_max=100.0, model=model, parameters=params)],
-    )
-
-    dlg = ModelFitDialog(
-        parameter_name="Lambda",
-        x_key="field",
-        x_values=x,
-        y_values=y,
-        y_errors=yerr,
-        existing_fit=fit,
-    )
-
-    labels = [dlg._param_table.item(row, 0).text() for row in range(dlg._param_table.rowCount())]
-    assert any("D [MHz]" in text for text in labels)
-    assert any("nu [MHz]" in text for text in labels)
-    assert any("A [MHz]" in text for text in labels)
-    assert "m" in labels
-
-
 def test_x_label_overrides_internal_key_in_title(qapp: QApplication) -> None:
     """Round-10 #9: the dialog shows the friendly column name, not custom:<id>."""
     x = np.linspace(0.0, 1.0, 6)

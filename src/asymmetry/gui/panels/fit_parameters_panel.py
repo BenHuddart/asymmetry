@@ -177,10 +177,10 @@ from asymmetry.gui.widgets.trend_legend_strip import (
 )
 from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_mask
 from asymmetry.gui.windows.fit_results_window import (
-    FitParameterRow,
     FitRangeResults,
     FitResults,
     FitResultsWindow,
+    parameter_rows_for_range,
 )
 
 #: Resting label of a transform button: the identity lens has no formula to show.
@@ -255,26 +255,6 @@ def _first_solved_range(fit: ParameterModelFit | None) -> ModelFitRange | None:
     if fit is None or not fit.active:
         return None
     return next((r for r in fit.ranges if r.result is not None and r.result.success), None)
-
-
-def _parameter_rows(fit_range: ModelFitRange) -> tuple[FitParameterRow, ...]:
-    """A solved range's parameters, free ones first (``sorted`` is stable)."""
-    result = fit_range.result
-    free_names = {param.name for param in fit_range.parameters.free_parameters}
-    rows = []
-    for param in result.parameters:
-        info = get_param_info(param.name)
-        rows.append(
-            FitParameterRow(
-                name=param.name,
-                symbol=info.unicode_label(include_unit=False),
-                unit=info.unit or "",
-                value=float(param.value),
-                error=result.uncertainties.get(param.name),
-                fixed=param.name not in free_names,
-            )
-        )
-    return tuple(sorted(rows, key=lambda row: row.fixed))
 
 
 def _bound_text(bound: float | None) -> str:
@@ -3647,7 +3627,7 @@ class FitParametersPanel(QWidget):
             lines += [
                 f"{row.symbol} = {format_value_uncertainty(row.value, row.error)}"
                 f"{' ' + row.unit if row.unit else ''}"
-                for row in _parameter_rows(solved)
+                for row in parameter_rows_for_range(solved)
                 if not row.fixed
             ]
             lines.append("Click for the fit results.")
@@ -3687,7 +3667,7 @@ class FitParametersPanel(QWidget):
                     colours=colours,
                     bounds=f"{_bound_text(low)} – {_bound_text(high)}",
                     error_mode=fit_range.result.effective_error_mode or "unknown",
-                    parameters=_parameter_rows(fit_range),
+                    parameters=parameter_rows_for_range(fit_range),
                 )
             )
         return FitResults(

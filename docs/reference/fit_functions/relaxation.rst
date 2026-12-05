@@ -198,13 +198,13 @@ Name       Symbol           Unit   Description
 =========  ===============  =====  ===========================================
 ``A``      :math:`A`        %      Component asymmetry amplitude.
 ``Delta``  :math:`\Delta`   μs⁻¹   Static Gaussian field-distribution width.
-``nu``     :math:`\nu`      MHz    Fluctuation (hop) rate.
+``nu``     :math:`\nu`      μs⁻¹   Fluctuation (hop) rate.
 =========  ===============  =====  ===========================================
 
 **References**
 
-- A\. Abragam, *The Principles of Nuclear Magnetism* (Oxford University
-  Press, Oxford, 1961), Ch. X.
+- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press,
+  Oxford, 1961), Ch. X.
 - M\. Hochbruck and A. Ostermann, Acta Numerica **19**, 209 (2010),
   https://doi.org/10.1017/S0962492910000048.
 
@@ -251,7 +251,7 @@ Name       Symbol           Unit   Description
 =========  ===============  =====  ===========================================
 ``A``      :math:`A`        %      Component asymmetry amplitude.
 ``Delta``  :math:`\Delta`   μs⁻¹   Static Gaussian field-distribution width.
-``nu``     :math:`\nu`      MHz    Fluctuation (hop) rate.
+``nu``     :math:`\nu`      μs⁻¹   Fluctuation (hop) rate.
 ``B_L``    :math:`B_L`      G      Applied longitudinal field.
 =========  ===============  =====  ===========================================
 
