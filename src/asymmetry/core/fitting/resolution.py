@@ -11,8 +11,9 @@ judgement into a library primitive.
 The rule
 --------
 For every *relaxation rate* parameter of a fitted composite model (a parameter
-carrying the ``µs⁻¹`` unit — the inverse characteristic time of its component's
-envelope), the rate must lie inside the window the data can actually resolve:
+carrying the ``µs⁻¹`` unit that sets the inverse characteristic time of its
+component's decay envelope — excluding fluctuation/hop rates such as ``nu``),
+the rate must lie inside the window the data can actually resolve:
 
 * **fast edge** — the 1/e time must span at least ``min_bins_per_e_folding``
   time bins.  Faster than that and the component is absorbed by the first few
@@ -98,6 +99,13 @@ DEFAULT_DELTA_CHI_SQUARED = 1.0
 #: are the components' declared units (``ComponentDefinition.param_info``), so
 #: the diagnostic tracks the component registry rather than a private name list.
 _RATE_UNITS = frozenset({"µs⁻¹", "us^-1", "μs⁻¹"})
+
+#: Local parameter names that carry ``µs⁻¹`` units as a microscopic fluctuation
+#: or hop rate rather than an envelope decay rate.  Unlike an envelope rate λ,
+#: ν → 0 is the resolved quasi-static limit (not degenerate with a flat
+#: baseline) and ν ≫ Δ produces slow motional narrowing (λ_eff ~ 2Δ²/ν, not
+#: sub-bin early-time absorption), so 1/ν is not an envelope 1/e time.
+_FLUCTUATION_RATE_PARAMS = frozenset({"nu"})
 
 #: Component categories that are not relaxation channels: a background carries
 #: no characteristic time, and frequency-domain components are not time-domain
@@ -280,9 +288,10 @@ def _rate_parameters(
 ) -> list[tuple[int, str, str]]:
     """Return ``(component_index, component_name, fitted_parameter_name)`` triples.
 
-    One entry per relaxation-rate parameter of the model.  ``parameters`` filters
-    to the ones actually present in a fitted set; ``None`` reports the model's
-    full complement, which is what a caller sizing a search budget wants.
+    One entry per envelope relaxation-rate parameter of the model (excluding
+    fluctuation/hop rates in ``_FLUCTUATION_RATE_PARAMS``).  ``parameters``
+    filters to the ones actually present in a fitted set; ``None`` reports the
+    model's full complement, which is what a caller sizing a search budget wants.
     """
     found: list[tuple[int, str, str]] = []
     mappings = model.parameter_mapping()
@@ -290,6 +299,8 @@ def _rate_parameters(
         if component.category in _NON_RELAXATION_CATEGORIES:
             continue
         for local_name, fitted_name in mapping.items():
+            if local_name in _FLUCTUATION_RATE_PARAMS:
+                continue
             info = component.param_info.get(local_name)
             unit = getattr(info, "unit", None)
             if unit not in _RATE_UNITS:
@@ -304,14 +315,16 @@ def relaxation_rate_parameter_names(
     model: CompositeModel,
     parameters: ParameterSet | None = None,
 ) -> tuple[str, ...]:
-    """Fitted parameter names that the resolution rule judges, in model order.
+    """Fitted envelope-rate parameter names that the resolution rule judges, in model order.
 
-    Callers that need to know *whether* a candidate has a composite relaxation
-    structure worth judging — the fit wizard gates its per-candidate probe on
-    having at least two, and sizes its seed ladder by the same count — can ask
-    without running the assessment.  With ``parameters=None`` the model's full
-    complement is reported; otherwise the answer is filtered to the names that
-    fitted set actually carries.
+    Excludes fluctuation/hop rates (such as ``nu``) that carry ``µs⁻¹`` units
+    without setting an envelope 1/e decay time.  Callers that need to know
+    *whether* a candidate has a composite relaxation structure worth judging —
+    the fit wizard gates its per-candidate probe on having at least two, and
+    sizes its seed ladder by the same count — can ask without running the
+    assessment.  With ``parameters=None`` the model's full complement is
+    reported; otherwise the answer is filtered to the names that fitted set
+    actually carries.
     """
     return tuple(name for _index, _component, name in _rate_parameters(model, parameters))
 
