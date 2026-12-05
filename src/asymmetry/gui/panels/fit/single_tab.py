@@ -37,12 +37,11 @@ from asymmetry.core.fitting.parameters import (
     Parameter,
     ParameterSet,
 )
-from asymmetry.core.fitting.recipe_inputs import file_parameter_value
 from asymmetry.core.fitting.rrf_offset import (
     UnsupportedRRFComponentError,
     rrf_frequency_offsets,
 )
-from asymmetry.core.fitting.seeding import Seed, SeedContext, seed_parameters
+from asymmetry.core.fitting.seeding import seed_parameters
 from asymmetry.core.fitting.spectral import default_frequency_model
 from asymmetry.core.fitting.strong_collision import EvaluationWorkLimitError
 from asymmetry.core.pull_refit import CapturedPullFit, PullFitInput
@@ -76,6 +75,13 @@ from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 from .carry_forward import CarrySource
 from .result_readout import fit_statistic_text, saved_fit_results_snapshot
 from .saved_fit_catalogue import SavedFitCatalogue, SavedFitEntry
+from .single_binding import (
+    bind_single_tab_dataset,
+    reseed_carried_single_tab,
+    reseed_single_tab,
+    single_tab_seed_context,
+    update_single_tab_dataset,
+)
 from .tab_base import (
     USER,
     FitParameterTable,
@@ -634,17 +640,11 @@ class SingleFitTab(FitTabBase):
 
     def set_dataset(self, dataset: MuonDataset | None) -> None:
         """Bind fit data and drop execution. The host decides how to seed the form."""
-        self._current_dataset = dataset
-        self._last_fit_result = self._pull_fit_input = None
-        self._show_fit_verdict(None)
-        self._has_recorded_fit = False
-        enabled = dataset is not None and (not self._fit_blocked)
-        self._fit_btn.setEnabled(enabled)
-        self._preview_btn.setEnabled(enabled)
-        self._fit_wizard_btn.setEnabled(enabled and self._domain == "time")
-        self._update_card_actions()
-        self._records_new_fit = False
-        self.refresh_saved_fits()
+        bind_single_tab_dataset(self, dataset)
+
+    def update_bound_dataset(self, dataset: MuonDataset) -> None:
+        """Replace the bound fit crop in place while keeping the visible form."""
+        update_single_tab_dataset(self, dataset)
 
     def set_has_recorded_fit(self, has_fit: bool) -> None:
         """Allow a persisted fit to be added to a series without needing an execution."""
@@ -742,39 +742,13 @@ class SingleFitTab(FitTabBase):
             return
         self._cache_wizard_analysis(recommendation, signature=signature, log_text=log_text)
 
-    def _seed_context(self, *, from_record: bool = True) -> SeedContext:
-        """Use run metadata, omitting record-dependent seeds while replaying a state."""
-        return SeedContext(
-            dataset=self._current_dataset if from_record else None,
-            field_gauss=file_parameter_value(self._current_dataset, "field"),
-            domain=self._domain,
-        )
-
-    def _seeds_for_current_data(self) -> dict[str, Seed]:
-        """Return :func:`seed_parameters` for the active model and bound record."""
-        return seed_parameters(self._composite_model, self._seed_context())
-
     def reseed(self) -> None:
-        """Re-seed the parameter table for the record now bound to this tab.
-
-        Every value that is still a seed follows the new record; every value
-        the user typed, fitted or restored stays put.
-        """
-        self._param_table.reseed(self._seeds_for_current_data())
+        """Re-seed still-seeded parameter cells for the currently bound record."""
+        reseed_single_tab(self)
 
     def reseed_carried_form(self) -> None:
-        """Re-seed a form that has just been carried onto a different run.
-
-        A carried form's *run-bound* values (the applied field, the frequency
-        peak) describe the run it came from, so they are handed back to the
-        seeder first; everything else the user typed or fitted is kept as their
-        starting guess for this run.
-        """
-        seeds = self._seeds_for_current_data()
-        self._param_table.mark_run_bound_as_seeded(
-            name for name, seed in seeds.items() if seed.run_bound
-        )
-        self._param_table.reseed(seeds)
+        """Re-seed run-bound parameter cells after carrying a form to another run."""
+        reseed_carried_single_tab(self)
 
     def _set_composite_model(
         self,
@@ -804,7 +778,10 @@ class SingleFitTab(FitTabBase):
         _apply_domain_mismatch_warning(self._formula_label, model, self._domain)
 
         self._param_table.populate(
-            model, seeds=seed_parameters(model, self._seed_context(from_record=seed_from_record))
+            model,
+            seeds=seed_parameters(
+                model, single_tab_seed_context(self, from_record=seed_from_record)
+            ),
         )
         # Carried entries override seeds only for surviving components.
         self._param_table.restore_parameters({entry["name"]: entry for entry in carried})

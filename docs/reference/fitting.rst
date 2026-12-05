@@ -439,6 +439,12 @@ The time-domain **Fit range** includes bin centres on both bounds and up to
 keeps the requested bounds as entered. With a double-pulse time response,
 only centres at or after the first arrival can be added by this margin.
 
+In the GUI **Single** tab, changing the **Fit range** on the current run
+(through the range fields or by dragging the plot's range guides, in either the
+time or frequency domain) keeps the visible model and every parameter edit —
+starting values, **Min** / **Max** bounds, **Fix** flags, links, and ties — in
+place and passes the updated interval to the next **Fit**.
+
 The two common reasons to clip the range are (a) early-time bins
 contaminated by deadtime or finite-pulse-width effects, and (b)
 late-time bins where the signal has decayed into the background and adds

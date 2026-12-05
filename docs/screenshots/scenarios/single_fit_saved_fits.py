@@ -58,10 +58,10 @@ class SingleFitSavedFitsScenario(Scenario):
             (kubo_toyabe, (0.05, 8.0)),
             (kubo_toyabe, (0.5, 6.0)),
         ):
-            # A programmatic setValue commits the range to the plot, which owns it.
+            # Set the model before committing the range to exercise in-place range updates.
+            single_tab._set_composite_model(model)
             single_tab._fit_range_min_spin.setValue(t_min)
             single_tab._fit_range_max_spin.setValue(t_max)
-            single_tab._set_composite_model(model)
             _process_events_for(milliseconds=40)
             single_tab._run_fit()
             single_tab.wait_for_fit()
