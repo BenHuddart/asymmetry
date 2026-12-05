@@ -46,6 +46,7 @@ const pages = values.page || [
   ...searchCases.map(([query]) => `search.html?q=${encodeURIComponent(query)}`),
 ];
 const rows = [];
+const apiMathChecks = [];
 let failed = false;
 let environment;
 for (const page of pages) {
@@ -185,6 +186,46 @@ for (const page of pages) {
             if (shift.time - previous > 1000 || shift.time - start > 5000) {session = 0; start = shift.time;}
             session += shift.value; previous = shift.time; cls = Math.max(cls, session);
           }
+          return {
+            revision: document.querySelector('meta[name="asymmetry-source-revision"]')?.content || null,
+            networkResponseMs: nav.responseEnd, transferBytes: nav.transferSize, encodedBytes: nav.encodedBodySize,
+            domContentLoadedMs: nav.domContentLoadedEventEnd || null,
+            resourceTransferBytes: resources.reduce((sum, entry) => sum + entry.transferSize, 0),
+            largestRequests: resources.filter(entry => entry.transferSize > 0)
+              .sort((a, b) => b.transferSize - a.transferSize).slice(0, 5)
+              .map(entry => ({url: entry.name, bytes: entry.transferSize})),
+            loadMs: nav.loadEventEnd || null,
+            fcpMs: performance.getEntriesByName('first-contentful-paint')[0]?.startTime || null,
+            lcpMs, contentReadyMs, observationEndMs, cls,
+            fontsReady, mathReady, clientWidth, documentWidth, overflow: documentWidth > clientWidth,
+            literalMath: article?.textContent.includes(':math:') || false,
+            mathErrors: document.querySelectorAll('mjx-merror').length,
+            search: searchPage ? {
+              firstResultMs: docsMetrics.firstResult, finishedMs: docsMetrics.searchFinished,
+              results: document.querySelectorAll('#search-results ul.search>li').length,
+              top: [...document.querySelectorAll('#search-results ul.search>li>a')].slice(0, 5)
+                .map(link => ({title: link.textContent, href: new URL(link.href).href})),
+            } : null,
+          };
+        })()`);
+        const record = {page, viewport, trial, cache, requestCount: requests.length, httpStatus,
+          summaryRequests: requests.filter(url => new URL(url).pathname.endsWith('.html') && url !== new URL(page, base).href).length, ...row};
+        rows.push(record);
+        console.log(JSON.stringify(record));
+        if (values.check) {
+          const expected = searchCases.find(([query]) => new URL(url).searchParams.get('q') === query)?.[1];
+          if (httpStatus === null || httpStatus < 200 || httpStatus >= 400 || row.overflow || row.literalMath ||
+              row.mathErrors || !row.fontsReady || !row.mathReady ||
+              (row.search && (!row.search.finishedMs || (expected &&
+                new URL(row.search.top[0]?.href || 'about:blank').pathname !== new URL(expected, base).pathname))) ||
+              (values['expect-revision'] && row.revision !== values['expect-revision'])) failed = true;
+        }
+      }
+      if (apiMath.length) {
+        // Scroll and verify lazy-typeset API equations once per (page, viewport)
+        // after all cold/warm startup trials so scrolling never pollutes
+        // startup request counts or primes the HTTP cache for warm trials.
+        const apiMathResult = await evaluate(`(async () => {
           const apiMathFailures = [];
           for (const {anchor, precedingInlineMath, followingParagraph} of ${JSON.stringify(apiMath)}) {
             const entry = document.getElementById(anchor)?.nextElementSibling;
@@ -224,46 +265,18 @@ for (const page of pages) {
             if (entry.querySelector('mjx-merror')) problems.push('MathJax error');
             if (problems.length) apiMathFailures.push({anchor, problems});
           }
-          return {
-            revision: document.querySelector('meta[name="asymmetry-source-revision"]')?.content || null,
-            networkResponseMs: nav.responseEnd, transferBytes: nav.transferSize, encodedBytes: nav.encodedBodySize,
-            domContentLoadedMs: nav.domContentLoadedEventEnd || null,
-            resourceTransferBytes: resources.reduce((sum, entry) => sum + entry.transferSize, 0),
-            largestRequests: resources.filter(entry => entry.transferSize > 0)
-              .sort((a, b) => b.transferSize - a.transferSize).slice(0, 5)
-              .map(entry => ({url: entry.name, bytes: entry.transferSize})),
-            loadMs: nav.loadEventEnd || null,
-            fcpMs: performance.getEntriesByName('first-contentful-paint')[0]?.startTime || null,
-            lcpMs, contentReadyMs, observationEndMs, cls,
-            fontsReady, mathReady, clientWidth, documentWidth, overflow: documentWidth > clientWidth,
-            literalMath: article?.textContent.includes(':math:') || false,
-            mathErrors: document.querySelectorAll('mjx-merror').length,
-            ...(${apiMath.length} ? {apiMathFailures} : {}),
-            search: searchPage ? {
-              firstResultMs: docsMetrics.firstResult, finishedMs: docsMetrics.searchFinished,
-              results: document.querySelectorAll('#search-results ul.search>li').length,
-              top: [...document.querySelectorAll('#search-results ul.search>li>a')].slice(0, 5)
-                .map(link => ({title: link.textContent, href: new URL(link.href).href})),
-            } : null,
-          };
+          return {apiMathFailures, mathErrors: document.querySelectorAll('mjx-merror').length};
         })()`);
-        const record = {page, viewport, trial, cache, requestCount: requests.length, httpStatus,
-          summaryRequests: requests.filter(url => new URL(url).pathname.endsWith('.html') && url !== new URL(page, base).href).length, ...row};
-        rows.push(record);
-        console.log(JSON.stringify(record));
-        if (values.check) {
-          const expected = searchCases.find(([query]) => new URL(url).searchParams.get('q') === query)?.[1];
-          if (httpStatus === null || httpStatus < 200 || httpStatus >= 400 || row.overflow || row.literalMath ||
-              row.mathErrors || row.apiMathFailures?.length || !row.fontsReady || !row.mathReady ||
-              (row.search && (!row.search.finishedMs || (expected &&
-                new URL(row.search.top[0]?.href || 'about:blank').pathname !== new URL(expected, base).pathname))) ||
-              (values['expect-revision'] && row.revision !== values['expect-revision'])) failed = true;
-        }
+        const apiMathRecord = {page, viewport, check: 'apiMath', ...apiMathResult};
+        apiMathChecks.push(apiMathRecord);
+        console.log(JSON.stringify(apiMathRecord));
+        if (values.check && (apiMathResult.apiMathFailures.length || apiMathResult.mathErrors)) failed = true;
       }
     }
    } finally {
     try {
       if (values.output) await writeFile(values.output, JSON.stringify({environment, measurements: rows,
+        ...(apiMathChecks.length ? {apiMathChecks} : {}),
         complete: rows.length === pages.length * 2 * trials * 2}, null, 2) + '\n');
     } finally {
       if (socket?.readyState === WebSocket.OPEN) {

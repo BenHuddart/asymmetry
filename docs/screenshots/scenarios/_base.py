@@ -23,8 +23,6 @@ from PySide6.QtCore import QCoreApplication, QEventLoop, Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
-from ..capture import write_webp_sidecar
-
 try:
     import oxipng
 except ImportError:  # pragma: no cover - exercised when the optional dep is absent
@@ -91,7 +89,6 @@ class Scenario:
         if not pixmap.save(str(out_path), "PNG"):
             raise RuntimeError(f"Failed to save screenshot to {out_path}")
         _optimize_png(out_path)
-        write_webp_sidecar(out_path)
         self.teardown(widget)
         return out_path
 

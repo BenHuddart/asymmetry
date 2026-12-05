@@ -7,9 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Defer render-blocking documentation scripts, enable lazy MathJax typesetting with conditional
-  CDN preconnect, load lead article figures eagerly, and serve deterministic lossless WebP
-  screenshots via `<picture>`.
+- Speed up documentation page loads by deferring scripts, loading lead figures eagerly,
+  typesetting off-screen equations lazily, and serving lossless WebP screenshots.
 
 - Split oversized docs into dedicated MaxEnt, CLI, deadtime, instrument-geometry, and simulation
   pages; swap raster ISIS schematics for generated SVGs and prune unused theme fonts and `_sources/`.

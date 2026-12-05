@@ -562,7 +562,7 @@ Schema v26 records the :doc:`rotating-frame projection
     "reduction": "<sha256 hex>"}``. The weights say how the fitted curve
     combined the run's periods (``[1, 0]`` for red, ``[-1, 1]`` for
     green − red); ``reduction`` is a digest of the grouping settings that shape
-    P\ :sub:`x` and P\ :sub:`y` (groups, α, binning, t0, deadtime and the
+    *P*\ :sub:`x` and *P*\ :sub:`y` (groups, α, binning, t0, deadtime and the
     like), leaving out which projection or period is displayed. A fit whose run
     now rotates differently, or whose pair is reduced differently, is shown as
     stale. The snapshot is the data's
@@ -614,7 +614,7 @@ geometry, which now always comes from the runs.
 Since schema v24 a stored Global Fit Wizard recommendation records its
 ``objective`` (``"trend"`` or ``"statistical"``), and each candidate a ``rung``:
 ``null`` for a candidate of the statistical role search, otherwise what its
-sharing-ladder fit cost in σ, the trend quality of each local
+sharing-ladder fit cost in *σ*, the trend quality of each local
 parameter, and the runs exempt from a shared amplitude.
 ``_migrate_v23_to_v24`` marks every older recommendation ``"statistical"`` with
 no rungs and drops the trace diagnostics its parameter roles used to carry.

@@ -703,3 +703,39 @@ def test_real_site_defers_scripts_adds_conditional_preconnect_mathjax_lazy_and_w
     assert '<picture><source type="image/webp" srcset="_images/example.webp"><img ' in index_html
     assert 'loading="eager"' in index_html
     assert search_html.count('document.addEventListener("DOMContentLoaded"') >= 2
+
+
+def test_pages_mode_reencodes_stale_stub_webp_to_match_verified_corpus_png(site):
+    from PIL import Image
+
+    from docs.screenshots.capture_corpus import _write_stub_png, write_capture_receipt
+
+    complete_capture(site)
+    scenarios = site / "screenshots/scenarios/corpus"
+    scenarios.mkdir()
+    (scenarios / "example.py").write_text("class CorpusExample:\n    name = 'corpus_example'\n")
+    with (site / "index.rst").open("a") as stream:
+        stream.write("\n.. figure:: _generated/corpus_screenshots/corpus_example.png\n")
+    with (site / "conf.py").open("a") as stream:
+        stream.write(
+            f"sys.path.insert(0, {str(ROOT / 'docs/_ext')!r})\nextensions.append('lazy_images')\n"
+        )
+
+    image = site / "_generated/corpus_screenshots/corpus_example.png"
+    image.parent.mkdir(parents=True)
+    # First write a stub (which creates both a grey 600x380 PNG and stub WebP).
+    _write_stub_png(image, "corpus_example")
+    assert image.with_suffix(".webp").is_file()
+    # Replace only the PNG with a verified real capture, leaving the stale stub WebP on disk.
+    Image.new("RGB", (12, 8), (220, 30, 30)).save(image, "PNG")
+    write_capture_receipt(image)
+
+    result = build(site, "pages")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    staged_webp = site.parent / "html/_images/corpus_example.webp"
+    assert staged_webp.is_file()
+    with Image.open(staged_webp) as decoded:
+        assert decoded.format == "WEBP"
+        assert decoded.size == (12, 8)
+        assert decoded.getpixel((0, 0)) == (220, 30, 30)

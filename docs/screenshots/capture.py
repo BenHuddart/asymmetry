@@ -38,7 +38,7 @@ GENERATED_SCREENSHOTS_DIR = DOCS_DIR / "_generated" / "screenshots"
 SCREENSHOT_SIZE_BUDGET_BYTES = 600 * 1024
 
 
-def write_webp_sidecar(png_path: Path) -> Path:
+def write_webp_sidecar(png_path: Path, dest: Path | None = None) -> Path:
     """Write a deterministic lossless WebP sibling alongside ``png_path``.
 
     Lossless WebP (``lossless=True, quality=100, method=4``) preserves crisp
@@ -47,7 +47,8 @@ def write_webp_sidecar(png_path: Path) -> Path:
     """
     from PIL import Image
 
-    webp_path = png_path.with_suffix(".webp")
+    webp_path = png_path.with_suffix(".webp") if dest is None else dest
+    webp_path.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(png_path) as image:
         image.save(str(webp_path), format="WEBP", lossless=True, quality=100, method=4)
     return webp_path
@@ -509,6 +510,7 @@ def main(argv: list[str] | None = None) -> int:
             # and fail the run at the end instead.
             try:
                 path = scenario.capture(ctx)
+                write_webp_sidecar(path)
             except Exception:
                 import traceback
 

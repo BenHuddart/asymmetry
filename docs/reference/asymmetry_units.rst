@@ -13,7 +13,7 @@ polarisation functions, while percent is what a fitted amplitude is quoted as in
 a paper.
 
 These are scales, not bounds: signed corrected counts and general beta can
-produce estimates outside [-1, 1] in fractions. Errors in percent are
+produce estimates outside :math:`[-1,1]` in fractions. Errors in percent are
 percentage points. See :ref:`asymmetry-counting-errors` for propagation,
 calibration conditioning, and current sparse-bin fallbacks.
 
@@ -138,7 +138,7 @@ scale it was given: it is safe on either, and never converts.
      - ``units`` records it; the ALC parameter models expect this scale.
    * - :func:`~asymmetry.core.transform.integral.differentiate_scan`
      - preserves
-     - Dividing by Δx leaves the asymmetry scale alone.
+     - Dividing by :math:`\Delta x` leaves the asymmetry scale alone.
    * - :func:`~asymmetry.core.transform.rebin`,
        :meth:`~asymmetry.core.data.dataset.MuonDataset.merge_curve_bins`
      - preserves
@@ -203,8 +203,8 @@ scale it was given: it is safe on either, and never converts.
        :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_series`
      - dimensionless (nuisance)
      - Per-group ``amplitude`` is a dimensionless scale factor on ``P(t)`` in
-       N\ :sub:`0`\ [1 + A P(t)] (the initial asymmetry fraction when
-       P(0) = 1). Composite models fix each component amplitude to
+       :math:`N_0[1 + A\,P(t)]` (the initial asymmetry fraction when
+       :math:`P(0) = 1`). Composite models fix each component amplitude to
        ``1.0`` and physics backgrounds to ``0.0``
        (:func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`),
        fixing component scales rather than normalising additive sums.

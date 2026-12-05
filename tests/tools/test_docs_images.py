@@ -134,10 +134,16 @@ def test_stage_webp_siblings_matches_disambiguated_sphinx_destinations(tmp_path)
     outdir = tmp_path / "out"
     (srcdir / "a").mkdir(parents=True)
     (srcdir / "b").mkdir(parents=True)
-    for rel in ("a/shot.png", "b/shot.png", "a/only.png"):
-        Image.new("RGB", (8, 8)).save(srcdir / rel)
-    (srcdir / "a/shot.webp").write_bytes(b"webp-a")
-    (srcdir / "b/shot.webp").write_bytes(b"webp-b")
+    Image.new("RGB", (8, 8), (10, 20, 30)).save(srcdir / "a/shot.png")
+    Image.new("RGB", (8, 8), (10, 20, 30)).save(
+        srcdir / "a/shot.webp", format="WEBP", lossless=True, quality=100, method=4
+    )
+    Image.new("RGB", (8, 8), (200, 40, 50)).save(srcdir / "b/shot.png")
+    # Deliberately stale/mismatched WebP beside b/shot.png: staging must re-encode from PNG.
+    Image.new("RGB", (4, 4), (0, 0, 0)).save(
+        srcdir / "b/shot.webp", format="WEBP", lossless=True, quality=100, method=4
+    )
+    Image.new("RGB", (8, 8)).save(srcdir / "a/only.png")
     (srcdir / "a/diagram.svg").write_text("<svg/>")
 
     staged = _stage_webp_siblings(
@@ -151,6 +157,10 @@ def test_stage_webp_siblings_matches_disambiguated_sphinx_destinations(tmp_path)
         },
     )
     assert staged == 2
-    assert (outdir / "_images/shot.webp").read_bytes() == b"webp-a"
-    assert (outdir / "_images/shot1.webp").read_bytes() == b"webp-b"
+    with Image.open(outdir / "_images/shot.webp") as img_a:
+        assert img_a.size == (8, 8)
+        assert img_a.getpixel((0, 0)) == (10, 20, 30)
+    with Image.open(outdir / "_images/shot1.webp") as img_b:
+        assert img_b.size == (8, 8)
+        assert img_b.getpixel((0, 0)) == (200, 40, 50)
     assert not (outdir / "_images/only.webp").exists()

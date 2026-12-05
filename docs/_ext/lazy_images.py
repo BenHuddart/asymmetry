@@ -13,6 +13,8 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 from sphinx.application import Sphinx
 from sphinx.util.images import get_image_size
 
+from docs.screenshots.capture import write_webp_sidecar
+
 _IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 _PICTURE_BLOCK_RE = re.compile(r"<picture\b[^>]*>.*?</picture>", re.IGNORECASE | re.DOTALL)
 _ARTICLE_BODY_OPEN_RE = re.compile(
@@ -42,8 +44,8 @@ _VOID_ELEMENTS = frozenset(
 _LEAD_IMAGE_MAX_VISIBLE_CHARS = 3000
 
 
-class ImageAttributes(HTMLParser):
-    """Decode generated attributes without changing the original HTML tag."""
+class TagAttributes(HTMLParser):
+    """Decode start-tag attributes without rewriting existing HTML markup."""
 
     def __init__(self, tag: str):
         super().__init__()
@@ -110,7 +112,7 @@ def _lead_image_offset(html: str) -> int | None:
         return None
     body_start = article_open.end()
     for match in _IMG_TAG_RE.finditer(html, body_start):
-        attrs = ImageAttributes(match.group()).attributes
+        attrs = TagAttributes(match.group()).attributes
         if "logo" in (attrs.get("class") or "").split():
             continue
         counter = _LeadTextCounter()
@@ -121,20 +123,44 @@ def _lead_image_offset(html: str) -> int | None:
     return None
 
 
+def _webp_matches_png(png_path: Path, webp_path: Path) -> bool:
+    """Return True when ``webp_path`` decodes to the exact RGBA pixels of ``png_path``."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(png_path) as png_img, Image.open(webp_path) as webp_img:
+            if webp_img.format != "WEBP" or webp_img.size != png_img.size:
+                return False
+            return webp_img.convert("RGBA").tobytes() == png_img.convert("RGBA").tobytes()
+    except (OSError, SyntaxError, UnidentifiedImageError, Image.DecompressionBombError):
+        return False
+
+
 def _stage_webp_siblings(srcdir: Path, outdir: Path, images: dict[str, str]) -> int:
-    """Copy sibling .webp files next to Sphinx-copied .png images in ``_images/``."""
+    """Stage pixel-verified ``.webp`` siblings next to Sphinx-copied PNGs in ``_images/``.
+
+    If a sibling ``.webp`` exists beside the source PNG and decodes to identical
+    RGBA pixels, it is copied directly. If the sibling ``.webp`` is stale or
+    mismatched (for example a leftover stub beside a verified capture), the
+    staged ``.webp`` is re-encoded from the validated PNG so stale pixels can
+    never be served.
+    """
     images_dir = outdir / "_images"
     staged = 0
     for src, dest in images.items():
         src_path = srcdir / src
         if src_path.suffix.lower() != ".png":
             continue
+        dest_webp = images_dir / Path(dest).with_suffix(".webp")
         src_webp = src_path.with_suffix(".webp")
         if not src_webp.is_file():
+            dest_webp.unlink(missing_ok=True)
             continue
-        dest_webp = images_dir / Path(dest).with_suffix(".webp")
         dest_webp.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src_webp, dest_webp)
+        if _webp_matches_png(src_path, src_webp):
+            shutil.copyfile(src_webp, dest_webp)
+        else:
+            write_webp_sidecar(src_path, dest=dest_webp)
         staged += 1
     return staged
 
@@ -147,7 +173,7 @@ def _patch_html_file(path: Path) -> bool:
 
     def image_layout(match: re.Match[str]) -> str:
         tag = match.group()
-        attrs = ImageAttributes(tag).attributes
+        attrs = TagAttributes(tag).attributes
         additions = []
         if "loading" not in attrs:
             is_logo = "logo" in (attrs.get("class") or "").split()

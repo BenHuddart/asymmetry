@@ -296,8 +296,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[corpus-screenshots] capturing {name}...", flush=True)
             t0 = time.monotonic()
             _capture_receipt(args.out / f"{name}.png").unlink(missing_ok=True)
+            (args.out / f"{name}.webp").unlink(missing_ok=True)
             try:
                 path = scenario.capture(ctx)
+                write_webp_sidecar(path)
             except Exception:
                 import traceback
 
