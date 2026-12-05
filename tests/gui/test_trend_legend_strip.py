@@ -348,6 +348,39 @@ def test_many_overlaid_series_cap_strip_height_and_zero_min_width(qapp: QApplica
     assert strip.height() <= max_allowed
 
 
+def test_three_row_factored_legend_fits_without_vertical_scrollbar(qapp: QApplication) -> None:
+    """A 3-row factored legend (2 series rows + divider + 1 param row) shows no scrollbar."""
+    host = QWidget()
+    layout = QVBoxLayout(host)
+    layout.setContentsMargins(0, 0, 0, 0)
+    strip = TrendLegendStrip(host)
+    layout.addWidget(strip)
+    layout.addStretch(1)
+
+    series = [
+        TrendLegendSeriesEntry(
+            f"s{i}", f"Scan {100 * (i + 1)} K", f"Scan {100 * (i + 1)} K", f"C{i}", i == 0
+        )
+        for i in range(4)
+    ]
+    params = [
+        TrendLegendParamEntry("Lambda", "λ", color=None, marker="o"),
+        TrendLegendParamEntry("beta", "β", color=None, marker="s"),
+    ]
+    strip.set_entries(series, params)
+    # Pick a width where 2 series items fit per row (4 series -> 2 rows) and params stay on 1 row.
+    max_series_w = max(item.sizeHint().width() for item in strip.series_items())
+    host.resize(2 * max_series_w + 32, 320)
+    host.show()
+    _settle(qapp, steps=10)
+
+    assert strip.has_group_divider()
+    assert len({item.y() for item in strip.series_items()}) == 2
+    assert len({item.y() for item in strip.param_items()}) == 1
+    assert strip.verticalScrollBar().maximum() == 0
+    assert not strip.verticalScrollBar().isVisible()
+
+
 def test_widening_legend_strip_rechecks_full_width_and_hides_scrollbar(
     qapp: QApplication,
 ) -> None:
@@ -516,11 +549,26 @@ def test_identical_trailing_separator_names_preserve_name_in_legend(qapp: QAppli
     strip.set_entries(entries, ())
     texts = [item.text() for item in strip.series_items()]
     assert len(set(texts)) == 2
-    assert texts[0].startswith("Sample_run_") and texts[0].endswith("(1) (active)")
-    assert texts[1].startswith("Sample_run_") and texts[1].endswith("(2)")
+    assert not texts[0].startswith("…")
+    assert not texts[1].startswith("…")
+    assert texts[0].startswith("Sample_") and texts[0].endswith("(1) (active)")
+    assert texts[1].startswith("Sample_") and texts[1].endswith("(2)")
+
+    short_entries = [
+        TrendLegendSeriesEntry("s1", "Run_", "Run_", "C0", is_active=True),
+        TrendLegendSeriesEntry("s2", "Run_", "Run_", "C1", is_active=False),
+    ]
+    strip.set_entries(short_entries, ())
+    assert [item.text() for item in strip.series_items()] == ["Run_ (1) (active)", "Run_ (2)"]
+
+    fm = QFontMetrics(legend_font())
+    wide_px = fm.horizontalAdvance("Run_ (2)") + 10
+    assert format_legend_series_labels(short_entries, fm, wide_px) == {
+        "s1": "Run_ (1) (active)",
+        "s2": "Run_ (2)",
+    }
 
     # Distinct-compact ordinal fallback preserves ElideRight for long identical labels.
-    fm = QFontMetrics(legend_font())
     tight_px = metrics.char_width(12, legend_font())
     elided = distinct_compact_labels(
         [("a", "Calibration_sample_alpha"), ("b", "Calibration_sample_alpha")],

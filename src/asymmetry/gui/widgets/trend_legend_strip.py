@@ -618,8 +618,12 @@ class TrendLegendStrip(QScrollArea):
         self._applied_budgets = budgets
 
     def _max_strip_height(self) -> int:
-        line_h = max(QFontMetrics(self._item_font).height(), _SWATCH_SIZE)
-        rows_h = _MAX_VISIBLE_ROWS * line_h + (_MAX_VISIBLE_ROWS - 1) * _FLOW_V_SPACING
+        fallback_h = max(QFontMetrics(self._item_font).height(), _SWATCH_SIZE)
+        row_h = max(
+            (item.sizeHint().height() for item in (*self._series_items, *self._param_items)),
+            default=fallback_h,
+        )
+        rows_h = _MAX_VISIBLE_ROWS * row_h + (_MAX_VISIBLE_ROWS - 1) * _FLOW_V_SPACING
         divider_h = 1 + 2 * _GROUP_GAP if self._series_items and self._param_items else 0
         return rows_h + divider_h + 2 * _CONTENT_MARGIN_Y
 
