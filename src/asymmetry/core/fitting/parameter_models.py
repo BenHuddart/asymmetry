@@ -757,7 +757,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         },
         formula_template="(({D}^2)/4)*(2/{nu})/(1 + (((gamma_mu/(2*pi))*|x|)/{nu})^{m})",
         latex_equation=(
-            r"\lambda(B) = \frac{D^2}{4} \cdot \frac{2/\nu}{1 + (\gamma_\mu B / (2\pi\nu))^m}"
+            r"\lambda(B) = \frac{D^2}{4} \cdot \frac{2/\nu}{1 + (\gamma_\mu |B| / (2\pi\nu))^m}"
         ),
         scopes=("field",),
     ),

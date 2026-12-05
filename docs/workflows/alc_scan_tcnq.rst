@@ -163,10 +163,11 @@ muon–electron system. Its field is set by the muon hyperfine coupling
    = \frac{A_\mu}{2}\left(\frac{1}{\gamma_\mu / 2\pi} - \frac{1}{\gamma_e / 2\pi}\right),
 
 where :math:`\gamma_\mu` and :math:`\gamma_e` are the angular muon and electron
-gyromagnetic ratios (and :math:`\gamma_\mu / (2\pi) \approx 0.013554` MHz G⁻¹,
-:math:`\gamma_e / (2\pi) \approx 2.8025` MHz G⁻¹ are the cyclic ratios).
+gyromagnetic ratios (and :math:`\gamma_\mu / (2\pi) \approx`
+|muon_gamma_over_2pi_mhz_per_g_6dp| MHz G⁻¹, :math:`\gamma_e / (2\pi) \approx`
+|electron_gamma_over_2pi_mhz_per_g_4dp| MHz G⁻¹ are the cyclic ratios).
 Inverting it turns the fitted centre straight into the headline number: with
-:math:`2\pi/\gamma_\mu - 2\pi/\gamma_e = 73.42` G MHz⁻¹,
+:math:`2\pi/\gamma_\mu - 2\pi/\gamma_e \approx` |alc_d1_g_per_mhz_2dp| G MHz⁻¹,
 
 .. math::
 

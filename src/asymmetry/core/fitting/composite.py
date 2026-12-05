@@ -1102,7 +1102,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         },
         formula_template="{A}*HighTFmuonium(t; {field}, {A_hf}, {phase})",
         latex_equation=(
-            r"A(t) = \frac{A}{2}\left[\cos(2\pi\nu_{12}t+\phi)+\cos(2\pi\nu_{34}t+\phi)\right],"
+            r"A(t) = \frac{A}{2}\left[\cos(2\pi|\nu_{12}|t+\phi)+\cos(2\pi|\nu_{34}|t+\phi)\right],"
             r"\ \nu_{12}+\nu_{34}=A_\mu"
         ),
         category="Muonium",

@@ -101,8 +101,9 @@ Use for stopping sites adjacent to a single dominant proton — hydroxyl
 groups, hydrides, water of crystallisation. The fitted :math:`r_{\mu H}` is
 the muon–proton distance through the :math:`r^{-3}` coupling; :math:`\lambda_T`
 absorbs weaker couplings to more distant nuclei. Although the proton
-gyromagnetic ratio (:math:`\gamma_p/(2\pi) = 42.577` MHz/T) is 6.3 % larger
-than that of :sup:`19`\ F (:math:`\gamma_{\mathrm{F}}/(2\pi) = 40.069` MHz/T),
+gyromagnetic ratio (:math:`\gamma_p/(2\pi) \approx` |proton_gamma_over_2pi_mhz_per_t_3dp|
+MHz/T) is |proton_over_fluorine_pct_1dp| larger than that of :sup:`19`\ F
+(:math:`\gamma_{\mathrm{F}}/(2\pi) \approx` |fluorine_gamma_over_2pi_mhz_per_t_3dp| MHz/T),
 hydrate and hydroxide μ–H oscillations are typically slower than F–μ–F beats
 because μ–H distances are longer (:math:`r_{\mu\mathrm{H}} \approx 1.55{-}1.85`
 Å versus :math:`r_{\mu\mathrm{F}} \approx 1.17` Å, scaling as :math:`r^{-3}`)

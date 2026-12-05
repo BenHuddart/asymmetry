@@ -116,7 +116,7 @@ class GlobalGleSnapshot(GlobalExportData):
         file_map = self._write_fit_subplot_files(gle_path)
 
         x_label = self._x_label_gle()
-        y_label = self._parameter_label_gle(self._parameter_name)
+        y_label = self._parameter_label_gle(self._parameter_name, model_param=False)
         for idx, group in enumerate(self._groups):
             ax = subplot_axes[idx]
             bounds = GleBounds(

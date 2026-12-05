@@ -46,7 +46,7 @@ from asymmetry.core.fitting.parameter_models import (
     parse_fit_windows,
     windows_mask,
 )
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet, get_param_info
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     WidthSource,
@@ -62,6 +62,7 @@ from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.gle_export import (
     run_gle_export,
 )
+from asymmetry.gui.utils.global_export_data import resolve_model_param_info
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
@@ -954,7 +955,7 @@ class GlobalParameterFitWindow(QMainWindow):
         self._local_y_selector_table.setRowCount(len(parameter_names))
         fit_column_width = 0
         for idx, name in enumerate(parameter_names):
-            item = QTableWidgetItem(get_param_info(name).unicode_label())
+            item = QTableWidgetItem(resolve_model_param_info(self._model, name).unicode_label())
             item.setData(Qt.ItemDataRole.UserRole, name)
             self._local_y_selector_table.setItem(idx, 0, item)
 
@@ -1445,15 +1446,16 @@ class GlobalParameterFitWindow(QMainWindow):
 
         return GlobalExportData._local_group_axis_label_plain(self)
 
-    def _parameter_label(self, name: str | None) -> str:
+    def _parameter_label(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
             return "y"
-        return get_param_info(name).latex_label()
+        model = self._model if model_param else None
+        return resolve_model_param_info(model, name).latex_label()
 
-    def _parameter_label_gle(self, name: str | None) -> str:
+    def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
 
-        return GlobalExportData._parameter_label_gle(self, name)
+        return GlobalExportData._parameter_label_gle(self, name, model_param=model_param)
 
     def _safe_file_token(self, value: str) -> str:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
@@ -1493,10 +1495,10 @@ class GlobalParameterFitWindow(QMainWindow):
         return GlobalExportData._sample_group_fit_curve(self, group)
 
     @staticmethod
-    def _global_parameter_table_lines(result) -> list[str]:
+    def _global_parameter_table_lines(result, model=None) -> list[str]:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
 
-        return GlobalExportData._global_parameter_table_lines(result)
+        return GlobalExportData._global_parameter_table_lines(result, model=model)
 
     def _fit_metadata_header_lines(self) -> list[str]:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
@@ -1532,30 +1534,27 @@ class GlobalParameterFitWindow(QMainWindow):
         if self._result is None:
             return
 
-        for p in self._result.global_parameters:
-            info = get_param_info(p.name)
-            row = self._params_table.rowCount()
-            self._params_table.insertRow(row)
-            self._params_table.setItem(
-                row, 0, QTableWidgetItem(info.unicode_label(include_unit=False))
-            )
-            self._params_table.setItem(row, 1, QTableWidgetItem(f"{p.value:.6g}"))
-            err = self._result.global_uncertainties.get(p.name)
-            err_item = QTableWidgetItem("" if err is None else f"{err:.3g}")
-            self._apply_uncertainty_trust_flag(err_item, float(p.value), err)
-            self._params_table.setItem(row, 2, err_item)
-            self._params_table.setItem(row, 3, QTableWidgetItem(info.unit or ""))
-
-        for p in self._result.fixed_parameters:
-            info = get_param_info(p.name)
-            row = self._params_table.rowCount()
-            self._params_table.insertRow(row)
-            self._params_table.setItem(
-                row, 0, QTableWidgetItem(f"{info.unicode_label(include_unit=False)} (fixed)")
-            )
-            self._params_table.setItem(row, 1, QTableWidgetItem(f"{p.value:.6g}"))
-            self._params_table.setItem(row, 2, QTableWidgetItem(""))
-            self._params_table.setItem(row, 3, QTableWidgetItem(info.unit or ""))
+        for params, is_fixed in (
+            (self._result.global_parameters, False),
+            (self._result.fixed_parameters, True),
+        ):
+            for p in params:
+                info = resolve_model_param_info(self._model, p.name)
+                row = self._params_table.rowCount()
+                self._params_table.insertRow(row)
+                label = info.unicode_label(include_unit=False)
+                self._params_table.setItem(
+                    row, 0, QTableWidgetItem(f"{label} (fixed)" if is_fixed else label)
+                )
+                self._params_table.setItem(row, 1, QTableWidgetItem(f"{p.value:.6g}"))
+                if is_fixed:
+                    err_item = QTableWidgetItem("")
+                else:
+                    err = self._result.global_uncertainties.get(p.name)
+                    err_item = QTableWidgetItem("" if err is None else f"{err:.3g}")
+                    self._apply_uncertainty_trust_flag(err_item, float(p.value), err)
+                self._params_table.setItem(row, 2, err_item)
+                self._params_table.setItem(row, 3, QTableWidgetItem(info.unit or ""))
 
         # Reapply the section resize policies (row inserts can reset them) and
         # snap the interactive numeric columns to their content width.
@@ -1855,7 +1854,7 @@ class GlobalParameterFitWindow(QMainWindow):
             return
 
         x_label = self._x_label()
-        y_label = self._parameter_label(self._parameter_name)
+        y_label = self._parameter_label(self._parameter_name, model_param=False)
         share_x_axis = self._fit_share_x_check.isChecked()
         share_y_axis = self._fit_share_y_check.isChecked()
 

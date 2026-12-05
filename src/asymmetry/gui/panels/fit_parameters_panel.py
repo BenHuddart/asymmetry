@@ -3623,7 +3623,7 @@ class FitParametersPanel(QWidget):
                 self._close_fit_results_windows([card.name])
                 continue
             chi_squared, verdict, colours = self._fit_verdict(solved)
-            x_unit, y_unit = self._fitted_axis_units(card.name, fit)
+            _, x_unit, y_unit = self._fitted_axis_context(card.name, fit)
             lines = [f"{chi_squared} · {verdict}"]
             lines += [
                 f"{row.symbol} = {format_value_uncertainty(row.value, row.error)}"
@@ -3637,17 +3637,20 @@ class FitParametersPanel(QWidget):
             if window is not None:
                 window.set_results(self._fit_results(card.name))
 
-    def _fitted_axis_units(
+    def _fitted_axis_context(
         self, name: str, fit: ParameterModelFit
-    ) -> tuple[str | None, str | None]:
-        """Fitted ``(x_unit, y_unit)`` for *fit* in its recorded transform coordinates."""
+    ) -> tuple[str, str | None, str | None]:
+        """Return ``(x_label, x_unit, y_unit)`` in *fit*'s recorded transform coordinates."""
         if fit.axis_transforms is None:
-            return None, None
+            return "Unknown fitted coordinate", None, None
         x_transform, y_transform = fit.axis_transforms
-        _, raw_x_unit = self._axis_symbol_and_unit(self._x_axis_display_label(fit.x_key))
+        base_x = self._x_axis_display_label(fit.x_key)
+        x_symbol, raw_x_unit = ParameterExportData._trend_x_axis_terms(self, fit.x_key, base_x)
         _, raw_y_unit = self._axis_symbol_and_unit(format_param_label(name))
+        fit_x_unit = "run" if fit.x_key == "run" else (raw_x_unit or None)
         return (
-            x_transform.transformed_unit(raw_x_unit or None),
+            x_transform.describe_with_unit(x_symbol, raw_x_unit),
+            x_transform.transformed_unit(fit_x_unit),
             y_transform.transformed_unit(raw_y_unit or None),
         )
 
@@ -3664,11 +3667,7 @@ class FitParametersPanel(QWidget):
         """Snapshot *name*'s model fit for its :class:`FitResultsWindow`."""
         fit = self._model_fits[name]
         included = len(self._included_trend_rows(fit.x_key))
-        x_unit, y_unit = self._fitted_axis_units(name, fit)
-        x_label = "Unknown fitted coordinate"
-        if fit.axis_transforms is not None:
-            symbol, unit = self._axis_symbol_and_unit(self._x_axis_display_label(fit.x_key))
-            x_label = fit.axis_transforms[0].describe_with_unit(symbol, unit)
+        x_label, x_unit, y_unit = self._fitted_axis_context(name, fit)
         ranges = []
         for fit_range in fit.ranges:
             if fit_range.result is None or not fit_range.result.success:

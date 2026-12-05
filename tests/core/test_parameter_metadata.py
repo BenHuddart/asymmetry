@@ -228,6 +228,11 @@ def test_latex_equations_respect_angular_gyromagnetic_and_aniso_muonium_conventi
     assert r"2\pi A_\mu" in COMPONENTS["MuoniumTF"].latex_equation
     assert r"2\pi A_{\mathrm{hf}}" in PARAMETER_MODEL_COMPONENTS["MuRepolarisation"].latex_equation
 
+    high_tf_eq = COMPONENTS["MuoniumHighTF"].latex_equation
+    assert r"|\nu_{12}|" in high_tf_eq
+    assert r"|\nu_{34}|" in high_tf_eq
+    assert r"\nu_{12}+\nu_{34}=A_\mu" in high_tf_eq
+
     aniso_eq = COMPONENTS["MuoniumHighTFAniso"].latex_equation
     assert r"|\nu_{12}(\theta)|" in aniso_eq
     assert r"|\nu_{34}(\theta)|" in aniso_eq
@@ -235,14 +240,31 @@ def test_latex_equations_respect_angular_gyromagnetic_and_aniso_muonium_conventi
 
     redfield = PARAMETER_MODEL_COMPONENTS["Redfield"]
     assert "gamma_mu/(2*pi)" in redfield.formula_template
+    assert r"\gamma_\mu |B|" in redfield.latex_equation
     assert "f_mu" in redfield.description
     assert "omega_mu" not in redfield.description
 
+    from matplotlib.mathtext import MathTextParser
+
+    parser = MathTextParser("agg")
+    for eq in (high_tf_eq, aniso_eq, redfield.latex_equation):
+        parser.parse(f"${eq}$")
+
     from asymmetry.core.fitting.component_docs import get_component_applicability
+    from asymmetry.core.utils.constants import (
+        FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T,
+        PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
+    )
 
     assert "2π A_hf/(γe + γµ)" in get_component_applicability("MuoniumHighTF")
-    assert "ten times weaker" not in get_component_applicability("ProtonDipole")
-    assert "6.3 %" in get_component_applicability("ProtonDipole")
+    proton_doc = get_component_applicability("ProtonDipole")
+    assert "ten times weaker" not in proton_doc
+    expected_pct = (
+        PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T - 1.0
+    ) * 100.0
+    assert f"{PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T" in proton_doc
+    assert f"{FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T" in proton_doc
+    assert f"{expected_pct:.1f}% larger" in proton_doc
 
 
 def test_get_param_info_free_text_name_stays_out_of_mathtext() -> None:

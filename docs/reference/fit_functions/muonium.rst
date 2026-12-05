@@ -187,13 +187,17 @@ muon-spin-flip frequencies are obtained for each crystallite orientation by
 **exact diagonalisation of the 4-level Hamiltonian**
 :math:`H/h = \frac{\gamma_e}{2\pi} B S_z^e - \frac{\gamma_\mu}{2\pi} B S_z^\mu + \mathbf{S}^e\!\cdot\!\mathbf{A}(\theta)\!\cdot\!\mathbf{S}^\mu`,
 batched over a 32-node Gauss–Legendre :math:`\cos\theta` grid. Both lines
-co-shift so that each orientation's signed pair sum tracks the secular effective
-coupling :math:`A_{\mathrm{eff}}(\theta) = A_{\mathrm{hf}} +
-\tfrac{D}{2}(3\cos^2\theta - 1)` (corresponding to the unsigned sum
-:math:`|\nu_{12}(\theta)| + |\nu_{34}(\theta)|` below the :math:`\nu_{12}`
-zero-crossing and the unsigned difference
-:math:`|\nu_{34}(\theta)| - |\nu_{12}(\theta)|` above it), producing the
-characteristic asymmetric (Pake-like) powder broadening. Use for bond-centred
+co-shift so that, in the secular approximation away from the crossing, each
+orientation's signed pair sum tracks the effective coupling
+:math:`A_{\mathrm{eff}}(\theta) = A_{\mathrm{hf}} +
+\tfrac{D}{2}(3\cos^2\theta - 1)` — corresponding to the unsigned sum
+:math:`|\nu_{12}(\theta)| + |\nu_{34}(\theta)|` below the nominal secular
+crossing and the unsigned difference
+:math:`|\nu_{34}(\theta)| - |\nu_{12}(\theta)|` above it (for oblique
+crystallites with :math:`D \neq 0`, off-diagonal hyperfine coupling turns the
+isotropic :math:`\nu_{12} = 0` crossing into an avoided crossing where neither
+line reaches zero) — producing the characteristic asymmetric (Pake-like) powder
+broadening. Use for bond-centred
 muonium in semiconductors or muoniated radicals in powders; :math:`D = 0`
 reduces exactly to ``MuoniumHighTF``, and for single crystals fit the
 orientation-dependent lines directly. (WiMDA's ``AnisMuoniumPairRot`` instead

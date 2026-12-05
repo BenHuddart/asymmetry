@@ -4,6 +4,7 @@ import importlib
 import inspect
 import os
 import sys
+from math import pi
 from pathlib import Path
 
 _DOCS_ROOT = Path(__file__).resolve().parent
@@ -15,13 +16,33 @@ sys.path.insert(0, str(_DOCS_ROOT.parent))
 # `linkcode_resolve` below also needs `asymmetry.__file__` to anchor source paths.
 import asymmetry
 from asymmetry.core.utils.constants import (
+    ELECTRON_GYROMAGNETIC_RATIO_RAD_PER_US_PER_G,
+    FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T,
+    GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
     MUON_LIFETIME_US,
+    PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
 )
 from tools.docs_source import source_identity
 
+_MUON_GAMMA_OVER_2PI_MHZ_PER_G = MUON_GYROMAGNETIC_RATIO_MHZ_PER_T * GAUSS_TO_TESLA
+_ELECTRON_GAMMA_OVER_2PI_MHZ_PER_G = ELECTRON_GYROMAGNETIC_RATIO_RAD_PER_US_PER_G / (2 * pi)
+_ALC_D1_G_PER_MHZ = (
+    1.0 / _MUON_GAMMA_OVER_2PI_MHZ_PER_G - 1.0 / _ELECTRON_GAMMA_OVER_2PI_MHZ_PER_G
+)
+_PROTON_OVER_FLUORINE_PCT = (
+    PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T - 1.0
+) * 100.0
+
 rst_epilog = f"""
 .. |muon_gamma_over_2pi_mhz_per_t| replace:: {MUON_GYROMAGNETIC_RATIO_MHZ_PER_T}
+.. |muon_gamma_over_2pi_mhz_per_t_3dp| replace:: {MUON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}
+.. |muon_gamma_over_2pi_mhz_per_g_6dp| replace:: {_MUON_GAMMA_OVER_2PI_MHZ_PER_G:.6f}
+.. |electron_gamma_over_2pi_mhz_per_g_4dp| replace:: {_ELECTRON_GAMMA_OVER_2PI_MHZ_PER_G:.4f}
+.. |alc_d1_g_per_mhz_2dp| replace:: {_ALC_D1_G_PER_MHZ:.2f}
+.. |proton_gamma_over_2pi_mhz_per_t_3dp| replace:: {PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}
+.. |fluorine_gamma_over_2pi_mhz_per_t_3dp| replace:: {FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}
+.. |proton_over_fluorine_pct_1dp| replace:: {_PROTON_OVER_FLUORINE_PCT:.1f}%
 .. |muon_lifetime_us| replace:: {MUON_LIFETIME_US}
 """
 

@@ -356,7 +356,7 @@ Cross-check: the transverse-field Abragam line shape
 The same hop rate can be measured a second, independent way, in transverse
 field. Applying a field perpendicular to the initial muon spin makes the muons
 precess at their Larmor frequency :math:`f = (\gamma_\mu / 2\pi) B`
-(:math:`\gamma_\mu / (2\pi) = 135.539` MHz T⁻¹); the nuclear-dipolar dephasing then shows up
+(:math:`\gamma_\mu / (2\pi) \approx` |muon_gamma_over_2pi_mhz_per_t_3dp| MHz T⁻¹); the nuclear-dipolar dephasing then shows up
 as a *damping envelope* on the precession. As the muon starts to hop, that
 envelope changes shape — Gaussian at low temperature where the field is static,
 crossing over to exponential at high temperature as motion narrows it. The

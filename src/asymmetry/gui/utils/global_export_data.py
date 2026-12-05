@@ -13,13 +13,20 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterGroupData,
     evaluate_parameter_model_fit,
 )
-from asymmetry.core.fitting.parameters import get_param_info
+from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.gle_export import (
     safe_file_token,
 )
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
+
+
+def resolve_model_param_info(model: Any, name: str) -> ParamInfo:
+    """Resolve parameter metadata from *model* before falling back to the global registry."""
+    if model is not None and name in model.param_info:
+        return model.param_info[name]
+    return get_param_info(name)
 
 
 @dataclass(frozen=True)
@@ -63,7 +70,7 @@ class GlobalExportData:
             fit_path = gle_path.with_name(
                 f"{gle_path.stem}_local_{self._safe_data_name(pname)}.fit"
             )
-            info = get_param_info(pname)
+            info = resolve_model_param_info(self._model, pname)
             with open(fit_path, "w", encoding="utf-8") as f:
                 f.write("! Local parameter model fit curve\n")
                 f.write(f"! parameter: {info.plain_label()}\n")
@@ -132,7 +139,7 @@ class GlobalExportData:
             f.write("! Local parameter trends\n")
 
             if self._result is not None:
-                for line in self._global_parameter_table_lines(self._result):
+                for line in self._global_parameter_table_lines(self._result, model=self._model):
                     self.check_cancelled()
                     f.write(line + "\n")
                 f.write("!\n")
@@ -140,12 +147,12 @@ class GlobalExportData:
             f.write(f"! columns: {self._local_group_axis_label_plain()}")
             for pname, _x, _y, _e in traces:
                 self.check_cancelled()
-                info = get_param_info(pname)
+                info = resolve_model_param_info(self._model, pname)
                 unit = f" ({info.unit})" if info.unit else ""
                 f.write(f" {pname}{unit} err_{pname}{unit}")
             for gname, _gval, _gerr in global_cols:
                 self.check_cancelled()
-                info = get_param_info(gname)
+                info = resolve_model_param_info(self._model, gname)
                 unit = f" ({info.unit})" if info.unit else ""
                 f.write(f" {gname}{unit} err_{gname}{unit}")
             f.write("\n")
@@ -156,7 +163,7 @@ class GlobalExportData:
             col_idx += 1
             for pname, _x, _y, _e in traces:
                 self.check_cancelled()
-                info = get_param_info(pname)
+                info = resolve_model_param_info(self._model, pname)
                 unit = f" ({info.unit})" if info.unit else ""
                 f.write(f"!   c{col_idx:>2} = {pname}{unit}\n")
                 col_idx += 1
@@ -164,7 +171,7 @@ class GlobalExportData:
                 col_idx += 1
             for gname, _gval, _gerr in global_cols:
                 self.check_cancelled()
-                info = get_param_info(gname)
+                info = resolve_model_param_info(self._model, gname)
                 unit = f" ({info.unit})" if info.unit else ""
                 f.write(f"!   c{col_idx:>2} = {gname}{unit}\n")
                 col_idx += 1
@@ -274,7 +281,7 @@ class GlobalExportData:
 
         result = self._result
         if result is not None:
-            lines.extend(self._global_parameter_table_lines(result))
+            lines.extend(self._global_parameter_table_lines(result, model=self._model))
             if np.isfinite(result.chi_squared):
                 lines.append(f"! chi_squared: {float(result.chi_squared):.8g}")
             lines.append(
@@ -310,7 +317,7 @@ class GlobalExportData:
         return lines
 
     @staticmethod
-    def _global_parameter_table_lines(result) -> list[str]:
+    def _global_parameter_table_lines(result, model=None) -> list[str]:
         """Return the ``! Global parameter table`` provenance lines for a result.
 
         Shared by the fit-subplot and local-parameter exports so the global /
@@ -323,7 +330,7 @@ class GlobalExportData:
         lines.append("! Global parameter table:")
         lines.append("!   Parameter                     Value                Uncertainty")
         for p in result.global_parameters:
-            info = get_param_info(p.name)
+            info = resolve_model_param_info(model, p.name)
             unit = f" ({info.unit})" if info.unit else ""
             err = result.global_uncertainties.get(p.name)
             err_text = "nan"
@@ -331,7 +338,7 @@ class GlobalExportData:
                 err_text = f"{float(err):.10g}"
             lines.append(f"!   {p.name}{unit:<24} {float(p.value):>16.10g} {err_text:>24}")
         for p in result.fixed_parameters:
-            info = get_param_info(p.name)
+            info = resolve_model_param_info(model, p.name)
             unit = f" ({info.unit})" if info.unit else ""
             lines.append(f"!   {p.name}{unit} [fixed] = {float(p.value):.10g}")
         return lines
@@ -478,7 +485,8 @@ class GlobalExportData:
             return self._x_label_override
         return "x"
 
-    def _parameter_label_gle(self, name: str | None) -> str:
+    def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
             return "y"
-        return get_param_info(name).gle_label()
+        model = self._model if model_param else None
+        return resolve_model_param_info(model, name).gle_label()

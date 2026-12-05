@@ -17,6 +17,15 @@ numbers.
 
 from __future__ import annotations
 
+from asymmetry.core.utils.constants import (
+    FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T,
+    PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
+)
+
+_PROTON_OVER_FLUORINE_PCT = (
+    PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T - 1.0
+) * 100.0
+
 PARAMETER_MODEL_APPLICABILITY: dict[str, str] = {
     "Constant": (
         "Use when the fitted parameter is effectively independent of x over the selected range. "
@@ -549,8 +558,10 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
         "water of crystallization — where the zero-field signal shows the characteristic two-spin beat "
         "pattern. Identical physics to MuF but with the proton gyromagnetic ratio: the fitted r_µH is the "
         "muon–proton distance through the r⁻³ dipolar coupling. The transverse damping λ_T acts on the "
-        "oscillating part only, absorbing weaker couplings to more distant nuclei. Although "
-        "γ_p/(2π) = 42.577 MHz/T is 6.3 % larger than ¹⁹F (40.069 MHz/T), typical µ–H distances in hydrates "
+        "oscillating part only, absorbing weaker couplings to more distant nuclei. "
+        f"Although γ_p/(2π) ≈ {PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T is "
+        f"{_PROTON_OVER_FLUORINE_PCT:.1f}% larger than ¹⁹F "
+        f"({FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T), typical µ–H distances in hydrates "
         "and hydroxides are longer than in F–µ–F centres (scaling as r⁻³) and lack the collinear three-spin "
         "√3 enhancement, so resolvable oscillations require a close, well-defined µ–H pair."
     ),
