@@ -15,13 +15,29 @@ def test_isis_review_page_and_labelled_diagram_disclose_unverified_mapping(tmp_p
     page = generate_profile(profile, tmp_path)
     text = page.read_text()
     assert "No instrument-scientist review recorded" in text
-    assert "Beamline: **Unknown (unverified)**" in text
+    expected_beamline = (
+        "HiFi beamline (ISIS EC muon facility)"
+        if profile is HIFI
+        else "MuSR beamline (ISIS EC muon facility)"
+    )
+    assert f"Beamline: **{expected_beamline}**." in text
     assert "exact export wiring has not been independently established" in text
     assert "initial alpha=1 are Asymmetry conventions" in text
     assert "Unconditional default-preset application on fresh load: **no**" in text
+    assert "d1–d32" in text
+    assert "d33–d64" in text
+    assert "c1–c32" in text
+    assert "c33–c64" in text
+    assert "Beam direction in the common arrangement frame: ``(0.0, 0.0, 1.0)``." in text
     image = page.with_name(page.stem + "-nexus64.svg")
     labels = list(ElementTree.parse(image).getroot().itertext())
     assert all(str(number) in labels for number in range(1, 65))
+    assert "Longitudinal preset" in labels
+    assert "Beam" in labels
+    import csv
+
+    with page.with_name(page.stem + "-nexus64-numbering.csv").open(newline="") as stream:
+        assert len(list(csv.reader(stream))) == 65
     legacy_grouping = (
         "Matching single-period NeXus V1 **nexus64** data with an "
         "all-zero grouping table and **Longitudinal** detector orientation "
@@ -34,4 +50,10 @@ def test_isis_review_page_and_labelled_diagram_disclose_unverified_mapping(tmp_p
     else:
         assert "all-zero grouping table" not in text
         assert "Forward=33–64 and backward=1–32" in text
+        assert "downstream (Backward, 1–32) and upstream (Forward, 33–64)" in text
+        assert "Backward (LF ref)" in labels
+        assert "Forward (LF ref)" in labels
+        assert "Viewed from downstream looking upstream" in text
+        assert "rotates physically by 90°" in text
+        assert "no Left-Right preset" in text
         assert "Instrument rotation and applied-field orientation remain run-specific" in text

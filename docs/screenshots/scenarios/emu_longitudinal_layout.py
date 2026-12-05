@@ -27,7 +27,7 @@ class EmuLongitudinalLayoutScenario(Scenario):
     name = "emu_longitudinal_layout"
     description = (
         "Detector Layout editor on EMU's Longitudinal preset, the two-group "
-        "forward/backward split used for the silver calibration."
+        "forward/backward split with axial out-of-screen Beam cues below each ring."
     )
     size = (1100, 640)
 

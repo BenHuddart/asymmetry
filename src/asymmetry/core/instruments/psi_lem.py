@@ -18,17 +18,17 @@ PROFILE = InstrumentProfile(
     identity=Identity("psi.lem", "PSI", "LEM", "1", "LEM", "LEM", "muE4"),
     source=Source(
         "continuous",
-        "Low-energy muon instrument; source family does not specify run preparation or timing.",
+        "Continuous low-energy muon beam; source family does not specify implantation energy, run preparation, or timing.",
     ),
     recognition=Recognition(("LEM",), ("lem",)),
     detectors=Detectors((), (), ()),
     presets=(),
     quirks=(
-        "Low-energy muon instrument; source family does not specify run preparation or timing.",
+        "Low-energy muon implantation parameters and moderator settings are run-specific and not inferred from instrument identity.",
     ),
     defaults=Defaults(),
     sources=Sources(
-        (Reference("instrument-page", "PSI LEM context", "https://www.psi.ch/de/smus/lem"),),
+        (Reference("instrument-page", "PSI LEM context", "https://www.psi.ch/en/smus/lem"),),
         (
             Evidence(
                 "identity",
@@ -38,7 +38,9 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "source",
                 EvidenceStatus.UNVERIFIED,
-                "Existing continuous-source metadata convention; no source/timing fallback is applied by this declaration.",
+                "Continuous low-energy muon context; no source or timing fallback is applied by this declaration.",
+                "instrument-page",
+                "Instrument overview",
             ),
             Evidence(
                 "recognition",
@@ -56,7 +58,7 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "quirks",
                 EvidenceStatus.UNVERIFIED,
-                "Low-energy muon instrument; source family does not specify run preparation or timing.",
+                "Metadata-only convention; LEM export formats and detector layouts remain unverified.",
             ),
             Evidence(
                 "defaults",

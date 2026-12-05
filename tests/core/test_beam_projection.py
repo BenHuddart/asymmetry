@@ -120,13 +120,23 @@ def test_actual_profile_resolution_projects_each_view_without_changing_grouping_
 
 
 def test_only_explicitly_declared_profiles_gain_beam_authority():
+    declared_keys = {
+        "isis.emu",
+        "isis.hifi",
+        "isis.musr",
+        "psi.gps",
+        "psi.flame",
+        "psi.hal9500",
+    }
     for profile in PROFILES:
         for config in profile.detectors.acquisitions:
-            declared = profile.identity.key in {"psi.gps", "psi.flame", "psi.hal9500"}
+            declared = profile.identity.key in declared_keys
             assert (config.beam is not None) is declared
             assert all((view.orientation is not None) is declared for view in config.views)
             layout = layout_from_profile(profile, config.key)
             assert all((bank.beam is not None) is declared for bank in layout.banks)
+            if profile.identity.key in {"isis.emu", "isis.hifi", "isis.musr"}:
+                assert all(bank.beam == BeamProjection((0.0, 0.0), 1.0) for bank in layout.banks)
             assert layout.reference_arrows == config.reference_arrows
 
 

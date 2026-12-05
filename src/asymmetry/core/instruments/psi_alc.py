@@ -17,7 +17,7 @@ PROFILE = InstrumentProfile(
     identity=Identity("psi.alc", "PSI", "ALC", "1", "ALC", "ALC", "piE3"),
     source=Source(
         "continuous",
-        "Legacy ALC filename identity; exact historical hardware and beamline applicability need review.",
+        "Continuous PSI muon beam; run preparation and timing remain run-specific.",
     ),
     recognition=Recognition(("ALC",), ("alc",)),
     detectors=Detectors((), (), ()),
@@ -55,7 +55,7 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "quirks",
                 EvidenceStatus.UNVERIFIED,
-                "Legacy ALC filename identity; exact historical hardware and beamline applicability need review.",
+                "Historical ALC metadata/filename convention only; no independent file-format or hardware-epoch audit is recorded.",
             ),
             Evidence(
                 "defaults",

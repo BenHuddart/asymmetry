@@ -33,7 +33,7 @@ def test_absent_longitudinal_musr_default_has_independent_manual_membership_and_
     assert (f, b) == (96000, 32000)
     assert (f - b) / (f + b) == 0.5
     assert not MUSR.defaults.apply_default_preset_on_load
-    assert MUSR.identity.revision == MUSR.review.revision == "2"
+    assert MUSR.identity.revision == MUSR.review.revision == "3"
 
 
 @pytest.mark.parametrize("orientation", [None, "", "Transverse", "Unknown", "L", "LF"])

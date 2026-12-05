@@ -98,20 +98,28 @@ def test_shared_beam_rendering_does_not_infer_axial_sense(projection, tooltip, a
 
 
 def test_missing_beam_is_absent_and_no_legacy_field_or_spin_cues_are_added(qapp):
+    from asymmetry.core.instruments.resolve import layout_from_profile
+    from tests._instrument_profiles import synthetic_profiles
+
     assert draw_beam(Figure().subplots(), None) == ()
-    for name in ("GPS", "GPS-RD", "GPS-RD15", "FLAME", "HAL"):
+    for name in ("GPS", "GPS-RD", "GPS-RD15", "FLAME", "HAL", "EMU", "HiFi", "MuSR"):
         widget = DetectorSchematicWidget(get_instrument_layout(name))
         texts = [text.get_text() for axes in widget._axes for text in axes.texts]
         assert texts.count("Beam") == len(widget._axes)
         assert not any(
             "spin" in text.lower() or "field" in text.lower() or "+z" in text for text in texts
         )
+        if name in {"EMU", "HiFi", "MuSR"}:
+            assert texts.count("·") == len(widget._axes)
+            assert {tooltip for _, tooltip in widget._beam_artists} == {
+                "Muon beam out of the screen"
+            }
         widget.close()
-    unchanged = get_instrument_layout("EMU")
-    widget = DetectorSchematicWidget(unchanged)
+    undeclared = layout_from_profile(synthetic_profiles()["concentric"], "test")
+    widget = DetectorSchematicWidget(undeclared)
     assert widget._beam_artists == []
-    assert unchanged.auxiliary == ()
-    assert all(bank.beam is None for bank in unchanged.banks)
+    assert undeclared.auxiliary == ()
+    assert all(bank.beam is None for bank in undeclared.banks)
     widget.close()
 
 

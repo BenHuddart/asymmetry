@@ -25,7 +25,7 @@ class HiFiTransverseLayoutScenario(Scenario):
     name = "hifi_transverse_layout"
     description = (
         "Detector Layout editor on HiFi's Transverse (Vector) preset, "
-        "showing overlapping group membership as schematic slices."
+        "showing overlapping group membership slices and axial out-of-screen Beam cues."
     )
     size = (1100, 640)
 

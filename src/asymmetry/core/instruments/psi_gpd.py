@@ -18,13 +18,13 @@ PROFILE = InstrumentProfile(
     identity=Identity("psi.gpd", "PSI", "GPD", "1", "GPD", "GPD", "muE1"),
     source=Source(
         "continuous",
-        "Decay-channel instrument accepting positive or negative muons; no universal surface-muon charge assumption.",
+        "Continuous decay-channel muon beam accepting positive or negative muons; no universal surface-muon charge assumption.",
     ),
     recognition=Recognition(("GPD",), ("gpd",)),
     detectors=Detectors((), (), ()),
     presets=(),
     quirks=(
-        "Decay-channel instrument accepting positive or negative muons; no universal surface-muon charge assumption.",
+        "Decay-channel runs may use positive or negative muons; charge and polarity remain run-specific.",
     ),
     defaults=Defaults(),
     sources=Sources(
@@ -38,7 +38,9 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "source",
                 EvidenceStatus.UNVERIFIED,
-                "Existing continuous-source metadata convention; no source/timing fallback is applied by this declaration.",
+                "Continuous decay-channel context; no source or timing fallback is applied by this declaration.",
+                "instrument-page",
+                "Instrument overview",
             ),
             Evidence(
                 "recognition",
@@ -56,7 +58,7 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "quirks",
                 EvidenceStatus.UNVERIFIED,
-                "Decay-channel instrument accepting positive or negative muons; no universal surface-muon charge assumption.",
+                "Charge-agnostic metadata convention; individual export formats and detector maps remain unverified.",
             ),
             Evidence(
                 "defaults",

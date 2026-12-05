@@ -54,7 +54,7 @@ def test_legacy_grouping_import_and_project_reopen(qapp, tmp_path, edit_grouping
             assert provenance is None
         else:
             assert provenance["fallback_reason"] == "nexus_v1_all_zero"
-            assert provenance["profile_revision"] == "2"
+            assert provenance["profile_revision"] == "3"
         save_project(state, project)
         window._clear_dirty()
         with warnings.catch_warnings():

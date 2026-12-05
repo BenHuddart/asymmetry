@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Clarify instrument review pages and SVGs with preset legends, active-vs-context
+  styling, unverified beamline tags, MuSR's 90° LF/TF notes, and a reviewer checklist.
+
 - Speed up documentation page loads by deferring scripts, loading lead figures eagerly,
   typesetting off-screen equations lazily, and serving lossless WebP screenshots.
 

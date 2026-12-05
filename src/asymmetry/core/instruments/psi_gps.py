@@ -90,7 +90,7 @@ VIEWS = {
             name,
             label,
             "plan",
-            "Dimensionless readout schematic: beam points right, top view upward is Left and side view upward is Up. Combined and split rows are distinct acquired readouts, not a sum equation. Grey Forward/Backward rectangles in the side view are read-only context, not extra channels.",
+            "Dimensionless readout schematic: beam points right, top view upward is Left and side view upward is Up. Combined and split rows are distinct acquired readouts, not a sum equation. Dashed grey Forward/Backward rectangles in the side view are read-only context, not extra channels.",
             Composite(
                 (
                     *(
@@ -145,6 +145,18 @@ VIEWS = {
     for key, order, labels, legacy_key in CHANNEL_ORDERS
 }
 
+
+def _gps_channel_relationship(channel: str) -> str:
+    base = "Hardware association is descriptive: separate readout roads need not sum exactly or be independent."
+    if channel == "F":
+        return f"{base} Fcenter contribution depends on unrecorded configuration."
+    if channel in {"R", "L"}:
+        return f"{base} Mobile contribution depends on unrecorded cryogenic-port configuration; no port is inferred."
+    if channel == "M":
+        return f"{base} Mobile contributor may enter combined Right or Left depending on unrecorded cryogenic-port configuration; no port is inferred."
+    return base
+
+
 ACQUISITIONS = tuple(
     Acquisition(
         key,
@@ -160,7 +172,7 @@ ACQUISITIONS = tuple(
                 else (),
                 label=label,
                 file_labels=(label,),
-                relationship="Hardware association is descriptive: separate readout roads need not sum exactly or be independent. Fcenter and Mobile contributions depend on unrecorded configuration; no port is inferred.",
+                relationship=_gps_channel_relationship(channel),
             )
             for index, (channel, label) in enumerate(zip(order, labels, strict=True))
         ),
@@ -280,7 +292,7 @@ PRESETS = tuple(
 )
 
 PROFILE = InstrumentProfile(
-    identity=Identity("psi.gps", "PSI", "GPS", "1", "GPS", "GPS", "piM3.2"),
+    identity=Identity("psi.gps", "PSI", "GPS", "2", "GPS", "GPS", "piM3.2"),
     source=Source(
         "continuous",
         "Continuous surface-muon source; beam preparation and recorded timing remain run-specific.",
@@ -291,7 +303,7 @@ PROFILE = InstrumentProfile(
             PhysicalBank(
                 "assembly",
                 "Sample detector assembly",
-                "Split U/D/R/L counters, backward detector, configuration-dependent forward/veto and Mobile elements.",
+                "Split U/D/R/L counters, backward detector, configuration-dependent forward/veto, and Mobile elements.",
             ),
         ),
         tuple(
@@ -315,16 +327,16 @@ PROFILE = InstrumentProfile(
     ),
     presets=PRESETS,
     quirks=(
-        "Six-channel BIN, eleven-channel split ROOT and fifteen-channel combined-plus-split ROOT maps retain separate legacy layout identities GPS, GPS-RD and GPS-RD15.",
+        "Six-channel BIN, 11-channel split ROOT, and 15-channel combined-plus-split ROOT maps retain separate legacy layout identities GPS, GPS-RD, and GPS-RD15.",
         "Partial classic BIN files may omit Left; unavailable preset channels are not invented.",
-        "Mobile remains selectable but absent from all stock presets; fifteen-channel combined transverse channels have explicit Hardware-combined presets and are absent from Individual presets.",
+        "Mobile remains selectable but absent from all stock presets; 15-channel combined transverse channels have explicit Hardware-combined presets and are absent from Individual presets.",
     ),
     defaults=Defaults(),
     sources=Sources(
         (
             Reference(
                 "gps-paper",
-                "Amato et al., Rev. Sci. Instrum. 88, 093301 (2017)",
+                "A. Amato *et al.*, Rev. Sci. Instrum. **88**, 093301 (2017)",
                 "https://arxiv.org/abs/1705.10687",
             ),
             Reference("gps-page", "PSI GPS instrument", "https://www.psi.ch/en/smus/gps"),
@@ -359,7 +371,7 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "physical.elements",
                 EvidenceStatus.SOURCE,
-                "Split lateral counters, configuration-dependent Fcenter and Mobile role; this is not a complete instrumentation inventory.",
+                "Split lateral counters, configuration-dependent Fcenter, and Mobile role; this is not a complete instrumentation inventory.",
                 "gps-paper",
                 "Section II A, Figure 2 and Table I",
             ),
@@ -423,7 +435,36 @@ PROFILE = InstrumentProfile(
                 Evidence(
                     f"preset.{entry.acquisition}.{preset.name}",
                     EvidenceStatus.AUTHORED,
-                    "Explicit compatibility memberships and leg order. Longitudinal uses B minus alpha F, consistent with the GPS paper Eq. (2). WEP's 0.75/1.0 are initial projection balances, not universal measured calibrations; vector labels do not certify calibrated components.",
+                    {
+                        "Longitudinal": (
+                            "Explicit compatibility memberships and leg order B minus alpha F, "
+                            "consistent with Amato et al. (2017) Eq. (2); alpha remains experiment-specific."
+                        ),
+                        "Transverse (Vector)": (
+                            "Explicit compatibility memberships for Up-Down and Left-Right projections; "
+                            "initial alpha=1 and vector labels do not certify calibrated components."
+                        ),
+                        "Transverse (Vector, combined)": (
+                            "Explicit compatibility memberships for Up-Down and Left-Right projections; "
+                            "initial alpha=1 and vector labels do not certify calibrated components."
+                        ),
+                        "Spin-rotated (B+U/F+D)": (
+                            "Explicit spin-rotated compatibility pair (B+U vs F+D); "
+                            "balance remains experiment-specific."
+                        ),
+                        "Spin-rotated (combined)": (
+                            "Explicit spin-rotated compatibility pair (B+U vs F+D); "
+                            "balance remains experiment-specific."
+                        ),
+                        "WEP (spin-rotated)": (
+                            "Explicit WEP compatibility projections; initial projection balances 0.75 (FB) "
+                            "and 1.0 (UD) are nominal defaults, not universal measured calibrations."
+                        ),
+                        "WEP (combined)": (
+                            "Explicit WEP compatibility projections; initial projection balances 0.75 (FB) "
+                            "and 1.0 (UD) are nominal defaults, not universal measured calibrations."
+                        ),
+                    }[preset.name],
                 )
                 for entry in PRESETS
                 for preset in entry.presets
@@ -431,7 +472,7 @@ PROFILE = InstrumentProfile(
         ),
     ),
     review=Review(
-        "1",
-        "Physical affiliations, export ordinals, presets and schematic choices are separately qualified.",
+        "2",
+        "Physical affiliations, export ordinals, presets, and schematic choices are separately qualified.",
     ),
 )

@@ -4,6 +4,7 @@ import h5py
 import numpy as np
 import pytest
 
+from asymmetry.core.instruments.isis_emu import PROFILE as EMU
 from asymmetry.core.instruments.source import SourceAssessment
 from asymmetry.core.io import load
 from asymmetry.core.io.run_preparation import ReplayState
@@ -65,7 +66,7 @@ def test_fresh_instrument_only_load_uses_profile_source_before_missing_timing_se
     dataset = load(path)
     assert dataset.n_points > 0
     assert dataset.run.source_assessment == SourceAssessment(
-        True, "known", "profile", "isis.emu", "2"
+        True, "known", "profile", "isis.emu", EMU.identity.revision
     )
     assert dataset.run.grouping["t0_bin"] == 7
     np.testing.assert_allclose(dataset.asymmetry, 50.0, rtol=0, atol=1e-12)

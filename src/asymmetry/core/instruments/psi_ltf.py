@@ -18,7 +18,7 @@ PROFILE = InstrumentProfile(
     identity=Identity("psi.ltf", "PSI", "LTF", "1", "LTF", "LTF", "piM3.3"),
     source=Source(
         "continuous",
-        "Legacy LTF identity; FLAME replacing the instrument does not make their hardware interchangeable.",
+        "Continuous PSI muon beam; run preparation and timing remain run-specific.",
     ),
     recognition=Recognition(("LTF",), ("ltf",)),
     detectors=Detectors((), (), ()),
@@ -60,7 +60,9 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "quirks",
                 EvidenceStatus.UNVERIFIED,
-                "Legacy LTF identity; FLAME replacing the instrument does not make their hardware interchangeable.",
+                "Historical LTF identity and FLAME replacement context; historical export formats remain unverified.",
+                "instrument-page",
+                "Replacement context",
             ),
             Evidence(
                 "defaults",

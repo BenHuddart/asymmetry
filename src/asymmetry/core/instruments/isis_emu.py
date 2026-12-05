@@ -1,6 +1,13 @@
 """ISIS EMU: axial hardware layers represented by concentric schematic bands."""
 
-from asymmetry.core.instruments.geometry import Circular, Occurrence, View, Wedge
+from asymmetry.core.instruments.geometry import (
+    BeamDirection,
+    Circular,
+    Occurrence,
+    View,
+    ViewOrientation,
+    Wedge,
+)
 from asymmetry.core.instruments.layout import PROJECTION_TINTS, AsymmetryProjection
 from asymmetry.core.instruments.schema import (
     Acquisition,
@@ -65,7 +72,15 @@ FORWARD_CHANNELS = tuple(f"c{number}" for number in range(1, 49))
 BACKWARD_CHANNELS = tuple(f"c{number}" for number in range(49, 97))
 
 PROFILE = InstrumentProfile(
-    identity=Identity("isis.emu", "ISIS", "EMU", "2", "EMU", "EMU"),
+    identity=Identity(
+        "isis.emu",
+        "ISIS",
+        "EMU",
+        "3",
+        "EMU",
+        "EMU",
+        "EMU beamline (ISIS EC muon facility)",
+    ),
     source=Source(
         "pulsed",
         "First source bunch split toward EMU and HiFi; no pulse-response default is inferred.",
@@ -116,12 +131,14 @@ PROFILE = InstrumentProfile(
                             start_angle=90.0,
                             step_angle=-22.5,
                         ),
+                        orientation=ViewOrientation((1, 0, 0), (0, 1, 0), (0, 0, 1)),
                     )
                     for bank, label, rows in (
                         ("forward", "Forward", FORWARD_TRIPLETS),
                         ("backward", "Backward", BACKWARD_TRIPLETS),
                     )
                 ),
+                beam=BeamDirection((0, 0, 1)),
             ),
         ),
     ),
@@ -211,7 +228,7 @@ PROFILE = InstrumentProfile(
             ),
             Reference(
                 "rigi-school-data",
-                "2026 ISIS/PSI Muon School at Rigi Kaltbad data",
+                "WiMDA homepage (ISIS/PSI Muon School at Rigi Kaltbad workshop dataset; runs checked offline)",
                 "https://shadow.nd.rl.ac.uk/wimda/",
             ),
             Reference(
@@ -224,16 +241,16 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "identity",
                 EvidenceStatus.SOURCE,
-                "Instrument identity; this is not a dated hardware-configuration certification.",
-                "emu-guide",
-                "Introduction",
+                "EMU beamline branching from the ISIS EC muon facility (first source bunch split with HiFi; see also emu-guide Introduction); this is not a dated hardware-configuration certification.",
+                "musr-guide",
+                "Section 2.4, p. 7",
             ),
             Evidence(
                 "source",
                 EvidenceStatus.SOURCE,
                 "Pulsed source/bunch routing only; effective analysis pulse widths remain separately authored settings.",
                 "musr-guide",
-                "Section 2.4, p.7",
+                "Section 2.4, p. 7",
             ),
             Evidence(
                 "recognition",
@@ -245,14 +262,14 @@ PROFILE = InstrumentProfile(
                 EvidenceStatus.SOURCE,
                 "Two banks with three axial rings each and 16 numbered elements per ring. No measured radial coordinates are asserted.",
                 "emu-guide",
-                "Section 8.1, pp.33–34, Figs.15–16",
+                "Section 8.1, pp. 33–34, Figs. 15–16",
             ),
             Evidence(
                 "physical.elements",
                 EvidenceStatus.SOURCE,
                 "Numbered elements and axial-ring affiliations follow the manual; acquired-channel mapping is separately unverified.",
                 "emu-guide",
-                "Section 8.1, p.33",
+                "Section 8.1, p. 33",
             ),
             Evidence(
                 "acquisition.nexus96",
@@ -262,23 +279,23 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "view.nexus96.forward",
                 EvidenceStatus.SCHEMATIC,
-                "Azimuthal numbering follows the guide; normalized concentric radii are drawing choices representing axial layers.",
+                "Azimuthal numbering follows the guide; normalised concentric radii are drawing choices representing axial layers.",
                 "emu-guide",
-                "Section 8.1, pp.33–34",
+                "Section 8.1, pp. 33–34",
             ),
             Evidence(
                 "view.nexus96.backward",
                 EvidenceStatus.SCHEMATIC,
-                "Azimuthal numbering follows the guide; normalized concentric radii are drawing choices representing axial layers.",
+                "Azimuthal numbering follows the guide; normalised concentric radii are drawing choices representing axial layers.",
                 "emu-guide",
-                "Section 8.1, pp.33–34",
+                "Section 8.1, pp. 33–34",
             ),
             Evidence(
                 "preset.nexus96.Longitudinal",
                 EvidenceStatus.SOURCE,
                 "The ordinary longitudinal grouping sums each bank separately; calibration balance is experiment-specific.",
                 "emu-guide",
-                "Section 8.1.1, p.34",
+                "Section 8.1.1, p. 34",
             ),
             Evidence(
                 "preset.nexus96.Vector Polarization",
@@ -295,9 +312,9 @@ PROFILE = InstrumentProfile(
                 EvidenceStatus.SOURCE,
                 "The verified single-period legacy declaration and acquisition support the Longitudinal grouping.",
                 "rigi-school-data",
-                "EMU runs 18854, 19489, 20721 and 51315",
+                "EMU runs 18854, 19489, 20721, and 51315",
             ),
         ),
     ),
-    review=Review("2", "Profile definition, schematic, and legacy NeXus grouping."),
+    review=Review("3", "Profile definition, schematic, and legacy NeXus grouping."),
 )

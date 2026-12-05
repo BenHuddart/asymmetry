@@ -130,7 +130,8 @@ PRESETS = (
 PROFILE = InstrumentProfile(
     identity=Identity("psi.hal9500", "PSI", "HAL-9500", "2", "HAL", "HAL", "piE3"),
     source=Source(
-        "continuous", "Continuous muon source; spin rotation, field and timing remain run-specific."
+        "continuous",
+        "Continuous muon source; spin rotation, field, and timing remain run-specific.",
     ),
     recognition=Recognition(("HIFI", "HAL9500"), ("hifi", "hal9500")),
     detectors=Detectors(
@@ -150,7 +151,7 @@ PROFILE = InstrumentProfile(
         ConfigurationPresets(FORWARD_RING.key, (TRANSVERSE,)),
     ),
     quirks=(
-        "PSI-scoped HIFI/tdc_hifi aliases identify HAL-9500, not ISIS HiFi. MV is an acquired channel with unverified hardware affiliation. The nine-channel map requires matching file labels in histogram order.",
+        "Asymmetry displays HAL-9500 under the short name HAL in the GUI and legacy layout keys (HAL, HAL-FORWARD). PSI-scoped HIFI/tdc_hifi aliases identify HAL-9500, not ISIS HiFi. MV is an acquired channel with unverified hardware affiliation. The nine-channel map requires matching file labels in histogram order.",
     ),
     defaults=Defaults(apply_default_preset_on_load=True),
     sources=Sources(
@@ -160,7 +161,7 @@ PROFILE = InstrumentProfile(
             ),
             Reference(
                 "rigi-school-data",
-                "2026 ISIS/PSI Muon School at Rigi Kaltbad data",
+                "WiMDA homepage (ISIS/PSI Muon School at Rigi Kaltbad workshop dataset; runs checked offline)",
                 "https://shadow.nd.rl.ac.uk/wimda/",
             ),
         ),
@@ -168,7 +169,7 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "identity",
                 EvidenceStatus.SOURCE,
-                "HAL-9500 on piE3.",
+                "HAL-9500 on piE3 (displayed as HAL in the GUI and legacy layout keys).",
                 "instrument-page",
                 "Instrument description",
             ),
@@ -216,13 +217,13 @@ PROFILE = InstrumentProfile(
                 EvidenceStatus.SOURCE,
                 "The MDU headers export MV followed by F1 through F8 in histogram order.",
                 "rigi-school-data",
-                "Wimda Workshop: HAL-9500 runs 686 and 693",
+                "WiMDA Workshop: HAL-9500 runs 686 and 693",
             ),
             *(
                 Evidence(
                     f"view.{config.key}.{view.key}",
                     EvidenceStatus.SCHEMATIC,
-                    "Dimensionless schematic; coordinates, rotations and any direction arrows are drawing conventions, not measured detector dimensions or run settings.",
+                    "Dimensionless schematic; coordinates, rotations, and any direction arrows are drawing conventions, not measured detector dimensions or run settings.",
                 )
                 for config in (ACQUISITION, FORWARD_RING)
                 for view in config.views

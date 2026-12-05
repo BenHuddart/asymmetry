@@ -1499,7 +1499,9 @@ one action, undoing exclude-mode edits without re-clicking each one.
 
    HiFi's ``Transverse (Vector)`` preset in the Detector Layout editor. The
    boundary detectors between the Left-Right and Top-Bottom pairs belong to
-   two groups each, rendered as a second membership slice.
+   two groups each, rendered as a second membership slice. The ``⊙ Beam`` cue
+   below each ring marks the muon beam directed out of the screen (viewed from
+   downstream looking upstream) and is not a detector-group sign.
 
 HiFi
 ~~~~
@@ -1552,7 +1554,11 @@ of its instrument name.
    :width: 100%
    :alt: MuSR transverse manual Top-Bottom and Fwd-Back detector memberships.
 
-   MuSR manual transverse memberships displayed as two ordered projections.
+   MuSR manual transverse memberships displayed as two ordered projections on
+   the **Backward (LF ref)** and **Forward (LF ref)** reference rings. The
+   ``⊙ Beam`` cue below each ring belongs to the unrotated longitudinal-field
+   reference view (viewed upstream); in physical TF mode the spectrometer
+   rotates by 90° so the beam lies in the ring plane.
 
 .. figure:: /_generated/instruments/isis_musr-nexus64.svg
    :width: 90%
@@ -1573,8 +1579,8 @@ EMU
 
 Numbering follows the *EMU User Guide*, Section 8.1: sector-major triplets,
 sector zero at 12 o'clock, and numbers increasing clockwise looking upstream
-from downstream. Three physical axial layers are shown as concentric schematic
-bands, not measured radial rings. The ``Vector Polarization`` preset
+from downstream (indicated by the ``⊙ Beam`` cue below each ring). Three physical
+axial layers are shown as concentric schematic bands, not measured radial rings. The ``Vector Polarization`` preset
 (:math:`P_x`/:math:`P_y`/:math:`P_z` composition) is an **Asymmetry construct**,
 not a facility-validated quantitative vector measurement. See the
 :doc:`EMU definition <instruments/isis_emu>` and :doc:`vector_polarization`.

@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
+import re
+import sys
+import tempfile
 import textwrap
 from functools import partial
 from pathlib import Path
 
 from asymmetry.core import instruments
 from asymmetry.core.instruments.catalog import PROFILES as BUNDLED_PROFILES
-from asymmetry.core.instruments.isis_emu import PROFILE as EMU
 from asymmetry.core.instruments.numbering import numbering_template
 from asymmetry.core.instruments.resolve import layout_from_profile
-from asymmetry.core.instruments.schema import InstrumentProfile
+from asymmetry.core.instruments.schema import EvidenceStatus, InstrumentProfile
 from asymmetry.gui.utils import detector_drawing
 
 if __package__:
@@ -25,6 +28,28 @@ render_profile_diagram = instrument_diagram.render_profile_diagram
 
 PROFILES = {profile.identity.key: profile for profile in BUNDLED_PROFILES}
 GENERATED_REVIEW_MARKER = ".. Generated instrument review page; do not edit."
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[1] / "docs/_generated/instruments"
+MANIFEST_NAME = ".instrument-docs-manifest.json"
+_INDEXED_RE = re.compile(r"^(.*?)([1-9]\d*)$")
+
+_STATIC_EVIDENCE_LABELS = {
+    "identity": "Identity and beamline",
+    "source": "Source",
+    "recognition": "Recognition",
+    "physical.banks": "Physical banks",
+    "physical.elements": "Physical elements",
+    "quirks": "File conventions and quirks",
+    "defaults": "Defaults",
+}
+_CATEGORY_HEADINGS = {
+    "dimension": ("Dimension", "Dimensions"),
+    "acquisition": ("Acquisition", "Acquisitions"),
+    "view": ("View", "Views"),
+    "readout_set": ("Readout set", "Readout sets"),
+    "combined_readout": ("Combined readout", "Combined readouts"),
+    "conditional_contribution": ("Conditional contributor", "Conditional contributors"),
+    "preset": ("Preset", "Presets"),
+}
 
 
 def _table(headers, rows):
@@ -75,6 +100,251 @@ def _detail_table(title, headers, rows):
     return f".. dropdown:: {title}\n\n" + textwrap.indent(_table(headers, rows), "   ") + "\n"
 
 
+def _split_indexed(text: str) -> tuple[str, int] | None:
+    match = _INDEXED_RE.match(text)
+    if match is None:
+        return None
+    return match.group(1), int(match.group(2))
+
+
+def _format_range(prefix: str, start: int, end: int, step: int = 1) -> str:
+    span = f"{prefix}{start}–{prefix}{end}"
+    return f"{span} (step {step})" if step > 1 else span
+
+
+def _compact_element_rows(elements):
+    """Condense regular numbered bank/layer series into compact range rows."""
+    grouped: dict[tuple[str, str], list] = {}
+    for element in elements:
+        key = (element.bank or "Unknown", element.layer or "Unknown")
+        grouped.setdefault(key, []).append(element)
+    rows = []
+    for (bank, layer), items in grouped.items():
+        index = 0
+        while index < len(items):
+            start_key = _split_indexed(items[index].key)
+            start_label = _split_indexed(items[index].label)
+            if start_key is not None and start_label is not None and index + 2 < len(items):
+                next_key = _split_indexed(items[index + 1].key)
+                next_label = _split_indexed(items[index + 1].label)
+                if (
+                    next_key is not None
+                    and next_label is not None
+                    and next_key[0] == start_key[0]
+                    and next_label[0] == start_label[0]
+                ):
+                    step = next_key[1] - start_key[1]
+                    if step > 0 and next_label[1] - start_label[1] == step:
+                        end = index + 1
+                        while end + 1 < len(items):
+                            cand_key = _split_indexed(items[end + 1].key)
+                            cand_label = _split_indexed(items[end + 1].label)
+                            offset = (end + 1 - index) * step
+                            if cand_key == (start_key[0], start_key[1] + offset) and cand_label == (
+                                start_label[0],
+                                start_label[1] + offset,
+                            ):
+                                end += 1
+                            else:
+                                break
+                        if end - index + 1 >= 3:
+                            offset = (end - index) * step
+                            rows.append(
+                                (
+                                    _format_range(
+                                        start_key[0], start_key[1], start_key[1] + offset, step
+                                    ),
+                                    _format_range(
+                                        start_label[0],
+                                        start_label[1],
+                                        start_label[1] + offset,
+                                        step,
+                                    ),
+                                    bank,
+                                    layer,
+                                )
+                            )
+                            index = end + 1
+                            continue
+            element = items[index]
+            rows.append((element.key, element.label, bank, layer))
+            index += 1
+    return rows
+
+
+def _single_indexed(values: tuple[str, ...]) -> tuple[str, int] | None:
+    if len(values) != 1:
+        return None
+    return _split_indexed(values[0])
+
+
+def _compact_channel_rows(channels, element_banks: dict[str, str | None]):
+    """Condense contiguous bank-aligned channel runs while CSV exports stay per-channel."""
+    rows = []
+    index = 0
+    while index < len(channels):
+        first = channels[index]
+        first_key = _split_indexed(first.key)
+        first_phys = _single_indexed(first.physical)
+        first_label = _single_indexed(first.file_labels)
+        first_bank = element_banks.get(first.physical[0]) if len(first.physical) == 1 else None
+        can_run = (
+            first_key is not None
+            and (not first.physical or first_phys is not None)
+            and (not first.file_labels or first_label is not None)
+        )
+        end = index
+        if can_run:
+            while end + 1 < len(channels):
+                cand = channels[end + 1]
+                offset = end + 1 - index
+                cand_bank = element_banks.get(cand.physical[0]) if len(cand.physical) == 1 else None
+                phys_ok = (not first.physical and not cand.physical) or (
+                    first_phys is not None
+                    and _single_indexed(cand.physical) == (first_phys[0], first_phys[1] + offset)
+                )
+                label_ok = (not first.file_labels and not cand.file_labels) or (
+                    first_label is not None
+                    and _single_indexed(cand.file_labels)
+                    == (first_label[0], first_label[1] + offset)
+                )
+                if (
+                    cand.ordinal == first.ordinal + offset
+                    and cand.relationship == first.relationship
+                    and cand_bank == first_bank
+                    and _split_indexed(cand.key) == (first_key[0], first_key[1] + offset)
+                    and phys_ok
+                    and label_ok
+                ):
+                    end += 1
+                else:
+                    break
+        if end - index + 1 >= 3:
+            last = channels[end]
+            offset = end - index
+            rows.append(
+                (
+                    _format_range(first_key[0], first_key[1], first_key[1] + offset),
+                    f"{first.ordinal}–{last.ordinal}",
+                    _format_range(first_phys[0], first_phys[1], first_phys[1] + offset)
+                    if first_phys is not None
+                    else "Unknown",
+                    _format_range(first_label[0], first_label[1], first_label[1] + offset)
+                    if first_label is not None
+                    else "Unverified",
+                    first.relationship or "No additional relationship asserted",
+                )
+            )
+            index = end + 1
+        else:
+            rows.append(
+                (
+                    first.key,
+                    first.ordinal,
+                    ", ".join(first.physical) or "Unknown",
+                    ", ".join(first.file_labels) or "Unverified",
+                    first.relationship or "No additional relationship asserted",
+                )
+            )
+            index += 1
+    return rows
+
+
+def _fact_descriptions(profile: InstrumentProfile) -> dict[str, tuple[str, str, str | None]]:
+    """Map every declared profile fact key directly from owning objects without dot splitting."""
+    table: dict[str, tuple[str, str, str | None]] = {
+        key: (key, label, None) for key, label in _STATIC_EVIDENCE_LABELS.items()
+    }
+    for bank in profile.detectors.banks:
+        for dimension in bank.dimensions:
+            table[f"dimension.{bank.key}.{dimension.name}"] = (
+                "dimension",
+                f"{bank.label} — {dimension.name}",
+                None,
+            )
+    configs = {config.key: config for config in profile.detectors.acquisitions}
+    for config in profile.detectors.acquisitions:
+        table[f"acquisition.{config.key}"] = ("acquisition", config.label, None)
+        for view in config.views:
+            table[f"view.{config.key}.{view.key}"] = ("view", view.label, config.label)
+        for readouts in config.readout_sets:
+            table[f"readout_set.{config.key}.{readouts.key}"] = (
+                "readout_set",
+                readouts.label,
+                config.label,
+            )
+        for road in config.combined_readouts:
+            table[f"combined_readout.{config.key}.{road.channel}"] = (
+                "combined_readout",
+                road.channel,
+                config.label,
+            )
+        for contribution in config.conditional_contributions:
+            table[f"conditional_contribution.{config.key}.{contribution.channel}"] = (
+                "conditional_contribution",
+                contribution.channel,
+                config.label,
+            )
+    for entry in profile.presets:
+        acq_label = configs[entry.acquisition].label
+        for preset in entry.presets:
+            table[f"preset.{entry.acquisition}.{preset.name}"] = ("preset", preset.name, acq_label)
+    return table
+
+
+def _format_evidence_subject(
+    category: str, entries: list[tuple[str, str | None]], total_acquisitions: int
+) -> str:
+    if category in _STATIC_EVIDENCE_LABELS:
+        return entries[0][0]
+    singular, plural = _CATEGORY_HEADINGS[category]
+    heading = singular if len(entries) == 1 else plural
+    if total_acquisitions <= 1 or all(acq is None for _, acq in entries):
+        return f"{heading}: {', '.join(dict.fromkeys(item for item, _ in entries))}"
+    by_item: dict[str, list[str]] = {}
+    for item, acq in entries:
+        assert acq is not None
+        by_item.setdefault(item, []).append(acq)
+    all_acquisitions = {acq for _, acq in entries if acq is not None}
+    if len(all_acquisitions) == 1:
+        only_acq = next(iter(all_acquisitions))
+        return f"{heading}: {', '.join(by_item)} ({only_acq})"
+    if all(len(acqs) == total_acquisitions for acqs in by_item.values()):
+        return f"{heading}: {', '.join(by_item)} (all acquisitions)"
+    parts = [
+        f"{item} ({'all acquisitions' if len(acqs) == total_acquisitions else ', '.join(acqs)})"
+        for item, acqs in by_item.items()
+    ]
+    return f"{heading}: {'; '.join(parts)}"
+
+
+def _evidence_rows(profile: InstrumentProfile):
+    """Return human-readable evidence rows, merging identical entries per category."""
+    descriptions = _fact_descriptions(profile)
+    merged: dict[tuple, list[tuple[str, str | None]]] = {}
+    for evidence in profile.sources.evidence:
+        category, item, acq_label = descriptions[evidence.fact]
+        source_text = f"{evidence.reference or 'No independent source'} {evidence.locator}".strip()
+        group_key = (category, evidence.status.value, source_text, evidence.detail)
+        merged.setdefault(group_key, []).append((item, acq_label))
+    total_acquisitions = len(profile.detectors.acquisitions)
+    return [
+        (
+            _format_evidence_subject(category, entries, total_acquisitions),
+            status,
+            source_text,
+            detail,
+        )
+        for (category, status, source_text, detail), entries in merged.items()
+    ]
+
+
+def _format_reference(reference) -> str:
+    if "*" in reference.title:
+        return f"* ``{reference.key}``: {reference.title} (`source <{reference.url}>`_)."
+    return f"* ``{reference.key}``: `{reference.title} <{reference.url}>`_."
+
+
 def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
     """Return deterministic reviewer-facing prose without publishing private names."""
     identity, review = profile.identity, profile.review
@@ -82,7 +352,16 @@ def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
     status = "Review recorded" if review.reviewed else "No instrument-scientist review recorded"
     text = f"{title}\n{'=' * len(title)}\n\n"
     text += f"Profile ``{identity.key}``, revision ``{identity.revision}``. **{status}.**\n\n{review.scope}\n\n"
-    text += f"Beamline: **{identity.beamline or 'Unknown (unverified)'}**.\n\n"
+    identity_evidence = next(e for e in profile.sources.evidence if e.fact == "identity")
+    if identity.beamline:
+        beamline_label = (
+            f"{identity.beamline} (unverified)"
+            if identity_evidence.status is EvidenceStatus.UNVERIFIED
+            else identity.beamline
+        )
+    else:
+        beamline_label = "Unknown (unverified)"
+    text += f"Beamline: **{beamline_label}**.\n\n"
     if review.reviewed:
         text += f"Reviewer: {review.public_name or 'name withheld'}.\n\n"
     leading = next(iter(profile.detectors.acquisitions), None)
@@ -103,7 +382,7 @@ def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
             + "\n\n"
         )
     text += f"Source\n------\n\nDeclared family: **{profile.source.kind}**. {profile.source.description}\n\n"
-    text += "Source declarations do not replace recorded timing, grouping, correction or calibration settings.\n\n"
+    text += "Source declarations do not replace recorded timing, grouping, correction, or calibration settings.\n\n"
     text += "Recognition\n-----------\n\n"
     text += _table(
         ("Evidence kind", "Declared names", "Matching"),
@@ -130,10 +409,7 @@ def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
         text += _detail_table(
             "Detailed physical elements and affiliations",
             ("Physical key", "Label", "Bank", "Layer"),
-            (
-                (element.key, element.label, element.bank or "Unknown", element.layer or "Unknown")
-                for element in profile.detectors.elements
-            ),
+            _compact_element_rows(profile.detectors.elements),
         )
     dimensions = [
         (bank.key, dimension.name, dimension.value, dimension.units)
@@ -147,6 +423,7 @@ def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
     )
     if not profile.detectors.acquisitions:
         text += "Acquisition and geometry\n------------------------\n\nNo acquisition map or geometry is declared. A preset-free generic schematic requires the actual acquired histogram count.\n\n"
+    element_banks = {element.key: element.bank for element in profile.detectors.elements}
     for config in profile.detectors.acquisitions:
         heading = f"Acquisition: {config.label}"
         text += f"{heading}\n{'-' * len(heading)}\n\nConfiguration key: ``{config.key}``. Histogram numbers identify the recorded channels; geometry does not redefine them. Shared hardware affiliations do not establish an exact count equation or statistical independence.\n\n"
@@ -252,16 +529,7 @@ def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
                 "Expected file labels",
                 "Relationship limits",
             ),
-            (
-                (
-                    channel.key,
-                    channel.ordinal,
-                    ", ".join(channel.physical) or "Unknown",
-                    ", ".join(channel.file_labels) or "Unverified",
-                    channel.relationship or "No additional relationship asserted",
-                )
-                for channel in config.channels
-            ),
+            _compact_channel_rows(config.channels, element_banks),
         )
     text += "File conventions and defaults\n-----------------------------\n\n"
     text += (
@@ -290,22 +558,11 @@ def profile_rst(profile: InstrumentProfile, diagrams: dict[str, str]) -> str:
     text += "Status applies to the named fact or coherent table, separately from expert review. Unknown affiliations stay unknown even when other rows have source support.\n\n"
     text += _table(
         ("Fact or table", "Evidence status", "Source and locator", "Scope and limits"),
-        (
-            (
-                evidence.fact,
-                evidence.status.value,
-                f"{evidence.reference or 'No independent source'} {evidence.locator}".strip(),
-                evidence.detail,
-            )
-            for evidence in profile.sources.evidence
-        ),
+        _evidence_rows(profile),
     )
     text += "References\n----------\n\n"
     text += (
-        "\n".join(
-            f"* ``{reference.key}``: `{reference.title} <{reference.url}>`_."
-            for reference in profile.sources.references
-        )
+        "\n".join(_format_reference(reference) for reference in profile.sources.references)
         or "No independent primary reference is recorded."
     )
     return text + "\n"
@@ -460,8 +717,94 @@ def setup(app):
     return {"parallel_read_safe": False, "parallel_write_safe": True}
 
 
+def _default_image_prefix(output_dir: Path) -> str:
+    return "/_generated/instruments" if output_dir.resolve() == DEFAULT_OUTPUT_DIR.resolve() else ""
+
+
+def _read_manifest(directory: Path) -> set[str]:
+    manifest = directory / MANIFEST_NAME
+    if not manifest.is_file():
+        return set()
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    return set(data.get("files", ()))
+
+
+def _expected_profile_filenames(profile: InstrumentProfile) -> list[str]:
+    stem = profile.identity.key.replace(".", "_")
+    names = [f"{stem}.rst"]
+    for config in profile.detectors.acquisitions:
+        for index, readouts in enumerate(config.readout_sets or (None,)):
+            suffix = f"-{readouts.key}" if index else ""
+            base = f"{stem}-{config.key}{suffix}"
+            names.extend((f"{base}.svg", f"{base}-numbering.svg", f"{base}-numbering.csv"))
+    return names
+
+
+def _generate_all(directory: Path, *, image_prefix: str) -> list[Path]:
+    previous = _read_manifest(directory)
+    pages = [
+        generate_profile(PROFILES[key], directory, image_prefix=image_prefix)
+        for key in sorted(PROFILES)
+    ]
+    current = {
+        name for key in sorted(PROFILES) for name in _expected_profile_filenames(PROFILES[key])
+    }
+    for retired in sorted(previous - current):
+        (directory / retired).unlink(missing_ok=True)
+    (directory / MANIFEST_NAME).write_text(
+        json.dumps({"files": sorted(current)}, indent=2) + "\n", encoding="utf-8"
+    )
+    return pages
+
+
+def check_generated_directory(
+    output_dir: Path, *, image_prefix: str | None = None
+) -> tuple[int, list[str]]:
+    """Return ``(expected_count, issues)`` comparing manifest-tracked artifacts only."""
+    prefix = _default_image_prefix(output_dir) if image_prefix is None else image_prefix
+    with tempfile.TemporaryDirectory() as tmp:
+        expected_dir = Path(tmp)
+        _generate_all(expected_dir, image_prefix=prefix)
+        expected_files = {
+            path.name: path for path in sorted(expected_dir.iterdir()) if path.name != MANIFEST_NAME
+        }
+        issues = []
+        for name, expected in expected_files.items():
+            actual = output_dir / name
+            if not actual.is_file() or actual.read_bytes() != expected.read_bytes():
+                issues.append(f"stale-or-missing:{name}")
+        for retired in sorted(_read_manifest(output_dir) - set(expected_files)):
+            if (output_dir / retired).exists():
+                issues.append(f"retired:{retired}")
+        return len(expected_files), issues
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--image-prefix",
+        default=None,
+        help="Optional URI prefix for generated diagrams; defaults to /_generated/instruments for the repo output directory.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify generated files in --output match current bundled profiles.",
+    )
     args = parser.parse_args()
-    print(generate_profile(EMU, args.output))
+    image_prefix = (
+        _default_image_prefix(args.output) if args.image_prefix is None else args.image_prefix
+    )
+    if args.check:
+        count, issues = check_generated_directory(args.output, image_prefix=image_prefix)
+        if issues:
+            print(
+                f"Generated instrument artifact mismatch in {args.output}: " + ", ".join(issues),
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        print(f"All {count} generated files in {args.output} match.")
+    else:
+        for page in _generate_all(args.output, image_prefix=image_prefix):
+            print(page)

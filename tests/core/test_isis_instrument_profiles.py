@@ -1,6 +1,7 @@
 """ISIS manual anchors are separate from exact layout compatibility snapshots."""
 
 import json
+import math
 from dataclasses import asdict
 from pathlib import Path
 
@@ -8,7 +9,11 @@ import numpy as np
 import pytest
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
-from asymmetry.core.instrument import detect_instrument, get_instrument_layout
+from asymmetry.core.instrument import (
+    derive_projection_pairs,
+    detect_instrument,
+    get_instrument_layout,
+)
 from asymmetry.core.instruments.isis_hifi import PROFILE as HIFI
 from asymmetry.core.instruments.isis_musr import PROFILE as MUSR
 from asymmetry.core.instruments.resolve import layout_from_profile
@@ -150,3 +155,59 @@ def test_isis_profile_recognition_and_grouping_are_frontend_free():
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+class TestMuSRLayout:
+    @pytest.fixture
+    def layout(self):
+        return get_instrument_layout("MuSR")
+
+    def test_n_detectors(self, layout):
+        assert layout.n_detectors == 64
+
+    def test_two_banks(self, layout):
+        assert len(layout.banks) == 2
+
+    def test_bank_names(self, layout):
+        assert layout.banks[0].name == "Backward (LF ref)"
+        assert layout.banks[1].name == "Forward (LF ref)"
+
+    def test_backward_ring_detector_ids(self, layout):
+        ids = {s.detector_id for s in layout.banks[0].segments}
+        assert ids == set(range(1, 33))
+
+    def test_forward_ring_detector_ids(self, layout):
+        ids = {s.detector_id for s in layout.banks[1].segments}
+        assert ids == set(range(33, 65))
+
+    def test_no_duplicate_ids_and_all_covered(self, layout):
+        all_ids = [s.detector_id for s in layout.active_segments]
+        assert len(all_ids) == len(set(all_ids))
+        assert set(all_ids) == set(range(1, 65))
+
+    def test_detector_1_and_33_are_mirrored_at_the_bottom(self, layout):
+        seg1 = next(s for s in layout.banks[0].segments if s.detector_id == 1)
+        seg33 = next(s for s in layout.banks[1].segments if s.detector_id == 33)
+        assert abs(seg1.angle_center_deg - 230.625) < 1e-6
+        assert abs(seg33.angle_center_deg - 309.375) < 1e-6
+        assert math.sin(math.radians(seg1.angle_center_deg)) < 0
+        assert math.sin(math.radians(seg33.angle_center_deg)) < 0
+        assert abs((270.0 - seg1.angle_center_deg) - (seg33.angle_center_deg - 270.0)) < 1e-6
+
+    def test_longitudinal_and_transverse_presets(self, layout):
+        longitudinal = layout.presets["Longitudinal"]
+        assert (longitudinal.forward_group, longitudinal.backward_group) == (2, 1)
+        assert set(longitudinal.groups[1].detector_ids) == set(range(1, 33))
+        assert set(longitudinal.groups[2].detector_ids) == set(range(33, 65))
+
+        transverse = layout.presets["Transverse (Vector)"]
+        assert [p.label for p in transverse.projections] == ["Top-Bottom", "Fwd-Back"]
+        pairs = derive_projection_pairs(
+            {gid: list(g.detector_ids) for gid, g in transverse.groups.items()},
+            projections=[p.to_payload() for p in transverse.projections],
+        )
+        assert pairs == {"Top-Bottom": (1, 2), "Fwd-Back": (3, 4)}
+        for preset in layout.presets.values():
+            for gdef in preset.groups.values():
+                for det_id in gdef.detector_ids:
+                    assert 1 <= det_id <= 64, f"{det_id} out of range for MuSR"

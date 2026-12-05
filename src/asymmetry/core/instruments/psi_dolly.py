@@ -18,13 +18,13 @@ PROFILE = InstrumentProfile(
     identity=Identity("psi.dolly", "PSI", "DOLLY", "1", "DOLLY", "DOLLY", "piE1"),
     source=Source(
         "continuous",
-        "Legacy Dolly identity; the VMS upgrade does not identify every historical acquisition with current hardware.",
+        "Continuous PSI muon beam; run preparation and timing remain run-specific.",
     ),
     recognition=Recognition(("DOLLY",), ("dolly",)),
     detectors=Detectors((), (), ()),
     presets=(),
     quirks=(
-        "Legacy Dolly identity; the VMS upgrade does not identify every historical acquisition with current hardware.",
+        "Legacy DOLLY identity; the VMS upgrade does not identify every historical acquisition with current hardware.",
     ),
     defaults=Defaults(),
     sources=Sources(
@@ -56,7 +56,9 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "quirks",
                 EvidenceStatus.UNVERIFIED,
-                "Legacy Dolly identity; the VMS upgrade does not identify every historical acquisition with current hardware.",
+                "Historical DOLLY convention and VMS upgrade context; historical export formats remain unverified.",
+                "instrument-page",
+                "Upgrade context",
             ),
             Evidence(
                 "defaults",
