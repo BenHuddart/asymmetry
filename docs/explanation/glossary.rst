@@ -170,14 +170,22 @@ For a narrative introduction rather than isolated definitions, read the
 
    pulsed source
       A muon source that delivers muons in intense, widely spaced pulses (as at
-      ISIS). The pulse width sets the highest resolvable precession frequency,
-      but the low background between pulses favours slow relaxation and
-      longer-lived signals. Contrast with a continuous source.
+      ISIS, where a ~70 ns pulse repeats at 50 Hz — beam pulse duty factor
+      :math:`\sim 3.5\times10^{-6}`, within a 32 μs DAE gate of duty factor
+      :math:`1.6\times10^{-3}`). The pulse width sets the highest resolvable
+      precession frequency and prompt beam positrons/target-strike effects
+      contaminate pre-:math:`t_0` bins, but the low uncorrelated background
+      between pulses favours slow relaxation out to 20–32 μs. Contrast with a
+      continuous source; see :doc:`/reference/data_reduction/backgrounds`.
 
    continuous source
-      A muon source that delivers muons one at a time (as at PSI). A single
-      muon is timed individually, giving fine time resolution at the cost of a
-      rate-limited data-collection window. Contrast with a pulsed source.
+      A muon source that delivers muons one at a time (as at PSI or TRIUMF). A
+      single muon is timed individually with fine time resolution, while an
+      electronic pileup-rejection gate (~8–10 μs) discards overlapping muons,
+      bounding the data-collection window and leaving a flat pre-:math:`t_0`
+      accidental background (with PSI ROOT separating pileup-rejected ``NPP``
+      from post-pileup-corrected ``PPC`` histograms). Contrast with a pulsed
+      source; see :doc:`/reference/data_reduction/backgrounds`.
 
    decimation
       Thinning the points drawn on screen when a trace contains more samples

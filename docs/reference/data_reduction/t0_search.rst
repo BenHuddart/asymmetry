@@ -64,12 +64,27 @@ selected request. ``T0Policy.strategy`` records a last result for display; it is
 not an authored override of unknown source metadata.
 
 * Continuous search takes the maximum-count bin of each acquired histogram,
-  choosing the earliest bin on ties. This is a prompt-peak feature, provided
-  that the maximum represents that feature.
-* Pulsed search walks back from the maximum to the adjacent leading
-  half-height crossing, interpolates linearly, and rounds to the nearest bin.
-  An early flash can therefore be separate from the chosen leading edge.
-  A histogram starting above half-height has no supported leading crossing.
+  :math:`k_{\mathrm{peak}} = \arg\max_k C_k`, choosing the earliest bin on ties.
+  This is a prompt-peak feature, provided that the maximum represents that
+  feature.
+* Pulsed search walks back from :math:`k_{\mathrm{peak}}` to the adjacent
+  leading half-height crossing: letting :math:`k_c` be the bin immediately
+  following the last pre-peak bin with :math:`C_k < \tfrac{1}{2}C_{k_{\mathrm{peak}}}`,
+  the linearly interpolated crossing is
+
+  .. math::
+
+     x_{1/2} = (k_c - 1) +
+               \frac{\tfrac{1}{2}C_{k_{\mathrm{peak}}} - C_{k_c - 1}}
+                    {C_{k_c} - C_{k_c - 1}},
+
+  with fractional part :math:`\tfrac{1}{2}` if :math:`C_{k_c} = C_{k_c - 1}`.
+  The integer anchor :math:`\hat{n} = \operatorname{round}(x_{1/2})` uses
+  IEEE-754 **round-half-to-even** (banker's rounding) for exact midpoints
+  (the same tie rule applies when rounding ``Median Δ`` from per-detector
+  shifts). An early flash can therefore be separate from the chosen leading
+  edge. A histogram starting above half-height has no supported leading
+  crossing.
 
 These feature definitions do not identify the physical pulse centre for every
 source response. Background, flash, overlap, and detector response can affect
@@ -136,15 +151,47 @@ shared manual offset.
 Alignment and windows
 ---------------------
 
-Alignment transports whole acquired bins. Exact file origins retain their
-fractional residuals under integer policy shifts; the search does not estimate
-new fractional calibration. The selected maximum anchor wins, with acquired
-ordinal breaking ties. A pair or projection change resolves the exact origin
-from its own selected reference detector, even when the integer anchor is
-unchanged. Recorded alignment includes the actual selected channel
-origins, effective timing sources, requested search strategy, and residual spread.
-Acquired ``t0_source`` remains a separate file fact, including when estimated
-and file anchors are numerically equal.
+Alignment transports whole acquired bins without interpolation. For selected
+channels :math:`i \in S` with effective zero-based integer anchors :math:`n_i`
+and compatible native bin width :math:`w`, the uncropped common anchor is
+:math:`c = \max_{i \in S} n_i`, each detector shift is :math:`s_i = c - n_i`,
+and the leading crop removing unobserved padding is
+:math:`L = \max\!\left(0, \max_{i \in S} s_i\right)` (or an explicit
+:math:`L \ge \max(0, \max_i s_i)` when matching a reference grid). Raw bin
+:math:`k` of detector :math:`i` maps to local aligned bin
+
+.. math::
+
+   r = k + c - n_i - L,
+
+over the common observed support of length
+:math:`\min_{i \in S}(N_i + s_i) - L`, with local common anchor
+:math:`c_{\mathrm{loc}} = c - L`.
+
+The reference detector :math:`i^*` is the channel achieving
+:math:`\max_{i \in S} n_i`, with acquired-channel ordinal breaking ties. Its
+exact file origin on the cropped local grid is
+:math:`T_0 = T_{0,i^*} + (c_{\mathrm{loc}} - n_{i^*})w` (or
+:math:`(c_{\mathrm{loc}} + \tfrac{1}{2})w` when no exact file time zero is
+recorded). Each local bin :math:`r` is stamped at its centre relative to
+:math:`T_0`:
+
+.. math::
+
+   t_r = \left(r + \tfrac{1}{2}\right)w - T_0
+       = (r - c_{\mathrm{loc}})w + \delta_{t_0},
+   \qquad
+   \delta_{t_0} = \left(c_{\mathrm{loc}} + \tfrac{1}{2}\right)w - T_0.
+
+Exact file origins therefore retain their fractional residuals
+:math:`\delta_{t_0}` under integer policy shifts (and :math:`\delta_{t_0} = 0`
+identically when no exact origin is stored, preserving the integer-bin axis);
+the search does not estimate new fractional calibration. A pair or projection
+change resolves the exact origin from its own selected reference detector, even
+when the integer anchor is unchanged. Recorded alignment includes the actual
+selected channel origins, effective timing sources, requested search strategy,
+and residual spread. Acquired ``t0_source`` remains a separate file fact,
+including when estimated and file anchors are numerically equal.
 
 File-good intervals remain attached to acquired bins. **Manual** good-window
 endpoints follow effective timing as signed offsets; omitted endpoints retain
@@ -162,11 +209,13 @@ available. See :doc:`backgrounds` for reference replay and compatibility details
 Compared with other programs
 ----------------------------
 
-WiMDA's **Search for T0** finds a grouped maximum, including for pulsed data.
-musrfit 1.12.1 ``musrt0 -g`` writes detector prompt maxima. Unique synthetic
-maxima at bins 20 and 31 agree exactly with Asymmetry's continuous feature.
-Asymmetry's leading half-height feature for pulsed data is a different choice;
-a maximum comparison does not validate physical pulse-centre accuracy.
+WiMDA's original manual (v1.2, Sec. 10) describes **Search for T0** without
+specifying an identical estimator; no native WiMDA timing-estimator comparison
+is recorded here. musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) ``musrt0 -g``
+writes per-detector prompt maxima. Unique synthetic maxima at bins 20 and 31
+agree exactly with Asymmetry's continuous feature. Asymmetry's leading
+half-height feature for pulsed data is a different choice; a maximum comparison
+does not validate physical pulse-centre accuracy.
 
 Mantid 6.16.1 ``MuonPreProcess`` applies a supplied timing table and shifts
 spectrum coordinates. That operation tests timing application, not automatic
@@ -194,7 +243,10 @@ References
 
 * S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
   An Introduction* (Oxford University Press, Oxford, 2022), time-zero calibration.
-* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012).
-* `musrfit user manual <https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`_.
-* `Mantid MuonPreProcess <https://docs.mantidproject.org/v6.16.0/algorithms/MuonPreProcess-v1.html>`_.
-* `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_.
+* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (version 1.12.1).
+* Mantid 6.16.1, `MuonPreProcess v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`_.
+* F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).

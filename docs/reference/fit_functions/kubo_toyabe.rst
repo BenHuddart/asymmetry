@@ -540,8 +540,8 @@ minimum step. No native WiMDA dynamic comparison is asserted.
 
 **References**
 
-- `musrfit user manual, THEORY block
+- musrfit 1.12.1, `user manual, THEORY block
   <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#the-theory-block>`_.
-- `Mantid DynamicKuboToyabe documentation
-  <https://docs.mantidproject.org/v6.10.0/fitting/fitfunctions/DynamicKuboToyabe.html>`_.
+- Mantid 6.16.1, `DynamicKuboToyabe documentation
+  <https://docs.mantidproject.org/v6.16.1/fitting/fitfunctions/DynamicKuboToyabe.html>`_.
 - D\. R. Noakes and G. M. Kalvius, Phys. Rev. B **56**, 2352 (1997).

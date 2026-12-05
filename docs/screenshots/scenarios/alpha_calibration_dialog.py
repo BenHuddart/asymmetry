@@ -57,7 +57,8 @@ class AlphaCalibrationDialogScenario(Scenario):
             if outcome.record is None:
                 if outcome.result.forward_indices is None:
                     raise RuntimeError("Fresh quick calibration must capture source members")
-                note = f"{outcome.selected.n_bins_used} packed bins used"
+                unit = "packed bins used" if outcome.method == "diamagnetic" else "bins used"
+                note = f"{outcome.selected.n_bins_used} {unit}"
                 if note not in section._note_label.text():
                     raise RuntimeError(f"Quick calibration must show {note!r}")
         preview = dialog._preview_pane

@@ -3,24 +3,6 @@
 Beta calibration
 ================
 
-For scripts, ``CalibrationOptions(method="tf_calibration_fit", fit_beta=True,
-count_packing=4)`` sums four native bins per fitted observation and retains the
-joint alpha/beta covariance. Calibration packing is independent of science
-reduction; see :ref:`calibration-count-packing` for precedence, time selection,
-and a complete example.
-
-Joint TF beta calibration accepts the same fixed supplied double-pulse response
-as alpha-only TF calibration. **Time response** defaults to **Off**; choose
-**Fixed double pulse** and supply **Pulse separation** in µs. Beta scales only
-the backward polarisation, independently of pulse strength and the stretched
-shape exponent. All nuisances share one covariance, conditional on the fixed
-source settings. The count-centre approximation and causal source contract are
-described in :ref:`alpha-calibration`. The compatibility API
-``estimate_beta_detailed(..., method="count_fit", pulse_separation_us=...)``
-delegates to that TF operation; the independent single-histogram protocol does
-not consume this setting.
-
-
 The corrected asymmetry
 
 .. math::
@@ -39,6 +21,18 @@ companion, :doc:`alpha_calibration`.
 
 :math:`\beta = 1` is the standard formula and the default; a project that
 never measures :math:`\beta` behaves exactly as before.
+
+For scripts, ``CalibrationOptions(method="tf_calibration_fit", fit_beta=True,
+count_packing=4)`` sums four native bins per fitted observation and retains the
+joint alpha/beta covariance. Calibration packing is independent of science
+reduction; see :ref:`calibration-count-packing` for precedence, time selection,
+and a complete example. Joint TF beta calibration also accepts the fixed
+supplied double-pulse response documented in
+:ref:`tf-calibration-pulse-response` (where :math:`\beta` scales only the
+backward polarisation); the compatibility adapter
+``estimate_beta_detailed(..., method="count_fit", pulse_separation_us=...)``
+delegates to that shared TF operation, whereas the independent
+``single_histogram`` cross-check does not consume ``pulse_separation_us``.
 
 Why beta needs a fit, not a count ratio
 ----------------------------------------
@@ -217,9 +211,9 @@ asymmetry chi-square route has a different objective.
 The installed native likelihood route reports errors approximately
 :math:`1/\sqrt{2}` of the independently checked conventional Poisson standard
 errors. Asymmetry does not copy that scale; see :doc:`/explanation/comparison`
-for the one-normalisation control and its limits. WiMDA quick Diamagnetic is
+for the one-normalisation control and its limits. WiMDA 1.326 quick Diamagnetic is
 a different point objective. Native WiMDA paired-count model-fit errors are
-not verified by these checks. Mantid AlphaCalc is the separate ratio comparator.
+not verified by these checks. Mantid 6.16.1 ``AlphaCalc`` is the separate ratio comparator.
 
 
 The separate script operation
@@ -235,8 +229,13 @@ its exponential model.
 
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012) — musrfit, whose
   asymmetry fit (fit type 2) defines :math:`\beta`.
-- musrfit user manual, "Asymmetry Fit (fit type 2)"
-  (<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>).
+- musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  ("Asymmetry Fit (fit type 2)") and `Single Histograms tutorial
+  <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_.
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
+- Mantid 6.16.1, `AlphaCalc v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/AlphaCalc-v1.html>`_.
 
 Stored joint calibration
 ------------------------

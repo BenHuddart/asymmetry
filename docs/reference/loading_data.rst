@@ -572,10 +572,11 @@ the original unit.
 PSI format and acquisition details
 """"""""""""""""""""""""""""""""""
 
-PSI publishes a `data-format overview <https://www.psi.ch/en/smus/data-format>`_
-and a `BIN layout description
-<https://lmu.web.psi.ch/docu/manuals/bulk_manuals/software/general/psi_format.txt>`_.
-The BIN document does not specify the native MDU layout. Asymmetry accepts
+PSI publishes a `data-format overview <https://www.psi.ch/en/smus/data-format>`_,
+and the `musrfit file-formats manual
+<https://lmu.pages.psi.ch/musrfit-docu/file-formats.html>`_ describes PSI-BIN
+and related formats.
+The BIN description does not specify the native MDU layout. Asymmetry accepts
 MDU signatures ``M3``, ``T4``, and ``T5`` and reads signed 32-bit histogram
 samples and detector tags. All selected histograms share the largest eligible
 extent, with zero padding for shorter histograms, so a longer later histogram
@@ -740,7 +741,7 @@ into the same raw ``Run``/``Histogram`` model as ISIS NeXus and PSI BIN/MDU
 files, so ROOT runs use the full Grouping dialog.
 
 The supported representations use the `MusrRoot format
-<https://lmu.web.psi.ch/docu/manuals/bulk_manuals/software/MusrRoot/index.html>`_
+<https://lmu.pages.psi.ch/musrfit-docu/file-formats.html>`_
 and musrfit's legacy ROOT calibration conventions:
 
 * MusrRoot files are detected from ``RunHeader`` and ``hDecay%03d``

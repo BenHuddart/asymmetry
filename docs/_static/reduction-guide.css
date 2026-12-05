@@ -40,6 +40,8 @@
 .reduction-pager button:disabled { opacity: .5; cursor: default; }
 .reduction-status { border-left: 3px solid var(--guide-accent); padding-left: .7rem; margin-top: 1rem; }
 .reduction-unavailable { border-color: #ad4b00; font-weight: bold; }
+.reduction-skipped { margin: .6rem 0 1rem; padding-left: 1.2rem; color: var(--guide-ink); font-size: .9rem; }
+.reduction-skipped li { margin-bottom: .3rem; }
 .reduction-step { background: white; padding: 1rem; border-top: 3px solid var(--guide-accent); margin-top: 1rem; scroll-margin-top: 1rem; }
 .reduction-step .rubric { color: var(--guide-ink); font-size: 1.25rem; margin-bottom: .7rem; }
 html.writer-html5 .rst-content .reduction-step dl.field-list { display: block; }

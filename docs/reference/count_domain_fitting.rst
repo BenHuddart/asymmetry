@@ -374,8 +374,8 @@ Count loss and double pulse
 Compared with other programs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-WiMDA 1.326 provides a supplied **Double Pulse** setting. In Mantid,
-`DoublePulseFit v1 <https://docs.mantidproject.org/nightly/algorithms/DoublePulseFit-v1.html>`_
+WiMDA 1.326 provides a supplied **Double Pulse** setting. In Mantid 6.16.1,
+`DoublePulseFit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_
 uses supplied ``PulseOffset`` and pulse weights. These are configured source
 inputs, rather than evidence for free-separation estimation. Asymmetry uses
 fixed equal incident strengths with survival weighting. The comparison does

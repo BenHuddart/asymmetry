@@ -778,22 +778,26 @@ References
    https://doi.org/10.1198/000313002753631330.
 
 * F\. L. Pratt, Physica B **289–290**, 710 (2000).
-* `WiMDA original manual, version 1.2, Sec. 11.1
-  <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`_, time-window LCR scans.
-* `Mantid PlotAsymmetryByLogValue v1, version 6.11.0 documentation
-  <https://docs.mantidproject.org/v6.11.0/algorithms/PlotAsymmetryByLogValue-v1.html>`_,
-  asymmetry versus sample log.
+* `WiMDA original manual, version 1.2 (2005), Sec. 11.1
+  <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`_, time-window LCR scans
+  (WiMDA 1.326 overview: `shadow.nd.rl.ac.uk/wimda/ <https://shadow.nd.rl.ac.uk/wimda/>`_).
+* Mantid 6.16.1, `PlotAsymmetryByLogValue v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/PlotAsymmetryByLogValue-v1.html>`_
+  and `Fit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`_.
+* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
 
 Compared with other programs
 ----------------------------
 
 Pair validation follows Asymmetry's independent-count uncertainty assumption.
-Native Mantid 6.16.1 rejects tested identical pair lists but accepts partial
-overlap; native musrfit 1.12.1 accepts the tested overlaps. WiMDA documentation
-does not establish the same disjointness contract for this operation.
-These input checks do not establish agreement of integral endpoints or timing
-conventions. See :doc:`detector_grouping` and :doc:`/explanation/comparison`
-for the versioned grouping observations and sources.
+Native Mantid 6.16.1 ``MuonPairingAsymmetry`` rejects tested identical pair lists
+but accepts partial overlap; native musrfit 1.12.1 accepts the tested overlaps.
+WiMDA documentation does not establish the same disjointness contract for this
+operation. These input checks do not establish agreement of integral endpoints
+or timing conventions. See :doc:`detector_grouping` and
+:doc:`/explanation/comparison` for the versioned grouping observations and
+sources.
 
 Mantid 6.16.1 ``Fit`` linear-background/Gaussian controls on matching owned
 scalar observations agree within 0.005 supplied point standard errors in the
@@ -806,17 +810,19 @@ Captured scan-fit history and no-refit reopening are Asymmetry project safeguard
 They do not assert identical project-restoration behaviour in WiMDA, Mantid, or
 musrfit, and introduce no new estimator comparison.
 
-Mantid's documented ``PlotAsymmetryByLogValue`` provides a related asymmetry
+Mantid 6.16.1 ``PlotAsymmetryByLogValue`` provides a related asymmetry
 versus sample-log workflow. No matched native execution establishes identical
 integral/dual-period observables, endpoints, or errors here. WiMDA's original
-manual, Sec. 11.1, describes time-window LCR scans using histogram bunching,
+manual (v1.2, Sec. 11.1) describes time-window LCR scans using histogram bunching,
 cursor selection, and batch fit tables. That is a documented method, rather
 than a native WiMDA 1.326 ALC/RF comparison or a specification of its dedicated
 ALC-column/derivative operations. Asymmetry's table derivative uses positive
 steps, optional ``max_gap``, and selected-axis units.
-musrfit 1.12.1 packs counts before its fitting ratio. Checked packed controls
-agree only on 22 interior points per case at export precision; first/endpoint
-differences remain unresolved. No complete packed-output, fresh native WiMDA
+musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) packs counts before its fitting ratio
+using its own packed-bin boundary indexing and exclusive upper ``data`` bound
+convention; checked packed controls agree on 22 interior points per case at
+export precision where bin membership coincides, while boundary-index
+conventions differ. No complete packed-output, fresh native WiMDA
 ALC/RF, full Mantid, or four-program numerical agreement is claimed. See
 :doc:`/explanation/comparison` for the public method references and limits.
 

@@ -240,6 +240,21 @@ automatic packing, or likelihood switch is applied. Custom, rotated, and legacy
 curves without verified histogram classification keep strict Gaussian input
 validation; bare arrays do not acquire classification from sentinel values.
 
+.. note::
+
+   **Direct** ``FitEngine.fit_arrays`` **callers:** the low-level primitives
+   :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry` and
+   :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry_with_count_errors`
+   return bare NumPy arrays without ``RatioValidity`` metadata, assigning the
+   placeholder error of ``1.0`` fraction (``100`` percentage points after
+   scaling to percent) to zero-denominator and zero-first-order-variance bins.
+   Passed directly to :meth:`~asymmetry.core.fitting.engine.FitEngine.fit_arrays`,
+   those placeholder points still carry finite Gaussian weight
+   (:math:`1/100^2` in percent units). Filter degenerate bins explicitly, or
+   use :func:`~asymmetry.core.transform.asymmetry.ratio_with_count_errors` /
+   a reduced :class:`~asymmetry.core.data.dataset.MuonDataset` so unusable bins
+   are omitted automatically.
+
 A corrected zero group count can retain positive variance and a usable error.
 For raw :math:`F=5,B=10` with a fixed forward background of 10, the corrected
 counts are :math:`-5,10` with variances :math:`5,10`, giving :math:`A=-3` and

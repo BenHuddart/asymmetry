@@ -167,13 +167,21 @@
          With :math:`\alpha=\beta=1`, the example :math:`F=10,B=2`
          gives fractional :math:`A=2/3`. APIs that report percent return
          :math:`100A`, with errors in percentage points.
-      :Uncertainty: First-order error propagation includes the F and B
-         variances and any retained covariance, which describes their shared
-         fluctuations. For independent raw Poisson counts and both balance
-         coefficients equal to one, :math:`\sigma_A^2=4FB/(F+B)^3`.
+      :Uncertainty: Disjoint F and B groups have independent counting
+         observations, so :math:`\operatorname{cov}(F,B)\equiv 0` for a single
+         F/B curve; first-order propagation combines :math:`V_F` and
+         :math:`V_B` (each carrying its own within-group shared-background
+         variance and overlap terms) as
+         :math:`\sigma_A^2=\alpha^2(1+\beta)^2(B^2V_F+F^2V_B)/(\beta F+\alpha B)^4`.
+         For independent raw Poisson counts at :math:`\alpha=\beta=1`, this
+         reduces to :math:`\sigma_A^2=4FB/(F+B)^3`. Cross-covariance enters
+         only when distinct reduced curves share observations — specifically
+         G−R period differences sharing a subtracted reference run, or
+         vector-polarisation rotations whose transverse pairs share detectors.
          These errors hold calibration and supplied correction quantities
-         fixed; uncertainty in those quantities is not included. Sparse bins and unusable ratios need the treatment described
-         in :ref:`asymmetry-counting-errors`.
+         fixed; uncertainty in those quantities is not included. Sparse bins
+         and unusable ratios need the treatment described in
+         :ref:`asymmetry-counting-errors`.
       :When this applies: Detector labels do not determine α or β. Estimating
          α from each run's count integrals is a different method from a
          diamagnetic calibration fit. Signed corrected counts and general β

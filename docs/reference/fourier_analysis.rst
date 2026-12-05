@@ -1223,9 +1223,9 @@ and padding [2]_. The musrfit FOURIER block describes MSR transform settings.
 The musrFT CLI's ``-lc``/``--lifetimecorrection`` option supplies the scale
 control used by the recorded 1.12.1 case. That result establishes its response
 on the named inputs, without identifying an arithmetic-mean level estimator
-or all Fourier paths. Mantid's `RemoveExpDecay v1
-<https://docs.mantidproject.org/nightly/algorithms/RemoveExpDecay-v1.html>`_
-(6.16 development documentation snapshot) divides lifetime-corrected data by a
+or all Fourier paths. Mantid 6.16.1 `RemoveExpDecay v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/RemoveExpDecay-v1.html>`_
+divides lifetime-corrected data by a
 fitted constant and subtracts one. Its documented formula does not establish
 that fit's weights or a universal FFT amplitude convention.
 

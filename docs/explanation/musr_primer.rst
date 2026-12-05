@@ -61,6 +61,25 @@ time evolution of the spin polarisation as the **asymmetry** between the groups
 (:doc:`/getting_started/key_concepts`). The asymmetry is proportional to the muon
 spin polarisation function :math:`P(t)`, the quantity that carries the physics.
 
+Measurements are made at either a **pulsed** or a **continuous (CW)** muon
+source, which sets the usable time window and background behaviour:
+
+* At a **pulsed source** (such as ISIS, operating at 50 Hz with a 20 ms
+  period), an intense ~70 ns muon burst arrives every 20 ms (a beam pulse duty
+  factor of :math:`\sim 3.5\times10^{-6}` per single pulse, inside a 32 μs
+  data-acquisition gate of duty factor :math:`1.6\times10^{-3}`). The finite
+  pulse width limits high-frequency resolution, and prompt relativistic beam
+  positrons or target-strike backgrounds can contaminate early pre-:math:`t_0`
+  bins, but the very low uncorrelated background between pulses allows
+  relaxation to be followed out to 20–32 μs.
+* At a **continuous source** (such as PSI or TRIUMF), muons arrive one at a
+  time and are timed individually with sub-nanosecond resolution. An electronic
+  **pileup-rejection gate** (typically ~8–10 μs around each arrival) discards
+  overlapping muon events, limiting the usable time window to ~8–10 μs while
+  leaving a clean flat pre-:math:`t_0` accidental background (stored directly
+  in PSI ``NPP`` histograms, separately from post-pileup-corrected ``PPC``
+  histograms; see :doc:`/reference/data_reduction/backgrounds`).
+
 Static and dynamic fields
 -------------------------
 

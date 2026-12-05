@@ -156,11 +156,12 @@ The bounded synthetic controls cover complementary operations:
   backward raw bins 23–62, alpha one, zero background, and no deadtime.
   Packing-one ratios and positive-Poisson errors agree after fraction-to-percent
   conversion within relative :math:`5\times10^{-6}`, set by text precision.
-  Summed-count packing three agrees for thirteen complete groups. Packing four
-  exports nine groups and omits the tenth complete group retained by Asymmetry.
-  The packed F/B path also has a first-point discrepancy; no whole-output packed
-  F/B equivalence is claimed. These differences remain separate from the
-  matched count-sum arithmetic.
+  Summed-count packing three agrees for thirteen complete groups. Because
+  musrfit uses its own packed-bin boundary indexing and exclusive upper
+  ``data`` bound convention, packing four exports nine complete groups and
+  aligns its first packed bin differently from Asymmetry's inclusive good-bin
+  packing; matched controls therefore compare interior packed bins where bin
+  membership coincides, rather than claiming whole-output packed F/B equality.
 * **Supplied-error constant fit:** Mantid 6.16.1 and musrfit 1.12.1
   (``708f777b``, ROOT 6.40.04) fit all three values 2, 4, 7 with errors 1, 2, 1.
   Independent normal equations give :math:`40/9`, standard error :math:`2/3`,
@@ -240,13 +241,18 @@ The `WiMDA original manual, Sec. 5.2
 beta-one F/B balance. The versioned binning controls below compare values,
 without establishing identical positive-count or sparse-bin errors.
 
-In Mantid's `AsymmetryCalc v1 documentation
-<https://docs.mantidproject.org/nightly/algorithms/AsymmetryCalc-v1.html>`__
-(reviewed 6.16 development), beta is one and alpha has no error. Its count-based
-rule is :math:`\sigma_A^2=(F+\alpha^2B)(1+A^2)/(F+\alpha B)^2`, treating
-numerator and denominator as independent. With 6000 forward and 4000 backward
-counts and unity alpha, both values are 20 %, but the documented rule gives
-1.019803903 percentage points, compared with Asymmetry's 0.979795897.
+In Mantid 6.16.1, `AsymmetryCalc v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/AsymmetryCalc-v1.html>`__ is
+the core forward/backward pair-asymmetry algorithm (distinct from
+`MuonPairingAsymmetry v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/MuonPairingAsymmetry-v1.html>`__,
+the higher-level muon workflow that combines period summation/subtraction,
+detector grouping, and pair asymmetry; see :ref:`comparison-membership`). In
+``AsymmetryCalc v1``, beta is one and alpha has no error; its documented
+count-based rule is :math:`\sigma_A^2=(F+\alpha^2B)(1+A^2)/(F+\alpha B)^2`,
+treating numerator and denominator as independent. With 6000 forward and 4000
+backward counts and unity alpha, both values are 20 %, but that documented rule
+gives 1.019803903 percentage points, compared with Asymmetry's 0.979795897.
 This is documented arithmetic, not a native Mantid execution comparison.
 
 musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) type 2 fits the raw coordinate
@@ -280,12 +286,10 @@ Asymmetry's Gaussian omission policy: musrfit supplies nonzero empty-native-bin
 variance, while Asymmetry omits exactly undefined or zero-first-order-variance
 histogram ratios. Asymmetry retains usable signed values and corrected zeros with positive
 variance. WiMDA's sparse/signed fit-selection policy is not established by the
-value-only controls here. In Mantid,
-AsymmetryCalc uses the distinct error approximation above. These are deliberate
-method differences, not identical sparse-bin likelihoods. Asymmetry also checks
-final ratio usability after requested binning and period composition, reports
-omission reasons, and leaves raw/count-fitting access available. Native packing
-is not a statistical coverage or wizard-ranking test.
+value-only controls here. In Mantid 6.16.1,
+``AsymmetryCalc v1`` uses the distinct error approximation above. These are deliberate
+method differences, not identical sparse-bin likelihoods. See
+:ref:`asymmetry-error-fallback` for Asymmetry's ratio-usability classification.
 
 Asymmetry's ordinary errors are conditional on the selected alpha/beta
 coefficients. A fitted calibration covariance is not propagated into a full
@@ -328,11 +332,9 @@ qualifications, and uncertainty assumptions.
 
 Asymmetry honours authored merges without a spectral peak veto. The controls
 above establish the particular compared bin membership, rather than a universal
-reference-program validation policy. Actual FFT requests still require a uniform grid.
-Asymmetry also checks that an authored count-fit factor and selection leave
-usable complete fit bins, before resolving unused corrections. The factor is
-never silently reduced to one. Raw inspection and request repair remain
-available; identical empty-bin diagnostics in other programs are not established.
+reference-program validation policy. Actual FFT requests still require a uniform
+grid, and count-domain fits retain their explicit fixed packing
+(:doc:`/reference/count_domain_fitting`).
 
 Both fit wizards use counts-first automatic preparation for resolved histogram
 observations. In the analytic F = [90, 1], B = [10, 9] control, merging gives
@@ -410,16 +412,15 @@ policies, without that automatic ratio policy. See
 
 The `WiMDA original manual, Secs. 5.2–5.3
 <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`__ describes stored grouping
-alpha and a separate estimate action. Mantid's `AlphaCalc v1
-<https://docs.mantidproject.org/v6.13.1/algorithms/AlphaCalc-v1.html>`__
+alpha and a separate estimate action. Mantid 6.16.1 `AlphaCalc v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/AlphaCalc-v1.html>`__
 computes the integral efficiency ratio as a separate operation; it is the
 closest convention for Asymmetry's automatic ratio, rather than a claim that
-Mantid automatically refits α after every grouping edit. musrfit specifies α/β
+Mantid automatically refits α after every grouping edit. musrfit 1.12.1 specifies α/β
 through its `RUN/model configuration
 <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#msr-run-block>`__.
 These policy distinctions do not establish numerical equivalence between
-calibration estimators. The cited Mantid documentation version is distinct
-from the 6.16.1 executable used in the numerical comparisons below.
+calibration estimators.
 
 WiMDA 1.326 quick **Diamagnetic** and **General** controls compare displayed
 alpha point estimates; they do not establish calibration uncertainty.
@@ -430,15 +431,9 @@ identify the internal algorithm of WiMDA's quick estimates. Matched
 and bunch one agree within 0.001 absolute alpha: TF Diamagnetic 1.237 versus
 1.236610, TF General 1.250 versus 1.249827, and relaxing General 1.250 versus
 1.250073 (WiMDA then Asymmetry). These checks do not establish uncertainty
-coverage or equivalence on corrected or acquired observations. Asymmetry also
-checks rounding-level General contrast and a residual lifetime diagnostic;
-their purpose and limits are in :ref:`alpha-calibration`.
-
-Asymmetry also checks that automatic α has finite positive F/B integrals and
-a finite positive ratio. An undefined estimate makes that reduction unavailable
-and editable; it does not replace the stored request with unity. Explicit
-fixed unity remains valid. This protects the ratio's mathematical inputs,
-without claiming that all reference workflows use the same guard.
+coverage or equivalence on corrected or acquired observations; see
+:ref:`alpha-calibration` for Asymmetry's automatic-ratio guards and General
+diagnostics.
 
 .. _comparison-count-calibration:
 
@@ -513,14 +508,10 @@ an owned beta-one TF control with generating alpha 1.25; the model fit gives
 1.249995, changing mean reduced asymmetry by about −0.53 percentage points.
 These results describe different estimators, not a universal accuracy ranking.
 WiMDA's separate paired/all-group model-fit errors remain unverified here;
-Mantid AlphaCalc is a ratio comparator, not a shared-TF likelihood comparison.
-
-Asymmetry also checks raw-Poisson numerical inputs, disjoint detector banks,
-existing count-scale sanity, and free-beta precession/error diagnostics. Their
-scope and consequences, and the limits of processed/corrected/pulsed support,
-are in :doc:`/reference/data_reduction/alpha_calibration` and
-:doc:`/reference/data_reduction/beta_calibration`. Passing these checks does not
-certify that an exponential common-phase signal describes a calibration.
+Mantid 6.16.1 ``AlphaCalc`` is a ratio comparator, not a shared-TF likelihood
+comparison. See :doc:`/reference/data_reduction/alpha_calibration` and
+:doc:`/reference/data_reduction/beta_calibration` for input validation and
+free-beta diagnostics.
 
 The separate ``select_tf_calibration`` script operation compares undamped,
 exponential, Gaussian, and stretched envelopes on identical count observations,
@@ -540,18 +531,12 @@ shapes agree within 0.0001 absolute alpha/beta with fixed/free beta, zero fixed
 backgrounds, phases 0/180 degrees, and the same 16 ns raw bins 4–498. Reciprocal
 alpha, fractional amplitude, Gaussian-rate, and degree/radian conventions are
 matched. This tests component points, not native automatic selection or an
-extension of the likelihood error-scale comparison above.
+extension of the likelihood error-scale comparison above. See
+:ref:`trend-width-inputs` and :ref:`sc-width-convention` for the Gaussian-width
+conversion into Brandt field trends.
 
-The Gaussian envelope convention determines the conversion to a field-distribution
-second moment; a function name alone does not. Asymmetry also checks captured
-Gaussian-component provenance at Brandt trend consumers and requires explicit
-conversion of values and errors. This is an Asymmetry request safeguard, not a
-claim that WiMDA, Mantid, or musrfit provides an equivalent provenance check.
-See :ref:`trend-width-inputs` and :ref:`sc-width-convention`; the component
-comparisons above retain their stated versions and conditions.
-
-Mantid's `StretchExpMuon documentation
-<https://docs.mantidproject.org/nightly/fitting/fitfunctions/StretchExpMuon.html>`__
+Mantid 6.16.1 `StretchExpMuon
+<https://docs.mantidproject.org/v6.16.1/fitting/fitfunctions/StretchExpMuon.html>`__
 defines the corresponding non-oscillatory stretched envelope and describes a
 usual exponent range up to two. Asymmetry's positive stretching exponent has no
 upper physical cap; its numerical lower search default can be overridden with
@@ -579,23 +564,8 @@ cumulative-float32, and shortened-terminal synthetic HDF5 coordinates with
 unchanged counts and resolution. Mantid 6.16.1's legacy loader retains supplied
 coordinate variations in the compared HDF4 inputs while retaining their counts
 exactly. These cases do not certify physical t0 or terminal-bin exposure;
-:doc:`/reference/loading_data` states the fixed-bin and axis-fallback conventions.
-
-Asymmetry also checks that selected channels have compatible widths before
-integer alignment, protecting its whole-bin count transport. A failed request
-leaves raw histograms available. When no usable resolution exists, Asymmetry
-also checks the selected fallback axis's shape, finiteness, monotonicity, and
-uniform spacing to obtain a physical width. Failure then concerns calibrated
-loading, because inventing a width would invent physical coordinates.
-Asymmetry also checks detector/period timing shapes and redundant integer/exact
-t0 agreement: unusable optional timing uses the remaining calibration, while
-an exact/integer disagreement is advisory and keeps integer timing for the
-affected detectors without discarding coherent exact origins elsewhere. Missing
-or unusable file t0 uses the existing search policy, and two-period selection
-retains the selected period's own calibration status. These
-checks apply to the adopted interpretation, rather than requiring all auxiliary
-fields to conform. They do not imply that other programs omit such checks in
-every workflow.
+:doc:`/reference/loading_data` states the fixed-bin, axis-fallback, and
+channel-width validation rules.
 
 The recorded musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) type-0 integer grouping
 case uses 0.1 μs bins, ``forward 1 2``, ``t0 2 4``, ``data 1 9``, packing one,
@@ -652,12 +622,6 @@ relative endpoints. No WiMDA numerical agreement is claimed for this operation.
 The matched musrfit/Mantid synthetic operations above have no unexplained
 count disagreement; automatic-default equivalence remains unverified.
 
-Asymmetry also checks that explicit manual endpoints are ordered and within
-common acquired support. This protects authored selection without inventing
-one-bin observations. The failed calculation remains editable and raw data
-remain available; it does not reject a facility file. This safeguard does
-not assert that all reference programs implement the same validation.
-
 .. _comparison-nexus-good-times:
 
 NeXus physical good-time selection
@@ -698,13 +662,8 @@ WiMDA's documented t0 and good-time controls do not establish identical
 sub-bin rounding or selected observations for these NeXus fields. The
 `original manual, Secs. 5.5–5.6
 <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`__ describes those controls;
-no native WiMDA numerical comparison is claimed here.
-
-Asymmetry also checks that the selected file-good intervals have nonempty
-common acquired support before reducing independent counts. An unavailable
-request retains the acquired histograms and editable grouping. Optional field
-shape or unit diagnostics do not impose whole-file rejection when another
-usable interpretation remains; see :doc:`/reference/loading_data`.
+no native WiMDA numerical comparison is claimed here. See
+:doc:`/reference/loading_data` for Asymmetry's file-good support checks.
 
 
 .. _comparison-root:
@@ -816,16 +775,10 @@ in time units, and does not crop the raw workspace to those limits. This loading
 result does not establish Mantid's default analysis selection. MDU and ROOT
 interval reductions in Mantid, WiMDA ROOT, and native musrfit numerical reduction
 of the generated lower-case-directory representation remain unverified here.
-
-Asymmetry also checks that the selected channels have common acquired support
-and a nonempty intersection for a file-good reduction of independent counts.
-This prevents alignment padding from becoming observations. Raw histograms
-remain available when the initial pair is unavailable; the grouping request
-can be edited. These checks do not certify bin exposure from count values.
 See :doc:`/reference/loading_data`, the `musrfit manual
 <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#msr-run-block>`__,
-`Mantid LoadPSIMuonBin
-<https://docs.mantidproject.org/nightly/algorithms/LoadPSIMuonBin-v1.html>`__,
+Mantid 6.16.1 `LoadPSIMuonBin v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/LoadPSIMuonBin-v1.html>`__,
 and the `WiMDA manual <https://shadow.nd.rl.ac.uk/wimda/>`__.
 
 .. _comparison-deadtime-units:
@@ -876,14 +829,8 @@ the same policy in its Muon GUI or every loader path.
 The musrfit missing, zero, and short-table count exports agree with these
 statements; Asymmetry deliberately skips the whole operation for a short table.
 Public context is provided by the `WiMDA documentation <https://shadow.nd.rl.ac.uk/wimda/>`__,
-`musrfit manual <https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`__,
-and `Mantid correction documentation <https://docs.mantidproject.org/v6.16.0/algorithms/ApplyDeadTimeCorr-v1.html>`__.
-
-Asymmetry also checks non-zero correction exposure and bin width and rejects
-saturated or nonfinite inverses over the required F/B observations. Standalone
-full-input preparation checks all supplied histograms.
-Those calculation failures remain errors; missing optional calibration does
-not prevent raw loading or other valid enabled operations.
+`musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__,
+and Mantid 6.16.1 `ApplyDeadTimeCorr v1 <https://docs.mantidproject.org/v6.16.1/algorithms/ApplyDeadTimeCorr-v1.html>`__.
 
 .. _comparison-deadtime-scope:
 
@@ -914,8 +861,8 @@ These preparation choices do not establish identical solver inputs or statistics
 across all three reference programs.
 
 Public workflow context: `WiMDA documentation <https://shadow.nd.rl.ac.uk/wimda/>`__,
-`musrfit manual <https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`__, and
-`Mantid MuonPreProcess <https://docs.mantidproject.org/v6.16.0/algorithms/MuonPreProcess-v1.html>`__.
+`musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__, and
+Mantid 6.16.1 `MuonPreProcess v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`__.
 
 Signed deadtime coefficients
 ----------------------------
@@ -931,7 +878,7 @@ A native **Mantid 6.16.1** check of ``ApplyDeadTimeCorr`` v1 used raw counts
 Asymmetry agrees with Mantid and the analytic inverse to relative tolerance
 :math:`10^{-12}`. ``CalMuonDeadTime`` v1 recovered noiseless signed synthetic
 coefficients −0.02, 0 and +0.02 µs within :math:`2\times10^{-12}` µs; its
-`published examples <https://docs.mantidproject.org/v6.13.1/algorithms/CalMuonDeadTime-v1.html>`__
+`published examples <https://docs.mantidproject.org/v6.16.1/algorithms/CalMuonDeadTime-v1.html>`__
 also include negative fitted values. Asymmetry's rational per-detector fit
 agrees on these noiseless inputs within :math:`10^{-9}` µs. The inputs are
 :math:`N_0=10000` counts/bin, lifetime 2.1969811 µs, one million frames,
@@ -984,7 +931,7 @@ or a recommendation to change the estimator.
 
 **Mantid 6.16.1 CalMuonDeadTime** v1 fits a transformed line separately for each
 spectrum, using ``goodfrm`` exposure. Its `documented regression
-<https://docs.mantidproject.org/v6.13.1/algorithms/CalMuonDeadTime-v1.html>`__
+<https://docs.mantidproject.org/v6.16.1/algorithms/CalMuonDeadTime-v1.html>`__
 and Asymmetry's rational fit agree on the signed noiseless inputs above.
 They do not minimise the same noisy-data objective. A bounded synthetic
 sensitivity comparison using matched observations, exposure, and selected bins
@@ -1102,9 +1049,8 @@ Reference timing and native coordinates
 
 Asymmetry resolves sample and selected reference clocks independently, retaining
 whole-bin shifts and fractional file-origin residuals in F/B and grouped
-Fourier/MaxEnt preparation. Asymmetry also checks compatible selected native bin
-widths and required reference support before subtraction. It neither resamples
-counts nor restricts raw file loading.
+Fourier/MaxEnt preparation, without resampling counts or restricting raw file
+loading.
 
 Asymmetry offers **Automatic** and **Manual** reference scaling. Automatic uses
 compatible evidenced exposure ratios, or visibly assumes one when exposure is
@@ -1268,12 +1214,11 @@ Fourier analysis or a starting scale for a reconstruction. The
 
 The native spectral cases name WiMDA 1.326 and musrfit 1.12.1
 (revision ``708f777b``, ROOT 6.40.04). The method descriptions identify the
-older WiMDA manual separately from Mantid algorithm-v1 documentation at the
-6.16 development snapshot (revision ``1967ccb4``). Formula and
-manual behaviour are distinct from executed numerical agreement. The bounded
-Mantid point-data FFT control above does not verify a complete muon-input
-Fourier workflow, PhaseQuad or MaxEnt; the separate standalone pulse-kernel
-comparison does not establish them either.
+older WiMDA manual separately from Mantid 6.16.1 algorithm-v1 documentation.
+Formula and manual behaviour are distinct from executed numerical agreement.
+The bounded Mantid point-data FFT control above does not verify a complete
+muon-input Fourier workflow, PhaseQuad or MaxEnt; the separate standalone
+pulse-kernel comparison does not establish them either.
 
 .. list-table:: Operations and conventions
    :name: id4
@@ -1322,10 +1267,10 @@ F\. L. Pratt, Physica B **289–290**, 710 (2000), describe grouped spectral
 analysis. The original manual's all-poles discussion is distinguished from
 iterative reconstruction in :ref:`comparison-maxent`. The `musrfit manual
 <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__ distinguishes
-single-histogram, asymmetry, and RRF analysis. In Mantid, see
-`RemoveExpDecay v1 <https://docs.mantidproject.org/nightly/algorithms/RemoveExpDecay-v1.html>`__,
-`MuonMaxent v1 <https://docs.mantidproject.org/nightly/algorithms/MuonMaxent-v1.html>`__,
-and `RRFMuon v1 <https://docs.mantidproject.org/nightly/algorithms/RRFMuon-v1.html>`__.
+single-histogram, asymmetry, and RRF analysis. In Mantid 6.16.1, see
+`RemoveExpDecay v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RemoveExpDecay-v1.html>`__,
+`MuonMaxent v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MuonMaxent-v1.html>`__,
+and `RRFMuon v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`__.
 
 Phase, clock, and geometry
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1356,10 +1301,10 @@ convention, not every component or full Fourier-display exchange. The
 checks the same-bin rotation on bins 0–493, with unrotated final bin 494; it
 does not validate phase transfer through the musrFT command-line exports.
 
-In Mantid, `CalMuonDetectorPhases v1
-<https://docs.mantidproject.org/nightly/algorithms/CalMuonDetectorPhases-v1.html>`__
+In Mantid 6.16.1, `CalMuonDetectorPhases v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/CalMuonDetectorPhases-v1.html>`__
 first determines a common frequency and then detector amplitudes and phases.
-`PhaseQuad v1 <https://docs.mantidproject.org/nightly/algorithms/PhaseQuad-v1.html>`__
+`PhaseQuad v1 <https://docs.mantidproject.org/v6.16.1/algorithms/PhaseQuad-v1.html>`__
 uses a detector phase/amplitude table to form two quadratures. Its detector
 model is :math:`\cos(\omega t-\phi_i)`, with table phases in radians.
 At the same origin this corresponds to :math:`\phi=-\phi_i` in Asymmetry's
@@ -1480,9 +1425,9 @@ rotation, sampled **Auto Phase**, and detector timing calibration. The
 :ref:`MaxEnt reference <maxent-from-counts>` describes preparation, errors,
 source assumptions, de-weighted windows, and reconstruction limitations.
 
-Mantid's `MuonMaxent v1 documentation
-<https://docs.mantidproject.org/nightly/algorithms/MuonMaxent-v1.html>`__
-(6.16 development documentation snapshot) describes an iterative muon spectrum
+Mantid 6.16.1 `MuonMaxent v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/MuonMaxent-v1.html>`__
+describes an iterative muon spectrum
 reconstruction with detector phases, deadtimes, and a forward response. This
 is a relevant workflow comparison, not an executed full reconstruction match.
 The :doc:`MaxEnt reference </reference/maxent>` gives the separately
@@ -1518,20 +1463,12 @@ Mantid 6.16.1 ``MuonPreProcess`` applies supplied time-zero calibration and
 retains shifted spectrum coordinates. Explicit-table checks establish timing
 application, rather than automatic feature detection. Asymmetry uses whole-bin
 transport and carries file fractional residuals; comparisons require matched
-raw observations and origin conventions. See the
-`MuonPreProcess manual <https://docs.mantidproject.org/v6.16.0/algorithms/MuonPreProcess-v1.html>`__,
-`musrfit manual <https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`__, and
-`WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`__.
-
-Asymmetry also checks that automatic timing has an established strategy and
-that every required selected channel supplies its own usable estimate. This
-protects the requested detector alignment without making an unsuccessful
-optional search a file-loading failure. Unused failures do not block a valid
-selection. Missing-file fallback retains other usable file anchors and marks
-its own estimates explicitly; unresolved requests preserve raw inspection and
-editable settings. These are Asymmetry safeguards, not a claim about all three
-reference programs' failure policies. Their full unknown-source and partial
-failure behaviour is outside the executed comparison.
+raw observations and origin conventions. See Mantid 6.16.1
+`MuonPreProcess v1 <https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`__,
+the `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__,
+the `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`__, and
+:doc:`/reference/data_reduction/t0_search` for Asymmetry's automatic-timing
+guards.
 
 .. _comparison-count-backgrounds:
 
@@ -1592,26 +1529,13 @@ controls do not establish shared or cross-bin covariance agreement. These are
 separate uncertainty conventions. Supplied variances in Asymmetry enter the fitted estimator's
 linearised influence; they do not change its central estimating objective.
 
-Asymmetry also checks sufficient fit support, expected-information rank, and
-finite positive uncertainty. These checks prevent a numerically unestimable
-level from being reported as usable, even when a solver might report success;
-they do not test residual physical polarisation or impose a chi-squared gate.
-Its linearised boundary errors do not promise calibrated coverage. An unusable
-automatic estimate, including a signed selected tail, leaves the whole requested
-result background-unsubtracted with a warning and recorded reason. A genuine
-zero-background optimum remains successful. Valid deadtime correction and
-supplied variance are retained; loading remains independent of estimability.
-
 The Mantid Corrections tab's documented Status rule skips a correction when
 fit chi-square exceeds 10 (version 6.11.0 documentation, separately from the
 6.16.1 numerical controls). Asymmetry does not adopt that threshold: its
-information/finite-uncertainty checks protect its covariance calculation, and
-it coordinates the whole requested F/B/period result. This does not establish
-WiMDA's current failure policy or identical native Mantid status handling.
-None of these checks establishes physical model adequacy.
-
-See :doc:`/reference/data_reduction/backgrounds` for the model, current window,
-and covariance equations.
+information and finite-uncertainty checks coordinate the whole requested
+F/B/period result (see :doc:`/reference/data_reduction/backgrounds`). This does
+not establish WiMDA's current failure policy or identical native Mantid status
+handling. None of these checks establishes physical model adequacy.
 
 Calibration persistence
 -----------------------
@@ -1646,20 +1570,9 @@ Diamagnetic and Decay balance remain distinct objectives, with stored ``general`
 identity retained for Decay balance. Finite windows, weights, frequency, and model
 backgrounds can change the fitted detector balance; different estimators need
 not agree. The selected envelope and its conditional errors do not establish
-acquired physical alpha truth or pulse-model adequacy. Asymmetry also checks
-request freshness before displaying or applying GUI results, so changes to the
-source, pair, timing, or corrections cannot apply an obsolete result.
-
-Asymmetry retains resolved F/B channel members and authored exclusions with a
-new calibration, so later regrouping cannot rewrite its source request. Legacy
-records keep uncaptured facts unknown. Mantid ``AlphaCalc`` returns a scalar
-ratio for the selected groups and window; it does not return a native alpha
-uncertainty or perform TF envelope fitting.
-
-Asymmetry also checks that a displayed calibration coefficient is finite and
-positive before offering application. A numerical ratio of zero from an empty
-forward group cannot be used as a detector calibration; the workflow reports
-that diagnostic without changing the ratio formula or its error calculation.
+acquired physical alpha truth or pulse-model adequacy. Mantid 6.16.1
+``AlphaCalc`` returns a scalar ratio for the selected groups and window; it
+does not return a native alpha uncertainty or perform TF envelope fitting.
 
 Acquired periods and mapped sets
 --------------------------------
@@ -1671,9 +1584,9 @@ mapping supports ordinary histogram preparation and period-1 selection.
 Stored data indices remain distinct from evidenced DAE sequence slots and
 dwell declarations. See :doc:`/reference/data_reduction/period_mapping`.
 
-WiMDA 1.326's recorded controls map acquired periods into red/green count sets. Mantid's 6.16 development documentation describes
-separate period workspaces in `MuonPreProcess v1
-<https://docs.mantidproject.org/nightly/algorithms/MuonPreProcess-v1.html>`__.
+WiMDA 1.326's recorded controls map acquired periods into red/green count sets.
+Mantid 6.16.1 describes separate period workspaces in `MuonPreProcess v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/MuonPreProcess-v1.html>`__.
 musrfit 1.12.1 selects period histogram families explicitly in its
 `RUN/grouping manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__.
 These comparisons establish selection behaviour, not identical uncertainties
@@ -1719,13 +1632,11 @@ scaling uses summed evidenced sample exposure, while Manual scale applies once.
 Asymmetry applies the requested group
 background to each independently reduced G−R set.
 
-musrfit 1.12.1 provides a scalar RRF workflow. Mantid ``RRFMuon`` rotates a
-prepared transverse pair. These comparisons do not establish a native pooled
-baseline policy for unequal per-period baselines. Asymmetry also checks that Red and Green
-transverse baselines agree for pooled G+R rotation, removing the common pair
-once. Unequal baselines make that rotation unavailable; Lab G+R and rotating
-Red, Green, and G−R remain available. This is an Asymmetry safeguard. See
-:doc:`/reference/rotating_frame_projection`.
+musrfit 1.12.1 provides a scalar RRF workflow. Mantid 6.16.1 ``RRFMuon``
+rotates a prepared transverse pair. These comparisons do not establish a native
+pooled baseline policy for unequal per-period baselines; see
+:doc:`/reference/rotating_frame_projection` for Asymmetry's pooled G+R
+baseline requirement.
 
 Integrated counting responses and fit support
 ---------------------------------------------
@@ -1745,16 +1656,11 @@ error 0.024343224778007384. This independently derived linear-propagation
 control follows from cancellation of the identical reference responses; it is
 not a native-program comparison. Unequal responses do not cancel in general.
 
-Asymmetry also checks whether the requested independent-error fit reuses known
-counting observations with nonzero cross-point covariance. That fit is
-unavailable, while inspection, export, and independent subsets remain available.
-Unknown identity retains an explicit distinct-observation assumption. This is
-a bounded safeguard, not a general joint likelihood or calibration covariance.
-
-The documented Mantid ``AsymmetryCalc`` error approximation differs from
+The documented Mantid 6.16.1 ``AsymmetryCalc`` error approximation differs from
 Asymmetry's derivative propagation. The checked musrfit 1.12.1
-(708f777b, ROOT 6.40.04) positive-count packing comparison concerns 22 interior
-points per case within 5×10⁻⁷ export tolerance; first/endpoints remain qualified.
+(``708f777b``, ROOT 6.40.04) positive-count packing comparison concerns 22
+interior points per case within 5×10⁻⁷ export tolerance, where packed-bin
+membership coincides across the two boundary conventions.
 These workflows do not establish a common reused-observation covariance
 contract. No fresh native WiMDA ALC/RF replay or full Mantid execution is claimed,
 and the analytic shared-reference control does not extend their agreement.
@@ -1771,10 +1677,10 @@ levels. Errors remain conditional on calibration, baselines, gain, and correctio
 values. Corrected marginals do not establish an independent joint likelihood or
 validate an overlapping-group MaxEnt objective.
 
-In Mantid, `RRFMuon v1
-<https://docs.mantidproject.org/nightly/algorithms/RRFMuon-v1.html>`__ provides a
+In Mantid 6.16.1, `RRFMuon v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`__ provides a
 comparable two-spectrum coordinate rotation after matching signs, phase, and
-units. The v1 documentation associated with the 6.16 development snapshot is a
+units. The v1 documentation is a
 formula comparison, not native execution or shared-detector error agreement.
 The documented scalar RRF workflows use different inputs from this rotation; no equivalent covariance contract for these overlapping
 ratios is established. Independent analytic and seeded Poisson controls support
@@ -1840,13 +1746,8 @@ Mantid MergeRuns checks instrument names, spectrum counts, and units and offers
 configured sample-log merging. Asymmetry uses complete recognised orientation
 facts and evidenced implicit period permutations, retaining channel/data-order
 assumptions for absent or incomparable identity. It does not reject on instrument
-names alone or certify physical identity from matching shapes.
-
-Asymmetry also checks flattened original observation reuse and invalid
-coefficient/payload requests to protect independent-noise calculations. Known
-nested repeated acquisitions or subtracted references are unavailable; a shared
-target reference applied once after sample pooling remains supported. This does
-not establish general covariance or reconstruct unknown processing history.
+names alone or certify physical identity from matching shapes. See
+:doc:`/reference/run_arithmetic` for overlap and payload safeguards.
 
 Pulse inputs and response origins
 ---------------------------------
@@ -1875,12 +1776,6 @@ WiMDA or full Mantid pulse solve is claimed. An explicit musrfit 1.12.1
 post-arrival two-component TF composition is a model control, not a verified
 generic pulse feature.
 
-Asymmetry also checks active finite-width input domains and rejects missing or
-ambiguous widths rather than silently reporting identity compensation. These
-checks concern an authored analysis request; they do not restrict file loading
-or infer accelerator response from facility names or detector timing fields.
-
-
 For Fourier compensation, Asymmetry retains the parabolic-plus-pion response
 shared with its MaxEnt forward model. WiMDA's original manual, version 1.2,
 Sec. 9, describes Gaussian Fourier response compensation; these are different
@@ -1891,15 +1786,8 @@ comparison establishes the shared response after an explicit origin conversion,
 not full native Fourier or MaxEnt reconstruction agreement. musrfit 1.12.1's
 authored post-arrival TF composition does not test Fourier Power or its errors;
 corresponding automatic Fourier compensation is unverified here.
-
-The Power multiplier follows squared-amplitude algebra: for amplitude gain g,
-amplitudes and their existing standard errors receive g, while Power and its
-standard errors receive g². Asymmetry also checks a sampled amplitude-gain limit,
-omitting the first positive frequency below the response floor and all following
-bins from numerical consumers. This grid-dependent safeguard is not a physical
-information-loss boundary or a recovery of response phase. Conditional errors
-do not include uncertainty in the fixed pulse response or full spectral
-covariance.
+See :ref:`fourier-pulse-compensation` for the Power-scaling and sampled
+amplitude-gain cutoff rules.
 
 Fixed supplied TF count response
 --------------------------------
@@ -1913,8 +1801,8 @@ predicted at packed-bin centres, without rate integration. Errors include all
 fitted nuisances and are conditional on fixed source and selection assumptions.
 
 WiMDA's native pulse-calibration equivalence is not established here.
-Mantid `DoublePulseFit v1
-<https://docs.mantidproject.org/nightly/algorithms/DoublePulseFit-v1.html>`__
+Mantid 6.16.1 `DoublePulseFit v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`__
 provides supplied shifted functions and weights, a forward-model analogue,
 without establishing the same count calibration or covariance. musrfit 1.12.1
 count models use an authored theory and reciprocal count balance; comparisons
@@ -1969,8 +1857,8 @@ the ratio. The explicit ``differential`` method is an equal-time-bin mean,
 distinct from a field derivative. Windows include whole bins by native centres;
 errors remain conditional on calibration. See :doc:`/reference/alc_mode`.
 
-Mantid's `PlotAsymmetryByLogValue v1 documentation, version 6.11.0
-<https://docs.mantidproject.org/v6.11.0/algorithms/PlotAsymmetryByLogValue-v1.html>`__
+Mantid 6.16.1 `PlotAsymmetryByLogValue v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/PlotAsymmetryByLogValue-v1.html>`__
 describes asymmetry versus a sample log, including period outputs. It is a
 related scan workflow, without a matched native count-integral execution here.
 That description alone does not establish identical dual-period observables,
@@ -1986,29 +1874,23 @@ ALC/RF numerical replay is claimed here. Asymmetry's adjacent field-table
 derivative uses pair midpoints, positive spacing, an explicit optional
 ``max_gap``, and fractional or percent units per selected G/K/run unit.
 
-musrfit 1.12.1 (revision 708f777b, ROOT 6.40.04) packs counts before forming its
+musrfit 1.12.1 (revision ``708f777b``, ROOT 6.40.04) packs counts before forming its
 fitting ratio, as described in its `user manual
-<https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`__. Executed positive-count
+<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__. Executed positive-count
 and alternating-count controls with α=β=1, fixed zero background, and packing 20
-agree on 22 interior values/errors per case within 5 × 10⁻⁷ (ASCII precision).
-The first packed value differs and the final nominal group is absent. Those
-unresolved boundaries are excluded from agreement; no whole-output or
-four-program numerical equivalence is claimed. Non-unit balance comparisons
-must also match musrfit's reciprocal-alpha convention and fitting-coordinate
-transformation.
+agree on 22 interior values/errors per case within 5 × 10⁻⁷ (ASCII precision)
+where packed-bin membership coincides; boundary bins follow each program's own
+packed-bin indexing and exclusive/inclusive upper-bound conventions. No
+whole-output or four-program numerical equivalence is claimed. Non-unit balance
+comparisons must also match musrfit's reciprocal-alpha convention and
+fitting-coordinate transformation.
 
 Asymmetry propagates retained shared counting responses into each scalar, with
 errors conditional on the chosen calibration and corrections. Its two-stage
 baseline/peak inference propagates the fitted baseline's uncertainty with fixed
 model and regions; this does not establish an identical covariance contract in
-the other programs. Asymmetry also checks actual fit selections for unusable
-Gaussian observations and known nonzero source covariance. An independent
-selected window remains usable. It also restricts its scan fit adapters to
-original observations: adjacent derivatives share their middle observation,
-and marginal errors alone do not establish an independent likelihood.
-Derivative display/export remains available, with unavailable errors for known
-dependent input pairs. These are operation-specific Asymmetry support limits,
-not universal prohibitions on derivative or correlated-data analysis.
+the other programs (see :doc:`/reference/alc_mode` for fit-selection and
+derivative restrictions).
 
 Effective reduction records
 ---------------------------
@@ -2024,9 +1906,9 @@ musrfit 1.12.1 uses an explicit analysis configuration and writes fitted paramet
 to its ``.msr`` result while ``.mlog`` retains the preceding parameter input
 (`manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__). A bounded
 native 1.12.1/ROOT 6.40.04 request/result-file check confirms that behaviour; it
-does not establish acquisition hashing or general reduction equivalence. Mantid's
-public `workspace-history script generation
-<https://docs.mantidproject.org/nightly/algorithms/GeneratePythonScript-v1.html>`__
+does not establish acquisition hashing or general reduction equivalence. Mantid
+6.16.1 `GeneratePythonScript v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/GeneratePythonScript-v1.html>`__
 describes applied operations separately from saved data and external replay inputs.
 A recorded Mantid 6.16.1 control saves and reloads an owned processed-NeXus
 workspace across processes, retains its Scale/Rebin history, and generates the
@@ -2035,42 +1917,9 @@ applied operations as a script. This does not establish full Workbench
 canonical analysis identity. WiMDA 1.326 saves and restores
 grouping settings and annotates reduced exports with grouping and corrections;
 its `overview/manual <https://shadow.nd.rl.ac.uk/wimda/>`__ supplies workflow
-context. These workflows do not establish identical canonical identity safeguards.
-
-Asymmetry also checks canonical recipe identity independently of dictionary order,
-local paths, and display labels. The identity retains available source references;
-it does not verify file contents or recover unknown historical settings.
-
-
-Asymmetry also checks actual sampled observations, retained errors, usable support,
-and interpretation when comparing saved single fits. Unknown or different input
-histories remain available without a shared ranking or current residuals. This
-safeguard is separate from model structure and recipe identity; it does not change
-the fitting objective, information-criterion definitions, or TF calibration selection.
-
-Asymmetry also checks an explicit scientific-computation revision before automatic
-persistent reuse and current saved-result comparisons. This is an additional
-compatibility safeguard, separate from recipe, observation, and source identity.
-Historical results retain their old or unknown revision; ordinary documentation
-and package-version changes do not invalidate calculations. The operation-history
-and request/result-file behaviours described above do not establish an identical
-automatic computation-revision contract in WiMDA, Mantid, or musrfit. This check
-adds no muon-spin estimator and makes no new native numerical-equivalence claim.
-
-Asymmetry also checks complete acquisition contents through an explicit cancellable
-core comparison API. Captured expected identities and newly observed candidate
-bytes remain separate; identical relocated bytes match independently of timestamp,
-and legacy expectations remain unknown. Capture binds the fact to a stable new
-read; a retained reference cache keeps the identity of its own counts. This is an
-additional Asymmetry provenance safeguard, not an established identical policy in
-WiMDA, Mantid, or musrfit. It changes no reduction estimator and makes no new native
-numerical-agreement claim. Project reopening runs this comparison before
-application, with explicit history, selected current-input replacement, and
-cancellation choices for known changed inputs. Saved historical records and
-calibration expectations remain intact; historical-only differences do not block
-valid active inputs. API/CLI actions use the same owner-aware core operation.
-These choices do not establish an identical replacement workflow in the other
-programs.
+context. These workflows do not establish identical canonical identity,
+computation-revision, or source-content verification safeguards (see
+:doc:`/reference/project_files` for Asymmetry's project-reopening checks).
 
 Conditional simulation and supplied-error refits
 ------------------------------------------------
@@ -2138,13 +1987,19 @@ comparisons. No native WiMDA dynamic numerical agreement is claimed.
 References
 ----------
 
-Software references:
+Software references (versions compared above):
 
-* **WiMDA:** F. L. Pratt, Physica B **289–290**, 710 (2000).
-* **musrfit:** A. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012).
-  Source: https://bitbucket.org/muonspin/musrfit
-* **Mantid:** O. Arnold *et al.*, Nucl. Instrum. Methods A **764**, 156
-  (2014). Source: https://github.com/mantidproject/mantid
+* **WiMDA** (version 1.326; original manual v1.2, 2005): F. L. Pratt,
+  Physica B **289–290**, 710 (2000);
+  `overview and manual <https://shadow.nd.rl.ac.uk/wimda/>`__.
+* **musrfit** (version 1.12.1, revision ``708f777b``, ROOT 6.40.04):
+  A. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__;
+  source: https://bitbucket.org/muonspin/musrfit.
+* **Mantid** (version 6.16.1): O. Arnold *et al.*, Nucl. Instrum. Methods A
+  **764**, 156 (2014);
+  `documentation <https://docs.mantidproject.org/v6.16.1/>`__;
+  source: https://github.com/mantidproject/mantid.
 
 For the underlying physics see S. J. Blundell, R. De Renzi, T. Lancaster,
 and F. L. Pratt, *Muon Spectroscopy: An Introduction* (Oxford University

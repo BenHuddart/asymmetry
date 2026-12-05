@@ -143,14 +143,13 @@ and measured linear-response checks establish its uncertainty propagation;
 they do not establish numerical agreement with another program's estimator.
 
 musrfit 1.12.1 offers scalar asymmetry RRF preparation and packing through its
-`RRF fit types <https://lmu.web.psi.ch/musrfit/user/html/user-manual.html>`_.
-In Mantid, `RRFMuon v1
-<https://docs.mantidproject.org/nightly/algorithms/RRFMuon-v1.html>`_
-(documentation associated with the 6.16 development snapshot) rotates two supplied
-components rather than constructing FIR quadratures from a scalar observation.
-Neither operation supplies a verified numerical covariance oracle for this FIR.
-No new native-program error agreement is asserted. WiMDA's published description
-is given by F. L. Pratt, Physica B **289–290**, 710 (2000),
+`RRF fit types <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+In Mantid 6.16.1, `RRFMuon v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`_
+rotates two supplied components rather than constructing FIR quadratures from
+a scalar observation. Neither operation supplies a verified numerical covariance
+oracle for this FIR. No new native-program error agreement is asserted. WiMDA's
+published description is given by F. L. Pratt, Physica B **289–290**, 710 (2000),
 `doi:10.1016/S0921-4526(00)00328-8 <https://doi.org/10.1016/S0921-4526(00)00328-8>`_.
 
 References
@@ -167,3 +166,7 @@ References
 .. [3] JCGM 100:2008, *Evaluation of measurement data — Guide to the expression
    of uncertainty in measurement*, Sec. 5.2 (correlated input quantities),
    `BIPM <https://www.bipm.org/documents/20126/2071204/JCGM_100_2008_E.pdf>`_.
+
+- `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
+- musrfit 1.12.1, `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_.
+- Mantid 6.16.1, `RRFMuon v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`_.

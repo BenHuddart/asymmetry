@@ -337,14 +337,13 @@ API argument ``assume_independent=True``.
 Compared with other programs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In Mantid, `RRFMuon v1
-<https://docs.mantidproject.org/nightly/algorithms/RRFMuon-v1.html>`__ rotates two
+In Mantid 6.16.1, `RRFMuon v1
+<https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`__ rotates two
 supplied transverse spectra. Signs, phase, and units must be matched before
 comparing that coordinate operation: set its real input to :math:`x`, imaginary
 input to :math:`sy`, and negate its imaginary output to obtain :math:`P'_y`.
-The comparison uses the v1 documentation
-associated with the 6.16 development snapshot; no native Mantid RRFMuon execution
-or shared-detector uncertainty agreement is established here.
+The comparison uses the Mantid 6.16.1 algorithm documentation; no native Mantid
+RRFMuon execution or shared-detector uncertainty agreement is established here.
 
 musrfit 1.12.1's scalar rotating-frame workflow uses different observations
 and packing. Those operations do not supply a verified
@@ -493,9 +492,9 @@ References
 
 .. [4] F\. Bloch and A. Siegert, Phys. Rev. **57**, 522 (1940).
 
-- `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`__ (1.326).
-- musrfit, `Asymmetry RRF fit <https://lmu.web.psi.ch/musrfit/user/html/user-manual.html#asymmetry-rrf-fit-fit-type-3>`__ (1.12.1).
-- Mantid, `RRFMuon v1 <https://docs.mantidproject.org/v3.9.0/algorithms/RRFMuon-v1.html>`__.
+- `WiMDA overview <https://shadow.nd.rl.ac.uk/wimda/>`__ (version 1.326).
+- musrfit 1.12.1, `Asymmetry RRF fit <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#asymmetry-rrf-fit-fit-type-3>`__.
+- Mantid 6.16.1, `RRFMuon v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`__.
 
 Related topics
 --------------
