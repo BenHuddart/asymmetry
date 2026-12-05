@@ -207,7 +207,7 @@ Select the three runs at one temperature in the **Data Browser**. Open the
      - **Global**
      - 0 / 2
      - One field-distribution width for the three fields at this temperature.
-   * - :math:`\nu` (µs⁻¹, displayed in MHz)
+   * - :math:`\nu` (µs⁻¹)
      - 0.2
      - **Global**
      - 0 / 8
@@ -246,7 +246,7 @@ fitted values from one triplet as seeds for the next.
 
    The joint fit of the three fields at 160 K. The curve shown is for the 0 G
    run. The fitted values shared across the triplet are
-   :math:`\Delta=0.357` µs⁻¹, :math:`\nu=0.266` MHz,
+   :math:`\Delta=0.357` µs⁻¹, :math:`\nu=0.266` µs⁻¹,
    :math:`A_1=14.0` %, and :math:`A_{bg}=4.02` %. The average reduced
    :math:`\chi^2` shown for the three runs is 1.67.
 
@@ -255,7 +255,7 @@ Step 5 — Trend ν(T) and extract the activation energy
 
 As lithium ions become mobile, their nuclear moments change the local field at
 an implanted muon more frequently. The fitted :math:`\nu` is close to
-0.27 MHz at the five lowest setpoints and rises to about 1.09 MHz at 404 K.
+0.27 µs⁻¹ at the five lowest setpoints and rises to about 1.09 µs⁻¹ at 404 K.
 The rising part of the rate is the signal used to estimate a hopping barrier.
 
 Collect the rates with the CLI
@@ -316,7 +316,7 @@ by their mean file setpoint in kelvin with ``--group-order temperature``.
 The 13 fits are stored as ``llz-1`` through ``llz-13`` in
 ``asymmetry-work/series/``. The ``llz`` trend has one row per triplet and exports
 the setpoint as ``x``, the shared rate as ``nu``, and its standard error as
-``nu_err`` in MHz. Use `Replay from the fitted rates`_ on the CSV to fit the
+``nu_err`` in µs⁻¹. Use `Replay from the fitted rates`_ on the CSV to fit the
 plateau-subtracted logarithm against reciprocal temperature.
 
 Collect the desktop trend
@@ -332,7 +332,7 @@ again after refitting a source series.
 
 Treat the low-temperature plateau as a residual fluctuation rate :math:`c`
 in the teaching law :math:`\nu(T) = c + \nu_0 e^{-E_a/(k_B T)}`. The mean of the
-five rates at 160, 180, 200, 220, and 240 K is 0.273517 MHz. This rate offset
+five rates at 160, 180, 200, 220, and 240 K is 0.273517 µs⁻¹. This rate offset
 belongs to the temperature trend. The fitted asymmetry offset :math:`A_{bg}`
 belongs to the time-domain fit and has units of percent.
 
@@ -341,7 +341,7 @@ belongs to the time-domain fit and has units of percent.
    ``1/x  (reciprocal)``.
 #. On the :math:`\nu` card's **ƒ** menu choose **Custom…** and enter
    ``log(x - 0.273517)``. The expression uses the natural logarithm of the
-   numerical rate difference in MHz (:math:`\mathrm{\mu s}^{-1}`).
+   numerical rate difference in :math:`\mathrm{\mu s}^{-1}`.
 #. In **Table**, clear **Trend** for the five plateau points. Click **Fit…**
    on the :math:`\nu` card and use the ``Linear`` model with **Errors** set to
    **Column (propagated errors)** for the eight setpoints from 264 to 404 K,
@@ -355,7 +355,7 @@ belongs to the time-domain fit and has units of percent.
 
    The ν trend card in **Fit Parameters**, cropped to show the Arrhenius fit.
    The ordinate is
-   :math:`\ln[(\nu - 0.273517\,\mathrm{MHz})/(1\,\mathrm{MHz})]` and the
+   :math:`\ln[(\nu - 0.273517\,\mu\mathrm{s}^{-1})/(1\,\mu\mathrm{s}^{-1})]` and the
    abscissa is :math:`1/T` in K⁻¹. The line uses the eight setpoints at
    264, 284, 304, 324, 344, 364, 384, and 404 K. Three of the five excluded
    plateau points have :math:`\nu > c` and appear with grey outlines.
@@ -366,7 +366,7 @@ Checking the slope
 Subtracting :math:`c` leaves the activated contribution. Its natural
 logarithm has slope :math:`m=-E_a/k_B` against :math:`1/T`. You can check the
 fit directly from the rate and error columns. For each selected point, take
-:math:`x_i=1/T_i`, :math:`y_i=\ln[(\nu_i-c)/(1\,\mathrm{MHz})]`, and
+:math:`x_i=1/T_i`, :math:`y_i=\ln[(\nu_i-c)/(1\,\mu\mathrm{s}^{-1})]`, and
 :math:`s_i=\sigma_{\nu_i}/(\nu_i-c)`. Use the **Column (propagated errors)** weights
 :math:`w_i=1/s_i^2`. The weighted slope is
 

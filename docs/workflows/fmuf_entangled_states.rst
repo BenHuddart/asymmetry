@@ -101,7 +101,7 @@ time domain.
 
    The TF 20 G calibration run ``17293`` (Teflon, cooling), framed over the
    first 12 µs. The 20 G field drives a slow transverse precession —
-   :math:`\gamma_\mu B \approx 0.27` MHz, a period of about 3.7 µs.
+   :math:`(\gamma_\mu / 2\pi) B \approx 0.27` MHz, a period of about 3.7 µs.
    An imbalance in detector response shifts the oscillation's baseline. The
    advisory banner (*"File tag: TF · If transverse, consider Transverse (Vector).
    Open Grouping…"*) points to the

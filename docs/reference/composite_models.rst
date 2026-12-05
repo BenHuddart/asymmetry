@@ -420,11 +420,14 @@ The authoritative component list is the live registry — the
    # ['Abragam', 'Bessel', 'Constant', 'ConstantBackground', 'DipolarPairField',
    #  'DipolarSpinJ', 'DynamicFmuF', 'DynamicGaussianKT', 'DynamicLorentzianKT',
    #  'ElectronDipole', 'Exponential', 'FmuF_General', 'FmuF_Linear',
-   #  'FmuF_Triangle', 'Gaussian', 'GaussianBroadenedKT', 'GaussianPeak', 'Keren',
-   #  'LinearBackground', 'LongitudinalFieldKT', 'LorentzianPeak', 'MuF',
-   #  'MuoniumHighTF', 'MuoniumHighTFAniso', 'MuoniumLFRelax', 'MuoniumLowTF',
-   #  'MuoniumTF', 'MuoniumZF', 'Oscillatory', 'OscillatoryField', 'ProtonDipole',
-   #  'RischKehr', 'StaticGKT_ZF', 'StretchedExponential']
+   #  'FmuF_Triangle', 'Gaussian', 'GaussianBroadenedKT', 'GaussianPeak',
+   #  'HelicalCrystal', 'HelicalPowder', 'Keren', 'LinearBackground',
+   #  'LongitudinalFieldKT', 'LorentzianPeak', 'MuF', 'MuoniumHighTF',
+   #  'MuoniumHighTFAniso', 'MuoniumLFRelax', 'MuoniumLowTF', 'MuoniumTF',
+   #  'MuoniumZF', 'Oscillatory', 'OscillatoryField', 'OverhauserPowder',
+   #  'OverhauserPowderCentre', 'OverhauserPowderCutoff', 'ProtonDipole',
+   #  'RischKehr', 'StaticGKT_ZF', 'StretchedExponential', 'VortexLattice',
+   #  'VortexLatticePowder']
 
    sorted(MODELS)       # standalone model keys (different names)
    # ['Abragam', 'DynamicGaussianKT', 'DynamicLorentzianKT',
@@ -526,9 +529,10 @@ name in ``CompositeModel``:
      - :math:`A \cos(2\pi f t + \phi)`
      - ``A``, ``frequency`` (MHz), ``phase``
    * - ``OscillatoryField``
-     - :math:`A \cos(2\pi \gamma_\mu B t + \phi)`
+     - :math:`A \cos(\gamma_\mu B t + \phi)`
      - ``A``, ``field`` (Gauss), ``phase``. The precession frequency is
-       computed internally using :math:`\gamma_\mu = 13.554\,\text{MHz/kG}`.
+       computed internally using
+       :math:`\gamma_\mu/(2\pi) \approx` |muon_gamma_over_2pi_mhz_per_kg_3dp| MHz/kG.
        Use this component when the fit parameter should be the applied field
        rather than the precession frequency directly.
    * - ``StretchedExponential``

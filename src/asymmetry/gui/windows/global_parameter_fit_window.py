@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -46,7 +45,7 @@ from asymmetry.core.fitting.parameter_models import (
     parse_fit_windows,
     windows_mask,
 )
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet, get_param_info
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     WidthSource,
@@ -58,19 +57,25 @@ from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import apply_param_table_style, widest_button_width
 from asymmetry.gui.tasks import TaskRunner
-from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.formatting import (
+    format_fit_statistic,
+    resolve_width_context_param_info,
+)
 from asymmetry.gui.utils.gle_export import (
     run_gle_export,
 )
+from asymmetry.gui.utils.global_export_data import resolve_model_param_info
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_mask
 from asymmetry.gui.windows.global_fit_window_helpers import (
     CorrelationMatrixDialog,
+    build_global_table_rows,
     global_table_csv,
     global_table_latex,
     global_table_tsv,
+    uncertainty_trust_flag,
 )
 
 #: Stable stacked-component fill colours, indexed by component order (after
@@ -83,34 +88,6 @@ _COMPONENT_COLORS = [
     "#bdb2ff",
     "#ffd166",
 ]
-
-
-#: Absolute floor (guards the ``err > 3×|value|`` test when ``value`` is ~0) for
-#: the uncertainty trust flag. An uncertainty above ``max(3×|value|, this)`` — or
-#: a non-finite uncertainty — marks the parameter as effectively unconstrained.
-_UNCERTAINTY_FLAG_ABS_FLOOR = 1e-300
-
-
-def _uncertainty_is_untrustworthy(value: float, err: float | None) -> bool:
-    """Return ``True`` when *err* signals a degenerate/unconstrained parameter.
-
-    The parameter is flagged when the reported uncertainty is present but
-    non-finite, or exceeds ``max(3×|value|, _UNCERTAINTY_FLAG_ABS_FLOOR)`` — i.e.
-    the error bar is larger than (three times) the value itself, so the fit did
-    not meaningfully pin the parameter down. ``err is None`` (fixed / no
-    covariance) is *not* flagged.
-    """
-    if err is None:
-        return False
-    try:
-        e = float(err)
-        v = float(value)
-    except (TypeError, ValueError):
-        return False
-    if not math.isfinite(e):
-        return True
-    threshold = max(3.0 * abs(v), _UNCERTAINTY_FLAG_ABS_FLOOR)
-    return e > threshold
 
 
 #: Minimum on-screen height (px) for one group panel in the Fig-3 grid. The left
@@ -954,7 +931,7 @@ class GlobalParameterFitWindow(QMainWindow):
         self._local_y_selector_table.setRowCount(len(parameter_names))
         fit_column_width = 0
         for idx, name in enumerate(parameter_names):
-            item = QTableWidgetItem(get_param_info(name).unicode_label())
+            item = QTableWidgetItem(resolve_model_param_info(self._model, name).unicode_label())
             item.setData(Qt.ItemDataRole.UserRole, name)
             self._local_y_selector_table.setItem(idx, 0, item)
 
@@ -1445,15 +1422,18 @@ class GlobalParameterFitWindow(QMainWindow):
 
         return GlobalExportData._local_group_axis_label_plain(self)
 
-    def _parameter_label(self, name: str | None) -> str:
+    def _parameter_label(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
             return "y"
-        return get_param_info(name).latex_label()
+        if model_param:
+            return resolve_model_param_info(self._model, name).latex_label()
+        contexts = [g.width_context for g in self._groups]
+        return resolve_width_context_param_info(name, contexts).latex_label()
 
-    def _parameter_label_gle(self, name: str | None) -> str:
+    def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
 
-        return GlobalExportData._parameter_label_gle(self, name)
+        return GlobalExportData._parameter_label_gle(self, name, model_param=model_param)
 
     def _safe_file_token(self, value: str) -> str:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
@@ -1493,10 +1473,10 @@ class GlobalParameterFitWindow(QMainWindow):
         return GlobalExportData._sample_group_fit_curve(self, group)
 
     @staticmethod
-    def _global_parameter_table_lines(result) -> list[str]:
+    def _global_parameter_table_lines(result, model=None) -> list[str]:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
 
-        return GlobalExportData._global_parameter_table_lines(result)
+        return GlobalExportData._global_parameter_table_lines(result, model=model)
 
     def _fit_metadata_header_lines(self) -> list[str]:
         from asymmetry.gui.utils.global_export_data import GlobalExportData
@@ -1532,30 +1512,24 @@ class GlobalParameterFitWindow(QMainWindow):
         if self._result is None:
             return
 
-        for p in self._result.global_parameters:
-            info = get_param_info(p.name)
+        for row_data in build_global_table_rows(self._result, model=self._model):
             row = self._params_table.rowCount()
             self._params_table.insertRow(row)
+            label = str(row_data["symbol"])
+            is_fixed = bool(row_data["fixed"])
             self._params_table.setItem(
-                row, 0, QTableWidgetItem(info.unicode_label(include_unit=False))
+                row, 0, QTableWidgetItem(f"{label} (fixed)" if is_fixed else label)
             )
-            self._params_table.setItem(row, 1, QTableWidgetItem(f"{p.value:.6g}"))
-            err = self._result.global_uncertainties.get(p.name)
-            err_item = QTableWidgetItem("" if err is None else f"{err:.3g}")
-            self._apply_uncertainty_trust_flag(err_item, float(p.value), err)
+            val = float(row_data["value"])
+            self._params_table.setItem(row, 1, QTableWidgetItem(f"{val:.6g}"))
+            if is_fixed:
+                err_item = QTableWidgetItem("")
+            else:
+                raw_err = self._result.global_uncertainties.get(str(row_data["name"]))
+                err_item = QTableWidgetItem("" if raw_err is None else f"{raw_err:.3g}")
+                self._apply_uncertainty_trust_flag(err_item, val, raw_err)
             self._params_table.setItem(row, 2, err_item)
-            self._params_table.setItem(row, 3, QTableWidgetItem(info.unit or ""))
-
-        for p in self._result.fixed_parameters:
-            info = get_param_info(p.name)
-            row = self._params_table.rowCount()
-            self._params_table.insertRow(row)
-            self._params_table.setItem(
-                row, 0, QTableWidgetItem(f"{info.unicode_label(include_unit=False)} (fixed)")
-            )
-            self._params_table.setItem(row, 1, QTableWidgetItem(f"{p.value:.6g}"))
-            self._params_table.setItem(row, 2, QTableWidgetItem(""))
-            self._params_table.setItem(row, 3, QTableWidgetItem(info.unit or ""))
+            self._params_table.setItem(row, 3, QTableWidgetItem(str(row_data["unit"])))
 
         # Reapply the section resize policies (row inserts can reset them) and
         # snap the interactive numeric columns to their content width.
@@ -1566,14 +1540,8 @@ class GlobalParameterFitWindow(QMainWindow):
     def _apply_uncertainty_trust_flag(
         self, item: QTableWidgetItem, value: float, err: float | None
     ) -> None:
-        """Colour + tooltip an Uncertainty cell when the error bar is untrustworthy.
-
-        Flags (warning background + explanatory tooltip) a parameter whose
-        reported uncertainty exceeds ``max(3×|value|, tiny-floor)`` or is
-        non-finite — the fit did not meaningfully constrain it. Healthy cells are
-        left with the default background and no tooltip.
-        """
-        if _uncertainty_is_untrustworthy(value, err):
+        """Colour + tooltip an Uncertainty cell when the error bar is untrustworthy."""
+        if uncertainty_trust_flag(value, err):
             item.setBackground(QColor(tokens.WARN_BANNER_BG))
             item.setToolTip(
                 "uncertainty exceeds |value| — parameter likely degenerate/unconstrained"
@@ -1626,7 +1594,7 @@ class GlobalParameterFitWindow(QMainWindow):
             return
         clipboard = QGuiApplication.clipboard()
         if clipboard is not None:
-            clipboard.setText(global_table_tsv(self._result))
+            clipboard.setText(global_table_tsv(self._result, model=self._model))
 
     def _on_export_global_table(self) -> None:
         if self._result is None:
@@ -1644,9 +1612,11 @@ class GlobalParameterFitWindow(QMainWindow):
         is_latex = path.lower().endswith(".tex") or "LaTeX" in selected_filter
         try:
             content = (
-                global_table_latex(self._result, parameter_name=self._parameter_name)
+                global_table_latex(
+                    self._result, parameter_name=self._parameter_name, model=self._model
+                )
                 if is_latex
-                else global_table_csv(self._result)
+                else global_table_csv(self._result, model=self._model)
             )
             Path(path).write_text(content, encoding="utf-8")
         except OSError as exc:
@@ -1855,7 +1825,7 @@ class GlobalParameterFitWindow(QMainWindow):
             return
 
         x_label = self._x_label()
-        y_label = self._parameter_label(self._parameter_name)
+        y_label = self._parameter_label(self._parameter_name, model_param=False)
         share_x_axis = self._fit_share_x_check.isChecked()
         share_y_axis = self._fit_share_y_check.isChecked()
 

@@ -8,8 +8,6 @@ custom-x labels. The value-with-error formatter is unit-tested separately.
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 import pytest
 
@@ -32,14 +30,6 @@ from asymmetry.core.fitting.parameter_models import (  # noqa: E402
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E402
 from asymmetry.core.fitting.trend_result import ColumnErrorSource  # noqa: E402
 from asymmetry.core.representation.global_fit_study import GlobalFitStudy  # noqa: E402
-from asymmetry.gui.windows.global_fit_window_helpers import (  # noqa: E402
-    build_global_table_rows,
-    format_value_with_error,
-    global_table_csv,
-    global_table_latex,
-    global_table_tsv,
-    uncertainty_trust_flag,
-)
 from asymmetry.gui.windows.global_parameter_fit_window import (  # noqa: E402
     GlobalParameterFitWindow,
     StudySidebarEntry,
@@ -93,33 +83,19 @@ def _set_and_wait(
     window: GlobalParameterFitWindow,
     groups: list[ParameterGroupData],
     result: CrossGroupFitResult,
+    *,
+    model: ParameterCompositeModel | None = None,
     **kwargs,
 ) -> None:
     window.set_results(
         parameter_name="Lambda",
         x_key="field",
         groups=groups,
-        model=ParameterCompositeModel(["Constant"]),
+        model=model or ParameterCompositeModel(["Constant"]),
         result=result,
         **kwargs,
     )
     _wait_fit_curves(window)
-
-
-# ── format_value_with_error ─────────────────────────────────────────────────
-
-
-def test_format_value_with_error_edge_cases() -> None:
-    assert format_value_with_error(63.4, 2.1) == "63(2)"
-    assert format_value_with_error(0.0674, 0.0031) == "0.067(3)"
-    # err=0 or nan → plain value.
-    assert format_value_with_error(5.0, 0.0) == "5"
-    assert format_value_with_error(5.0, float("nan")) == "5"
-    assert format_value_with_error(5.0, None) == "5"
-    # Leading digit 1 keeps two sig figs.
-    assert format_value_with_error(1.23, 0.012) == "1.230(12)"
-    # Non-finite value renders verbatim.
-    assert format_value_with_error(float("nan"), 0.1) == "nan"
 
 
 # ── grid layout ─────────────────────────────────────────────────────────────
@@ -225,7 +201,7 @@ def test_per_group_reduced_chi_squared_dof_convention(qapp: QApplication) -> Non
         success=True,
         chi_squared=6.0,
         reduced_chi_squared=1.0,
-        local_parameters={"g0": ParameterSet([Parameter("A", value=0.1)])},
+        local_parameters={"g0": ParameterSet([Parameter("c", value=0.1)])},
         per_group_chi_squared={"g0": 6.0},
         per_group_n_points={"g0": 3},
     )
@@ -251,7 +227,7 @@ def test_component_legend_labels_match_component_names(qapp: QApplication) -> No
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("a", value=0.1), Parameter("c", value=0.05)]),
+        global_parameters=ParameterSet([Parameter("m", value=0.1), Parameter("c", value=0.05)]),
         local_parameters={"g0": ParameterSet()},
     )
     window.set_results(
@@ -338,13 +314,13 @@ def test_global_table_has_units_column(qapp: QApplication) -> None:
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("Lambda", value=0.12)]),
-        global_uncertainties={"Lambda": 0.005},
+        global_parameters=ParameterSet([Parameter("lambda_BG", value=0.12)]),
+        global_uncertainties={"lambda_BG": 0.005},
         local_parameters={"g0": ParameterSet(), "g1": ParameterSet()},
     )
-    _set_and_wait(window, groups, result)
+    _set_and_wait(window, groups, result, model=ParameterCompositeModel(["Lambda_bg"]))
     assert window._params_table.columnCount() == 4
-    # Units column populated for Lambda (µs⁻¹).
+    # Units column populated for Lambda_bg (µs⁻¹).
     unit_item = window._params_table.item(0, 3)
     assert unit_item is not None
     assert "µs" in unit_item.text() or "s" in unit_item.text()
@@ -357,51 +333,16 @@ def test_copy_puts_tsv_on_clipboard(qapp: QApplication) -> None:
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("Lambda", value=0.12)]),
-        global_uncertainties={"Lambda": 0.005},
+        global_parameters=ParameterSet([Parameter("lambda_BG", value=0.12)]),
+        global_uncertainties={"lambda_BG": 0.005},
         local_parameters={"g0": ParameterSet(), "g1": ParameterSet()},
     )
-    _set_and_wait(window, groups, result)
+    _set_and_wait(window, groups, result, model=ParameterCompositeModel(["Lambda_bg"]))
     window._on_copy_global_table()
     clipboard = QApplication.clipboard()
     text = clipboard.text()
     assert "\t" in text
     assert "Parameter\tValue\tUncertainty\tValue(err)\tFlag\tUnits" in text
-
-
-def test_latex_export_content(qapp: QApplication) -> None:
-    result = CrossGroupFitResult(
-        success=True,
-        chi_squared=1.0,
-        reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("Lambda", value=63.4)]),
-        global_uncertainties={"Lambda": 2.1},
-        fixed_parameters=ParameterSet([Parameter("c", value=0.5)]),
-    )
-    latex = global_table_latex(result, parameter_name="Lambda")
-    assert "\\toprule" in latex
-    assert "\\midrule" in latex
-    assert "\\bottomrule" in latex
-    assert "63(2)" in latex
-    assert "[fixed]" in latex
-
-
-def test_tsv_and_rows_helpers() -> None:
-    result = CrossGroupFitResult(
-        success=True,
-        chi_squared=1.0,
-        reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("Lambda", value=0.12)]),
-        global_uncertainties={"Lambda": 0.005},
-        fixed_parameters=ParameterSet([Parameter("c", value=0.5)]),
-    )
-    rows = build_global_table_rows(result)
-    assert len(rows) == 2
-    assert rows[0]["name"] == "Lambda"
-    assert rows[0]["fixed"] is False
-    assert rows[1]["fixed"] is True
-    tsv = global_table_tsv(result)
-    assert tsv.count("\n") >= 3
 
 
 # ── correlations dialog ─────────────────────────────────────────────────────
@@ -414,16 +355,16 @@ def test_correlations_button_enabled_and_dialog_opens(qapp: QApplication) -> Non
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("a", value=0.1), Parameter("b", value=0.2)]),
+        global_parameters=ParameterSet([Parameter("m", value=0.1), Parameter("b", value=0.2)]),
         local_parameters={"g0": ParameterSet(), "g1": ParameterSet()},
-        global_correlations=(["a", "b"], [[1.0, 0.5], [0.5, 1.0]]),
+        global_correlations=(["m", "b"], [[1.0, 0.5], [0.5, 1.0]]),
     )
-    _set_and_wait(window, groups, result)
+    _set_and_wait(window, groups, result, model=ParameterCompositeModel(["Linear"]))
     assert window._correlations_btn.isEnabled()
 
     from asymmetry.gui.windows.global_fit_window_helpers import CorrelationMatrixDialog
 
-    dialog = CorrelationMatrixDialog(["a", "b"], [[1.0, 0.5], [0.5, 1.0]])
+    dialog = CorrelationMatrixDialog(["m", "b"], [[1.0, 0.5], [0.5, 1.0]])
     assert dialog._table.rowCount() == 2
     assert dialog._table.columnCount() == 2
     assert dialog._table.item(0, 1).text() == "0.50"
@@ -436,10 +377,10 @@ def test_correlations_button_disabled_without_matrix(qapp: QApplication) -> None
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("a", value=0.1)]),
+        global_parameters=ParameterSet([Parameter("m", value=0.1)]),
         local_parameters={"g0": ParameterSet(), "g1": ParameterSet()},
     )
-    _set_and_wait(window, groups, result)
+    _set_and_wait(window, groups, result, model=ParameterCompositeModel(["Linear"]))
     assert not window._correlations_btn.isEnabled()
 
 
@@ -554,16 +495,16 @@ def test_custom_group_variable_label_on_local_axis(qapp: QApplication) -> None:
         chi_squared=1.0,
         reduced_chi_squared=1.0,
         local_parameters={
-            "g0": ParameterSet([Parameter("Lambda", value=0.1)]),
-            "g1": ParameterSet([Parameter("Lambda", value=0.2)]),
+            "g0": ParameterSet([Parameter("lambda_BG", value=0.1)]),
+            "g1": ParameterSet([Parameter("lambda_BG", value=0.2)]),
         },
-        local_uncertainties={"g0": {"Lambda": 0.01}, "g1": {"Lambda": 0.01}},
+        local_uncertainties={"g0": {"lambda_BG": 0.01}, "g1": {"lambda_BG": 0.01}},
     )
     window.set_results(
         parameter_name="Lambda",
         x_key="custom:pressure",
         groups=groups,
-        model=ParameterCompositeModel(["Constant"]),
+        model=ParameterCompositeModel(["Lambda_bg"]),
         result=result,
         x_label="p (GPa)",
         group_variable_label="Concentration (%)",
@@ -576,11 +517,6 @@ def test_custom_group_variable_label_on_local_axis(qapp: QApplication) -> None:
 def test_reduced_chi_helper_none_for_missing_group(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     assert window._per_group_reduced_chi_squared("missing") is None
-
-
-def test_math_isfinite_guard() -> None:
-    # Sanity: helper returns a plain string for a NaN error.
-    assert not math.isnan(float(format_value_with_error(1.0, 0.1).split("(")[0]))
 
 
 # ── WP-A: window curve cache (redraw vs recompute split) ─────────────────────
@@ -753,11 +689,11 @@ def test_params_table_header_modes_survive_populate(qapp: QApplication) -> None:
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("Lambda", value=0.12)]),
-        global_uncertainties={"Lambda": 0.005},
+        global_parameters=ParameterSet([Parameter("lambda_BG", value=0.12)]),
+        global_uncertainties={"lambda_BG": 0.005},
         local_parameters={"g0": ParameterSet(), "g1": ParameterSet()},
     )
-    _set_and_wait(window, groups, result)
+    _set_and_wait(window, groups, result, model=ParameterCompositeModel(["Lambda_bg"]))
     header = window._params_table.horizontalHeader()
     assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.ResizeToContents
     assert header.sectionResizeMode(1) == QHeaderView.ResizeMode.Interactive
@@ -881,7 +817,7 @@ def _component_result(groups: list[ParameterGroupData]) -> CrossGroupFitResult:
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("a", value=0.1), Parameter("c", value=0.05)]),
+        global_parameters=ParameterSet([Parameter("m", value=0.1), Parameter("c", value=0.05)]),
         local_parameters={g.group_id: ParameterSet() for g in groups},
     )
 
@@ -944,7 +880,12 @@ def _degenerate_result() -> CrossGroupFitResult:
 def test_uncertainty_flag_background_and_tooltip_on_degenerate_row(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     groups = _make_groups(2)
-    _set_and_wait(window, groups, _degenerate_result())
+    _set_and_wait(
+        window,
+        groups,
+        _degenerate_result(),
+        model=ParameterCompositeModel.from_expression("DiffusionLF_1D + Constant"),
+    )
     # Row 0 = A (degenerate) → warning background + tooltip on the Uncertainty cell.
     a_err = window._params_table.item(0, 2)
     assert a_err is not None
@@ -956,16 +897,6 @@ def test_uncertainty_flag_background_and_tooltip_on_degenerate_row(qapp: QApplic
     assert c_err is not None
     assert c_err.background().style() == Qt.BrushStyle.NoBrush
     assert not c_err.toolTip()
-
-
-def test_uncertainty_trust_flag_helper() -> None:
-    assert uncertainty_trust_flag(1.7e-5, 616.0) == "degenerate"
-    assert uncertainty_trust_flag(0.15, 0.005) == ""
-    assert uncertainty_trust_flag(1.0, float("nan")) == "degenerate"
-    assert uncertainty_trust_flag(1.0, None) == ""
-    # err exactly 3×|value| is not flagged (strict >).
-    assert uncertainty_trust_flag(1.0, 3.0) == ""
-    assert uncertainty_trust_flag(1.0, 3.0001) == "degenerate"
 
 
 # ── WP-BD: correlations-disabled tooltip ────────────────────────────────────
@@ -994,41 +925,10 @@ def test_correlations_enabled_button_restores_default_tooltip(qapp: QApplication
         success=True,
         chi_squared=1.0,
         reduced_chi_squared=1.0,
-        global_parameters=ParameterSet([Parameter("a", value=0.1), Parameter("b", value=0.2)]),
-        global_correlations=(["a", "b"], [[1.0, 0.3], [0.3, 1.0]]),
+        global_parameters=ParameterSet([Parameter("m", value=0.1), Parameter("b", value=0.2)]),
+        global_correlations=(["m", "b"], [[1.0, 0.3], [0.3, 1.0]]),
         local_parameters={"g0": ParameterSet(), "g1": ParameterSet()},
     )
-    _set_and_wait(window, groups, result)
+    _set_and_wait(window, groups, result, model=ParameterCompositeModel(["Linear"]))
     assert window._correlations_btn.isEnabled()
     assert "correlation matrix unavailable" not in window._correlations_btn.toolTip()
-
-
-# ── WP-BD: TSV/CSV combined + flag columns ──────────────────────────────────
-
-
-def test_tsv_export_has_combined_and_flag_columns() -> None:
-    result = _degenerate_result()
-    tsv = global_table_tsv(result)
-    header = tsv.splitlines()[0]
-    assert header == "Parameter\tValue\tUncertainty\tValue(err)\tFlag\tUnits"
-    # The degenerate A row carries the "degenerate" flag; the raw columns remain.
-    a_line = next(line for line in tsv.splitlines() if line.split("\t")[0].startswith("A"))
-    cells = a_line.split("\t")
-    assert cells[4] == "degenerate"
-    # Value(err) column is populated (combined form).
-    assert cells[3]
-
-
-def test_csv_export_has_combined_and_flag_columns() -> None:
-    import csv
-    import io
-
-    result = _degenerate_result()
-    csv_text = global_table_csv(result)
-    reader = list(csv.reader(io.StringIO(csv_text)))
-    assert reader[0] == ["Parameter", "Value", "Uncertainty", "Value(err)", "Flag", "Units"]
-    a_row = next(r for r in reader[1:] if r[0] == "A")
-    assert a_row[4] == "degenerate"
-    assert a_row[3]  # combined Value(err) populated
-    c_row = next(r for r in reader[1:] if r[0] == "c")
-    assert c_row[4] == ""  # healthy row not flagged

@@ -176,12 +176,111 @@ def test_composite_model_propagates_indexed_param_info() -> None:
 
 
 def test_parameter_composite_model_keeps_component_specific_units() -> None:
+    assert get_param_info("A").unit == "%"
     model = ParameterCompositeModel(["DiffusionLF_2D"], operators=[])
-    assert model.param_info["A"].unit == "MHz"
+    assert model.param_info["A"].unit == "µs⁻¹"
+    assert "2π A_hf" in (model.param_info["A"].description or "")
 
     indexed = ParameterCompositeModel(["DiffusionLF_2D", "DiffusionLF_3D"], operators=["+"])
-    assert indexed.param_info["A_1"].unit == "MHz"
-    assert indexed.param_info["A_2"].unit == "MHz"
+    assert indexed.param_info["A_1"].unit == "µs⁻¹"
+    assert indexed.param_info["A_2"].unit == "µs⁻¹"
+    assert "2π A_hf" in (indexed.param_info["A_1"].description or "")
+
+
+def test_diffusion_and_ballistic_lf_coupling_unit_and_description() -> None:
+    for name in (
+        "DiffusionLF_1D",
+        "DiffusionLF_2D",
+        "DiffusionLF_3D",
+        "BallisticLF_1D",
+        "BallisticLF_2D",
+        "BallisticLF_3D",
+    ):
+        comp = PARAMETER_MODEL_COMPONENTS[name]
+        assert comp.param_info["A"].unit == "µs⁻¹", name
+        assert comp.param_info["A"].default_min == 0.0, name
+        desc = comp.param_info["A"].description or ""
+        assert "angular" in desc.lower(), name
+        assert "2π A_hf" in desc, name
+
+
+def test_nu_unit_distinguishes_time_domain_from_redfield_and_critical() -> None:
+    assert get_param_info("nu").unit == "µs⁻¹"
+    for name in (
+        "DynamicGaussianKT",
+        "DynamicLorentzianKT",
+        "Keren",
+        "Abragam",
+        "DynamicFmuF",
+    ):
+        assert COMPONENTS[name].param_info["nu"].unit == "µs⁻¹", name
+    assert PARAMETER_MODEL_COMPONENTS["Redfield"].param_info["nu"].unit == "MHz"
+    assert PARAMETER_MODEL_COMPONENTS["CriticalDivergence"].param_info["nu"].unit == "dimensionless"
+
+
+def test_abragam_supports_tf_as_well_as_zf_and_lf() -> None:
+    from asymmetry.core.fitting.component_tags import FieldGeometry
+
+    assert COMPONENTS["Abragam"].field_geometries == frozenset(
+        {FieldGeometry.ZF, FieldGeometry.TF, FieldGeometry.LF}
+    )
+
+
+def test_latex_equations_respect_angular_gyromagnetic_and_aniso_muonium_conventions() -> None:
+    for name in ("OscillatoryField", "VortexLattice", "VortexLatticePowder"):
+        eq = COMPONENTS[name].latex_equation
+        assert r"2\pi" not in eq, (name, eq)
+        assert r"\gamma_\mu" in eq, (name, eq)
+
+    tf_eq = COMPONENTS["MuoniumTF"].latex_equation
+    assert r"2\pi A_\mu" in tf_eq
+    assert r"|w_{ij}|" in tf_eq
+    assert r"|E_i-E_j|" in tf_eq
+
+    low_tf_eq = COMPONENTS["MuoniumLowTF"].latex_equation
+    assert r"|w_{12}|" in low_tf_eq
+    assert r"|w_{23}|" in low_tf_eq
+    assert r"|E_i-E_j|" in low_tf_eq
+
+    assert r"2\pi A_{\mathrm{hf}}" in PARAMETER_MODEL_COMPONENTS["MuRepolarisation"].latex_equation
+
+    high_tf_eq = COMPONENTS["MuoniumHighTF"].latex_equation
+    assert r"|\nu_{12}|" in high_tf_eq
+    assert r"|\nu_{34}|" in high_tf_eq
+    assert r"\nu_{12}+\nu_{34}=A_\mu" in high_tf_eq
+
+    aniso_eq = COMPONENTS["MuoniumHighTFAniso"].latex_equation
+    assert r"|\nu_{12}(\theta)|" in aniso_eq
+    assert r"|\nu_{34}(\theta)|" in aniso_eq
+    assert r"\frac{d}{2}" not in aniso_eq
+
+    redfield = PARAMETER_MODEL_COMPONENTS["Redfield"]
+    assert "gamma_mu/(2*pi)" in redfield.formula_template
+    assert r"\gamma_\mu |B|" in redfield.latex_equation
+    assert "f_mu" in redfield.description
+    assert "omega_mu" not in redfield.description
+
+    from matplotlib.mathtext import MathTextParser
+
+    parser = MathTextParser("agg")
+    for eq in (tf_eq, low_tf_eq, high_tf_eq, aniso_eq, redfield.latex_equation):
+        parser.parse(f"${eq}$")
+
+    from asymmetry.core.fitting.component_docs import get_component_applicability
+    from asymmetry.core.utils.constants import (
+        FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T,
+        PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
+    )
+
+    assert "2π A_hf/(γe + γµ)" in get_component_applicability("MuoniumHighTF")
+    proton_doc = get_component_applicability("ProtonDipole")
+    assert "ten times weaker" not in proton_doc
+    expected_pct = (
+        PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T - 1.0
+    ) * 100.0
+    assert f"{PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T" in proton_doc
+    assert f"{FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T" in proton_doc
+    assert f"{expected_pct:.1f}% larger" in proton_doc
 
 
 def test_get_param_info_free_text_name_stays_out_of_mathtext() -> None:
@@ -201,3 +300,39 @@ def test_get_param_info_free_text_name_stays_out_of_mathtext() -> None:
 
     # Clean unknown symbols keep the mathtext wrapping.
     assert get_param_info("Zeta").latex == "$Zeta$"
+
+
+def test_component_references_match_primary_sources_and_doc_sync() -> None:
+    from asymmetry.core.fitting.component_docs import get_component_references
+
+    for name in ("ProtonDipole", "ElectronDipole", "DipolarPairField"):
+        refs = "\n".join(get_component_references(name, kind="fit"))
+        assert "Meier, Hyperfine Interact. 18, 427 (1984)" in refs, name
+        assert "Muon Spectroscopy: An Introduction" in refs, name
+        assert "Abragam" not in refs, name
+    assert "Abragam" in "\n".join(get_component_references("Abragam", kind="fit"))
+
+    for name in ("FmuF_Linear", "FmuF_General", "FmuF_Triangle", "DynamicFmuF"):
+        refs = "\n".join(get_component_references(name, kind="fit"))
+        assert "Brewer et al., Phys. Rev. B 33, 7813 (1986)" in refs, name
+        assert "Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007)" in refs, name
+        assert "Möller" in refs and "121108(R) (2013)" in refs, name
+        assert "56, 2720 (1986)" not in refs, name
+
+    for name in ("VortexLattice", "VortexLatticePowder"):
+        refs = "\n".join(get_component_references(name, kind="fit"))
+        assert "Kadono et al., Phys. Rev. B 76, 094501 (2007)" in refs, name
+
+    for name in (
+        "DiffusionLF_1D",
+        "DiffusionLF_2D",
+        "DiffusionLF_3D",
+        "BallisticLF_1D",
+        "BallisticLF_2D",
+        "BallisticLF_3D",
+    ):
+        refs = "\n".join(get_component_references(name, kind="parameter_model"))
+        assert "F. L. Pratt et al., J. Phys.: Conf. Ser. 2462, 012038 (2023)." in refs, name
+        assert "F. L. Pratt, J. Phys.: Conf. Ser." not in refs, name
+    diff_2d_refs = "\n".join(get_component_references("DiffusionLF_2D", kind="parameter_model"))
+    assert "Wu et al., Phys. Rev. Lett. 135, 046704 (2025)" in diff_2d_refs

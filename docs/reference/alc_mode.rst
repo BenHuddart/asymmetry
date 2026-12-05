@@ -543,6 +543,8 @@ References
 ~~~~~~~~~~
 
 1. S\. R. Kreitzman *et al.*, Phys. Rev. Lett. **56**, 181 (1986).
+2. R\. F. Kiefl *et al.*, Phys. Rev. A **34**, 681 (1986).
+3. S\. F. J. Cox, J. Phys. C: Solid State Phys. **20**, 3187 (1987).
 
 Repolarisation: a complementary route through parameter trending
 ----------------------------------------------------------------

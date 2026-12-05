@@ -61,6 +61,25 @@ def test_rate_parameters_come_from_the_component_registry() -> None:
     assert relaxation_rate_parameter_names(CompositeModel.from_expression("Constant")) == ()
 
 
+@pytest.mark.parametrize(
+    ("component_name", "expected_rates"),
+    [
+        ("DynamicGaussianKT", ("Delta",)),
+        ("DynamicLorentzianKT", ("a_L",)),
+        ("Keren", ("Delta",)),
+        ("Abragam", ("Delta",)),
+        ("DynamicFmuF", ()),
+    ],
+)
+def test_fluctuation_rate_nu_is_excluded_despite_inverse_microsecond_unit(
+    component_name: str, expected_rates: tuple[str, ...]
+) -> None:
+    """Fluctuation/hop rate ``nu`` carries ``µs⁻¹`` but is not an envelope decay rate."""
+    model = CompositeModel.from_expression(f"{component_name} + Constant")
+    assert model.param_info["nu"].unit == "µs⁻¹"
+    assert relaxation_rate_parameter_names(model) == expected_rates
+
+
 def test_genuine_two_component_fit_is_resolved(time_axis: np.ndarray) -> None:
     """Both branches sit well inside the resolvable window and stay there."""
     truth = 0.075 * np.exp(-3.2 * time_axis) + 0.025 * np.exp(-0.42 * time_axis) + 0.012

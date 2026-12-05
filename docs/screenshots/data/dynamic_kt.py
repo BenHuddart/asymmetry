@@ -31,8 +31,8 @@ def make_generic_dynamic_rate_scan(seed: int = 71) -> list[MuonDataset]:
                 error=error,
                 metadata={
                     "run_number": 5701 + index,
-                    "title": f"Gaussian fields: ν={rate:g} MHz",
-                    "comment": f"Rate = {rate:g} MHz",
+                    "title": f"Gaussian fields: ν={rate:g} µs⁻¹",
+                    "comment": f"Rate = {rate:g} µs⁻¹",
                     "field": 0.0,
                     "temperature": 20.0,
                 },

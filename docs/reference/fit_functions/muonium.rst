@@ -15,7 +15,7 @@ reduced field
 .. math::
 
    x = \frac{B}{B_0}, \qquad
-   B_0 = \frac{A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}
+   B_0 = \frac{2\pi A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}
    \;(\approx 1585\ \mathrm{G\ for\ vacuum\ Mu}),
 
 and the observable transverse-field transitions :math:`\nu_{ij}` carry
@@ -34,8 +34,8 @@ MuoniumTF
 
 .. math::
 
-   A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi\nu_{ij} t + \phi),
-   \qquad \nu_{ij} = E_i - E_j
+   A(t) = \frac{A}{4}\sum_{ij}(1\pm\delta)\cos(2\pi|\nu_{ij}| t + \phi),
+   \qquad |\nu_{ij}| = |E_i - E_j|
 
 The general transverse-field muonium component: all four hyperfine
 transitions (:math:`\nu_{12}`, :math:`\nu_{23}`, :math:`\nu_{14}`,
@@ -69,8 +69,9 @@ MuoniumLowTF
 
 .. math::
 
-   A(t) = \frac{A}{4}\left[(1+\delta)\cos(2\pi\nu_{12} t + \phi)
-   + (1-\delta)\cos(2\pi\nu_{23} t + \phi)\right]
+   A(t) = \frac{A}{4}\left[(1+\delta)\cos(2\pi|\nu_{12}| t + \phi)
+   + (1-\delta)\cos(2\pi|\nu_{23}| t + \phi)\right],
+   \qquad |\nu_{ij}| = |E_i - E_j|
 
 The low-field approximation: only the two intratriplet transitions
 :math:`\nu_{12}` and :math:`\nu_{23}`, which are the lines observable at low
@@ -145,17 +146,22 @@ MuoniumHighTF
 
 .. math::
 
-   A(t) = \frac{A}{2}\left[\cos(2\pi\nu_{12} t + \phi)
-   + \cos(2\pi\nu_{34} t + \phi)\right],
+   A(t) = \frac{A}{2}\left[\cos(2\pi|\nu_{12}| t + \phi)
+   + \cos(2\pi|\nu_{34}| t + \phi)\right],
    \qquad \nu_{12} + \nu_{34} = A_{\mathrm{hf}}
 
 The high transverse-field muonium pair. Above :math:`B_0` only the two
 muon-spin-flip transitions survive (the :math:`1-\delta` amplitudes vanish as
-:math:`\delta \to 1`), and their frequencies sum to the hyperfine constant —
-so fitting the pair measures :math:`A_{\mathrm{hf}}` directly even when
-neither line is individually assigned. The equal :math:`1/2` weights are the
-high-field limit; at lower fields, where the amplitudes differ, use
-``MuoniumTF``. Parameters as for ``MuoniumTF``.
+:math:`\delta \to 1`), and their signed frequencies sum to the hyperfine
+constant (so the unsigned line positions satisfy
+:math:`|\nu_{12}| + |\nu_{34}| = A_{\mathrm{hf}}` below the
+:math:`\nu_{12}` zero-crossing and
+:math:`|\nu_{34}| - |\nu_{12}| = A_{\mathrm{hf}}` above it; compare
+:doc:`../radical_correlation`) — so fitting the pair measures
+:math:`A_{\mathrm{hf}}` directly even when neither line is individually
+assigned. The equal :math:`1/2` weights are the high-field limit; at lower
+fields, where the amplitudes differ, use ``MuoniumTF``. Parameters as for
+``MuoniumTF``.
 
 **References**
 
@@ -169,8 +175,8 @@ MuoniumHighTFAniso
 .. math::
 
    A(t) = \frac{A}{2}\left\langle
-   \cos\!\left[2\pi\nu_{12}(\theta)\,t+\phi\right]
-   + \cos\!\left[2\pi\nu_{34}(\theta)\,t+\phi\right]
+   \cos\!\left[2\pi|\nu_{12}(\theta)|\,t+\phi\right]
+   + \cos\!\left[2\pi|\nu_{34}(\theta)|\,t+\phi\right]
    \right\rangle_{\cos\theta},
    \qquad \nu_{12}(\theta) + \nu_{34}(\theta) \simeq
    A_{\mathrm{hf}} + \tfrac{D}{2}\left(3\cos^2\theta - 1\right)
@@ -180,17 +186,22 @@ averaged: writing the hyperfine tensor as an isotropic part
 :math:`A_{\mathrm{hf}}` plus an axial (traceless) part :math:`D`, the two
 muon-spin-flip frequencies are obtained for each crystallite orientation by
 **exact diagonalisation of the 4-level Hamiltonian**
-:math:`H = \gamma_e B S_z^e - \gamma_\mu B S_z^\mu + S^e\!\cdot\!A(\theta)\!\cdot\!S^\mu`,
+:math:`H/h = \frac{\gamma_e}{2\pi} B S_z^e - \frac{\gamma_\mu}{2\pi} B S_z^\mu + \mathbf{S}^e\!\cdot\!\mathbf{A}(\theta)\!\cdot\!\mathbf{S}^\mu`,
 batched over a 32-node Gauss–Legendre :math:`\cos\theta` grid. Both lines
-co-shift so that each orientation's pair sum tracks the secular effective
-coupling :math:`A_{\mathrm{eff}}(\theta) = A_{\mathrm{hf}} +
-\tfrac{D}{2}(3\cos^2\theta - 1)`, producing the characteristic asymmetric
-(Pake-like) powder broadening. Use for bond-centred muonium in semiconductors
-or muoniated radicals in powders; :math:`D = 0` reduces exactly to
-``MuoniumHighTF``, and for single crystals fit the orientation-dependent
-lines directly. (WiMDA's ``AnisMuoniumPairRot`` instead splits its two signed
-line frequencies by a symmetric :math:`\pm d/2`, which is only approximate —
-fitted :math:`D` values are not directly comparable.)
+co-shift so that, in the secular approximation away from the crossing, each
+orientation's signed pair sum tracks the effective coupling
+:math:`A_{\mathrm{eff}}(\theta) = A_{\mathrm{hf}} +
+\tfrac{D}{2}(3\cos^2\theta - 1)` — corresponding to the unsigned sum
+:math:`|\nu_{12}(\theta)| + |\nu_{34}(\theta)|` below the nominal secular
+crossing and the unsigned difference
+:math:`|\nu_{34}(\theta)| - |\nu_{12}(\theta)|` above it (for oblique
+crystallites with :math:`D \neq 0`, off-diagonal hyperfine coupling turns the
+isotropic :math:`\nu_{12} = 0` crossing into an avoided crossing where neither
+line reaches zero) — producing the characteristic asymmetric (Pake-like) powder
+broadening. Use for bond-centred
+muonium in semiconductors or muoniated radicals in powders; :math:`D = 0`
+reduces exactly to ``MuoniumHighTF``, and for single crystals fit the
+orientation-dependent lines directly.
 
 Here the tensor principal values are
 :math:`(A_{\mathrm{hf}}-D/2,A_{\mathrm{hf}}-D/2,A_{\mathrm{hf}}+D)`.

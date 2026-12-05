@@ -350,6 +350,10 @@ class ParameterCard(QFrame):
             f"background-color: {color}; border: 1px solid {tokens.BORDER}; border-radius: 2px;"
         )
 
+    def set_label(self, text: str) -> None:
+        """Update the header parameter label (e.g. when a series switch changes units)."""
+        self._name_label.setText(text)
+
     def set_fit_label(self, text: str, tooltip: str = "") -> None:
         """Set the Fit button's label ("Fit…", "Fit ✓", "Global fit ×3…", …)."""
         self.fit_button.setText(text)

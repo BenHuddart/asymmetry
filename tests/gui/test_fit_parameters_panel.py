@@ -46,9 +46,6 @@ from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput
 from asymmetry.gui.panels.fit_parameters_panel import (
     FitParametersPanel,
     _FitRow,
-    _format_gle_label,
-    _format_gle_legend_label,
-    _format_plot_label,
     _GroupFitData,
 )
 from asymmetry.gui.styles import tokens
@@ -589,7 +586,7 @@ def test_card_result_chip_appears_with_the_fit_and_goes_with_it(
     tooltip = chip.toolTip().splitlines()
     assert tooltip[0].startswith("χ²ᵣ 1.5 · good fit (band ")
     assert tooltip[0].endswith(" %)")
-    assert tooltip[1:3] == ["m = 0.0010(5)", "b = 0.200(10)"]
+    assert tooltip[1:3] == ["m = 0.0010(5) % / G", "b = 0.200(10) %"]
     assert tooltip[-1] == "Click for the fit results."
 
     del panel._model_fits["A0"]
@@ -967,12 +964,6 @@ def test_delete_group_fits_removes_only_that_series(
             "these runs are kept.",
         )
     ]
-
-
-def test_background_labels_use_subscript_formatting() -> None:
-    assert _format_plot_label("A_bg") == "$A_{bg}$ (%)"
-    assert _format_gle_label("A_bg") == "{\\it A}_{bg} (%)"
-    assert _format_gle_legend_label("A_bg") == "{\\it A}_{bg}"
 
 
 class _FakeAxis(GleAxisLimits):

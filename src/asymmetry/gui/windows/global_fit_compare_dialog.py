@@ -24,6 +24,7 @@ internals) so the dialog stays self-contained.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 from PySide6.QtGui import QColor
@@ -44,8 +45,8 @@ from asymmetry.core.fitting.cross_group_roles import (
     cross_group_information_criteria,
 )
 from asymmetry.core.fitting.information_criteria import SelectionMetric
-from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.gui.styles.widgets import make_warning_banner
+from asymmetry.gui.utils.formatting import resolve_model_param_info
 from asymmetry.gui.utils.information_criteria import criterion_item
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.windows.global_fit_window_helpers import (
@@ -470,20 +471,44 @@ class GlobalFitCompareDialog(QDialog):
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
 
         for row, name in enumerate(names):
-            info = get_param_info(name)
-            symbol = info.unicode_label(include_unit=True)
-            table.setItem(row, 0, QTableWidgetItem(symbol))
-
             va, ea = _global_value_and_err(ra, name)
             vb, eb = _global_value_and_err(rb, name)
+            info_a = resolve_model_param_info(self._study_a.model, name) if va is not None else None
+            info_b = resolve_model_param_info(self._study_b.model, name) if vb is not None else None
+            unit_a = None if info_a is None or info_a.unit == "dimensionless" else info_a.unit
+            unit_b = None if info_b is None or info_b.unit == "dimensionless" else info_b.unit
+
+            units_compatible = info_a is None or info_b is None or unit_a == unit_b
+            primary = info_a if info_a is not None else info_b
+            assert primary is not None
+            primary_unit = unit_a if info_a is not None else unit_b
+            symbol = (
+                replace(primary, unit=primary_unit).unicode_label(include_unit=True)
+                if units_compatible
+                else primary.unicode_label(include_unit=False)
+            )
+            table.setItem(row, 0, QTableWidgetItem(symbol))
+
             text_a = "—" if va is None else format_value_with_error(va, ea)
             text_b = "—" if vb is None else format_value_with_error(vb, eb)
+            if not units_compatible:
+                if va is not None and unit_a:
+                    text_a = f"{text_a} {unit_a}"
+                if vb is not None and unit_b:
+                    text_b = f"{text_b} {unit_b}"
             item_a = QTableWidgetItem(text_a)
             item_b = QTableWidgetItem(text_b)
             table.setItem(row, 1, item_a)
             table.setItem(row, 2, item_b)
 
-            if va is not None and vb is not None and ea is not None and eb is not None:
+            if not units_compatible:
+                tip = (
+                    f"Δ = — (incompatible units: {unit_a or 'dimensionless'} "
+                    f"vs {unit_b or 'dimensionless'})"
+                )
+                item_a.setToolTip(tip)
+                item_b.setToolTip(tip)
+            elif va is not None and vb is not None and ea is not None and eb is not None:
                 sigma = math.sqrt(ea * ea + eb * eb)
                 if sigma > 0 and abs(va - vb) > 2.0 * sigma:
                     item_a.setBackground(_DISCREPANCY_BG)

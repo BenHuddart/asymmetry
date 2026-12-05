@@ -98,6 +98,7 @@ def _study(
     parameter_name: str = "Lambda",
     x_key: str = "field",
     input_digest: str = "digest",
+    model: ParameterCompositeModel | None = None,
 ) -> GlobalFitStudy:
     return GlobalFitStudy(
         study_id=study_id,
@@ -111,7 +112,7 @@ def _study(
         updated="",
         source_group_ids=[g.group_id for g in groups],
         groups=groups,
-        model=ParameterCompositeModel(["Constant"]),
+        model=model or ParameterCompositeModel(["Constant"]),
         config={},
         result=result,
         input_digest=input_digest,
@@ -274,27 +275,34 @@ def test_dialog_different_data_has_no_deltas(qapp: QApplication) -> None:
 
 
 def test_dialog_param_table_union_with_dash_for_absent(qapp: QApplication) -> None:
-    # Study A has c and d (global); study B has only c → d absent in B.
+    # Study A has c and lambda_BG (global); study B has only c → lambda_BG absent in B.
     groups = [_group("g0", "G0"), _group("g1", "G1")]
     result_a = _result(
-        global_params=ParameterSet([Parameter("c", value=0.15), Parameter("A_bg", value=0.02)]),
-        global_uncertainties={"c": 0.01, "A_bg": 0.001},
+        global_params=ParameterSet(
+            [Parameter("c", value=0.15), Parameter("lambda_BG", value=0.02)]
+        ),
+        global_uncertainties={"c": 0.01, "lambda_BG": 0.001},
     )
     result_b = _result(
         global_params=ParameterSet([Parameter("c", value=0.15)]),
         global_uncertainties={"c": 0.01},
     )
-    study_a = _study("id-a", "Study A", groups, result_a)
+    study_a = _study(
+        "id-a",
+        "Study A",
+        groups,
+        result_a,
+        model=ParameterCompositeModel.from_expression("Constant + Lambda_bg"),
+    )
     study_b = _study("id-b", "Study B", groups, result_b)
     dialog = GlobalFitCompareDialog(study_a, study_b)
     table = dialog._param_table
-    # Union has 2 param rows (c, A_bg).
+    # Union has 2 param rows (c, Lambda_bg).
     assert table.rowCount() == 2
-    # The A_bg row's B cell (absent) is "—".
+    # The Lambda_bg row's B cell (absent) is "—".
     b_texts = {table.item(r, 0).text(): table.item(r, 2).text() for r in range(table.rowCount())}
-    # A_bg present only in A → its B cell is a dash.
-    a_bg_key = next(k for k in b_texts if k.startswith("A_bg") or "A" in k and "bg" in k.lower())
-    assert b_texts[a_bg_key] == "—"
+    bg_key = next(k for k in b_texts if "bg" in k.lower())
+    assert b_texts[bg_key] == "—"
 
 
 def test_dialog_discrepancy_highlight_on_2sigma_pair(qapp: QApplication) -> None:

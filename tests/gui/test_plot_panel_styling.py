@@ -319,14 +319,54 @@ class TestHandoffPlotGrammar:
     def test_legend_entries_are_monospaced(self, panel, dataset) -> None:
         if not getattr(panel, "_has_mpl", False):
             pytest.skip("matplotlib not available")
+        from asymmetry.gui.styles.fonts import MONO_FONT_FAMILIES
+
         panel.plot_dataset(dataset)
         legend = panel._ax.get_legend()
         assert legend is not None
         texts = legend.get_texts()
         assert texts
         for text in texts:
-            assert "IBM Plex Mono" in str(text.get_fontfamily())
+            assert list(text.get_fontfamily()) == list(MONO_FONT_FAMILIES)
             assert text.get_fontsize() == pytest.approx(9.0)
+
+    def test_style_legend_renders_scientific_superscripts_without_missing_glyph_warning(
+        self,
+    ) -> None:
+        """Regression: IBM Plex Mono lacks U+207B (⁻), so styled legends must
+        include the monospace fallback chain and draw µs⁻¹ with zero glyph warnings."""
+        import warnings
+
+        import matplotlib as mpl
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+
+        from asymmetry.gui.styles.fonts import MONO_FONT_FAMILIES, configure_plot_fonts
+        from asymmetry.gui.styles.plots import style_axes, style_legend
+
+        with mpl.rc_context({"font.monospace": ["DejaVu Sans Mono"]}):
+            configure_plot_fonts()
+            assert mpl.rcParams["font.monospace"] != list(MONO_FONT_FAMILIES)
+
+            fig = Figure(figsize=(4, 3), dpi=100)
+            canvas = FigureCanvasAgg(fig)
+            ax = fig.add_subplot(111)
+            style_axes(ax)
+            ax.plot([0.0, 1.0], [1.0, 0.5], label="Rate = 0.1 µs⁻¹")
+            ax.text(0.5, 0.5, "ν = 5 µs⁻¹", fontfamily="monospace")
+            legend = ax.legend()
+            style_legend(legend)
+
+            assert list(legend.get_texts()[0].get_fontfamily()) == list(MONO_FONT_FAMILIES)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                canvas.draw()
+        glyph_warnings = [
+            str(item.message)
+            for item in caught
+            if issubclass(item.category, UserWarning) and "Glyph" in str(item.message)
+        ]
+        assert not glyph_warnings, f"Unexpected missing-glyph warnings: {glyph_warnings}"
 
     def test_legend_is_excluded_from_layout(self, panel, dataset) -> None:
         # A tall legend (many overlaid traces) must not drive tight/constrained

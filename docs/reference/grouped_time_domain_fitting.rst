@@ -12,7 +12,7 @@ Grouped time-domain fitting
 *subplots (zoomed to the first 1.5 μs so the ~2.72 MHz precession*
 *resolves), and the fit dock has auto-engaged the* **Multi-Group Fit**
 *window. The grouped fit of the damped-precession polarisation model*
-``cos(2*pi*gamma_mu*field*t + phase) * exp(-Lambda*t)`` *has*
+``cos(gamma_mu*field*t + phase) * exp(-Lambda*t)`` *has*
 *completed using* **Gaussian √N** *weighting, and each subplot*
 *carries its fitted count curve. Per-group N₀, background, amplitude and*
 *phase fit as local nuisance parameters while the field magnitude and*
@@ -162,12 +162,14 @@ independent per-run fits recorded together). The relationship is derived
 automatically from the parameter-role table — there is no separate scope
 selector.
 
-.. note::
-
-   The engine limit for grouped fits is that physics roles must be
-   *homogeneous*: all physics parameters must be either all **Global** or all
-   **Local/Fixed** for a given fit. Mixed cross-run-global + per-run-local
-   physics is not yet supported and is rejected with a clear error message.
+Mixed **Global** and **Local** physics roles are supported directly: any
+physics parameter marked **Global** is shared across all runs and groups, while
+any physics parameter marked **Local** is shared across each run's detector
+groups but fitted independently per run (passed to
+:func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_series` via
+``cross_run_local_params``). For large mixed fits, the engine can engage
+alternating block minimisation (``block_separable=True``) so run-local
+parameters and shared parameters scale linearly with run count.
 
 Interaction with existing plot controls
 ---------------------------------------
@@ -355,9 +357,6 @@ Current limitations
 -------------------
 
 * The **Global Fit Wizard** is not available in grouped mode.
-* Physics parameter roles must be homogeneous: all **Global** or all
-  **Local/Fixed**. Mixed-role fits (some physics shared cross-run, others
-  per-run) are not yet expressible in the engine.
 * The grouped plot shows group traces, not detector-by-detector traces.
 * Detector phase tables and detector quadrature workflows are out of scope.
 * The count-domain lifetime term is fixed to the physical muon lifetime.

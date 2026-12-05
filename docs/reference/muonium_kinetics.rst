@@ -3,7 +3,7 @@ Muonium reaction kinetics at a pulsed source (scripting)
 
 Muonium (Mu = μ⁺e⁻) is a light isotope of the hydrogen atom; the rate at which it
 reacts with a dissolved scavenger is measured by the relaxation of its
-transverse-field precession signal [1]. In a weak transverse field the Mu signal
+transverse-field precession signal [1]_. In a weak transverse field the Mu signal
 is a *relaxing oscillation*
 
 .. math::
@@ -72,7 +72,7 @@ Step 1 — per-run :math:`\lambda_\mathrm{Mu}` from the shared-amplitude fit
 :func:`~asymmetry.core.fitting.mu_kinetics.fit_mu_relaxation_series` takes a list of 2 G Mu
 datasets at one temperature, **ordered by concentration**, and returns the
 per-run rate with the muonium frequency held fixed
-(:math:`f_\mathrm{Mu} = \gamma_\mathrm{Mu} B \approx 2.78\,\mathrm{MHz}` at 2 G):
+(:math:`f_\mathrm{Mu} = (\gamma_\mathrm{Mu}/2\pi) B \approx 2.78\,\mathrm{MHz}` at 2 G):
 
 .. code-block:: python
 
@@ -146,8 +146,8 @@ supplied reference amplitude; uncertainty in that reference is not propagated:
 References
 ----------
 
-[1] E. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
-Lecture Notes in Chemistry Vol. 40 (Springer, Berlin, 1988).
+.. [1] E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
+   Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
 
 .. seealso::
 

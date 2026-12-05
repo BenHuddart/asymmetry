@@ -14,6 +14,7 @@ changes, and drops it when the parameter's card goes away.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
@@ -40,14 +41,37 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.utils.formatting import (
     format_value_error,
     format_value_uncertainty,
+    resolve_model_param_info,
+    trend_coefficient_axis_unit,
 )
+
+if TYPE_CHECKING:
+    from asymmetry.core.fitting.parameter_models import ModelFitRange, ParameterModelFit
 
 __all__ = [
     "FitParameterRow",
     "FitRangeResults",
     "FitResults",
     "FitResultsWindow",
+    "first_solved_range",
+    "format_range_bounds",
+    "parameter_rows_for_range",
 ]
+
+
+def first_solved_range(fit: ParameterModelFit | None) -> ModelFitRange | None:
+    """Return the first solved range of an active fit."""
+    if fit is None or not fit.active:
+        return None
+    return next((r for r in fit.ranges if r.result is not None and r.result.success), None)
+
+
+def format_range_bounds(low: float | None, high: float | None) -> str:
+    """Format a fit range's numeric bounds, rendering open edges as ``…``."""
+    lo = "…" if low is None else f"{low:.6g}"
+    hi = "…" if high is None else f"{high:.6g}"
+    return f"{lo} – {hi}"
+
 
 #: The table's columns, in order.
 _COLUMNS = ("Parameter", "Value", "Unit")
@@ -70,6 +94,33 @@ class FitParameterRow:
     #: uncertainty for.
     error: float | None
     fixed: bool
+
+
+def parameter_rows_for_range(
+    fit_range: ModelFitRange,
+    *,
+    x_unit: str | None = None,
+    y_unit: str | None = None,
+) -> tuple[FitParameterRow, ...]:
+    """Build parameter rows for a solved trend-fit range using model and axis units."""
+    result = fit_range.result
+    free_names = {param.name for param in fit_range.parameters.free_parameters}
+    rows = []
+    for param in result.parameters:
+        info = resolve_model_param_info(fit_range.model, param.name)
+        unit = None if info.unit in (None, "dimensionless") else info.unit
+        unit = unit or trend_coefficient_axis_unit(fit_range.model, param.name, x_unit, y_unit)
+        rows.append(
+            FitParameterRow(
+                name=param.name,
+                symbol=info.unicode_label(include_unit=False),
+                unit=unit or "",
+                value=float(param.value),
+                error=result.uncertainties.get(param.name),
+                fixed=param.name not in free_names,
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: row.fixed))
 
 
 @dataclass(frozen=True)

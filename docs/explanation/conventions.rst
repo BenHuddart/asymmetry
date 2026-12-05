@@ -30,14 +30,17 @@ interface, the fitted parameters, and the exported data:
      - Å
      - muon–nucleus distances in dipolar models
    * - Relaxation rate
-     - μs⁻¹
-     - relaxation rates and field-distribution widths
+     - µs⁻¹
+     - relaxation rates, angular field-distribution widths, and angular coupling rates (radians omitted)
    * - Phase
      - radians
      - oscillation phases
 
 The muon gyromagnetic ratio is taken as
-:math:`\gamma_\mu / 2\pi = 135.539` MHz/T.
+:math:`\gamma_\mu / (2\pi) =` |muon_gamma_over_2pi_mhz_per_t| MHz/T
+(CODATA 2018) and the muon lifetime as
+:math:`\tau_\mu =` |muon_lifetime_us| μs (PDG 2024), both defined in
+:mod:`asymmetry.core.utils.constants`.
 
 .. _bin-number-conventions:
 

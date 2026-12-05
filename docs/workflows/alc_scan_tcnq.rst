@@ -159,11 +159,15 @@ muon–electron system. Its field is set by the muon hyperfine coupling
 
 .. math::
 
-   B_\mathrm{res} = \frac{A_\mu}{2}\left(\frac{1}{\gamma_\mu} - \frac{1}{\gamma_e}\right),
+   B_\mathrm{res} = \pi A_\mu\left(\frac{1}{\gamma_\mu} - \frac{1}{\gamma_e}\right)
+   = \frac{A_\mu}{2}\left(\frac{1}{\gamma_\mu / 2\pi} - \frac{1}{\gamma_e / 2\pi}\right),
 
-where :math:`\gamma_\mu` and :math:`\gamma_e` are the muon and electron
-gyromagnetic ratios. Inverting it turns the fitted centre straight into the
-headline number: with :math:`\gamma_\mu^{-1} - \gamma_e^{-1} = 73.42` G MHz⁻¹,
+where :math:`\gamma_\mu` and :math:`\gamma_e` are the angular muon and electron
+gyromagnetic ratios (and :math:`\gamma_\mu / (2\pi) \approx`
+|muon_gamma_over_2pi_mhz_per_g_6dp| MHz G⁻¹, :math:`\gamma_e / (2\pi) \approx`
+|electron_gamma_over_2pi_mhz_per_g_4dp| MHz G⁻¹ are the cyclic ratios).
+Inverting it turns the fitted centre straight into the headline number: with
+:math:`2\pi/\gamma_\mu - 2\pi/\gamma_e \approx` |alc_d1_g_per_mhz_2dp| G MHz⁻¹,
 
 .. math::
 
@@ -182,29 +186,30 @@ fitted 84.6 MHz is the deliverable: the precise coupling is read off the fit, an
 it lands within a few percent of the nominal target, closing on it as the sample
 cools (the 10 K scan gives 81.9 MHz).
 
-.. dropdown:: Why the resonance sits at :math:`B_\mathrm{res} = (A_\mu/2)(\gamma_\mu^{-1}-\gamma_e^{-1})`
+.. dropdown:: Why the resonance sits at :math:`B_\mathrm{res} = \pi A_\mu(\gamma_\mu^{-1}-\gamma_e^{-1})`
 
    In a muoniated radical the muon (spin :math:`I_\mu`) and the unpaired electron
    (spin :math:`S`) are coupled by an isotropic hyperfine interaction
-   :math:`A_\mu\,\mathbf{I}_\mu\!\cdot\!\mathbf{S}`, and both precess in the
-   applied longitudinal field :math:`B`. At high field the good quantum numbers
-   are the Zeeman projections :math:`m_\mu` and :math:`m_S`. Two levels of the
-   spin manifold that differ by :math:`\Delta M = \pm 1` — a simultaneous
-   muon and electron spin flip, :math:`\Delta m_\mu = +1`,
-   :math:`\Delta m_S = -1` — approach each other as the field is swept, because
-   the muon and electron Zeeman energies change with opposite sign relative to
-   the hyperfine splitting.
+   :math:`A_\mu\,\mathbf{I}_\mu\!\cdot\!\mathbf{S}` (in cyclic frequency units,
+   MHz), and both precess in the applied longitudinal field :math:`B`. At high
+   field the good quantum numbers are the Zeeman projections :math:`m_\mu` and
+   :math:`m_S`. The **D1** (:math:`\Delta M = \pm 1`) crossing occurs between the
+   pure state :math:`|1\rangle = |\alpha_e\alpha_\mu\rangle` and the mixed
+   Breit–Rabi state :math:`|2\rangle` (predominantly :math:`|\alpha_e\beta_\mu\rangle`
+   at high field), which differ by a muon spin flip (:math:`\Delta m_\mu = \pm 1`,
+   :math:`\Delta m_S = 0`).
 
-   Setting the two Zeeman contributions equal and opposite about the hyperfine
-   term, the near-degeneracy is reached when
+   Setting the two exact Breit–Rabi energies equal,
 
    .. math::
 
-      \gamma_\mu B_\mathrm{res} + \gamma_e B_\mathrm{res}
-      \;\text{balances}\; A_\mu,
+      \frac{1}{2}\left(\frac{\gamma_e}{2\pi} - \frac{\gamma_\mu}{2\pi}\right)B_\mathrm{res}
+      + \frac{A_\mu}{4}
+      = -\frac{A_\mu}{4} + \frac{1}{2}\sqrt{A_\mu^2
+        + \left(\frac{\gamma_e + \gamma_\mu}{2\pi}\right)^2 B_\mathrm{res}^2},
 
-   which rearranges to the resonance condition above,
-   :math:`B_\mathrm{res} = (A_\mu/2)(\gamma_\mu^{-1} - \gamma_e^{-1})`. The
+   squares and simplifies directly to the resonance condition above,
+   :math:`B_\mathrm{res} = \pi A_\mu(\gamma_\mu^{-1} - \gamma_e^{-1})`. The
    isotropic (hyperfine) part of the coupling therefore fixes *where* the
    crossing is (hence :math:`A_\mu`), while the anisotropic (dipolar) part is
    what actually **mixes** the two levels — turns the true crossing into an

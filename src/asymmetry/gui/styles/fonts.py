@@ -22,6 +22,10 @@ _FAMILY = "IBM Plex Mono"
 # is the near-universal fallback (it ships with fontconfig defaults and with
 # matplotlib), with Noto Sans Mono as a secondary.
 _GLYPH_FALLBACKS = ["DejaVu Sans Mono", "Noto Sans Mono"]
+# Ordered monospace family chain for matplotlib text (legends, tick labels,
+# rcParams): bundled IBM Plex Mono first, then scientific-glyph fallbacks so
+# glyphs IBM Plex Mono lacks (Greek, µ, ⁻, ¹) render without missing-glyph boxes.
+MONO_FONT_FAMILIES: tuple[str, ...] = (_FAMILY, *_GLYPH_FALLBACKS)
 # Platform monospace fallbacks (used when IBM Plex Mono itself is unavailable),
 # followed by the scientific-glyph fallbacks above.
 _FALLBACKS = ["Menlo", "Consolas", "Liberation Mono", *_GLYPH_FALLBACKS]
@@ -123,7 +127,9 @@ def configure_plot_fonts() -> None:
 
     mpl.rcParams.update(
         {
-            # Font family — sans-serif to match the Qt UI stack.
+            # Font family — sans-serif to match the Qt UI stack; keep generic
+            # font.monospace on Matplotlib's glyph-complete default while
+            # styles/plots.py passes MONO_FONT_FAMILIES per artist for fallback.
             "font.family": "sans-serif",
             # Italic symbols inside $...$ use a sans-serif math set so they
             # blend with surrounding roman label text.

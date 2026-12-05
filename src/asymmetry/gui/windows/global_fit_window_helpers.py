@@ -9,6 +9,7 @@ formatting and table-export builders can be unit-tested without a window.
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 from PySide6.QtCore import Qt
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from asymmetry.core.fitting.parameters import get_param_info
+from asymmetry.gui.utils.formatting import resolve_model_param_info
 
 __all__ = [
     "format_value_with_error",
@@ -130,7 +132,7 @@ def format_value_with_error(value: float, err: float | None) -> str:
     return f"{value_text}({err_digits})"
 
 
-def build_global_table_rows(result) -> list[dict[str, object]]:
+def build_global_table_rows(result, model: Any = None) -> list[dict[str, object]]:
     """Return the ordered rows backing the global-params table & exports.
 
     Each row is ``{name, symbol, unit, value, err, fixed}``: ``symbol`` is the
@@ -142,25 +144,27 @@ def build_global_table_rows(result) -> list[dict[str, object]]:
     if result is None:
         return rows
     for p in result.global_parameters:
-        info = get_param_info(p.name)
+        info = resolve_model_param_info(model, p.name)
+        unit = "" if info.unit in (None, "dimensionless") else info.unit
         err = result.global_uncertainties.get(p.name)
         rows.append(
             {
                 "name": p.name,
                 "symbol": info.unicode_label(include_unit=False),
-                "unit": info.unit or "",
+                "unit": unit,
                 "value": float(p.value),
                 "err": (float(err) if err is not None and np.isfinite(err) and err >= 0 else None),
                 "fixed": False,
             }
         )
     for p in result.fixed_parameters:
-        info = get_param_info(p.name)
+        info = resolve_model_param_info(model, p.name)
+        unit = "" if info.unit in (None, "dimensionless") else info.unit
         rows.append(
             {
                 "name": p.name,
                 "symbol": info.unicode_label(include_unit=False),
-                "unit": info.unit or "",
+                "unit": unit,
                 "value": float(p.value),
                 "err": None,
                 "fixed": True,
@@ -169,7 +173,7 @@ def build_global_table_rows(result) -> list[dict[str, object]]:
     return rows
 
 
-def global_table_tsv(result) -> str:
+def global_table_tsv(result, model: Any = None) -> str:
     """Tab-separated global-parameter table (with header) for the clipboard.
 
     Alongside the raw ``Value``/``Uncertainty`` columns the export carries a
@@ -178,7 +182,7 @@ def global_table_tsv(result) -> str:
     bar is visible in a copied/pasted table, not just on screen.
     """
     lines = ["Parameter\tValue\tUncertainty\tValue(err)\tFlag\tUnits"]
-    for row in build_global_table_rows(result):
+    for row in build_global_table_rows(result, model=model):
         name = str(row["symbol"])
         if row["fixed"]:
             name = f"{name} (fixed)"
@@ -192,7 +196,7 @@ def global_table_tsv(result) -> str:
     return "\n".join(lines) + "\n"
 
 
-def global_table_csv(result) -> str:
+def global_table_csv(result, model: Any = None) -> str:
     """Comma-separated global-parameter table (with header) for CSV export.
 
     Adds a combined ``Value(err)`` column (:func:`format_value_with_error`) and a
@@ -205,7 +209,7 @@ def global_table_csv(result) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["Parameter", "Value", "Uncertainty", "Value(err)", "Flag", "Units"])
-    for row in build_global_table_rows(result):
+    for row in build_global_table_rows(result, model=model):
         name = str(row["name"])
         if row["fixed"]:
             name = f"{name} (fixed)"
@@ -225,13 +229,13 @@ def global_table_csv(result) -> str:
     return buf.getvalue()
 
 
-def global_table_latex(result, *, parameter_name: str | None = None) -> str:
+def global_table_latex(result, *, parameter_name: str | None = None, model: Any = None) -> str:
     """Return a booktabs-style LaTeX ``tabular`` of the global parameters.
 
     Values are formatted ``value(err)`` via :func:`format_value_with_error`
     (matching the paper's Table I), fixed parameters get a ``[fixed]`` marker,
-    and the parameter symbol is the ``get_param_info`` LaTeX label (unit split
-    into its own column).
+    and the parameter symbol is the resolved model ``ParamInfo`` LaTeX label
+    (unit split into its own column).
     """
     caption = parameter_name or "global parameter fit"
     lines: list[str] = []
@@ -239,8 +243,8 @@ def global_table_latex(result, *, parameter_name: str | None = None) -> str:
     lines.append("\\toprule")
     lines.append("Parameter & Value & Units \\\\")
     lines.append("\\midrule")
-    for row in build_global_table_rows(result):
-        info = get_param_info(str(row["name"]))
+    for row in build_global_table_rows(result, model=model):
+        info = resolve_model_param_info(model, str(row["name"]))
         symbol = info.latex_label(include_unit=False)
         # Wrap in math mode if the symbol is not already delimited.
         if "$" not in symbol:

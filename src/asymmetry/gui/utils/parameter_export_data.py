@@ -9,16 +9,9 @@ from typing import Any
 
 import numpy as np
 
-from asymmetry.core.fitting.axis_transforms import (
-    AxisTransform,
-)
-from asymmetry.core.fitting.parameter_models import (
-    ModelFitRange,
-    effective_range_bounds,
-)
-from asymmetry.core.fitting.parameters import (
-    get_param_info,
-)
+from asymmetry.core.fitting.axis_transforms import AxisTransform
+from asymmetry.core.fitting.parameter_models import ModelFitRange, effective_range_bounds
+from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
 from asymmetry.core.fitting.trend_result import (
     ColumnErrorSource,
@@ -29,8 +22,11 @@ from asymmetry.core.utils.angles import wrap_angle_deg
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import (
+    fitted_trend_axis_context,
     format_fit_statistic,
-    format_param_label,
+    resolve_fit_range_observable_info,
+    resolve_model_param_info,
+    resolve_row_param_info,
     split_axis_label,
     trend_coefficient_axis_unit,
 )
@@ -163,6 +159,27 @@ def varying_fit_parameters(rows: list[_FitRow], names: list[str]) -> list[str]:
 def _x_custom_id(x_key: str) -> str | None:
     """Return the custom-column id for a ``custom:<id>`` x-key, else None."""
     return x_key if isinstance(x_key, str) and x_key.startswith("custom:") else None
+
+
+def format_x_label_gle(
+    x_key: str,
+    custom_labels: dict[str, str] | None = None,
+    rows: Sequence[_FitRow] = (),
+) -> str:
+    """Return the GLE x-axis label for *x_key* using row-aware parameter units."""
+    if x_key == "field":
+        return "{\\it{B}} (G)"
+    if x_key == "temperature":
+        return "{\\it{T}} (K)"
+    name = _x_param_name(x_key)
+    if name is not None:
+        return resolve_row_param_info(name, rows).gle_label()
+    custom_id = _x_custom_id(x_key)
+    if custom_id is not None:
+        return str((custom_labels or {}).get(custom_id, custom_id))
+    if custom_labels and x_key in custom_labels:
+        return str(custom_labels[x_key])
+    return "Run Number"
 
 
 def infer_fit_trend_axis(rows: list[_FitRow]) -> str:
@@ -300,17 +317,19 @@ class FitParameterColumn:
     name: str
     from_file: bool
     uncertainty: bool = False
+    info: ParamInfo | None = None
 
     def header(self, *, tsv: bool = False, transformed_label: str | None = None) -> str:
+        resolved = self.info or get_param_info(self.name)
         if self.from_file:
-            return f"{transformed_label or format_param_label(self.name)} (file)"
+            return f"{transformed_label or resolved.unicode_label()} (file)"
         if not tsv:
-            label = format_param_label(self.name)
+            label = resolved.unicode_label()
             return f"err {label}" if self.uncertainty else f"{label} (fit)"
         name = f"err_{self.name}" if self.uncertainty else self.name
         if transformed_label is not None:
             return f"err_{transformed_label}" if self.uncertainty else transformed_label
-        unit = get_param_info(self.name).unit
+        unit = resolved.unit
         return f"{name} ({unit})" if unit else name
 
     def applies_to(self, file_names: frozenset[str]) -> bool:
@@ -325,14 +344,19 @@ def fit_parameter_columns(
 ) -> list[FitParameterColumn]:
     """Give a parameter separate columns when overlaid series use different roles."""
     present = [({name for row in rows for name in row.values}, files) for files, rows in sources]
+    all_rows = [row for _, rows in sources for row in rows]
     columns = []
     for name in parameters:
+        info = resolve_row_param_info(name, all_rows)
         roles = {name in files for names, files in present if name in names}
         if True in roles:
-            columns.append(FitParameterColumn(name, from_file=True))
+            columns.append(FitParameterColumn(name, from_file=True, info=info))
         if not roles or False in roles:
             columns.extend(
-                [FitParameterColumn(name, False), FitParameterColumn(name, False, uncertainty=True)]
+                [
+                    FitParameterColumn(name, False, info=info),
+                    FitParameterColumn(name, False, uncertainty=True, info=info),
+                ]
             )
     return columns
 
@@ -393,30 +417,19 @@ class ParameterExportData:
         self, x_key: str, y_params: list[str], x_label: str, series_name: str
     ) -> Iterator[str]:
         """Describe successful ranges in their recorded fitting coordinates."""
-        angle_x = x_key == self._angle_x_key()
-        x_symbol, x_unit = ParameterExportData._trend_x_axis_terms(self, x_key, x_label)
+        angle_x_key = self._angle_x_key()
         series = f", series {series_name!r}" if series_name else ""
+        included_rows = [row for row in self._rows if row.include_in_trend]
         for name, index, fit_range in ParameterExportData._iter_active_fit_ranges(
             self, x_key, y_params, visible_only=False
         ):
             result = fit_range.result
             assert result is not None
             model = fit_range.model
-            transforms = self._model_fits[name].axis_transforms
-            x_coordinate = y_coordinate = "unknown"
-            fitted_x_unit = fitted_y_unit = None
-            if transforms is not None:
-                x_transform, y_transform = transforms
-                observable = get_param_info(name)
-                y_symbol, y_unit = (
-                    (observable.unicode, observable.unit)
-                    if observable.unit
-                    else split_axis_label(observable.unicode)
-                )
-                x_coordinate = x_transform.describe_with_unit(x_symbol, x_unit)
-                y_coordinate = y_transform.describe_with_unit(y_symbol, y_unit)
-                fitted_x_unit = x_transform.transformed_unit(x_unit)
-                fitted_y_unit = y_transform.transformed_unit(y_unit)
+            observable = resolve_fit_range_observable_info(name, fit_range, included_rows)
+            x_coordinate, y_coordinate, fitted_x_unit, fitted_y_unit = fitted_trend_axis_context(
+                x_key, x_label, angle_x_key, observable, self._model_fits[name].axis_transforms
+            )
 
             if fit_range.windows:
                 bounds = " ∪ ".join(f"[{lo:.10g}, {hi:.10g}]" for lo, hi in fit_range.windows)
@@ -439,11 +452,11 @@ class ParameterExportData:
             )
             for comment in comments:
                 yield "# " + " ".join(comment.splitlines()) + "\n"
-            if angle_x:
+            if x_key == angle_x_key:
                 yield "#   X angle fold: unknown\n"
             for parameter in result.parameters:
-                info = model.param_info.get(parameter.name)
-                unit = info.unit if info is not None else None
+                info = resolve_model_param_info(model, parameter.name)
+                unit = None if info.unit in (None, "dimensionless") else info.unit
                 unit = unit or trend_coefficient_axis_unit(
                     model, parameter.name, fitted_x_unit, fitted_y_unit
                 )
@@ -579,7 +592,7 @@ class ParameterExportData:
                 f.write("! Global fitting parameters:\n")
                 for param in self._global_params:
                     self.check_cancelled()
-                    unit = get_param_info(param.name).unit
+                    unit = resolve_row_param_info(param.name, rows).unit
                     label = f"{param.name} ({unit})" if unit else param.name
                     err = self._global_param_uncertainties.get(param.name)
                     if err is not None:
@@ -595,7 +608,7 @@ class ParameterExportData:
             headers = [identity_header, "B_field(G)", "Temperature(K)"]
             for name in self._display_y_parameters():
                 self.check_cancelled()
-                unit = get_param_info(name).unit
+                unit = resolve_row_param_info(name, rows).unit
                 if unit:
                     headers.extend([f"{name} ({unit})", f"err_{name} ({unit})"])
                 else:

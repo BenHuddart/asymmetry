@@ -47,11 +47,23 @@ frequency,
    \lambda(B_{LF}) \;=\; \frac{A^2}{4}\,J(\omega_e),
    \qquad \omega_e = \gamma_e B_{LF}.
 
-The amplitude :math:`A` is the coupling strength of the muon to the
-fluctuating field, in :math:`\mathrm{MHz}` (numerically equal to
-:math:`\mu s^{-1}` here). The Larmor frequency is taken from the electron
-gyromagnetic ratio :math:`\gamma_e` because the field that the muon sees in
-these systems is typically set by an unpaired electron spin on a host atom.
+The amplitude :math:`A` is the angular-frequency hyperfine coupling magnitude,
+:math:`A = \omega_{\mathrm{hf}} = 2\pi |A_{\mathrm{hf}}^{(\mathrm{MHz})}|`,
+reported in ``µs⁻¹`` (radians omitted) — there is no extra :math:`(2\pi)^2`
+factor in :math:`(A^2/4)\,J(\omega_e)`, which depends only on :math:`A^2` and
+therefore identifies only the coupling magnitude (:math:`A \ge 0` by
+convention; divide :math:`|A|` by :math:`2\pi` to obtain
+:math:`|A_{\mathrm{hf}}|` in MHz). The spectral density
+is evaluated solely at the electron angular Larmor frequency
+:math:`\omega_e = \gamma_e B_{LF}` (not the muon frequency
+:math:`\omega_\mu = \gamma_\mu B_{LF}`, which is smaller by a factor of
+:math:`\gamma_e/\gamma_\mu \approx` |electron_over_muon_gamma_2dp|): these components assume
+**contact-dominated** electronic hyperfine coupling
+(:math:`A^2 \gg D_{\mathrm{dip}}^2`), where muon–electron flip-flop transitions
+probe :math:`\omega_e` and any subleading non-secular dipolar weight at
+:math:`\omega_e` is absorbed into :math:`A`, whereas predominantly dipolar
+electronic coupling (or nuclear-moment diffusion) also contributes at
+:math:`\omega_\mu` (Pratt *et al.* [2]_).
 
 Choosing between the two families is a physics question, not a fitting
 question: are you describing a random walk (diffusion) or coherent motion
@@ -67,7 +79,7 @@ Diffusive transport (DiffusionLF_*)
 ------------------------------------
 
 The autocorrelation for incoherent diffusion in :math:`n` accessible
-dimensions, following Pratt [2], is
+dimensions, following Butler *et al.* [4]_ and Pratt *et al.* [2]_, is
 
 .. math::
 
@@ -80,11 +92,23 @@ with :math:`I_0` the modified Bessel function of the first kind.
 :math:`D_\perp` allows for a slower perpendicular diffusion channel and may
 be fixed to zero in genuinely low-dimensional cases. Substituting into the
 spectral-density expression above gives the field-dependent rate
-:math:`\lambda_{nD}^{\mathrm{diff}}(B_{LF})`.
+:math:`\lambda_{nD}^{\mathrm{diff}}(B_{LF})`, as applied to diffusive 1D
+spin-chain relaxation by Pratt *et al.* [6]_ (for 1D diffusive relaxation in
+the time domain, see also Risch and Kehr [5]_ and :ref:`fit-risch-kehr`).
 
-The full parameter-trending expression that the documentation in [1]
-employs for a quasi-2D conductor is a sum of four physically distinct
-contributions,
+Numerically, the one-sided cosine transform :math:`J(\omega)` is evaluated by
+a vectorised piecewise-linear Filon quadrature on a 1,600-point log-spaced
+time grid up to an adaptive upper limit :math:`t_{\max}` determined by the
+smallest active diffusion rate and oscillation period, integrating the
+oscillatory :math:`\cos(\omega t)` factor analytically on each segment. When
+the smallest active diffusion rate falls below 0.2 μs⁻¹ (or when
+``ASYMMETRY_DIFFUSION_QUAD`` is set), evaluation automatically falls back to
+scalar cosine-weighted ``scipy.integrate.quad`` integration.
+
+Building on the two-term (:math:`\lambda_{2D} + \lambda_{0D}`) analysis of
+Pratt *et al.* [1]_, the full parameter-trending expression introduced by
+Wu *et al.* [7]_ for a layered quantum spin liquid is a sum of four physically
+distinct contributions,
 
 .. math::
 
@@ -94,24 +118,26 @@ contributions,
        + \lambda_{BG}
        + \lambda_{LCR}(B_{LF}),
 
-a dynamic transport term, a local (0D) dynamic term (the ``Redfield``
-component in :doc:`parameter_trending`), a field-independent background
-(``Lambda_bg``), and an optional level-crossing-resonance Gaussian
-(``GaussianLCR``). Asymmetry exposes each of these as a separate basis
-function in the parameter-model builder so the user can include only the
-terms motivated by their data.
+a dynamic transport term (``DiffusionLF_2D``), a local (0D) dynamic term (the
+``Redfield`` component in :doc:`parameter_trending`, which stores ``D`` and
+``nu`` in cyclic ``MHz`` via :math:`f_\mu/\nu` with
+:math:`f_\mu = (\gamma_\mu/2\pi)|B|`; see :ref:`derived-redfield-convention`),
+a field-independent background (``Lambda_bg``), and an optional
+level-crossing-resonance Gaussian (``GaussianLCR``). Asymmetry exposes each of
+these as a separate basis function in the parameter-model builder so the user
+can include only the terms motivated by their data.
 
 Parameters
 ~~~~~~~~~~
 
-==============  ==================  =========  ===================================================
-Name            Symbol              Unit       Description
-==============  ==================  =========  ===================================================
-``A``           :math:`A`           MHz        Coupling amplitude (numerically equal to μs⁻¹).
-``D_2D``        :math:`D_{nD}`      μs⁻¹       In-plane / in-chain diffusion rate (parameter name is ``D_2D`` in 1D, 2D, and 3D).
-``D_perp``      :math:`D_\perp`     μs⁻¹       Perpendicular diffusion rate.
-``B_LF``        :math:`B_{LF}`      G          Longitudinal field (independent variable).
-==============  ==================  =========  ===================================================
+==============  ==================  ===========  ===================================================
+Name            Symbol              Unit         Description
+==============  ==================  ===========  ===================================================
+``A``           :math:`A`           µs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
+``D_2D``        :math:`D_{nD}`      µs⁻¹         In-plane / in-chain diffusion rate (parameter name is ``D_2D`` in 1D, 2D, and 3D).
+``D_perp``      :math:`D_\perp`     µs⁻¹         Perpendicular diffusion rate.
+``B_LF``        :math:`B_{LF}`      G            Longitudinal field (independent variable).
+==============  ==================  ===========  ===================================================
 
 The dimensionality is encoded in the choice of component (1D, 2D, or 3D)
 rather than as a fit parameter. ``D_perp`` may be fixed at zero for cleanly
@@ -122,8 +148,9 @@ Ballistic transport (BallisticLF_*)
 -----------------------------------
 
 For coherent propagation, the autocorrelation in :math:`n` dimensions
-follows the Bessel-function form derived in *Muon Spectroscopy: An
-Introduction* [3],
+follows the Bessel-function form derived in *Muon Spectroscopy: An Introduction*
+[3]_ (Ch. 8; its 1D low-field logarithmic limit models ballistic spin-chain
+LF-μSR, as in Huddart *et al.* [8]_),
 
 .. math::
 
@@ -142,29 +169,42 @@ rate is again
    \;=\; \frac{A^2}{4}\,J(\omega_e),
    \quad \omega_e = \gamma_e B_{LF}.
 
-The one-dimensional ballistic case has a useful low-frequency
-approximation,
+In one dimension, the exact infinite-time cosine transform of
+:math:`[J_0(2 D_{\mathrm{hop}} t)]^2` has compact support on the two-particle
+bandwidth and vanishes identically above the band-edge cutoff
+:math:`\omega_e = 4 D_{\mathrm{hop}}` (:math:`J_{1D}(\omega_e) = 0` for
+:math:`\omega_e > 4 D_{\mathrm{hop}}`). At low frequency it has the
+logarithmic asymptotic form
 
 .. math::
 
-   J(\omega) \;\approx\; \frac{0.318}{D_{\mathrm{hop}}}
+   J_{1D}(\omega) \;\approx\; \frac{1}{\pi D_{\mathrm{hop}}}
                          \,\ln\!\left(\frac{16 D_{\mathrm{hop}}}{\omega}\right),
 
 so that :math:`\lambda` plotted against :math:`\log B_{LF}` is expected to
-be close to linear over the corresponding field window. Curvature relative
+be close to linear over the low-frequency window. Curvature relative
 to that prediction is usually the cleanest indicator that motion is not
-strictly one-dimensional or not strictly ballistic.
+strictly one-dimensional or not strictly ballistic. Numerically,
+``BallisticLF_1D`` switches directly from this asymptotic expression for
+:math:`\omega_e / D_{\mathrm{hop}} \le 2.0` to bounded finite-interval
+cosine-weighted ``scipy.integrate.quad`` integration in
+:math:`u = 2 D_{\mathrm{hop}} t` for :math:`\omega_e / D_{\mathrm{hop}} > 2.0`
+(clamping negative quadrature results to zero). This hard branch switch
+introduces a 3.6 % step discontinuity at :math:`\omega_e / D_{\mathrm{hop}} = 2.0`,
+and because the high-frequency branch evaluates a finite-:math:`u` integral
+without enforcing an explicit cutoff at :math:`4 D_{\mathrm{hop}}`, residual
+finite-window quadrature leakage remains above the theoretical band edge.
 
 Parameters
 ~~~~~~~~~~
 
-============  ========================  =========  ===================================================
-Name          Symbol                    Unit       Description
-============  ========================  =========  ===================================================
-``A``         :math:`A`                 MHz        Coupling amplitude.
-``D_hop``     :math:`D_{\mathrm{hop}}`  μs⁻¹       Ballistic hopping rate.
-``B_LF``      :math:`B_{LF}`            G          Longitudinal field (independent variable).
-============  ========================  =========  ===================================================
+============  ========================  ===========  ===================================================
+Name          Symbol                    Unit         Description
+============  ========================  ===========  ===================================================
+``A``         :math:`A`                 µs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
+``D_hop``     :math:`D_{\mathrm{hop}}`  µs⁻¹         Ballistic hopping rate.
+``B_LF``      :math:`B_{LF}`            G            Longitudinal field (independent variable).
+============  ========================  ===========  ===================================================
 
 Choosing dimensionality
 -----------------------
@@ -238,12 +278,12 @@ should be read with the following caveats in mind:
   *coherent* propagation; a real system that sits between the two — or crosses
   over between them as temperature or field changes — is not captured exactly by
   either, and a good fit to one form does not by itself establish that regime.
-- **A single dominant, static-on-average fluctuating coupling is assumed.** The
+- **A single dominant, contact-dominated fluctuating coupling is assumed.** The
   amplitude :math:`A` collapses the whole coupling to one number and the Larmor
-  frequency is taken from :math:`\gamma_e` because the field is assumed to be set
-  by a single unpaired electron spin on a host atom; systems with several
-  comparable couplings, or where a nuclear rather than electronic moment
-  dominates, need a different construction.
+  frequency is taken from :math:`\gamma_e` because contact-dominated coupling to
+  an unpaired host electron spin is assumed; systems with predominantly dipolar
+  electronic coupling (which also probes :math:`\omega_\mu`), several comparable
+  couplings, or nuclear-moment diffusion need a different construction.
 - **Disorder, trapping, and finite-size effects break the ideal propagators.**
   Both autocorrelation forms assume an unbounded, homogeneous lattice with a
   fixed dimensionality; carrier trapping, strong quenched disorder, or motion on
@@ -262,14 +302,40 @@ should be read with the following caveats in mind:
 References
 ----------
 
-[1] F. L. Pratt, F. Lang, W. Steinhardt, S. Haravifard, and S. J.
-    Blundell, Phys. Rev. B **106**, L060401 (2022) — the four-term
-    decomposition used in the quasi-2D dynamic-relaxation analysis the
-    diffusive components were built to match.
+.. [1] F\. L. Pratt, F. Lang, W. Steinhardt, S. Haravifard, and S. J.
+   Blundell, Phys. Rev. B **106**, L060401 (2022) — two-term
+   (:math:`\lambda_{2D} + \lambda_{0D}`) dynamic-relaxation analysis of
+   YbZnGaO\ :sub:`4`.
 
-[2] F. L. Pratt, J. Phys.: Conf. Ser. **2462**, 012038 (2023) —
-    autocorrelation forms for one-, two-, and three-dimensional diffusion.
+.. [2] F\. L. Pratt, F. Lang, S. J. Blundell, W. Steinhardt, S. Haravifard,
+   S\. Mañas-Valero, E. Coronado, B. M. Huddart, and T. Lancaster,
+   *J. Phys.: Conf. Ser.* **2462**, 012038 (2023) — autocorrelation forms
+   and probe-frequency regimes for one-, two-, and three-dimensional
+   diffusion.
 
-[3] S. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
-    *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford,
-    2022) — derivation of the ballistic Bessel-function autocorrelation.
+.. [3] S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+   *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford,
+   2022), Ch. 8 — derivation of the ballistic Bessel-function
+   autocorrelation.
+
+.. [4] M\. A. Butler, L. R. Walker, and Z. G. Soos, J. Chem. Phys. **64**,
+   3592 (1976) — anisotropic diffusive spin-correlation functions and
+   spectral densities.
+
+.. [5] R\. Risch and K. W. Kehr, Phys. Rev. B **46**, 5246 (1992) —
+   one-dimensional spin-diffusion relaxation in longitudinal-field μSR.
+
+.. [6] F\. L. Pratt, S. J. Blundell, T. Lancaster, C. Baines, and
+   S\. Takagi, Phys. Rev. Lett. **96**, 247203 (2006) — diffusive
+   one-dimensional spin-transport relaxation in a Heisenberg spin chain.
+
+.. [7] H\. C. H. Wu, F. L. Pratt, B. M. Huddart, D. Chatterjee, P. A.
+   Goddard, J. Singleton, D. Prabhakaran, and S. J. Blundell,
+   *Phys. Rev. Lett.* **135**, 046704 (2025) — four-term
+   (:math:`\lambda_{2D} + \lambda_{0D} + \lambda_{BG} + \lambda_{LCR}`)
+   decomposition for the layered quantum spin liquid YbZn\ :sub:`2`\ GaO\ :sub:`5`.
+
+.. [8] B\. M. Huddart, M. Gomilšek, T. J. Hicken, F. L. Pratt, S. J.
+   Blundell, P. A. Goddard, S. J. Kaech, J. L. Manson, and T. Lancaster,
+   Phys. Rev. B **103**, L060405 (2021) — ballistic spin-chain LF-μSR in
+   the 1D logarithmic regime.

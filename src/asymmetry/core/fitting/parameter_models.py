@@ -373,12 +373,12 @@ _ISOTROPIC_MU_B0_DENOM_MHZ_PER_G = G_E_MHZ_PER_G + G_MU_MHZ_PER_G
 
 
 def isotropic_mu_b0_gauss(A_hf_mhz: float) -> float:
-    """Characteristic field B₀ = A_hf/(γₑ + γ_μ) of isotropic muonium, in G."""
+    """Characteristic field B₀ = 2π A_hf/(γₑ + γ_μ) of isotropic muonium, in G."""
     return max(abs(float(A_hf_mhz)), 1e-12) / _ISOTROPIC_MU_B0_DENOM_MHZ_PER_G
 
 
 def _isotropic_mu_a_hf_mhz(b0_gauss: float) -> float:
-    """Inverse of :func:`isotropic_mu_b0_gauss`: A_hf = B0 * (γₑ + γ_μ), in MHz."""
+    """Inverse of :func:`isotropic_mu_b0_gauss`: A_hf = B0 * (γₑ + γ_μ)/(2π), in MHz."""
     return abs(float(b0_gauss)) * _ISOTROPIC_MU_B0_DENOM_MHZ_PER_G
 
 
@@ -389,7 +389,7 @@ def _mu_repolarisation(
 
     In LF only the 2↔4 transition mixes the muon spin states; averaging the
     unresolved fast oscillation leaves ``1 - a24 = (1/2 + r²)/(1 + r²)`` with
-    ``r = B/B0`` and ``B0 = A_hf/(γₑ + γ_μ)``. ``x`` is field in Gauss,
+    ``r = B/B0`` and ``B0 = 2π A_hf/(γₑ + γ_μ)``. ``x`` is field in Gauss,
     ``A_hf`` in MHz.
     """
     xx = np.asarray(x, dtype=float)
@@ -511,12 +511,19 @@ _LCR_PARAM_INFO = {
     "Bwid": replace(get_param_info("Bwid"), default_min=1e-12),  # width divides B - B0
 }
 
+_TRANSPORT_A_INFO = replace(
+    get_param_info("A"),
+    unit="µs⁻¹",
+    default_min=0.0,  # coupling magnitude in A²
+    description="Hyperfine coupling magnitude (angular, 2π A_hf).",
+)
 _DIFFUSION_LF_PARAM_INFO = {
-    "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
+    "A": _TRANSPORT_A_INFO,
     # Both the n-dimensional and transverse hopping rates in J(B) allow zero.
     "D_2D": replace(get_param_info("D_2D"), default_min=0.0),
     "D_perp": replace(get_param_info("D_perp"), default_min=0.0),
 }
+_BALLISTIC_LF_PARAM_INFO = {"A": _TRANSPORT_A_INFO, "D_hop": get_param_info("D_hop")}
 
 
 PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
@@ -735,7 +742,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
     ),
     "Redfield": ParameterModelComponentDefinition(
         name="Redfield",
-        description="(D^2/4) * (2/nu)/(1 + (omega_mu/nu)^m)",
+        description="(D^2/4) * (2/nu)/(1 + (f_mu/nu)^m), f_mu = (gamma_mu/(2*pi))|B|",
         function=_redfield,
         param_names=["D", "nu", "m"],
         param_defaults={"D": 10.0, "nu": 10.0, "m": 2},
@@ -743,15 +750,16 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
             "D": replace(get_param_info("D"), default_min=0.0),  # coupling magnitude in D²
             "nu": replace(
                 get_param_info("nu"),
-                default_min=1e-12,  # divisor in 2/nu and (omega_mu/nu)^m
+                unit="MHz",
+                default_min=1e-12,  # divisor in 2/nu and (f_mu/nu)^m
                 description="Cyclic frequency scale in MHz; for m=2 the inverse correlation time is r=2πν.",
             ),
-            # A positive exponent gives field decoupling as |omega_mu/nu| increases.
+            # A positive exponent gives field decoupling as |f_mu/nu| increases.
             "m": replace(get_param_info("m"), default_min=1e-12),
         },
-        formula_template="(({D}^2)/4)*(2/{nu})/(1 + ((gamma_mu*x)/{nu})^{m})",
+        formula_template="(({D}^2)/4)*(2/{nu})/(1 + (((gamma_mu/(2*pi))*|x|)/{nu})^{m})",
         latex_equation=(
-            r"\lambda(B) = \frac{D^2}{4} \cdot \frac{2/\nu}{1 + (\gamma_\mu B / (2\pi\nu))^m}"
+            r"\lambda(B) = \frac{D^2}{4} \cdot \frac{2/\nu}{1 + (\gamma_\mu |B| / (2\pi\nu))^m}"
         ),
         scopes=("field",),
     ),
@@ -772,7 +780,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
     ),
     "MuRepolarisation": ParameterModelComponentDefinition(
         name="MuRepolarisation",
-        description="a_Mu*(1/2 + (B/B0)^2)/(1 + (B/B0)^2) + a_Dia, B0 = A_hf/(γₑ+γµ)",
+        description="a_Mu*(1/2 + (B/B0)^2)/(1 + (B/B0)^2) + a_Dia, B0 = 2π A_hf/(γₑ+γµ)",
         function=_mu_repolarisation,
         param_names=["a_Mu", "A_hf", "a_Dia"],
         param_defaults={"a_Mu": 15.0, "A_hf": MUONIUM_VACUUM_HYPERFINE_MHZ, "a_Dia": 5.0},
@@ -782,11 +790,11 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
             "a_Dia": get_param_info("a_Dia"),
         },
         formula_template=(
-            "{a_Mu}*(0.5 + (x/B0)^2)/(1 + (x/B0)^2) + {a_Dia} with B0 = {A_hf}/(γₑ+γµ)"
+            "{a_Mu}*(0.5 + (x/B0)^2)/(1 + (x/B0)^2) + {a_Dia} with B0 = 2π*{A_hf}/(γₑ+γµ)"
         ),
         latex_equation=(
             r"y(B) = a_{\mathrm{Mu}} \frac{\tfrac{1}{2} + (B/B_0)^2}{1 + (B/B_0)^2}"
-            r" + a_{\mathrm{Dia}}, \quad B_0 = \frac{A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}"
+            r" + a_{\mathrm{Dia}}, \quad B_0 = \frac{2\pi A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}"
         ),
         scopes=("field",),
     ),
@@ -868,10 +876,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_ballistic_lf_1d,
         param_names=["A", "D_hop"],
         param_defaults={"A": 1.0, "D_hop": 1.0},
-        param_info={
-            "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
-            "D_hop": get_param_info("D_hop"),
-        },
+        param_info=_BALLISTIC_LF_PARAM_INFO,
         formula_template="(({A}^2)/4)*J(x; n=1, D_hop={D_hop})",
         latex_equation=(
             r"\lambda_{1D}^{ball}(B) = \frac{A^2}{4} J\left(B; n=1, D_{\mathrm{hop}}\right)"
@@ -884,10 +889,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_ballistic_lf_2d,
         param_names=["A", "D_hop"],
         param_defaults={"A": 1.0, "D_hop": 1.0},
-        param_info={
-            "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
-            "D_hop": get_param_info("D_hop"),
-        },
+        param_info=_BALLISTIC_LF_PARAM_INFO,
         formula_template="(({A}^2)/4)*J(x; n=2, D_hop={D_hop})",
         latex_equation=(
             r"\lambda_{2D}^{ball}(B) = \frac{A^2}{4} J\left(B; n=2, D_{\mathrm{hop}}\right)"
@@ -900,10 +902,7 @@ PARAMETER_MODEL_COMPONENTS: dict[str, ParameterModelComponentDefinition] = {
         function=_ballistic_lf_3d,
         param_names=["A", "D_hop"],
         param_defaults={"A": 1.0, "D_hop": 1.0},
-        param_info={
-            "A": ParamInfo("A", "A", "A", r"$A$", r"{\it A}", "MHz"),
-            "D_hop": get_param_info("D_hop"),
-        },
+        param_info=_BALLISTIC_LF_PARAM_INFO,
         formula_template="(({A}^2)/4)*J(x; n=3, D_hop={D_hop})",
         latex_equation=(
             r"\lambda_{3D}^{ball}(B) = \frac{A^2}{4} J\left(B; n=3, D_{\mathrm{hop}}\right)"

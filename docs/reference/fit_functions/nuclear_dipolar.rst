@@ -100,9 +100,16 @@ components parallel to the muon spin, which do not dephase):
 Use for stopping sites adjacent to a single dominant proton — hydroxyl
 groups, hydrides, water of crystallisation. The fitted :math:`r_{\mu H}` is
 the muon–proton distance through the :math:`r^{-3}` coupling; :math:`\lambda_T`
-absorbs weaker couplings to more distant nuclei. Proton moments are roughly
-ten times weaker than :sup:`19`\ F at the same distance, so resolvable
-oscillations require a close, well-defined μ–H pair.
+absorbs weaker couplings to more distant nuclei. Although the proton
+gyromagnetic ratio (:math:`\gamma_p/(2\pi) \approx` |proton_gamma_over_2pi_mhz_per_t_3dp|
+MHz/T) is |proton_over_fluorine_pct_1dp| larger than that of :sup:`19`\ F
+(:math:`\gamma_{\mathrm{F}}/(2\pi) \approx` |fluorine_gamma_over_2pi_mhz_per_t_3dp| MHz/T),
+hydrate and hydroxide μ–H oscillations are typically slower than F–μ–F beats
+because μ–H distances are longer (:math:`r_{\mu\mathrm{H}} \approx 1.55{-}1.85`
+Å versus :math:`r_{\mu\mathrm{F}} \approx 1.17` Å, scaling as :math:`r^{-3}`)
+and a two-spin pair lacks the collinear three-spin :math:`\sqrt{3}` frequency
+enhancement; resolvable oscillations therefore require a close, well-defined
+μ–H pair.
 
 ============  ==================  =====  =======================================
 Name          Symbol              Unit   Description
@@ -115,6 +122,8 @@ Name          Symbol              Unit   Description
 **References**
 
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 
 .. _fit-electron-dipole:
 
@@ -135,6 +144,8 @@ the :doc:`muonium` components) or for dense magnets (use ``Oscillatory`` or
 **References**
 
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 
 .. _fit-dipolar-pair-field:
 
@@ -154,6 +165,8 @@ nucleus is identified. Parameters: ``A`` (%), ``B_dip`` (G), ``lambda_T``
 **References**
 
 - P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 
 .. _fit-dipolar-spin-j:
 
@@ -230,6 +243,9 @@ use for inequivalent fluorines or bent geometries — use ``FmuF_General``.
 **References**
 
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
+- J\. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell,
+  Phys. Rev. B **87**, 121108(R) (2013).
 
 .. _fit-fmuf-general:
 
@@ -269,8 +285,10 @@ for a third *fluorine*, use ``FmuF_Triangle``).
 
 **References**
 
-- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
+- J\. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell,
+  Phys. Rev. B **87**, 121108(R) (2013).
 
 .. _fit-fmuf-triangle:
 
@@ -303,6 +321,9 @@ analytic F–μ–F forms.
 **References**
 
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
+- J\. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell,
+  Phys. Rev. B **87**, 121108(R) (2013).
 - J\. M. Wilkinson and S. J. Blundell, Phys. Rev. Lett. **125**, 087201 (2020).
 
 .. _fit-dynamic-fmuf:
@@ -344,11 +365,14 @@ Name       Symbol              Unit   Description
 =========  ==================  =====  ==========================================
 ``A``      :math:`A`           %      Component asymmetry amplitude.
 ``r_muF``  :math:`r_{\mu F}`   Å      Muon–fluorine distance.
-``nu``     :math:`\nu`         MHz    Fluctuation (hop) rate.
+``nu``     :math:`\nu`         μs⁻¹   Fluctuation (hop) rate.
 =========  ==================  =====  ==========================================
 
 **References**
 
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- T\. Lancaster *et al.*, Phys. Rev. Lett. **99**, 267601 (2007).
+- J\. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell,
+  Phys. Rev. B **87**, 121108(R) (2013).
 - R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and
   R\. Kubo, Phys. Rev. B **20**, 850 (1979).

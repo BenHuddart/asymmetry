@@ -40,7 +40,7 @@ def test_temperature_hop_rate_dialog_uses_linear_and_registry_units(qapp, hop_ra
     assert dialog.get_model_fit().ranges[0].model.component_names == ["Linear"]
     assert [
         dialog._param_table.item(row, 0).text() for row in range(dialog._param_table.rowCount())
-    ] == ["m [MHz / K]", "b [MHz]"]
+    ] == ["m [µs⁻¹ / K]", "b [µs⁻¹]"]
     dialog.close()
 
 
@@ -59,8 +59,8 @@ def test_temperature_hop_rate_coefficient_units_follow_the_component(
     }
     power_amplitude = model.component_param_name(1, "a")
     arrhenius_amplitude = model.component_param_name(2, "a")
-    assert {power_amplitude, f"{arrhenius_amplitude} [MHz]", "m [MHz / K]", "b [MHz]"} <= labels
-    assert f"{power_amplitude} [MHz]" not in labels
+    assert {power_amplitude, f"{arrhenius_amplitude} [µs⁻¹]", "m [µs⁻¹ / K]", "b [µs⁻¹]"} <= labels
+    assert f"{power_amplitude} [µs⁻¹]" not in labels
     assert "Ea [meV]" in labels
     dialog.close()
 
@@ -131,7 +131,7 @@ def test_log_preview_breaks_candidate_curve_at_invalid_samples(qapp):
 
 @pytest.mark.parametrize(
     ("source_component", "expected_unit"),
-    [(None, "MHz"), ("Redfield", "MHz"), ("CriticalDivergence", "dimensionless")],
+    [(None, "µs⁻¹"), ("Redfield", "MHz"), ("CriticalDivergence", "dimensionless")],
 )
 def test_parent_trend_and_reopened_fit_share_log_display(
     qapp, monkeypatch, hop_rate_trend, source_component, expected_unit

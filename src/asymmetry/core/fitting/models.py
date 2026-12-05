@@ -13,8 +13,8 @@ See :ref:`asymmetry-units` for the scales used across the API.
 
 ``frequency`` in MHz measures precession cycles per μs and enters the
 oscillation phase as ``2π * frequency * t``. In fluctuating-field models
-``nu`` is the inverse correlation time in μs⁻¹ (labelled MHz in the
-parameter registry), so the rate enters as ``nu * t``.
+``nu`` is the inverse correlation time in μs⁻¹, so the rate enters as
+``nu * t``.
 
 Shape-only functions such as :func:`risch_kehr`, :func:`bessel_oscillation`,
 and :func:`gaussian_broadened_kt` return dimensionless values.

@@ -6,8 +6,8 @@ Implements field-dependent relaxation rates for diffusive spin excitations:
 - lambda_diff(B_LF) = (C^2 / 4) * J(omega)
 - omega = gamma_e * B_LF
 
-The diffusion autocorrelation uses the nD form from Pratt (J. Phys.: Conf.
-Ser. 2462 012038, 2023), with n in {1, 2, 3}:
+The diffusion autocorrelation uses the nD form from Pratt et al. (J. Phys.:
+Conf. Ser. 2462, 012038, 2023), with n in {1, 2, 3}:
 
 S_nD(t) = [exp(-2 D_nD t) I0(2 D_nD t)]^n
           [exp(-2 D_perp t) I0(2 D_perp t)]^(3-n)

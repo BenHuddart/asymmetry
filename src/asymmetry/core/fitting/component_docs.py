@@ -17,6 +17,15 @@ numbers.
 
 from __future__ import annotations
 
+from asymmetry.core.utils.constants import (
+    FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T,
+    PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
+)
+
+_PROTON_OVER_FLUORINE_PCT = (
+    PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T - 1.0
+) * 100.0
+
 PARAMETER_MODEL_APPLICABILITY: dict[str, str] = {
     "Constant": (
         "Use when the fitted parameter is effectively independent of x over the selected range. "
@@ -389,13 +398,14 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
         "The cutoff is an empirical bandwidth model; the full-polarization identity excludes filtering."
     ),
     "MuoniumHighTF": (
-        "Use for transverse-field muonium at high field, B well above B₀ = A_hf/(γe + γµ) (≈ 1585 G for "
+        "Use for transverse-field muonium at high field, B well above B₀ = 2π A_hf/(γe + γµ) (≈ 1585 G for "
         "vacuum muonium), where only the two muon-spin-flip transitions ν₁₂ and ν₃₄ carry appreciable "
-        "amplitude. Their frequencies sum to the hyperfine constant, ν₁₂ + ν₃₄ = A_hf, so fitting the pair "
-        "measures A_hf directly even when neither line is individually assigned. Both lines are given equal "
-        "weight (the high-field limit); at lower fields, where the transition amplitudes differ and the other "
-        "two transitions matter, use MuoniumTF. The frequencies are computed from the exact Breit–Rabi "
-        "levels."
+        "amplitude. Their signed frequencies sum to the hyperfine constant, ν₁₂ + ν₃₄ = A_hf (so the "
+        "unsigned line positions satisfy |ν₁₂| + |ν₃₄| = A_hf below the ν₁₂ zero-crossing and "
+        "|ν₃₄| − |ν₁₂| = A_hf above it), measuring A_hf directly even when neither line is individually "
+        "assigned. Both lines are given equal weight (the high-field limit); at lower fields, where the "
+        "transition amplitudes differ and the other two transitions matter, use MuoniumTF. The frequencies "
+        "are computed from the exact Breit–Rabi levels."
     ),
     "MuoniumHighTFAniso": (
         "Use for high transverse-field muonium with an axially anisotropic hyperfine interaction — "
@@ -548,9 +558,12 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
         "water of crystallization — where the zero-field signal shows the characteristic two-spin beat "
         "pattern. Identical physics to MuF but with the proton gyromagnetic ratio: the fitted r_µH is the "
         "muon–proton distance through the r⁻³ dipolar coupling. The transverse damping λ_T acts on the "
-        "oscillating part only, absorbing weaker couplings to more distant nuclei. Proton moments are roughly "
-        "ten times weaker than ¹⁹F at the same distance, so resolvable oscillations require a close, "
-        "well-defined µ–H pair."
+        "oscillating part only, absorbing weaker couplings to more distant nuclei. "
+        f"Although γ_p/(2π) ≈ {PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T is "
+        f"{_PROTON_OVER_FLUORINE_PCT:.1f}% larger than ¹⁹F "
+        f"({FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f} MHz/T), typical µ–H distances in hydrates "
+        "and hydroxides are longer than in F–µ–F centres (scaling as r⁻³) and lack the collinear three-spin "
+        "√3 enhancement, so resolvable oscillations require a close, well-defined µ–H pair."
     ),
     "ElectronDipole": (
         "Use for a muon coupled by the dipolar interaction to a single localized electronic moment at "
@@ -604,6 +617,30 @@ FIT_COMPONENT_APPLICABILITY: dict[str, str] = {
     ),
 }
 
+_BLUNDELL_INTRO_REFERENCE = (
+    "S. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, "
+    "Muon Spectroscopy: An Introduction (Oxford University Press, Oxford, 2022)."
+)
+_HAYANO_1979_REFERENCE = (
+    "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
+    "Phys. Rev. B 20, 850 (1979)."
+)
+_PRATT_2023_REFERENCE = "F. L. Pratt et al., J. Phys.: Conf. Ser. 2462, 012038 (2023)."
+_FMUF_BASE_REFERENCES: tuple[str, ...] = (
+    "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
+    "T. Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007).",
+    "J. S. Möller, D. Ceresoli, T. Lancaster, N. Marzari, and S. J. Blundell, "
+    "Phys. Rev. B 87, 121108(R) (2013).",
+)
+_DIPOLAR_PAIR_REFERENCES: tuple[str, ...] = (
+    "P. F. Meier, Hyperfine Interact. 18, 427 (1984).",
+    _BLUNDELL_INTRO_REFERENCE,
+)
+_BALLISTIC_LF_REFERENCES: tuple[str, ...] = (
+    _PRATT_2023_REFERENCE,
+    "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
+)
+
 #: APS-style literature references shown below the applicability text.
 FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
     "StretchedExponential": (
@@ -615,21 +652,25 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "R. Risch and K. W. Kehr, Phys. Rev. B 46, 5246 (1992).",
         "M. T. F. Telling and S. H. Kilcoyne, J. Phys.: Condens. Matter 19, 026221 (2007).",
     ),
-    "Bessel": ("L. P. Le et al., Phys. Rev. B 48, 7284 (1993).",),
+    "Bessel": (
+        "A. W. Overhauser, Phys. Rev. 128, 1437 (1962).",
+        "L. P. Le et al., Phys. Rev. B 48, 7284 (1993).",
+    ),
     "OverhauserPowder": (
+        "A. W. Overhauser, Phys. Rev. 128, 1437 (1962).",
         "A. T. Savici et al., Phys. Rev. B 66, 014524 (2002).",
         "L. P. Le et al., Phys. Rev. B 48, 7284 (1993).",
-        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).",
+        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. 551, 012005 (2014).",
     ),
     "OverhauserPowderCutoff": (
         "A. Amato et al., Phys. Rev. B 89, 184425 (2014).",
         "P. Dalmas de Réotier et al., Phys. Rev. B 93, 144419 (2016).",
-        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).",
+        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. 551, 012005 (2014).",
     ),
     "OverhauserPowderCentre": (
         "A. Amato et al., Phys. Rev. B 89, 184425 (2014).",
         "P. Dalmas de Réotier et al., Phys. Rev. B 93, 144419 (2016).",
-        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, arXiv:1410.2767 (2014).",
+        "P. Dalmas de Réotier, A. Yaouanc, and A. Maisuradze, J. Phys.: Conf. Ser. 551, 012005 (2014).",
     ),
     "HelicalPowder": (
         "A. Amato et al., Phys. Rev. B 89, 184425 (2014).",
@@ -642,34 +683,31 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "(Oxford University Press, Oxford, 2011).",
     ),
     "VortexLattice": (
+        "R. Kadono et al., Phys. Rev. B 76, 094501 (2007).",
+        "J. A. T. Barker et al., Phys. Rev. B 98, 104506 (2018).",
         "E. H. Brandt, Phys. Rev. B 68, 054506 (2003).",
         "J. E. Sonier, J. H. Brewer, and R. F. Kiefl, Rev. Mod. Phys. 72, 769 (2000).",
     ),
     "VortexLatticePowder": (
+        "R. Kadono et al., Phys. Rev. B 76, 094501 (2007).",
+        "J. A. T. Barker et al., Phys. Rev. B 98, 104506 (2018).",
         "E. H. Brandt, Phys. Rev. B 68, 054506 (2003).",
         "F. L. Pratt et al., Phys. Rev. B 79, 052508 (2009).",
     ),
     "StaticGKT_ZF": (
         "R. Kubo and T. Toyabe, in Magnetic Resonance and Relaxation, "
         "edited by R. Blinc (North-Holland, Amsterdam, 1967), p. 810.",
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
+        _HAYANO_1979_REFERENCE,
     ),
-    "LongitudinalFieldKT": (
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
-    ),
-    "DynamicGaussianKT": (
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
-    ),
+    "LongitudinalFieldKT": (_HAYANO_1979_REFERENCE,),
+    "DynamicGaussianKT": (_HAYANO_1979_REFERENCE,),
     "DynamicLorentzianKT": (
         "Y. J. Uemura, T. Yamazaki, D. R. Harshman, M. Senba, and E. J. Ansaldo, "
         "Phys. Rev. B 31, 546 (1985).",
     ),
     "Keren": ("A. Keren, Phys. Rev. B 50, 10039 (1994).",),
     "Abragam": (
-        "A. Abragam, The Principles of Nuclear Magnetism (Oxford University Press, Oxford, 1961).",
+        "A. Abragam, The Principles of Nuclear Magnetism (Clarendon Press, Oxford, 1961).",
     ),
     "GaussianBroadenedKT": ("D. R. Noakes and G. M. Kalvius, Phys. Rev. B 56, 2352 (1997).",),
     "MuoniumTF": ("B. D. Patterson, Rev. Mod. Phys. 60, 69 (1988).",),
@@ -686,23 +724,14 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
         "R. Kadono and T. U. Ito, J. Phys. Soc. Jpn. 94, 064601 (2025).",
     ),
     "MuF": ("T. Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007).",),
-    "FmuF_Linear": ("J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",),
-    "FmuF_General": (
-        "T. Lancaster et al., Phys. Rev. Lett. 99, 267601 (2007).",
-        "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
-    ),
-    "DynamicFmuF": (
-        "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
-        "R. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo, "
-        "Phys. Rev. B 20, 850 (1979).",
-    ),
-    "FmuF_Triangle": (
-        "J. H. Brewer et al., Phys. Rev. B 33, 7813 (1986).",
-        "J. M. Wilkinson and S. J. Blundell, Phys. Rev. Lett. 125, 087201 (2020).",
-    ),
-    "DipolarPairField": ("P. F. Meier, Hyperfine Interact. 18, 427 (1984).",),
-    "ProtonDipole": ("P. F. Meier, Hyperfine Interact. 18, 427 (1984).",),
-    "ElectronDipole": ("P. F. Meier, Hyperfine Interact. 18, 427 (1984).",),
+    "FmuF_Linear": _FMUF_BASE_REFERENCES,
+    "FmuF_General": _FMUF_BASE_REFERENCES,
+    "DynamicFmuF": _FMUF_BASE_REFERENCES + (_HAYANO_1979_REFERENCE,),
+    "FmuF_Triangle": _FMUF_BASE_REFERENCES
+    + ("J. M. Wilkinson and S. J. Blundell, Phys. Rev. Lett. 125, 087201 (2020).",),
+    "DipolarPairField": _DIPOLAR_PAIR_REFERENCES,
+    "ProtonDipole": _DIPOLAR_PAIR_REFERENCES,
+    "ElectronDipole": _DIPOLAR_PAIR_REFERENCES,
     "DipolarSpinJ": (
         "M. Celio and P. F. Meier, Hyperfine Interact. 18, 435 (1984).",
         "O. Hartmann, Phys. Rev. Lett. 39, 832 (1977).",
@@ -711,8 +740,7 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
 
 PARAMETER_MODEL_REFERENCES: dict[str, tuple[str, ...]] = {
     "MuRepolarisation": (
-        "S. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, "
-        "Muon Spectroscopy: An Introduction (Oxford University Press, Oxford, 2022).",
+        _BLUNDELL_INTRO_REFERENCE,
         "B. D. Patterson, Rev. Mod. Phys. 60, 69 (1988).",
     ),
     "Redfield": (
@@ -722,26 +750,22 @@ PARAMETER_MODEL_REFERENCES: dict[str, tuple[str, ...]] = {
     "GaussianLCR": ("S. R. Kreitzman et al., Phys. Rev. Lett. 56, 181 (1986).",),
     "LorentzianLCR": ("S. R. Kreitzman et al., Phys. Rev. Lett. 56, 181 (1986).",),
     "LorentzianLCRPair": ("S. R. Kreitzman et al., Phys. Rev. Lett. 56, 181 (1986).",),
-    "DiffusionLF_1D": ("F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",),
-    "DiffusionLF_2D": ("F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",),
-    "DiffusionLF_3D": ("F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",),
-    "BallisticLF_1D": (
-        "F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",
-        "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
+    "DiffusionLF_1D": (_PRATT_2023_REFERENCE,),
+    "DiffusionLF_2D": (
+        _PRATT_2023_REFERENCE,
+        "F. L. Pratt, F. Lang, W. Steinhardt, S. Haravifard, and S. J. Blundell, "
+        "Phys. Rev. B 106, L060401 (2022).",
+        "H. C. H. Wu et al., Phys. Rev. Lett. 135, 046704 (2025).",
     ),
-    "BallisticLF_2D": (
-        "F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",
-        "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
-    ),
-    "BallisticLF_3D": (
-        "F. L. Pratt, J. Phys.: Conf. Ser. 2462, 012038 (2023).",
-        "B. M. Huddart et al., Phys. Rev. B 103, L060405 (2021).",
-    ),
+    "DiffusionLF_3D": (_PRATT_2023_REFERENCE,),
+    "BallisticLF_1D": _BALLISTIC_LF_REFERENCES,
+    "BallisticLF_2D": _BALLISTIC_LF_REFERENCES,
+    "BallisticLF_3D": _BALLISTIC_LF_REFERENCES,
     "RFResonanceMuP": (
         "I. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker, "
         "J. Phys. Chem. B 117, 13614 (2013).",
         "E. Roduner, The Positive Muon as a Probe in Free Radical Chemistry, "
-        "Lecture Notes in Chemistry Vol. 40 (Springer, Berlin, 1988).",
+        "Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).",
     ),
 }
 
