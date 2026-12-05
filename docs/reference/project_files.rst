@@ -67,7 +67,14 @@ or establish source-content identity.
 
 The **File → Open Project…** chooser defaults to **All files (*)**. Select
 **Asymmetry projects (\*.asymp)** to show only project files. **Save Project As…**
-opens with the project filter selected and adds ``.asymp`` if needed.
+opens with the project filter selected and adds ``.asymp`` if needed. You can
+also open one or more saved projects directly from the command line with
+``asymmetry-gui project.asymp`` (or ``asymmetry-gui first.asymp second.asymp``).
+Missing, directory, or unreadable command-line paths exit with status ``1``
+before opening a window or activating a running instance; existing readable
+files with malformed project content or measurement data go through the same
+**Could Not Open Project** check below. If a project is already open in a tab,
+opening it focuses that tab instead of creating a duplicate.
 
 The **Opening Project** dialog displays **Checking project…** and offers
 **Cancel**. Rejection shows **Could Not Open Project**, followed by

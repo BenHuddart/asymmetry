@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Open one or more saved `.asymp` projects directly from the command line via
+  `asymmetry-gui [project.asymp ...]`, forwarding paths to a running window and
+  focusing any already-open tab.
+
 - Move multi-series and multi-parameter trend legends into a compact wrapping strip
   above the **Parameters** plot so overlaid plots keep full width at default dock width.
 

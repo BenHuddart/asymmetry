@@ -82,8 +82,10 @@ Save and reopen the analysis
 #. Choose **File → Save Project**, enter ``first_analysis.asymp``, and wait
    for saving to finish.
 #. Close the project tab. Choose **File → Open Project…** and select
-   ``first_analysis.asymp``. Select run **76935** if needed and check that
-   **Saved fits** in the **Single** tab lists ``StaticGKT_ZF + Constant``.
+   ``first_analysis.asymp`` (or reopen it from the command line with
+   ``asymmetry-gui first_analysis.asymp``). Select run **76935** if needed and
+   check that **Saved fits** in the **Single** tab lists
+   ``StaticGKT_ZF + Constant``.
 
 The project records the analysis settings and fit and refers to the original
 NeXus file for detector counts. Keep ``ARGUS00076935.nxs`` with the project
