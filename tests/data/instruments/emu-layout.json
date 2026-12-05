@@ -870,7 +870,13 @@
           "row_label": null
         }
       ],
-      "beam": null
+      "beam": {
+        "screen": [
+          0.0,
+          0.0
+        ],
+        "toward": 1.0
+      }
     },
     {
       "name": "Backward",
@@ -1740,7 +1746,13 @@
           "row_label": null
         }
       ],
-      "beam": null
+      "beam": {
+        "screen": [
+          0.0,
+          0.0
+        ],
+        "toward": 1.0
+      }
     }
   ],
   "presets": {

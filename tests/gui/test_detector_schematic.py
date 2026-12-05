@@ -519,9 +519,10 @@ class TestWedgeLabelFloor:
     @staticmethod
     def _detector_label_texts(widget):
         """Return every rendered wedge-label text artist across all axes."""
+        beam_artists = {artist for artist, _ in widget._beam_artists}
         texts = []
         for ax in widget._axes:
-            texts.extend(ax.texts)
+            texts.extend(t for t in ax.texts if t not in beam_artists)
         return texts
 
     def test_hifi_32_sector_ring_labels_meet_raised_floor(self, qapp):
@@ -542,7 +543,7 @@ class TestWedgeLabelFloor:
         assert n_sectors > 24
         texts = {t.get_text() for t in self._detector_label_texts(widget)}
         # Every detector shows as a bare numeric id; nothing longer slipped in.
-        assert all(t.isdigit() for t in texts)
+        assert texts == {str(i) for i in range(1, 65)}
 
     def test_emu_sparse_ring_keeps_higher_fontsize(self, qapp):
         """EMU (16 sectors) is well under the dense-ring threshold and keeps

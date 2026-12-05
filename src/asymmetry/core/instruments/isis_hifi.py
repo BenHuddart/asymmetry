@@ -1,6 +1,13 @@
 """ISIS HiFi: manual detector memberships with a dimensionless two-bank schematic."""
 
-from asymmetry.core.instruments.geometry import Circular, Occurrence, View, Wedge
+from asymmetry.core.instruments.geometry import (
+    BeamDirection,
+    Circular,
+    Occurrence,
+    View,
+    ViewOrientation,
+    Wedge,
+)
 from asymmetry.core.instruments.layout import TRANSVERSE_PROJECTION_TINTS, AsymmetryProjection
 from asymmetry.core.instruments.schema import (
     Acquisition,
@@ -28,7 +35,15 @@ FORWARD = tuple(f"c{number}" for number in range(1, 33))
 BACKWARD = tuple(f"c{number}" for number in range(33, 65))
 
 PROFILE = InstrumentProfile(
-    identity=Identity("isis.hifi", "ISIS", "HiFi", "2", "HiFi", "HiFi"),
+    identity=Identity(
+        "isis.hifi",
+        "ISIS",
+        "HiFi",
+        "3",
+        "HiFi",
+        "HiFi",
+        "HiFi beamline (ISIS muon facility)",
+    ),
     source=Source(
         "pulsed",
         "First source bunch split toward HiFi and EMU; no pulse-response default is inferred.",
@@ -62,12 +77,14 @@ PROFILE = InstrumentProfile(
                             start_angle=start,
                             step_angle=step,
                         ),
+                        orientation=ViewOrientation((1, 0, 0), (0, 1, 0), (0, 0, 1)),
                     )
                     for bank, label, channels, start, step in (
                         ("forward", "Forward", FORWARD, 270.0, 11.25),
                         ("backward", "Backward", BACKWARD, 264.375, -11.25),
                     )
                 ),
+                beam=BeamDirection((0, 0, 1)),
             ),
         ),
     ),
@@ -137,7 +154,7 @@ PROFILE = InstrumentProfile(
             ),
             Reference(
                 "rigi-school-data",
-                "2026 ISIS/PSI Muon School at Rigi Kaltbad data",
+                "WiMDA homepage (ISIS/PSI Muon School at Rigi Kaltbad workshop dataset; runs checked offline)",
                 "https://shadow.nd.rl.ac.uk/wimda/",
             ),
             Reference(
@@ -150,16 +167,16 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "identity",
                 EvidenceStatus.SOURCE,
-                "Instrument identity only; beamline is unknown and no dated hardware certification is asserted.",
-                "hifi-guide",
-                "Section 7.1, pp.30–31",
+                "HiFi beamline branching from the ISIS muon facility (first source bunch split with EMU; see also hifi-guide Section 7.1, pp. 30–31); no dated hardware certification is asserted.",
+                "musr-guide",
+                "Section 2.4, p. 7; Fig. 4, p. 8",
             ),
             Evidence(
                 "source",
                 EvidenceStatus.SOURCE,
                 "Pulsed source/bunch routing only; no effective analysis pulse width is inferred.",
                 "musr-guide",
-                "Section 2.4, p.7",
+                "Section 2.4, p. 7",
             ),
             Evidence(
                 "recognition",
@@ -171,14 +188,14 @@ PROFILE = InstrumentProfile(
                 EvidenceStatus.SOURCE,
                 "Two disc banks, each with 32 elements; no numerical dimensions or acceptance weights are declared.",
                 "hifi-guide",
-                "Section 7.1, p.30",
+                "Section 7.1, p. 30",
             ),
             Evidence(
                 "physical.elements",
                 EvidenceStatus.SOURCE,
                 "Numbered elements and bank affiliations follow the guide; acquired-channel wiring is separately unverified.",
                 "hifi-guide",
-                "Section 7.1, p.30, detector diagrams",
+                "Section 7.1, p. 30, detector diagrams",
             ),
             Evidence(
                 "acquisition.nexus64",
@@ -188,30 +205,30 @@ PROFILE = InstrumentProfile(
             Evidence(
                 "view.nexus64.forward",
                 EvidenceStatus.SCHEMATIC,
-                "Numbering follows the guide's upstream-looking diagram; normalized hole/outer radii are drawing choices, not measured dimensions.",
+                "Numbering follows the guide's upstream-looking diagram; normalised hole/outer radii are drawing choices, not measured dimensions.",
                 "hifi-guide",
-                "Section 7.1, p.30, detector diagrams",
+                "Section 7.1, p. 30, detector diagrams",
             ),
             Evidence(
                 "view.nexus64.backward",
                 EvidenceStatus.INFERRED,
-                "Half-sector angular offset is inferred from the detector diagram, not angular metrology. Normalized radii remain schematic.",
+                "Half-sector angular offset is inferred from the detector diagram, not angular metrology. Normalised radii remain schematic.",
                 "hifi-guide",
-                "Section 7.1, p.30, detector diagrams",
+                "Section 7.1, p. 30, detector diagrams",
             ),
             Evidence(
                 "preset.nexus64.Longitudinal",
                 EvidenceStatus.SOURCE,
                 "Manual forward/backward bank sums; the balance coefficient remains experiment-specific.",
                 "hifi-guide",
-                "Section 7.1, pp.30–31",
+                "Section 7.1, pp. 30–31",
             ),
             Evidence(
                 "preset.nexus64.Transverse (Vector)",
                 EvidenceStatus.SOURCE,
                 "Only RF group memberships and their intentional shared boundary elements are source-backed. The combined two-projection presentation and initial alpha=1 are Asymmetry conventions, not timing or vector-sensitivity calibration.",
                 "hifi-guide",
-                "Section 7.1, pp.30–31",
+                "Section 7.1, pp. 30–31",
             ),
             Evidence(
                 "quirks",
@@ -227,5 +244,5 @@ PROFILE = InstrumentProfile(
             ),
         ),
     ),
-    review=Review("2", "Profile definition, schematic, and legacy NeXus grouping."),
+    review=Review("3", "Profile definition, schematic, and legacy NeXus grouping."),
 )

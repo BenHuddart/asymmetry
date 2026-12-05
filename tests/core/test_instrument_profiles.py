@@ -368,6 +368,17 @@ def test_gps_paper_sign_and_configuration_limits_are_independent_anchors(acquisi
     # Figure2/TableI distinguish hardware and acquired roads, not independent counts.
     assert len(GPS.detectors.elements) == 12
     assert all("independent" in channel.relationship for channel in config.channels)
+    for channel in config.channels:
+        if channel.key == "F":
+            assert "Fcenter" in channel.relationship
+            assert "Mobile" not in channel.relationship
+        elif channel.key in {"R", "L", "M"}:
+            assert "Mobile" in channel.relationship
+            assert "Fcenter" not in channel.relationship
+        else:
+            assert "Fcenter" not in channel.relationship
+            assert "Mobile" not in channel.relationship
+    assert GPS.identity.revision == GPS.review.revision == "2"
 
 
 @pytest.mark.parametrize("profile", (LTF, GPD, DOLLY, ALC, LEM))
@@ -378,6 +389,75 @@ def test_psi_metadata_only_identities_preserve_generic_unknown_geometry(profile)
     assert layout.name == "Generic"
     assert len(layout.active_segments) == 5
     assert layout.presets == {}
+    quirks_evidence = next(e for e in profile.sources.evidence if e.fact == "quirks")
+    assert len({profile.source.description, *profile.quirks, quirks_evidence.detail}) == 3
+
+
+def test_all_bundled_profiles_have_zero_unused_references_and_english_psi_links():
+    from asymmetry.core.instruments.catalog import PROFILES
+
+    for profile in PROFILES:
+        refs = {ref.key for ref in profile.sources.references}
+        used = {e.reference for e in profile.sources.evidence if e.reference is not None}
+        assert refs == used, f"Unused references in {profile.identity.key}: {refs - used}"
+        for ref in profile.sources.references:
+            assert "/de/smus/" not in ref.url
+    assert any(ref.url == "https://www.psi.ch/en/smus/lem" for ref in LEM.sources.references)
+
+
+def test_isis_profiles_declare_source_backed_beamlines_3d_orientation_and_musr_90_deg_rotation():
+    from asymmetry.core.instruments.geometry import BeamDirection, ViewOrientation
+    from asymmetry.core.instruments.isis_hifi import PROFILE as HIFI
+    from asymmetry.core.instruments.isis_musr import PROFILE as MUSR
+
+    expected_beamlines = {
+        PROFILE: "EMU beamline (ISIS European Muon Facility)",
+        HIFI: "HiFi beamline (ISIS muon facility)",
+        MUSR: "MuSR beamline (ISIS muon facility)",
+    }
+    for profile, beamline in expected_beamlines.items():
+        assert profile.identity.beamline == beamline
+        assert profile.identity.revision == profile.review.revision == "3"
+        config = profile.detectors.acquisitions[0]
+        assert config.beam == BeamDirection((0, 0, 1))
+        assert all(
+            view.orientation == ViewOrientation((1, 0, 0), (0, 1, 0), (0, 0, 1))
+            for view in config.views
+        )
+        assert all("Viewed from downstream looking upstream" in v.convention for v in config.views)
+    emu_identity = next(e for e in PROFILE.sources.evidence if e.fact == "identity")
+    assert (emu_identity.reference, emu_identity.locator) == (
+        "emu-guide",
+        "Section 1.1, Fig. 1, p. 5",
+    )
+    hifi_identity = next(e for e in HIFI.sources.evidence if e.fact == "identity")
+    assert (hifi_identity.reference, hifi_identity.locator) == (
+        "musr-guide",
+        "Section 2.4, p. 7; Fig. 4, p. 8",
+    )
+    musr_identity = next(e for e in MUSR.sources.evidence if e.fact == "identity")
+    assert musr_identity.reference == "musr-page"
+    musr_banks = next(e for e in MUSR.sources.evidence if e.fact == "physical.banks")
+    assert (musr_banks.reference, musr_banks.locator) == (
+        "musr-guide",
+        "Section 2.1–2.2, Fig. 1, p. 5; Section 2.6.1, p. 12; Fig. 9, p. 13",
+    )
+    musr_views = MUSR.detectors.acquisitions[0].views
+    assert [v.label for v in musr_views] == ["Backward (LF ref)", "Forward (LF ref)"]
+    musr_convention = musr_views[0].convention
+    assert "downstream (Backward, 1–32) and upstream (Forward, 33–64)" in musr_convention
+    assert "90°" in musr_convention
+    assert "Top = 17–24, 49–56 and Bottom = 1–8, 33–40 remain invariant" in musr_convention
+    assert "Fwd-Back" in musr_convention
+    assert "Top-Bottom" in musr_convention
+    assert "no Left-Right preset" in musr_convention
+
+
+def test_gps_preset_evidence_rejects_unknown_preset_with_invariant_error():
+    from asymmetry.core.instruments.psi_gps import _gps_preset_evidence
+
+    with pytest.raises(ValueError, match="missing an explicit Evidence description"):
+        _gps_preset_evidence("Unknown preset")
 
 
 @pytest.mark.parametrize(

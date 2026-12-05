@@ -673,7 +673,7 @@
     "tests/core/test_global_fit_wizard_partition.py": 1134,
     "tests/core/test_grouped_time_domain_fitting.py": 1382,
     "tests/core/test_grouping_profiles.py": 1550,
-    "tests/core/test_instrument.py": 1674,
+    "tests/core/test_instrument.py": 1566,
     "tests/core/test_knight_analysis.py": 1707,
     "tests/core/test_parameter_models.py": 2097,
     "tests/core/test_wizard_damped_seeding.py": 1520,

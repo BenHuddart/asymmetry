@@ -98,7 +98,8 @@ PRESETS = (
 PROFILE = InstrumentProfile(
     identity=Identity("psi.flame", "PSI", "FLAME", "1", "FLAME", "FLAME", "piM3.3"),
     source=Source(
-        "continuous", "Continuous muon source; spin rotation, field and timing remain run-specific."
+        "continuous",
+        "Continuous muon source; spin rotation, field, and timing remain run-specific.",
     ),
     recognition=Recognition(("FLAME",), ("flame",)),
     detectors=Detectors(
@@ -172,7 +173,7 @@ PROFILE = InstrumentProfile(
                 Evidence(
                     f"view.eight_channel.{view.key}",
                     EvidenceStatus.SCHEMATIC,
-                    "Dimensionless schematic; coordinates, rotations and any direction arrows are drawing conventions, not measured detector dimensions or run settings.",
+                    "Dimensionless schematic; coordinates, rotations, and any direction arrows are drawing conventions, not measured detector dimensions or run settings.",
                 )
                 for view in ACQUISITION.views
             ),

@@ -13,7 +13,8 @@ from ._base import Scenario, register
 class MuSRTransverseLayoutScenario(Scenario):
     name = "musr_transverse_layout"
     description = (
-        "MuSR transverse Top-Bottom and Fwd-Back projections in the Detector Layout editor."
+        "MuSR transverse Top-Bottom and Fwd-Back projections in the Detector Layout "
+        "editor on the Backward (LF ref) and Forward (LF ref) reference rings."
     )
     size = (1100, 640)
 

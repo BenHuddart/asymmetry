@@ -57,7 +57,7 @@ def test_absent_grouping_uses_only_the_documented_longitudinal_preset(tmp_path, 
     provenance = {
         "origin": "profile",
         "profile_key": "isis.musr",
-        "profile_revision": "2",
+        "profile_revision": "3",
         "acquisition": "nexus64",
     }
     assert dataset.run.grouping["grouping_provenance"] == provenance
@@ -374,7 +374,7 @@ def test_v1_zero_declaration_applies_verified_longitudinal_preset(
     assert provenance == {
         "origin": "profile",
         "profile_key": profile_key,
-        "profile_revision": "2",
+        "profile_revision": "3",
         "acquisition": acquisition,
         "fallback_reason": "nexus_v1_all_zero",
     }

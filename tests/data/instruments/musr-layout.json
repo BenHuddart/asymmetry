@@ -3,7 +3,7 @@
   "n_detectors": 64,
   "banks": [
     {
-      "name": "Backward",
+      "name": "Backward (LF ref)",
       "segments": [
         {
           "detector_id": 1,
@@ -582,10 +582,16 @@
           "row_label": null
         }
       ],
-      "beam": null
+      "beam": {
+        "screen": [
+          0.0,
+          0.0
+        ],
+        "toward": 1.0
+      }
     },
     {
-      "name": "Forward",
+      "name": "Forward (LF ref)",
       "segments": [
         {
           "detector_id": 33,
@@ -1164,7 +1170,13 @@
           "row_label": null
         }
       ],
-      "beam": null
+      "beam": {
+        "screen": [
+          0.0,
+          0.0
+        ],
+        "toward": 1.0
+      }
     }
   ],
   "presets": {

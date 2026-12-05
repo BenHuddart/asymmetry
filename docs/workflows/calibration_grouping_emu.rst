@@ -237,8 +237,10 @@ rings of segments:
    The Detector Layout editor on EMU's **Longitudinal** preset — the two-group
    forward/backward split this exercise uses. The preset dropdown seeds the
    arrangement; clicking a segment toggles its membership in the active group.
-   (Shown here on EMU for its longitudinal geometry; the grouping window above
-   is the same editor reached from any loaded instrument.)
+   The ``⊙ Beam`` cue below each ring indicates the muon beam directed out of
+   the screen (viewed from downstream looking upstream), separate from group
+   signs. (Shown here on EMU for its longitudinal geometry; the grouping window
+   above is the same editor reached from any loaded instrument.)
 
 
 - **Click a segment to toggle** its membership in the active group.

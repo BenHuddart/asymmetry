@@ -65,7 +65,8 @@ Update documentation for any new features:
    .. code-block:: bash
 
       python3 tools/harness.py docs --mode source
-      open docs/_build/html/index.html
+      open docs/_build/html/index.html      # macOS
+      xdg-open docs/_build/html/index.html  # Linux
 
 Source mode runs offline without example data or screenshot capture.
 Registered missing screenshots appear as **Optional generated screenshot** notices.
@@ -103,44 +104,8 @@ whole issue uses ``Closes #n``.
 findings, and supporting evidence. Choose **Do not name me** to withhold consent
 for naming you in the published review record. The issue and GitHub account remain
 public; a maintainer can file on a reviewer's behalf. Consent can be changed by
-commenting.
-
-For issues filed through the CLI or API, use the form's field labels as
-third-level headings, in order.
-
-.. _issue-status-and-monitoring:
-
-Issue status and monitoring
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Keep an issue open with ``monitoring`` when its mitigation has shipped, further
-implementation is not currently justified, and defined evidence or recurrence
-will determine the next action. This status preserves the remaining uncertainty;
-it does not claim that the underlying cause is understood. Use ``deferred`` for
-work deliberately postponed. Keep scope and severity labels alongside the status.
-
-Before applying ``monitoring``, record these points in the issue:
-
-* The remaining uncertainty, shipped mitigation and supporting PR or commit.
-* A named owner responsible for reviewing new evidence.
-* The evidence source, including relevant CI runs, jobs and retained diagnostics.
-* The escalation trigger and next review point.
-* The closure criterion, including any residual uncertainty requiring an explicit
-  maintainer decision.
-
-Review monitoring issues before each release and when their escalation trigger
-occurs. Inspect CI incidents promptly and preserve required findings before
-diagnostic artifacts expire. Record failed attempts and successful retries;
-a successful retry does not erase the failure or establish its cause.
-
-Remove ``monitoring`` and resume active investigation when the trigger occurs
-or new evidence justifies implementation. Remove ``deferred`` when postponed
-work resumes. Keep these statuses distinct. An active-work search can exclude
-both with ``is:issue is:open -label:monitoring -label:deferred``.
-
-Close a monitoring issue only when its recorded criterion is met or the
-maintainer explicitly accepts the remaining uncertainty. State what the evidence
-establishes and what remains unknown. Inactivity alone is not a closure criterion.
+commenting. See :ref:`reviewing-an-instrument-page` for a step-by-step
+spectrometer review checklist.
 
 Code of Conduct
 ---------------
@@ -160,6 +125,48 @@ current.
 
 Instrument definitions
 ----------------------
+
+.. _reviewing-an-instrument-page:
+
+Reviewing an instrument page
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+You do **not** need Python, Git, or a local checkout to review an ISIS or PSI
+spectrometer definition. Every bundled profile publishes a review page under
+:doc:`reference/instruments/index` with its diagrams, numbering worksheets,
+grouping presets, and source evidence.
+
+1. Open your spectrometer's page under :doc:`reference/instruments/index` and
+   note the **Profile** key and **revision** at the top (for example,
+   ``isis.musr``, revision ``3``).
+2. Check **Beamline**, **Source**, **Recognition**, and **Physical structure**
+   against your instrument manual or current hardware. Flag any item marked
+   ``(unverified)`` or ``Unverified`` that you can confirm or correct.
+3. If the page states *No acquisition map or geometry is declared* (metadata-only
+   profiles such as PSI ``ALC``, ``DOLLY``, ``GPD``, ``LEM``, and ``LTF``), skip
+   steps 4–5 and jump straight to step 6; otherwise inspect the **Full-size
+   labelled diagram (SVG)** for viewing direction (upstream versus downstream, or
+   top and side orientation), the **Beam** cue, channel numbering direction, and
+   the default preset colour legend.
+4. For profiles with a declared acquisition, if histogram numbers, readout
+   labels, or physical detector affiliations need correction, download the
+   **Blank numbering diagram (SVG)** and the **Editable numbering table (CSV)**
+   from the page. Annotate the blank SVG or fill in the CSV columns
+   (``Readout label``, ``Histogram ordinal``, and
+   ``Physical association / detector label(s), if known``) in any spreadsheet
+   editor; slot IDs identify acquired channels independently of view order.
+5. For profiles with a declared acquisition, check each **Grouping preset**
+   (forward/backward leg signs, quadrant or bank memberships, and transverse or
+   spin-rotated projections) and **File conventions and defaults**.
+6. Submit your findings through the `Instrument review form
+   <https://github.com/BenHuddart/Asymmetry/issues/new?template=instrument-review.yml>`_
+   on GitHub and attach any edited SVG or CSV files, or cite the manual by
+   title, version, and page. Choose **Do not name me** or **Publish the name and
+   affiliation supplied below** under **Credit**; a maintainer can also file the
+   review on your behalf.
+
+Authoring a profile in Python
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A profile is the reviewable authority for instrument assumptions. Add one frozen
 ``InstrumentProfile`` in a facility-qualified module under
@@ -267,3 +274,49 @@ scientific conventions, and controls for unknown or conflicting evidence. Use
 existing schema, geometry, readout, and generated-doc tests for the shared
 contract. Source-profile updates preserve recorded scientific choices; introducing
 new defaults requires its own scientific decision and replay controls.
+
+.. _issue-status-and-monitoring:
+
+Maintainer issue triage and monitoring
+--------------------------------------
+
+The rules below apply to maintainers managing issues and automated GitHub
+workflows rather than to scientific reviewers filing an **Instrument review**.
+
+.. dropdown:: CLI/API filing conventions and monitoring-label policy
+
+   For issues filed through the CLI or API, use the form's field labels as
+   third-level headings, in order.
+
+   Keep an issue open with ``monitoring`` when its mitigation has shipped,
+   further implementation is not currently justified, and defined evidence or
+   recurrence will determine the next action. This status preserves the
+   remaining uncertainty; it does not claim that the underlying cause is
+   understood. Use ``deferred`` for work deliberately postponed. Keep scope and
+   severity labels alongside the status.
+
+   Before applying ``monitoring``, record these points in the issue:
+
+   * The remaining uncertainty, shipped mitigation, and supporting PR or commit.
+   * A named owner responsible for reviewing new evidence.
+   * The evidence source, including relevant CI runs, jobs, and retained
+     diagnostics.
+   * The escalation trigger and next review point.
+   * The closure criterion, including any residual uncertainty requiring an
+     explicit maintainer decision.
+
+   Review monitoring issues before each release and when their escalation
+   trigger occurs. Inspect CI incidents promptly and preserve required findings
+   before diagnostic artifacts expire. Record failed attempts and successful
+   retries; a successful retry does not erase the failure or establish its
+   cause.
+
+   Remove ``monitoring`` and resume active investigation when the trigger occurs
+   or new evidence justifies implementation. Remove ``deferred`` when postponed
+   work resumes. Keep these statuses distinct. An active-work search can exclude
+   both with ``is:issue is:open -label:monitoring -label:deferred``.
+
+   Close a monitoring issue only when its recorded criterion is met or the
+   maintainer explicitly accepts the remaining uncertainty. State what the
+   evidence establishes and what remains unknown. Inactivity alone is not a
+   closure criterion.
