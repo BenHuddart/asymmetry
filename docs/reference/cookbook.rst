@@ -297,6 +297,7 @@ sharing the physics parameters across the dataset's detector groups:
    import numpy as np
 
    def tf_gaussian(t, sigma, frequency, phase=0.0):
+       # Second-moment width σ here: exp(-σ²t²/2); built-in Gaussian uses exp(-(σ_G t)²) with σ_G = σ/√2.
        return np.exp(-0.5 * (sigma * t) ** 2) * np.cos(2 * np.pi * frequency * t + phase)
 
    seed = {g.group_id: ParameterSet([
@@ -313,8 +314,9 @@ sharing the physics parameters across the dataset's detector groups:
        global_params=["sigma", "frequency"],        # shared across groups
        local_params=list(GROUP_NUISANCE_PARAMS),    # per-group nuisance
        initial_params=seed,
+       cost="gaussian",                             # matches lifetime_corrected=True; use lifetime_corrected=False for Poisson
    )
-   print(result.global_parameters["sigma"].value)
+   print(result.shared_parameters["sigma"].value)
 
 See :doc:`grouped_time_domain_fitting`.
 
@@ -352,7 +354,7 @@ and keeping others local, with
        return p["amp"] * np.exp(-p["lambda"] * np.asarray(t, dtype=float))
 
    seed = ParameterSet([
-       Parameter("amp", value=0.2, min=0.0, max=1.0),
+       Parameter("amp", value=20.0, min=0.0, max=100.0),
        Parameter("lambda", value=0.5, min=0.0, max=10.0),
    ])
 
@@ -478,9 +480,9 @@ real BiSCCO run). Let the frequency float:
 
    params = ParameterSet([
        Parameter("A_1", value=9.0),
-       Parameter("frequency_1", value=float(gauss_to_mhz(ds.field)), fixed=False),  # float it
-       Parameter("phase_1", value=0.0),
-       Parameter("sigma_1", value=1.0, min=0.0),
+       Parameter("frequency", value=float(gauss_to_mhz(ds.field)), fixed=False),  # float it
+       Parameter("phase", value=0.0),
+       Parameter("sigma", value=1.0, min=0.0),
        Parameter("A_bg", value=ds.asymmetry.mean()),
    ])
    result = FitEngine().fit(ds, model.function, params)

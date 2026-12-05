@@ -48,13 +48,13 @@ Basic usage
    import numpy as np
    from asymmetry.core.fitting import fit_global, Parameter, ParameterSet
 
-   # A normalized asymmetry/polarization model f(t, **params).
+   # An asymmetry model f(t, **params) on the percent scale.
    def model(t, **p):
        return p["amp"] * np.exp(-p["lambda"] * np.asarray(t, dtype=float))
 
    # One seed structure, broadcast to every dataset.
    seed = ParameterSet([
-       Parameter(name="amp", value=0.2, min=0.0, max=1.0),
+       Parameter(name="amp", value=20.0, min=0.0, max=100.0),
        Parameter(name="lambda", value=0.5, min=0.0, max=10.0),
    ])
 
@@ -109,7 +109,7 @@ those mangled names, not ``A``:
    # broadcast set).
    seeds = {
        b_l: ParameterSet([
-           Parameter("A_1", value=0.20, min=0.0, max=1.0),   # local, free
+           Parameter("A_1", value=20.0, min=0.0, max=100.0),  # local, free (%)
            Parameter("Delta", value=0.25, min=0.0, max=5.0),  # global
            Parameter("nu", value=0.4, min=0.0, max=20.0),     # global
            Parameter("B_L", value=b_l, fixed=True),           # local, fixed per field
@@ -281,10 +281,14 @@ fitted and with which statistic:
   workflow.
 * **Count-domain** (:func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_series`,
   :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`) — the Cash/Poisson
-  statistic on lifetime-corrected grouped detector counts. This is the
-  statistically faithful choice when counts are low, where the √N-Gaussian weight
-  used in the asymmetry domain biases the fit. It requires the detector
-  histograms, grouping, and the per-group nuisance block.
+  statistic on raw grouped detector counts (``lifetime_corrected=False``), or
+  Gaussian weighted least squares on lifetime-corrected counts
+  (``lifetime_corrected=True``) using each group's propagated errors
+  (``sqrt(N) * exp(t / τ_μ)`` for raw counts, or retained variance when
+  available). The Poisson route is the statistically faithful choice when
+  counts are low, where the √N-Gaussian weight used in the asymmetry domain
+  biases the fit. It requires the detector histograms, grouping, and the
+  per-group nuisance block.
 
 In short: use ``fit_global`` for the standard asymmetry-domain convenience
 workflow; prefer the count-domain path for low-count data where Poisson

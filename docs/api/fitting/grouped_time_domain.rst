@@ -18,6 +18,8 @@ Grouped time-domain fitting
 
 .. autofunction:: asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain
 
+.. autofunction:: asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract
+
 
 .. py:data:: GROUP_NUISANCE_PARAMS
    :module: asymmetry.core.fitting.grouped_time_domain

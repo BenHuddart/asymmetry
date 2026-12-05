@@ -108,7 +108,7 @@ Parameters
 Name            Symbol              Unit       Description
 ==============  ==================  =========  ===================================================
 ``A``           :math:`A`           MHz        Coupling amplitude (numerically equal to μs⁻¹).
-``D_nD``        :math:`D_{nD}`      μs⁻¹       In-plane / in-chain diffusion rate.
+``D_2D``        :math:`D_{nD}`      μs⁻¹       In-plane / in-chain diffusion rate (parameter name is ``D_2D`` in 1D, 2D, and 3D).
 ``D_perp``      :math:`D_\perp`     μs⁻¹       Perpendicular diffusion rate.
 ``B_LF``        :math:`B_{LF}`      G          Longitudinal field (independent variable).
 ==============  ==================  =========  ===================================================
@@ -206,7 +206,7 @@ evaluation is
    b_lf = np.linspace(10.0, 3000.0, 60)  # Gauss
 
    diff = PARAMETER_MODEL_COMPONENTS["DiffusionLF_2D"]
-   lam_diff = diff.function(b_lf, A=0.8, D_nD=2.0, D_perp=0.0)
+   lam_diff = diff.function(b_lf, A=0.8, D_2D=2.0, D_perp=0.0)
 
    ball = PARAMETER_MODEL_COMPONENTS["BallisticLF_1D"]
    lam_ball = ball.function(b_lf, A=0.8, D_hop=3.0)

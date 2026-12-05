@@ -398,3 +398,72 @@ def test_global_result_uses_checked_observations_when_caller_buffers_change():
     assert shared["c"].value == pytest.approx(3.0, abs=1e-5)
     assert sum(result.chi_squared for result in results.values()) == pytest.approx(8.0, abs=1e-8)
     assert results[1].residuals == pytest.approx(np.full(4, -1.0), abs=1e-5)
+
+
+def test_grouped_time_domain_poisson_rejects_lifetime_corrected_provenance():
+    from asymmetry.core.fitting.composite import CompositeModel
+    from asymmetry.core.fitting.grouped_time_domain import (
+        GROUP_NUISANCE_PARAMS,
+        build_grouped_time_domain_groups,
+        fit_grouped_time_domain,
+        validate_grouped_model_contract,
+    )
+    from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+    from tests.core.test_count_domain_fits import _pulsed_tf_run
+
+    dataset = _pulsed_tf_run(seed=7, total_events=2e6)
+    model = CompositeModel.from_expression("Oscillatory * Exponential")
+    validate_grouped_model_contract(model, model_values={"A_1": 1.0}, fixed_params={"A_1"})
+
+    def make_seed(groups):
+        return {
+            g.group_id: ParameterSet(
+                [
+                    Parameter("N0", 5000.0, min=0.0),
+                    Parameter("background", 0.0),
+                    Parameter("amplitude", 0.2, min=0.0),
+                    Parameter("relative_phase", 0.3 if g.group_id == 1 else 0.3 + np.pi),
+                    Parameter("A_1", 1.0, fixed=True),
+                    Parameter("phase", 0.0, fixed=True),
+                    Parameter("frequency", 1.5, min=0.0),
+                    Parameter("Lambda", 0.05, min=0.0),
+                ]
+            )
+            for g in groups
+        }
+
+    # Builder default lifetime_corrected=True is rejected by Poisson provenance check
+    # and accepted by Gaussian weighting.
+    lc_groups = build_grouped_time_domain_groups(dataset, t_min=0.1, t_max=6.0)
+    with pytest.raises(FitInputError, match="lifetime-corrected"):
+        fit_grouped_time_domain(
+            lc_groups,
+            model.function,
+            global_params=["frequency", "Lambda"],
+            local_params=list(GROUP_NUISANCE_PARAMS),
+            initial_params=make_seed(lc_groups),
+            cost="poisson",
+        )
+    gauss_res = fit_grouped_time_domain(
+        lc_groups,
+        model.function,
+        global_params=["frequency", "Lambda"],
+        local_params=list(GROUP_NUISANCE_PARAMS),
+        initial_params=make_seed(lc_groups),
+        cost="gaussian",
+    )
+    assert gauss_res.success, gauss_res.message
+
+    # lifetime_corrected=False works with default cost="poisson".
+    raw_groups = build_grouped_time_domain_groups(
+        dataset, t_min=0.1, t_max=6.0, lifetime_corrected=False
+    )
+    poisson_res = fit_grouped_time_domain(
+        raw_groups,
+        model.function,
+        global_params=["frequency", "Lambda"],
+        local_params=list(GROUP_NUISANCE_PARAMS),
+        initial_params=make_seed(raw_groups),
+    )
+    assert poisson_res.success, poisson_res.message
+    assert poisson_res.shared_parameters["frequency"].value == pytest.approx(1.5, abs=0.02)

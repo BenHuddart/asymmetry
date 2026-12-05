@@ -1366,18 +1366,15 @@ class FitEngine:
     -------
     ::
 
-        from asymmetry.core.fitting import FitEngine, ParameterSet, Parameter
+        from asymmetry.core.fitting import FitEngine, Parameter, ParameterSet
         from asymmetry.core.fitting.models import MODELS
 
-        engine = FitEngine()
         model = MODELS["ExponentialRelaxation"]
-
-        # Set up parameters
-        params = ParameterSet()
-        params.add(Parameter(name="A0", value=0.2, min=0, max=1))
-        params.add(Parameter(name="lambda", value=0.5, min=0))
-
-        result = engine.fit(dataset, model.function, params)
+        params = ParameterSet([
+            Parameter("A0", value=22.0, min=0.0, max=40.0),
+            Parameter("Lambda", value=0.5, min=0.0),
+        ])
+        result = FitEngine().fit(dataset, model.function, params)
         print(f"χ²ᵣ = {result.reduced_chi_squared:.3f}")
     """
 

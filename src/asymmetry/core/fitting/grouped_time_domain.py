@@ -210,7 +210,11 @@ def build_grouped_time_domain_groups(
     exclude: tuple[float, float] | None = None,
     cancel_check: Callable[[], None] | None = None,
 ) -> list[GroupedTimeDomainGroup]:
-    """Build grouped count domains from one dataset (all included groups)."""
+    """Build grouped count domains from all included groups of one dataset.
+
+    Pass ``lifetime_corrected=False`` for ``cost="poisson"`` (raw counts);
+    the default ``lifetime_corrected=True`` is for ``cost="gaussian"``.
+    """
     run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
     specs = _resolve_group_indices(grouping, groups_raw, included_groups, len(run.histograms))
     if len(specs) < 2:
@@ -317,43 +321,38 @@ def fit_grouped_time_domain(
     cancel_callback: Callable[[], bool] | None = None,
     cost: str = "poisson",
 ) -> GroupedTimeDomainFitResult:
-    """Fit one shared polarization model across several grouped count traces.
+    """Fit one shared polarisation model across grouped count traces.
 
-    The first-slice contract is intentionally strict:
+    Each group is a separate fitting domain modelled by
+    ``N0 * (1 + amplitude * P(t)) + background * exp(t / τ_μ)`` (times
+    ``exp(-t / τ_μ)`` under Poisson). Physics parameters are global or fixed;
+    local parameters come from ``GROUP_NUISANCE_PARAMS``. Composite models follow
+    :func:`validate_grouped_model_contract` (each component amplitude fixed to
+    ``1.0``, physics backgrounds ``0.0``), which fixes component scales rather
+    than normalising additive sums. Per-group ``amplitude`` is a dimensionless
+    scale factor on ``P(t)`` (initial asymmetry fraction when ``P(0) = 1``).
 
-    - each group is a separate fitting domain
-    - model-function parameters may be global or fixed only
-    - local parameters may only come from the group nuisance block
-    - the observed signal is assumed to be lifetime-corrected grouped counts
+    ``cost`` selects the objective and must match how ``groups`` were built:
 
-    ``cost`` selects the fit objective, matching the count-domain modes' convention:
-
-    - ``"poisson"`` (default) — the Cash statistic on the **raw** Poisson
-      counts (built without a lifetime correction; the model is multiplied
-      by ``e^(−t/τ_μ)`` to predict raw counts). This is the statistically
-      faithful objective: at low counts the √N-Gaussian weight biases the fit,
-      and Cash removes that bias. Reported ``chi_squared`` is the Cash value
-      (asymptotically χ²-distributed).
-    - ``"gaussian"`` — √N-weighted least squares on the lifetime-corrected
-      counts, WiMDA's weighting, kept byte-for-byte as the historical baseline.
-      (√N weighting is invariant to the lifetime correction, so this is exactly
-      the pre-cost-factory grouped fit.)
+    - ``"poisson"`` (default) — Cash deviance on raw counts; build inputs with
+      ``build_grouped_time_domain_groups(..., lifetime_corrected=False)``.
+    - ``"gaussian"`` — weighted least squares on lifetime-corrected counts
+      (``lifetime_corrected=True``, the builder default) using each group's
+      propagated errors (``sqrt(N) * exp(t / τ_μ)`` or retained variance).
 
     Parameters
     ----------
     groups
-        Included groups from one active dataset.
+        Included groups from one dataset, matching ``cost``.
     polarization_model_fn
-        Callable returning a normalized polarization-like signal.
+        Callable returning the shared polarisation signal ``P(t)``.
     global_params
-        Shared free parameters across all groups. These may include both
-        physical model parameters and nuisance parameters selected as global.
+        Shared free parameters across all groups (physics or nuisance).
     local_params
-        Per-group free parameters. These are restricted to ``GROUP_NUISANCE_PARAMS``.
+        Per-group free parameters from ``GROUP_NUISANCE_PARAMS``.
     initial_params
-        Parameter sets keyed by ``group_id``. Every set must include the group
-        nuisance parameters and any model parameters referenced by
-        ``global_params``.
+        Mapping ``group_id -> ParameterSet`` covering ``GROUP_NUISANCE_PARAMS``
+        (dimensionless ``amplitude``) and all parameters in ``global_params``.
     """
     if len(groups) < 2:
         raise ValueError("Need at least two groups for grouped time-domain fitting")
