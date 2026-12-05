@@ -7,7 +7,7 @@ import matplotlib lazily and no-op silently on ImportError.
 from __future__ import annotations
 
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.styles.fonts import register_matplotlib_fonts
+from asymmetry.gui.styles.fonts import MONO_FONT_FAMILIES, register_matplotlib_fonts
 
 # ── Data-trace overlay palettes ───────────────────────────────────────────────
 # Okabe-Ito colour-blind-safe qualitative cycle (the named colours live in
@@ -110,7 +110,7 @@ def style_axes(ax: object) -> None:
             # labelfontfamily needs matplotlib >= 3.8; the project supports
             # 3.7, where ticks simply keep the default face. Kept separate so
             # a rejected kwarg cannot abort the styling that follows.
-            ax.tick_params(which="both", labelfontfamily="IBM Plex Mono")  # type: ignore[union-attr]
+            ax.tick_params(which="both", labelfontfamily=list(MONO_FONT_FAMILIES))  # type: ignore[union-attr]
         except (TypeError, ValueError):
             pass
         r, g, b, a = tokens.PLOT_GRID
@@ -225,7 +225,7 @@ def style_legend(legend: object) -> None:
         frame.set_edgecolor(tokens.BORDER)
         frame.set_linewidth(1.0)
         for text in legend.get_texts():  # type: ignore[union-attr]
-            text.set_fontfamily("IBM Plex Mono")
+            text.set_fontfamily(list(MONO_FONT_FAMILIES))
             text.set_fontsize(9)
             text.set_color(tokens.TEXT)
         title = legend.get_title()  # type: ignore[union-attr]
