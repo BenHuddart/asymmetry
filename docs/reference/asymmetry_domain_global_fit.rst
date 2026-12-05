@@ -282,11 +282,13 @@ fitted and with which statistic:
 * **Count-domain** (:func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_series`,
   :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`) — the Cash/Poisson
   statistic on raw grouped detector counts (``lifetime_corrected=False``), or
-  √N-weighted Gaussian least squares on lifetime-corrected counts
-  (``lifetime_corrected=True``). The Poisson route is the statistically
-  faithful choice when counts are low, where the √N-Gaussian weight used in
-  the asymmetry domain biases the fit. It requires the detector histograms,
-  grouping, and the per-group nuisance block.
+  Gaussian weighted least squares on lifetime-corrected counts
+  (``lifetime_corrected=True``) using each group's propagated errors
+  (``sqrt(N) * exp(t / τ_μ)`` for raw counts, or retained variance when
+  available). The Poisson route is the statistically faithful choice when
+  counts are low, where the √N-Gaussian weight used in the asymmetry domain
+  biases the fit. It requires the detector histograms, grouping, and the
+  per-group nuisance block.
 
 In short: use ``fit_global`` for the standard asymmetry-domain convenience
 workflow; prefer the count-domain path for low-count data where Poisson

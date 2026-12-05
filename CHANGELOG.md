@@ -7,10 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Fix crashing and fraction-scaled Python examples across the fitting, cookbook,
-  global-fit, grouped-fit, diffusion/ballistic LF, and installation docs, and
-  clarify grouped count-domain `lifetime_corrected` and unit-normalised model
-  contracts.
+- Fix crashing and fraction-scaled Python examples across the documentation and
+  clarify grouped count-domain objective and model contracts.
 
 - Open one or more saved `.asymp` projects directly from the command line via
   `asymmetry-gui [project.asymp ...]`, forwarding paths to a running window and

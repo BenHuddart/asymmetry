@@ -61,9 +61,9 @@ The fitted count-domain model is
 
 where:
 
-* :math:`P(t)` is the shared unit-normalised physical polarisation function from the chosen fit function. For a :class:`~asymmetry.core.fitting.composite.CompositeModel`, :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract` requires physics amplitudes fixed to ``1.0`` and physics backgrounds fixed to ``0.0`` so the per-group nuisance block owns the count scale and background
+* :math:`P(t)` is the shared physical polarisation function from the chosen fit function. For a :class:`~asymmetry.core.fitting.composite.CompositeModel`, :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract` requires each physics component amplitude fixed to ``1.0`` and physics backgrounds fixed to ``0.0`` so the per-group nuisance block owns the overall count scale and background (this fixes component scales rather than normalising an additive sum to :math:`P(0) = 1`)
 * :math:`N_0` is the group normalisation
-* :math:`A` (nuisance parameter ``amplitude``) is the per-group asymmetry scale as a **dimensionless fraction** (for example ``0.2`` for 20 %), not percent
+* :math:`A` (nuisance parameter ``amplitude``) is a **dimensionless scale factor** on :math:`P(t)` (matching the initial asymmetry fraction — for example ``0.2`` for 20% — when :math:`P(0) = 1`), not percent
 * :math:`B` is the group background term
 * the optional group ``relative_phase`` is added onto the model ``phase`` parameter when the model supports phase
 
@@ -247,8 +247,10 @@ when fitting the builder's default ``lifetime_corrected=True`` traces. The
 fitter never reconstructs raw counts by inverting a lifetime correction.
 Composite models must satisfy
 :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`
-(unit-normalised ``A = 1.0`` fixed, physics backgrounds ``0.0`` fixed), with
-per-group ``amplitude`` seeded as a dimensionless fraction. Poisson inputs
+(each physics component amplitude fixed to ``1.0`` and physics backgrounds fixed
+to ``0.0``, rather than enforcing overall normalisation on additive sums), with
+per-group ``amplitude`` seeded as a dimensionless scale factor on :math:`P(t)`
+(the initial asymmetry fraction when :math:`P(0) = 1`). Poisson inputs
 reject applied deadtime correction; use the raw-count DT₀ model or Gaussian
 weighting as described in :doc:`count_domain_fitting`. Invalid Gaussian errors
 use the shared :doc:`fitting` input requirements. Result cards and completion

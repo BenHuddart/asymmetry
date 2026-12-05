@@ -321,36 +321,38 @@ def fit_grouped_time_domain(
     cancel_callback: Callable[[], bool] | None = None,
     cost: str = "poisson",
 ) -> GroupedTimeDomainFitResult:
-    """Fit one shared unit-normalised polarisation model across grouped counts.
+    """Fit one shared polarisation model across grouped count traces.
 
-    Each group is a separate fitting domain whose model is
-    ``N0 * (1 + amplitude * P(t)) + background * exp(t / τ_μ)`` (multiplied by
-    ``exp(-t / τ_μ)`` under Poisson). Physics parameters may be global or fixed
-    only; local parameters are restricted to ``GROUP_NUISANCE_PARAMS``.
-    Composite models must follow :func:`validate_grouped_model_contract`
-    (physics amplitudes fixed to ``1.0``, physics backgrounds fixed to ``0.0``),
-    while per-group ``amplitude`` is a dimensionless fraction.
+    Each group is a separate fitting domain modelled by
+    ``N0 * (1 + amplitude * P(t)) + background * exp(t / τ_μ)`` (times
+    ``exp(-t / τ_μ)`` under Poisson). Physics parameters are global or fixed;
+    local parameters come from ``GROUP_NUISANCE_PARAMS``. Composite models follow
+    :func:`validate_grouped_model_contract` (each component amplitude fixed to
+    ``1.0``, physics backgrounds ``0.0``), which fixes component scales rather
+    than normalising additive sums. Per-group ``amplitude`` is a dimensionless
+    scale factor on ``P(t)`` (initial asymmetry fraction when ``P(0) = 1``).
 
     ``cost`` selects the objective and must match how ``groups`` were built:
 
     - ``"poisson"`` (default) — Cash deviance on raw counts; build inputs with
       ``build_grouped_time_domain_groups(..., lifetime_corrected=False)``.
-    - ``"gaussian"`` — √N-weighted least squares on lifetime-corrected counts
-      (``lifetime_corrected=True``, the builder default).
+    - ``"gaussian"`` — weighted least squares on lifetime-corrected counts
+      (``lifetime_corrected=True``, the builder default) using each group's
+      propagated errors (``sqrt(N) * exp(t / τ_μ)`` or retained variance).
 
     Parameters
     ----------
     groups
         Included groups from one dataset, matching ``cost``.
     polarization_model_fn
-        Callable returning a unit-normalised polarisation ``P(t)``.
+        Callable returning the shared polarisation signal ``P(t)``.
     global_params
         Shared free parameters across all groups (physics or nuisance).
     local_params
         Per-group free parameters from ``GROUP_NUISANCE_PARAMS``.
     initial_params
         Mapping ``group_id -> ParameterSet`` covering ``GROUP_NUISANCE_PARAMS``
-        (with fractional ``amplitude``) and all parameters in ``global_params``.
+        (dimensionless ``amplitude``) and all parameters in ``global_params``.
     """
     if len(groups) < 2:
         raise ValueError("Need at least two groups for grouped time-domain fitting")

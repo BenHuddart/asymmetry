@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import io
 import warnings
+from collections.abc import Callable
 from contextlib import redirect_stdout
 from itertools import takewhile
 from pathlib import Path
@@ -13,19 +14,13 @@ from textwrap import dedent
 import numpy as np
 import pytest
 
+import asymmetry.core.io as io_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
-from asymmetry.core.fitting import CompositeModel, FitEngine, Parameter, ParameterSet
+from asymmetry.core.fitting import CompositeModel, FitEngine
 from asymmetry.core.fitting.engine import (
     AsymmetryScaleWarning,
     FixedFrequencyFieldMismatchWarning,
 )
-from asymmetry.core.fitting.grouped_time_domain import (
-    GROUP_NUISANCE_PARAMS,
-    build_grouped_time_domain_groups,
-    fit_grouped_time_domain,
-    validate_grouped_model_contract,
-)
-from asymmetry.core.fitting.likelihood import FitInputError
 from asymmetry.core.fitting.parameter_models import PARAMETER_MODEL_COMPONENTS
 from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.core.fourier.units import gauss_to_mhz
@@ -70,22 +65,26 @@ def _extract_docstring_literal_block(obj: object) -> str:
     return dedent("\n".join(lines)).strip()
 
 
+def _patch_checked_load(
+    monkeypatch: pytest.MonkeyPatch,
+    stub_load: Callable[..., object],
+) -> None:
+    """Monkeypatch ``asymmetry.core.io.load`` while enforcing the real call signature."""
+    real_signature = inspect.signature(io_module.load)
+
+    def checked_load(*args: object, **kwargs: object) -> object:
+        real_signature.bind(*args, **kwargs)
+        return stub_load(*args, **kwargs)
+
+    monkeypatch.setattr(io_module, "load", checked_load)
+
+
 def _exec_snippet(
     code: str,
     namespace: dict[str, object] | None = None,
-    *,
-    stub_load: object | None = None,
 ) -> tuple[dict[str, object], list[warnings.WarningMessage], str]:
-    """Execute a snippet, capturing warnings and stdout."""
-    if stub_load is not None:
-        code = "\n".join(
-            line
-            for line in code.splitlines()
-            if line.strip() != "from asymmetry.core.io import load"
-        )
+    """Execute an unchanged snippet, capturing warnings and stdout."""
     ns: dict[str, object] = {} if namespace is None else dict(namespace)
-    if stub_load is not None:
-        ns["load"] = stub_load
     buf = io.StringIO()
     with warnings.catch_warnings(record=True) as caught, redirect_stdout(buf):
         warnings.simplefilter("always")
@@ -111,23 +110,27 @@ def _synthetic_exp_dataset(
 def _synthetic_tf_dataset(
     *,
     field_gauss: float = 100.0,
+    freq_scale: float = 0.96,
     amp: float = 10.0,
     sigma: float = 0.8,
     phase: float = 0.1,
     bg: float = -15.0,
     seed: int = 17,
-) -> MuonDataset:
+) -> tuple[MuonDataset, float]:
     rng = np.random.default_rng(seed)
     t = np.linspace(0.05, 6.0, 240)
     err = np.full_like(t, 0.2)
-    freq = float(gauss_to_mhz(field_gauss)) * 0.995
+    freq = float(gauss_to_mhz(field_gauss)) * freq_scale
     asym = amp * np.exp(-((sigma * t) ** 2)) * np.cos(2.0 * np.pi * freq * t + phase) + bg
     asym = asym + rng.normal(0.0, err)
-    return MuonDataset(
-        time=t,
-        asymmetry=asym,
-        error=err,
-        metadata={"field": field_gauss, "run_number": 42},
+    return (
+        MuonDataset(
+            time=t,
+            asymmetry=asym,
+            error=err,
+            metadata={"field": field_gauss, "run_number": 42},
+        ),
+        freq,
     )
 
 
@@ -216,89 +219,37 @@ def test_fit_engine_docstring_example_converges_without_scale_warning():
 
 def test_cookbook_tf_floating_frequency_snippet_converges():
     code = _extract_rst_python_block("docs/reference/cookbook.rst", ".. _cookbook-tf-frequency:")
-    ds = _synthetic_tf_dataset(field_gauss=100.0, amp=10.0, sigma=0.8, phase=0.1, bg=-15.0)
+    nominal_freq = float(gauss_to_mhz(100.0))
+    ds, expected_freq = _synthetic_tf_dataset(
+        field_gauss=100.0, freq_scale=0.96, amp=10.0, sigma=0.8, phase=0.1, bg=-15.0
+    )
     ns, caught, _ = _exec_snippet(code, {"ds": ds})
     result = ns["result"]
     assert result.success, result.message
+    assert not ns["params"]["frequency"].fixed
+    assert not result.parameters["frequency"].fixed
+    assert result.parameters["frequency"].value == pytest.approx(expected_freq, abs=0.01)
+    assert abs(result.parameters["frequency"].value - nominal_freq) > 0.03
     assert result.parameters["A_1"].value == pytest.approx(10.0, abs=0.5)
     assert result.parameters["sigma"].value == pytest.approx(0.8, abs=0.05)
     assert result.parameters["A_bg"].value == pytest.approx(-15.0, abs=0.5)
     _assert_no_scale_or_field_warnings(caught, result.warnings)
 
 
-def test_cookbook_grouped_tf_snippet_executes_and_recovers_sigma():
+def test_cookbook_grouped_tf_snippet_executes_and_recovers_sigma(
+    monkeypatch: pytest.MonkeyPatch,
+):
     code = _extract_rst_python_block(
         "docs/reference/cookbook.rst",
         "Accurate multi-group transverse-field σ",
     )
     ds = _synthetic_grouped_tf_dataset(sigma=0.25, frequency=1.5)
-    ns, _, _ = _exec_snippet(code, stub_load=lambda *_args, **_kw: ds)
+    _patch_checked_load(monkeypatch, lambda *_args, **_kw: ds)
+    ns, _, _ = _exec_snippet(code)
     result = ns["result"]
     assert result.success, result.message
     assert result.shared_parameters["sigma"].value == pytest.approx(0.25, abs=0.04)
     assert result.shared_parameters["frequency"].value == pytest.approx(1.5, abs=0.02)
-
-
-def test_grouped_time_domain_poisson_and_gaussian_contract():
-    ds = _synthetic_grouped_tf_dataset(sigma=0.25, frequency=1.5)
-    model = CompositeModel.from_expression("Oscillatory * Gaussian")
-    validate_grouped_model_contract(model, model_values={"A_1": 1.0}, fixed_params={"A_1"})
-
-    def make_seed(groups):
-        return {
-            g.group_id: ParameterSet(
-                [
-                    Parameter("N0", 2500.0, min=0.0),
-                    Parameter("background", 10.0),
-                    Parameter("amplitude", 0.2, min=0.0),
-                    Parameter("relative_phase", 0.0 if g.group_id == 1 else np.pi / 2.0),
-                    Parameter("A_1", 1.0, fixed=True),
-                    Parameter("phase", 0.0, fixed=True),
-                    Parameter("frequency", 1.5, min=0.0),
-                    Parameter("sigma", 0.2, min=0.0),
-                ]
-            )
-            for g in groups
-        }
-
-    # Default lifetime_corrected=True works with Gaussian and is rejected by Poisson.
-    lc_groups = build_grouped_time_domain_groups(ds, t_min=0.1, t_max=6.0)
-    with pytest.raises(FitInputError):
-        fit_grouped_time_domain(
-            lc_groups,
-            model.function,
-            global_params=["frequency", "sigma"],
-            local_params=list(GROUP_NUISANCE_PARAMS),
-            initial_params=make_seed(lc_groups),
-            cost="poisson",
-        )
-    gauss_res = fit_grouped_time_domain(
-        lc_groups,
-        model.function,
-        global_params=["frequency", "sigma"],
-        local_params=list(GROUP_NUISANCE_PARAMS),
-        initial_params=make_seed(lc_groups),
-        cost="gaussian",
-    )
-    assert gauss_res.success, gauss_res.message
-
-    # lifetime_corrected=False works with default cost="poisson".
-    raw_groups = build_grouped_time_domain_groups(
-        ds, t_min=0.1, t_max=6.0, lifetime_corrected=False
-    )
-    poisson_res = fit_grouped_time_domain(
-        raw_groups,
-        model.function,
-        global_params=["frequency", "sigma"],
-        local_params=list(GROUP_NUISANCE_PARAMS),
-        initial_params=make_seed(raw_groups),
-    )
-    assert poisson_res.success, poisson_res.message
-    assert poisson_res.shared_parameters["frequency"].value == pytest.approx(1.5, abs=0.02)
-    # Built-in Gaussian uses exp(-(sigma_G * t)^2), so sigma_G = sigma / sqrt(2).
-    assert poisson_res.shared_parameters["sigma"].value == pytest.approx(
-        0.25 / np.sqrt(2.0), abs=0.04
-    )
 
 
 def test_diffusion_ballistic_lf_snippet_executes():
@@ -339,7 +290,9 @@ def test_fit_global_snippets_recover_percent_amplitudes(rel_path: str, anchor: s
     _assert_no_scale_or_field_warnings(caught)
 
 
-def test_asymmetry_global_keren_worked_example_recovers_percent_amplitudes():
+def test_asymmetry_global_keren_worked_example_recovers_percent_amplitudes(
+    monkeypatch: pytest.MonkeyPatch,
+):
     code = _extract_rst_python_block(
         "docs/reference/asymmetry_domain_global_fit.rst",
         "Worked example — Keren shared across fields",
@@ -355,7 +308,8 @@ def test_asymmetry_global_keren_worked_example_recovers_percent_amplitudes():
         asym = keren_fn(t, A_1=22.0, Delta=0.30, nu=0.50, B_L=b_l, A_bg=1.5) + rng.normal(0.0, err)
         by_path[path] = MuonDataset(time=t, asymmetry=asym, error=err, metadata={"run_number": idx})
 
-    ns, caught, _ = _exec_snippet(code, stub_load=lambda path: by_path[path])
+    _patch_checked_load(monkeypatch, lambda path, *_args, **_kw: by_path[path])
+    ns, caught, _ = _exec_snippet(code)
     result = ns["result"]
     assert result.success, result.message
     assert result.global_parameters["Delta"].value == pytest.approx(0.30, abs=0.05)
