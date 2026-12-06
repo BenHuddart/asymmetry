@@ -9,7 +9,9 @@ from asymmetry.core.data.dataset import Histogram, Run
 from asymmetry.core.maxent import (
     MaxEntConfig,
     build_maxent_input,
+    build_maxent_input_from_counts,
     initialize_state,
+    maxent_from_counts,
     run_cycles,
     run_log_text,
     spectrum_to_text,
@@ -19,26 +21,33 @@ from asymmetry.core.transform.deadtime import calibrate_deadtime_from_histograms
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
 
-def _kubo_toyabe_fb_run(*, delta: float = 0.3, alpha: float = 1.2) -> Run:
-    """Two F/B groups carrying a static Gaussian Kubo–Toyabe relaxation."""
-    rng = np.random.default_rng(4)
-    bin_width = 0.04
-    n = 300
-    time = np.arange(n, dtype=float) * bin_width
-    kubo_toyabe = 1.0 / 3.0 + (2.0 / 3.0) * (1.0 - delta**2 * time**2) * np.exp(
-        -0.5 * delta**2 * time**2
-    )
+def _fb_run_from_polarisation(
+    polarisation: np.ndarray,
+    *,
+    alpha: float = 1.2,
+    asymmetry: float = 0.25,
+    n0_total: float = 8000.0,
+    bin_width: float = 0.04,
+    noisy: bool = True,
+    seed: int = 4,
+    t0_bins: tuple[int, int] = (0, 0),
+) -> Run:
+    """Build a synthetic F/B run with ``s_F = α N_{0,B}(1 + A P)``, ``s_B = N_{0,B}(1 - A P)``."""
+    rng = np.random.default_rng(seed)
+    n = polarisation.size
+    n0_b = float(n0_total) / (1.0 + float(alpha))
+    n0_f = float(alpha) * n0_b
     histograms: list[Histogram] = []
-    for phase, efficiency in ((0.0, 1.0), (180.0, alpha)):
-        asym = 0.25 * kubo_toyabe * np.cos(np.deg2rad(phase))
-        counts = efficiency * 4000.0 * np.exp(-time / 2.1969811) * (1.0 + asym)
-        histograms.append(
-            Histogram(
-                counts=rng.poisson(np.clip(counts, 1.0, None)).astype(float),
-                bin_width=bin_width,
-                t0_bin=0,
-            )
+    for phase, n0_g, t0_bin in ((0.0, n0_f, t0_bins[0]), (180.0, n0_b, t0_bins[1])):
+        time = (np.arange(n, dtype=float) - float(t0_bin)) * bin_width
+        decay = np.exp(-time / MUON_LIFETIME_US)
+        expected = n0_g * decay * (1.0 + asymmetry * polarisation * np.cos(np.deg2rad(phase)))
+        counts = (
+            rng.poisson(np.clip(expected, 1.0, None)).astype(float)
+            if noisy
+            else np.asarray(expected, dtype=float)
         )
+        histograms.append(Histogram(counts=counts, bin_width=bin_width, t0_bin=t0_bin))
     return Run(
         run_number=1,
         histograms=histograms,
@@ -46,11 +55,40 @@ def _kubo_toyabe_fb_run(*, delta: float = 0.3, alpha: float = 1.2) -> Run:
         grouping={
             "groups": {1: [1], 2: [2]},
             "group_names": {1: "F", 2: "B"},
-            "alpha": alpha,
+            "alpha": float(alpha),
             "first_good_bin": 0,
             "last_good_bin": n - 1,
             "deadtime_correction": False,
         },
+    )
+
+
+def _kubo_toyabe_polarisation(time: np.ndarray, *, delta: float = 0.3) -> np.ndarray:
+    """Static Gaussian Kubo–Toyabe polarisation with 1/3 static tail."""
+    dt2 = (delta * time) ** 2
+    return (1.0 / 3.0) + (2.0 / 3.0) * (1.0 - dt2) * np.exp(-0.5 * dt2)
+
+
+def _kubo_toyabe_fb_run(
+    *,
+    delta: float = 0.3,
+    alpha: float = 1.2,
+    noisy: bool = True,
+    n0_total: float = 8000.0,
+    seed: int = 4,
+) -> Run:
+    """Two F/B groups carrying a static Gaussian Kubo–Toyabe relaxation."""
+    bin_width = 0.04
+    n = 300
+    time = np.arange(n, dtype=float) * bin_width
+    kubo_toyabe = _kubo_toyabe_polarisation(time, delta=delta)
+    return _fb_run_from_polarisation(
+        kubo_toyabe,
+        alpha=alpha,
+        n0_total=n0_total,
+        bin_width=bin_width,
+        noisy=noisy,
+        seed=seed,
     )
 
 
@@ -72,9 +110,12 @@ def test_zf_lf_mode_pins_phases_ties_amplitudes_and_peaks_near_zero() -> None:
     assert maxent_input.zf_lf_alpha == pytest.approx(alpha)
 
     result = run_cycles(maxent_input, config)
-    # Phases stay pinned; amplitudes obey the α tie F = α·B.
+    # Phases stay pinned; in fractional-residual space F and B share 1:1 amplitude/background.
     assert result.state.phases == {1: 0.0, 2: 180.0}
-    assert result.state.amplitudes[1] / result.state.amplitudes[2] == pytest.approx(alpha, rel=1e-6)
+    assert result.state.amplitudes[1] == pytest.approx(result.state.amplitudes[2], rel=1e-12)
+    assert result.state.backgrounds[1] == pytest.approx(result.state.backgrounds[2], rel=1e-12)
+    n_obs = sum(int(np.count_nonzero(g.mask)) for g in maxent_input.groups)
+    assert result.diagnostics.chi2[-1] / n_obs < 1.5
 
     # A Kubo–Toyabe field distribution is broad and centred near zero — most of
     # the spectral weight sits below the line, not in a sharp high-frequency peak.
@@ -146,9 +187,347 @@ def test_zf_lf_tie_respects_disabled_amplitude_fit() -> None:
         fit_constant_background=False,
     )
     result = run_cycles(build_maxent_input(run, config), config)
-    # With amplitude fitting off, the α tie must not rewrite the frozen defaults.
+    # With amplitude/background fitting off, frozen defaults are never rewritten.
     assert result.state.amplitudes[1] == pytest.approx(1.0)
     assert result.state.amplitudes[2] == pytest.approx(1.0)
+    assert result.state.backgrounds[1] == pytest.approx(0.0)
+    assert result.state.backgrounds[2] == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("alpha", [0.5, 1.2, 2.0])
+@pytest.mark.parametrize("kind", ["oscillatory", "kubo_toyabe", "static"])
+def test_zf_lf_joint_baseline_recovers_exact_polarisation(alpha: float, kind: str) -> None:
+    bin_width = 0.04
+    n = 256
+    time = np.arange(n, dtype=float) * bin_width
+    asymmetry = 0.25
+    if kind == "oscillatory":
+        polarisation = np.exp(-0.2 * time) * np.cos(2.0 * np.pi * 2.0 * time)
+    elif kind == "kubo_toyabe":
+        polarisation = _kubo_toyabe_polarisation(time, delta=0.3)
+    else:
+        polarisation = np.ones_like(time)
+
+    run = _fb_run_from_polarisation(
+        polarisation,
+        alpha=alpha,
+        asymmetry=asymmetry,
+        n0_total=10000.0,
+        bin_width=bin_width,
+        noisy=False,
+    )
+    config = MaxEntConfig(
+        n_spectrum_points=128,
+        f_min_mhz=0.0,
+        f_max_mhz=5.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+    )
+    from_run = build_maxent_input(run, config)
+    counts = {
+        1: np.asarray(run.histograms[0].counts, dtype=float),
+        2: np.asarray(run.histograms[1].counts, dtype=float),
+    }
+    from_counts = build_maxent_input_from_counts(
+        counts,
+        config,
+        bin_width_us=bin_width,
+        t0_bin=0.0,
+        group_names={1: "F", 2: "B"},
+        field_gauss=0.0,
+        alpha=alpha,
+        run_number=1,
+    )
+
+    for prepared in (from_run, from_counts):
+        forward, backward = prepared.groups
+        assert forward.amplitude == pytest.approx(1.0)
+        assert backward.amplitude == pytest.approx(1.0)
+        assert forward.background == pytest.approx(0.0)
+        assert backward.background == pytest.approx(0.0)
+        np.testing.assert_allclose(forward.signal, asymmetry * polarisation, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(
+            backward.signal, -asymmetry * polarisation, rtol=1e-12, atol=1e-12
+        )
+
+    for expected, actual in zip(from_run.groups, from_counts.groups, strict=True):
+        np.testing.assert_allclose(actual.time_us, expected.time_us, rtol=0.0, atol=1e-15)
+        np.testing.assert_allclose(actual.signal, expected.signal, rtol=1e-14, atol=1e-14)
+        np.testing.assert_allclose(actual.sigma, expected.sigma, rtol=1e-14, atol=1e-14)
+
+
+def test_zf_lf_joint_baseline_non_aligned_grid_and_disjoint_mask_fallback() -> None:
+    bin_width = 0.04
+    n = 160
+    asymmetry = 0.25
+    alpha = 1.5
+    polarisation = np.ones(n, dtype=float)
+
+    # Case 1: different t0_bin shifts the two time axes so they do not align elementwise.
+    run_shifted = _fb_run_from_polarisation(
+        polarisation,
+        alpha=alpha,
+        asymmetry=asymmetry,
+        n0_total=10000.0,
+        bin_width=bin_width,
+        noisy=False,
+        t0_bins=(0, 3),
+    )
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+    )
+    shifted_input = build_maxent_input(run_shifted, config)
+    f_grp, b_grp = shifted_input.groups
+    assert not np.allclose(f_grp.time_us, b_grp.time_us)
+    np.testing.assert_allclose(f_grp.signal[f_grp.mask], asymmetry, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(b_grp.signal[b_grp.mask], -asymmetry, rtol=1e-12, atol=1e-12)
+
+    # Case 2: aligned grids with non-overlapping valid masks exercise the same fallback.
+    from asymmetry.core.maxent.zf_lf import estimate_zf_lf_baselines
+
+    time = np.arange(n, dtype=float) * bin_width
+    decay = np.exp(-time / MUON_LIFETIME_US)
+    alpha_disjoint = 0.7
+    n0_b = 5000.0
+    s_f = alpha_disjoint * n0_b * (1.0 + asymmetry) * np.ones(n, dtype=float)
+    s_b = n0_b * (1.0 - asymmetry) * np.ones(n, dtype=float)
+    sigma_f = np.sqrt(np.maximum(s_f * decay, 1.0)) / decay
+    sigma_b = np.sqrt(np.maximum(s_b * decay, 1.0)) / decay
+    mask_f = np.arange(n) < (n // 2)
+    mask_b = ~mask_f
+    assert not np.any(mask_f & mask_b)
+    base_f, base_b = estimate_zf_lf_baselines(
+        forward_time_us=time,
+        forward_signal=s_f,
+        forward_sigma=sigma_f,
+        forward_mask=mask_f,
+        backward_time_us=time,
+        backward_signal=s_b,
+        backward_sigma=sigma_b,
+        backward_mask=mask_b,
+        alpha=alpha_disjoint,
+        exclude_t_min_us=None,
+        exclude_t_max_us=None,
+        exclusion_sigma_inflation=1.0e8,
+        min_positive=1.0e-15,
+    )
+    assert base_b == pytest.approx(n0_b, rel=1e-12)
+    assert base_f == pytest.approx(alpha_disjoint * n0_b, rel=1e-12)
+    np.testing.assert_allclose(s_f[mask_f] / base_f - 1.0, asymmetry, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(s_b[mask_b] / base_b - 1.0, -asymmetry, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("t0_bins", [(0, 0), (0, 2)], ids=["aligned", "non_aligned"])
+def test_zf_lf_joint_baseline_ignores_spike_in_exclusion_window(t0_bins: tuple[int, int]) -> None:
+    bin_width = 0.04
+    n = 200
+    asymmetry = 0.25
+    alpha = 1.4
+    polarisation = np.ones(n, dtype=float)
+    run = _fb_run_from_polarisation(
+        polarisation,
+        alpha=alpha,
+        asymmetry=asymmetry,
+        n0_total=10000.0,
+        bin_width=bin_width,
+        noisy=False,
+        t0_bins=t0_bins,
+    )
+    # Inject a massive glitch inside [1.0, 2.0] µs (bins 25..50).
+    glitch_counts = np.asarray(run.histograms[0].counts, dtype=float).copy()
+    glitch_counts[35] = 1.0e7
+    run.histograms[0] = Histogram(counts=glitch_counts, bin_width=bin_width, t0_bin=t0_bins[0])
+
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+        exclude_t_min_us=1.0,
+        exclude_t_max_us=2.0,
+    )
+    prepared = build_maxent_input(run, config)
+    f_grp, b_grp = prepared.groups
+    outside_f = f_grp.mask & ((f_grp.time_us < 1.0) | (f_grp.time_us > 2.0))
+    outside_b = b_grp.mask & ((b_grp.time_us < 1.0) | (b_grp.time_us > 2.0))
+    np.testing.assert_allclose(f_grp.signal[outside_f], asymmetry, rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(b_grp.signal[outside_b], -asymmetry, rtol=1e-6, atol=1e-6)
+    inside_f = (f_grp.time_us >= 1.0) & (f_grp.time_us <= 2.0)
+    assert float(np.min(f_grp.sigma[inside_f])) > 1.0e5 * float(np.median(f_grp.sigma[outside_f]))
+
+
+def test_zf_lf_noiseless_damped_cosine_is_invariant_across_alpha() -> None:
+    bin_width = 0.04
+    n = 300
+    time = np.arange(n, dtype=float) * bin_width
+    polarisation = np.exp(-0.2 * time) * np.cos(2.0 * np.pi * 2.0 * time)
+    config = MaxEntConfig(
+        n_spectrum_points=256,
+        f_min_mhz=0.0,
+        f_max_mhz=5.0,
+        auto_window=False,
+        outer_cycles=10,
+        inner_iterations=12,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+    )
+    areas: list[float] = []
+    for alpha in (0.5, 1.0, 2.0):
+        run = _fb_run_from_polarisation(
+            polarisation,
+            alpha=alpha,
+            asymmetry=0.25,
+            n0_total=10000.0,
+            bin_width=bin_width,
+            noisy=False,
+        )
+        counts = {
+            1: np.asarray(run.histograms[0].counts, dtype=float),
+            2: np.asarray(run.histograms[1].counts, dtype=float),
+        }
+        result = maxent_from_counts(
+            counts,
+            config,
+            bin_width_us=bin_width,
+            alpha=alpha,
+            early_stop=False,
+        )
+        n_obs = 2 * n
+        assert result.diagnostics.chi2[-1] / n_obs < 0.1
+        assert result.state.phases == {1: 0.0, 2: 180.0}
+        assert result.state.amplitudes[1] == pytest.approx(result.state.amplitudes[2], rel=1e-12)
+        assert result.state.backgrounds[1] == pytest.approx(result.state.backgrounds[2], rel=1e-12)
+        peak_freq = float(result.frequencies_mhz[int(np.argmax(result.spectrum))])
+        assert peak_freq == pytest.approx(2.0, abs=0.05)
+        band = (result.frequencies_mhz >= 1.5) & (result.frequencies_mhz <= 2.5)
+        areas.append(float(np.trapezoid(result.spectrum[band], result.frequencies_mhz[band])))
+
+    assert max(areas) - min(areas) < 0.05 * float(np.mean(areas))
+
+
+@pytest.mark.parametrize("noisy", [False, True], ids=["noiseless", "poisson"])
+def test_zf_lf_kubo_toyabe_consistent_across_alpha_and_specbg(noisy: bool) -> None:
+    config = MaxEntConfig(
+        n_spectrum_points=128,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        outer_cycles=10,
+        inner_iterations=12,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+        specbg_enabled=True,
+        specbg_gaussian_width_mhz=0.03,
+        specbg_lorentzian_width_mhz=0.03,
+        specbg_lorentzian_fraction=0.0,
+    )
+    near_zero_weights: list[float] = []
+    for alpha in (0.5, 1.0, 1.2, 2.0):
+        run = _kubo_toyabe_fb_run(alpha=alpha, noisy=noisy, n0_total=10000.0, seed=11)
+        prepared = build_maxent_input(run, config)
+        result = run_cycles(prepared, config, early_stop=False)
+        n_obs = sum(int(np.count_nonzero(g.mask)) for g in prepared.groups)
+        chi2_red = result.diagnostics.chi2[-1] / n_obs
+        assert chi2_red < (0.15 if not noisy else 1.5)
+        assert result.state.phases == {1: 0.0, 2: 180.0}
+        assert result.state.amplitudes[1] == pytest.approx(result.state.amplitudes[2], rel=1e-12)
+        assert result.state.backgrounds[1] == pytest.approx(result.state.backgrounds[2], rel=1e-12)
+
+        freqs = result.frequencies_mhz
+        spec = result.spectrum
+        assert freqs[int(np.argmax(spec))] < (0.1 if not noisy else 0.5)
+        near0 = float(np.trapezoid(spec[freqs < 0.5], freqs[freqs < 0.5]))
+        away = float(np.trapezoid(spec[freqs > 1.5], freqs[freqs > 1.5]))
+        assert near0 > away
+        near_zero_weights.append(near0)
+
+        # SpecBG suppresses the ν = 0 static tail peak while retaining the dipolar shoulder
+        # around √2·δ/(2π) ≈ 0.07–0.12 MHz.
+        raw_ds = result.as_dataset(run)
+        sub_ds = result.as_dataset(run, config)
+        assert abs(sub_ds.asymmetry[0]) < 0.2 * abs(raw_ds.asymmetry[0])
+        shoulder = (freqs >= 0.06) & (freqs <= 0.15)
+        assert float(np.trapezoid(sub_ds.asymmetry[shoulder], freqs[shoulder])) > 0.2
+
+    spread_limit = 0.08 if not noisy else 0.25
+    assert max(near_zero_weights) - min(near_zero_weights) < spread_limit * float(
+        np.mean(near_zero_weights)
+    )
+
+
+@pytest.mark.parametrize(
+    ("fit_amp", "fit_bg", "fit_const_bg"),
+    [
+        (False, False, False),
+        (True, False, False),
+        (False, True, False),
+        (False, False, True),
+        (True, True, True),
+    ],
+)
+def test_zf_lf_nuisance_toggle_combinations(
+    fit_amp: bool, fit_bg: bool, fit_const_bg: bool
+) -> None:
+    run = _kubo_toyabe_fb_run(alpha=1.6, noisy=False)
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        outer_cycles=3,
+        inner_iterations=4,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+        fit_phases=True,
+        fit_amplitudes=fit_amp,
+        fit_backgrounds=fit_bg,
+        fit_constant_background=fit_const_bg,
+    )
+    prepared = build_maxent_input(run, config)
+    state = initialize_state(prepared, config)
+    # Seed distinct non-default starting values to prove disabled parameters stay frozen.
+    state.amplitudes = {1: 0.7, 2: 1.3}
+    state.backgrounds = {1: 0.02, 2: -0.03}
+
+    result = run_cycles(prepared, config, state=state, early_stop=False)
+    # Phases stay pinned even with fit_phases=True.
+    assert result.state.phases == {1: 0.0, 2: 180.0}
+    if fit_amp:
+        assert result.state.amplitudes[1] == pytest.approx(result.state.amplitudes[2], rel=1e-12)
+        assert result.state.amplitudes[1] != pytest.approx(0.7)
+    else:
+        assert result.state.amplitudes[1] == pytest.approx(0.7)
+        assert result.state.amplitudes[2] == pytest.approx(1.3)
+    if fit_bg or fit_const_bg:
+        assert result.state.backgrounds[1] == pytest.approx(result.state.backgrounds[2], rel=1e-12)
+        assert result.state.backgrounds[1] != pytest.approx(0.02)
+    else:
+        assert result.state.backgrounds[1] == pytest.approx(0.02)
+        assert result.state.backgrounds[2] == pytest.approx(-0.03)
+
+
+def test_zf_lf_alpha_change_invalidates_state_signature() -> None:
+    run_a = _kubo_toyabe_fb_run(alpha=1.0, noisy=False)
+    run_b = _kubo_toyabe_fb_run(alpha=1.4, noisy=False)
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+    )
+    state = initialize_state(build_maxent_input(run_a, config), config)
+    with pytest.raises(ValueError, match="restart"):
+        run_cycles(build_maxent_input(run_b, config), config, state=state, cycles=1)
 
 
 def test_mode_round_trips_and_change_forces_restart() -> None:

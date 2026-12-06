@@ -41,11 +41,16 @@ from asymmetry.core.maxent.pulse import (
 )
 from asymmetry.core.maxent.specbg import apply_maxent_specbg
 from asymmetry.core.maxent.state_identity import state_signature
+from asymmetry.core.maxent.zf_lf import (
+    fit_zf_lf_nuisance,
+    inflate_excluded_sigma,
+    resolve_group_baselines,
+    resolve_zf_lf_pair,
+)
 from asymmetry.core.transform.grouping import (
     effective_group_indices,
     group_names,
     group_reference_t0,
-    grouping_balances,
 )
 from asymmetry.core.transform.rebin import binning_spec, rebin_counts
 from asymmetry.core.transform.t0 import t0_stamp_residual_us
@@ -194,8 +199,8 @@ class MaxEntConfig:
     exclude_t_min_us: float | None = None
     exclude_t_max_us: float | None = None
     # Reconstruction mode: "general" (the joint multi-group fit) or "zf_lf"
-    # (zero/longitudinal field, exactly two forward/backward groups with phases
-    # pinned 0/180 and amplitudes tied through the run's α).
+    # (zero/longitudinal field, two forward/backward groups with α-coupled
+    # joint baseline normalisation, 0°/180° pinned phases, and tied nuisance).
     mode: str = "general"
     # Display-only SpecBG: subtract a zero-centred pseudo-Voigt model of the
     # static central peak from the displayed ZF/LF field-distribution spectrum.
@@ -354,8 +359,8 @@ class MaxEntInput:
     # ``R·cos(2πνt + φ − δ)``.  ``None`` means no pulse shaping (R = 1, δ = 0).
     pulse_amp: NDArray[np.float64] | None = None
     pulse_phase: NDArray[np.float64] | None = None
-    # ZF/LF mode: the reconstruction mode and the α used to tie the F/B group
-    # amplitudes/backgrounds.  ``mode == "general"`` leaves ``zf_lf_alpha`` None.
+    # ZF/LF mode: the reconstruction mode and the α used in the joint F/B
+    # baseline normalisation.  ``mode == "general"`` leaves ``zf_lf_alpha`` None.
     mode: str = "general"
     zf_lf_alpha: float | None = None
 
@@ -923,21 +928,9 @@ def build_maxent_input(
     zf_lf_phase_map: dict[int, float] = {}
     zf_lf_alpha: float | None = None
     if resolved_config.mode == "zf_lf":
-        if len(selected) != 2:
-            raise ValueError("ZF/LF mode requires exactly two selected groups (forward/backward).")
-        grouping = run.grouping if isinstance(run.grouping, dict) else {}
-        # Order the pair by the run's forward/backward designation (not the
-        # sorted group id) so the forward group is pinned to 0° and the α tie
-        # enforces F = α·B on the right detectors even when backward has the
-        # lower id.  Fall back to selection order if neither matches.
-        forward_group = grouping.get("forward_group")
-        backward_group = grouping.get("backward_group")
-        if backward_group in selected and forward_group not in selected:
-            selected = [gid for gid in selected if gid != backward_group] + [int(backward_group)]
-        elif forward_group in selected:
-            selected = [int(forward_group)] + [gid for gid in selected if gid != forward_group]
-        zf_lf_phase_map = {int(selected[0]): 0.0, int(selected[1]): 180.0}
-        zf_lf_alpha, _ = grouping_balances(grouping, pair=tuple(selected))
+        selected, zf_lf_phase_map, zf_lf_alpha = resolve_zf_lf_pair(
+            selected, run.grouping if isinstance(run.grouping, dict) else {}
+        )
     group_signals: list[GroupCountSignal] = []
     for group_id in selected:
         dataset = build_group_signal_dataset(
@@ -1009,45 +1002,47 @@ def _maxent_input_from_group_signals(
         raise PulseRequestError(
             "Choose Ignore, Single pulse or Double pulse for the MaxEnt response."
         )
-    groups: list[MaxEntGroupInput] = []
-    max_points = 0
+    prepared_signals: list[tuple[GroupCountSignal, NDArray[np.bool_]]] = []
     for group_signal in group_signals:
-        group_id = group_signal.group_id
         time = group_signal.time_us
         signal = group_signal.signal
         sigma = group_signal.sigma
         mask = np.isfinite(time) & np.isfinite(signal) & np.isfinite(sigma) & (sigma > 0.0)
         mask &= time_window_mask(time, resolved_config.t_min_us, resolved_config.t_max_us)
-        if not np.any(mask):
-            continue
-        # 1/σ²-weighted mean: the maximum-likelihood estimate of the constant
-        # count level.  A plain mean is poisoned on long windows — the
-        # lifetime-corrected signal multiplies late-time Poisson bins by
-        # e^{t/τ} (a 0/1-count bin at 30 µs becomes 0 or ~10⁶), inflating the
-        # baseline several-fold so the well-measured early-time data lands far
-        # from zero after normalisation and χ² diverges from cycle 1.  σ grows
-        # with the same e^{t/τ} factor, so weighting by 1/σ² keeps the
-        # baseline pinned to the high-statistics bins.
-        weights = 1.0 / np.square(np.maximum(sigma[mask], _MIN_POSITIVE))
-        weight_total = float(np.sum(weights))
-        if np.isfinite(weight_total) and weight_total > 0.0:
-            baseline = float(np.sum(signal[mask] * weights) / weight_total)
-        else:
-            baseline = float(np.nanmean(signal[mask]))
-        if not np.isfinite(baseline) or abs(baseline) <= _MIN_POSITIVE:
-            baseline = 1.0
-        normalized = (signal / baseline) - 1.0
-        normalized_sigma = np.maximum(sigma / abs(baseline), _MIN_POSITIVE)
-        # Interior exclusion: keep the points in place (grid length preserved)
-        # but inflate σ so they carry ~zero weight, mirroring WiMDA's σ=1e15
-        # sentinel for excluded channels rather than dropping them.
-        ex_lo = resolved_config.exclude_t_min_us
-        ex_hi = resolved_config.exclude_t_max_us
-        if ex_lo is not None and ex_hi is not None and ex_hi > ex_lo:
-            in_window = (time >= float(ex_lo)) & (time <= float(ex_hi))
-            normalized_sigma = np.where(
-                in_window, normalized_sigma * _EXCLUSION_SIGMA_INFLATION, normalized_sigma
-            )
+        if np.any(mask):
+            prepared_signals.append((group_signal, mask))
+
+    if not prepared_signals:
+        raise ValueError("MaxEnt input contains no valid grouped signals.")
+    if resolved_config.mode == "zf_lf" and len(prepared_signals) != 2:
+        raise ValueError(
+            "ZF/LF mode needs two groups with usable data; one group has no "
+            "points in the selected time/exclusion window."
+        )
+
+    baselines = resolve_group_baselines(
+        prepared_signals,
+        resolved_config,
+        zf_lf_alpha=zf_lf_alpha,
+        exclusion_sigma_inflation=_EXCLUSION_SIGMA_INFLATION,
+        min_positive=_MIN_POSITIVE,
+    )
+
+    ex_lo = resolved_config.exclude_t_min_us
+    ex_hi = resolved_config.exclude_t_max_us
+    groups: list[MaxEntGroupInput] = []
+    max_points = 0
+    for (group_signal, mask), baseline in zip(prepared_signals, baselines, strict=True):
+        group_id = group_signal.group_id
+        time = group_signal.time_us
+        normalized = (group_signal.signal / baseline) - 1.0
+        normalized_sigma = inflate_excluded_sigma(
+            time,
+            np.maximum(group_signal.sigma / abs(baseline), _MIN_POSITIVE),
+            exclude_t_min_us=ex_lo,
+            exclude_t_max_us=ex_hi,
+            inflation=_EXCLUSION_SIGMA_INFLATION,
+        )
         max_points = max(max_points, int(np.count_nonzero(mask)))
         groups.append(
             MaxEntGroupInput(
@@ -1065,18 +1060,6 @@ def _maxent_input_from_group_signals(
                 background=0.0,
                 mask=mask,
             )
-        )
-
-    if not groups:
-        raise ValueError("MaxEnt input contains no valid grouped signals.")
-    if resolved_config.mode == "zf_lf" and len(groups) != 2:
-        # A group can be dropped above if its mask is entirely empty (e.g. an
-        # exclusion/time window that removes all its points).  The α tie needs
-        # both groups, so fail loudly rather than silently degrade to an untied
-        # single-group fit.
-        raise ValueError(
-            "ZF/LF mode needs two groups with usable data; one group has no "
-            "points in the selected time/exclusion window."
         )
 
     n_points = resolved_config.n_spectrum_points or default_n_spectrum_points(max_points)
@@ -1611,6 +1594,31 @@ def _fit_group_nuisance(
     predictions: dict[int, NDArray[np.float64]] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> None:
+    if config.mode == "zf_lf":
+        if not (config.fit_amplitudes or config.fit_backgrounds or config.fit_constant_background):
+            _check_cancel(cancel_callback)
+            return
+        if predictions is None:
+            predictions = opus(
+                state.spectrum,
+                maxent_input,
+                phases=state.phases,
+                amplitudes=state.amplitudes,
+                backgrounds=state.backgrounds,
+                backend=backend,
+            )
+        fit_zf_lf_nuisance(
+            state,
+            maxent_input,
+            config,
+            predictions=predictions,
+            cancel_check=partial(_check_cancel, cancel_callback),
+            amplitude_floor=_AMPLITUDE_FLOOR,
+            amplitude_cap=_AMPLITUDE_CAP,
+            min_positive=_MIN_POSITIVE,
+        )
+        return
+
     # Callers that just evaluated the forward model on this exact state (the
     # end-of-cycle diagnostics) pass their predictions in to avoid a
     # back-to-back duplicate projection.
@@ -1671,8 +1679,7 @@ def _fit_group_nuisance(
                     if config.fit_backgrounds or config.fit_constant_background:
                         state.backgrounds[group.group_id] = float(coeffs[idx])
 
-        # ZF/LF pins phases at 0/180; never refit them in that mode.
-        if config.fit_phases and config.mode != "zf_lf":
+        if config.fit_phases:
             current = float(state.phases.get(group.group_id, group.phase_degrees))
             candidates = current + np.linspace(-4.0, 4.0, 9)
             _check_cancel(cancel_callback)
@@ -1702,37 +1709,6 @@ def _fit_group_nuisance(
                     best_score = score
                     best_phase = float(candidate)
             state.phases[group.group_id] = best_phase
-
-    _apply_zf_lf_tie(state, maxent_input, config)
-
-
-def _apply_zf_lf_tie(
-    state: MaxEntState,
-    maxent_input: MaxEntInput,
-    config: MaxEntConfig,
-) -> None:
-    """Redistribute ZF/LF forward/backward amplitudes and backgrounds in ratio ``α:1``."""
-    if config.mode != "zf_lf":
-        return
-    alpha = maxent_input.zf_lf_alpha
-    if alpha is None or not np.isfinite(alpha) or alpha <= 0.0 or len(maxent_input.groups) != 2:
-        return
-    forward_id = int(maxent_input.groups[0].group_id)
-    backward_id = int(maxent_input.groups[1].group_id)
-    # Only redistribute the quantities the user is actually fitting — a disabled
-    # amplitude/background fit must stay frozen (mirrors WiMDA, which ties inside
-    # MODAMP/MODBAK, i.e. only when those values are being refit).
-    tied: list[tuple[dict[int, float], float, float]] = []
-    if config.fit_amplitudes:
-        tied.append((state.amplitudes, _AMPLITUDE_FLOOR, _AMPLITUDE_CAP))
-    if config.fit_backgrounds or config.fit_constant_background:
-        tied.append((state.backgrounds, -np.inf, np.inf))
-    for table, lo, hi in tied:
-        x_forward = float(table.get(forward_id, 0.0))
-        x_backward = float(table.get(backward_id, 0.0))
-        tied_backward = (x_forward + x_backward) / (1.0 + alpha)
-        table[backward_id] = float(np.clip(tied_backward, lo, hi))
-        table[forward_id] = float(np.clip(alpha * table[backward_id], lo, hi))
 
 
 def _entropy(spectrum: NDArray[np.float64], default_level: float) -> float:

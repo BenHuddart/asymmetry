@@ -53,9 +53,11 @@ def state_signature(maxent_input: MaxEntInput, config: MaxEntConfig) -> tuple[An
         round(float(config.pulse_separation_us), 12) if config.pulse_mode == "double" else None,
         None if config.exclude_t_min_us is None else round(float(config.exclude_t_min_us), 12),
         None if config.exclude_t_max_us is None else round(float(config.exclude_t_max_us), 12),
-        # ZF/LF mode ties group amplitudes/backgrounds and pins phases, so it
-        # reshapes the fit; a changed mode must invalidate a resumed state.
+        # ZF/LF mode couples the pair's baseline through α, ties fractional
+        # amplitudes/backgrounds, and pins phases, so a changed mode or α must
+        # invalidate a resumed state.
         str(config.mode),
+        None if maxent_input.zf_lf_alpha is None else round(float(maxent_input.zf_lf_alpha), 12),
         # Effective phase seeds: ``state.phases`` is seeded from these at
         # initialisation and a resumed state never re-reads the config, so an
         # edited seed must force a restart or it would be silently ignored

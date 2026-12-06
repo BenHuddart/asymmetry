@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix MaxEnt ZF/LF mode (`mode="zf_lf"`) to estimate a joint `α`-coupled unpolarised baseline
+  (preserving static tails) and fit tied 1:1 fractional amplitudes and backgrounds jointly.
+
 - Align user documentation with `docs/STYLE.md` (unspaced `%`, British spelling, Greek `μ`, APS
   citations, trailing `References`, no repo internals) and enforce post-`References` / `tools/` hygiene gates.
 
