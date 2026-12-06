@@ -291,11 +291,13 @@ finite field it gives
 These numerical limits do not extend the perturbative model's physical validity.
 Negative or non-finite rates raise ``ValueError``.
 
-For unit amplitude, independent 70-digit exponential/trigonometric checks give
-absolute polarisation differences below :math:`10^{-14}` on a grid spanning rates from zero
-to :math:`10^4` μs⁻¹, widths 0.04–4 μs⁻¹, fields from zero to 100 G, and times
-0–8 μs, including rates immediately around :math:`10^{-9}` μs⁻¹. These are
-analytic checks, rather than measured agreement with another program.
+.. dropdown:: Numerical validation grid (70-digit reference checks)
+
+   For unit amplitude, independent 70-digit exponential/trigonometric checks give
+   absolute polarisation differences below :math:`10^{-14}` on a grid spanning rates from zero
+   to :math:`10^4` μs⁻¹, widths 0.04–4 μs⁻¹, fields from zero to 100 G, and times
+   0–8 μs, including rates immediately around :math:`10^{-9}` μs⁻¹. These are
+   analytic checks, rather than measured agreement with another program.
 
 =========  ===============  =====  ===========================================
 Name       Symbol           Unit   Description

@@ -478,43 +478,42 @@ sample, its displacement in intervals, and the tolerance. A crop retaining
 fewer than two samples reports ``the FFT needs at least 2 to fix its sampling
 interval.`` Use **Fixed** binning or resample explicitly before transforming.
 
-Internal count-based diagnostics
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. dropdown:: Internal count-based diagnostics for nonuniform grids
 
-Fit-wizard fingerprints, FFT peak detection and workflow precession surveys
-preserve an already uniform input curve. For a nonuniform **Variable** or
-**Constant error** histogram observation, they prepare a separate counts-first
-view with **Fixed** native bins: factor 1, merge 1. The captured base binning,
-toolbar merges, centre-selected crop and later complete merges first resolve to
-their actual native edges. Only that retained contiguous support is expanded
-into native bins; discarded tails and bins outside the selected observation
-are not restored. The source reduction and its displayed curve remain intact.
+   Fit-wizard fingerprints, FFT peak detection and workflow precession surveys
+   preserve an already uniform input curve. For a nonuniform **Variable** or
+   **Constant error** histogram observation, they prepare a separate counts-first
+   view with **Fixed** native bins: factor 1, merge 1. The captured base binning,
+   toolbar merges, centre-selected crop and later complete merges first resolve to
+   their actual native edges. Only that retained contiguous support is expanded
+   into native bins; discarded tails and bins outside the selected observation
+   are not restored. The source reduction and its displayed curve remain intact.
 
-This view uses the captured detector pair and exclusions, periods/arithmetic,
-alpha/beta, exact t0 and good bins, corrections, reference exposure and retained
-variance. Its provenance records the source observation, fixed-bin policy,
-effective recipe, actual interval/origin/support and transform window. Duration,
-resolution and Nyquist describe this diagnostic grid. They do not certify the
-adequacy of centre-point model evaluation on a coarsely binned fit.
+   This view uses the captured detector pair and exclusions, periods/arithmetic,
+   alpha/beta, exact t0 and good bins, corrections, reference exposure and retained
+   variance. Its provenance records the source observation, fixed-bin policy,
+   effective recipe, actual interval/origin/support and transform window. Duration,
+   resolution and Nyquist describe this diagnostic grid. They do not certify the
+   adequacy of centre-point model evaluation on a coarsely binned fit.
 
-A nonuniform curve without captured histogram context retains the sampling
-refusal above. Attaching a Run or recipe to a custom curve does not grant
-count replay; rotated and projected quantities need their own supported
-observation context. Empty, singleton or undefined native ratio support does not
-produce a substitute zero spectrum. Defined boundary ratios, including one empty
-bank with a nonempty counterpart, retain the canonical values/display errors and
-the same FFT support as Fixed controls. Gaussian zero-variance omission is a
-separate fit rule; it does not ban those finite source-FFT samples. These limits concern the requested
-diagnostic, not file loading or ordinary nonuniform reduction.
+   A nonuniform curve without captured histogram context retains the sampling
+   refusal above. Attaching a Run or recipe to a custom curve does not grant
+   count replay; rotated and projected quantities need their own supported
+   observation context. Empty, singleton or undefined native ratio support does not
+   produce a substitute zero spectrum. Defined boundary ratios, including one empty
+   bank with a nonempty counterpart, retain the canonical values/display errors and
+   the same FFT support as Fixed controls. Gaussian zero-variance omission is a
+   separate fit rule; it does not ban those finite source-FFT samples. These limits concern the requested
+   diagnostic, not file loading or ordinary nonuniform reduction.
 
-For residual spectra the same fitted model and parameters are evaluated on the
-separate fixed count view. The fit objective, selected points, degrees of freedom,
-parameters/covariance and stored residual times/errors remain those of the fitted
-observations; RMS and runs use those original residuals. Nonuniform original
-residuals have no acquisition-lag autocorrelation. A sampled-only detrend array
-cannot be moved to new times: supply an evaluable model or a uniform curve.
-There is no interpolation, gap filling or refit on the diagnostic grid, and no
-new claim of calibrated spectral uncertainty or coverage.
+   For residual spectra the same fitted model and parameters are evaluated on the
+   separate fixed count view. The fit objective, selected points, degrees of freedom,
+   parameters/covariance and stored residual times/errors remain those of the fitted
+   observations; RMS and runs use those original residuals. Nonuniform original
+   residuals have no acquisition-lag autocorrelation. A sampled-only detrend array
+   cannot be moved to new times: supply an evaluable model or a uniform curve.
+   There is no interpolation, gap filling or refit on the diagnostic grid, and no
+   new claim of calibrated spectral uncertainty or coverage.
 
 .. note::
 
@@ -1158,38 +1157,37 @@ comparisons of published formulations; they do not establish numerical
 agreement with a particular release of another program. Manual phase-table
 and maximum-entropy workflows remain separate analyses.
 
-Required observations and prepared inputs
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. dropdown:: Required observations, prepared-input binding, and cache scope
 
-Grouped Fourier averages prepare the selected group cohort together, including
-all raw bins consumed by background estimation and upstream conditioning,
-normalisation, centring, and phase fitting. A final time or frequency display
-exclusion does not automatically remove these dependencies. **F−B asymmetry**
-uses the existing F/B reduction directly and ignores the group selector.
+   Grouped Fourier averages prepare the selected group cohort together, including
+   all raw bins consumed by background estimation and upstream conditioning,
+   normalisation, centring, and phase fitting. A final time or frequency display
+   exclusion does not automatically remove these dependencies. **F−B asymmetry**
+   uses the existing F/B reduction directly and ignores the group selector.
 
-MaxEnt resolves selected groups and its effective time binning before preparation.
-Endpoint time limits select merged-bin centres on the existing grid. Interior
-exclusions still contribute to the weighted baseline before their errors are
-inflated. Active background estimator samples remain required even outside the
-selected time segment. Neither this scope nor the retained measured/supplied
-variance introduces a new likelihood or a physical deadtime uncertainty model.
+   MaxEnt resolves selected groups and its effective time binning before preparation.
+   Endpoint time limits select merged-bin centres on the existing grid. Interior
+   exclusions still contribute to the weighted baseline before their errors are
+   inflated. Active background estimator samples remain required even outside the
+   selected time segment. Neither this scope nor the retained measured/supplied
+   variance introduces a new likelihood or a physical deadtime uncertainty model.
 
-A missing required File coefficient skips correction for every participating
-sample/reference input in the requested average or reconstruction. An unused
-missing entry cannot suppress correction; a required inverse pole remains an
-error. Prepared grouped products are bound to their source arrays, scope,
-cohort, and correction settings, and reject reuse for a different request.
-By default the common spectral t₀ retains the shared grid defined by all effective authored
-groups; unselected timing metadata can define this grid without making those
-counts or deadtime coefficients correction inputs.
-External reference caches identify the requested run as well as the consumed
-file's identity and modification metadata; edits to an unused loaded copy do not replace that source. This stat
-contract cannot detect rewrites preserving all recorded metadata. Resumed
-MaxEnt state also identifies its actual prepared observations.
+   A missing required File coefficient skips correction for every participating
+   sample/reference input in the requested average or reconstruction. An unused
+   missing entry cannot suppress correction; a required inverse pole remains an
+   error. Prepared grouped products are bound to their source arrays, scope,
+   cohort, and correction settings, and reject reuse for a different request.
+   By default the common spectral t₀ retains the shared grid defined by all effective authored
+   groups; unselected timing metadata can define this grid without making those
+   counts or deadtime coefficients correction inputs.
+   External reference caches identify the requested run as well as the consumed
+   file's identity and modification metadata; edits to an unused loaded copy do not replace that source. This stat
+   contract cannot detect rewrites preserving all recorded metadata. Resumed
+   MaxEnt state also identifies its actual prepared observations.
 
-The requested domain is described in :ref:`comparison-deadtime-scope`;
-identical solver inputs or correction/selection order across reference programs
-are not established here.
+   The requested domain is described in :ref:`comparison-deadtime-scope`;
+   identical solver inputs or correction/selection order across reference programs
+   are not established here.
 
 Normalisation
 ~~~~~~~~~~~~~
@@ -1480,34 +1478,33 @@ Complete workflow for frequency analysis:
    plt.tight_layout()
    plt.show()
 
-Correction outcomes and source changes
---------------------------------------
+.. dropdown:: Correction outcomes, cache invalidation, and automatic-tail skips
 
-Grouped spectral inputs use the shared deadtime outcome contract. Missing or
-incomplete File coefficients leave the whole operation unapplied with a
-warning, including any reference background; valid spectral calculation
-continues. FFT preparation reads its reference acquisition from the recorded
-source file. With File correction enabled, file identity, size, and modification
-time mark cached spectra out of date when
-that source is rewritten, as do changes to the sample's calibration. Metadata
-checks do not load counts or validate background settings. External tools that
-preserve file identity, size, and modification time must explicitly invalidate
-the spectrum; edits to an unused in-memory shadow are not FFT input changes.
-Grouped signal and averaged-spectrum metadata record the requested
-and actual decision as ``deadtime_outcome``. A supplied complete zero table
-is identity. Exposure failures for a non-zero correction and saturated inverses
-remain errors. Missing required exposure remains fatal with precomputed inputs.
+   Grouped spectral inputs use the shared deadtime outcome contract. Missing or
+   incomplete File coefficients leave the whole operation unapplied with a
+   warning, including any reference background; valid spectral calculation
+   continues. FFT preparation reads its reference acquisition from the recorded
+   source file. With File correction enabled, file identity, size, and modification
+   time mark cached spectra out of date when
+   that source is rewritten, as do changes to the sample's calibration. Metadata
+   checks do not load counts or validate background settings. External tools that
+   preserve file identity, size, and modification time must explicitly invalidate
+   the spectrum; edits to an unused in-memory shadow are not FFT input changes.
+   Grouped signal and averaged-spectrum metadata record the requested
+   and actual decision as ``deadtime_outcome``. A supplied complete zero table
+   is identity. Exposure failures for a non-zero correction and saturated inverses
+   remain errors. Missing required exposure remains fatal with precomputed inputs.
 
-Automatic tail background subtraction uses one decision for all groups selected
-for a spectrum. If any selected tail is unusable, every contributing signal
-remains background-unsubtracted, retaining valid deadtime correction. Unselected
-groups do not affect that decision. F/B spectra also coordinate contributing
-periods. Grouped signals, FFT spectra, and MaxEnt inputs/results retain the
-requested mode, skipped status, and reason in ``correction_outcomes``; a skip
-has no fitted background value. The completion status includes
-"Automatic tail background subtraction skipped:" with the reason, and cached
-results preserve the same warning. The inherited background hint names the
-request; the result's outcomes say whether it was applied.
+   Automatic tail background subtraction uses one decision for all groups selected
+   for a spectrum. If any selected tail is unusable, every contributing signal
+   remains background-unsubtracted, retaining valid deadtime correction. Unselected
+   groups do not affect that decision. F/B spectra also coordinate contributing
+   periods. Grouped signals, FFT spectra, and MaxEnt inputs/results retain the
+   requested mode, skipped status, and reason in ``correction_outcomes``; a skip
+   has no fitted background value. The completion status includes
+   "Automatic tail background subtraction skipped:" with the reason, and cached
+   results preserve the same warning. The inherited background hint names the
+   request; the result's outcomes say whether it was applied.
 
 
 References

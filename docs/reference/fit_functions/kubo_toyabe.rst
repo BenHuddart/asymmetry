@@ -166,16 +166,18 @@ smooth field dependence all the way to zero; they do not select a finite
 zero-field plateau. The zero-width limit is constant polarisation. For
 zero-field-only data use the cheaper ``StaticGKT_ZF`` directly.
 
-The normalised static Gaussian kernel targets absolute numerical error
-:math:`\leq10^{-5}` before amplitude and baseline
-(:doc:`/explanation/numerical_accuracy`). Independent three-dimensional
-Gaussian field averages cover :math:`0\leq u\leq5` at
-:math:`r=0,0.001,0.01,0.049,0.05,0.051,0.06,0.1,1`, including scaled
-widths 0.05, 0.4, 1, and 5 μs⁻¹ and both field signs. Adaptive integration
-of the published expression checks representative times through
-:math:`u=20` at :math:`r=0.05,0.06,1,10,100`, including the numerical
-transition near :math:`r=1`. These are numerical checks of the selected
-static model, not evidence that a sample is static.
+.. dropdown:: Numerical validation grid (static Gaussian LF-KT)
+
+   The normalised static Gaussian kernel targets absolute numerical error
+   :math:`\leq10^{-5}` before amplitude and baseline
+   (:doc:`/explanation/numerical_accuracy`). Independent three-dimensional
+   Gaussian field averages cover :math:`0\leq u\leq5` at
+   :math:`r=0,0.001,0.01,0.049,0.05,0.051,0.06,0.1,1`, including scaled
+   widths 0.05, 0.4, 1, and 5 μs⁻¹ and both field signs. Adaptive integration
+   of the published expression checks representative times through
+   :math:`u=20` at :math:`r=0.05,0.06,1,10,100`, including the numerical
+   transition near :math:`r=1`. These are numerical checks of the selected
+   static model, not evidence that a sample is static.
 
 .. dropdown:: Stable evaluation of the static Gaussian expression
 
@@ -283,17 +285,19 @@ consider :ref:`fit-keren`; it is a different function and does not inherit
 the full renewal model's numerical target. A standalone ``DynamicGaussianKT``
 model is available in the ``MODELS`` registry.
 
-The normalised dynamic evaluation targets absolute numerical error
-:math:`\leq10^{-5}` before amplitude and baseline
-(:doc:`/explanation/numerical_accuracy`). Independent scalar renewal solves
-with grid refinement and high-precision inverse-Laplace evaluations check
-both dynamic families at :math:`\nu/\mathrm{width}=0.01,0.1,1,2.4,10,100`
-and :math:`\omega_0/\mathrm{width}=0,0.06,1,10`. The Laplace matrix samples
-:math:`\mathrm{width}\,t=0,0.05,0.2,1,2,5`; high-rate cases and selected
-slow/high-field cases also sample 8 and 20. Widths 0.05, 0.4, 1, and 5 μs⁻¹
-and both field signs reproduce the same scaled curves within this target.
-These checks establish numerical evaluation on the tested domain, not fit
-convergence or statistical coverage.
+.. dropdown:: Numerical validation grid (dynamic renewal and inverse-Laplace checks)
+
+   The normalised dynamic evaluation targets absolute numerical error
+   :math:`\leq10^{-5}` before amplitude and baseline
+   (:doc:`/explanation/numerical_accuracy`). Independent scalar renewal solves
+   with grid refinement and high-precision inverse-Laplace evaluations check
+   both dynamic families at :math:`\nu/\mathrm{width}=0.01,0.1,1,2.4,10,100`
+   and :math:`\omega_0/\mathrm{width}=0,0.06,1,10`. The Laplace matrix samples
+   :math:`\mathrm{width}\,t=0,0.05,0.2,1,2,5`; high-rate cases and selected
+   slow/high-field cases also sample 8 and 20. Widths 0.05, 0.4, 1, and 5 μs⁻¹
+   and both field signs reproduce the same scaled curves within this target.
+   These checks establish numerical evaluation on the tested domain, not fit
+   convergence or statistical coverage.
 
 .. dropdown:: Renewal quadrature and smooth parameter perturbations
 
@@ -395,21 +399,23 @@ This cancels the discretisation offset as the field tends to zero and retains
 physical field curvature. The field path costs more than the closed form, so fix :math:`B_L` from the
 known applied field where it is not the quantity of interest.
 
-Both dynamic models resolve the distribution width and Larmor frequency on
-causally padded grids. Evaluation stops before allocating a grid requiring
-more than 524,288 fine samples and reports the required count and budget.
-The fit and preview error readout asks users to shorten the selected time
-window or explicitly choose a suitable analytic approximation; no curve is
-silently substituted. For example, 5 kG over 20 μs uses about 273,000 fine
-samples and fits within this budget. Each numerical kernel cache retains at
-most 16 parameter combinations. These are work and memory bounds, not a
-physical rate or width restriction. A wizard seed attempt that exceeds this
-budget is recorded as failed with its diagnostic; the other seed attempts
-continue. Failed candidates have no model or residual curve. A manual fit reports the failure through its normal error readout.
-At the sample limit the dynamic spline
-cache can retain about 320 MiB and the static Lorentzian grid cache about
-128 MiB, in addition to temporary solver arrays. A successful single preview
-replaces the error readout with “Previewing the current parameter values.”
+.. dropdown:: Grid work budget and cache memory limits
+
+   Both dynamic models resolve the distribution width and Larmor frequency on
+   causally padded grids. Evaluation stops before allocating a grid requiring
+   more than 524,288 fine samples and reports the required count and budget.
+   The fit and preview error readout asks users to shorten the selected time
+   window or explicitly choose a suitable analytic approximation; no curve is
+   silently substituted. For example, 5 kG over 20 μs uses about 273,000 fine
+   samples and fits within this budget. Each numerical kernel cache retains at
+   most 16 parameter combinations. These are work and memory bounds, not a
+   physical rate or width restriction. A wizard seed attempt that exceeds this
+   budget is recorded as failed with its diagnostic; the other seed attempts
+   continue. Failed candidates have no model or residual curve. A manual fit reports the failure through its normal error readout.
+   At the sample limit the dynamic spline
+   cache can retain about 320 MiB and the static Lorentzian grid cache about
+   128 MiB, in addition to temporary solver arrays. A successful single preview
+   replaces the error readout with “Previewing the current parameter values.”
 
 =========  ===============  =====  ===========================================
 Name       Symbol           Unit   Description
@@ -481,37 +487,39 @@ the dip and soften the tail, and a single spectrum rarely distinguishes them
    broadening illustrates a distribution of static widths, rather than a
    measurement of disorder in a material.*
 
-The numerical target is absolute error :math:`\leq10^{-5}` in normalised
-polarisation. Sampled checks cover :math:`0\leq w_\Delta\leq1`,
-:math:`0\leq u=|\Delta t|\leq20`, and zero, weak, and strong fields at
-:math:`r=|\omega_0/\Delta|=0,10^{-6},10^{-3},0.06,1,10,100`, including
-nearby parameter values, both field signs, and width scales 0.05, 0.4, 1,
-and 5 μs⁻¹. These checks are finite-domain evidence, not a continuum error
-proof or accuracy certification outside those ranges. The numerical work
-limit does not define the physical applicability of the model.
+.. dropdown:: Numerical validation grid and quadrature memory budget
 
-Independent checks use the exact continuous zero-field width average,
-a converged adaptive average in the original width coordinate, and direct
-classical spin averages at representative times through :math:`u=2`.
-Nested integration of the published static LF expression supplies separate
-long-time anchors at :math:`u=20`, :math:`r=0.06,1,10,100`; its quadrature
-refinement changes the reference by less than :math:`2\times10^{-8}`.
-Nearby parameter and panel-boundary checks retain smooth fit derivatives.
-Fits to independent width-average curves test numerical bias; they do not
-establish experimental parameter identifiability.
+   The numerical target is absolute error :math:`\leq10^{-5}` in normalised
+   polarisation. Sampled checks cover :math:`0\leq w_\Delta\leq1`,
+   :math:`0\leq u=|\Delta t|\leq20`, and zero, weak, and strong fields at
+   :math:`r=|\omega_0/\Delta|=0,10^{-6},10^{-3},0.06,1,10,100`, including
+   nearby parameter values, both field signs, and width scales 0.05, 0.4, 1,
+   and 5 μs⁻¹. These checks are finite-domain evidence, not a continuum error
+   proof or accuracy certification outside those ranges. The numerical work
+   limit does not define the physical applicability of the model.
 
-Finite-field integration permits at most 2,097,152 quadrature nodes per
-model evaluation: 16 times the sum of full time panels and requested times.
-The panel rate is :math:`\max(\Delta,|\omega_0|/8)`. All work is checked
-before allocating panel arrays, and intervals are evaluated in blocks of
-1,024 to bound temporary storage. The budget and blocking keep numerical
-integration arrays below approximately 16 MiB, apart from caller-owned
-arrays and library overhead. This supports 65,536 requested times in
-ordinary short windows. An excessive request raises an evaluation-work
-diagnostic asking you to shorten the time window or reduce the requested
-times; no coarser rule or other physical model is substituted. Exact zero
-field uses the analytic width average and exact zero broadening uses the
-static kernel, so these limits need no width-integration work budget.
+   Independent checks use the exact continuous zero-field width average,
+   a converged adaptive average in the original width coordinate, and direct
+   classical spin averages at representative times through :math:`u=2`.
+   Nested integration of the published static LF expression supplies separate
+   long-time anchors at :math:`u=20`, :math:`r=0.06,1,10,100`; its quadrature
+   refinement changes the reference by less than :math:`2\times10^{-8}`.
+   Nearby parameter and panel-boundary checks retain smooth fit derivatives.
+   Fits to independent width-average curves test numerical bias; they do not
+   establish experimental parameter identifiability.
+
+   Finite-field integration permits at most 2,097,152 quadrature nodes per
+   model evaluation: 16 times the sum of full time panels and requested times.
+   The panel rate is :math:`\max(\Delta,|\omega_0|/8)`. All work is checked
+   before allocating panel arrays, and intervals are evaluated in blocks of
+   1,024 to bound temporary storage. The budget and blocking keep numerical
+   integration arrays below approximately 16 MiB, apart from caller-owned
+   arrays and library overhead. This supports 65,536 requested times in
+   ordinary short windows. An excessive request raises an evaluation-work
+   diagnostic asking you to shorten the time window or reduce the requested
+   times; no coarser rule or other physical model is substituted. Exact zero
+   field uses the analytic width average and exact zero broadening uses the
+   static kernel, so these limits need no width-integration work budget.
 
 .. dropdown:: Analytically averaging the Gaussian widths
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Improve onboarding signposts (μSR primer callouts, PSI continuous-beam guidance, hoisted
+  loading/project usage, collapsible numerical/memory details) and sync reference/workflow
+  documentation facts and verbatim GUI labels with the current application.
+
 - Document specialist analysis equations (MaxEnt, FFT, count-domain, ALC/RF, radical, diamagnetic,
   and dipolar models) and add a seven-trap convention table with cross-linked owning-page warnings.
 

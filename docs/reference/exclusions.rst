@@ -3,14 +3,15 @@
 Exclusions: a glossary of six mechanisms
 ========================================
 
-Six different controls in Asymmetry are described as "excluding" or "skipping"
-part of the data, and the word hides real differences. They operate on
-different domains (time bins, time points, frequency bins, detectors, whole
-runs), with deliberately different **semantics** — one *drops* data, another
-*de-weights* it, others *hard-zero* it — and they persist under different schema
-keys. They are *not* interchangeable, and the most dangerous pair (the two
-time-window controls) share a label while meaning opposite things. This page is
-the reference; for the mechanics of each, follow the cross-link.
+Six different controls in Asymmetry are described as "excluding", "skipping",
+or "de-weighting" part of the data, and the shorthand hides real differences.
+They operate on different domains (time bins, time points, frequency bins,
+detectors, whole runs), with deliberately different **semantics** — one *drops*
+data, another *de-weights* it, others *hard-zero* it — and they persist under
+different schema keys. They are *not* interchangeable, and the two time-window
+controls (**Skip (µs)** vs **De-weight from (µs):** / **De-weight to (µs):**)
+mean opposite things. This page is the reference; for the mechanics of each,
+follow the cross-link.
 
 The six at a glance
 -------------------
@@ -24,15 +25,15 @@ The six at a glance
      - Semantics
      - Parameterisation
      - Schema key
-   * - **Count-fit exclude window**
-       (:doc:`count_domain_fitting` — "Skip window (μs)")
+   * - **Count-fit skip window**
+       (:doc:`count_domain_fitting` — **Skip (µs)**)
      - time bins
      - **hard drop** from the fit — the bins inside are removed (endpoints
        inclusive) and contribute nothing to the cost
      - (*t*\ :sub:`1`, *t*\ :sub:`2`) μs
-     - *(persisted from reconciliation Phase 2; see note)*
-   * - **MaxEnt exclude window**
-       (:doc:`maxent` — "De-weight from / to (μs)")
+     - ``count_skip_window``
+   * - **MaxEnt de-weight window**
+       (:doc:`maxent` — **De-weight from (µs):** / **De-weight to (µs):**)
      - time points
      - **σ-inflate ×10⁸** — the points are de-weighted (error bars blown up)
        but kept, so the time grid and any derived frequency resolution are
@@ -41,13 +42,13 @@ The six at a glance
      - ``exclude_t_min_us`` /
        ``exclude_t_max_us``
    * - **Fourier exclusion ranges**
-       (:doc:`frequency_finishers` — "Exclusions" table)
+       (:doc:`frequency_finishers` — **Frequency exclusions**)
      - frequency bins
      - **hard zero** of the displayed spectrum inside each window
      - centre ± half-width
      - ``exclusion_ranges`` (``exclude_enabled``)
    * - **Diamagnetic band**
-       (:doc:`frequency_finishers` — "Diamagnetic line")
+       (:doc:`frequency_finishers` — **Diamagnetic line:**)
      - frequency bins
      - **hard zero** of the displayed spectrum (a derived special case of the
        exclusion ranges, centred on the run's Larmor frequency)
@@ -55,7 +56,7 @@ The six at a glance
      - ``diamag_exclusion`` /
        ``diamag_half_width_mhz``
    * - **Detector exclusion**
-       (:doc:`data_reduction/detector_exclusion` — "Exclude Detectors")
+       (:doc:`data_reduction/detector_exclusion` — **Exclude Detectors**)
      - detectors
      - **drop** the detector from *every* group sum at reduction time; raw
        histograms untouched
@@ -92,14 +93,15 @@ changes the result:
 
 .. warning::
 
-   **The two time-window controls share a label but mean opposite things.**
-   Both the count-fit and MaxEnt windows are labelled in μs with a
-   (*t*\ :sub:`1`, *t*\ :sub:`2`) start/end, but the count fit **drops** its bins while
-   MaxEnt **de-weights** its points and keeps the grid. Setting "the same"
-   window in both panels does not do the same thing: the count fit loses those
-   bins from the statistics; MaxEnt keeps its frequency resolution intact and
-   merely stops trusting the excluded stretch. Read the panel each control
-   lives in, not just the number.
+   **The two time-window controls do opposite things.**
+   Both the count-fit **Skip (µs)** control and MaxEnt's **De-weight from (µs):** /
+   **De-weight to (µs):** controls take a (*t*\ :sub:`1`, *t*\ :sub:`2`) interval
+   in μs, but the count fit **drops** its bins while MaxEnt **de-weights** its
+   points and keeps the grid. Setting the same interval in both panels does not
+   do the same thing: the count fit loses those bins from the statistics;
+   MaxEnt keeps its frequency resolution intact and merely stops trusting the
+   de-weighted stretch. Read the panel each control lives in, not just the
+   number.
 
 When to reach for each
 ----------------------
@@ -135,16 +137,7 @@ field scan across a resonance dip, with one run clicked out of the fit. The
 excluded point draws greyed and hollow — labelled* **excluded** *in the
 legend — and is dropped from the baseline, peak and RF fits, yet stays visible
 so a second click restores it. This is only one of the six mechanisms in the
-table above; the other five act on different domains with different semantics
-(two of them, confusingly, share a start/end time-window label).*
-
-.. note::
-
-   The count-fit window is labelled "Skip window (µs)" (drop) as of
-   reconciliation Phase 2, which also gave it a persisted schema key. The MaxEnt
-   window is still labelled "Exclude from / to (μs)"; Phase 3 relabels it
-   "De-weight window (µs)" to encode that it de-weights rather than drops. This
-   glossary's MaxEnt label column is updated when that phase lands.
+table above; the other five act on different domains with different semantics.*
 
 See also
 --------

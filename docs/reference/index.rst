@@ -51,19 +51,22 @@ graphical interface where the feature lives.
      - File → Save Project
    * - Calibrate α from a transverse-field run
      - :doc:`grouping_calibration`, :doc:`data_reduction/alpha_calibration`
-     - Grouping window → Estimate α
+     - Grouping window → α (detector balance) → Estimate calibration
    * - Measure β (asymmetry balance) from a calibration run
      - :doc:`data_reduction/beta_calibration`
-     - Grouping window → Estimate β
+     - Grouping window → α (detector balance) → Calibrate β + Estimate calibration
    * - Define forward and backward detector groups
      - :doc:`detector_grouping`
-     - Detector Layout editor
+     - Grouping window → Detector Layout…
    * - Locate or override time-zero (t0)
      - :doc:`data_reduction/t0_search`
      - Grouping window → Find t0
-   * - Subtract a background before forming the asymmetry
+   * - Subtract a pre-reduction count background (flat rate or reference run)
      - :doc:`data_reduction/backgrounds`, :doc:`data_reduction/background_ladder`
-     - Grouping window
+     - Grouping window → Background
+   * - Subtract a post-FFT spectral baseline pedestal (display only)
+     - :doc:`frequency_finishers`, :doc:`data_reduction/background_ladder`
+     - Fourier panel → Baseline offset:
    * - Correct detector counts for deadtime
      - :doc:`data_reduction/deadtime`
      - Grouping window → Deadtime
@@ -105,19 +108,19 @@ graphical interface where the feature lives.
      - Build Fit Function dialog
    * - Fit each detector group separately (Knight shift)
      - :doc:`grouped_time_domain_fitting`
-     - Individual Groups → Multi-Group Fit
+     - Toolbar → Individual groups → Fit
    * - Fit raw counts to free α or a single histogram
      - :doc:`count_domain_fitting`
-     - Multi-Group Fit → Fit target
+     - Individual groups → Fit target
    * - Add a custom fit or trend function
      - :doc:`user_functions`
-     - Build Fit Function → user function
+     - Build Fit Function → New user function…
    * - View a Fourier spectrum of the asymmetry
      - :doc:`fourier_analysis`
-     - Frequency-domain workspace
+     - Toolbar → FFT
    * - Reconstruct a frequency spectrum with maximum entropy (MaxEnt)
      - :doc:`maxent`
-     - Frequency-domain workspace → MaxEnt
+     - Toolbar → MaxEnt
    * - Fit lines directly in the frequency domain
      - :doc:`frequency_domain_fitting`
      - Fourier panel
@@ -126,19 +129,19 @@ graphical interface where the feature lives.
      - Fourier panel → Correlation (radical)
    * - Trend a fitted parameter across a scan
      - :doc:`parameter_trending`
-     - Fit Parameters panel
+     - Parameters dock (View → Show Fit Parameters)
    * - Decide where to measure next during a scan
      - :doc:`suggest_next_point`
      - Model Fit dialog → Suggest next point
    * - Fit λ(T) and superfluid density
      - :doc:`sc_penetration_depth`
-     - Fit Parameters panel
+     - Parameters dock (View → Show Fit Parameters)
    * - Build an ALC / repolarisation field scan
      - :doc:`alc_mode`
-     - Integral scan mode
+     - Toolbar → Integral scan
    * - Demodulate fast TF precession (rotating frame)
      - :doc:`rotating_frame`
-     - F-B Asymmetry plot → RRF
+     - Options → Advanced → Rotating reference frame
    * - View or fit RF nutation in the rotating frame (P_x, P_y measured)
      - :doc:`rotating_frame_projection`
      - Projection chips → Lab | Rotating
@@ -195,9 +198,11 @@ detectors excluded, and pulsed-beam periods mapped. Every quantity here feeds
 every fit made from the data — so each page is explicit about when its method
 applies and when it does not. The :doc:`/explanation/reduction_pipeline` explains the operation order.
 The grouping walkthrough is the guided tour; the
-individual reduction pages below document each correction in isolation, and
-:doc:`exclusions` disentangles the several "exclude" controls that recur across
-the program.
+individual reduction pages below document each correction in isolation,
+:doc:`data_reduction/background_ladder` explains which analysis stage removes
+accidental counts, a reference holder spectrum, or a post-transform spectral
+baseline, and :doc:`exclusions` disentangles the several "exclude" controls
+that recur across the program.
 
 .. toctree::
    :maxdepth: 1
@@ -277,9 +282,12 @@ Frequency-domain analysis
 
 When a signal is easier to read as a spectrum than a decay — several precession
 lines, or a vortex-lattice field distribution — these pages cover the Fourier
-transform and its apodisation, fitting directly in the frequency domain, the
-maximum-entropy estimator, the spectral moments that summarise a lineshape, and
-the correlation spectrum that reads a muoniated radical's hyperfine coupling.
+transform and its apodisation, fitting directly in the frequency domain,
+post-transform spectral conditioning (field-axis conversion, pulse-response
+compensation, noise-floor subtraction, and line exclusions in
+:doc:`frequency_finishers`), the maximum-entropy estimator, the spectral
+moments that summarise a lineshape, and the correlation spectrum that reads a
+muoniated radical's hyperfine coupling.
 
 .. toctree::
    :maxdepth: 1

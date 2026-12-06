@@ -264,9 +264,19 @@ Context menu
 
 Right-click any dataset row to access options:
 
-* **Co-add Selected** (appears when 2+ datasets selected): Combine selected datasets into one averaged dataset
-* **Separate Combined** (appears when a combined dataset is selected): Break apart a combined dataset back into its source datasets
-* **Remove Entry** or **Remove Selected Entries**: Delete the selected dataset(s)
+* **Co-add Selected** (appears when 2+ datasets selected): Pool corrected detector
+  counts from the selected datasets into one combined dataset (see
+  :doc:`run_arithmetic`)
+* **Subtract Selected (signed)…** (appears when 2+ datasets selected): Open
+  the **Subtract Selected Runs** dialog (listing the selected runs sorted by
+  run number) and subtract every other selected run from the run you choose in
+  **Sample (positive) run:** at unit weight in count space
+* **Subtract Reference Run…**: Subtract a reference run with automatic exposure
+  scaling
+* **Separate Combined** (appears when a combined dataset is selected): Break
+  apart a combined dataset back into its source datasets
+* **Remove Entry** or **Remove Selected Entries**: Delete the selected
+  dataset(s)
 
 These options appear contextually based on your current selection.
 
@@ -405,44 +415,39 @@ phases and transitions it has (``2 phases · 1 transition``) and when each
 phase was found — since "how is this scan split?" is a different question
 from "what happened in this phase?".
 
-Co-adding datasets
-~~~~~~~~~~~~~~~~~~
+Co-adding and subtracting datasets
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To average multiple datasets:
+To pool detector counts across repeated measurements:
 
 1. Select 2 or more datasets (Ctrl+Click or Shift+Click)
-2. Right-click any selected row and choose "Co-add Selected"
+2. Right-click any selected row and choose **Co-add Selected**
 3. A new combined dataset appears at the position of the first selected dataset
 4. Display shows run numbers combined: ``3077 + 3076``
 
-The co-added dataset:
-
-* Uses the first dataset's time grid
-* Averages asymmetry values
-* Propagates errors correctly: σ_combined = √(Σσ²) / N
-* Requires identical grouping on every selected source dataset
-* Mirrors the shared grouping state of its source datasets
-* Can be plotted and analysed like any other dataset
-
-If the selected datasets do not share the same grouping (groups, alpha,
-good-bin limits, bunching, deadtime settings, and related grouped-data
-controls), co-add is blocked and the browser leaves all source rows unchanged.
-Align grouping first, then retry the co-add.
+**Co-add Selected** calls ``combine_dataset_runs``
+to **pool corrected, aligned detector counts** and their retained variances
+before applying group background once, binning counts, and forming one combined
+asymmetry ratio — it does *not* average separately reduced asymmetry arrays.
+Each source retains its own timing, exposure, and file deadtime coefficients;
+the selected datasets must share compatible authored grouping intent, or
+co-adding is refused and the source rows stay unchanged. Right-click also offers
+**Subtract Selected (signed)…** and **Subtract Reference Run…**; see
+:doc:`run_arithmetic` for the count-space arithmetic, compatibility checks, and
+uncertainty propagation.
 
 Separating combined data
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-To remove a co-added dataset:
+To restore a combined dataset's constituents:
 
 1. Select the combined dataset (display shows combined run numbers)
-2. Right-click and choose "Separate Combined"
-3. The combined entry is replaced by its source datasets at the same position
-4. Source datasets are restored with the current grouping of the combined view
+2. Right-click and choose **Separate Combined**
+3. The combined entry is replaced by its source datasets at the same position,
+   retaining the combined row's active grouping settings
 
 Grouping a combined dataset edits its hidden source datasets behind the scenes,
-then rebuilds the combined row from those updated sources. Separating the
-combined dataset therefore returns single runs with the same grouping that was
-active on the combined entry.
+then rebuilds the combined row from those updated sources.
 
 Deleting datasets
 ~~~~~~~~~~~~~~~~~
@@ -669,10 +674,11 @@ Waterfall stacking
    :alt: Waterfall-stacked time-domain overlay of a generic LF decoupling series
    :width: 100%
 
-*The same five-field generic LF Kubo–Toyabe decoupling series as the*
-:doc:`LF decoupling walkthrough </workflows/lf_decoupling_dynamics>`, *with*
-**Waterfall** *enabled. Each field's trace sits on its own shifted baseline.
-Plain-text and GLE exports reproduce these vertical offsets.*
+*A five-field synthetic LF Kubo–Toyabe decoupling series (illustrating the*
+*longitudinal-field decoupling regime explored on real data in*
+:doc:`/workflows/lf_decoupling_dynamics` *), with*
+**Waterfall** *enabled. Each field's trace sits on its own shifted baseline.*
+*Plain-text and GLE exports reproduce these vertical offsets.*
 
 An overlay of several runs is easiest to compare when every trace shares one
 baseline, but that is exactly what makes closely-spaced curves hard to read
@@ -815,157 +821,50 @@ the plot displays the grouping error.
 Full Grouping dialog
 ~~~~~~~~~~~~~~~~~~~~
 
-The full Grouping dialog supports editing grouping assignment, alpha,
-correction toggles, good-bin limits, and bunching. Deadtime correction is
-enabled only when the source file provides deadtime constants; background
-correction is enabled for PSI BIN/MDU and PSI/LEM ROOT data.
-
-Changing bunching refreshes both the displayed curve and the dataset passed to
-the fitting panel.
+The **Grouping** window (**Grouping** toolbar button or **Analysis → Grouping…**)
+splits into **Grouping and timing** (detector groups, preset, :math:`t_0`, good
+bins, binning, **Exclude Detectors**, and period controls) and **Corrections**
+(collapsible **Deadtime**, **Background**, **α (detector balance)**, and
+**β (asymmetry balance)** cards) above a live asymmetry preview. Changing
+binning or corrections refreshes both the displayed curve and the dataset
+passed to the fitting panel. See :doc:`grouping_calibration` for the guided
+walkthrough and :doc:`detector_grouping` for the full profile, timing,
+deadtime, background, and calibration reference.
 
 Detector Layout editor
 ~~~~~~~~~~~~~~~~~~~~~~
 
-The full Grouping dialog includes a **Detector Layout...** button that opens a
-visual grouping editor for ISIS instruments **HiFi**, **MuSR**, **EMU**, and the
-PSI **FLAME** and **HAL-9500** spectrometers, for data loaded from NeXus, BIN,
-MDU, or ROOT files.
+Click **Detector Layout…** in the Grouping window to open the visual detector
+schematic editor for supported instrument layouts (ISIS **HiFi**, **MuSR**,
+**EMU**, and PSI **FLAME**, **GPS**, **HAL-9500**, among others — see
+:doc:`instruments/index` and :doc:`detector_grouping`). Instrument recognition
+uses saved instrument state, run metadata, recognised detector labels, or
+filename tokens; **detector count alone does not identify an instrument** (for
+example, both ISIS MuSR and HiFi have 64 detectors, so an unidentified
+64-detector file uses a generic layout until you choose an instrument in the
+dropdown).
 
-The editor has three panels:
-
-* **Detector schematic** (left): click detector sectors to toggle membership in
-   the currently active group. FLAME detectors are shown as rectangular plates
-   in a top-view diagram; detector plates that are not in any group are left
-   unfilled.
-* **Group slots** (centre): eight group buttons (**Group 1** to **Group 8**),
-   each with an editable name field.
-* **Presets** (right): instrument selector plus a preset dropdown with
-   **Apply Grouping**.
-
-Key behaviour:
-
-* A detector can belong to multiple groups at the same time.
-* Instrument is identified using the following priority when opening the editor:
-
-  1. **Saved instrument** — if a previous session already set the instrument for
-     this dataset, that choice is restored directly.
-  2. **Run metadata** — fields such as ``instrument``, ``instrument_name``,
-     ``beamline``, or ``spectrometer`` in the file's embedded metadata. PSI
-     FLAME BIN/ROOT files are recognised when metadata identify ``FLAME``,
-     including values such as ``LMU_BULKMUSR_FLAME``.
-  3. **Source filename** — if the filename contains a recognisable instrument
-     token (e.g. ``emu``, ``hifi``, ``musr``, ``flame``).
-  4. **Histogram count** — 64 histograms → HiFi; 96 histograms → EMU;
-     other counts → no automatic selection.
-
-  The instrument can always be overridden from the instrument dropdown, and the
-  chosen instrument is saved with the dataset so it survives project reloads.
-* Group names are saved in project grouping payloads.
-
-Preset highlights:
-
-* **HiFi** and **MuSR** include longitudinal/transverse-style presets.
-* **EMU** includes a **Vector Polarization** preset with six groups:
-   ``Pz Forward``, ``Pz Backward``, ``Py Top``, ``Py Bottom``, ``Px Left``, and
-   ``Px Right``.
-* **FLAME** includes **Longitudinal** (Forward / Backward) and **Transverse**
-   presets. The transverse preset groups ``Right``, ``R_B``, and ``R_F``
-   together, and ``Left``, ``L_B``, and ``L_F`` together.
-* PSI detector-layout names follow the PSI beam-direction convention. The main
-   Grouping dialog uses spin-direction forward/backward for asymmetry
-   calculation, so longitudinal PSI/FLAME analysis defaults are swapped:
-   **Forward Group** = ``Group 2: Backward`` and **Backward Group** =
-   ``Group 1: Forward``. ISIS datasets are unchanged.
-
-.. note::
-
-   Vector-polarisation mode is not exclusive to EMU. Any dataset whose six
-   group names follow the canonical pattern
-   (``Pz Forward`` / ``Pz Backward``, ``Py Top`` / ``Py Bottom``,
-   ``Px Left`` / ``Px Right``) will activate vector-mode features in the main
-   plot regardless of the instrument field.
-
-When vector grouping is active, the main plot header shows a
-**Polarization** dropdown near the alpha display. You can select:
-
-* **x** — display the :math:`P_x` pair (Left / Right detectors).
-* **y** — display the :math:`P_y` pair (Top / Bottom detectors).
-* **z** — display the :math:`P_z` pair (Forward / Backward detectors).
-* **All** — display all three polarisation components as stacked subplots
-   sharing the same time axis.  Each subplot carries its own Y-axis label and
-   colour-matched error bars.
-
-When vector grouping is active, the Grouping dialog replaces the single alpha
-control with per-axis alpha controls:
-
-* ``alpha_x`` for ``P_x``
-* ``alpha_y`` for ``P_y``
-* ``alpha_z`` for ``P_z``
-
-Each axis has its own **Estimate alpha** button, and an **Estimate All alpha**
-button is available to update all three axis values in one step.
-
-All of these are available without reopening the Grouping dialog.
-
-The main-plot Y limits are remembered separately for each polarisation axis,
-so changing between axes restores your previous Y-range for that axis.
-In **All** mode the Y-axis controls are read-only; adjust the limits for each
-component individually by switching to that axis first.
-
-.. note::
-
-    When a project is saved with **All** mode active, all three subplots are
-    rendered immediately on the next project load — no manual axis switch is
-    required.
-
-.. note::
-
-   The alpha value shown in the main plot header is axis-specific in ``x``,
-   ``y``, and ``z`` modes, and hidden in **All** mode.
-
-In the Detector Layout Editor, the preset panel shows a status line under the
-preset dropdown, for example ``(Current: Vector Polarization)``. This remains
-until the grouping is edited away from the applied preset, then changes to
-``(Current: Custom)``.
+When vector-polarisation grouping is active (six canonical groups
+``Pz Forward`` / ``Pz Backward``, ``Py Top`` / ``Py Bottom``, ``Px Left`` /
+``Px Right``), the main plot header shows a **Polarization** dropdown (**x**,
+**y**, **z**, or **All** stacked subplots), and the Grouping window's
+**α (detector balance)** card shows per-axis ``alpha_x`` / ``alpha_y`` /
+``alpha_z`` controls with individual **Estimate α** buttons and an
+**Estimate All α** button. The main-plot Y limits are remembered separately
+for each axis (read-only in **All** mode, where the header hides the single α
+readout; saving a project with **All** active restores all three subplots on
+reopen). See :doc:`vector_polarization` for the full vector workflow.
 
 Two-period RG mode
 ~~~~~~~~~~~~~~~~~~
 
-When the reference run contains two periods in the full Grouping dialog, an
-**RG Mode** row with WiMDA-style radio buttons:
-
-* **Red**
-* **Green**
-* **G minus R**
-* **G plus R**
-
-The selected mode is applied during grouping recomputation:
-
-* **Red** uses period-1 histograms.
-* **Green** uses period-2 histograms.
-* **G minus R** computes asymmetry for Green and Red separately, then subtracts
-   them in asymmetry space: :math:`A_{G-R} = A_G - A_R`.
-* **G plus R** pools corrected, aligned counts and retained variances, applies
-  group background once, then bins counts and forms one shared-α/β ratio:
-  :math:`A_{G+R}=A(F_G+F_R,B_G+B_R)`.
-
-Both combined modes use common observed native support before binning. Equal-total
-20%/80% periods give G+R 50% and G−R 60%.
-
-For G−R, the independent set asymmetry uncertainties add in quadrature:
-
-.. math::
-
-    \sigma_{G-R} = \sqrt{\sigma_G^2 + \sigma_R^2}
-
-Colour behaviour in the main plot:
-
-* Single-run views use the RG mode colour directly.
-* Multi-run overlays keep the first trace in the selected RG mode colour and
-   use contrasting colours for additional selected runs so traces remain
-   distinguishable.
-
-The selected RG mode is saved in the grouping payload as ``period_mode``.
+For two-period runs, the Grouping window's **RG Mode** row offers **Red**,
+**Green**, **G minus R** (difference in asymmetry space), and **G plus R**
+(pooled counts before asymmetry); multi-period runs also show **Map periods…**
+(see :doc:`data_reduction/period_mapping` and :ref:`selecting-periods`). In
+the main plot, single-run views use the RG mode colour directly, while
+multi-run overlays keep the first trace in the RG mode colour and assign
+contrasting colours to additional runs.
 
 Low-count tail display
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -995,14 +894,14 @@ For full detector schematics and vector grouping reference material, see
 * Double-click a label to edit its text.
 * Right-click a label to delete it.
 
-**Export Plot(s) to GLE**
+**Exporting plots and plotted data**
 
-Main-plot export is now driven directly from the plot toolbar, using:
+Main-plot export is driven directly from the plot toolbar, using:
 
-* **Export Plot(s) to GLE** button
-* **Format** dropdown (PDF or EPS)
+* **Export…** menu button offering **Export to GLE…** and **Export plotted data (text)…**
+* **Format:** dropdown (``PDF`` or ``EPS``) for compiled GLE output
 
-The export writes a self-contained ``<name>.gleplot`` folder by default. That
+**Export to GLE…** writes a self-contained ``<name>.gleplot`` folder by default. That
 folder contains the ``.gle`` script plus the per-dataset sidecar files for the
 currently displayed datasets. This works for:
 
@@ -1012,7 +911,7 @@ currently displayed datasets. This works for:
 
 What is exported:
 
-* Data as circular markers with error bars (no connecting lines)
+* Data as circular markers with error bars (no connecting lines unless **Connect data points** is enabled)
 * Fit curves as lines when a fit overlay is available
 * User plot labels/annotations (same text and coordinates)
 
@@ -1031,8 +930,8 @@ title/comment timestamps when available, histogram/binning information,
 forward/backward grouping, alpha, good-bin limits, bunching, and deadtime
 correction state.
 
-For **Raw counts** and **Individual groups**, **Export plotted data (text)**
-and **Export Plot(s) to GLE** write one data table per detector group. The
+For **Raw counts** and **Individual groups**, **Export plotted data (text)…**
+and **Export to GLE…** write one data table per detector group. The
 headers identify the source run, detector group, effective display bunching
 factor, time in microseconds, and the quantity (**Counts** or
 **Lifetime-corrected counts**). They also report the grouped reduction's
@@ -1154,43 +1053,11 @@ To edit the model:
 2. Add/remove components and choose operators (``+``, ``-``, ``*``, ``/``)
 3. Confirm with **OK**
 
-Available components in the builder:
-
-* **Exponential**: :math:`A e^{-\lambda t}`
-* **Gaussian**: :math:`A e^{-(\sigma t)^2}`
-* **Oscillatory**: :math:`A\cos(2\pi f t + \phi)` — frequency :math:`f` in MHz
-* **OscillatoryField**: :math:`A\cos(\gamma_\mu B t + \phi)` — field :math:`B` in Gauss;
-  frequency is derived automatically from
-  :math:`\gamma_\mu/(2\pi) \approx` |muon_gamma_over_2pi_mhz_per_kg_3dp| MHz/kG
-* **StretchedExponential**: :math:`A e^{-(|\lambda|t)^\beta}`
-* **StaticGKT_ZF**: Static Gaussian Kubo-Toyabe
-* **LongitudinalFieldKT**: Hayano LF-KT; :math:`B_L` initialised from run field. See :ref:`fit-lf-kubo-toyabe`.
-* **Nuclear dipolar / MuF**: Analytical single-``mu-F`` polarisation
-* **Nuclear dipolar / FmuF_Linear**: Analytical collinear ``F-mu-F`` polarisation
-* **Nuclear dipolar / FmuF_General**: Numerical powder-averaged ``F-mu-F`` polarisation
-* **Constant**: :math:`A_{\mathrm{bg}}`
-
-.. note::
-
-   The oscillatory component in the builder is **pure cosine** by default.
-   If you want damping, multiply it by an exponential component.
-
-Parameter naming rules in the table:
-
-* Additive terms get their own amplitudes: ``A_1``, ``A_2``, ...
-* Every product — components chained with ``*`` or ``/`` — carries exactly
-  one amplitude, on the first factor that has one, so ``Exponential *
-  Gaussian`` uses ``A_1`` rather than ``A_1`` and ``A_2``. Parentheses never
-  change this: ``(Exponential) * (Gaussian)`` still names only ``A_1``, and
-  wrapping a multiplet's ``Oscillatory * Exponential`` pairs in parentheses
-  for readability does not add a second amplitude per pair.
-* A product multiplied into a sum, such as ``(Gaussian + Constant) *
-  Constant``, takes the sum's amplitudes instead of its own — every leaf
-  factor of that product is suppressed.
-* ``A_bg`` is present by default from the constant component
-* Other symbols (for example ``Lambda``, ``sigma``, ``frequency``) are only
-  indexed when duplicates exist in the same expression
-  (for example ``Lambda_1``, ``Lambda_2``)
+The full component catalogue, expression grammar, and amplitude/parameter
+naming rules live in :doc:`fit_functions/index` and :doc:`composite_models`
+(the **Oscillatory** component is pure cosine by default — multiply it by an
+envelope such as ``Exponential`` or ``Gaussian`` for a damped precession).
+See :doc:`fitting` for the fitting engine, fit statistics, and parameter ties.
 
 Editing the function keeps your values
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1646,41 +1513,21 @@ differs" hint described above instead.
 **Grouped time-domain fitting**
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Asymmetry also supports WiMDA-style grouped count fitting inside one selected
-run.
+Asymmetry supports grouped count and lifetime-corrected fitting across the
+detector groups of one run (or a series of runs). The main toolbar switches the
+active representation between **Time domain** (**F-B asymmetry**,
+**Individual groups**, **Integral scan**) and **Frequency domain** (**FFT**,
+**MaxEnt**), with **View → Diagnostics → Raw counts** available as a diagnostic
+view.
 
-Use this mode when you want one shared physical function across several group
-traces from the same dataset rather than one simultaneous fit across several
-different runs.
-
-The main plot workspace now has three top-level tabs:
-
-* **FB Asymmetry**
-* **Individual Groups**
-* **Frequency Domain**
-
-To launch grouped fitting:
-
-* switch the central workspace to **Individual Groups**
-* click **Fit** to replace the normal fit dock with the **Multi-Group Fit** controls
-
-In that workflow:
-
-* the plot switches to stacked grouped time-domain subplots for the active dataset
-* the grouping definitions come from the current **Grouping** dialog payload
-* the fit UI splits into **Per-Group Parameters** and **Fit-Function Parameters** blocks
-* grouped runs are fitted in count space using lifetime-corrected grouped traces
-* switching the central workspace back to **FB Asymmetry** restores the regular fit dock
-
-The **Multi-Group Fit** window's **Single** and **Batch** tabs use the same
-model row, Parameters rail and Results card as the main fit dock. The
-single-group tab's card offers **Send to Batch →** to copy its model and
-seeds into the grouped **Batch** tab; the grouped **Batch** tab's card offers
-**Use as seeds** and **Trends →** exactly as the plain Batch tab's does, with
-one verdict chip per fitted group series member.
-
-See :doc:`grouped_time_domain_fitting` for the detailed workflow and current
-limitations of this first implementation slice.
+To launch grouped fitting, click **Individual groups** on the main toolbar and
+open the **Fit** dock (**Analysis → Fit**). The plot switches to stacked
+per-group subplots and the dock displays the grouped **Single** and **Batch**
+tabs (sharing the same model row, Parameters rail, **Send to Batch →**,
+**Use as seeds**, and **Trends →** actions as the F-B fit dock). Switching back
+to **F-B asymmetry** restores the standard asymmetry fit dock. See
+:doc:`grouped_time_domain_fitting` and :doc:`count_domain_fitting` for the full
+grouped and raw-count fitting workflows.
 
 Global parameter fit window
 ---------------------------
@@ -1741,44 +1588,15 @@ and deleting.
 Fit Parameters panel
 --------------------
 
-After a global fit, the Fit Parameters panel shows how the varying
-(per-dataset) parameters change across runs. See :doc:`parameter_trending`
-for the full anatomy (series strip, x/y rails, parameter cards, the
-``Fitted parameters`` pop-out); the essentials:
-
-Parameter table
-~~~~~~~~~~~~~~~
-
-The rail's **Table** button opens a non-modal ``Fitted parameters`` window
-holding a tabular view of every fitted varying parameter, with columns for:
-
-* Run number
-* :math:`B` (G) — applied magnetic field
-* :math:`T` (K) — sample temperature
-* Each varying parameter with its uncertainty
-
-Parameter trend plot
-~~~~~~~~~~~~~~~~~~~~
-
-*Subplots* mode (the default) gives each checked y-rail chip its own
-**ParameterCard**; *Overlay* draws every checked parameter on one shared
-canvas. Controls include:
-
-* **x**: Choose between Auto (inferred from data), :math:`B` (G), :math:`T` (K), or Run number.
-  Auto mode detects whether field or temperature varies across the datasets.
-* **y chips**: Check a chip to open (or close) that parameter's card
-* **Scale**: Check the x rail's **log** and/or a card's own **log** for
-  logarithmic axes — useful for power-law behaviour or data spanning several
-  orders of magnitude
-* **Model components**: Enable **⋯ → Show components** to stack additive
-  parameter-model components under fitted overlays (for visual decomposition)
-* **Plot labels**: Right-click any parameter plot — a card's figure or the
-  Overlay canvas — for **Add label here…**, **Edit label…** / **Remove label**
-  over an existing label, and **Clear labels**; drag a label to move it, or
-  double-click it to change its text
-
-When **Show components** is enabled, y-axes are forced to linear scale with a
-zero baseline so stacked component areas remain physically interpretable.
+Open the **Parameters** dock via **View → Show Fit Parameters** (or
+**Analysis → Fit Parameters**) to follow varying fitted parameters across a
+series. Click **Table** on the rail to pop out the non-modal **Fitted
+parameters** window, pick an **x** variable and **y** chips, toggle **log**
+axes, enable **⋯ → Show components** (which forces a linear y-axis with a zero
+baseline), or right-click any trend canvas for **Add label here…**,
+**Edit label…**, **Remove label**, and **Clear labels**. See
+:doc:`parameter_trending` for the full series strip, axis transforms, and
+parameter-model fitting reference.
 
 Exporting data
 ~~~~~~~~~~~~~~
@@ -1884,8 +1702,9 @@ Tips and tricks
 
 * Double-click column borders to auto-resize
 * Use "All" filter with partial text to find specific runs
-* Co-add replicate measurements to improve statistics
-* Bunch data before Fourier analysis to reduce computation time
+* Co-add replicate measurements to pool counts and improve statistics
+* Check the unbunched Fourier spectrum before increasing **Bunch**: bunching
+  lowers the Nyquist frequency and can attenuate or alias fast precession
 * Right-click on plot to save figure (via matplotlib toolbar)
 
 Saving and reopening projects
@@ -2020,7 +1839,7 @@ What is saved
 * Single-fit and global-fit model selection, parameter values, fixed/free
    flags, and bounds
 * Fit results text (χ², χ²ᵣ, best-fit values with uncertainties)
-* Active fit panel tab (Single or Global)
+* Active fit panel tab (**Single** or **Batch**)
 * Fit Parameters panel rows, axis settings, plot mode, component-display
    toggle, and plot labels
 * Fourier panel state, including apodisation settings, phase mode, per-run

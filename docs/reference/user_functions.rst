@@ -25,7 +25,7 @@ Building a function in the GUI
 *green status line with an enabled OK button confirms every load-time check*
 *has passed.*
 
-Both function builders — the fit builder (Fit panel → **Build…**) and the
+Both function builders — the fit builder (Fit panel → **Edit…**) and the
 parameter-model builder (the parameter-trending window's model editor) —
 have a **New user function…** button. It sits in the library footer, and a
 second copy appears as an invitation whenever a search comes up with no

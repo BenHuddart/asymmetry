@@ -427,11 +427,11 @@ Look for the minimum in that scan.
    ``20900`` reduced to one integral-asymmetry value each and plotted against the
    **B (G)** field axis in the **Integral scan** view. The scan dips to a clear
    minimum near **78 G** — the level-crossing field — on a gently rising
-   baseline, the reason the **BASELINE** model is set to **Linear**. The slim
+   baseline, the reason the **Baseline** model is set to **Linear**. The slim
    **Integration window** strip beneath the scan shows the 0.1–31.75 µs window
    over which each run was integrated, and the **Parameters** dock carries the
-   **BASELINE**, **PEAKS** (**+ Gaussian** / **+ Lorentzian**), and **RF
-   RESONANCE (A_M, A_P)** sections used to fit the dip. The densest sampling sits
+   **Baseline**, **Peaks** (**+ Gaussian** / **+ Lorentzian**), and **RF
+   resonance (A_µ, A_p)** sections used to fit the dip. The densest sampling sits
    at 75–90 G, deliberately concentrated to pin the resonance field.
 
 The Rigi school exercise asks for the resonance field to be
@@ -534,7 +534,8 @@ Cross-references
   field scan.
 - :doc:`/reference/parameter_trending` — the trending panel, log axes, and the
   Arrhenius-on-a-plateau recipe used for :math:`\nu(T)`.
-- :doc:`lf_decoupling_dynamics` — the static-versus-dynamic Kubo–Toyabe formalism
-  worked on a synthetic generic Gaussian-field decoupling series.
+- :doc:`lf_decoupling_dynamics` — longitudinal-field decoupling worked on real
+  Ca₃Co₂O₆ (HiFi) data with a static Re₆Zr (MuSR) contrast, covering the
+  static-versus-dynamic Kubo–Toyabe formalism and Redfield linearisation.
 - :doc:`global_fit_ionic_motion` — the same dynamic-relaxation trending workflow
   applied to Li⁺ ionic motion, via a global fit across fields.

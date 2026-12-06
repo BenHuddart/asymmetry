@@ -75,9 +75,9 @@ settings out to whichever runs happen to be checked:
   every run of the selected instrument, each tagged **follows <profile>** or
   **override**. The run you *select* here is the one the form previews and
   edits: selecting a run shows its effective settings, drives the live preview,
-  and seeds the status rows with its own per-run facts (:math:`t_0`, good-bin
-  window, file deadtime). **Release** / **Reattach** move a run between
-  following the profile and carrying its own override (see
+  and seeds the rows with its own per-run facts (:math:`t_0`, good-bin
+  window, file deadtime). **Release from profile** / **Reattach to profile**
+  move a run between following the profile and carrying its own override (see
   `Scope: following, releasing, and assigning`_ below).
 * **Editing-target strip** — a strip above the form that always names what your
   edits currently apply to: "Editing profile '<name>' — applies to N runs"
@@ -89,26 +89,33 @@ settings out to whichever runs happen to be checked:
 * **Preset dropdown** — an instrument-aware starting arrangement. The dropdown
   shows the preset the groups match, and reads "Custom" once you edit a group
   or swap the forward/backward pair by hand.
-* **Calibration section** — **TF calibration fit** is the fresh explicit default.
-  **Estimate calibration** compares four count envelopes and displays the selected
-  model. **Calibrate β** is available only for TF in a single-pair layout;
-  vector projections retain beta one. **Diamagnetic**, **Decay balance**, and
-  **Count ratio ΣF/ΣB** remain quick choices. **Stop** cancels pending work at
-  cooperative numerical boundaries and restores **No calibration result**;
-  completed values update the draft spinboxes and preview immediately. Their
-  method labels return to ``manual`` on a coefficient edit. **Apply** commits
-  the draft results and their full source context.
-* **t0 Bin**, **t_good Offset**, **Last Good Bin**, **Bunching Factor** — the
+* **t0 Bin**, **t_good Offset**, **Last Good Bin**, **Binning** — the
   time-zero bin (with a **From file** / **Manual** / **Auto-detect** mode
-  selector), the first-good-bin offset after t\ :sub:`0`, the last good bin,
-  and the rebinning factor applied before analysis. These are per-run facts
-  seeded from the selected run, not part of the profile.
-* **Deadtime status row** — the current mode (off / from file / manual /
-  estimated) with a **Configure…** button opening the deadtime dialog (mode,
-  per-detector table, **Cal** fit, and a maximum-correction-at-t=0 summary).
-* **Background status row** — the current mode with a **Configure…** button
-  opening the background dialog (range / tail-fit / reference-run / fixed,
-  with a shaded-window preview).
+  selector and **Find t0**), the first-good-bin offset after t\ :sub:`0`, the
+  last good bin, and the binning mode/factor applied before analysis. These
+  are per-run facts seeded from the selected run, not part of the profile.
+* **Corrections column** — four collapsible cards whose headers show the live
+  status summary:
+
+  * **Deadtime** — inline controls for **Off** / **From file** / **Manual** /
+    **Estimate from run** modes, per-detector table, **Estimate**, **Fill all**,
+    and **Cal**.
+  * **Background** — inline controls for **None** / **Range average** /
+    **Tail fit (late-time)** / **Background run…** / **Fixed values**, with
+    **Edit intervals…** and **Choose run…**.
+  * **α (detector balance)** — **TF calibration fit** is the fresh explicit
+    default. **Estimate calibration** compares four count envelopes and
+    displays the selected model. **Calibrate β** is available only for TF in a
+    single-pair layout; vector projections retain beta one (and provide
+    per-axis **Estimate α** and **Estimate All α** buttons). **Diamagnetic**,
+    **Decay balance**, and **Count ratio ΣF/ΣB** remain quick choices. **Stop**
+    cancels pending work at cooperative numerical boundaries and restores
+    **No calibration result**; completed values update the draft spinboxes and
+    preview immediately, and their method labels return to ``manual`` on a
+    coefficient edit. **Apply** commits the draft results and their full source
+    context.
+  * **β (asymmetry balance)** — manual **β value** entry and staleness banner
+    (joint α/β calibration lives in **α (detector balance)** via **Calibrate β**).
 * **Live asymmetry preview** — updates automatically as you edit groups,
   :math:`\alpha`, binning, deadtime, or background, so the balancing effect of
   a change is visible immediately rather than only after Apply.
@@ -139,82 +146,62 @@ Scope: following, releasing, and assigning
 -------------------------------------------
 
 Every run of a matching instrument either **follows** its assigned profile
-(the default — a newly loaded run is assigned to the instrument's ★ default
-profile) or carries its own **override** — a per-run grouping frozen at
-the point it was released, which further profile edits do not touch. The
-Data Browser marks an overridden run with a trailing **⊗** and a tooltip
-naming the base profile it was released from.
-
-Use the scope panel's **Release** button when one run in a series genuinely
-needs a different grouping — a masked detector, say, or a one-off background
-run — without pulling the rest of the series off the shared profile. Use
-**Reattach** to drop that override once the run should go back to following
-its profile. When the project holds several profiles for the instrument —
-one per sample, typically — use **Assign to ▸** (or the Data Browser's
-**Assign Grouping Profile** context menu) to move runs between them; see
-:doc:`detector_grouping` for the full assignment model.
-
-Once released, a run's override is **edited in place**: select it in the scope
-panel and the editing-target strip switches to "Editing override for run N —
-this run only", the form seeds from that run's own grouping, and your edits go
-to a separate override draft. You can move freely between the profile and
-several overrides in one session. **Apply** commits your edits to those
-targets.
+(newly loaded runs join the instrument's ★ default profile) or carries its own
+**override** (marked with a trailing **⊗** in the Data Browser). Use the scope
+panel's **Release from profile** button when one run needs a one-off exception
+(such as a masked detector), **Reattach to profile** to return it to the shared
+profile, and **Assign to ▸** (or the Data Browser's **Assign Grouping Profile**
+context menu) to move runs between profiles. Released overrides are edited in
+place when selected, accumulate independently across the session, and commit
+together on **Apply**; see :doc:`detector_grouping` for the full profile and
+draft model.
 
 .. _grouping-layout-editor:
 
 The Detector Layout editor
 ---------------------------
 
-Click **Detector Layout…** in the Grouping window to open the visual editor.
-It draws the instrument's physical forward and backward detector arrays as
-**concentric rings**, and you build groups by clicking on them:
-
-* define up to **8** groups (**Group 1** … **Group 8**), each with its own name
-  and colour, with a live member count shown on each group's button;
-* **click a detector segment to toggle** its membership in the active group. A
-  single detector may belong to **more than one group** — which is exactly what
-  transverse-field and vector-polarisation arrangements need, and the
-  schematic draws every membership as its own thin slice so an overlapping
-  arrangement stays visible;
-* hover a detector for its id, physical label, group memberships, and
-  exclusion state;
-* the **Preset grouping** dropdown is instrument-aware and seeds a sensible
-  starting arrangement. On EMU, for instance, the presets are **Longitudinal**
-  (the usual two-group forward/backward split) and **Vector Polarization**;
-* **Apply Grouping** returns the arrangement to the Grouping window, where you
-  then choose the forward/backward groups and calibrate :math:`\alpha`.
-
-Start from the preset that matches your measurement, refine it by clicking
-segments, and only then calibrate :math:`\alpha`.
+Click **Detector Layout…** in the Grouping window to open the visual detector
+schematic editor: choose an instrument **Preset** (such as **Longitudinal** or
+**Vector Polarization**), click individual detector segments to toggle their
+membership in up to eight named groups (a detector may belong to more than one
+group), and click **Apply Grouping** to return to the Grouping window before
+calibrating :math:`\alpha`. See :doc:`detector_grouping` for the instrument
+schematics, group table, and per-format grouping rules.
 
 Worked example: EMU silver calibration
-----------------------------------------
+---------------------------------------
 
-The standard EMU calibration is a transverse-field run on a silver sample, used
-to fix :math:`\alpha` for the whole experiment.
+A standard calibration uses a transverse-field run on a silver sample to fix
+:math:`\alpha` for the experiment. Here we use the 96-detector ISIS EMU 100 G
+transverse-field silver run ``EMU00018854`` (Forward channels 1–48, Backward
+channels 49–96; see :doc:`/workflows/calibration_grouping_emu` for the full
+teaching walkthrough, including the separate 64-detector MuSR grouping run
+``MUSR00044989``).
 
-#. **Load the TF calibration run** (EMU silver, run **44989**) and select it in
-   the Data Browser.
-#. **Open the Grouping window** from the toolbar and pick (or create) a
-   profile for EMU. Its **Longitudinal** preset already gives the two-group
-   forward/backward split, so the detector layout is ready.
-#. **Click Calibrate…** beside the alpha status row. Because this run's field
-   geometry is transverse and its field magnitude sits in the weak-TF window,
-   it is highlighted and pre-selected in the calibration dialog's run dropdown.
-   Choose the **Diamagnetic** method and accept: for this run it returns
-   :math:`\alpha \approx 1.10` — the value that balances the forward and
-   backward TF precession signals about zero. (The exact figure is
-   run-specific; trust the fit, not a fixed number.) The dialog's before/after
-   preview shows the precession becoming symmetric about zero as
-   :math:`\alpha` is applied.
-#. **Press Apply.** The LOG records the profile name and how many runs it
-   reached, and the F–B asymmetry view now oscillates symmetrically about
-   zero — the sign that the calibration is good.
+#. **Load the TF calibration run** (``EMU00018854.nxs``) and select it in the
+   Data Browser.
+#. **Open the Grouping window** from the toolbar (or **Analysis → Grouping…**)
+   and confirm the EMU profile uses the **Longitudinal** preset (Forward
+   channels 1–48, Backward channels 49–96).
+#. **Expand the α (detector balance) card** in **Corrections**. Select run
+   **18854** in **Calibration run** (pre-selected automatically because its
+   recorded transverse field sits in the weak-TF window). For this quick
+   cross-check choose **Diamagnetic** and click **Estimate calibration**
+   (**TF calibration fit** is the fresh explicit default and a different
+   estimator). With the good-bin window 21–1999, **Diamagnetic** returns
+   :math:`\alpha = 0.88487` — the value that balances the forward and backward
+   precession signals about zero (trust the fit for your own sample and
+   geometry, not a fixed number). The live preview shows the precession
+   becoming symmetric about zero as :math:`\alpha` updates.
+#. **Click Apply.** The **Log** records the profile name and how many runs it
+   reached, and the **F-B asymmetry** view now oscillates symmetrically about
+   zero.
 
-To see calibration *propagate* across a series, load a partner run such as
-**34998**: it follows the same profile — grouping, forward/backward choice,
-and :math:`\alpha` — automatically (see the next section).
+Loading additional EMU runs from the same experiment into the project assigns
+them to that default profile automatically — carrying the grouping,
+forward/backward pair, and :math:`\alpha` across the whole series (see the next
+section).
 
 Inheritance across a series
 ------------------------------
@@ -280,9 +267,10 @@ pieces live in a few modules; this section is the map.
    explicit — which only holds when the forward and backward groups
    are already perfectly balanced. On MUSR, EMU, and the PSI spectrometers it
    is not, so any *quantitative* asymmetry needs an explicit :math:`\alpha`
-   estimate and a recompute. (For reference, the MUSR ``MUSR00044989``
-   calibration groups detectors **1–32 as Back** and **33–64 as Fwd**, giving
-   :math:`\alpha \approx 1.103`.)
+   estimate and a recompute. (For reference, the 100 G TF silver run
+   ``EMU00018854`` groups detectors **1–48 as Forward** and **49–96 as
+   Backward**, giving :math:`\alpha = 0.88487` with **Diamagnetic** over good
+   bins 21–1999.)
 
 Where each function lives
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

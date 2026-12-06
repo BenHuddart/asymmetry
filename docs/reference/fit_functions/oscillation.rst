@@ -531,56 +531,56 @@ nuclear dipolar background and add ``Oscillatory + Constant`` for the
 
    VortexLatticePowder * Gaussian + Oscillatory + Constant
 
-**Numerical evaluation**
+.. dropdown:: Numerical evaluation and validation checks
 
-The default calculation uses reciprocal extent 80, a :math:`384^2` midpoint
-unit-cell grid and 512 uniform field bins. Each bin retains local moments
-through fourth order, so the transform includes the field variation within
-the bin. Compact cached moments and exact lattice symmetries bound memory
-without retaining a collection of spatial maps.
+   The default calculation uses reciprocal extent 80, a :math:`384^2` midpoint
+   unit-cell grid and 512 uniform field bins. Each bin retains local moments
+   through fourth order, so the transform includes the field variation within
+   the bin. Compact cached moments and exact lattice symmetries bound memory
+   without retaining a collection of spatial maps.
 
-Independent field averages test the following parameter scales in both
-implementation powder modes:
+   Independent field averages test the following parameter scales in both
+   implementation powder modes:
 
-===============  =================  =====================  =============
-Case             Depth and field    Cutoff input           Time interval
-===============  =================  =====================  =============
-Re₃Ta scale      599 nm, 30 mT      :math:`B_{c2}=7.3` T   0–4 μs
-YB₆ stress case  153 nm, 150 mT     :math:`\xi_c=25.6` nm  0–6 μs
-Low-field cases  195/240 nm, 40 mT  :math:`B_{c2}=25` T    0–8 μs
-===============  =================  =====================  =============
+   ===============  =================  =====================  =============
+   Case             Depth and field    Cutoff input           Time interval
+   ===============  =================  =====================  =============
+   Re₃Ta scale      599 nm, 30 mT      :math:`B_{c2}=7.3` T   0–4 μs
+   YB₆ stress case  153 nm, 150 mT     :math:`\xi_c=25.6` nm  0–6 μs
+   Low-field cases  195/240 nm, 40 mT  :math:`B_{c2}=25` T    0–8 μs
+   ===============  =================  =====================  =============
 
-At each scale the checks also change one parameter at a time:
-:math:`\lambda` by factors 0.9 and 1.1, :math:`|B|` by 0.8 and 1.2,
-and the cutoff :math:`B_{c2}` by 0.8 and 1.2. The 56 sampled cases have
-normalised complex-envelope and real-signal differences below
-:math:`4.5\times10^{-7}` from the independently refined reference.
-This provides headroom against the :math:`10^{-5}` evaluation target at
-those sampled points; it does not certify a continuous parameter box,
-arbitrary time windows or coarser explicit resolution overrides.
+   At each scale the checks also change one parameter at a time:
+   :math:`\lambda` by factors 0.9 and 1.1, :math:`|B|` by 0.8 and 1.2,
+   and the cutoff :math:`B_{c2}` by 0.8 and 1.2. The 56 sampled cases have
+   normalised complex-envelope and real-signal differences below
+   :math:`4.5\times10^{-7}` from the independently refined reference.
+   This provides headroom against the :math:`10^{-5}` evaluation target at
+   those sampled points; it does not certify a continuous parameter box,
+   arbitrary time windows or coarser explicit resolution overrides.
 
-The reference constructs the Fourier field directly and averages its complex
-exponentials. At the hard nearby cases, separate reciprocal and spatial
-refinements change the sampled reference by less than :math:`10^{-7}`.
-The local-moment expansion has a separate compression bound below
-:math:`5.5\times10^{-7}` over the sampled time intervals. That bound does
-not include field-map discretisation or floating-point transform error.
-The envelope uses :math:`|B|`; the precession carrier uses the signed field.
-Nonuniform, shifted and descending times and both signed carriers are checked.
-An infinite positive depth gives an undamped time envelope, :math:`R(t)=1`.
-The time-domain models also return unity for nonpositive depths. A NaN depth
-gives an undefined time envelope and signal throughout the time array.
+   The reference constructs the Fourier field directly and averages its complex
+   exponentials. At the hard nearby cases, separate reciprocal and spatial
+   refinements change the sampled reference by less than :math:`10^{-7}`.
+   The local-moment expansion has a separate compression bound below
+   :math:`5.5\times10^{-7}` over the sampled time intervals. That bound does
+   not include field-map discretisation or floating-point transform error.
+   The envelope uses :math:`|B|`; the precession carrier uses the signed field.
+   Nonuniform, shifted and descending times and both signed carriers are checked.
+   An infinite positive depth gives an undamped time envelope, :math:`R(t)=1`.
+   The time-domain models also return unity for nonpositive depths. A NaN depth
+   gives an undefined time envelope and signal throughout the time array.
 
-Barker *et al.* use the raw Gaussian-cutoff kernel for an isotropic hexagonal
-fit to polycrystalline Re₃Ta; their low-temperature depth scale is
-:math:`\lambda(0)=599` nm. Kadono *et al.* fit the YB₆ single crystal at
-2 K and 150 mT with :math:`\lambda=153` nm and
-:math:`\xi_c=25.6` nm. Its equivalent cutoff input is approximately
-0.50 T, distinct from their bulk :math:`B_{c2}(0)=0.31` T. Here the same
-cutoff input also sets the Brandt rescaling, so this numerical stress case
-does not reproduce their independently specified cutoff and bulk field.
-Their higher-field comparison favours a GL description. Neither raw-kernel
-application validates the additional RMS rescaling or the scalar powder shape.
+   Barker *et al.* use the raw Gaussian-cutoff kernel for an isotropic hexagonal
+   fit to polycrystalline Re₃Ta; their low-temperature depth scale is
+   :math:`\lambda(0)=599` nm. Kadono *et al.* fit the YB₆ single crystal at
+   2 K and 150 mT with :math:`\lambda=153` nm and
+   :math:`\xi_c=25.6` nm. Its equivalent cutoff input is approximately
+   0.50 T, distinct from their bulk :math:`B_{c2}(0)=0.31` T. Here the same
+   cutoff input also sets the Brandt rescaling, so this numerical stress case
+   does not reproduce their independently specified cutoff and bulk field.
+   Their higher-field comparison favours a GL description. Neither raw-kernel
+   application validates the additional RMS rescaling or the scalar powder shape.
 
 ==============  ===================  =====  =====================================
 Name            Symbol               Unit   Description

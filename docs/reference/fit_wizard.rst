@@ -1,14 +1,6 @@
 Fit wizard
 ==========
 
-The current ordinary model's :ref:`fixed time response <ordinary-time-response>`
-also applies to fresh candidates, null baselines, retries, and dense curves.
-Recommendations and **Apply** retain it; response changes invalidate cached
-analysis identity. A recommendation with a different response cannot be applied;
-reopen the wizard and analyse again after changing **Time response**.
-Pulse settings are supplied context, not extra candidates.
-
-
 The fit wizard is a guided workflow for choosing a sensible single-spectrum
 time-domain fit function. Open it, click **Analyze**, and it fingerprints the
 active spectrum, screens candidate model families drawn from the component
@@ -94,6 +86,16 @@ check the wizard's working, not because you have to read it first.
    the **Compare candidates** section below the card (see
    `Comparing candidates and applying a fit`_); to see the reasoning, expand
    any step of the decision trail beneath it.
+
+Fixed time response
+~~~~~~~~~~~~~~~~~~~
+
+The current ordinary model's :ref:`fixed time response <ordinary-time-response>`
+also applies to fresh candidates, null baselines, retries, and dense curves.
+Recommendations and **Apply** retain it; response changes invalidate cached
+analysis identity. A recommendation with a different response cannot be applied;
+reopen the wizard and analyse again after changing **Time response**.
+Pulse settings are supplied context, not extra candidates.
 
 .. _fit-wizard-model-family-picker:
 

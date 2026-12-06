@@ -1,23 +1,6 @@
 Project files
 =============
 
-The **View → Plot display → Connect data points** setting belongs to each
-project's time-domain display. New projects and older files without the
-setting restore it off. It changes presentation only; saved observations,
-analysis recipes, and fitted results retain their values.
-
-Ordinary fit models persist their optional fixed time response with the model
-payload. An absent setting restores **Off**; stored parameters, errors, and
-curves retain their recorded meaning. A restored re-fit consumes the authored
-response. See :ref:`ordinary-time-response`.
-
-
-Good-window profiles retain their authored signed offsets and omitted endpoints.
-Recorded scalar bounds retain their effective-coordinate meaning; reopening does
-not relabel them as original detector file facts. The signed display offset is
-derived from the recorded first bound and effective t0. Cached-only period views
-remain selectable, with re-reduction limited by the acquired facts available.
-
 The ``.asymp`` project file persists the analysis state of a session:
 which datasets are loaded, how the Data Browser is sorted and filtered,
 the per-run grouping (groups, alpha, bunching, deadtime, background),
@@ -39,6 +22,54 @@ work. This makes ``.asymp`` files small enough to share alongside the
 raw data when sending an analysis to a collaborator, or to archive
 alongside paper supplementary material so that readers can reproduce
 every fit shown in the figures.
+
+Save and open
+-------------
+
+In the desktop application, use **File → Save Project** (``Ctrl+S``) or
+**File → Save Project As…** (``Ctrl+Shift+S``) to write a ``.asymp`` file, and
+**File → Open Project…** (``Ctrl+O``) to reopen it. You can also launch or
+focus a saved project directly from the command line:
+
+.. code-block:: bash
+
+   asymmetry-gui session.asymp
+   asymmetry-gui first.asymp second.asymp
+
+From Python, ``save_project`` and ``load_project`` (in
+``asymmetry.core.project.schema``) read and write the JSON project dictionary
+atomically:
+
+.. code-block:: python
+
+   from asymmetry import __version__
+   from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
+
+   state = {
+       "schema_version": CURRENT_SCHEMA_VERSION,
+       "created_with_app_version": __version__,
+       "datasets": [{"run_number": 3077, "source_file": "run3077.nxs", "metadata_overrides": {}}],
+       "data_groups": [
+           {"group_id": "g1", "name": "B = 60 G", "member_run_numbers": [3077],
+            "order_key": "run", "kind": "user"},
+       ],
+       "browser_state": {
+           "sort_column": 0,
+           "sort_order": "ascending",
+           "filters": {},
+           "selected_run_numbers": [3077],
+           "selected_group_ids": [],
+           "data_groups": [
+               {"group_id": "g1", "name": "B = 60 G", "member_run_numbers": [3077],
+                "collapsed": False, "kind": "user"},
+           ],
+           "extra_columns": [],
+       },
+   }
+
+   save_project(state, "session.asymp")
+   restored = load_project("session.asymp")
+   print(restored["schema_version"])
 
 Reopening a project restores the **Fit range** shown in **Fit → Single**
 from the saved active plot, including range edits saved before fitting. The
@@ -255,6 +286,22 @@ coordinates retain their meaning without automatic refitting.
 
 What is stored
 --------------
+
+The **View → Plot display → Connect data points** setting belongs to each
+project's time-domain display. New projects and older files without the
+setting restore it off. It changes presentation only; saved observations,
+analysis recipes, and fitted results retain their values.
+
+Ordinary fit models persist their optional fixed time response with the model
+payload. An absent setting restores **Off**; stored parameters, errors, and
+curves retain their recorded meaning. A restored re-fit consumes the authored
+response. See :ref:`ordinary-time-response`.
+
+Good-window profiles retain their authored signed offsets and omitted endpoints.
+Recorded scalar bounds retain their effective-coordinate meaning; reopening does
+not relabel them as original detector file facts. The signed display offset is
+derived from the recorded first bound and effective t0. Cached-only period views
+remain selectable, with re-reduction limited by the acquired facts available.
 
 Saved fit summaries record their likelihood as ``objective``. Gaussian and
 Poisson statistics keep their corresponding labels after loading. A grouped
@@ -1001,40 +1048,6 @@ Opening a project whose autosave sibling is newer than the file itself asks "An 
 **Load autosave** (reads the snapshot but still treats the session as
 unsaved against the original path), **Open saved file** (reads the project
 normally and leaves the autosave in place) and **Cancel**.
-
-Save and load
--------------
-
-.. code-block:: python
-
-   from asymmetry import __version__
-   from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
-
-   state = {
-       "schema_version": CURRENT_SCHEMA_VERSION,
-       "created_with_app_version": __version__,
-       "datasets": [{"run_number": 3077, "source_file": "run3077.nxs", "metadata_overrides": {}}],
-       "data_groups": [
-           {"group_id": "g1", "name": "B = 60 G", "member_run_numbers": [3077],
-            "order_key": "run", "kind": "user"},
-       ],
-       "browser_state": {
-           "sort_column": 0,
-           "sort_order": "ascending",
-           "filters": {},
-           "selected_run_numbers": [3077],
-           "selected_group_ids": [],
-           "data_groups": [
-               {"group_id": "g1", "name": "B = 60 G", "member_run_numbers": [3077],
-                "collapsed": False, "kind": "user"},
-           ],
-           "extra_columns": [],
-       },
-   }
-
-   save_project(state, "session.asymp")
-   restored = load_project("session.asymp")
-   print(restored["schema_version"])
 
 Schema migration
 ----------------

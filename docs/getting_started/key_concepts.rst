@@ -1,13 +1,19 @@
 Key concepts
 ============
 
+.. tip::
+
+   **New to μSR?** Start with :doc:`/explanation/musr_primer` for the physical
+   background — muon implantation, Larmor precession, local-field
+   distributions, and why the forward–backward count ratio isolates the spin
+   polarisation.
+
 Asymmetry organises an analysis around a small number of objects. They map onto
 the physics of a muon experiment rather than onto files or windows, and the same
 objects appear whether you drive the program from the graphical interface or
 script against the :mod:`asymmetry.core` API. This page introduces them once, so
 that the rest of the documentation can refer to them without ceremony. For a
-first analysis with one ISIS run, follow :doc:`quickstart`. For
-the underlying physics, see :doc:`/explanation/musr_primer`.
+first analysis with one ISIS run, follow :doc:`quickstart`.
 
 Runs and datasets
 -----------------
@@ -75,13 +81,19 @@ for the operation order, calibration dependencies, and specialised-path limits.
 Representations
 ---------------
 
-Most analyses look at the same run in more than one way: as a forward–backward
-asymmetry, as a set of individual detector groups, or as a frequency spectrum.
-Asymmetry calls these **representations**, and they are first-class — a fit, its
-parameters, and any resulting trend all belong to the representation they were
-made in, and switching representation switches the analysis that goes with it.
-The parameter-trend panel, for example, shows the series for whichever
-representation is active.
+Most μSR experiments examine the same measurement in more than one physical
+view: as a forward–backward time-domain asymmetry (**F-B asymmetry**), as
+individual detector-group traces (**Individual groups**), or as a frequency
+or internal-field spectrum (**FFT** or **MaxEnt**). In Asymmetry each of these
+distinct analysis domains is called a **representation**. Representations are
+first-class — a fit, its parameters, and any resulting trend all belong to the
+representation they were made in, and switching representation switches the
+analysis that goes with it (for example, fits and trends made in **FFT** stay
+separate from those made in **F-B asymmetry** or **MaxEnt**). Some workspace
+views share an underlying representation: **Integral scan** integrates the
+forward–backward asymmetry and shares the **F-B asymmetry** representation,
+while the diagnostic **Raw counts** view shares **Individual groups**. The
+**Parameters** dock shows the series for whichever representation is active.
 
 Fits, models, and components
 ----------------------------

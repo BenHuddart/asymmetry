@@ -549,9 +549,9 @@ References
 Cross-references
 ----------------
 
-- :doc:`lf_decoupling_dynamics` — the synthetic sibling: the static-versus-
-  dynamic Kubo–Toyabe formalism behind LF decoupling, worked on a generic Gaussian-field
-  series.
+- :doc:`lf_decoupling_dynamics` — longitudinal-field decoupling worked on real
+  Ca₃Co₂O₆ (HiFi) data with a static Re₆Zr (MuSR) contrast, covering the
+  static-versus-dynamic Kubo–Toyabe formalism and Redfield linearisation.
 - :doc:`calibration_grouping_emu` — the EMU grouping profile and α calibration
   used in Step 1.
 - :ref:`fit-keren` — the Keren fit-function reference page.
