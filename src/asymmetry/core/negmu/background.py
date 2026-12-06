@@ -13,9 +13,9 @@ GUI fit builders. Promotion trigger for a GUI: real ISIS μ⁻ data AND a user.
 
 Set-as-BG capture-component subtraction.
 
-Same workflow as WiMDA's ``SetBgButtonClick``, as a histogram-level
-model subtraction: evaluate the unwanted components from the fitted parameters
-and subtract from the counts, leaving the signal of interest. The derived
+Performs histogram-level model subtraction analogous to WiMDA's "Set as BG"
+workflow: evaluate the unwanted components from the fitted parameters and
+subtract from the counts, leaving the signal of interest. The derived
 :class:`~asymmetry.core.data.dataset.Run` produced by
 :func:`capture_background_run` can be re-fitted with
 :func:`~asymmetry.core.negmu.fit.fit_capture_group`.
@@ -47,15 +47,14 @@ def subtract_capture_background(
     """Return ``counts − Σ_{label in unwanted} amp_label·exp(−t/tau_label)``.
 
     The unwanted components are evaluated from the fitted parameters via
-    :func:`~asymmetry.core.negmu.model.evaluate_capture_model`.  The result is
-    the residual signal of interest.  Passing an empty ``unwanted`` sequence is
-    the identity — the counts are returned unchanged.  (WiMDA SetBgButtonClick
-    adapted as a histogram-level model subtraction, comparison.md §7.)
+    :func:`~asymmetry.core.negmu.model.evaluate_capture_model`. The result is
+    the residual signal of interest. Passing an empty ``unwanted`` sequence is
+    the identity — the counts are returned unchanged.
 
     .. note::
 
        The unwanted components are evaluated from the **non-polarised** model
-       (plain ``amp·exp(−t/τ)``).  If the fit was run with a Phase-4
+       (plain ``amp·exp(−t/τ)``). If the fit was run with a
        ``polarisation`` multiplier, that ``(1 + P_pol(t))`` modulation is *not*
        reproduced here, so the subtraction is only exact for the unpolarised
        capture model.

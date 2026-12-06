@@ -1,11 +1,10 @@
-"""Zero-field polarization functions for a muon dipolar-coupled to one nucleus.
+"""Zero-field polarisation functions for a muon dipolar-coupled to one nucleus.
 
-Covers WiMDA's single-dipole user functions, and :func:`dipolar_spin_j` follows
-WiMDA's ``ZFdipgen`` closely:
-``Dipolar ZF PCR`` / ``Proton dip ZF PCR`` / ``Electron dip ZF PCR`` (all the
-Meier spin-1/2 pair polarization with different parameterisations of the
-dipolar frequency) and ``Dip gen ZF PCR`` (the Celio-Meier closed form for a
-muon coupled to a single nucleus of arbitrary spin ``J`` with both dipolar and
+Covers the single-dipole user functions (corresponding to WiMDA's
+``Dipolar ZF PCR`` / ``Proton dip ZF PCR`` / ``Electron dip ZF PCR``, all
+based on the Meier spin-1/2 pair polarisation with different parameterisations
+of the dipolar frequency, and ``Dip gen ZF PCR``, the Celio-Meier closed form
+for a muon coupled to a single nucleus of arbitrary spin ``J`` with both dipolar and
 quadrupolar interactions).
 
 Physics references:
@@ -28,7 +27,7 @@ Physics references:
 Conventions follow the rest of :mod:`asymmetry.core.fitting`: time in µs,
 frequencies in MHz (the ``2π`` explicit), fields in Gauss, distances in Å,
 rates in µs⁻¹. The transverse damping ``lambda_T`` applies only to the
-oscillating 5/6 part of the pair polarization (the non-oscillating 1/6 term
+oscillating 5/6 part of the pair polarisation (the non-oscillating 1/6 term
 comes from field components parallel to the muon spin, which do not dephase) —
 matching WiMDA's ``(1 + e^{-\\lambda t}(\\dots))/6`` form.
 """
@@ -58,11 +57,12 @@ _TWO_PI = 2.0 * np.pi
 def dipolar_pair_kernel(
     t: NDArray[np.float64], omega_d_rad_per_us: float, lambda_T: float
 ) -> NDArray[np.float64]:
-    """Meier spin-1/2 pair polarization with transverse damping on the oscillation.
+    """Meier spin-1/2 pair polarisation with transverse damping on the oscillation.
 
     P(t) = (1/6) [1 + e^{-lambda_T t} (2 cos(w t/2) + cos(w t) + 2 cos(3 w t/2))]
 
-    MS-Intro eqn 4.80 / Meier (1984); WiMDA's ``ZFdipole`` kernel.
+    Blundell *et al.*, *Muon Spectroscopy: An Introduction* (OUP, 2022),
+    eq. (4.80); P. F. Meier, Hyperfine Interact. **18**, 435 (1984).
     """
     t_arr = np.abs(np.asarray(t, dtype=float))
     wt = float(omega_d_rad_per_us) * t_arr
@@ -110,7 +110,7 @@ def electron_dipole(t: NDArray[np.float64], r: float, lambda_T: float) -> NDArra
 def dipolar_spin_j(
     t: NDArray[np.float64], f_dip: float, f_quad: float, J: float
 ) -> NDArray[np.float64]:
-    """ZF polycrystalline polarization for a muon coupled to a single spin-``J`` nucleus.
+    """ZF polycrystalline polarisation for a muon coupled to a single spin-``J`` nucleus.
 
     Closed-form eigen-solution of the muon + spin-``J`` system with dipolar
     coupling ``f_dip`` (MHz) and quadrupolar splitting ``f_quad`` (MHz),

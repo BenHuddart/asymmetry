@@ -72,12 +72,13 @@ def sigma_clip_baseline(
 
     Iteratively discards points more than ``kappa`` standard deviations from the
     running location and re-estimates the location/width over the survivors until
-    the inlier set stops changing or ``max_iter`` is reached.  ``location`` is the
-    robust ``"median"`` (default) or the ``"mean"`` used for WiMDA parity.
+    the inlier set stops changing or ``max_iter`` is reached. ``location`` is
+    the robust ``"median"`` (default) or ``"mean"`` (matching WiMDA's
+    single-pass 2σ-clipped mean when ``max_iter=1``).
 
-    The single-pass WiMDA baseline is ``location="mean", max_iter=1``: it clips
-    once at 2σ about the full-spectrum mean and returns the mean of the
-    survivors.  The converged σ doubles as a baseline-noise estimate.
+    With ``location="mean", max_iter=1`` it clips once at 2σ about the
+    full-spectrum mean and returns the mean of the survivors. The converged σ
+    doubles as a baseline-noise estimate.
     """
     arr = np.asarray(values, dtype=np.float64)
     finite = arr[np.isfinite(arr)]

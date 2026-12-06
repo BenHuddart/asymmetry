@@ -1,4 +1,9 @@
-"""Deadtime correction utilities for raw detector histograms."""
+"""Deadtime correction utilities for raw detector histograms.
+
+Deadtime coefficients ``tau_us`` are stored in μs (typically ``0.005``–``0.03`` μs,
+i.e. 5–30 ns on pulsed muon spectrometers) and applied to raw positron counts
+per time bin.
+"""
 
 from __future__ import annotations
 
@@ -69,7 +74,17 @@ def _deadtime_number(value, name, *, detector=None, positive=False) -> float:
 
 @dataclass(frozen=True)
 class DeadtimeCorrection:
-    """Finite signed detector coefficients with an explicit acquisition normalisation."""
+    """Finite signed detector coefficients with an explicit acquisition normalisation.
+
+    Parameters
+    ----------
+    tau_us : tuple of float
+        Per-detector deadtime coefficients in μs (1 μs = 1000 ns), one per
+        histogram in 0-based detector order.
+    good_frames : float or None
+        Number of good accelerator frames (dimensionless); required and
+        strictly positive whenever any coefficient is non-zero.
+    """
 
     tau_us: tuple[float, ...]
     good_frames: float | None
@@ -95,7 +110,35 @@ class DeadtimeCorrection:
 def deadtime_occupancy(
     counts, tau_us, bin_width_us, good_frames, *, detector=None, raw_bin_indices=None
 ):
-    """Return N·τ/(Δt·F) for valid raw counts and an invertible signed correction."""
+    """Return dimensionless occupancy ``N·τ/(Δt·F)`` for valid raw counts.
+
+    Parameters
+    ----------
+    counts : array_like
+        1D array of shape ``(N,)`` with raw non-negative positron counts per bin.
+    tau_us : float
+        Deadtime coefficient in μs (e.g. ``0.015`` for 15 ns; may be signed).
+    bin_width_us : float
+        Time-bin width Δt in μs (must be ``> 0``).
+    good_frames : float
+        Number of good frames ``F`` (dimensionless, must be ``> 0``).
+    detector : int or None, optional
+        0-based detector index used only to contextualise error messages.
+    raw_bin_indices : array_like or None, optional
+        Optional 1D integer array of shape ``(N,)`` mapping local bins to
+        original acquisition bin indices for error reporting.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving dimensionless occupancy per
+        bin (strictly ``< 1`` everywhere).
+
+    Raises
+    ------
+    DeadtimeCorrectionError
+        If counts are invalid or any bin reaches occupancy ``>= 1``.
+    """
     tau = _deadtime_number(tau_us, "deadtime coefficient (µs)", detector=detector)
     width = _deadtime_number(bin_width_us, "bin width (µs)", detector=detector, positive=True)
     frames = _deadtime_number(good_frames, "good frames", detector=detector, positive=True)
@@ -137,9 +180,35 @@ def apply_deadtime_correction(
     detector: int | None = None,
     raw_bin_indices=None,
 ):
-    """Invert the non-paralysable model on every raw bin, rejecting N·τ/(Δt·F) ≥ 1.
+    """Invert the non-paralysable model on every raw bin, rejecting ``N·τ/(Δt·F) ≥ 1``.
 
-    ``N_corr = N / (1 - N * tau / (dt * n_frames))``
+    Applies ``N_corr = N / (1 - N * tau / (dt * n_frames))``.
+
+    Parameters
+    ----------
+    counts : array_like
+        1D array of shape ``(N,)`` with raw non-negative positron counts per bin.
+    tau_us : float
+        Deadtime coefficient in μs (1 μs = 1000 ns; signed fit parameter).
+    bin_width_us : float
+        Time-bin width Δt in μs (must be ``> 0``).
+    num_good_frames : float
+        Number of good frames ``F`` (dimensionless, must be ``> 0``).
+    detector : int or None, optional
+        0-based detector index for error reporting.
+    raw_bin_indices : array_like or None, optional
+        Optional 1D integer array of shape ``(N,)`` giving raw bin indices for
+        error reporting.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D float64 array of shape ``(N,)`` with deadtime-corrected counts per bin.
+
+    Raises
+    ------
+    DeadtimeCorrectionError
+        If inputs are invalid or any bin saturates (occupancy ``>= 1``).
     """
     # ISIS calibration coefficients are signed fit parameters, in µs. A negative
     # coefficient reduces counts; it is not a negative physical recovery interval.
@@ -169,9 +238,31 @@ def estimate_deadtime_from_histograms(
 ) -> float | None:
     """Estimate a uniform deadtime value from early-time detector counts.
 
-    Average the independently fitted rational-model coefficients across detectors.
-    The returned value is a single detector deadtime in microseconds that can be
-    broadcast across grouped histograms.
+    Averages the independently fitted rational-model coefficients across
+    detectors to produce a single deadtime in μs for broadcast across grouped
+    histograms.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    t_good_offset : int, optional
+        Number of bins after ``t0_bin`` at which to start the fit window.
+    last_good_bin : int or None, optional
+        Inclusive 0-based upper bin limit, or ``None`` for the full histogram.
+    num_good_frames : float
+        Number of good accelerator frames (dimensionless, ``> 0``).
+    max_bins : int, optional
+        Maximum number of early-time bins included in each detector fit.
+    detector_t0_bins : list of int or None, optional
+        Optional per-detector 0-based ``t0`` bin indices overriding each
+        histogram's own ``t0_bin``.
+
+    Returns
+    -------
+    float or None
+        Mean deadtime coefficient in μs across all detectors, or ``None`` if
+        any detector fit fails.
     """
     calibrated = calibrate_deadtime_from_histograms(
         histograms,
@@ -195,7 +286,29 @@ def calibrate_deadtime_from_histograms(
     max_bins: int = 400,
     detector_t0_bins: list[int] | None = None,
 ) -> list[float] | None:
-    """Return per-detector coefficients in µs from the rational decay model."""
+    """Fit per-detector deadtime coefficients in μs from the rational decay model.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    t_good_offset : int, optional
+        Number of bins after ``t0_bin`` at which to start the fit window.
+    last_good_bin : int or None, optional
+        Inclusive 0-based upper bin limit, or ``None`` for the full histogram.
+    num_good_frames : float
+        Number of good frames (dimensionless, ``> 0``).
+    max_bins : int, optional
+        Maximum number of early-time bins per detector fit.
+    detector_t0_bins : list of int or None, optional
+        Optional per-detector 0-based ``t0`` bin overrides.
+
+    Returns
+    -------
+    list of float or None
+        List of length ``len(histograms)`` with deadtime coefficients in μs,
+        or ``None`` if any detector fit fails.
+    """
     result = fit_deadtime_calibration(
         histograms,
         num_good_frames=num_good_frames,
@@ -298,7 +411,36 @@ def fit_deadtime_calibration(
     method: str = "calibrate",
     cancel_callback: Callable[[], bool] | None = None,
 ) -> DeadtimeCalibration | None:
-    """Fit a complete signed calibration, returning None if any fit is unavailable."""
+    """Fit a complete signed deadtime calibration across all detectors.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    num_good_frames : float
+        Number of good frames (dimensionless, ``> 0``).
+    t_good_offset : int, optional
+        Bins after ``t0_bin`` to start the early-time fit window.
+    last_good_bin : int or None, optional
+        Inclusive 0-based upper bin limit, or ``None``.
+    max_bins : int, optional
+        Maximum number of bins in the fit window.
+    detector_t0_bins : list of int or None, optional
+        Optional per-detector 0-based ``t0`` bin overrides.
+    source_run : int or None, optional
+        Optional run number recorded for provenance.
+    method : str, optional
+        Calibration mode: ``"calibrate"`` (per-detector) or ``"estimate"``
+        (broadcast detector mean).
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    DeadtimeCalibration or None
+        Complete calibration (coefficients and 1σ errors in μs), or ``None``
+        if any detector fit is unavailable.
+    """
     result = diagnose_deadtime_calibration(
         histograms,
         num_good_frames=num_good_frames,
@@ -325,12 +467,40 @@ def diagnose_deadtime_calibration(
     method: str = "calibrate",
     cancel_callback: Callable[[], bool] | None = None,
 ) -> DeadtimeCalibration | DeadtimeCalibrationFailure:
-    """Fit independent signed coefficients using RUMDA (RAL-94-080), §4's mean.
+    """Fit independent signed deadtime coefficients using RUMDA (RAL-94-080), §4.
 
-    Return the complete calibration or the first fit failure.
-    M = N/(1 + N d/(Δt F)); d and Δt are in µs, F is dimensionless.
-    This nonlinear weighted fit uses raw-count Poisson standard deviations;
-    the published transformed regression supplies a signed starting point.
+    Models observed counts as ``M = N / (1 + N d / (Δt F))``, where ``d`` and
+    ``Δt`` are in μs and ``F`` is dimensionless. Uses raw-count Poisson
+    standard deviations with the transformed linear regression supplying a
+    signed starting point.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    num_good_frames : float
+        Number of good frames ``F`` (dimensionless, ``> 0``).
+    t_good_offset : int, optional
+        Bins after ``t0_bin`` to start the fit window.
+    last_good_bin : int or None, optional
+        Inclusive 0-based upper bin limit, or ``None``.
+    max_bins : int, optional
+        Maximum number of bins per detector fit window.
+    detector_t0_bins : list of int or None, optional
+        Optional per-detector 0-based ``t0`` bin overrides.
+    source_run : int or None, optional
+        Optional run number recorded for provenance.
+    method : str, optional
+        ``"calibrate"`` (independent per-detector values) or ``"estimate"``
+        (mean broadcast to all detectors).
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    DeadtimeCalibration or DeadtimeCalibrationFailure
+        Complete calibration with coefficients and 1σ errors in μs, or a
+        failure record naming the first failing 0-based detector index.
     """
     frames = _deadtime_number(num_good_frames, "good frames", positive=True)
     if not histograms:
@@ -426,8 +596,20 @@ def parse_deadtime_calibration_text(text: str, *, n_histograms: int | None = Non
     The accepted format is the simple line-oriented form written by WiMDA:
 
     - optional first line with the histogram count
-    - subsequent lines of ``<index> <tau_us>``
+    - subsequent lines of ``<index> <tau_us>`` (1-based detector index, value in μs)
     - optional trailing metadata lines such as ``Run 1234``
+
+    Parameters
+    ----------
+    text : str
+        Raw file text to parse.
+    n_histograms : int or None, optional
+        If provided, require the parsed table to match this detector count.
+
+    Returns
+    -------
+    list of float
+        Per-detector deadtime coefficients in μs (0-based detector order).
     """
     lines = [
         line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")
@@ -670,7 +852,31 @@ def prepare_histograms_with_deadtime(
     mode: str | None = None,
     allow_incomplete: bool = False,
 ) -> tuple[list[Histogram], CorrectionOutcome]:
-    """Return prepared histograms and the exact requested/effective correction."""
+    """Return prepared histograms and the exact requested/effective correction.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    grouping : dict of str to Any
+        Grouping dictionary carrying ``dead_time_us`` (μs), ``good_frames``,
+        and deadtime mode settings.
+    use_deadtime : bool
+        Whether deadtime correction is enabled.
+    mode : str or None, optional
+        Optional deadtime mode override (``"off"``, ``"from_file"``,
+        ``"manual"``, ``"estimate"``).
+    allow_incomplete : bool, optional
+        When ``False`` (default), raise if a requested correction cannot be
+        completed.
+
+    Returns
+    -------
+    histograms_out : list of Histogram
+        Deadtime-corrected histograms (retaining raw-count Poisson variance).
+    outcome : CorrectionOutcome
+        Provenance record of the requested and effective deadtime correction.
+    """
     with perf_timer(
         "core.deadtime.prepare", n_detectors=len(histograms), use_deadtime=use_deadtime
     ) as perf:

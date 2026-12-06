@@ -414,9 +414,9 @@ def fit_fft_phase(
     error from the joint active-amplitude/phase Jacobian; it does not divide by
     accumulated noise energy in otherwise empty observation guards. This local
     uncertainty excludes active-set selection and is not a detection confidence.
-    The support band uses at most 257 base lattice centers; three support-band
+    The support band uses at most 257 base lattice centres; three support-band
     widths of leakage guard on either side bound the native fitting grid to 598
-    bins. Refinement is capped at 1025 centers and density 24.
+    bins. Refinement is capped at 1025 centres and density 24.
     """
     _check_cancel(cancel_callback)
     n = len(acquisition.window_weights)

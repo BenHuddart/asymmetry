@@ -18,6 +18,29 @@ _UNUSED_FONT_DIRS = ("Lato", "RobotoSlab")
 _UNUSED_CSS_FONT_PREFIXES = ("lato-", "roboto-slab-")
 _DOCUTILS_COLLISION_ID_RE = re.compile(r"^id\d+$")
 
+# Internal WiMDA routine/unit identifiers that must never appear in rendered API docs.
+INTERNAL_WIMDA_IDENTIFIERS: tuple[str, ...] = (
+    "RatioButtonClick",
+    "SetBgButtonClick",
+    "Chi2UpdateClick",
+    "MusrFun",
+    "fgFB",
+    "itPrevious",
+    "FreqDiff1exact",
+    "FreqDiff2exact",
+    "RFresonanceMuPlusProtonExact",
+    "ZFdipgen",
+    "ZFdipole",
+    "parabpkextrap",
+    "PeriodMappingUnit",
+    "evfactor",
+    "nptsME",
+    "CorrFn",
+)
+_INTERNAL_WIMDA_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(name) for name in INTERNAL_WIMDA_IDENTIFIERS) + r")\b"
+)
+
 # Anchors pinned by tools/docs_browser.mjs apiMathCases.
 BROWSER_API_MATH_ANCHORS: dict[str, tuple[str, ...]] = {
     "api/fitting/models.html": (
@@ -80,6 +103,9 @@ class _ApiHtmlAudit(HTMLParser):
         self.duplicate_heading_collisions: list[tuple[str, str]] = []
         self.empty_inits: list[str] = []
         self.private_params: list[str] = []
+        self.wimda_identifiers: set[str] = set()
+
+        self._skip_text_depth = 0
 
         self._root_headings: set[str] = set()
         self._section_stack: list[dict[str, object]] = []
@@ -102,6 +128,9 @@ class _ApiHtmlAudit(HTMLParser):
         if elem_id:
             self.all_ids.add(elem_id)
         classes = set((attr_map.get("class") or "").split())
+
+        if tag in ("script", "style"):
+            self._skip_text_depth += 1
 
         if tag == "section":
             if elem_id:
@@ -144,6 +173,8 @@ class _ApiHtmlAudit(HTMLParser):
                     self._param_pre_depth += 1
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style") and self._skip_text_depth:
+            self._skip_text_depth -= 1
         if tag == "section" and self._section_stack:
             self._section_stack.pop()
         elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self._heading_depth:
@@ -194,6 +225,9 @@ class _ApiHtmlAudit(HTMLParser):
             self._active_init_has_text = True
         if self._param_pre_depth and data.startswith("_"):
             self.private_params.append(data)
+        if not self._skip_text_depth:
+            for match in _INTERNAL_WIMDA_RE.finditer(data):
+                self.wimda_identifiers.add(match.group(0))
 
 
 def api_html_defects(
@@ -229,6 +263,8 @@ def api_html_defects(
             defects.append(f"{rel}: empty __init__ entry ({init_id})")
         for param in audit.private_params:
             defects.append(f"{rel}: private signature parameter {param!r}")
+        for ident in sorted(audit.wimda_identifiers):
+            defects.append(f"{rel}: leaks internal WiMDA identifier {ident!r}")
 
     if require_browser_anchors:
         for rel, anchors in BROWSER_API_MATH_ANCHORS.items():

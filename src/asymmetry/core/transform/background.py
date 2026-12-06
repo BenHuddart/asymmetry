@@ -12,7 +12,8 @@ Four modes are supported, selected by the ``background_mode`` grouping key
   likelihood on native bins and reports the rate with an uncertainty.
 - ``"reference_run"`` — WiMDA's File BG: subtract a designated reference
   run's grouped counts scaled by the good-frame ratio (sample holder /
-  silver / laser-off references), with error propagation (divergence D7).
+  silver / laser-off references), with propagated sample and reference count
+  uncertainties.
 """
 
 from __future__ import annotations
@@ -40,7 +41,16 @@ BACKGROUND_MODES = ("none", "fixed", "range", "tail_fit", "reference_run")
 
 @dataclass(frozen=True)
 class BackgroundCorrectionResult:
-    """Result of grouped background subtraction."""
+    """Result of grouped background subtraction.
+
+    Parameters
+    ----------
+    forward, backward : GroupCounts
+        Background-subtracted forward and backward grouped counts (counts per
+        bin, 1D arrays of shape ``(N,)``) carrying propagated variance.
+    outcome : CorrectionOutcome
+        Provenance record describing the requested and applied background step.
+    """
 
     forward: GroupCounts
     backward: GroupCounts
@@ -51,11 +61,34 @@ class BackgroundCorrectionResult:
 class TailFitResult:
     """Late-time exponential + flat fit to one grouped count spectrum.
 
-    ``rate_per_us`` is the flat background rate in counts/µs;
-    ``amplitude_per_us`` is the muon-decay rate extrapolated to t0.
-    ``consistent_with_zero`` flags a background below two standard errors.
-    ``count_covariance`` is cov(raw count, fitted rate) in counts²/µs on
-    ``window``. ``expected_counts`` supplies the fitted Poisson variance basis.
+    Parameters
+    ----------
+    rate_per_us : float
+        Fitted flat background rate in counts/μs (multiply by ``bin_width_us``
+        for counts/bin).
+    rate_error_per_us : float or None
+        1σ uncertainty on ``rate_per_us`` in counts/μs, or ``None`` on failure.
+    amplitude_per_us : float
+        Muon-decay rate extrapolated to ``t0`` in counts/μs.
+    window : tuple of (int, int)
+        Inclusive 0-based ``(start_bin, end_bin)`` fitted window.
+    n_bins : int
+        Number of bins in ``window``.
+    ok : bool
+        Whether the Poisson maximum-likelihood fit converged with positive
+        Fisher information.
+    consistent_with_zero : bool
+        ``True`` when the fitted rate is below two standard errors.
+    message : str
+        Failure reason when ``ok`` is ``False``.
+    count_covariance : numpy.ndarray or None
+        1D float64 array of shape ``(n_bins,)`` giving ``cov(raw count, fitted rate)``
+        in counts²/μs on ``window``.
+    expected_counts : numpy.ndarray or None
+        1D float64 array of shape ``(n_bins,)`` giving fitted expected counts/bin.
+    invalid_input : bool
+        ``True`` when the failure was due to invalid inputs rather than
+        insufficient tail statistics.
     """
 
     rate_per_us: float
@@ -161,6 +194,26 @@ def fit_tail_background(
     The default window is the late half of inclusive selected good support,
     on native bins. An omitted first good defaults to t0, clipped to observed
     support; an explicit fit start overrides the midpoint.
+
+    Parameters
+    ----------
+    counts : numpy.ndarray or GroupCounts
+        1D array of shape ``(N,)`` (or ``GroupCounts``) containing
+        grouped positron counts per bin.
+    bin_width_us : float
+        Native bin width ``w`` in μs (must be ``> 0``).
+    t0_bin : int
+        0-based time-zero bin index.
+    first_good_bin, last_good_bin : int or None, optional
+        Inclusive 0-based good-bin bounds defining the late-half default window.
+    fit_start_bin : int or None, optional
+        Optional 0-based start bin overriding the late-half midpoint.
+
+    Returns
+    -------
+    TailFitResult
+        Fitted background rate (counts/μs), uncertainty, window, and
+        count-estimator covariance.
     """
     from scipy.optimize import brentq
 
@@ -284,8 +337,27 @@ def subtract_scaled_counts(
     """Subtract a scaled reference spectrum with error propagation.
 
     Returns ``counts − scale·reference`` with variance ``v + scale²·v_ref``.
-    Array inputs use the Poisson approximation; GroupCounts retain supplied
-    independent variance. Arrays must have equal one-dimensional shape.
+    Array inputs use the Poisson approximation; ``GroupCounts`` retain
+    supplied independent variance.
+
+    Parameters
+    ----------
+    counts : numpy.ndarray or GroupCounts
+        1D sample grouped counts of shape ``(N,)`` (counts/bin).
+    reference_counts : numpy.ndarray or GroupCounts
+        1D reference-run grouped counts of shape ``(N,)`` (counts/bin).
+    scale : float
+        Dimensionless exposure scale factor (for example sample/reference
+        good-frame ratio).
+
+    Returns
+    -------
+    corrected : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving background-subtracted
+        counts/bin.
+    variance : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving propagated per-bin variance
+        in counts²/bin².
     """
     sample, reference = (GroupCounts.from_value(value) for value in (counts, reference_counts))
     if sample.shared or reference.shared:
@@ -319,34 +391,42 @@ def apply_grouped_background_correction(
 
     Parameters
     ----------
-    forward, backward
-        Grouped forward/backward count arrays, or GroupCounts carrying supplied
-        independent variance. Background estimation requires independent inputs.
-    grouping
+    forward, backward : numpy.ndarray or GroupCounts
+        1D grouped forward and backward count arrays of shape ``(N,)`` in
+        counts/bin, or ``GroupCounts`` carrying supplied independent
+        variance. Background estimation requires independent inputs.
+    grouping : dict of str to Any or None
         Grouping payload. ``background_mode`` selects the mode (see
-        :func:`resolve_background_mode` for the back-compatible default);
-        ``background_fixed_values`` supplies fixed values and
-        ``background_ranges``/``background_range`` bin ranges (inclusive,
-        matching musrfit).
-    t0_bin
-        Common time-zero bin (musrfit fallback range; tail-fit time axis).
-    bin_width_us
-        Histogram bin width in microseconds.
-    facility
-        Facility label. Only automatic PSI/TRIUMF ``range`` defaults are shortened to
-        the accelerator-period convention inspired by musrfit. The default
-        ``None`` means *derive it* from ``metadata``/``grouping`` via
-        ``resolve_facility``. Pass ``""`` to opt out
-        explicitly (no facility, no trimming); any non-empty string overrides.
-    metadata
-        Run metadata, used only to resolve ``facility`` when it is not given.
-    first_good_bin, last_good_bin
-        Inclusive selected good support bounding the native tail-fit window.
-    reference_forward, reference_backward, reference_scale
-        Grouped counts of the resolved background reference run and the
-        good-frame ratio, required by the ``reference_run`` mode (resolution
-        from the ``background_run`` payload happens at the caller, which has
-        loader access).
+        :func:`resolve_background_mode`); ``background_fixed_values`` supplies
+        fixed counts/bin and ``background_ranges``/``background_range`` give
+        inclusive 0-based bin ranges (matching musrfit).
+    t0_bin : int
+        0-based common time-zero bin index.
+    acquisition_start_bin : int, optional
+        0-based acquisition bin offset of index ``0`` in ``forward``/``backward``.
+    bin_width_us : float
+        Histogram bin width in μs.
+    facility : str or None, optional
+        Facility label. Automatic PSI/TRIUMF ``range`` defaults are shortened
+        to an integer number of accelerator periods. ``None`` derives the label
+        from ``metadata``/``grouping``; ``""`` opts out; any non-empty string
+        overrides.
+    metadata : dict of str to Any or None, optional
+        Run metadata used to resolve ``facility`` when not provided.
+    first_good_bin, last_good_bin : int or None, optional
+        Inclusive 0-based good-bin bounds for the native ``tail_fit`` window.
+    reference_forward, reference_backward : numpy.ndarray or GroupCounts or None, optional
+        1D grouped reference-run counts of shape ``(N,)`` (counts/bin) for
+        ``"reference_run"`` mode.
+    reference_scale : float or None, optional
+        Dimensionless good-frame ratio scaling the reference counts in
+        ``"reference_run"`` mode.
+
+    Returns
+    -------
+    BackgroundCorrectionResult
+        Background-subtracted ``forward`` and ``backward`` ``GroupCounts``
+        (counts/bin) together with the ``CorrectionOutcome`` provenance.
     """
     f_input, b_input = (GroupCounts.from_value(value) for value in (forward, backward))
     if f_input.shared or b_input.shared:

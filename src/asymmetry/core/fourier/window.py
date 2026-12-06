@@ -1,4 +1,4 @@
-"""Apodization / window functions for Fourier analysis."""
+"""Apodisation / window functions for Fourier analysis."""
 
 from __future__ import annotations
 

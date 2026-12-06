@@ -48,7 +48,7 @@ __all__ = [
 ]
 
 #: A template competes on trend quality while its all-local series χ²ᵣ is within
-#: this share of the best template's (plan D9, D18).
+#: this share of the best template's.
 TEMPLATE_BAND = 0.03
 #: Worst trend qualities this close are a tie: the better-fitting template leads.
 TREND_TIE = 0.05
@@ -58,7 +58,7 @@ RESIDUAL_CLUSTER_WARNING = "Residual warnings cluster across runs"
 
 
 class SelectionObjective(Enum):
-    """What the wizard's recommendation optimises (plan D1)."""
+    """What the wizard's recommendation optimises."""
 
     #: The fit whose local parameters trend best among those that fit adequately.
     TREND = "trend"
@@ -70,13 +70,13 @@ class SelectionObjective(Enum):
 class CandidateRung(RungVerdict):
     """What being a rung of a sharing ladder adds to a wizard candidate."""
 
-    #: Whether this is the rung its template's ladder pre-selects (plan D9).
+    #: Whether this is the rung its template's ladder pre-selects.
     preselected: bool
     #: The end block the template's ladder could not share the amplitudes
-    #: through (plan D12). A finding of the whole climb, so every rung of one
-    #: ladder carries the same runs; empty when the climb found none.
+    #: through (computed across the whole climb, so every rung of one ladder
+    #: carries the same runs; empty when the climb found none).
     amplitude_unshareable_runs: tuple[int, ...]
-    #: The template's all-local series χ²ᵣ — what the band compares (plan D9).
+    #: The template's all-local series χ²ᵣ — what the band compares.
     #: The same on every rung of one ladder.
     all_local_chi2r: float
 
@@ -149,7 +149,7 @@ class CandidateRung(RungVerdict):
 
 
 def templates_within_band(chi2r_by_key: Mapping[str, float]) -> set[str]:
-    """Templates whose all-local series χ²ᵣ is within the band of the best one's (plan D9)."""
+    """Templates whose all-local series χ²ᵣ is within the band of the best one's."""
     if not chi2r_by_key:
         return set()
     limit = (1.0 + TEMPLATE_BAND) * min(chi2r_by_key.values())
@@ -157,7 +157,7 @@ def templates_within_band(chi2r_by_key: Mapping[str, float]) -> set[str]:
 
 
 def band_limit(assessments: Sequence[GlobalCandidateAssessment]) -> float:
-    """The largest all-local χ²ᵣ a template may have and still contend (plan D9).
+    """The largest all-local χ²ᵣ a template may have and still contend.
 
     Taken over the ladders that kept a fitted pre-selected rung; infinite when
     none did.
@@ -211,7 +211,7 @@ class RungFinding:
 def rung_findings(
     assessment: GlobalCandidateAssessment, *, in_band: bool
 ) -> tuple[RungFinding, ...]:
-    """What the ladder found out about a rung, in plain words (plan D3, D9, D12, D15).
+    """What the ladder found out about a rung, in plain words.
 
     ``in_band`` says whether the rung's template fits about as well as the best
     one (:func:`band_limit`). The end-block finding never asserts missing
@@ -270,7 +270,7 @@ def rung_findings(
 
 
 def left_out_note(assessment: GlobalCandidateAssessment) -> str:
-    """What applying a rung says about its exempt runs (plan D17)."""
+    """What applying a rung says about its exempt runs."""
     labels = {
         diagnostic.run_number: diagnostic.run_label for diagnostic in assessment.run_diagnostics
     }
@@ -284,7 +284,7 @@ def left_out_note(assessment: GlobalCandidateAssessment) -> str:
 
 
 def cost_text(rung: RungVerdict, labels: Mapping[int, str]) -> str:
-    """One sentence on what a rung costs against its template's all-local fits (plan D9)."""
+    """One sentence on what a rung costs against its template's all-local fits."""
     sentence = (
         f"Sharing raises the series χ²ᵣ by {rung.series_cost:+.1f}σ over the fit with every "
         f"parameter local; the tolerance is {ADEQUACY_SIGMA:g}σ."

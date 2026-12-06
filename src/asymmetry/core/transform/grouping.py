@@ -386,8 +386,8 @@ def excluded_detector_indices(grouping: dict | None) -> frozenset[int]:
     The ``excluded_detectors`` grouping key holds 1-based detector ids
     (WiMDA's detector-exclusion convention). Exclusion is applied at grouping time
     — excluded detectors are dropped from every group sum — so the raw
-    histograms stay intact and no reload is needed (study divergence D10;
-    WiMDA zeroes the counts in its file-read path instead).
+    histograms stay intact and no reload is needed (unlike WiMDA, which zeroes
+    excluded detectors when reading the file).
     """
     raw = grouping.get("excluded_detectors", []) if grouping is not None else []
     return frozenset(ChannelMembership.from_entries(raw).indices())

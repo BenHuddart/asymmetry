@@ -17,7 +17,7 @@ Notes on the V1 contract (verified against ``nexus.py``):
   1-based inclusive attributes on the same dataset. A round trip through
   :class:`~asymmetry.core.io.nexus.NexusLoader` is the identity.
 * The file carries *either* the run's file t0 throughout or its policy-resolved
-  effective t0 throughout (``effective=True``) — never a mix (F7).
+  effective t0 throughout (``effective=True``) — never a mix.
 * The loader treats the two lowest group ids in ``grouping`` as forward and
   backward, so the writer renumbers the run's forward group to 1 and
   backward to 2 (further groups follow in stable order).

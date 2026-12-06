@@ -1,9 +1,9 @@
 """Period → red/green/ignore mapping dialog for multi-period runs.
 
-WiMDA's ``PeriodMappingUnit`` as a matrix: one row per period showing its
-label and good frames, with a three-way Red/Green/Ignore choice. Defaults
-follow WiMDA — first period red, second green, the rest ignored. The dialog
-only collects the mapping; building the combined dataset happens in the
+Displays one row per acquisition period showing its label and good frames, with
+a three-way Red/Green/Ignore choice (defaulting to first period red, second
+green, and the rest ignored, matching WiMDA's period-mapping convention). The
+dialog only collects the mapping; building the combined dataset happens in the
 main window through :func:`asymmetry.core.io.periods.combine_mapped_periods`.
 """
 

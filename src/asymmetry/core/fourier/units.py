@@ -191,10 +191,10 @@ def relative_shift_axis_label() -> str:
 
 
 def frequency_resolution_mhz(bin_width_us: float, n_spectrum_points: int) -> float:
-    """Return the spectrum frequency resolution 1/(2·Δt·N) in MHz.
+    """Return the spectrum frequency resolution ``1 / (2 · Δt · N)`` in MHz.
 
-    *bin_width_us* is the (rebinned) time-channel width and *n_spectrum_points*
-    the spectrum length, matching WiMDA's ``fres = 1/(2·tres·bunch·nptsME)``.
+    *bin_width_us* is the (rebinned) time-channel width Δt in μs and
+    *n_spectrum_points* is the spectrum length N.
     """
     denom = 2.0 * float(bin_width_us) * int(n_spectrum_points)
     return float("inf") if denom <= 0.0 else 1.0 / denom

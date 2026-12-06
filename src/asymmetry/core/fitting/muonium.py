@@ -7,7 +7,7 @@ one: low TF retains half the initial intensity, while the axial ZF component
 omits an additional constant sixth in its unfiltered, zero-phase definition.
 
 The isotropic TF functions use positive transition frequencies with a shared
-cosine phase. This is a fitting convention; the independent normalized spin
+cosine phase. This is a fitting convention; the independent normalised spin
 observable is established at phase zero, not at arbitrary common phase.
 The axial tensor and selected high-field approximations are specified by
 individual functions. A diamagnetic signal is a separate component.
@@ -301,7 +301,7 @@ def zf_muonium(
     Three lines ``f1=A_hf−D``, ``f2=A_hf+D/2``, ``f3=3D/2`` with weights
     ``a1,a2,a3`` (a Lorentzian roll-off above ``f_cut`` when ``f_cut > 0``),
     divided by six. At phase=cutoff=0 the initial value is 5/6; adding 1/6
-    gives the ideal static powder polarization for tensor (A-D,A-D,A+2D).
+    gives the ideal static powder polarisation for tensor (A-D,A-D,A+2D).
     The cutoff is an empirical amplitude-response approximation, not a full
     causal detector filter. High-TF anisotropic muonium uses twice this D.
     """

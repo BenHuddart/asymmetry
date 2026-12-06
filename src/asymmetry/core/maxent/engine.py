@@ -130,12 +130,7 @@ def _parse_group_ids(value: object) -> list[int] | None:
 
 
 def _parse_phase_table(value: object) -> dict[int, float]:
-    """Parse a serialised {group_id: phase} table, skipping malformed entries.
-
-    Recipes cross the project-file boundary, so a corrupted or hand-edited
-    entry must degrade to "no seed for that group" rather than raising out of
-    whichever GUI slot happens to touch the recipe.
-    """
+    """Parse a serialised ``{group_id: phase_deg}`` table, skipping malformed entries."""
     if not isinstance(value, dict):
         return {}
     parsed: dict[int, float] = {}
@@ -472,11 +467,7 @@ def _run_with_maxent_binning(run: Run, config: MaxEntConfig) -> Run:
 
 
 def _good_bin_time_axis(run: Run) -> tuple[NDArray[np.float64], float, int] | None:
-    """Return the raw-bin good-window time axis, bin width (µs), and base bunching.
-
-    ``None`` when the run has no histograms.  Shared by the workload estimate
-    and the auto-steering resolver so both size the same time grid the input builder will produce.
-    """
+    """Return ``(time_us, bin_width_us, base_bunch)`` over the good-bin window, or ``None``."""
     grouping = run.grouping if isinstance(run.grouping, dict) else {}
     histograms = list(run.histograms)
     if not histograms:
@@ -498,7 +489,7 @@ def _good_bin_time_axis(run: Run) -> tuple[NDArray[np.float64], float, int] | No
     reference_t0 = group_reference_t0(histograms, grouping)
     bin_width = float(histograms[0].bin_width)
     bins = np.arange(first_good, last_good + 1, dtype=np.float64)
-    # Bin centres from the run's exact t0 (D4); 0.0 residual without one.
+    # Bin centres relative to exact t0 (0.0 residual without sub-bin t0).
     residual_us = t0_stamp_residual_us(histograms, grouping, reference_t0)
     time_us = (bins - float(reference_t0)) * bin_width + residual_us
     base_bunch = binning_spec(grouping).factor
@@ -506,25 +497,12 @@ def _good_bin_time_axis(run: Run) -> tuple[NDArray[np.float64], float, int] | No
 
 
 def _run_field_value(run: Run) -> object:
-    """Return the run's raw ``metadata["field"]`` (gauss), or ``None``.
-
-    Kept raw rather than coerced: the window resolvers below already tolerate an
-    unparseable value, and the count-domain entry point supplies its own field
-    through the same seam.
-    """
+    """Return raw ``run.metadata["field"]`` in G, or ``None``."""
     return run.metadata.get("field") if isinstance(run.metadata, dict) else None
 
 
 def _steering_frequency_ceiling(field_value: object, config: MaxEntConfig) -> float | None:
-    """Return the window's top frequency when it is known *without* the data.
-
-    Binning steering may only trust a field-derived auto window or explicit
-    bounds.  A ZF/near-ZF run resolves its window from the grouped data (the
-    D7/F19 data-aware path), which happens *after* binning is applied — so
-    steering the binning from the near-DC fallback would alias away the very
-    line the data-aware window exists to find.  Returning ``None`` here
-    disables binning steering for that case.
-    """
+    """Return upper frequency (MHz) known without reading counts, or ``None`` for ZF/near-ZF."""
     try:
         center = _field_to_frequency_mhz(float(field_value))
     except (TypeError, ValueError):
@@ -546,32 +524,24 @@ def resolve_maxent_auto_steering(
     run: Run,
     config: MaxEntConfig | dict | None = None,
 ) -> MaxEntConfig:
-    """Return *config* with unset workload knobs sized to *run*.
+    """Return ``config`` with unset workload knobs sized to ``run``.
 
-    A no-op unless ``config.auto_steer`` is on, and each rule only fills a
-    knob the user left at its default — an explicit binning, end time, or
-    spectrum length always wins.  Idempotent, so the entry points
-    (:func:`~asymmetry.core.maxent.engine.maxent`, :func:`build_maxent_input`,
-    :func:`estimate_maxent_workload`) can each resolve it independently and
-    agree on the same effective configuration.
+    Idempotent no-op unless ``config.auto_steer`` is ``True``; explicit user
+    values always win. Fills ``time_binning_factor`` (keeping Nyquist well
+    above the frequency ceiling in MHz), ``t_max_us`` (μs, capping per-group
+    time points), and ``n_spectrum_points`` (when either earlier rule fires).
 
-    Rules, in order:
+    Parameters
+    ----------
+    run : Run
+        Measurement run with histograms, grouping, and optional field metadata.
+    config : MaxEntConfig, dict, or None, optional
+        Requested MaxEnt configuration (defaults to :class:`MaxEntConfig`).
 
-    1. **Time binning** (``time_binning_factor`` left at 1): bin down until the
-       post-binning Nyquist frequency sits ``_AUTO_STEER_NYQUIST_MARGIN``×
-       above the top of the frequency window.  Raw high-resolution data
-       (HiFi/HAL ``.mdu`` at ~0.02 ns bins → 20 GHz Nyquist) carries far more
-       bandwidth than any windowed reconstruction needs.  Applies only when
-       the window is known without the data (field-derived auto window or
-       explicit bounds).
-    2. **End time** (``t_max_us`` unset): cap the post-binning grid at
-       ``_AUTO_STEER_MAX_TIME_POINTS`` points per group, cutting the
-       statistically weakest late-time tail first.
-    3. **Spectrum length** (``n_spectrum_points`` unset, and only when rule 1
-       or 2 fired): cap the Mantid-style power-of-two default at
-       ``_AUTO_STEER_MAX_SPECTRUM_POINTS`` — a 400k-bin input otherwise
-       defaults to a 2¹⁹-point spectrum.  Gating on the other rules keeps
-       ordinary-resolution runs bit-identical to the unsteered path.
+    Returns
+    -------
+    MaxEntConfig
+        Resolved configuration with auto-steered defaults filled in.
     """
     resolved = config if isinstance(config, MaxEntConfig) else MaxEntConfig.from_dict(config)
     axis = _good_bin_time_axis(run)
@@ -703,16 +673,7 @@ _ZF_WINDOW_SEED_MODEL = default_frequency_model()
 def _data_aware_zf_window(
     groups: Sequence[MaxEntGroupInput], *, padding_mhz: float = 2.0
 ) -> tuple[float, float] | None:
-    """Estimate a frequency window from the grouped time-domain signal.
-
-    Used when ``auto_window`` is on but the run field is absent/≈0, so
-    centring the window on the field would collapse it to the near-DC
-    fallback and miss any real precession signal (D7/F19). Runs a cheap
-    periodogram on each group's asymmetry in turn and reuses the Phase 5.2
-    guarded peak finder to skip the DC/apodisation spike, then pads around
-    the dominant peak. Returns ``None`` when no group yields a usable peak,
-    so the caller can fall back to the field-based default.
-    """
+    """Estimate a ``(f_min_mhz, f_max_mhz)`` window from per-group periodograms when field is absent."""
     for group in groups:
         time = np.asarray(group.time_us, dtype=np.float64)
         signal = np.asarray(group.signal, dtype=np.float64)
@@ -786,14 +747,7 @@ def _weighted_lockin(
     groups: Sequence[MaxEntGroupInput],
     frequencies_mhz: NDArray[np.float64],
 ) -> dict[int, NDArray[np.complex128]]:
-    """Return each group's 1/σ²-weighted lock-in ``z_g(ν)`` on *frequencies_mhz*.
-
-    ``z_g(ν) = Σ w·s·e^{−2πiνt} / Σ w`` over the group's good points.  For a
-    signal ``a·cos(2πνt + φ)`` this yields ``(a/2)·e^{+iφ}`` at the line, so
-    ``angle(z)`` is the group's phase in the engine's ``cos(2πνt + φ)``
-    convention.  The 1/σ² weighting suppresses the exp-amplified late-time
-    bins the same way the χ² does.
-    """
+    """Compute per-group ``1/σ²``-weighted lock-in ``z_g(ν)`` on ``frequencies_mhz``."""
     lockins: dict[int, NDArray[np.complex128]] = {}
     for group in groups:
         mask = group.mask if group.mask is not None else np.ones(group.time_us.size, dtype=bool)
@@ -826,19 +780,7 @@ def _estimate_group_phase_seeds(
     pulse_separation_us: float = 0.0,
     n_pulses: int = 0,
 ) -> dict[int, float]:
-    """Estimate per-group phase seeds at the joint spectral peak in the window.
-
-    Scans a coarse frequency grid over ``[f_min, f_max]``, locates the peak of
-    the groups' summed lock-in power, then reads each group's phase off its
-    lock-in at that frequency (parabolically refined).  Groups with no
-    coherent power at the joint peak are omitted so the caller can keep their
-    configured seed.
-
-    With a pulse response active the data carries the kernel's phase shift —
-    the signal at the line is ``a·R·cos(2πνt + φ − δ(ν))`` — so the lock-in
-    angle is ``φ − δ(ν*)``.  The kernel subtracts δ itself, so δ(ν*) is added
-    back here or the model would double-count it.
-    """
+    """Estimate per-group phase seeds (degrees) at the joint lock-in peak, adding back pulse phase ``δ(ν*)``."""
     if not groups or not np.isfinite(f_min_mhz) or not np.isfinite(f_max_mhz):
         return {}
     if f_max_mhz <= f_min_mhz:
@@ -909,7 +851,29 @@ def build_maxent_input(
     reference_t0_bin: int | None = None,
     cancel_callback: MaxEntCancelCallback | None = None,
 ) -> MaxEntInput:
-    """Build grouped count input with the same workload steering used by MaxEnt."""
+    """Build grouped count input with workload auto-steering applied.
+
+    Parameters
+    ----------
+    run : Run
+        Measurement run containing raw detector histograms and grouping.
+    config : MaxEntConfig, dict, or None, optional
+        MaxEnt configuration (frequency window in MHz, time window in μs,
+        phase seeds in ``°``, pulse response, and backend).
+    prepared : GroupPreparation or None, optional
+        Optional pre-prepared group counts to reuse.
+    reference_t0_bin : int or None, optional
+        Optional 0-based ``t0`` bin override.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    MaxEntInput
+        Prepared per-group time axes (μs, shape ``(N_t,)``), lifetime-corrected
+        signals/errors, frequency grid (MHz, shape ``(N_f,)``), and phase seeds
+        (``°``).
+    """
     run = _require_run(run)
     pre_steer = config if isinstance(config, MaxEntConfig) else MaxEntConfig.from_dict(config)
     resolved_config = resolve_maxent_auto_steering(run, pre_steer)
@@ -1197,16 +1161,7 @@ def _apply_pulse_amp(
     vector: NDArray[np.float64],
     pulse_amp: NDArray[np.float64] | None,
 ) -> NDArray[np.float64]:
-    """Scale a per-frequency vector by the pulse amplitude ``R(ν)`` (identity if None).
-
-    The pulse amplitude column-scales the kernel ``M·diag(R)``.  Rather than
-    materialise that scaled matrix per chunk, the forward map folds ``R`` into
-    the spectrum it multiplies (``M @ (R⊙f)``) and the adjoint folds it into the
-    accumulated result (``R ⊙ (Mᵀ@v)``).  Both equal the column-scaled operator
-    and its exact transpose, so the OPUS/TROPUS adjoint property is preserved
-    bit-for-bit in the matrix ``M`` — only the cheap O(n_freq) scaling moves out
-    of the hot ``n_time × n_freq`` block.
-    """
+    """Scale a frequency-domain vector by pulse amplitude ``R(ν)`` (identity if ``None``)."""
     return vector if pulse_amp is None else vector * pulse_amp
 
 
@@ -1220,13 +1175,7 @@ def _project_forward(
     pulse_phase: NDArray[np.float64] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> NDArray[np.float64]:
-    """Return dense-equivalent OPUS output without materialising all rows.
-
-    The pulse-shape response enters as the per-frequency amplitude ``pulse_amp``
-    (R) and phase shift ``pulse_phase`` (δ): the kernel becomes
-    ``R(ν)·cos(2πνt + φ − δ(ν))``, which preserves the OPUS/TROPUS adjoint pair
-    because both maps build the identical matrix.
-    """
+    """Evaluate chunked pulse-shaped OPUS projection ``R(ν)·cos(2πνt + φ − δ(ν)) @ f``."""
     backend = backend if backend is not None else resolve_backend(None)
     xp = backend.xp
     time = backend.asarray(time_us)
@@ -1258,13 +1207,7 @@ def _project_forward_components(
     pulse_phase: NDArray[np.float64] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return ``(C @ f, S @ f)`` for the (pulse-shaped) cosine/sine kernels.
-
-    With the pulse response the bare kernel ``cos(2πνt)`` / ``sin(2πνt)`` is
-    replaced by ``R(ν)·cos(2πνt − δ(ν))`` / ``R(ν)·sin(2πνt − δ(ν))`` so that the
-    model at phase φ is still ``cosφ·C − sinφ·S`` — the phase scan formula is
-    unchanged, the components simply carry the pulse shaping.
-    """
+    """Evaluate chunked pulse-shaped ``(C @ f, S @ f)`` cosine/sine projections."""
     backend = backend if backend is not None else resolve_backend(None)
     xp = backend.xp
     time = backend.asarray(time_us)
@@ -1296,11 +1239,7 @@ def _project_adjoint(
     pulse_phase: NDArray[np.float64] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> NDArray[np.float64]:
-    """Return dense-equivalent TROPUS output without materialising all rows.
-
-    Uses the same pulse-shaped kernel as :func:`_project_forward`, so it remains
-    its exact matrix transpose (the OPUS/TROPUS adjoint property is preserved).
-    """
+    """Evaluate chunked pulse-shaped TROPUS adjoint (exact transpose of :func:`_project_forward`)."""
     backend = backend if backend is not None else resolve_backend(None)
     xp = backend.xp
     time = backend.asarray(time_us)
@@ -1332,7 +1271,26 @@ def opus(
     backgrounds: dict[int, float] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> dict[int, NDArray[np.float64]]:
-    """Forward map from a shared spectrum to each group signal."""
+    """Forward map (OPUS) from a shared frequency spectrum to per-group time signals.
+
+    Parameters
+    ----------
+    spectrum : numpy.ndarray
+        1D float64 spectrum of shape ``(N_f,)`` on ``maxent_input.frequencies_mhz`` (MHz).
+    maxent_input : MaxEntInput
+        Grouped time axes (μs), frequency grid (MHz), and pulse response.
+    phases : dict of int to float or None, optional
+        Optional per-group phase overrides in degrees (``°``).
+    amplitudes, backgrounds : dict of int to float or None, optional
+        Optional per-group amplitude and constant-background overrides.
+    backend : ProjectionBackend or None, optional
+        Optional numerical projection backend.
+
+    Returns
+    -------
+    dict of int to numpy.ndarray
+        Mapping ``group_id -> predicted_signal`` (1D float64, shape ``(N_t,)``).
+    """
     frequencies = maxent_input.frequencies_mhz
     f = np.asarray(spectrum, dtype=np.float64)
     predictions: dict[int, NDArray[np.float64]] = {}
@@ -1367,7 +1325,27 @@ def tropus(
     amplitudes: dict[int, float] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> NDArray[np.float64]:
-    """Adjoint map from group time-domain values to one spectral vector."""
+    """Adjoint map (TROPUS) from per-group time-domain vectors to one spectrum.
+
+    Parameters
+    ----------
+    group_values : dict of int to numpy.ndarray
+        Mapping ``group_id -> time_vector`` (1D float64, shape ``(N_t,)``).
+    maxent_input : MaxEntInput
+        Grouped time axes (μs), frequency grid (MHz), and pulse response.
+    phases : dict of int to float or None, optional
+        Optional per-group phase overrides in degrees (``°``).
+    amplitudes : dict of int to float or None, optional
+        Optional per-group amplitude overrides.
+    backend : ProjectionBackend or None, optional
+        Optional numerical projection backend.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D float64 spectral-domain vector of shape ``(N_f,)`` on
+        ``maxent_input.frequencies_mhz`` (MHz).
+    """
     frequencies = maxent_input.frequencies_mhz
     phases = phases or {}
     amplitudes = amplitudes or {}
@@ -1417,13 +1395,25 @@ def reconstruct_group_signals(
     *,
     backend: ProjectionBackend | None = None,
 ) -> dict[int, ReconstructedGroup]:
-    """Return the per-group time-domain reconstruction for a converged state.
+    """Return per-group time-domain reconstructions and weighted residuals for ``state``.
 
-    The forward model (``opus``) of the shared spectrum is the reconstruction
-    that the engine fits to each group's data; this packages it alongside the
-    observed signal, σ, and the weighted residual ``(data − model)/σ`` for the
-    overlay.  Summing :attr:`ReconstructedGroup.chi2` over groups reproduces the
-    engine's reported χ² (same residual computation as ``_residual_payload``).
+    Summing :attr:`ReconstructedGroup.chi2` over groups reproduces the engine's
+    reported χ².
+
+    Parameters
+    ----------
+    maxent_input : MaxEntInput
+        Prepared group time grids (μs) and frequency axis (MHz).
+    state : MaxEntState
+        MaxEnt state carrying spectrum (shape ``(N_f,)``) and per-group phases
+        (``°``), amplitudes, and backgrounds.
+    backend : ProjectionBackend or None, optional
+        Optional projection backend.
+
+    Returns
+    -------
+    dict of int to ReconstructedGroup
+        Per-group time axis (μs), data, OPUS model, 1σ errors, and residuals.
     """
     predictions = opus(
         state.spectrum,
@@ -1543,14 +1533,7 @@ def _residual_gradient_payload(
     cancel_callback: MaxEntCancelCallback | None = None,
     backend: ProjectionBackend | None = None,
 ) -> tuple[NDArray[np.float64], float, int]:
-    """Return the χ² gradient (TROPUS of the weighted residuals) plus χ².
-
-    Fuses the forward projection and the adjoint into one chunked pass per
-    group, so each cosine kernel chunk is built once per inner iteration
-    instead of twice (OPUS then TROPUS over identical chunks).  Cancellation
-    is checked per chunk: a full pass over a large workload can take tens of
-    seconds, and window-close waits on cooperative cancel with a timeout.
-    """
+    """Fused chunked forward/adjoint pass returning ``(chi2_gradient, chi2, n_points)``."""
     backend = backend if backend is not None else resolve_backend(None)
     xp = backend.xp
     frequencies = backend.asarray(maxent_input.frequencies_mhz)
@@ -1728,13 +1711,7 @@ def _apply_zf_lf_tie(
     maxent_input: MaxEntInput,
     config: MaxEntConfig,
 ) -> None:
-    """Tie the two F/B group amplitudes and backgrounds through α (ZF/LF mode).
-
-    Mirrors WiMDA's per-cycle redistribution: the two independently fitted
-    values are summed and split in ratio α:1 (group1 = α·group2), enforcing the
-    F = α·B detector-efficiency balance after the least-squares step rather than
-    as a constraint inside it.
-    """
+    """Redistribute ZF/LF forward/backward amplitudes and backgrounds in ratio ``α:1``."""
     if config.mode != "zf_lf":
         return
     alpha = maxent_input.zf_lf_alpha
@@ -1798,10 +1775,33 @@ def run_cycles(
     progress_callback: MaxEntProgressCallback | None = None,
     cancel_callback: MaxEntCancelCallback | None = None,
 ) -> MaxEntResult:
-    """Run up to *cycles* outer MaxEnt cycles, returning the updated result.
+    """Run up to ``cycles`` outer MaxEnt cycles, returning the updated result.
 
-    With *early_stop*, keep the better finite iterate when χ² levels off or
-    rises. Pass ``early_stop=False`` to run the exact cycle count.
+    With ``early_stop=True``, retains the better finite iterate when χ² levels
+    off or rises; pass ``early_stop=False`` to run the exact cycle count.
+
+    Parameters
+    ----------
+    maxent_input : MaxEntInput
+        Prepared group signals (time in μs) and frequency axis (MHz).
+    config : MaxEntConfig, dict, or None, optional
+        MaxEnt solver configuration.
+    state : MaxEntState or None, optional
+        Optional state from a prior call to resume iteration.
+    cycles : int or None, optional
+        Maximum number of outer cycles (overrides ``config.cycles``).
+    early_stop : bool, optional
+        Stop early at the χ² plateau (default ``True``).
+    progress_callback : callable or None, optional
+        Optional callback receiving per-cycle progress updates.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    MaxEntResult
+        Reconstructed spectrum (shape ``(N_f,)`` on MHz grid), per-group phases
+        (``°``), amplitudes, backgrounds, and convergence diagnostics.
     """
     resolved_config = config if isinstance(config, MaxEntConfig) else MaxEntConfig.from_dict(config)
     retained = (
@@ -1975,17 +1975,39 @@ def maxent(
     progress_callback: MaxEntProgressCallback | None = None,
     cancel_callback: MaxEntCancelCallback | None = None,
 ) -> MaxEntResult:
-    """Compute a grouped MaxEnt spectrum for *run*.
+    """Compute a grouped-count MaxEnt frequency spectrum for ``run``.
 
-    *cycles* is an upper bound: the run stops early at the χ² plateau unless
-    *early_stop* is ``False``.
+    Fits a shared positive frequency spectrum (MHz) jointly across detector
+    groups with per-group phases (``°``), amplitudes, backgrounds, and
+    count-domain errors. For an asymmetry curve without raw counts, use
+    :func:`asymmetry.core.fourier.fft.fft_arrays`; for bare grouped counts
+    without a :class:`~asymmetry.core.data.dataset.Run`, use
+    :func:`maxent_from_counts`.
 
-    This grouped-count implementation fits a shared spectrum with per-group
-    phases, amplitudes, backgrounds and count-domain errors. A reduced
-    asymmetry curve does not retain those separate signals. Use
-    :func:`asymmetry.core.fourier.fft.fft_arrays` or a frequency-domain fit for
-    a curve, or :func:`maxent_from_counts` for counts without a
-    :class:`~asymmetry.core.data.dataset.Run`.
+    Parameters
+    ----------
+    run : Run
+        Measurement run with raw detector histograms and grouping.
+    config : MaxEntConfig, dict, or None, optional
+        Solver configuration (frequency bounds in MHz, time bounds in μs,
+        phase seeds in ``°``, pulse response, and backend).
+    cycles : int or None, optional
+        Upper bound on outer cycles (stops early at χ² plateau unless
+        ``early_stop=False``).
+    state : MaxEntState or None, optional
+        Optional prior state to resume from.
+    early_stop : bool, optional
+        Stop early at χ² plateau (default ``True``).
+    progress_callback : callable or None, optional
+        Optional per-cycle progress callback.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    MaxEntResult
+        Frequency grid (MHz, shape ``(N_f,)``), positive MaxEnt spectrum
+        (shape ``(N_f,)``), fitted phases (``°``), and diagnostics.
     """
     run = _require_run(run)
     # The cycle loop's state signature reads the config's binning/time-window
@@ -2015,11 +2037,7 @@ def _counts_bin_count(counts: Mapping[int, Any] | Sequence[Any]) -> int:
 def _counts_steering_axis(
     n_bins: int, bin_width_us: float, t0_bin: float
 ) -> tuple[NDArray[np.float64], float, int]:
-    """The ``(time_us, bin_width, base_bunching)`` triple auto-steering sizes from.
-
-    The count-domain analogue of :func:`_good_bin_time_axis`: the supplied
-    arrays *are* the good-bin window, and they carry no prior bunching.
-    """
+    """Return ``(time_us, bin_width_us, 1)`` for count-domain auto-steering."""
     time_us = (np.arange(int(n_bins), dtype=np.float64) - float(t0_bin)) * float(bin_width_us)
     return time_us, float(bin_width_us), 1
 
@@ -2083,14 +2101,7 @@ def _count_group_signal(
     t0_bin: float,
     binning_factor: int,
 ) -> GroupCountSignal:
-    """Build one lifetime-corrected count signal from raw grouped counts.
-
-    Reproduces exactly what
-    :func:`~asymmetry.core.fourier.grouped.build_group_signal_dataset` produces
-    for the :class:`~asymmetry.core.data.dataset.Run` path: the time axis measured from ``t0_bin``, optional
-    bunching that *sums* counts, the ``e^{t/τ_μ}`` lifetime correction, and the
-    Poisson ``σ = √N`` (floored at one count) carried through the same factor.
-    """
+    """Build one lifetime-corrected :class:`GroupCountSignal` with Poisson ``σ = √max(N, 1)·e^{t/τ_μ}``."""
     time = (np.arange(counts.size, dtype=np.float64) - float(t0_bin)) * float(bin_width_us)
     if binning_factor > 1:
         time, counts = rebin_counts(time, counts, binning_factor)
@@ -2198,64 +2209,42 @@ def maxent_from_counts(
     progress_callback: MaxEntProgressCallback | None = None,
     cancel_callback: MaxEntCancelCallback | None = None,
 ) -> MaxEntResult:
-    """Reconstruct a MaxEnt spectrum from per-group raw counts — no :class:`~asymmetry.core.data.dataset.Run`.
+    """Reconstruct a MaxEnt spectrum from per-group raw counts without a :class:`~asymmetry.core.data.dataset.Run`.
 
-    This grouped-count implementation fits a shared spectrum with per-group
-    phases, amplitudes, backgrounds and count-domain errors. A reduced
-    asymmetry curve does not retain those separate signals. Use
-    :func:`asymmetry.core.fourier.fft.fft_arrays` or a frequency-domain fit for
-    a curve.
-
-    This entry point exists for the case where you *do* have counts but no
-    :class:`~asymmetry.core.data.dataset.Run` to carry them: a re-grouped detector sum, a simulation, counts
-    reconstructed from an export. It shares its whole implementation with
-    :func:`~asymmetry.core.maxent.engine.maxent` — both build a :class:`~asymmetry.core.maxent.engine.MaxEntInput` through one core and run
-    the same :func:`~asymmetry.core.maxent.engine.run_cycles` — so the same counts give the same result.
+    Shares the full solver core with :func:`~asymmetry.core.maxent.engine.maxent`.
+    For an asymmetry curve rather than counts, use
+    :func:`asymmetry.core.fourier.fft.fft_arrays`.
 
     Parameters
     ----------
-    counts
-        Per-group raw detector counts: a mapping ``{group_id: counts}`` or a
-        sequence of arrays (numbered ``1…n`` in order). Every group must have
-        the same number of bins, on the same time axis. These are **counts**,
-        not an asymmetry: values must be finite and non-negative, and the
-        Poisson ``σ = √N`` (floored at one count) is derived from them — there
-        is deliberately no way to override it, because a supplied σ that is not
-        the counting error breaks the algorithm's premise.
-    config
-        The usual :class:`~asymmetry.core.maxent.engine.MaxEntConfig` (or dict). Everything the algorithm
-        needs that is *not* count-domain calibration lives here: spectrum
-        points, frequency window, time window and exclusions, cycles and inner
-        iterations, prior level, mode, pulse shape, binning, backend.
-    bin_width_us
-        Time-bin width in microseconds. Required — the counts alone carry no
-        time axis.
-    t0_bin
-        Index of ``t = 0`` within the supplied arrays; the time axis is
-        ``(bin - t0_bin) · bin_width_us``. Fractional values are allowed.
-        Default ``0.0`` (the first bin is ``t = 0``).
-    group_names
-        Optional ``{group_id: name}`` labels for the reconstruction output.
-    field_gauss
-        Applied field in gauss, used only for the field-centred automatic
-        frequency window (``config.auto_window``) and the binning auto-steer —
-        exactly what ``run.metadata["field"]`` supplies on the :class:`~asymmetry.core.data.dataset.Run`
-        path. ``None`` behaves as a run with no recorded field: the window falls
-        back to the data-aware or explicit bounds.
-    alpha
-        Forward/backward α, used only in ``mode="zf_lf"`` to tie the pair's
-        amplitudes and backgrounds. Without run metadata to designate them, the
-        **order of** ``counts`` **decides**: the first group is forward (pinned
-        to 0°), the second backward (180°).
-    run_number
-        Label carried into :class:`~asymmetry.core.maxent.engine.MaxEntResult` and the reconstruction output.
+    counts : Mapping of int to array_like or Sequence of array_like
+        Per-group finite non-negative raw counts of equal length ``(N_t,)``
+        (counts/bin; Poisson ``σ = √max(N, 1)`` is derived automatically).
+    config : MaxEntConfig, dict, or None, optional
+        Solver configuration (frequency window in MHz, time bounds in μs,
+        phase seeds in ``°``, pulse response, and backend).
+    bin_width_us : float
+        Time-bin width in μs (``> 0``).
+    t0_bin : float, optional
+        0-based (possibly fractional) index of ``t = 0``; time axis is
+        ``(bin - t0_bin) * bin_width_us`` in μs.
+    group_names : Mapping of int to str or None, optional
+        Optional display labels per group ID.
+    field_gauss : float or None, optional
+        Applied field in G for ``config.auto_window`` and binning auto-steering.
+    alpha : float or None, optional
+        Dimensionless forward/backward α for ``mode="zf_lf"`` (first group is
+        pinned to 0°, second to 180°).
+    run_number : int, optional
+        Run number recorded on the returned :class:`MaxEntResult`.
     cycles, state, early_stop, progress_callback, cancel_callback
-        Exactly as documented on :func:`~asymmetry.core.maxent.engine.maxent`.
+        As documented on :func:`~asymmetry.core.maxent.engine.maxent`.
 
     Returns
     -------
     MaxEntResult
-        As :func:`~asymmetry.core.maxent.engine.maxent`.
+        Frequency axis (MHz, shape ``(N_f,)``), positive spectrum (shape
+        ``(N_f,)``), fitted group phases (``°``), and diagnostics.
 
     Raises
     ------

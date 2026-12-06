@@ -75,7 +75,36 @@ ReferenceResolver = Callable[[dict[str, Any]], BackgroundReference | None]
 
 @dataclass(frozen=True)
 class GroupedAsymmetryReduction:
-    """Final percent asymmetry, its µs axis, and requested/effective corrections."""
+    """Final percent asymmetry, its μs axis, and requested/effective corrections.
+
+    Parameters
+    ----------
+    time : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving bin-centre times in μs.
+    asymmetry : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving asymmetry on the **percent**
+        scale (``%``, i.e. dimensionless fraction × 100).
+    error : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving 1σ uncertainties in ``%``.
+    corrections : CorrectionOutcomes
+        Provenance record of requested and effective deadtime/background steps.
+    binning : BinningSpec
+        Binning specification applied to the grouped counts.
+    alignment : AlignmentCrop
+        Common-``t0`` alignment crop across the grouped detectors.
+    ratio_validity : RatioValidity
+        Per-bin validity classification for the ratio asymmetry.
+    units : AsymmetryUnit
+        Always :data:`~asymmetry.core.transform.units.ASYMMETRY_PERCENT`.
+    effective_alpha : float or None
+        Resolved detector-balance α when estimated automatically, else ``None``.
+    counting_noise : CountingNoise or None
+        Propagated counting-noise covariance on the percent scale, if tracked.
+    effective_recipe : EffectiveReductionRecipe or None
+        Canonical reduction provenance recipe.
+    computation_revision : str or None
+        Computation revision identifier.
+    """
 
     time: NDArray[np.float64]
     asymmetry: NDArray[np.float64]
@@ -117,6 +146,16 @@ def correction_flags_from_grouping(grouping: dict[str, Any] | None) -> Correctio
     ``use_deadtime`` / ``deadtime_mode`` / ``use_background`` values the reduction
     and the alpha estimate both consume, so a preview, a reduction and an alpha
     estimate built from the same grouping agree on which corrections are active.
+
+    Parameters
+    ----------
+    grouping : dict of str to Any or None
+        Grouping dictionary containing deadtime and background settings.
+
+    Returns
+    -------
+    CorrectionFlags
+        Resolved ``(use_deadtime, deadtime_mode, use_background)`` flags.
     """
     grouping = grouping if isinstance(grouping, dict) else {}
     if {"background_fix", "bkg_fix"}.intersection(grouping):
@@ -168,7 +207,48 @@ def corrected_grouped_counts(
     output_binning: BinningSpec | None = None,
     output_time_range: tuple[float | None, float | None] | None = None,
 ) -> ForwardBackwardCounts:
-    """Return corrected counts with the canonical requested/effective outcomes."""
+    """Apply deadtime, grouping, and background corrections to raw counts.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    grouping : dict of str to Any
+        Grouping and correction settings.
+    forward_idx, backward_idx : list of int
+        0-based detector indices assigned to the forward and backward groups.
+    use_deadtime : bool
+        Whether to apply per-detector deadtime correction before grouping.
+    deadtime_mode : str
+        Deadtime mode (``"off"``, ``"from_file"``, ``"manual"``, ``"estimate"``).
+    use_background : bool
+        Whether to subtract grouped background counts.
+    facility : str or None, optional
+        Facility override for automatic pre-``t0`` range adjustment, or ``None``
+        to derive from ``metadata``.
+    metadata : dict of str to Any or None, optional
+        Run metadata dictionary.
+    reference_resolver : ReferenceResolver or None, optional
+        Callback resolving reference-run counts for ``"reference_run"`` mode.
+    cancel_check : callable or None, optional
+        Zero-argument cooperative cancellation callback.
+    allow_incomplete : bool, optional
+        If ``True``, return incomplete correction outcomes instead of raising.
+    context : str, optional
+        Caller context appended to error messages.
+    output_window : BinWindow or None, optional
+        Optional aligned-bin window limiting required raw bins.
+    output_binning : BinningSpec or None, optional
+        Optional target count binning used to scope deadtime correction.
+    output_time_range : tuple of (float or None, float or None) or None, optional
+        Optional ``(t_min, t_max)`` bounds in μs.
+
+    Returns
+    -------
+    ForwardBackwardCounts
+        Aligned forward and backward grouped count arrays (counts per bin),
+        timing in μs, and correction provenance.
+    """
     prepared = prepare_grouped_corrections(
         histograms=histograms,
         grouping=grouping,
@@ -489,17 +569,53 @@ def reduce_grouped_asymmetry(
     ``metadata=run.metadata`` to have the accelerator-period trimming of a
     pre-t0 background window engage by itself.
 
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    grouping : dict of str to Any
+        Grouping and correction configuration.
+    binning : BinningSpec
+        Count-domain binning specification (fixed bunching or variable edges).
+    forward_idx, backward_idx : list of int
+        0-based detector indices for the forward and backward groups.
+    alpha : float
+        Dimensionless forward/backward count-rate balance parameter α.
+    use_deadtime : bool
+        Whether per-detector deadtime correction is applied.
+    deadtime_mode : str
+        Canonical deadtime mode (``"off"``, ``"from_file"``, ``"manual"``,
+        ``"estimate"``).
+    use_background : bool
+        Whether grouped background subtraction is applied.
+    facility : str or None, optional
+        Facility override, or ``None`` to resolve from ``metadata``.
+    metadata : dict of str to Any or None, optional
+        Run metadata dictionary.
+    reference_resolver : ReferenceResolver or None, optional
+        Callback resolving reference-run counts for ``"reference_run"`` mode.
+    cancel_check : callable or None, optional
+        Zero-argument cooperative cancellation callback.
+    allow_incomplete : bool, optional
+        If ``True``, retain incomplete correction outcomes instead of raising.
+    context : str, optional
+        Caller label for error messages.
+    beta : float, optional
+        Intrinsic-asymmetry balance parameter β (dimensionless, defaults to ``1.0``).
+    output_time_range : tuple of (float or None, float or None) or None, optional
+        Optional inclusive ``(t_min, t_max)`` time bounds in μs.
+
     Returns
     -------
     GroupedAsymmetryReduction
-        Whose ``asymmetry`` and ``error`` are **in percent (fraction × 100)** — ``units``
-        is :data:`~asymmetry.core.transform.units.ASYMMETRY_PERCENT`. This is the
-        one step on the reduction path that applies the ×100, so its output drops
-        straight into a :class:`~asymmetry.core.data.dataset.MuonDataset` and the
-        percent-scale fit models, unlike the **fraction** returned by
+        Contains 1D float64 arrays of shape ``(N,)`` with ``time`` in μs and
+        ``asymmetry`` and ``error`` **in percent (``%``, fraction × 100)** —
+        ``units`` is :data:`~asymmetry.core.transform.units.ASYMMETRY_PERCENT`.
+        This is the one step on the reduction path that applies the ×100, so
+        its output drops straight into a :class:`~asymmetry.core.data.dataset.MuonDataset`
+        and the percent-scale fit models, unlike the **fraction** returned by
         :func:`~asymmetry.core.transform.rebin.binned_fb_asymmetry` and
-        :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry` underneath it. See
-        "Asymmetry units across the API" in the documentation.
+        :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry` underneath it.
     """
     with perf_timer(
         "core.reduce.grouped_asymmetry",
@@ -572,7 +688,33 @@ def grouped_asymmetry_from_counts(counts, binning, alpha, beta, time_range):
 
 @dataclass(frozen=True)
 class PeriodAsymmetryReduction:
-    """Percent asymmetry after binning each period; keep every correction outcome."""
+    """Percent asymmetry after binning each period; keeps every correction outcome.
+
+    Parameters
+    ----------
+    time : numpy.ndarray
+        1D float64 array of shape ``(N,)`` with bin-centre times in μs.
+    asymmetry : numpy.ndarray
+        1D float64 array of shape ``(N,)`` with asymmetry in ``%`` (fraction × 100).
+    error : numpy.ndarray
+        1D float64 array of shape ``(N,)`` with 1σ uncertainties in ``%``.
+    corrections : dict of str to CorrectionOutcomes
+        Per-period correction outcomes keyed by period label.
+    binning : BinningSpec
+        Binning specification applied to each period.
+    alignments : dict of str to AlignmentCrop
+        Per-period common-``t0`` alignment crops.
+    ratio_validity : RatioValidity
+        Per-bin validity metadata for the output curve.
+    effective_alpha : float or None
+        Resolved α when estimated automatically, else ``None``.
+    counting_noise : CountingNoise or None
+        Propagated counting-noise covariance in ``%``, if tracked.
+    effective_recipe : EffectiveReductionRecipe or None
+        Canonical period-reduction provenance recipe.
+    computation_revision : str or None
+        Computation revision identifier.
+    """
 
     time: NDArray[np.float64]
     asymmetry: NDArray[np.float64]
@@ -671,7 +813,59 @@ def reduce_period_asymmetry(
     timing_search: Callable | None = None,
     constituent_timing_search: Callable | None = None,
 ) -> PeriodAsymmetryReduction:
-    """Form pooled G+R once or difference independently reduced sets on common support."""
+    """Reduce multi-period histograms to a single percent-scale asymmetry curve.
+
+    Pools ``G+R`` counts once before ratio formation, or differences
+    independently reduced period curves (``G-R``) on their common support.
+
+    Parameters
+    ----------
+    histograms : list of Histogram
+        Raw per-detector histograms (counts per bin).
+    grouping : dict of str to Any
+        Grouping, period-mapping, and correction settings.
+    period_mode : str
+        Period combination mode (for example ``"red"``, ``"green"``,
+        ``"green_plus_red"``, ``"green_minus_red"``).
+    binning : BinningSpec
+        Count-domain binning specification.
+    forward_idx, backward_idx : list of int
+        0-based detector indices for the forward and backward groups.
+    alpha : float
+        Dimensionless forward/backward count-rate balance α.
+    use_deadtime : bool
+        Whether per-detector deadtime correction is applied.
+    deadtime_mode : str
+        Canonical deadtime mode (``"off"``, ``"from_file"``, ``"manual"``,
+        ``"estimate"``).
+    use_background : bool
+        Whether grouped background subtraction is applied.
+    beta : float, optional
+        Intrinsic-asymmetry balance β (dimensionless, defaults to ``1.0``).
+    output_time_range : tuple of (float or None, float or None) or None, optional
+        Optional inclusive ``(t_min, t_max)`` time bounds in μs.
+    facility : str or None, optional
+        Facility override, or ``None`` to derive from ``metadata``.
+    metadata : dict of str to Any or None, optional
+        Run metadata dictionary.
+    reference_resolver : ReferenceResolver or None, optional
+        Reference-run callback for ``"reference_run"`` background mode.
+    cancel_check : callable or None, optional
+        Zero-argument cooperative cancellation callback.
+    allow_incomplete : bool, optional
+        If ``True``, retain incomplete correction outcomes instead of raising.
+    context : str, optional
+        Caller label for error messages.
+    timing_search, constituent_timing_search : callable or None, optional
+        Optional timing-search callbacks for per-period ``t0`` alignment.
+
+    Returns
+    -------
+    PeriodAsymmetryReduction
+        Reduced 1D float64 arrays of shape ``(N,)`` with ``time`` in μs and
+        ``asymmetry`` and ``error`` in ``%`` (fraction × 100), plus per-period
+        correction outcomes and provenance.
+    """
     from asymmetry.core.io.periods import combine_period_asymmetry
     from asymmetry.core.utils.constants import PeriodMode
 

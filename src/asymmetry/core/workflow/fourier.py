@@ -73,8 +73,8 @@ class FourierSettings:
 class CorrelationSettings:
     """The Breit–Rabi pairing a correlation spectrum is built with.
 
-    ``field_gauss`` is the transverse field the line pairs are computed at;
-    ``order`` is WiMDA's ``CorrFn`` ratio-penalty order.
+    ``field_gauss`` is the transverse field (in G) at which the line pairs are
+    computed; ``order`` is the ratio-penalty exponent (integer ``>= 1``).
     """
 
     field_gauss: float

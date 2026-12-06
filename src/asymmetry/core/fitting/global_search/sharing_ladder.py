@@ -50,7 +50,7 @@ __all__ = [
 ]
 
 #: A rung is adequate while χ²ᵣ rises by no more than this many of its own
-#: standard deviations, √(2/ν), for the series and for every run (plan D9, D18).
+#: standard deviations, √(2/ν), for the series and for every run.
 ADEQUACY_SIGMA = 2.0
 #: Departing runs this many in a row are a block, not isolated anomalies.
 _BLOCK_LENGTH = 3
@@ -72,7 +72,7 @@ _OPPOSING_AMPLITUDE_SIGMA = 2.0
 #: there in a few hundred.
 RUNG_MAX_CALLS = 1000
 
-#: The order in which the last stage tries one further parameter (plan D8):
+#: The order in which the last stage tries one further parameter:
 #: what a series is least expected to move first, rates and frequencies last.
 #: A fraction weight is absent: it is shared only when every amplitude is.
 _FURTHER_KIND_ORDER: dict[ParameterKind, int] = {
@@ -98,7 +98,7 @@ _SHARING_RUNS = "sharing"
 class RungVerdict:
     """What one sharing pattern costs and how what it leaves local trends."""
 
-    #: Runs that keep their own value of the shared amplitudes (plan D12).
+    #: Runs that keep their own value of the shared amplitudes.
     exempt_runs: tuple[int, ...]
     #: Rise of the series χ²ᵣ over the all-local fits, in units of √(2/ν).
     series_cost: float
@@ -106,9 +106,9 @@ class RungVerdict:
     run_costs: Mapping[int, float]
     #: Trend quality of every parameter that is still local.
     trend: CandidateTrend
-    #: Shared rates and frequencies whose own component's amplitude is local (plan D3).
+    #: Shared rates and frequencies whose own component's amplitude is local.
     hard_to_justify: tuple[str, ...]
-    #: Local parameters whose acquisition passes disagree, with the passes (plan D15).
+    #: Local parameters whose acquisition passes disagree, with the passes.
     pass_disagreements: Mapping[str, PassDiagnostic]
 
     @property
@@ -122,7 +122,7 @@ class RungVerdict:
 
     @property
     def within_tolerance(self) -> bool:
-        """The series and every non-exempt run cost no more than the tolerance (plan D9)."""
+        """The series and every non-exempt run cost no more than the tolerance."""
         return self.series_cost <= ADEQUACY_SIGMA and not self.offending_runs
 
 
@@ -131,7 +131,7 @@ class LadderRung(RungVerdict):
     """One sharing pattern of one template, fitted over the series."""
 
     #: The template in the form this rung was fitted in: as given, or with its
-    #: signal terms under one total (plan D11). Every name below is this model's.
+    #: signal terms under one total. Every name below is this model's.
     model: CompositeModel
     #: Parameters with one value for the series, in the order they were shared.
     shared: tuple[str, ...]
@@ -161,7 +161,7 @@ class SharingLadder:
 
     @property
     def preselected(self) -> LadderRung:
-        """The adequate rung that trends best (plan D9).
+        """The adequate rung that trends best.
 
         Ties go to the rung that is not hard to justify, then to the one with
         fewer free parameters. The all-local rung is always adequate.
@@ -309,7 +309,7 @@ def _shared_total_forms(
 
 
 def _components_with_local_amplitude(model: CompositeModel, local: Sequence[str]) -> set[int]:
-    """Components whose asymmetry a local amplitude, total or fraction sets (plan D3).
+    """Components whose asymmetry a local amplitude, total, or fraction sets.
 
     An amplitude scales its own component and the components multiplied onto
     it; a group's total and each of its fractions scale every term of the group.
@@ -348,7 +348,7 @@ def _blocks(positions: Sequence[int]) -> list[np.ndarray]:
 
 
 def _isolated(positions: Sequence[int], series_length: int) -> bool:
-    """Whether runs at these positions may all be exempted (plan D12).
+    """Whether runs at these positions may all be exempted.
 
     Few, no block, and at least two runs left to share the amplitude: with
     fewer there is no coupled fit to exempt anything from.
@@ -542,7 +542,7 @@ class _Series:
         amplitude_groups: Sequence[Sequence[str]],
         below: LadderRung,
     ) -> LadderRung:
-        """Fit the rung that shares the amplitudes, exempting isolated anomalous runs (plan D12).
+        """Fit the rung that shares the amplitudes, exempting isolated anomalous runs.
 
         ``below`` is the rung being climbed from, in the template as given, and
         ``amplitude_groups`` its amplitudes that are each about to share their
@@ -606,7 +606,7 @@ def climb_sharing_ladder(
        fraction form (see :attr:`LadderRung.model`).
     3. One further parameter at a time in kind order, for as long as
        ``climb_further`` — asked before each of these rungs — returns true
-       (the caller's budget, plan D8). A fraction is never one of them.
+       (within the caller's budget). A fraction is never one of them.
 
     Seeds. A shared parameter starts at the series median of its all-local
     values and a local one at its run's own all-local value, except that once

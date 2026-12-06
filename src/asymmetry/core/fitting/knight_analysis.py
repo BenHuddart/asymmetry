@@ -1,9 +1,8 @@
 """Knight-shift analysis session: a GUI-free pipeline from fitted frequencies to K.
 
-This module is the core model behind the Knight shift analysis window. It owns
-the derivation pipeline that previously lived inline in the trend panel:
+Core model behind the Knight shift analysis window, owning the derivation pipeline:
 
-    fitted components (ν or B_µ per run)  →  K per component per run
+    fitted components (ν or B_μ per run)  →  K per component per run
                                           →  crossing detection along the scan
 
 The three pieces are deliberately separate:
@@ -832,7 +831,7 @@ def suggest_next_angle(
     sigma_goal: float | None = None,
     n_candidates: int = 257,
 ) -> NextPointSuggestion:
-    """Suggest the next scan angle that best constrains the joint K(θ) fit (§3.1).
+    """Suggest the next scan angle that best constrains the joint K(θ) fit.
 
     Builds one series per fitted curve (model from ``joint.model_name``,
     parameters/covariance from the curve, empirical noise from its realigned
@@ -916,10 +915,9 @@ def suggest_next_angle(
 def joint_fit_aic_inputs(joint: KnightJointFitState) -> tuple[float, int]:
     """``(total_chi_squared, n_curves·n_params)`` for AIC-weighting a joint fit.
 
-    Feeds :func:`~asymmetry.core.fitting.experiment_design.aic_weights` so the
-    GUI can rank an aligned (lead) fit against a misalignment (alternative) fit
-    (§3.2). ``n_params`` is per-curve free-parameter count (all curves share the
-    model), multiplied by the number of curves.
+    Feeds :func:`~asymmetry.core.fitting.experiment_design.aic_weights` to rank
+    an aligned (lead) fit against a misalignment (alternative) fit;
+    ``n_params`` is per-curve free-parameter count times the number of curves.
     """
     n_curves = len(joint.curves)
     n_params = len(joint.curves[0].parameters) if joint.curves else 0
@@ -935,7 +933,7 @@ def suggest_model_discriminating_angle(
     x_max: float,
     n_candidates: int = 257,
 ) -> NextPointSuggestion:
-    """Suggest the angle best distinguishing an aligned vs misaligned fit (§3.2).
+    """Suggest the angle best distinguishing an aligned vs misaligned fit.
 
     Curve identity is preserved: curves are matched across the two joint states by
     ``branch_name`` (an error if the branch sets differ), so the utility is the
@@ -1042,7 +1040,7 @@ def suggest_assignment_discriminating_angle(
     x_max: float,
     n_candidates: int = 257,
 ) -> NextPointSuggestion:
-    """Suggest the angle best resolving competing per-angle assignments (§3.3).
+    """Suggest the angle best resolving competing per-angle assignments.
 
     ``outcome`` is an :class:`~asymmetry.core.fitting.angular_assignment.\
 AngularAssignmentResult` carrying near-degenerate runner-up labellings

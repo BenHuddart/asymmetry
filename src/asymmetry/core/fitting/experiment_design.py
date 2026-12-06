@@ -39,10 +39,8 @@ from asymmetry.core.fitting.parameters import ParameterSet
 #: Condition number above which the covariance is flagged as ill-conditioned.
 _COVARIANCE_CONDITION_WARN = 1.0e4
 
-#: Proximity factor (in units of the larger per-candidate sigma) below which two
-#: series' predicted values are flagged as at-risk of misassignment (§3.1). A
-#: new datum near a predicted crossing may attach to the wrong curve, breaking
-#: the rank-one update's assumption that it belongs to the series it constrains.
+#: Proximity factor (in units of the larger per-candidate σ) below which two
+#: series' predicted values are flagged as at risk of misassignment near a crossing.
 _ASSIGNMENT_RISK_K = 2.0
 
 #: Utility ratio outside which the argmax is flagged as gradient-unstable
@@ -416,7 +414,7 @@ class SeriesSpec:
     ``model``/``parameters`` pair, the ``(names, matrix)`` fit ``covariance``
     (``None`` when the fit produced none), and the measured ``x_data``/``y_err``
     that define the empirical new-point noise model. One physical measurement at
-    a candidate ``x`` is assumed to yield one datum for *every* series (§3.1).
+    a candidate ``x`` is assumed to yield one datum for *every* series.
     """
 
     model: ParameterCompositeModel
@@ -436,7 +434,7 @@ def _assignment_risk_mask(
     series: Sequence[SeriesSpec],
     candidates: NDArray[np.float64],
 ) -> tuple[NDArray[np.bool_], list[str]]:
-    """Flag candidates where two series' predictions risk misassignment (§3.1).
+    """Flag candidates where two series' predictions risk misassignment.
 
     A candidate is at-risk when any two series' predicted values lie within
     ``_ASSIGNMENT_RISK_K * max(sigma_m, sigma_n)`` of each other — near a
@@ -491,7 +489,7 @@ def suggest_next_point_multi(
 
     Each entry of ``series`` is a fitted :class:`SeriesSpec`; one measurement at
     ``x`` adds one datum to *every* series. With ``target is None`` the utility is
-    the D-optimal information-gain sum over series (§3.1):
+    the D-optimal information-gain sum over series:
 
         U(x) = Σ_m ½ log[1 + g_m(x)ᵀ Σ_m g_m(x) / σ_m²(x)]
 
@@ -500,11 +498,11 @@ def suggest_next_point_multi(
     still receive the datum but do not enter the objective — and the
     ``sigma_goal``/event-count solve applies to the target exactly as in
     :func:`suggest_next_point`. Either way the returned suggestion carries a
-    per-candidate :attr:`NextPointSuggestion.risk_mask` (§3.1): the rank-one
-    update assumes the new datum attaches to the right curve, so candidates near
-    a predicted crossing are flagged.
+    per-candidate :attr:`NextPointSuggestion.risk_mask`: the rank-one update
+    assumes the new datum attaches to the right curve, so candidates near a
+    predicted crossing are flagged.
 
-    A series whose covariance is invalid (``asymmetry.core.fitting.experiment_design._validated_covariance``)
+    A series whose covariance is invalid (non-PSD or missing)
     contributes nothing to the utility and adds a warning naming it (by
     ``labels`` when supplied, else by index); the suggestion still succeeds if at
     least one series is usable. All-unusable inputs degrade to an empty
@@ -897,7 +895,7 @@ def set_matching_divergence(
     sigma: Sequence[NDArray[np.float64]],
     x_candidates: NDArray[np.float64],
 ) -> NDArray[np.float64]:
-    """Per-candidate min-cost set-matching divergence between two hypotheses (§3.3).
+    """Per-candidate min-cost set-matching divergence between two hypotheses.
 
     Each hypothesis is an equal-length list of ``(model, parameters)`` curves. At
     every candidate ``x`` the two hypotheses' predicted ``N``-vectors are matched

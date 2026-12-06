@@ -2597,12 +2597,11 @@ def build_fit_wizard_recommendation(
     stage_callback: Callable[[WizardStageProgress], None] | None = None,
     diagnostic: DiagnosticObservation | None = None,
 ) -> FitWizardRecommendation:
-    """Analyze one asymmetry spectrum and recommend a fit candidate.
+    """Analyse one asymmetry spectrum and recommend a fit candidate.
 
-    Tiered screening: every in-scope candidate family gets its cheap Stage-1
-    representative fitted (fingerprint hints only prioritise — they no longer
-    exclude); families that pass the residual gates, score within
-    ``_STAGE1_PROMOTE_DELTA`` of the best, or are named by a multiplet pattern
+    Tiered screening fits each in-scope candidate family's Stage-1
+    representative (fingerprint hints prioritise without excluding); families
+    passing residual gates, near the best score, or named by a multiplet pattern
     match expand to their full Stage-2 portfolios. ``scope`` restricts the
     families physically (``None`` screens the default superset), and
     ``fit_times`` judges which models its slow switch leaves out;

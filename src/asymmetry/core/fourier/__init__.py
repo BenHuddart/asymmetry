@@ -1,4 +1,4 @@
-"""Frequency-domain analysis: FFT, grouped inputs, and apodization."""
+"""Frequency-domain analysis: FFT, grouped inputs, and apodisation."""
 
 from asymmetry.core.fourier.apodisation import (
     ApodisationEarlySignalWarning,

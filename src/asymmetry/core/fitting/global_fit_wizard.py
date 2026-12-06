@@ -521,7 +521,7 @@ class GlobalCandidateAssessment:
 
     @property
     def exemptions(self) -> dict[str, tuple[int, ...]]:
-        """Shared parameter → the runs that keep a value of their own for it (plan D12, D17)."""
+        """Shared parameter → the runs that keep a value of their own for it."""
         return {
             name: self.rung.exempt_runs
             for name in _exempt_param_names(self.template.model, self.global_param_names, self.rung)
@@ -625,9 +625,9 @@ class GlobalFitWizardRecommendation:
     ``recommended_key`` and ``comparable_keys`` select series-wide assessments.
     ``partition_path`` describes contiguous phases; ``phase_assessments`` stores
     each verified (k, segment_index) fit, and ``recommended_partition_k`` selects
-    the optimized partition. Screening computes the path without fitting phases.
+    the optimised partition. Screening computes the path without fitting phases.
     Too few runs or no common template leaves the path absent.
-    Changing between TREND ladders and STATISTICAL role searches requires optimization.
+    Changing between TREND ladders and STATISTICAL role searches requires optimisation.
     """
 
     series_axis_key: str
@@ -778,7 +778,7 @@ class GlobalFitWizardRecommendation:
 def _exempt_param_names(
     model: CompositeModel, global_param_names: Sequence[str], rung: CandidateRung | None
 ) -> tuple[str, ...]:
-    """The shared amplitudes a rung's exempt runs keep their own value of (plan D12)."""
+    """The shared amplitudes a rung's exempt runs keep their own value of."""
     if rung is None or not rung.exempt_runs:
         return ()
     kinds = model.parameter_kinds()
@@ -1921,7 +1921,7 @@ def _run_single_run_analyses(
 
 @dataclass(frozen=True)
 class GlobalFitWizardScreeningTable:
-    """Phase 1's product: a series alphabet and a complete score table for it.
+    """Per-run screening product: a series alphabet and a complete score table.
 
     Two per-run mappings, deliberately distinct:
 
@@ -1981,26 +1981,19 @@ def build_or_complete_single_fit_wizard_recommendations_for_global_portfolio(
     phase1_concurrency: int | None = None,
     apply_alphabet_bound: bool = True,
 ) -> GlobalFitWizardScreeningTable:
-    """Run phase 1 of the global fit wizard: per-run analysis, then completion.
+    """Run the global fit wizard's screening stage: per-run analysis, then completion.
 
-    Two stages, and the first is the whole point:
+    Two stages:
 
-    1. **Every run goes through the single-run Fit Wizard**
+    1. **Per-run single-fit analysis**
        (:func:`~asymmetry.core.fitting.fit_wizard.build_fit_wizard_recommendation`)
        — tiered family screening, peak analysis including the matched-apodisation
-       damped-line scan, peak-seeded multiplet templates, null baselines and
-       refinement. That is what finds the heavily damped pair describing only the
-       low-temperature half of a series; a portfolio built from the *median*
-       fingerprint cannot. A few runs are analysed at once
-       (``asymmetry.core.fitting.global_fit_wizard._phase_one_concurrency``, overridable with ``phase1_concurrency``),
-       all submitting to phase 1's single shared pool, and each warm-started from
-       the nearest already-finished run along the sweep axis
-       (``asymmetry.core.fitting.global_fit_wizard._run_single_run_analyses``). An existing
-       recommendation is reused when it answers the same question — same scope,
-       same user-declared frequencies, encoded by
-       :func:`~asymmetry.core.fitting.fit_wizard.single_fit_build_signature` —
-       which is the whole of the reuse rule; a table derived from some other
-       portfolio carries no signature and is never reused.
+       damped-line scan, peak-seeded multiplet templates, null baselines, and
+       refinement. Multiple runs execute concurrently on a shared pool
+       (overridable via ``phase1_concurrency``), warm-started from the nearest
+       finished run along the sweep axis. Existing recommendations matching
+       :func:`~asymmetry.core.fitting.fit_wizard.single_fit_build_signature` are
+       reused directly.
 
     2. **Completion.** The series alphabet is the union of what those runs
        assessed (:func:`~asymmetry.core.fitting.global_fit_wizard.series_template_alphabet`), minus the candidates
@@ -2357,14 +2350,11 @@ def build_global_fit_wizard_screening_recommendation(
 ) -> GlobalFitWizardRecommendation:
     """Build the ranking table from per-run single-fit wizard results only.
 
-    Phase 1 comes first and the portfolio comes out of it: every run is analysed
-    by the single-run Fit Wizard, the series alphabet is the union of what those
-    runs assessed, and every run is then scored against every alphabet template
-    at one series rebin factor
+    Runs per-run screening first to form the series alphabet and complete the
+    score table at one series rebin factor
     (:func:`build_or_complete_single_fit_wizard_recommendations_for_global_portfolio`).
-    Pass ``portfolio`` together with a ``single_fit_recommendations_by_run`` that
-    already covers it — the pair a previous phase-1 call returned — to skip that
-    work; anything less and phase 1 runs here.
+    Pass ``portfolio`` together with a covering
+    ``single_fit_recommendations_by_run`` table to skip re-screening.
 
     ``effort_tier`` narrows the alphabet before the completion fits (see
     :func:`~asymmetry.core.fitting.global_fit_wizard.screening_templates_for_effort_tier`): Low and Balanced score a
@@ -3143,9 +3133,9 @@ def build_global_fit_wizard_recommendation(
     partition_k: int | None = None,
     objective: SelectionObjective = SelectionObjective.TREND,
 ) -> GlobalFitWizardRecommendation:
-    """Analyze one ordered dataset series and recommend a global-fit candidate.
+    """Analyse one ordered dataset series and recommend a global-fit candidate.
 
-    ``objective`` is what the recommendation is for (plan D1). ``TREND``, the
+    ``objective`` selects what the recommendation optimises. ``TREND``, the
     default, climbs a sharing ladder for every template that fits about as well
     as the best one and recommends the rung whose local parameters trend best
     among those that fit adequately (:mod:`asymmetry.core.fitting.global_search.trend_search`); the
@@ -10522,7 +10512,7 @@ def _optimise_partition_phases(
 
     Under the trend objective each phase's search is the sharing ladders of the
     templates inside the band on that phase's runs, and the phase's answer is
-    the pre-selected rung that trends best (plan D13). The break is still judged
+    the pre-selected rung that trends best. The break is still judged
     by the best partition BIC among the phase's fits, whichever of them is the
     answer: a rung is allowed to cost 2σ, and a template 3 %, which is more than
     a break is worth, so scoring breaks by the answer would let the objective

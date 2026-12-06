@@ -94,17 +94,7 @@ _INF = float("inf")
 
 
 def _guard_model_param_collisions(model_fn: Callable[..., NDArray]) -> None:
-    """Reject a physics model whose declared parameters collide with reserved names.
-
-    The count-fit dispatch pops its nuisances (``t0``, the deadtime terms,
-    ``dpsep``, ``tau``, ``lambda_base``/``beta_base``) by name and fixes the
-    structural ones (``N0``/``background``/``alpha``/``sign``/``amplitude``/
-    ``relative_phase``). A model parameter literally named one of these would be
-    consumed by the driver and never reach the model — a silent wrong result.
-    This inspects the model's *declared* parameters (skipping the leading time
-    axis; models taking only ``**kwargs`` expose their names via
-    ``param_names``, guarded at the GUI seam) and fails loudly on a collision.
-    """
+    """Reject declared model parameters that collide with reserved count-fit names."""
     parameters = list(inspect.signature(model_fn).parameters.values())
     named = {
         p.name
@@ -121,14 +111,7 @@ def _guard_model_param_collisions(model_fn: Callable[..., NDArray]) -> None:
 
 
 def _guard_beta_collision(model_fn: Callable[..., NDArray]) -> None:
-    """Reject a physics model owning a ``beta`` parameter on the β-estimation path.
-
-    The β-estimation path adds a structural shared ``beta`` scaling the backward
-    polarization amplitude. ``beta`` is deliberately **not** in
-    :data:`RESERVED_COUNT_PARAMS` (the stretched-exponential model's stretch
-    exponent is legitimately named ``beta``, and must stay usable on the ordinary
-    count-fit paths), so the clash is caught here — scoped to the β path only — rather than globally.
-    """
+    """Reject a model parameter named ``beta`` on the β-estimation path."""
     parameters = list(inspect.signature(model_fn).parameters.values())
     named = {
         p.name
@@ -162,17 +145,7 @@ def _validate_cost(cost: str) -> str:
 
 
 def _percent_to_fraction(model_fn: Callable[..., NDArray]) -> Callable[..., NDArray]:
-    """Scale a physics model's percent asymmetry to a fraction (WiMDA's 0.01·MusrFun).
-
-    Asymmetry's fit models (and :func:`simulate_run`) express the asymmetry in
-    percent; the count models combine it as ``1 + a`` with ``a`` a fraction, so
-    the percent convention is divided out here once, keeping the model builders
-    convention-agnostic.
-
-    ``functools.wraps`` preserves the wrapped model's signature so the count
-    model's phase-parameter detection (which inspects the signature) is not
-    fooled by this wrapper's ``**kwargs``.
-    """
+    """Scale a percent-asymmetry model to a fraction (``/ 100``), preserving signature."""
 
     @functools.wraps(model_fn)
     def fraction(t, **kwargs):
@@ -182,13 +155,7 @@ def _percent_to_fraction(model_fn: Callable[..., NDArray]) -> Callable[..., NDAr
 
 
 def _with_baseline_drift(fraction_fn: Callable[..., NDArray]) -> Callable[..., NDArray]:
-    """Optionally damp the polarization by a stretched-exponential baseline drift.
-
-    WiMDA's ``Bsln lambda`` / ``Bsln beta``: the polarization is multiplied by
-    ``exp(-(lambda_base*t)^beta_base)``. The parameters are popped from the call
-    kwargs so they never reach the user model; when ``lambda_base`` is absent or
-    zero this is an exact no-op (the default state).
-    """
+    """Multiply fractional polarisation by ``exp(-(lambda_base * t)^beta_base)`` when active."""
 
     @functools.wraps(fraction_fn)
     def damped(t, **kwargs):
@@ -204,17 +171,12 @@ def _with_baseline_drift(fraction_fn: Callable[..., NDArray]) -> Callable[..., N
 
 
 def _split_time_offset(kw: dict) -> float:
-    """Pop and return the fittable ``t0`` time offset (microseconds), default 0."""
+    """Pop and return the fittable ``t0`` time offset in μs (default ``0.0``)."""
     return float(kw.pop("t0", 0.0))
 
 
 def _split_lifetime(kw: dict, default: float) -> float:
-    """Pop the optional free muon lifetime ``tau`` (µs); default = physical value.
-
-    Popping it keeps ``tau`` from reaching the model builders (which would pass it
-    to the physics model). When absent this returns ``default`` and leaves ``kw``
-    untouched, so the fixed-lifetime path is unchanged.
-    """
+    """Pop optional free muon lifetime ``tau`` in μs (default physical value)."""
     return float(kw.pop("tau", default))
 
 
@@ -342,27 +304,48 @@ def fit_single_histogram(
 ) -> FitResult:
     """Fit one detector group's raw counts (the musrfit fittype-0 analogue).
 
-    The count model is ``N0 * exp(-t/tau) * (1 + s*A*P(t)) + bg`` with ``s`` the
-    forward (+1) / backward (-1) sign set by ``side`` (``"selected"`` uses +1).
-    ``params`` supplies the nuisances ``N0`` and ``background`` plus the physics
-    model parameters; the muon lifetime is held fixed at the physical value.
+    Models raw counts per bin as ``N0 * exp(-t/tau) * (1 + s * P(t) / 100) + bg``
+    with ``s = +1`` (forward/selected) or ``-1`` (backward) and ``t`` in μs.
+    Physics model amplitudes (``A0``, ``baseline``) are in **percent** (``%``)
+    and divided by ``100`` internally before combining with counts. Optional
+    nuisances in ``params``: ``t0`` (μs), ``lambda_base`` (μs⁻¹) / ``beta_base``,
+    ``DT0`` (μs), fixed ``dpsep`` (μs), or free ``tau`` (μs, incompatible with
+    ``dpsep``).
 
-    Scale: the physics model's asymmetry parameters (``A``/``A0``, ``baseline``)
-    are **in percent (0–100)**, as everywhere else in the fitting layer —
-    ``asymmetry.core.fitting.count_domain._percent_to_fraction`` divides the 100 out internally so ``1 + a``
-    combines a true fraction with the counts. Seed and read ``A`` in percent. The
-    *data* here is raw counts, so the percent/fraction question touches only the
-    parameters, not the arrays.
+    Parameters
+    ----------
+    dataset : MuonDataset
+        Dataset carrying a :class:`~asymmetry.core.data.dataset.Run` with raw
+        per-detector histograms (counts per bin).
+    group_id : int
+        Detector-group ID from ``dataset.run.grouping["groups"]``.
+    model_fn : callable
+        Polarisation model ``model_fn(t, **params) -> numpy.ndarray`` taking
+        1D time ``t`` in μs (shape ``(N,)``) and returning asymmetry in ``%``
+        (shape ``(N,)``).
+    params : ParameterSet
+        Nuisance parameters (``N0``, ``background`` in counts/bin) plus physics
+        model parameters (amplitudes in ``%``).
+    side : str, optional
+        Orientation sign: ``"forward"`` / ``"selected"`` (``+1``) or
+        ``"backward"`` (``-1``).
+    cost : str, optional
+        ``"poisson"`` (Cash deviance on raw integer counts) or ``"gaussian"``
+        (χ² using retained count errors).
+    t_min, t_max : float or None, optional
+        Optional inclusive fit time bounds in μs.
+    exclude : tuple of (float, float) or None, optional
+        Optional excluded time interval ``(start_us, end_us)`` in μs.
+    minos : bool, optional
+        Whether to compute asymmetric MINOS uncertainties.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
 
-    Optional window/nuisance flexibility, all no-ops unless requested:
-    ``exclude`` drops an interior time window from the fit; a free ``t0``
-    parameter shifts the model time axis; free ``lambda_base`` / ``beta_base``
-    parameters add a stretched-exponential baseline drift; the deadtime
-    parameter ``DT0`` adds a rational non-paralysable count-loss term;
-    a ``dpsep``
-    parameter selects the double-delta count model with fixed supplied separation. A ``tau`` parameter frees the muon
-    lifetime (musrfit-style; default fixed at the physical value); it is not
-    supported together with the double-pulse model.
+    Returns
+    -------
+    FitResult
+        Count-domain fit result with fitted parameters, uncertainties,
+        residuals (in counts/bin, shape ``(N,)``), and fit statistic.
     """
     _validate_cost(cost)
     _guard_model_param_collisions(model_fn)
@@ -464,13 +447,45 @@ def fit_fb_alpha(
     minos: bool = False,
     cancel_callback: Callable[[], bool] | None = None,
 ) -> GroupedTimeDomainFitResult:
-    """Prepare and jointly fit F/B counts with shared physics and balance.
+    """Prepare and jointly fit forward/backward raw counts with shared physics.
 
-    Physics amplitudes are percent; scales/backgrounds are counts per packed bin.
-    ``estimate_beta`` permits a shared backward amplitude ratio, including fixed
-    beta constraints. Otherwise beta is absent. Gaussian cost uses retained count
-    errors; Poisson cost requires uncorrected integer acquisition observations.
-    Optional t0, lifetime, deadtime and pulse nuisances use the same joint solver.
+    Physics model amplitudes are in **percent** (``%``, divided by ``100``
+    internally); ``N0``, ``background``, and ``background_b`` are in counts per
+    packed bin; times are in μs. ``estimate_beta`` enables a shared backward
+    amplitude ratio β (dimensionless).
+
+    Parameters
+    ----------
+    dataset : MuonDataset
+        Dataset carrying a :class:`~asymmetry.core.data.dataset.Run` with raw
+        per-detector histograms (counts per bin).
+    forward_group, backward_group : int
+        Two distinct detector-group IDs from ``dataset.run.grouping["groups"]``.
+    model_fn : callable
+        Polarisation model ``model_fn(t, **params) -> numpy.ndarray`` taking
+        1D time ``t`` in μs (shape ``(N,)``) and returning asymmetry in ``%``
+        (shape ``(N,)``).
+    params : ParameterSet
+        Must include ``alpha``, ``background``, and ``background_b`` (plus
+        optional ``N0`` or :data:`SEED_FROM_DATA`, and physics parameters).
+    cost : str, optional
+        ``"poisson"`` (raw integer counts) or ``"gaussian"`` (retained errors).
+    t_min, t_max : float or None, optional
+        Optional inclusive fit time bounds in μs.
+    exclude : tuple of (float, float) or None, optional
+        Optional excluded time interval ``(start_us, end_us)`` in μs.
+    estimate_beta : bool, optional
+        If ``True``, include shared backward-amplitude factor β.
+    minos : bool, optional
+        Whether to compute asymmetric MINOS uncertainties.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    GroupedTimeDomainFitResult
+        Joint count-domain solution with per-bank ``group_results`` (counts/bin),
+        ``shared_parameters``, and full covariance on ``joint_fit``.
     """
     groups = build_count_groups(
         dataset,
@@ -721,14 +736,7 @@ def _fit_fb_count_groups(
 
 
 def _corrected_overlay(group, fit_result: FitResult) -> tuple[NDArray, NDArray]:
-    """Recover the fitted model on the displayed (lifetime-corrected) scale.
-
-    The count fit minimises a raw-count model; the Individual-Groups plot shows
-    lifetime-corrected counts. ``FitResult.residuals`` already holds
-    ``counts - model`` at the fit points, so the raw model is recovered exactly
-    as ``counts - residuals`` (no model re-evaluation) and scaled to the displayed
-    axis by ``exp(t / tau_mu)``. Returns ``(time, corrected_model)``.
-    """
+    """Recover ``(time, (counts - residuals) * exp(t / tau_mu))`` for display."""
     time = np.asarray(group.time, dtype=float)
     counts = np.asarray(group.counts, dtype=float)
     residuals = np.asarray(fit_result.residuals, dtype=float)
@@ -796,13 +804,7 @@ def fb_overlay_curves(
 
 
 def _clamp_alpha_positive(params: ParameterSet) -> ParameterSet:
-    """Return a copy of ``params`` with a positive lower bound on a free ``alpha``.
-
-    ``build_fb_count_model`` uses ``sqrt(abs(alpha))``, so the model is degenerate
-    under ``alpha → -alpha``; without a positive floor the fit can settle on a
-    physically meaningless negative balance. A no-op if alpha is fixed or already
-    bounded above zero.
-    """
+    """Enforce a positive lower bound on a free ``alpha`` (sign-degenerate in √|α|)."""
     alpha = params["alpha"]
     if alpha.fixed or alpha.min > 0.0:
         return params
@@ -833,14 +835,7 @@ _BETA_FIT_BOUNDS: tuple[float, float] = (0.01, 10.0)
 
 
 def _ensure_beta_param(params: ParameterSet) -> ParameterSet:
-    """Return a copy of ``params`` carrying a free, positive-clamped ``beta``.
-
-    The backward-amplitude balance ``beta`` scales only the backward polarization,
-    so — like ``alpha`` — it is physically positive and seeded at 1.0. A missing
-    ``beta`` is added at the default seed/box; an existing free ``beta`` gets a
-    positive lower bound (mirroring :func:`_clamp_alpha_positive`). A fixed
-    ``beta`` is left untouched.
-    """
+    """Ensure ``beta`` is present and positively bounded unless fixed."""
     floor, ceil = _BETA_FIT_BOUNDS
     if "beta" not in params:
         out = ParameterSet()
@@ -870,15 +865,7 @@ def _ensure_beta_param(params: ParameterSet) -> ParameterSet:
 
 
 def _count_level_at_zero(time: NDArray[np.float64], counts: NDArray[np.float64]) -> float | None:
-    """Lifetime-corrected count level extrapolated to ``t = 0``, or ``None``.
-
-    The count models are all ``N0 · scale · exp(-t/tau_mu) · (1 + …) + bg``, so the
-    right scale for ``N0`` is the fit window's first bin lifted back to ``t = 0``.
-    This is the windowed generalisation of the private first-good-bin seed the
-    beta-calibration module used, and matches it exactly when the window starts at
-    ``t0``. The first *positive* bin is used, so an empty leading bin does not
-    collapse the seed.
-    """
+    """Extrapolate the first positive bin's count level back to ``t = 0``."""
     positive = np.flatnonzero(np.isfinite(counts) & (counts > 0.0))
     if positive.size == 0:
         return None
@@ -923,20 +910,8 @@ def _with_seeded_value(params: ParameterSet, name: str, value: float) -> Paramet
     return out
 
 
-#: Scale sanity checks applied to a converged forward/backward count fit.
-#:
-#: ``alpha`` is a detector balance, so it must sit within a broad factor of the
-#: window's observed forward/backward count ratio. The model fixes how far apart
-#: they can legitimately be: ``sum(F)/sum(B) = alpha·(1 + a)/(1 − beta·a)`` with
-#: ``a`` the window-mean asymmetry, which for a real µSR run is at most a few
-#: tenths (a surface-muon initial asymmetry is ~0.25, and relaxation or
-#: oscillation averages it down further) — a factor of two at the extreme. Three
-#: leaves margin for a synthetic or pathological amplitude without admitting the
-#: order-of-magnitude walk-offs a bad seed produces. Likewise the fitted forward
-#: scale ``N0·√alpha`` must land within two decades of the observed count level at
-#: ``t = 0``. Both compare the fit against the *data*, so unlike a fixed
-#: plausibility band on alpha they cannot be defeated by a caller who widened the
-#: fit bounds as a matter of course.
+# Data-relative plausibility bands rejecting spurious converged minima:
+# fitted alpha must stay within 3x of sum(F)/sum(B), and N0*sqrt(alpha) within 100x of t=0 level.
 _FB_ALPHA_SCALE_FACTOR = 3.0
 _FB_N0_SCALE_FACTOR = 100.0
 
@@ -949,18 +924,7 @@ def _fb_scale_complaint(
     counts_b: NDArray[np.float64],
     n0_seed: float | None,
 ) -> str:
-    """Message describing an implausible converged scale, or ``""`` when sane.
-
-    Migrad reports a valid minimum whether or not it is *the* minimum. Driven
-    from a badly scaled ``N0`` seed the forward/backward fit has a spurious one
-    at a tiny alpha with a compensating amplitude balance, and it converges there
-    cleanly. These two checks compare the converged scale against the counts
-    themselves, which is what a caller cannot see from ``success`` alone.
-
-    ``fitted`` holds the *free* parameters' converged values; a parameter the
-    caller fixed is a declaration and is never complained about, though a fixed
-    alpha is still read (from ``params``) to form the forward count scale.
-    """
+    """Return a diagnostic message if free ``alpha`` or ``N0`` hit a spurious scale, else ``""``."""
     alpha = fitted.get("alpha", float(params["alpha"].value))
     if "alpha" in fitted:
         sum_f = float(np.sum(np.clip(counts_f, 0.0, None)))
@@ -995,12 +959,7 @@ def _fb_scale_complaint(
 
 
 def _with_fixed(params: ParameterSet, **fixed_values: float) -> ParameterSet:
-    """Return a copy of ``params`` with the named parameters present and fixed.
-
-    Existing entries are overwritten with a fixed parameter at the given value;
-    missing entries are added. Used to pin the single-histogram amplitude/phase
-    nuisances that the count model requires but that are not free here.
-    """
+    """Return a copy of ``params`` with ``fixed_values`` present and fixed."""
     out = ParameterSet()
     for p in params:
         if p.name in fixed_values:

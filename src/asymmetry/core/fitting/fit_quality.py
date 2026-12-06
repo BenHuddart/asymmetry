@@ -10,10 +10,9 @@ the upper tail (CDF > (1+R)/2) is ``"poor"``. The accompanying band
 [``band_low``, ``band_high``] is the χ²ᵣ range a good fit should fall in at
 this ν; it tightens toward 1 as ν grows.
 
-This reproduces the WiMDA Model-layer verdict semantics (``Chi2UpdateClick``
-with ``Rgoodfit``, default 0.95, clamped to [0.5, 0.999]) with exact
-inverse-CDF numerics. The helper is Qt-free and is shared with the
-time-domain fit diagnostics (``fit-workflow-diagnostics``).
+This reproduces WiMDA's two-sided goodness-of-fit verdict (confidence level
+clamped to [0.5, 0.999], default 0.95) with exact inverse-CDF numerics. The
+helper is Qt-free and is shared with the time-domain fit diagnostics.
 
 The verdict assumes the χ² was computed against *real* error estimates: with
 unit weights or scatter-estimated errors (which force χ²ᵣ toward 1 by

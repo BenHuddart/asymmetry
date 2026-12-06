@@ -5,11 +5,10 @@ sampled curve (an FFT/MaxEnt frequency spectrum, an ALC resonance), the position
 and height of a local maximum to better than the bin spacing.  The estimate is
 the vertex of the unique parabola through the peak bin and its two neighbours.
 
-This has the same behaviour as WiMDA's ``parabpkextrap``: a 3-point
-parabolic extrapolation whose vertex is reported only when the parabola opens
-downward (a genuine maximum).  For exactly three points the least-squares
-parabola WiMDA uses reduces to the unique interpolating parabola, so
-the closed form here is exact and equivalent.
+This implements a 3-point parabolic vertex interpolation whose vertex is
+reported only when the parabola opens downward (a genuine maximum). For
+three points, a least-squares parabola reduces to the unique interpolating
+parabola, so the closed form here is exact.
 """
 
 from __future__ import annotations
@@ -36,10 +35,8 @@ def parabolic_peak(x3: ArrayLike, y3: ArrayLike) -> tuple[float, float] | None:
 
     Notes
     -----
-    Mirrors WiMDA ``parabpkextrap``'s reject-when-``a ≥ 0`` guard (no downward
-    peak → no readout).  The in-span requirement is a deliberate tightening: a
-    3-point fit gives a meaningful vertex only between the outer samples, so a
-    vertex extrapolated beyond them is rejected rather than reported.
+    Rejects non-concave triples (``a ≥ 0``, no downward peak) and vertices
+    extrapolated outside the outer samples ``[min(x), max(x)]``.
     """
     x = np.asarray(x3, dtype=float)
     y = np.asarray(y3, dtype=float)

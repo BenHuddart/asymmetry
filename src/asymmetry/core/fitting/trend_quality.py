@@ -173,7 +173,7 @@ def acquisition_passes(points: Sequence[TracePoint]) -> tuple[tuple[TracePoint, 
 
 
 def trace_quality(points: Sequence[TracePoint]) -> TraceQuality:
-    """Score one local parameter's trace (plan D6).
+    """Score one local parameter's trace.
 
     Points are taken in axis order; runs at the same axis position are ordered
     by run number, so the result does not depend on the order of ``points``.
@@ -207,7 +207,7 @@ def trace_quality(points: Sequence[TracePoint]) -> TraceQuality:
 
 
 def pass_diagnostic(points: Sequence[TracePoint]) -> PassDiagnostic:
-    """Compare one trace's zigzag along the axis and inside each pass (plan D15, D20).
+    """Compare one trace's zigzag along the axis and inside each pass.
 
     The run-order zigzag is counted pass by pass, so the join between two
     passes is never an extremum and a short interleaved series can be judged.

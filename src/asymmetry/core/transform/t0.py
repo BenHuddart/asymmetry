@@ -80,7 +80,7 @@ def good_window_for_groups(
     n_bins: int,
     allow_empty: bool = False,
 ) -> tuple[int, int]:
-    """The good window of the *aligned* group sums, in grouped-bin indices (F13).
+    """The good window of the *aligned* group sums, in grouped-bin indices.
 
     Alignment shifts each detector by ``common_t0_bin − t0_i``, so its own good
     window moves with it; the run's window is the *intersection* over the
