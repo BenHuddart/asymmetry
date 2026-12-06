@@ -9,7 +9,6 @@ from docutils import nodes
 from sphinx import version_info
 from sphinx.errors import ConfigError
 from sphinx.ext.autodoc import INSTANCEATTR
-from sphinx.ext.autodoc._sentinels import INSTANCE_ATTR
 from sphinx.util import logging
 
 from docs.screenshots.capture import (
@@ -18,6 +17,13 @@ from docs.screenshots.capture import (
     scenario_names_from_source,
 )
 from docs.screenshots.capture_corpus import _static_scenarios_by_module, corpus_capture_problem
+
+try:
+    from sphinx.ext.autodoc._sentinels import INSTANCE_ATTR as _SPHINX_INSTANCE_ATTR
+except ImportError:
+    _SPHINX_INSTANCE_ATTR = INSTANCEATTR
+
+_INSTANCE_ATTR_SENTINELS = (INSTANCEATTR, _SPHINX_INSTANCE_ATTR)
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +58,7 @@ def configure(app, config):
     config.nitpicky = True
     config.nitpick_ignore = list(OFFLINE_EXTERNAL_REFERENCES)
     config.autodoc_typehints = "none"
-    config.napoleon_google_docstring = False
+    config.napoleon_google_docstring = True
     config.napoleon_use_param = False
     config.napoleon_use_rtype = False
     docs = Path(app.srcdir)
@@ -189,7 +195,7 @@ def _skip_private_and_qt_members(app, what, name, obj, skip, options):
         return True
     if skip and what == "class" and not name.startswith("_"):
         if (
-            obj in (INSTANCEATTR, INSTANCE_ATTR)
+            any(obj is sentinel for sentinel in _INSTANCE_ATTR_SENTINELS)
             or isinstance(obj, enum.Enum)
             or isinstance(obj, (int, float, str, bool, bytes, tuple, frozenset, type(None)))
         ):

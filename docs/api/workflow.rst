@@ -4,9 +4,15 @@ Scriptable workflow façade
 .. py:module:: asymmetry.core.workflow
 
 :mod:`asymmetry.core.workflow` provides the high-level scriptable session API
-that backs the :doc:`command-line interface <cli>`. Every operation takes typed
-inputs, returns JSON-serialisable outcomes, and mirrors the desktop
-application's reduction and fitting steps.
+that backs the :doc:`command-line interface <cli>`. Operations accept typed
+inputs, mirror the desktop application's reduction and fitting steps, and
+return typed domain objects or result dataclasses (such as
+:class:`~asymmetry.core.data.dataset.MuonDataset`,
+:class:`~asymmetry.core.transform.integral.FieldScan`, or
+:class:`~asymmetry.core.workflow.series.SeriesOutcome`); JSON-serialisable
+payloads are produced by dedicated helpers such as
+:func:`~asymmetry.core.workflow.integral_scan.field_scan_payload` or each
+outcome's ``to_dict()`` method where available.
 
 Calibration and core reduction types
 (:class:`~asymmetry.core.workflow.calibration.CalibrationOptions`,
