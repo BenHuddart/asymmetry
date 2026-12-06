@@ -48,11 +48,19 @@ Across all four Asymmetry interfaces:
   the ``asymmetry reduce`` / ``fit`` CLI commands all work in **percent**.
 * **Multi-group count-domain fits use a dimensionless nuisance amplitude.**
   :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`
-  holds component amplitudes fixed at ``1.0`` and fits a fractional per-group
-  ``amplitude`` directly in :math:`N_0[1 + \mathrm{amplitude}\,P(t)]`.
-* **The desktop GUI displays and saves in percent throughout**, including both
-  time-domain curves and **Integral scan (ALC)** curves and peak amplitudes
-  (see :ref:`convention-traps`).
+  fits a fractional per-group ``amplitude`` directly in
+  :math:`N_0[1 + \mathrm{amplitude}\,P(t)]` without rescaling or auto-fixing
+  the model; callers must supply fixed unit physics amplitudes (``1.0``) and
+  zero physics backgrounds (``0.0``), prepared directly or via
+  :func:`~asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract`
+  / :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`.
+* **The desktop GUI displays and saves in percent for asymmetry curves,
+  single/global time-domain fits, single-group / free-α count fits, and
+  Integral scan (ALC) curves and peak amplitudes.** The exceptions are the
+  fractional per-group nuisance ``amplitude`` in **Multi-Group Fit** (*All
+  groups*, default seed ``0.2``, bounds ``[-1, 1]``) and the per-group
+  ``Amplitude`` column in **Generate Multi-Group Run** (default ``0.2``; see
+  :ref:`convention-traps`).
 
 The binned primitive accepts a
 :class:`~asymmetry.core.transform.fb_counts.ForwardBackwardCounts` value,
@@ -219,10 +227,12 @@ scale it was given: it is safe on either, and never converts.
      - dimensionless (nuisance)
      - Per-group ``amplitude`` is a dimensionless scale factor on ``P(t)`` in
        :math:`N_0[1 + A\,P(t)]` (the initial asymmetry fraction when
-       :math:`P(0) = 1`). Composite models fix each component amplitude to
-       ``1.0`` and physics backgrounds to ``0.0``
-       (:func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`),
-       fixing component scales rather than normalising additive sums.
+       :math:`P(0) = 1`). Callers (or
+       :func:`~asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract`
+       / :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`)
+       must fix each composite component amplitude to ``1.0`` and physics
+       backgrounds to ``0.0`` as an input prerequisite, fixing component scales
+       rather than normalising additive sums.
        Build groups with ``lifetime_corrected=False`` for ``cost="poisson"``
        (default) or ``lifetime_corrected=True`` for ``cost="gaussian"``.
    * - :func:`~asymmetry.core.fitting.mu_kinetics.fit_mu_relaxation_series`,

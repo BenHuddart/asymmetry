@@ -143,9 +143,16 @@ upstream.
    single-histogram and free-:math:`\alpha` count fits — the ``/ 100`` factor
    is applied internally. By contrast, multi-group
    :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`
-   fixes physics amplitudes to ``1.0`` and fits a dimensionless fractional
-   per-group ``amplitude`` directly in :math:`N_0[1 + \mathrm{amplitude}\,P(t)]`
-   (see :doc:`asymmetry_units` and :ref:`convention-traps`).
+   does not divide by ``100`` or auto-fix physics parameters: it fits a
+   dimensionless fractional per-group ``amplitude`` directly in
+   :math:`N_0[1 + \mathrm{amplitude}\,P(t)]` and expects the caller (or the
+   composite helpers
+   :func:`~asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract`
+   and
+   :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`)
+   to supply fixed unit physics amplitudes (``1.0``) and zero physics
+   backgrounds (``0.0``) as an input prerequisite (see :doc:`asymmetry_units`
+   and :ref:`convention-traps`).
 
 Raw-count preparation uses the requested groups, good-bin limits, bunching,
 and fit masks. Every native bin contributing to a retained merged bin is

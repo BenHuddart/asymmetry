@@ -522,7 +522,7 @@ parameter in **tesla**; ``lambda_ab`` is in **nm**.
    approaches the finite London plateau :math:`\sigma_0(\lambda)`, biasing
    :math:`\lambda` upward if low-field points are included. Note also that the
    abscissa ``x`` (:math:`B_0`) is in **gauss** while ``Bc2`` is in **tesla**
-   (converted internally by :math:`1\;\mathrm{G} = 10^{-4}\;\mathrm{T}$);
+   (converted internally by :math:`1\;\mathrm{G} = 10^{-4}\;\mathrm{T}`);
    entering ``Bc2`` in gauss pins :math:`b \to 0` (see :ref:`convention-traps`).
 
 The field-width models take positive penetration depths. A depth of

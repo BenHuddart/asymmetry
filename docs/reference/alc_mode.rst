@@ -591,8 +591,8 @@ and CLI; percent in the GUI; see :doc:`asymmetry_units`).
 
   with muonium amplitude ``a_Mu``, diamagnetic baseline ``a_Dia``, and
   isotropic cyclic hyperfine coupling ``A_hf`` in **MHz** (default vacuum value
-  4463.302765 MHz [Liu1999]_; :math:`g_i = \gamma_i/(2\pi)` in MHz/G from
-  :mod:`asymmetry.core.utils.constants`).
+  |muonium_vacuum_hyperfine_mhz| MHz [Liu1999]_; :math:`g_i = \gamma_i/(2\pi)`
+  in MHz/G from :mod:`asymmetry.core.utils.constants`).
 
 * **``RFResonanceMuP``** (exact-diagonalisation RF-μSR double dip for a
   muon–electron–proton radical [McKenzie2013]_):

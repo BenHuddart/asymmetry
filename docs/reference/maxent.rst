@@ -43,10 +43,19 @@ Mathematical formulation
 ------------------------
 
 Each selected detector group :math:`g` supplies a lifetime-corrected count
-trace :math:`s_g(t_i) = N_g(t_i)\,e^{t_i/\tau_\mu}` with counting uncertainty
-:math:`\sigma_{s,g}(t_i) = \sqrt{\max(N_g(t_i), 1)}\,e^{t_i/\tau_\mu}` (after
-any requested deadtime correction). Asymmetry normalises each group by its
-inverse-variance weighted baseline,
+trace :math:`s_g(t_i) = N_g(t_i)\,e^{t_i/\tau_\mu}` with propagated counting
+uncertainty :math:`\sigma_{s,g}(t_i) = \sqrt{v_g(t_i)}\,e^{t_i/\tau_\mu}`,
+where :math:`v_g(t_i)` is the binned count variance after any applied deadtime
+and background corrections (including shared background uncertainty and
+estimation-window overlap via
+:func:`~asymmetry.core.transform.fb_counts.linear_combination_variance`;
+when no explicit per-bin variance is carried, :math:`v_g(t_i)` is floored at
+:math:`1`). In the uncorrected raw-Poisson special case (and in
+:func:`~asymmetry.core.maxent.engine.maxent_from_counts`),
+:math:`v_g(t_i) = \max(N_g(t_i), 1)` and
+:math:`\sigma_{s,g}(t_i) = \sqrt{\max(N_g(t_i), 1)}\,e^{t_i/\tau_\mu}`
+(i.e. :math:`\sqrt{N_g(t_i)}\,e^{t_i/\tau_\mu}` for occupied bins). Asymmetry
+normalises each group by its inverse-variance weighted baseline,
 
 .. math::
 
@@ -99,13 +108,20 @@ f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule.
 
    Asymmetry's engine instead alternates per-cycle nuisance updates with a
    deterministic **multiplicative projected-gradient** inner loop. Each outer
-   cycle first updates :math:`(a_g, b_g)` by :math:`1/\sigma_g`-whitened linear
-   least squares (with :math:`a_g \in [10^{-6}, 100]`; in ZF/LF mode, phases
-   are pinned to :math:`0^\circ`/`180°` and :math:`a_F, a_B` and :math:`b_F,
-   b_B` are redistributed in ratio :math:`\alpha:1`) and refines each general-mode
-   phase on a nine-point :math:`\pm 4^\circ` grid around the current angle. It
-   then runs ``inner_iterations`` (default 12) multiplicative steps using the
-   exact transpose (``tropus``) negative-half-gradient of :math:`\chi^2`,
+   cycle first updates whichever nuisance parameters are enabled (all default
+   on): when **Fit amplitudes** (``fit_amplitudes``) and/or **Fit backgrounds**
+   / **Fit constant background** (``fit_backgrounds`` or
+   ``fit_constant_background``) are enabled, :math:`a_g` (clipped to
+   :math:`[10^{-6}, 100]`) and/or :math:`b_g` are refitted by
+   :math:`1/\sigma_g`-whitened linear least squares, and in ZF/LF mode the
+   enabled amplitudes :math:`(a_F, a_B)` and/or backgrounds :math:`(b_F, b_B)`
+   are redistributed in ratio :math:`\alpha:1`; when **Fit phases**
+   (``fit_phases``) is enabled in general mode, each group phase is refined on
+   a nine-point :math:`\pm 4^\circ` grid around the current angle (ZF/LF pins
+   phases to :math:`0^\circ`/180°). Any disabled control holds its parameter
+   fixed. It then runs ``inner_iterations`` (default 12) multiplicative steps
+   using the exact transpose (``tropus``) negative-half-gradient of
+   :math:`\chi^2`,
 
    .. math::
 
@@ -114,9 +130,8 @@ f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule.
             \cos\!\bigl(2\pi\nu_k t_i + \phi_g - \delta(\nu_k)\bigr)\,
             \frac{y_g(t_i) - \hat{y}_g(t_i)}{\sigma_g(t_i)^2},
 
-   combined with the entropy gradient :math:`(\nabla S)_k = -\ln(f_k/m)` (the
-   constant :math:`-1` term cancels under the multiplicative update and
-   re-normalisation):
+   combined with the entropic direction :math:`-\ln(f_k/m)` (omitting the
+   constant :math:`-1` of :math:`\partial S/\partial f_k = -\ln(f_k/m) - 1`):
 
    .. math::
 

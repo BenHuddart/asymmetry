@@ -21,6 +21,7 @@ from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
     MUON_LIFETIME_US,
+    MUONIUM_VACUUM_HYPERFINE_MHZ,
     PION_LIFETIME_US,
     PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
 )
@@ -51,6 +52,7 @@ rst_epilog = f"""
 .. |proton_over_muon_gamma_4dp| replace:: {_PROTON_OVER_MUON_GAMMA:.4f}
 .. |muon_over_proton_gamma_4dp| replace:: {_MUON_OVER_PROTON_GAMMA:.4f}
 .. |muon_lifetime_us| replace:: {MUON_LIFETIME_US}
+.. |muonium_vacuum_hyperfine_mhz| replace:: {MUONIUM_VACUUM_HYPERFINE_MHZ}
 .. |pion_lifetime_us| replace:: {PION_LIFETIME_US}
 """
 
@@ -81,7 +83,7 @@ extensions = [
 instrument_review_directory = 'reference/instruments'
 
 templates_path = ['_templates']
-exclude_patterns = ['_build', '_generated', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['_build', '_generated', '_includes', 'Thumbs.db', '.DS_Store']
 html_css_files = ['custom.css']
 # Search uses titles and headings without fetching every matching page for a snippet.
 html_show_search_summary = False

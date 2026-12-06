@@ -317,15 +317,22 @@ use for inequivalent fluorines or bent geometries — use ``FmuF_General``.
 
 .. warning::
 
-   **``r_muF`` is the half-bond muon–fluorine distance, not the F–F separation
-   2 r_μF.** ``FmuF_Linear``, ``DynamicFmuF``, ``FmuF_Triangle``, ``MuF``, and
-   ``FmuF_General`` (``r1``, ``r2``) all take the **muon–fluorine** distance
-   (:math:`\approx 1.17` Å in ionic fluorides), not the full F–F separation
+   **All distance parameters are individual muon–fluorine distances; for a
+   symmetric linear F–μ–F pair, ``r_muF`` is the half-bond distance, not the
+   F–F separation 2 r_μF.** ``FmuF_Linear``, ``DynamicFmuF``, ``FmuF_Triangle``
+   (``r_muF``, ``r3``), ``MuF``, and ``FmuF_General`` (``r1``, ``r2``) all take
+   individual **muon–fluorine** distances (:math:`\approx 1.17` Å in ionic
+   fluorides). Specifically for a symmetric collinear F–μ–F pair
+   (``FmuF_Linear``, ``DynamicFmuF``, the linear pair in ``FmuF_Triangle``, or
+   equal-distance collinear ``FmuF_General`` with :math:`r_1 = r_2` and
+   :math:`\theta = 180^\circ`), ``r_muF`` is **half** of the F–F separation
    :math:`2 r_{\mu\mathrm{F}} \approx 2.34` Å quoted alongside it in Brewer
-   *et al.* (Phys. Rev. B **33**, 7813 (1986)). Because
+   *et al.* (Phys. Rev. B **33**, 7813 (1986)); because
    :math:`\omega_d \propto r_{\mu\mathrm{F}}^{-3}`, entering the full F–F
-   distance shifts the dipolar frequency by a factor of **8** (see
-   :ref:`convention-traps`).
+   separation shifts the dipolar frequency by a factor of **8**. (In bent or
+   asymmetric ``FmuF_General``, ``r1`` and ``r2`` are individual μ–F bond
+   distances with :math:`d_{\mathrm{FF}} = \sqrt{r_1^2 + r_2^2 - 2 r_1 r_2 \cos\theta}`,
+   and ``MuF`` has only one fluorine; see :ref:`convention-traps`.)
 
 **References**
 
@@ -362,19 +369,28 @@ coupling) is diagonalised at each orientation of a fixed
 where :math:`\cos\beta_j` and :math:`w_j` (:math:`\sum_j w_j = 2`) are the
 :math:`N_\beta = 8` Gauss–Legendre nodes and weights on :math:`(-1, 1)`,
 :math:`\alpha_k = 2\pi k / 8` (:math:`k = 0, \dots, 7`), and
-:math:`\gamma_l = 2\pi l / 6` (:math:`l = 0, \dots, 5`). The powder-averaged
-polarisation
+:math:`\gamma_l = 2\pi l / 6` (:math:`l = 0, \dots, 5`). For each orientation
+:math:`\Omega_{jkl} = (\alpha_k, \beta_j, \gamma_l)`, the single-orientation
+polarisation is
 
 .. math::
 
-   D_z(t) = \frac{1}{N}\sum_{m,n}
-   \left|\langle m|\sigma_z^{\mu}|n\rangle\right|^2
-   \cos\left[(\omega_m-\omega_n)t\right]
+   P(\Omega; t) = \frac{1}{N}\sum_{m,n}
+   \left|\langle m(\Omega)|\sigma_z^{\mu}|n(\Omega)\rangle\right|^2
+   \cos\!\Bigl[\bigl(\omega_m(\Omega)-\omega_n(\Omega)\bigr)t\Bigr]
 
-(with :math:`N = 8` for three spins; transition frequencies rounded to 10
-decimal places and binned before caching) is evaluated directly at the
+(with :math:`N = 8` for three spins), and the powder-averaged polarisation is
+the weighted :math:`8 \times 8 \times 6` Euler quadrature sum
+
+.. math::
+
+   D_z(t) = \sum_{j=1}^{N_\beta}\sum_{k=0}^{N_\alpha - 1}\sum_{l=0}^{N_\gamma - 1}
+   W_{jkl}\,P(\Omega_{jkl}; t),
+
+with transition frequencies rounded to 10 decimal places and binned (weights
+normalised by their sum) before caching, then evaluated directly at the
 requested times. ``FmuF_Triangle`` uses the same :math:`8 \times 8 \times 6`
-quadrature grid in its 16-dimensional four-spin space (:math:`N = 16`). This is
+quadrature grid and sum in its 16-dimensional four-spin space (:math:`N = 16`). This is
 the model for distorted two-fluorine stopping states such as the
 [Cu(NO₃)(pyz)₂]PF₆ site of Lancaster *et al.*
 (:math:`r_1 = 0.106(3)` nm, :math:`r_2 = 0.156(3)` nm,
