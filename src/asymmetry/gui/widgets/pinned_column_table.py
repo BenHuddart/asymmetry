@@ -14,6 +14,7 @@ from functools import partial
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
+    QFocusEvent,
     QFont,
     QMouseEvent,
     QPalette,
@@ -91,10 +92,7 @@ class _PinnedColumnView(QTableView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.verticalHeader().hide()
-        # Set ClickFocus before setFocusProxy so Qt does not propagate ClickFocus
-        # onto the parent table and drop it from the Tab focus chain.
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.setFocusProxy(parent)
         self.setSortingEnabled(False)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.viewport().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -110,6 +108,10 @@ class _PinnedColumnView(QTableView):
             " padding: 2px 4px;"
             "}"
         )
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
+        # The table owns the overlay. PySide6 can assign reverse ownership for a focus proxy.
+        self._owner.setFocus(event.reason())
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         _mouse_press_without_auto_scroll(self, event, super().mousePressEvent)

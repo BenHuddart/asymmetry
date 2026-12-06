@@ -527,6 +527,16 @@ def test_data_browser_remains_in_tab_focus_chain(qapp):
     QTest.keyClick(before_btn, Qt.Key.Key_Tab)
     qapp.processEvents()
     assert qapp.focusWidget() is table
+
+    before_btn.setFocus()
+    pinned = table.pinned_view()
+    second_run = table.model().index(1, 0)
+    QTest.mouseClick(
+        pinned.viewport(), Qt.MouseButton.LeftButton, pos=pinned.visualRect(second_run).center()
+    )
+    qapp.processEvents()
+    assert table.currentIndex() == second_run
+    assert qapp.focusWidget() is table
     host.close()
 
 

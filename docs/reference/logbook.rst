@@ -71,7 +71,8 @@ scrolling) and resumes when you widen the panel.
 * **Groups and phases:** Group and phase headers remain aligned with the pinned
   **Run** column while scrolled, and clicking a header's chevron collapses or
   expands it in place.
-* **Keyboard navigation:** Moving left with the Left arrow or ``Shift+Tab`` —
+* **Keyboard navigation:** Clicking a pinned **Run** cell leaves keyboard focus
+  in the Data Browser table. Moving left with the Left arrow or ``Shift+Tab`` —
   or opening an inline editor on a cell tucked behind the pinned edge — scrolls
   the target column cleanly into view to the right of **Run**.
 
