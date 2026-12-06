@@ -135,7 +135,9 @@ Burg method models it as an all-poles autoregressive process,
    P(\nu) = \frac{P_m}{\left|1 - \sum_{k=1}^{m} a_k z^k\right|^2},
    \qquad z = e^{2\pi i \nu \Delta t},
 
-with :math:`m` poles placed exactly where the data demand sharp lines. Because
+with :math:`m` poles placed exactly where the data demand sharp lines (the
+displayed **Resolution (Burg)** curve plots the amplitude
+:math:`\sqrt{P(\nu)}` to match ``(Power)^1/2``). Because
 :math:`m` can be far smaller than the number of time points, the method resolves
 close lines from short windows that the FFT cannot. The pole count is chosen
 automatically by minimising the Final Prediction Error (FPE) over the scan range
@@ -179,16 +181,40 @@ feature and can bury a weaker shifted or radical line. A single **Diamagnetic
 line** control offers three mutually exclusive choices — *Leave*, *Fit &
 subtract*, and *Exclude band*.
 
-Set it to **Fit & subtract** to fit a single damped cosine,
-:math:`s(t)=A\cos(2\pi(\nu t+\phi))\,e^{-\lambda t}+c`, to the time-domain signal
-*before* the FFT — seeding its frequency from the run's applied field so it locks
-onto the diamagnetic line — and subtract the oscillatory part. The fitted
-frequency, converted to field, is reported in the log and overlaid on the
+Set it to **Fit & subtract** to fit a single damped cosine on a constant
+offset to the time-domain signal *before* the FFT,
+
+.. math::
+
+   s(t) = A\,\cos\!\bigl(2\pi(\nu t + \phi)\bigr)\,e^{-\lambda t} + c,
+
+with amplitude :math:`A \ge 0` (in the input signal's scale), precession
+frequency :math:`\nu \in [0, \max(5\nu_{\mathrm{seed}}, \nu_{\mathrm{seed}} + 1)]`
+MHz seeded from the run's applied field
+(:math:`\nu_{\mathrm{seed}} = (\gamma_\mu/2\pi) B_{\mathrm{app}}`), phase
+:math:`\phi \in [-1, 1]` in **cycles**, exponential damping rate
+:math:`\lambda \ge 0` in μs⁻¹, and constant offset :math:`c`. Asymmetry
+subtracts only the oscillatory term :math:`s(t) - c`, preserving the baseline.
+The fitted frequency, converted to field
+(:math:`B = 2\pi\nu/\gamma_\mu`), is reported in the log and overlaid on the
 time-domain plot so you can judge the subtraction. If the run has no transverse
 field (below a ~5 G seed) there is no line to lock onto: the fit is skipped and
 the panel status says so, leaving the spectrum unsubtracted. **Exclude band**
 hard-zeroes a band of half-width **Band half-width (MHz)** centred on the Larmor
 frequency after the FFT instead.
+
+.. _diamag-phase-cycles:
+
+.. warning::
+
+   **``DiamagneticFit.phase`` is in cycles ``[-1, 1]``, not radians or degrees.**
+   The ``Fit & subtract`` model evaluates :math:`\cos\!\bigl(2\pi(\nu t + \phi)\bigr)`,
+   so ``phase`` is a fraction of a cycle (:math:`2\pi\phi` radians,
+   :math:`360^\circ\phi` degrees). By contrast, time-domain fit components
+   (:doc:`fit_functions/oscillation`) take ``phase`` in **radians**, and FFT /
+   MaxEnt phase controls (:ref:`FFT phase units <fourier-phase-units>`,
+   :ref:`MaxEnt phase units <maxent-phase-units>`) use **degrees** (see
+   :ref:`convention-traps`).
 
 *When to use this.* Turn it on to reveal a shifted line sitting close to the
 diamagnetic peak, or to read the applied field off the fitted frequency as an
@@ -228,10 +254,11 @@ References
 ----------
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
-  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), §15.5
-  (frequency domain) and §14.2 (pulsed sources).
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022),
+  §14.2 and §15.5.
+- J\. P. Burg, Geophysics **37**, 375 (1972).
 - J\. P. Burg, *Maximum Entropy Spectral Analysis*, Ph.D. thesis
   (Stanford University, 1975).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000).
 - Á. Sánchez-Monge, P. Schilke, A. Ginsburg, R. Cesaroni, and A. Schmiedeke,
-  Astron. Astrophys. **609**, A101 (2018) — STATCONT robust continuum
-  estimation by iterative σ-clipping.
+  Astron. Astrophys. **609**, A101 (2018).

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Document exact specialist equations (MaxEnt, FFT Gaussian filter, count-domain `/100` and `β`,
+  ALC/RF models, radical `CorrFn`, diamagnetic `Fit & subtract`, `DipolarSpinJ`, `FmuF_General`)
+  and add a seven-trap literature/software convention table with cross-linked owning-page warnings.
+
 - Fix fit-model parameter units (`nu` in `µs⁻¹` for time-domain models, `MHz` for `Redfield`;
   `DiffusionLF_*`/`BallisticLF_*` angular `A` in `µs⁻¹`), `Abragam` TF tagging, and `2π` parity, equations, and citations in docs.
 

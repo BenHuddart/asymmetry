@@ -73,6 +73,22 @@ the :math:`\sim\pi` level — extend the range or fix the phase.
 A standalone damped-cosine ``Oscillatory`` model (with ``Lambda`` and
 ``baseline``) is available in the ``MODELS`` registry.
 
+.. _oscillation-phase-units-trap:
+
+.. warning::
+
+   **Phase is in radians here (unlike degrees in ``musrfit`` / WiMDA / FFT /
+   MaxEnt, and cycles in ``Fit & subtract``).** Every time-domain oscillation
+   and muonium component on this page takes ``phase`` in **radians** (while
+   crystal-orientation angles such as ``HelicalCrystal`` ``theta_h``, ``phi_h``
+   are in **degrees**). FFT and MaxEnt phase controls use **degrees**
+   (:ref:`FFT phase units <fourier-phase-units>`,
+   :ref:`MaxEnt phase units <maxent-phase-units>`), and diamagnetic
+   **Fit & subtract** stores ``phase`` in **cycles** ``[-1, 1]``
+   (:ref:`Fit & subtract phase units <diamag-phase-cycles>`). Convert by
+   :math:`\pi/180` when porting phases from ``musrfit`` or WiMDA (see
+   :ref:`convention-traps`).
+
 **References**
 
 - S\. J. Blundell, Contemp. Phys. **40**, 175 (1999).
@@ -580,6 +596,22 @@ constrained by a single low-field run (where :math:`b=B/B_{c2}\to 0`); fix it
 from the literature or fit the field dependence to pin it. ``lambda_ab`` is
 strongly correlated with the nuclear ``Gaussian`` rate, so constrain the latter
 from a normal-state (above :math:`T_c`) measurement at the same field.
+
+.. _vortex-lattice-brandt-units-trap:
+
+.. warning::
+
+   **Mixed field units (``field`` in G, ``Bc2`` in T) and Brandt's
+   low-field domain (b ≳ 0.25/κ^1.3).**
+   ``field`` is entered in **gauss**, whereas ``Bc2`` is in **tesla**
+   (:math:`1\;\mathrm{G} = 10^{-4}\;\mathrm{T}`). Because ``VortexLattice`` and
+   ``VortexLatticePowder`` rescale their field distribution to Brandt's Eq. (13)
+   second moment (Brandt, Phys. Rev. B **68**, 054506 (2003)), they inherit its
+   :math:`\kappa \ge 5`, :math:`0.25/\kappa^{1.3} \lesssim b \le 1` physical
+   domain; below :math:`b \approx 0.25/\kappa^{1.3}` (near :math:`B_{c1}`), the
+   Brandt formula overestimates the vortex-lattice width (see
+   :ref:`Brandt domain and units <sc-brandt-domain-units-trap>` and
+   :ref:`convention-traps`).
 
 **References**
 

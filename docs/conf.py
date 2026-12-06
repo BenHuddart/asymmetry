@@ -21,6 +21,7 @@ from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
     MUON_LIFETIME_US,
+    PION_LIFETIME_US,
     PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T,
 )
 from tools.docs_source import source_identity
@@ -33,6 +34,8 @@ _ALC_D1_G_PER_MHZ = (
 _PROTON_OVER_FLUORINE_PCT = (
     PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T - 1.0
 ) * 100.0
+_PROTON_OVER_MUON_GAMMA = PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T / MUON_GYROMAGNETIC_RATIO_MHZ_PER_T
+_MUON_OVER_PROTON_GAMMA = MUON_GYROMAGNETIC_RATIO_MHZ_PER_T / PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T
 
 rst_epilog = f"""
 .. |muon_gamma_over_2pi_mhz_per_t| replace:: {MUON_GYROMAGNETIC_RATIO_MHZ_PER_T}
@@ -45,7 +48,10 @@ rst_epilog = f"""
 .. |proton_gamma_over_2pi_mhz_per_t_3dp| replace:: {PROTON_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}
 .. |fluorine_gamma_over_2pi_mhz_per_t_3dp| replace:: {FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T:.3f}
 .. |proton_over_fluorine_pct_1dp| replace:: {_PROTON_OVER_FLUORINE_PCT:.1f}%
+.. |proton_over_muon_gamma_4dp| replace:: {_PROTON_OVER_MUON_GAMMA:.4f}
+.. |muon_over_proton_gamma_4dp| replace:: {_MUON_OVER_PROTON_GAMMA:.4f}
 .. |muon_lifetime_us| replace:: {MUON_LIFETIME_US}
+.. |pion_lifetime_us| replace:: {PION_LIFETIME_US}
 """
 
 # -- Project information -----------------------------------------------------

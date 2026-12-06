@@ -65,6 +65,21 @@ probe :math:`\omega_e` and any subleading non-secular dipolar weight at
 electronic coupling (or nuclear-moment diffusion) also contributes at
 :math:`\omega_\mu` (Pratt *et al.* [2]_).
 
+.. _transport-coupling-units-trap:
+
+.. warning::
+
+   **Angular ``A`` (μs⁻¹) versus cyclic hyperfine MHz and ``Redfield``
+   ``nu``.** ``DiffusionLF_*`` and ``BallisticLF_*`` take ``A`` as the
+   **angular** hyperfine coupling magnitude
+   :math:`A = 2\pi|A_{\mathrm{hf}}|` in μs⁻¹ (radians omitted, :math:`A \ge 0`),
+   so divide by :math:`2\pi` to compare with cyclic MHz couplings in
+   ``Muonium*``, ``MuRepolarisation``, ``RFResonanceMuP``, or the radical
+   correlation spectrum. In combined fits with ``Redfield``, note also that
+   ``Redfield`` stores ``nu`` in cyclic MHz (:math:`1/\tau_c = 2\pi\nu`),
+   whereas time-domain ``nu`` is :math:`1/\tau_c` in μs⁻¹ (see
+   :ref:`convention-traps`).
+
 Choosing between the two families is a physics question, not a fitting
 question: are you describing a random walk (diffusion) or coherent motion
 along well-defined channels (ballistic)? In a strongly disordered or
@@ -309,7 +324,7 @@ References
 
 .. [2] F\. L. Pratt, F. Lang, S. J. Blundell, W. Steinhardt, S. Haravifard,
    S\. Mañas-Valero, E. Coronado, B. M. Huddart, and T. Lancaster,
-   *J. Phys.: Conf. Ser.* **2462**, 012038 (2023) — autocorrelation forms
+   J\. Phys.: Conf. Ser. **2462**, 012038 (2023) — autocorrelation forms
    and probe-frequency regimes for one-, two-, and three-dimensional
    diffusion.
 
@@ -331,7 +346,7 @@ References
 
 .. [7] H\. C. H. Wu, F. L. Pratt, B. M. Huddart, D. Chatterjee, P. A.
    Goddard, J. Singleton, D. Prabhakaran, and S. J. Blundell,
-   *Phys. Rev. Lett.* **135**, 046704 (2025) — four-term
+   Phys. Rev. Lett. **135**, 046704 (2025) — four-term
    (:math:`\lambda_{2D} + \lambda_{0D} + \lambda_{BG} + \lambda_{LCR}`)
    decomposition for the layered quantum spin liquid YbZn\ :sub:`2`\ GaO\ :sub:`5`.
 

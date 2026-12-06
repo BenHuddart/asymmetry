@@ -26,18 +26,33 @@ so no call site has to guess.
 The short version
 -----------------
 
-* **Counts in, fraction out.** Anything that forms an asymmetry *from
-  histograms* — :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry`,
+.. _asymmetry-units-trap:
+
+Across all four Asymmetry interfaces:
+
+* **Counts in, fraction out (``core.transform`` & ``FieldScan``).** Anything
+  that forms an asymmetry *from histograms* —
+  :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry`,
   :func:`~asymmetry.core.transform.rebin.binned_fb_asymmetry`,
-  :func:`~asymmetry.core.transform.integral.integrate_asymmetry` — returns a fraction.
-* **Anything that hands you a dataset or a reduction is percent.**
+  :func:`~asymmetry.core.transform.integral.integrate_asymmetry`, and
+  :class:`~asymmetry.core.transform.integral.FieldScan` (including
+  ``fit_scan_model`` and the ``asymmetry integral-scan`` CLI) — returns a
+  **fraction**.
+* **Datasets, reductions, time-domain models, and time-domain CLI are percent.**
   :attr:`~asymmetry.core.data.dataset.MuonDataset.asymmetry`,
-  :func:`~asymmetry.core.transform.reduce.reduce_grouped_asymmetry`, every loader.
-* **Fit amplitudes follow the data.** The engine never rescales, and the
-  built-in models seed ``A0`` at ``25`` because they expect percent.
-* **The field-scan / ALC surface is the exception**: a
-  :class:`~asymmetry.core.transform.integral.FieldScan` is fraction-scale, and so are the
-  amplitudes fitted to it.
+  :func:`~asymmetry.core.transform.reduce.reduce_grouped_asymmetry`, every
+  loader, built-in time-domain models (``A`` / ``A0`` seeded at ``25``),
+  single-histogram and free-:math:`\alpha` count-domain fits
+  (:ref:`count-domain asymmetry units <count-domain-asymmetry-units>`, which
+  divide by 100 internally), and
+  the ``asymmetry reduce`` / ``fit`` CLI commands all work in **percent**.
+* **Multi-group count-domain fits use a dimensionless nuisance amplitude.**
+  :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`
+  holds component amplitudes fixed at ``1.0`` and fits a fractional per-group
+  ``amplitude`` directly in :math:`N_0[1 + \mathrm{amplitude}\,P(t)]`.
+* **The desktop GUI displays and saves in percent throughout**, including both
+  time-domain curves and **Integral scan (ALC)** curves and peak amplitudes
+  (see :ref:`convention-traps`).
 
 The binned primitive accepts a
 :class:`~asymmetry.core.transform.fb_counts.ForwardBackwardCounts` value,

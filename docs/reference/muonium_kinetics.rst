@@ -143,6 +143,21 @@ supplied reference amplitude; uncertainty in that reference is not propagated:
        f_mu=2.78, phase=relax.shared_phase,
    )
 
+.. _muonium-kinetics-isotope-trap:
+
+.. note::
+
+   **Hyperfine coupling comparisons in radical chemistry.** When comparing
+   muoniated-radical hyperfine couplings extracted from companion TF or ALC
+   scans against proton EPR literature, note that Asymmetry reports the **raw**
+   muon coupling :math:`A_\mu` (MHz), whereas radical-chemistry tables often
+   quote the isotope-reduced coupling
+   :math:`A'_\mu = (\gamma_p/\gamma_\mu)\,A_\mu \approx`
+   |proton_over_muon_gamma_4dp| :math:`A_\mu` (factor
+   |muon_over_proton_gamma_4dp|; see
+   :ref:`radical isotope-reduced coupling <radical-isotope-reduced-coupling>`
+   and :ref:`convention-traps`).
+
 References
 ----------
 

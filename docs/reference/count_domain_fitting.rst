@@ -12,7 +12,8 @@ fit:
   transverse-field calibration run, superseding the grid estimators in the
   Grouping dialog.
 * **Single group** — fit one detector histogram to the count model
-  N₀·exp(−t/τ_μ)·(1 + A·P(t)) + bg. This is the musrfit single-histogram
+  :math:`N_0 e^{-t/\tau_\mu}[1 + s\,A\,P(t)/100] + \mathrm{bg}`. This is the
+  musrfit single-histogram
   (*fittype 0*) analogue, used for calibration and diagnostic work, and it is
   the natural mode for continuous-source data where a single detector already
   carries the full decay envelope.
@@ -89,30 +90,62 @@ balance α = 1.250(1) at χ²ᵣ ≈ 1.*
 What these modes fit
 --------------------
 
-Both modes fit **raw counts**. The count model is
+Both modes fit **raw counts**. Because Asymmetry's built-in time-domain physics
+models express their asymmetry :math:`A\,P(t)` in **percent** (0–100), the
+count-domain solver divides the model output by 100 internally before forming
+the fractional modulation :math:`1 + s\,A\,P(t)/100`. The single-histogram
+count model is
 
 .. math::
 
-   N(t) = N_0\, e^{-t/\tau_\mu}\left[1 + s\,A\,P(t)\right] + \mathrm{bg}
+   N(t) = N_0\, e^{-t/\tau_\mu}\left[1 + s\,\frac{A\,P(t)}{100}\right] + \mathrm{bg}
 
-where :math:`P(t)` is the chosen fit function's polarisation, :math:`A` its
-amplitude, :math:`\tau_\mu` the fixed physical muon lifetime, and :math:`s` a
-sign that is ``+1`` for a forward histogram and ``-1`` for a backward one. The
-muon lifetime is held fixed at the physical value.
+where :math:`A\,P(t)` is the chosen physics fit function in percent,
+:math:`\tau_\mu =` |muon_lifetime_us| μs is the fixed physical muon lifetime
+(unless freed via the API's optional ``tau`` parameter), and :math:`s` is a
+sign that is ``+1`` for a forward (or ``"selected"``) histogram and ``-1`` for
+a backward one. When baseline drift is enabled, :math:`A\,P(t)/100` is
+multiplied by :math:`\exp[-(\lambda_{\mathrm{base}} t)^{\beta_{\mathrm{base}}}]`.
 
-For the **free-α** fit the forward and backward histograms share one
-normalisation split by the balance,
+For the **free-α** fit (:func:`~asymmetry.core.fitting.count_domain.fit_fb_alpha`),
+the forward and backward histograms share one normalisation split by the
+detector efficiency balance :math:`\alpha = N_{0,F}/N_{0,B}`:
 
 .. math::
 
-   N_F(t) &= N_0\sqrt{\alpha}\,e^{-t/\tau_\mu}\left[1 + A\,P(t)\right] + \mathrm{bg}_F \\
-   N_B(t) &= \frac{N_0}{\sqrt{\alpha}}\,e^{-t/\tau_\mu}\left[1 - A\,P(t)\right] + \mathrm{bg}_B
+   N_F(t) &= N_0\sqrt{\alpha}\,e^{-t/\tau_\mu}\left[1 + \frac{A\,P(t)}{100}\right] + \mathrm{bg}_F \\
+   N_B(t) &= \frac{N_0}{\sqrt{\alpha}}\,e^{-t/\tau_\mu}\left[1 - \frac{A\,P(t)}{100}\right] + \mathrm{bg}_B
 
-so that :math:`\alpha = N_{0,F}/N_{0,B}`. The shared amplitude :math:`A`, the
-physics parameters and α are fitted together; each side keeps its own
+When ``estimate_beta=True`` is enabled to fit the backward-to-forward
+asymmetry-amplitude ratio :math:`\beta = a_B / a_F` (the musrfit fit-type-2
+:math:`\beta` balance; see :doc:`data_reduction/beta_calibration`), the forward
+model is unchanged and :math:`\beta` multiplies only the backward polarisation
+term:
+
+.. math::
+
+   N_B(t) = \frac{N_0}{\sqrt{\alpha}}\,e^{-t/\tau_\mu}\left[1 - \beta\,\frac{A\,P(t)}{100}\right] + \mathrm{bg}_B
+
+(with :math:`\beta` identically equal to 1 when ``estimate_beta=False``). The
+shared amplitude :math:`A`, the physics parameters, :math:`\alpha` (and
+optionally :math:`\beta`) are fitted together; each side keeps its own
 background. Forward and backward here are the two detector groups designated in
 the **Grouping** dialog; sum multi-detector banks into those two groups
 upstream.
+
+.. _count-domain-asymmetry-units:
+
+.. warning::
+
+   **Asymmetry amplitude scale: percent in** ``fit_single_histogram`` **/**
+   ``fit_fb_alpha``\ **, fraction in** ``fit_grouped_time_domain``\ **.**
+   Seed and read the physics model's ``A`` / ``A0`` in **percent** (0–100) for
+   single-histogram and free-:math:`\alpha` count fits — the ``/ 100`` factor
+   is applied internally. By contrast, multi-group
+   :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`
+   fixes physics amplitudes to ``1.0`` and fits a dimensionless fractional
+   per-group ``amplitude`` directly in :math:`N_0[1 + \mathrm{amplitude}\,P(t)]`
+   (see :doc:`asymmetry_units` and :ref:`convention-traps`).
 
 Raw-count preparation uses the requested groups, good-bin limits, bunching,
 and fit masks. Every native bin contributing to a retained merged bin is
@@ -162,7 +195,7 @@ Choosing the cost
 
 A **Cost** selector chooses how the counts are weighted:
 
-* **Poisson** (default) — the Cash statistic, the correct treatment for the
+* **Poisson** (default) — the Cash statistic [Cash1979]_, the correct treatment for the
   low-count bins at late time and on continuous-source data, where the count
   distribution is visibly skewed and a Gaussian σ underweights the constraint.
 * **Gaussian √N** — ordinary least squares with σ = √N. Faster and adequate
@@ -430,20 +463,6 @@ Worked example — α from a TF calibration run
    agree to a few percent, with differences explained by the estimators
    flattening an asymmetry window while the fit weights the whole count trace.
 
-References
-----------
-
-* S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
-  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford,
-  2022) —
-  the count equation N(t) = N₀·e^(−t/τ)(1 + A·P(t)) + B, the detector-balance
-  parameter α, and the Poisson nature of detector counts.
-* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012) — musrfit, the
-  single-histogram (*fittype 0*) count fit and its cost options.
-
-.. [Knoll] G\. F. Knoll, *Radiation Detection and Measurement*, 4th ed.
-   (Wiley, 2010), Chapter 4, “Dead Time”.
-
 Compared with other programs
 ----------------------------
 
@@ -464,7 +483,7 @@ not agreement claims about each program's count-fit objective. See
 
 The per-detector rational mean used by dedicated Estimate/Cal is algebraically
 equivalent to the published ISIS regression :math:`M\exp(t/\tau_\mu)=N_0-N_0Md/(\Delta t F)`
-(Kilcoyne, RAL-94-080, §4). It fits the rational mean to raw counts with
+([Kilcoyne1994]_, §4). It fits the rational mean to raw counts with
 plug-in standard deviations :math:`\sqrt{\max(M_\mathrm{observed},1)}`,
 using a one-count floor; it does not fit the transformed correlated observables.
 This algebraic identity does not equate the estimators or their
@@ -495,6 +514,21 @@ twice. F/B fits explicitly evaluate HESSE before optional MINOS. The fixed/free
 beta TF calibration API is described in :doc:`data_reduction/alpha_calibration`
 and :doc:`/api/fitting/calibration`.
 
-.. [baker_cousins] S\. Baker and R. D. Cousins, Nuclear Instruments and Methods
-   **221**, 437–442 (1984), `doi:10.1016/0167-5087(84)90016-4
+References
+----------
+
+.. [Cash1979] W\. Cash, Astrophys. J. **228**, 939 (1979).
+
+.. [baker_cousins] S\. Baker and R. D. Cousins, Nucl. Instrum. Methods Phys. Res.
+   **221**, 437 (1984), `doi:10.1016/0167-5087(84)90016-4
    <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
+
+.. [Knoll] G\. F. Knoll, *Radiation Detection and Measurement*, 4th ed.
+   (Wiley, Hoboken, 2010), Ch. 4.
+
+.. [Kilcoyne1994] S\. H. Kilcoyne, RAL-94-080 (1994), Sec. 4, pp. 30–31.
+
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000).

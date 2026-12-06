@@ -696,7 +696,23 @@ For a Lorentzian filter, Asymmetry uses two cases:
    A_f(t) = \frac{1 + e^{-t_\mathrm{start}/\tau}}{1 + e^{(t - t_\mathrm{start})/\tau}} A(t)
    \qquad \text{when } t_\mathrm{start} > 0
 
-The Gaussian mode uses the same softened start with squared arguments.
+For a Gaussian filter, the corresponding two cases are:
+
+.. math::
+
+   A_f(t) = e^{-(t/\tau)^2} A(t) \qquad \text{when } t_\mathrm{start} = 0
+
+.. math::
+
+   A_f(t) = \frac{1 + e^{(t_\mathrm{start}/\tau)^2}}{1 + e^{((t - t_\mathrm{start})/\tau)^2}} A(t)
+   \qquad \text{when } t_\mathrm{start} > 0
+
+Both delayed-start forms satisfy :math:`w(0) = 1`. In the Gaussian case with
+:math:`t_\mathrm{start} > 0`, the squared argument is non-negative everywhere,
+so the weight rises to a peak of
+:math:`\tfrac{1}{2}\bigl[1 + e^{(t_\mathrm{start}/\tau)^2}\bigr]` at
+:math:`t = t_\mathrm{start}` before decaying as a Gaussian tail for
+:math:`t > t_\mathrm{start}`.
 ``Subtract average signal`` is applied before the filter (see `Baseline removal: mean or trend`_ for
 the alternative when the signal relaxes).
 
@@ -958,6 +974,20 @@ t0; it does not fit a freely adjustable clock ramp. Moving the origin to
 A source-response origin conversion is a further explicit convention, described
 in :ref:`maxent-pulse-response`. Group labels or a table of fitted
 phases alone do not establish orthogonal physical detector axes.
+
+.. _fourier-phase-units:
+
+.. warning::
+
+   **Phase units: FFT controls use degrees, time-domain models use radians,
+   and diamagnetic Fit & subtract uses cycles.** ``phase_degrees``,
+   **Phase (deg):**, the per-group phase table, and **Auto Phase** all work in
+   **degrees** (converted internally to radians before multiplying by
+   :math:`\exp[-i(\phi_{\mathrm{manual}} + 2\pi\nu\delta t_0)]`). By contrast,
+   time-domain oscillation models (:doc:`fit_functions/oscillation`) take
+   ``phase`` in **radians**, and diamagnetic **Fit & subtract**
+   (:ref:`Fit & subtract phase units <diamag-phase-cycles>`) stores ``phase``
+   in **cycles** ``[-1, 1]`` (see :ref:`convention-traps`).
 
 Use **Auto Phase** for resolved oscillations whose spectral components share
 one initial phase and have nonnegative amplitudes. Complex spectral fitting
@@ -1317,8 +1347,10 @@ For the shared parabolic-plus-pion response model, MaxEnt **Pulse shape** contro
 Field axis
 ~~~~~~~~~~~
 
-A precession line at frequency ν corresponds to a local field B through
-ν = γ_μ B / 2π, with γ_μ/2π = 135.5 MHz/T. The spectrum's **X Units** selector
+A precession line at frequency :math:`\nu` corresponds to a local field
+:math:`B` through :math:`\nu = (\gamma_\mu / 2\pi)\,B`, with
+:math:`\gamma_\mu/(2\pi) \approx` |muon_gamma_over_2pi_mhz_per_t_3dp| MHz/T.
+The spectrum's **X Units** selector
 (above the plot) switches the axis between frequency (MHz) and field (Gauss or
 Tesla) without recomputing — handy when the science is a field distribution
 (a vortex lattice, an internal-field spread) rather than a frequency.
