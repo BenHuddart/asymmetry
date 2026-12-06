@@ -107,7 +107,16 @@ repolarisation). Setting :math:`\bar{s}_F = \alpha\hat{N}_{0,B}` and
 ideal counts to :math:`y_F(t_i) = +A_0 P(t_i)` and
 :math:`y_B(t_i) = -A_0 P(t_i)` with
 :math:`\sigma_F(t_i) = \sigma_{s,F}(t_i)/(\alpha\hat{N}_{0,B})` and
-:math:`\sigma_B(t_i) = \sigma_{s,B}(t_i)/\hat{N}_{0,B}`. Pairs with no
+:math:`\sigma_B(t_i) = \sigma_{s,B}(t_i)/\hat{N}_{0,B}`. Preserving non-zero
+static tails requires an independently calibrated :math:`\alpha` (for example
+from a weak transverse-field calibration run); when :math:`\alpha` comes from
+a same-run count ratio (``per_run_estimate``), the ratio absorbs the static
+tail and exported headers note this provenance explicitly. Reconstructing the
+resulting :math:`\nu = 0` longitudinal line in the spectrum also requires a
+frequency window that includes :math:`0` MHz (automatic on zero-field and
+low-field runs with :math:`B \le` ``window_half_width_gauss``, or by turning
+off **Auto window from field** and setting **Min frequency (MHz)** to ``0`` at
+higher longitudinal fields). Pairs with mismatched time-bin widths, no
 overlapping non-excluded valid time bins, non-positive unpolarised baselines,
 or calibrated analysing-power imbalance (:math:`\beta \neq 1`) raise an error
 rather than falling back silently; use **General (multi-group)** mode when
@@ -903,17 +912,25 @@ powers, :math:`\beta = 1`), and MaxEnt pins their phases to 0° and 180°,
 normalises both groups jointly through the run's α (the forward/backward
 detector-efficiency balance) so static tails such as the 1/3 Kubo–Toyabe
 baseline are preserved, and fits their shared fractional amplitude and constant
-offset jointly in a 1:1 tie. The resulting spectrum is the **cosine frequency
-spectrum of the measured polarisation**, not the internal-field distribution
-:math:`p(B)` directly: any non-precessing longitudinal component contributes a
-zero-frequency line at :math:`\nu = 0` (for example, the :math:`1/3` tail of an
-isotropic static Gaussian Kubo–Toyabe relaxation produces a strong
-:math:`\nu = 0` peak even though :math:`p(B) = 0` at :math:`B = 0`), alongside
-the precessing dipolar/internal-field weight at :math:`\nu > 0`. Distinguish
-that longitudinal :math:`\nu = 0` weight from :math:`p(B)` before interpreting
-the spectrum or subtracting the central peak with SpecBG. (The MaxEnt method is
-tuned more for transverse-field rotation than for zero-field precession, so read
-ZF spectra as distributions, not as resolved frequencies.)
+offset jointly in a 1:1 tie. Preserving static tails requires an independently
+calibrated α (for example from a weak-TF calibration run) rather than a
+same-run integral count ratio (``per_run_estimate``), which absorbs any
+:math:`\bar{P} \neq 0` baseline; similarly, reconstructing the :math:`\nu = 0`
+longitudinal line requires a frequency window containing 0 MHz (automatic for
+zero-field and low-field runs with :math:`B \le` ``window_half_width_gauss``,
+or by disabling **Auto window from field** and setting **Min frequency (MHz)**
+to ``0`` at higher longitudinal fields). The resulting spectrum is the **cosine
+frequency spectrum of the measured polarisation**, not the internal-field
+distribution :math:`p(B)` directly: any non-precessing longitudinal component
+contributes a zero-frequency line at :math:`\nu = 0` (for example, the
+:math:`1/3` tail of an isotropic static Gaussian Kubo–Toyabe relaxation
+produces a strong :math:`\nu = 0` peak even though :math:`p(B) = 0` at
+:math:`B = 0`), alongside the precessing dipolar/internal-field weight at
+:math:`\nu > 0`. Distinguish that longitudinal :math:`\nu = 0` weight from
+:math:`p(B)` before interpreting the spectrum or subtracting the central peak
+with SpecBG. (The MaxEnt method is tuned more for transverse-field rotation
+than for zero-field precession, so read ZF spectra as distributions, not as
+resolved frequencies.)
 
 **Zero-frequency background (SpecBG).** A ZF field distribution is dominated by
 its strong central peak, which can bury weak satellite structure. Enable

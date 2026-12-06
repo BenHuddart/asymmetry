@@ -127,8 +127,8 @@ class MaxEntPanel(QWidget):
         self._mode_combo.setToolTip(
             "ZF/LF mode reconstructs a zero/longitudinal-field cosine spectrum from "
             "exactly two forward/backward groups, pinning phases to 0°/180°, "
-            "normalising jointly through the run's α to preserve static tails, and "
-            "fitting tied 1:1 fractional amplitudes and offsets."
+            "normalising jointly through an independently calibrated α to preserve "
+            "static tails, and fitting tied 1:1 fractional amplitudes and offsets."
         )
         self._mode_combo.currentIndexChanged.connect(self._on_mode_changed)
         # The section header already reads MODE — a long "Reconstruction:" row
