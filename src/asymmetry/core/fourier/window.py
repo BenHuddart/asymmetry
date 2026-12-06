@@ -29,8 +29,11 @@ def apply_window(signal: NDArray[np.float64], name: str) -> NDArray[np.float64]:
        ``(t/T)²``, while ``"gaussian"`` and ``"lorentzian"`` here are centred at
        the record midpoint ``n / 2`` (attenuating ``t = 0`` to ≈0.011 and 0.25,
        respectively) — unlike :func:`~asymmetry.core.fourier.fft.fft_asymmetry`
-       and :func:`apply_fft_filter`, whose ``"lorentzian"`` and ``"gaussian"``
-       filters are weight-1 at ``t = 0`` and decay monotonically. Midpoint
+       and :func:`apply_fft_filter`, whose default unshifted (``start_time_us = 0``
+       / ``filter_start_us = 0``) ``"lorentzian"`` and ``"gaussian"`` filters
+       are weight-1 at ``t = 0`` and decay monotonically (with a positive start
+       time, the Gaussian filter rises from weight 1 at ``t = 0`` to a peak at
+       the start time before decaying). Midpoint
        windows suppress or delete early-time signal and suit late-time /
        narrow-line work where the record is long compared with the signal's
        lifetime. A heavily damped oscillation (lifetime ≪ record length) can

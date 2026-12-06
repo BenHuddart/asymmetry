@@ -9,6 +9,7 @@ Composite models
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.composite.CompositeModel
+   :exclude-members: __weakref__, staticMetaObject, missing_component_names
    :members:
    :show-inheritance:
 
@@ -51,6 +52,12 @@ Composite
 
 .. py:attribute:: CompositeModel.fraction_groups
    :module: asymmetry.core.fitting.composite
+
+.. py:attribute:: CompositeModel.missing_component_names
+   :module: asymmetry.core.fitting.composite
+
+   Tuple of component names referenced by a loaded expression that are not
+   currently registered in ``COMPONENTS``.
 
 Expression tree
 ---------------

@@ -8,7 +8,7 @@ from pathlib import Path
 from docutils import nodes
 from sphinx import version_info
 from sphinx.errors import ConfigError
-from sphinx.ext.autodoc import INSTANCEATTR
+from sphinx.ext.autodoc import ALL, INSTANCEATTR
 from sphinx.util import logging
 
 from docs.screenshots.capture import (
@@ -193,6 +193,12 @@ def _skip_private_and_qt_members(app, what, name, obj, skip, options):
         return True
     if name.startswith("_") and not (name.startswith("__") and name.endswith("__")):
         return True
+    if options is not None:
+        excluded = (
+            options.get("exclude_members") if isinstance(options, dict) else options.exclude_members
+        )
+        if excluded is ALL or (excluded and name in excluded):
+            return True
     if skip and what == "class" and not name.startswith("_"):
         if (
             any(obj is sentinel for sentinel in _INSTANCE_ATTR_SENTINELS)

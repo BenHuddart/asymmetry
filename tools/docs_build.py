@@ -57,32 +57,6 @@ def prune_unused_theme_fonts(html_dir: Path = DOCS_HTML_DIR) -> list[str]:
     return sorted(removed)
 
 
-def prune_stale_api_html(source_dir: Path, html_dir: Path = DOCS_HTML_DIR) -> list[str]:
-    """Remove stale built HTML pages under ``api/`` whose ``.rst`` source no longer exists."""
-    api_html = html_dir / "api"
-    if not api_html.is_dir():
-        return []
-    api_src = source_dir / "api"
-    expected = (
-        {p.relative_to(api_src).with_suffix(".html") for p in api_src.rglob("*.rst")}
-        if api_src.is_dir()
-        else set()
-    )
-    removed: list[str] = []
-    for page in sorted(api_html.rglob("*.html")):
-        if page.relative_to(api_html) not in expected:
-            page.unlink()
-            removed.append(page.relative_to(html_dir).as_posix())
-    for directory in sorted(
-        (p for p in api_html.rglob("*") if p.is_dir()),
-        key=lambda p: len(p.parts),
-        reverse=True,
-    ):
-        if not any(directory.iterdir()):
-            directory.rmdir()
-    return removed
-
-
 def oversized_docs_pages(
     html_dir: Path = DOCS_HTML_DIR, budget_bytes: int = DOCS_PAGE_SIZE_BUDGET_BYTES
 ) -> list[str]:
@@ -103,10 +77,11 @@ class _ApiHtmlAudit(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.all_ids: set[str] = set()
         self.section_id_counts: Counter[str] = Counter()
-        self.section_headings: list[tuple[str, str]] = []
+        self.duplicate_heading_collisions: list[tuple[str, str]] = []
         self.empty_inits: list[str] = []
         self.private_params: list[str] = []
 
+        self._root_headings: set[str] = set()
         self._section_stack: list[dict[str, object]] = []
         self._heading_depth = 0
         self._heading_chunks: list[str] = []
@@ -131,7 +106,9 @@ class _ApiHtmlAudit(HTMLParser):
         if tag == "section":
             if elem_id:
                 self.section_id_counts[elem_id] += 1
-            self._section_stack.append({"id": elem_id or "", "captured": False})
+            self._section_stack.append(
+                {"id": elem_id or "", "captured": False, "seen_headings": set()}
+            )
         elif tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
             if self._section_stack and not self._section_stack[-1]["captured"]:
                 self._heading_depth += 1
@@ -151,8 +128,6 @@ class _ApiHtmlAudit(HTMLParser):
                 self._active_init_has_text = False
                 self._pending_init_id = None
         elif tag == "dl":
-            # A nested <dl> inside an active <dd> belongs to the outer description;
-            # otherwise clear any stale pending constructor marker.
             if self._active_init_id is None:
                 self._pending_init_id = None
 
@@ -177,8 +152,23 @@ class _ApiHtmlAudit(HTMLParser):
                 current = self._section_stack[-1]
                 current["captured"] = True
                 heading = " ".join("".join(self._heading_chunks).split())
-                if current["id"] and heading:
-                    self.section_headings.append((str(current["id"]), heading))
+                if heading:
+                    key = heading.casefold()
+                    sec_id = str(current["id"])
+                    # Scope collision checks to the enclosing section (catching both
+                    # duplicate sibling headings and child headings repeating their
+                    # parent's title, while allowing distinct nested sections such as
+                    # Preparation -> Examples and Fitting -> Examples).
+                    parent_seen: set[str] = (
+                        self._section_stack[-2]["seen_headings"]  # type: ignore[assignment]
+                        if len(self._section_stack) >= 2
+                        else self._root_headings
+                    )
+                    if sec_id and _DOCUTILS_COLLISION_ID_RE.match(sec_id) and key in parent_seen:
+                        self.duplicate_heading_collisions.append((sec_id, heading))
+                    parent_seen.add(key)
+                    current_seen: set[str] = current["seen_headings"]  # type: ignore[assignment]
+                    current_seen.add(key)
         elif tag == "a" and self._in_headerlink:
             self._in_headerlink = False
 
@@ -233,12 +223,8 @@ def api_html_defects(
         for sec_id, count in sorted(audit.section_id_counts.items()):
             if count > 1:
                 defects.append(f"{rel}: duplicate section id #{sec_id} ({count} occurrences)")
-        seen_headings: set[str] = set()
-        for sec_id, heading in audit.section_headings:
-            key = heading.casefold()
-            if _DOCUTILS_COLLISION_ID_RE.match(sec_id) and key in seen_headings:
-                defects.append(f"{rel}: duplicate heading section anchor #{sec_id} ({heading!r})")
-            seen_headings.add(key)
+        for sec_id, heading in audit.duplicate_heading_collisions:
+            defects.append(f"{rel}: duplicate heading section anchor #{sec_id} ({heading!r})")
         for init_id in audit.empty_inits:
             defects.append(f"{rel}: empty __init__ entry ({init_id})")
         for param in audit.private_params:
@@ -263,8 +249,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, default=DOCS_HTML_DIR)
     args = parser.parse_args(argv)
     sources_dir = args.output_dir / "_sources"
-    if sources_dir.is_dir() and not sources_dir.is_symlink():
-        shutil.rmtree(sources_dir)
+    # Clean _sources/ and api/ before `-E -a` so removed API pages never linger
+    # while pages from any configured source_suffix are regenerated by Sphinx.
+    for stale_dir in (sources_dir, args.output_dir / "api"):
+        if stale_dir.is_dir() and not stale_dir.is_symlink():
+            shutil.rmtree(stale_dir)
     result = subprocess.run(
         [
             sys.executable,
@@ -289,7 +278,6 @@ def main(argv: list[str] | None = None) -> int:
     if result.returncode:
         return result.returncode
     prune_unused_theme_fonts(args.output_dir)
-    prune_stale_api_html(args.source_dir, args.output_dir)
     if sources_dir.is_dir() and not any(sources_dir.iterdir()):
         sources_dir.rmdir()
     oversized = oversized_docs_pages(args.output_dir)
