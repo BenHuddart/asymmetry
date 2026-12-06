@@ -24,6 +24,233 @@ be navigated with the scriptable period-selection API — see
 For an end-to-end walk-through that starts with loading, see
 :doc:`/workflows/temperature_scan_magnetism`.
 
+Basic usage
+-----------
+
+Loading a single file
+~~~~~~~~~~~~~~~~~~~~~
+
+The following examples require your own acquisition files at the shown paths
+and their format-specific reader extras. Select one acquired period explicitly
+when a script needs a single dataset:
+
+.. code-block:: python
+
+   from asymmetry.core.io import load
+   
+   dataset = load("path/to/data.nxs", period=1)
+   print(dataset.summary())
+
+The same ``load`` API can be used with NeXus files:
+
+.. code-block:: python
+
+      dataset_or_periods = load("path/to/HIFI00206453.nxs")
+      if isinstance(dataset_or_periods, list):
+         print(f"Loaded {len(dataset_or_periods)} periods")
+
+And with PSI raw files:
+
+.. code-block:: python
+
+      dataset = load("deltat_pta_gps_3110.bin")
+      dataset = load("tdc_hifi_2014_00153.mdu")
+
+And with MusrRoot/LEM ROOT files:
+
+.. code-block:: python
+
+      dataset = load("lem15_his_2994.root")
+
+Without an explicit ``period``, single-period files and two-period files with
+identical group memberships and F/B legs return one ``MuonDataset``; the
+two-period object retains both acquired periods for selection or difference
+reduction. Files with three or more periods return a
+list of datasets, as do two-period files with different declared memberships.
+Author a common grouping explicitly before mapping such periods; mapping
+incompatible memberships or F/B legs raises an actionable error.
+Use ``load(path, period=1)`` or ``select_period`` to obtain
+one dataset uniformly.
+
+A returned ``MuonDataset`` contains:
+
+* ``time``: Time axis in microseconds
+* ``asymmetry``: Asymmetry values
+* ``error``: Error bars
+* ``metadata``: Run metadata (temperature, field, etc.)
+* ``run``: Reference to the original Run object
+
+.. _selecting-periods:
+
+Selecting periods (Red / Green)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Period-mode runs record several period histograms in one file — for example
+**light-OFF** and **light-ON** in a photo-μSR experiment, RF on/off, or ALC
+steps. Use the period-selection API to pull out a single period as an ordinary
+``MuonDataset`` with its own provenance (``t0``, good-bin window, grouping,
+temperature, field, per-period ``good_frames`` and deadtime):
+
+.. figure:: /_generated/screenshots/period_mapping_dialog.png
+   :alt: The Map Periods dialog assigning periods to the red and green sets.
+   :width: 70%
+
+   The **Map Periods** dialog (Grouping window ▸ **Map periods…**) assigns a
+   multi-period run's periods to the red and green sets; for two-period runs
+   the **RG Mode** radios in the Grouping window select the period directly.
+
+.. code-block:: python
+
+   from asymmetry.core.io import load, select_period, period_count, period_labels
+
+   run = load("HIFI00103277.nxs")          # two-period photo-µSR run
+   print(period_count(run))                 # 2
+   print(period_labels(run))                # ['red', 'green']
+
+   light_on = select_period(run, "red")     # period 1
+   light_off = select_period(run, "green")  # period 2
+
+   # ...or select at load time:
+   light_off = load("HIFI00103277.nxs", period="green")
+
+For the common two-period case the first period is labelled ``"red"`` and the
+second ``"green"`` (the same convention as the GUI "RG box"). You can also pass
+a 1-based integer period number, which is the way to address files with three
+or more periods. In a photo-μSR experiment the convention is **light-OFF =
+Green** (period 2) and **light-ON = Red** (period 1); confirm this against the
+relaxation for your instrument. Out-of-range numbers and unknown labels raise a
+clear error at the boundary. The GUI red/green selector calls this same core
+API, so scripts and the desktop app agree on the per-period spectra.
+
+The G±R combination aligns acquired observations in whole native bins on common
+observed support before binning and ratio formation. G+R pools prepared counts;
+G−R differences independently reduced sets. No fractional resampling or padding
+is applied. Empty support or incompatible widths make the requested combination
+unavailable while each period remains selectable.
+
+Accessing metadata
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: python
+
+   dataset = load("data.nxs")
+
+   print(f"Run number: {dataset.run_number}")
+   print(f"Temperature: {dataset.metadata.get('temperature')} K")
+   print(f"Field: {dataset.metadata.get('field')} G")
+   print(f"Title: {dataset.metadata.get('title')}")
+
+In the GUI the same preserved provenance is surfaced by right-clicking a run in
+the Data Browser and choosing **Get Info**, which opens the run-information
+dialog:
+
+.. image:: /_generated/screenshots/run_info_provenance.png
+   :alt: The Run Info dialog's Run Parameters table listing instrument, run
+         number, title, comment, start/end times, temperature, field,
+         detector-histogram count, bins, bin width, and total counts for a
+         loaded synthetic legacy LEM ROOT run with a 10 ns bin width.
+   :width: 100%
+
+*The* **Run Parameters** *table in the Get Info dialog for a loaded synthetic*
+*legacy LEM ROOT run. Each field is selectable for inclusion in the Data Browser*
+*via the* **Include in Data Browser** *column. The numeric header supplies the*
+*title, temperature, field, run timestamps, and file time zero. Two detector*
+*histograms retain 129 bins each, including the terminal zero, with a 0.01 μs*
+*bin width; the summed counts remain available alongside that calibration.*
+
+Loading multiple files
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: python
+
+   from pathlib import Path
+   
+   data_dir = Path("data")
+   datasets = []
+   
+   for nexus_file in data_dir.glob("*.nxs"):
+       dataset = load(str(nexus_file))
+       datasets.append(dataset)
+   
+   print(f"Loaded {len(datasets)} datasets")
+
+.. _loading-a-run-range:
+
+Loading a run range
+~~~~~~~~~~~~~~~~~~~
+
+A contiguous run series — a field or temperature scan such as BiSCCO
+1276–1289 — can be loaded in one step from a folder plus a first/last run
+number, instead of selecting every file by hand.
+
+**Why this exists.** The native Open dialog's *File name* field holds only a
+bounded number of characters (~256), so a long quoted list of ~15 file names is
+silently truncated and the load has to be split into batches. The run-range
+path resolves the files itself and never passes them through that field, so a
+whole scan loads at once.
+
+If the Open dialog reports "File not found" for a long selection, use
+**File → Load Run Range…**.
+
+**In the GUI.** Choose **File → Load Run Range…**. Use **Browse…** or enter
+a path in **Folder:**. The dialog scans the folder after you select it
+or finish editing the field. It suggests the most common named prefix in
+**Prefix:** and sets **First run:** and **Last run:** to the smallest and
+largest run numbers with that prefix. Clear **Prefix:** to detect it again.
+You can narrow the range yourself. It keeps your values until you change
+folders or choose a different prefix. Click **OK** to load the range.
+The matching runs are loaded through the ordinary multi-file path (duplicate
+prompts, auto-grouping, and the missing-run gap warning all apply). The log
+records how many of the requested runs were found, e.g.
+``Loading run range 1276–1289: 14 of 14 runs found.``
+
+While **Scanning run files…** is displayed, you can choose another folder
+or click **Cancel**. An invalid or empty folder clears the suggested range.
+If the dialog reports **The chosen folder does not exist.** or **The chosen
+folder could not be scanned.**, click **OK** or select the folder with
+**Browse…** to retry. Check the updated range before loading.
+
+The prefill scan inspects up to 20,000 directory entries. When the cap is hit,
+a warning appears below the fields. *"This folder has too many
+files to scan in full — showing the first N run files found. Adjust the range
+by hand if runs are missing."* The prefilled bounds may cover only part of the
+folder. You can type the range you want.
+
+**In scripts.** :func:`~asymmetry.core.io.run_range.resolve_run_range` is the pure,
+GUI-free resolver behind the dialog. It scans a folder and returns the existing
+files for an inclusive run range, sorted by run number:
+
+.. code-block:: python
+
+   from asymmetry.core.io import load, resolve_run_range
+
+   files = resolve_run_range("data/BiSCCO", 1276, 1289, prefix="MUSR")
+   datasets = [load(str(path)) for path in files]
+
+Resolver semantics:
+
+* **Inclusive range.** Both ``first`` and ``last`` are included. The result is
+  sorted ascending by run number.
+* **Padding-agnostic.** The run number is parsed from the trailing digits of
+  each file name, so any zero-pad width matches — ``MUSR00001276.nxs`` resolves
+  to run ``1276``.
+* **Prefix.** ``prefix`` (the leading text before the run-number digits) is
+  matched case-insensitively. When omitted it is auto-detected: if the files in
+  range all share one prefix it is used, and if several prefixes are present a
+  :class:`ValueError` lists them so you can pass an explicit ``prefix=``.
+* **Extensions.** Only files with a loader-registered extension are considered
+  (so sidecar logs such as ``.mon``/``.txt`` are ignored). Pass ``ext="nxs"``
+  to restrict the scan to a single format.
+* **Missing runs are skipped.** Gaps in the range are not an error — the
+  resolver returns the runs that exist and omits the rest. The GUI separately
+  warns when the loaded runs are non-contiguous.
+* **Errors.** A missing or non-directory folder, or ``first > last``, raises
+  :class:`ValueError`. A valid folder with no matching runs in range returns an
+  empty list (the GUI reports this as "no run files found").
+
+Instrument recognition and default grouping
+-------------------------------------------
+
 Instrument recognition uses metadata, recognised detector labels, or the source
 filename. Detector count alone does not identify an instrument: an unidentified
 64- or 96-detector run uses a generic layout with no instrument presets.
@@ -974,230 +1201,6 @@ In the GUI, supported raw data runs use the full Grouping dialog:
    hardware-combined ``Up``/``Down``/``Right``/``Left`` counters, those are
    left ungrouped by default (still loaded and selectable) rather than
    duplicating the split-half groups.
-
-Basic usage
------------
-
-Loading a single file
-~~~~~~~~~~~~~~~~~~~~~
-
-The following examples require your own acquisition files at the shown paths
-and their format-specific reader extras. Select one acquired period explicitly
-when a script needs a single dataset:
-
-.. code-block:: python
-
-   from asymmetry.core.io import load
-   
-   dataset = load("path/to/data.nxs", period=1)
-   print(dataset.summary())
-
-The same ``load`` API can be used with NeXus files:
-
-.. code-block:: python
-
-      dataset_or_periods = load("path/to/HIFI00206453.nxs")
-      if isinstance(dataset_or_periods, list):
-         print(f"Loaded {len(dataset_or_periods)} periods")
-
-And with PSI raw files:
-
-.. code-block:: python
-
-      dataset = load("deltat_pta_gps_3110.bin")
-      dataset = load("tdc_hifi_2014_00153.mdu")
-
-And with MusrRoot/LEM ROOT files:
-
-.. code-block:: python
-
-      dataset = load("lem15_his_2994.root")
-
-Without an explicit ``period``, single-period files and two-period files with
-identical group memberships and F/B legs return one ``MuonDataset``; the
-two-period object retains both acquired periods for selection or difference
-reduction. Files with three or more periods return a
-list of datasets, as do two-period files with different declared memberships.
-Author a common grouping explicitly before mapping such periods; mapping
-incompatible memberships or F/B legs raises an actionable error.
-Use ``load(path, period=1)`` or ``select_period`` to obtain
-one dataset uniformly.
-
-A returned ``MuonDataset`` contains:
-
-* ``time``: Time axis in microseconds
-* ``asymmetry``: Asymmetry values
-* ``error``: Error bars
-* ``metadata``: Run metadata (temperature, field, etc.)
-* ``run``: Reference to the original Run object
-
-.. _selecting-periods:
-
-Selecting periods (Red / Green)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Period-mode runs record several period histograms in one file — for example
-**light-OFF** and **light-ON** in a photo-μSR experiment, RF on/off, or ALC
-steps. Use the period-selection API to pull out a single period as an ordinary
-``MuonDataset`` with its own provenance (``t0``, good-bin window, grouping,
-temperature, field, per-period ``good_frames`` and deadtime):
-
-.. figure:: /_generated/screenshots/period_mapping_dialog.png
-   :alt: The Map Periods dialog assigning periods to the red and green sets.
-   :width: 70%
-
-   The **Map Periods** dialog (Grouping window ▸ **Map periods…**) assigns a
-   multi-period run's periods to the red and green sets; for two-period runs
-   the **RG Mode** radios in the Grouping window select the period directly.
-
-.. code-block:: python
-
-   from asymmetry.core.io import load, select_period, period_count, period_labels
-
-   run = load("HIFI00103277.nxs")          # two-period photo-µSR run
-   print(period_count(run))                 # 2
-   print(period_labels(run))                # ['red', 'green']
-
-   light_on = select_period(run, "red")     # period 1
-   light_off = select_period(run, "green")  # period 2
-
-   # ...or select at load time:
-   light_off = load("HIFI00103277.nxs", period="green")
-
-For the common two-period case the first period is labelled ``"red"`` and the
-second ``"green"`` (the same convention as the GUI "RG box"). You can also pass
-a 1-based integer period number, which is the way to address files with three
-or more periods. In a photo-μSR experiment the convention is **light-OFF =
-Green** (period 2) and **light-ON = Red** (period 1); confirm this against the
-relaxation for your instrument. Out-of-range numbers and unknown labels raise a
-clear error at the boundary. The GUI red/green selector calls this same core
-API, so scripts and the desktop app agree on the per-period spectra.
-
-The G±R combination aligns acquired observations in whole native bins on common
-observed support before binning and ratio formation. G+R pools prepared counts;
-G−R differences independently reduced sets. No fractional resampling or padding
-is applied. Empty support or incompatible widths make the requested combination
-unavailable while each period remains selectable.
-
-Accessing metadata
-~~~~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-   dataset = load("data.nxs")
-
-   print(f"Run number: {dataset.run_number}")
-   print(f"Temperature: {dataset.metadata.get('temperature')} K")
-   print(f"Field: {dataset.metadata.get('field')} G")
-   print(f"Title: {dataset.metadata.get('title')}")
-
-In the GUI the same preserved provenance is surfaced by right-clicking a run in
-the Data Browser and choosing **Get Info**, which opens the run-information
-dialog:
-
-.. image:: /_generated/screenshots/run_info_provenance.png
-   :alt: The Run Info dialog's Run Parameters table listing instrument, run
-         number, title, comment, start/end times, temperature, field,
-         detector-histogram count, bins, bin width, and total counts for a
-         loaded synthetic legacy LEM ROOT run with a 10 ns bin width.
-   :width: 100%
-
-*The* **Run Parameters** *table in the Get Info dialog for a loaded synthetic*
-*legacy LEM ROOT run. Each field is selectable for inclusion in the Data Browser*
-*via the* **Include in Data Browser** *column. The numeric header supplies the*
-*title, temperature, field, run timestamps, and file time zero. Two detector*
-*histograms retain 129 bins each, including the terminal zero, with a 0.01 μs*
-*bin width; the summed counts remain available alongside that calibration.*
-
-Loading multiple files
-~~~~~~~~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-   from pathlib import Path
-   
-   data_dir = Path("data")
-   datasets = []
-   
-   for nexus_file in data_dir.glob("*.nxs"):
-       dataset = load(str(nexus_file))
-       datasets.append(dataset)
-   
-   print(f"Loaded {len(datasets)} datasets")
-
-.. _loading-a-run-range:
-
-Loading a run range
-~~~~~~~~~~~~~~~~~~~
-
-A contiguous run series — a field or temperature scan such as BiSCCO
-1276–1289 — can be loaded in one step from a folder plus a first/last run
-number, instead of selecting every file by hand.
-
-**Why this exists.** The native Open dialog's *File name* field holds only a
-bounded number of characters (~256), so a long quoted list of ~15 file names is
-silently truncated and the load has to be split into batches. The run-range
-path resolves the files itself and never passes them through that field, so a
-whole scan loads at once.
-
-If the Open dialog reports "File not found" for a long selection, use
-**File → Load Run Range…**.
-
-**In the GUI.** Choose **File → Load Run Range…**. Use **Browse…** or enter
-a path in **Folder:**. The dialog scans the folder after you select it
-or finish editing the field. It suggests the most common named prefix in
-**Prefix:** and sets **First run:** and **Last run:** to the smallest and
-largest run numbers with that prefix. Clear **Prefix:** to detect it again.
-You can narrow the range yourself. It keeps your values until you change
-folders or choose a different prefix. Click **OK** to load the range.
-The matching runs are loaded through the ordinary multi-file path (duplicate
-prompts, auto-grouping, and the missing-run gap warning all apply). The log
-records how many of the requested runs were found, e.g.
-``Loading run range 1276–1289: 14 of 14 runs found.``
-
-While **Scanning run files…** is displayed, you can choose another folder
-or click **Cancel**. An invalid or empty folder clears the suggested range.
-If the dialog reports **The chosen folder does not exist.** or **The chosen
-folder could not be scanned.**, click **OK** or select the folder with
-**Browse…** to retry. Check the updated range before loading.
-
-The prefill scan inspects up to 20,000 directory entries. When the cap is hit,
-a warning appears below the fields. *"This folder has too many
-files to scan in full — showing the first N run files found. Adjust the range
-by hand if runs are missing."* The prefilled bounds may cover only part of the
-folder. You can type the range you want.
-
-**In scripts.** :func:`~asymmetry.core.io.run_range.resolve_run_range` is the pure,
-GUI-free resolver behind the dialog. It scans a folder and returns the existing
-files for an inclusive run range, sorted by run number:
-
-.. code-block:: python
-
-   from asymmetry.core.io import load, resolve_run_range
-
-   files = resolve_run_range("data/BiSCCO", 1276, 1289, prefix="MUSR")
-   datasets = [load(str(path)) for path in files]
-
-Resolver semantics:
-
-* **Inclusive range.** Both ``first`` and ``last`` are included. The result is
-  sorted ascending by run number.
-* **Padding-agnostic.** The run number is parsed from the trailing digits of
-  each file name, so any zero-pad width matches — ``MUSR00001276.nxs`` resolves
-  to run ``1276``.
-* **Prefix.** ``prefix`` (the leading text before the run-number digits) is
-  matched case-insensitively. When omitted it is auto-detected: if the files in
-  range all share one prefix it is used, and if several prefixes are present a
-  :class:`ValueError` lists them so you can pass an explicit ``prefix=``.
-* **Extensions.** Only files with a loader-registered extension are considered
-  (so sidecar logs such as ``.mon``/``.txt`` are ignored). Pass ``ext="nxs"``
-  to restrict the scan to a single format.
-* **Missing runs are skipped.** Gaps in the range are not an error — the
-  resolver returns the runs that exist and omits the rest. The GUI separately
-  warns when the loaded runs are non-contiguous.
-* **Errors.** A missing or non-directory folder, or ``first > last``, raises
-  :class:`ValueError`. A valid folder with no matching runs in range returns an
-  empty list (the GUI reports this as "no run files found").
 
 Direct file format access
 --------------------------

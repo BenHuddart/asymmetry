@@ -370,7 +370,12 @@ Save all required native records/logs/artifacts before expiry.
 
 Checksums establish byte identity and traceability, not signatures or byte-identical
 rebuilds. Startup/import smoke and component inventories do not certify delivered
-load/reduce/fit/export/project workflows. See the pinned
+load/reduce/fit/export/project workflows, nor do they certify every scientific model,
+instrument default, optional runtime, or platform. The Python library's flexible
+dependency ranges and minimum Python version remain independent of the desktop build
+interpreter selected in `packaging/release/tools.json`; the desktop build reproduces
+its reviewed dependency wheels and selected gleplot release, while hosted OS tools and
+native packaging timestamps can still vary between builds. See the pinned
 [PyInstaller spec and archive documentation](https://pyinstaller.org/en/v6.16.0/spec-files.html).
 
 ## Bounded scientific diagnostic

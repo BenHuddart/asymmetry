@@ -405,23 +405,25 @@ Select the backend with the ``backend`` field on ``MaxEntConfig``:
   unavailable, so the same script runs unmodified on a workstation with a GPU
   and on a laptop or CI runner without one.
 
-Everything on the GPU runs in float64 — there is no float32 path — so the
-reconstructed spectrum agrees with the CPU result to solver tolerance. It is
-not bit-for-bit identical, because a GPU reduction sums the same terms in a
-different order. The backend is not part of a state's identity, so a state
-produced with one backend resumes cleanly under another; switching
-``backend`` between calls is safe and never invalidates a resumable state.
+.. dropdown:: Precision, state portability, and benchmark notes
 
-The speed-up scales with problem size: on an RTX 3080, the projection kernels
-measured roughly 160× faster than NumPy at a large workload (16384 time bins
-by :math:`2^{20}` spectrum points). At the smaller, interactive scale typical
-of the GUI's default settings, the CPU path is already fast, which is why the
-GUI does not expose this option. The ``backend`` field is scripting-API only:
-a MaxEnt recompute driven from the GUI always runs the CPU backend and records
-``backend: "numpy"`` in the stored recipe. A recipe authored with ``"cuda"`` or
-``"auto"`` through the scripting API therefore keeps that setting only until a
-GUI recompute overwrites it — the recipe faithfully records what produced the
-stored spectrum.
+   Everything on the GPU runs in float64 — there is no float32 path — so the
+   reconstructed spectrum agrees with the CPU result to solver tolerance. It is
+   not bit-for-bit identical, because a GPU reduction sums the same terms in a
+   different order. The backend is not part of a state's identity, so a state
+   produced with one backend resumes cleanly under another; switching
+   ``backend`` between calls is safe and never invalidates a resumable state.
+
+   The speed-up scales with problem size: on an RTX 3080, the projection kernels
+   measured roughly 160× faster than NumPy at a large workload (16384 time bins
+   by :math:`2^{20}` spectrum points). At the smaller, interactive scale typical
+   of the GUI's default settings, the CPU path is already fast, which is why the
+   GUI does not expose this option. The ``backend`` field is scripting-API only:
+   a MaxEnt recompute driven from the GUI always runs the CPU backend and records
+   ``backend: "numpy"`` in the stored recipe. A recipe authored with ``"cuda"`` or
+   ``"auto"`` through the scripting API therefore keeps that setting only until a
+   GUI recompute overwrites it — the recipe faithfully records what produced the
+   stored spectrum.
 
 Phase seeding
 -------------
@@ -448,31 +450,36 @@ Raw high-resolution data can make an unsteered reconstruction enormous: a
 HiFi/HAL ``.mdu`` run arrives with ~0.02 ns bins (≈390 000 time points and a
 20 GHz bandwidth), far beyond what any windowed reconstruction needs. With
 ``Auto workload steering`` ticked (the default), settings you leave unset are
-sized to the run:
+sized to the run automatically, while explicit values you type always win.
 
-* a ``Binning`` left at 1 is raised until the post-binning Nyquist frequency
-  still clears the top of the frequency window with a comfortable margin
-  (this only applies when the window is known up front — from the applied
-  field or explicit bounds — never on a zero-field run whose window is found
-  from the data);
-* an empty ``End`` time is capped on very large runs so the grid stays within
-  a fixed per-group point budget, trimming the statistically weakest
-  late-time tail first;
-* the scripting API's default spectrum length stops growing with the raw bin
-  count (the GUI always uses the explicit ``Spectrum points`` value).
+.. dropdown:: Auto-steering point budgets and large-calculation warnings
 
-Explicit values always win — steering never overrides a field you set. The
-result records what was steered in its metadata (``auto_steer_applied``), and
-the scripting API exposes the resolver directly as
-``resolve_maxent_auto_steering(run, config)``.
+   When ``Auto workload steering`` is enabled, unset controls are sized as
+   follows:
 
-Configurations that remain very large trigger the **Large MaxEnt calculation**
-warning before launch, with a **Proceed anyway** / **Cancel** choice. In a
-headless session (offscreen/minimal platform — CI, screenshot scenarios,
-scripted driving) there is no user to dismiss a modal dialog, so the warning
-is written to the log panel and the calculation proceeds; setting the
-``ASYMMETRY_SUPPRESS_WORKLOAD_WARNING`` environment variable does the same for
-scripted runs that drive a visible window.
+   * a ``Binning`` left at 1 is raised until the post-binning Nyquist frequency
+     still clears the top of the frequency window with a comfortable margin
+     (this only applies when the window is known up front — from the applied
+     field or explicit bounds — never on a zero-field run whose window is found
+     from the data);
+   * an empty ``End`` time is capped on very large runs so the grid stays within
+     a fixed per-group point budget, trimming the statistically weakest
+     late-time tail first;
+   * the scripting API's default spectrum length stops growing with the raw bin
+     count (the GUI always uses the explicit ``Spectrum points`` value).
+
+   Explicit values always win — steering never overrides a field you set. The
+   result records what was steered in its metadata (``auto_steer_applied``), and
+   the scripting API exposes the resolver directly as
+   ``resolve_maxent_auto_steering(run, config)``.
+
+   Configurations that remain very large trigger the **Large MaxEnt calculation**
+   warning before launch, with a **Proceed anyway** / **Cancel** choice. In a
+   headless session (offscreen/minimal platform — CI, screenshot scenarios,
+   scripted driving) there is no user to dismiss a modal dialog, so the warning
+   is written to the log panel and the calculation proceeds; setting the
+   ``ASYMMETRY_SUPPRESS_WORKLOAD_WARNING`` environment variable does the same for
+   scripted runs that drive a visible window.
 
 Seeding a clean reconstruction
 --------------------------------

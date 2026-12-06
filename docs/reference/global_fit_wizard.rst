@@ -1,13 +1,6 @@
 Global fit wizard
 =================
 
-The current ordinary model's :ref:`fixed time response <ordinary-time-response>`
-applies throughout screening, candidates, and phase application. An analysis
-with a different response cannot be applied to the current setup. Reopen the
-wizard and analyse again after changing **Time response**; separation remains
-supplied context, outside the sharing and candidate tables.
-
-
 The global fit wizard is the analogue of :doc:`fit_wizard` for an ordered
 series of runs — a longitudinal-field decoupling series, a temperature scan, a
 fallback run-order sweep — where the experiment is set up so that one common
@@ -118,6 +111,15 @@ finishes, the header, the trail, and **Cancel** go and the block collapses to a
 **Run log** disclosure that keeps the log. You can work in the main window
 while the analysis runs; if it ends up in front of the wizard, the wizard
 returns to the front by itself as soon as the analysis finishes.
+
+Fixed time response
+~~~~~~~~~~~~~~~~~~~
+
+The current ordinary model's :ref:`fixed time response <ordinary-time-response>`
+applies throughout screening, candidates, and phase application. An analysis
+with a different response cannot be applied to the current setup. Reopen the
+wizard and analyse again after changing **Time response**; separation remains
+supplied context, outside the sharing and candidate tables.
 
 Scope: review the series and choose scope
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

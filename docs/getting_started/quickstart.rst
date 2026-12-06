@@ -102,6 +102,28 @@ listed with their uncertainties and units. ``Delta`` is about 0.394 μs⁻¹, as
 the fit panel. Check that the ``Data:`` block names ``ARGUS00076935.nxs`` on the
 ``Source file:`` line and gives the reduction settings used in the fit.
 
+Working with PSI continuous-beam data?
+--------------------------------------
+
+This quickstart uses a pulsed-source ISIS NeXus run, where uncorrelated
+accidental background is negligible and detector grouping defaults straight to
+forward and backward banks. If your data come from a continuous-beam
+spectrometer at PSI (GPS, Dolly, LTF, GPD, FLAME, or HAL-9500), the same GUI
+and fitting workflow apply with three practical differences:
+
+* **File formats.** Open PSI ``.bin``, ``.mdu``, or MusrRoot/LEM ``.root``
+  files through **File → Open Data File(s)…** (install the ``root`` extra for
+  ROOT files); see :doc:`/reference/loading_data`.
+* **Time-zero and pre-prompt background.** Continuous-beam histograms record
+  flat uncorrelated background before the sharp prompt peak at :math:`t_0`.
+  Verify :math:`t_0` in the **Grouping** window (:doc:`/reference/data_reduction/t0_search`)
+  and enable **Range average** background subtraction over a signal-free
+  pre-prompt interval (:doc:`/reference/data_reduction/backgrounds`).
+* **Detector grouping.** Check the instrument layout and forward/backward pair
+  in **Grouping → Detector Layout…** (PSI forward/backward naming follows the
+  beam direction, whereas analysis asymmetry follows the muon spin); see
+  :doc:`/reference/detector_grouping` and :doc:`/reference/instruments/index`.
+
 Where to go next
 ----------------
 

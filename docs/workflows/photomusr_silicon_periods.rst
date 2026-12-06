@@ -200,7 +200,8 @@ curve also maps dark relaxation to a positive density.
 Inspect the inversion in Fit Parameters
 ----------------------------------------
 
-Open **Analysis → Fit Parameters** and select the series you built from the
+Open **View → Show Fit Parameters** (or **Analysis → Fit Parameters**) and
+select the series you built from the
 Red fits. In the Data Browser, choose **+ → Custom column…** and enter a
 name such as ``Laser delay (µs)`` in **Column name:**. Click **OK**.
 Double-click the delay cells to enter each delay in µs from the school

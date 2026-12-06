@@ -40,8 +40,11 @@ skill tells an agent to say so and stop rather than force a fit:
    * - Maximum-entropy spectra
      - ``fourier`` provides an FFT and peak table, not maximum entropy
        reconstruction.
-   * - Negative-muon (μ⁻) elemental analysis
-     - Gamma spectra and elemental lines are not asymmetry data.
+   * - Negative-muon (μ⁻) elemental and capture-lifetime analysis
+     - Muonic X-ray/gamma elemental spectra are not asymmetry data, and
+       Asymmetry's experimental μ⁻ decay-electron capture-lifetime module
+       (:doc:`negative_muon_analysis`) is Python-API-only with no CLI
+       subcommand or GUI panel.
    * - Rotating-reference-frame runs
      - Data modulated at a reference frequency needs a different demodulation
        step than forward–backward asymmetry. (An RF-resonance *field scan* is
@@ -195,6 +198,9 @@ Limits and what is not there yet
   data, recipes, series and plots in the work directory, not a project file
   the desktop application can reopen.
 - No maximum-entropy transform; ``fourier`` is an FFT.
+- No negative-muon (μ⁻) CLI subcommand or GUI panel; the experimental
+  capture-lifetime analysis in ``asymmetry.core.negmu``
+  (:doc:`negative_muon_analysis`) is Python-API-only.
 - No general N-nucleus radical repolarisation model. ``MuRepolarisation``
   seeds and fits a sum of isotropic-muonium terms, one per resolvable
   half-rise; a radical whose repolarisation curve does not decompose that

@@ -78,7 +78,9 @@ Other tasks have their own entry points:
   `Two instruments in one folder`_ explains colliding run numbers.
 * `The work directory`_ explains stored products and cache validity;
   `Plots`_ explains display framing, and :ref:`agent-workflow-limits`
-  collects specialist restrictions.
+  collects specialist restrictions (including experimental negative-muon
+  capture-lifetime analysis, which is Python-API-only in
+  :doc:`negative_muon_analysis` with no CLI subcommand or GUI panel).
 
 The worked analyses in :doc:`/workflows/index` explain the physics and choices
 behind individual applications.
