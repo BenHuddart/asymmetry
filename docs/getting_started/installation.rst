@@ -13,8 +13,8 @@ Download the **Windows x64** installer or **macOS Apple Silicon** disk image
 from `GitHub Releases <https://github.com/BenHuddart/asymmetry/releases/latest>`__.
 These applications include Python, GUI dependencies, and their HDF4 runtime.
 Open **Asymmetry** from the Windows Start menu; on macOS, drag it to
-**Applications** and launch it there. Linux and Intel Mac users can use a
-Python installation.
+**Applications** and launch it there. The macOS desktop app requires macOS 14
+or later. Linux and Intel Mac users can use a Python installation.
 
 The desktop download does not install the ``asymmetry`` CLI on ``PATH``.
 For scripting or an AI coding agent, use the Python or pipx route below.
@@ -82,7 +82,8 @@ Optional dependencies
 ~~~~~~~~~~~~~~~~~~~~~
 
 Extras can be combined inside the quoted brackets. ``gui`` installs the interface
-only; choose the readers that your acquisitions need.
+only; choose the readers that your acquisitions need. On macOS, the GUI extra
+requires macOS 14 or later.
 
 .. list-table:: Installation extras
    :class: installation-extras
@@ -97,7 +98,7 @@ only; choose the readers that your acquisitions need.
      - GUI, readers, headless plots, and GLE support
    * - ``gui``
      - Desktop interface
-     - PySide6 and Matplotlib
+     - PySide6 (6.12.1 on macOS) and Matplotlib
    * - ``agent``
      - Headless plots and HDF5 loading
      - Matplotlib and h5py

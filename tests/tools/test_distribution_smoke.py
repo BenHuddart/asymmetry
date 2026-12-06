@@ -73,6 +73,26 @@ def test_supported_minimum_matches_required_enum_api() -> None:
     assert config["tool"]["ruff"]["target-version"] == "py311"
 
 
+@pytest.mark.parametrize(
+    ("platform", "specifier"),
+    [("darwin", "==6.12.1"), ("linux", ">=6.5,<6.11"), ("win32", ">=6.5,<6.11")],
+)
+def test_gui_requirements_agree_with_install_constraints(platform: str, specifier: str) -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    for entries in (
+        project["optional-dependencies"]["gui"],
+        (ROOT / "constraints.txt").read_text().splitlines(),
+        (ROOT / "docs/requirements.txt").read_text().splitlines(),
+    ):
+        pyside = [Requirement(entry) for entry in entries if entry.lower().startswith("pyside6")]
+        active = [
+            req.specifier
+            for req in pyside
+            if req.marker is None or req.marker.evaluate({"sys_platform": platform})
+        ]
+        assert active == [SpecifierSet(specifier)]
+
+
 @pytest.fixture
 def artifact(tmp_path: Path) -> tuple[Path, Path, Path]:
     """An independently authored tiny distribution with the actual resource layout."""
