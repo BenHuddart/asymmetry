@@ -97,10 +97,12 @@ settings out to whichever runs happen to be checked:
 * **Corrections column** — four collapsible cards whose headers show the live
   status summary:
 
-  * **Deadtime** — inline controls for Off / From file / Manual / Estimated
-    modes, per-detector table, **Estimate**, **Fill all**, and **Cal**.
-  * **Background** — inline controls for None / Fixed / Range average / Tail
-    fit / Reference run, with **Edit intervals…** and **Choose run…**.
+  * **Deadtime** — inline controls for **Off** / **From file** / **Manual** /
+    **Estimate from run** modes, per-detector table, **Estimate**, **Fill all**,
+    and **Cal**.
+  * **Background** — inline controls for **None** / **Range average** /
+    **Tail fit (late-time)** / **Background run…** / **Fixed values**, with
+    **Edit intervals…** and **Choose run…**.
   * **α (detector balance)** — **TF calibration fit** is the fresh explicit
     default. **Estimate calibration** compares four count envelopes and
     displays the selected model. **Calibrate β** is available only for TF in a
@@ -167,31 +169,36 @@ group), and click **Apply Grouping** to return to the Grouping window before
 calibrating :math:`\alpha`. See :doc:`detector_grouping` for the instrument
 schematics, group table, and per-format grouping rules.
 
-Worked example: MuSR silver calibration
+Worked example: EMU silver calibration
 ---------------------------------------
 
 A standard calibration uses a transverse-field run on a silver sample to fix
-:math:`\alpha` for the experiment. Here we use the 64-detector ISIS MuSR run
-``MUSR00044989`` (channels 1–32 Backward, 33–64 Forward; for the separate
-96-detector EMU teaching datasets, see :doc:`/workflows/calibration_grouping_emu`).
+:math:`\alpha` for the experiment. Here we use the 96-detector ISIS EMU 100 G
+transverse-field silver run ``EMU00018854`` (Forward channels 1–48, Backward
+channels 49–96; see :doc:`/workflows/calibration_grouping_emu` for the full
+teaching walkthrough, including the separate 64-detector MuSR grouping run
+``MUSR00044989``).
 
-#. **Load the calibration run** (``MUSR00044989.nxs``) and select it in the
+#. **Load the TF calibration run** (``EMU00018854.nxs``) and select it in the
    Data Browser.
 #. **Open the Grouping window** from the toolbar (or **Analysis → Grouping…**)
-   and confirm the MuSR profile uses the **Longitudinal** preset (Forward
-   channels 33–64, Backward channels 1–32).
+   and confirm the EMU profile uses the **Longitudinal** preset (Forward
+   channels 1–48, Backward channels 49–96).
 #. **Expand the α (detector balance) card** in **Corrections**. Select run
-   **44989** in **Calibration run**, choose **TF calibration fit** (or the
-   quick **Diamagnetic** method), and click **Estimate calibration**. For this
-   MuSR run it returns :math:`\alpha \approx 1.103` — the value that balances
-   the forward and backward precession signals about zero (trust the fit for
-   your own sample and geometry, not a fixed number). The live preview shows
-   the precession becoming symmetric about zero as :math:`\alpha` updates.
+   **18854** in **Calibration run** (pre-selected automatically because its
+   recorded transverse field sits in the weak-TF window). For this quick
+   cross-check choose **Diamagnetic** and click **Estimate calibration**
+   (**TF calibration fit** is the fresh explicit default and a different
+   estimator). With the good-bin window 21–1999, **Diamagnetic** returns
+   :math:`\alpha = 0.88487` — the value that balances the forward and backward
+   precession signals about zero (trust the fit for your own sample and
+   geometry, not a fixed number). The live preview shows the precession
+   becoming symmetric about zero as :math:`\alpha` updates.
 #. **Click Apply.** The **Log** records the profile name and how many runs it
    reached, and the **F-B asymmetry** view now oscillates symmetrically about
    zero.
 
-Loading additional MuSR runs from the same experiment into the project assigns
+Loading additional EMU runs from the same experiment into the project assigns
 them to that default profile automatically — carrying the grouping,
 forward/backward pair, and :math:`\alpha` across the whole series (see the next
 section).
@@ -260,9 +267,10 @@ pieces live in a few modules; this section is the map.
    explicit — which only holds when the forward and backward groups
    are already perfectly balanced. On MUSR, EMU, and the PSI spectrometers it
    is not, so any *quantitative* asymmetry needs an explicit :math:`\alpha`
-   estimate and a recompute. (For reference, the MUSR ``MUSR00044989``
-   calibration groups detectors **1–32 as Back** and **33–64 as Fwd**, giving
-   :math:`\alpha \approx 1.103`.)
+   estimate and a recompute. (For reference, the 100 G TF silver run
+   ``EMU00018854`` groups detectors **1–48 as Forward** and **49–96 as
+   Backward**, giving :math:`\alpha = 0.88487` with **Diamagnetic** over good
+   bins 21–1999.)
 
 Where each function lives
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

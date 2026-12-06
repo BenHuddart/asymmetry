@@ -267,8 +267,10 @@ Right-click any dataset row to access options:
 * **Co-add Selected** (appears when 2+ datasets selected): Pool corrected detector
   counts from the selected datasets into one combined dataset (see
   :doc:`run_arithmetic`)
-* **Subtract Selected (signed)…** (appears when 2+ datasets selected): Subtract
-  each subsequent selected run from the first at unit weight in count space
+* **Subtract Selected (signed)…** (appears when 2+ datasets selected): Open
+  the **Subtract Selected Runs** dialog (listing the selected runs sorted by
+  run number) and subtract every other selected run from the run you choose in
+  **Sample (positive) run:** at unit weight in count space
 * **Subtract Reference Run…**: Subtract a reference run with automatic exposure
   scaling
 * **Separate Combined** (appears when a combined dataset is selected): Break

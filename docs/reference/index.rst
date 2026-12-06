@@ -61,9 +61,12 @@ graphical interface where the feature lives.
    * - Locate or override time-zero (t0)
      - :doc:`data_reduction/t0_search`
      - Grouping window → Find t0
-   * - Subtract a background (flat count rate, reference run, or spectral baseline)
+   * - Subtract a pre-reduction count background (flat rate or reference run)
      - :doc:`data_reduction/backgrounds`, :doc:`data_reduction/background_ladder`
      - Grouping window → Background
+   * - Subtract a post-FFT spectral baseline pedestal (display only)
+     - :doc:`frequency_finishers`, :doc:`data_reduction/background_ladder`
+     - Fourier panel → Baseline offset:
    * - Correct detector counts for deadtime
      - :doc:`data_reduction/deadtime`
      - Grouping window → Deadtime

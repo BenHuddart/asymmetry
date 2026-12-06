@@ -82,14 +82,18 @@ Representations
 ---------------
 
 Most μSR experiments examine the same measurement in more than one physical
-view: as a forward–backward time-domain asymmetry, as individual detector-group
-count traces, as an integrated asymmetry across a field scan, or as a frequency
-or internal-field spectrum (FFT or maximum entropy). In Asymmetry each of these
-physical views is called a **representation**. Representations are first-class
-— a fit, its parameters, and any resulting trend all belong to the
+view: as a forward–backward time-domain asymmetry (**F-B asymmetry**), as
+individual detector-group traces (**Individual groups**), or as a frequency
+or internal-field spectrum (**FFT** or **MaxEnt**). In Asymmetry each of these
+distinct analysis domains is called a **representation**. Representations are
+first-class — a fit, its parameters, and any resulting trend all belong to the
 representation they were made in, and switching representation switches the
-analysis that goes with it. The **Parameters** dock, for example, shows the
-series for whichever representation is active.
+analysis that goes with it (for example, fits and trends made in **FFT** stay
+separate from those made in **F-B asymmetry** or **MaxEnt**). Some workspace
+views share an underlying representation: **Integral scan** integrates the
+forward–backward asymmetry and shares the **F-B asymmetry** representation,
+while the diagnostic **Raw counts** view shares **Individual groups**. The
+**Parameters** dock shows the series for whichever representation is active.
 
 Fits, models, and components
 ----------------------------
