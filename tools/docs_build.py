@@ -23,7 +23,9 @@ INTERNAL_WIMDA_IDENTIFIERS: tuple[str, ...] = (
     "RatioButtonClick",
     "SetBgButtonClick",
     "Chi2UpdateClick",
+    "Rgoodfit",
     "MusrFun",
+    "rotfreq",
     "fgFB",
     "itPrevious",
     "FreqDiff1exact",
@@ -39,6 +41,44 @@ INTERNAL_WIMDA_IDENTIFIERS: tuple[str, ...] = (
 )
 _INTERNAL_WIMDA_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(name) for name in INTERNAL_WIMDA_IDENTIFIERS) + r")\b"
+)
+_BLOCK_BOUNDARY_TAGS = frozenset(
+    {
+        "article",
+        "aside",
+        "blockquote",
+        "br",
+        "dd",
+        "div",
+        "dl",
+        "dt",
+        "figcaption",
+        "figure",
+        "footer",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "header",
+        "hr",
+        "li",
+        "main",
+        "nav",
+        "ol",
+        "p",
+        "pre",
+        "section",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "tr",
+        "ul",
+    }
 )
 
 # Anchors pinned by tools/docs_browser.mjs apiMathCases.
@@ -106,6 +146,7 @@ class _ApiHtmlAudit(HTMLParser):
         self.wimda_identifiers: set[str] = set()
 
         self._skip_text_depth = 0
+        self._text_chunks: list[str] = []
 
         self._root_headings: set[str] = set()
         self._section_stack: list[dict[str, object]] = []
@@ -122,6 +163,18 @@ class _ApiHtmlAudit(HTMLParser):
         self._param_name_depth = 0
         self._param_pre_depth = 0
 
+    def _flush_text(self) -> None:
+        if not self._text_chunks:
+            return
+        block = "".join(self._text_chunks)
+        self._text_chunks.clear()
+        for match in _INTERNAL_WIMDA_RE.finditer(block):
+            self.wimda_identifiers.add(match.group(0))
+
+    def close(self) -> None:
+        super().close()
+        self._flush_text()
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attr_map = dict(attrs)
         elem_id = attr_map.get("id")
@@ -130,7 +183,10 @@ class _ApiHtmlAudit(HTMLParser):
         classes = set((attr_map.get("class") or "").split())
 
         if tag in ("script", "style"):
+            self._flush_text()
             self._skip_text_depth += 1
+        elif tag in _BLOCK_BOUNDARY_TAGS:
+            self._flush_text()
 
         if tag == "section":
             if elem_id:
@@ -175,6 +231,8 @@ class _ApiHtmlAudit(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style") and self._skip_text_depth:
             self._skip_text_depth -= 1
+        elif tag in _BLOCK_BOUNDARY_TAGS:
+            self._flush_text()
         if tag == "section" and self._section_stack:
             self._section_stack.pop()
         elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self._heading_depth:
@@ -226,8 +284,7 @@ class _ApiHtmlAudit(HTMLParser):
         if self._param_pre_depth and data.startswith("_"):
             self.private_params.append(data)
         if not self._skip_text_depth:
-            for match in _INTERNAL_WIMDA_RE.finditer(data):
-                self.wimda_identifiers.add(match.group(0))
+            self._text_chunks.append(data)
 
 
 def api_html_defects(

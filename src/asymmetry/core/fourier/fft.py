@@ -600,7 +600,9 @@ def fft_complex_asymmetry(
         :class:`~asymmetry.core.fourier.apodisation.ApodisationEarlySignalWarning`
         when they erase a front-loaded signal).
     padding_factor : int, optional
-        Zero-pad length multiplier (transform length ``padding_factor * N``).
+        Zero-pad length multiplier (transform length
+        ``max(padding_factor, 1) * N``, where ``N`` is the number of retained
+        samples after cropping).
     t_min, t_max : float or None, optional
         Inclusive time crop bounds in μs before transforming.
     phase_degrees : float, optional
@@ -618,8 +620,12 @@ def fft_complex_asymmetry(
         If ``True``, divide signal and error by the error-weighted mean before
         averaging and FFT (see :func:`prepare_fft_time_signal`).
     amplitude_calibration : bool, optional
-        If ``True``, multiply the complex spectrum by ``100 · 2 / Σw`` so an
-        isolated undamped fractional cosine peak reads ``100·A`` (``%``).
+        If ``True``, multiply the complex spectrum by ``100 · 2 / Σw``
+        (``Σw`` the unpadded window sum). Targets a sampled peak height of
+        ``100·A`` (``%``) for a resolved, isolated undamped fractional line
+        away from DC and Nyquist, assuming the input is already fractional or
+        was normalised via ``fractional=True``; off-grid peaks, damping,
+        finite-window level estimates, and padding can alter sampled maxima.
     diagnostics : dict or None, optional
         Optional mutable dict populated with ``window_sum``,
         ``fractional_baseline``, ``fractional_applied``, and
@@ -631,8 +637,9 @@ def fft_complex_asymmetry(
     Returns
     -------
     frequencies : numpy.ndarray
-        1D float64 frequency axis of shape ``(M,)`` in MHz
-        (``M = padding_factor * N // 2 + 1``).
+        1D float64 frequency axis of shape ``(M,)`` in MHz, where
+        ``M = max(padding_factor, 1) * N // 2 + 1`` and ``N`` is the number of
+        retained samples after cropping.
     spectrum : numpy.ndarray
         1D complex128 phase-rotated spectrum of shape ``(M,)``.
 
@@ -850,7 +857,9 @@ def fft_asymmetry(
     window : str, optional
         Apodisation window name (see :func:`fft_complex_asymmetry`).
     padding_factor : int, optional
-        Zero-pad length multiplier (transform length ``padding_factor * N``).
+        Zero-pad length multiplier (transform length
+        ``max(padding_factor, 1) * N``, where ``N`` is the number of retained
+        samples after cropping).
     t_min, t_max : float or None, optional
         Inclusive time crop bounds in μs.
     phase_degrees : float, optional
@@ -866,14 +875,17 @@ def fft_asymmetry(
     fractional : bool, optional
         Divide by error-weighted baseline before FFT.
     amplitude_calibration : bool, optional
-        Apply ``100 · 2 / Σw`` coherent-gain scaling.
+        Apply ``100 · 2 / Σw`` coherent-gain scaling (see
+        :func:`fft_complex_asymmetry` for fractional-input and peak-height
+        assumptions).
     detrend : int, callable, or None, optional
         Polynomial order (``0``–``3``) or ``f(time) -> baseline`` callable.
 
     Returns
     -------
     frequencies : numpy.ndarray
-        1D float64 frequency axis of shape ``(M,)`` in MHz.
+        1D float64 frequency axis of shape ``(M,)`` in MHz
+        (``M = max(padding_factor, 1) * N // 2 + 1`` for ``N`` retained samples).
     real_part : numpy.ndarray
         1D float64 real spectral channel of shape ``(M,)``.
     magnitude : numpy.ndarray

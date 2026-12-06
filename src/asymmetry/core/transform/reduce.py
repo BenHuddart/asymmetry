@@ -99,7 +99,8 @@ class GroupedAsymmetryReduction:
     effective_alpha : float or None
         Resolved detector-balance α when estimated automatically, else ``None``.
     counting_noise : CountingNoise or None
-        Propagated counting-noise covariance on the percent scale, if tracked.
+        Propagated counting-noise model (covariance in ``%²``, standard errors
+        in ``%``), if tracked.
     effective_recipe : EffectiveReductionRecipe or None
         Canonical reduction provenance recipe.
     computation_revision : str or None
@@ -709,7 +710,8 @@ class PeriodAsymmetryReduction:
     effective_alpha : float or None
         Resolved α when estimated automatically, else ``None``.
     counting_noise : CountingNoise or None
-        Propagated counting-noise covariance in ``%``, if tracked.
+        Propagated counting-noise model (covariance in ``%²``, standard errors
+        in ``%``), if tracked.
     effective_recipe : EffectiveReductionRecipe or None
         Canonical period-reduction provenance recipe.
     computation_revision : str or None

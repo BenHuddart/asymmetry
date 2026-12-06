@@ -831,7 +831,9 @@ def fit_grouped_series(
     block_separable : bool, optional
         Enable alternating block minimisation for large mixed ``"global"`` fits.
     profile_shared_errors : bool, optional
-        Compute profiled marginal uncertainties on shared parameters in block mode.
+        Request profiled marginal uncertainties on shared parameters in block
+        mode. Block-mode errors are conditional on fitted locals by default,
+        and the solver falls back to those conditional errors if profiling fails.
 
     Returns
     -------

@@ -286,11 +286,14 @@ class MuonDataset:
         1D float64 array of shape ``(N,)`` with time-bin centres in μs (or
         frequency axis values in MHz for frequency-domain datasets).
     asymmetry : numpy.ndarray
-        1D float64 array of shape ``(N,)`` with asymmetry values on the
-        percent scale (``%``).
+        1D float64 array of shape ``(N,)`` storing time-domain asymmetry on
+        the percent scale (``%``); for frequency-domain datasets, stores
+        spectral values in the selected channel's units (for example ``°`` for
+        phase, ``%²`` for power, or ``MHz⁻¹`` for unit-area density).
     error : numpy.ndarray
-        1D float64 array of shape ``(N,)`` with 1σ uncertainties on the
-        percent scale (``%``).
+        1D float64 array of shape ``(N,)`` storing 1σ uncertainties on the
+        percent scale (``%``) for time-domain datasets, or in the selected
+        spectral channel's units for frequency-domain datasets.
     metadata : dict of str to Any, optional
         Run and reduction metadata (for example ``temperature`` in K,
         ``field`` in G, ``run_number``, ``run_label``).

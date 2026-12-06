@@ -485,7 +485,8 @@ def fit_fb_alpha(
     -------
     GroupedTimeDomainFitResult
         Joint count-domain solution with per-bank ``group_results`` (counts/bin),
-        ``shared_parameters``, and full covariance on ``joint_fit``.
+        ``shared_parameters``, and ``joint_fit`` carrying free-parameter
+        covariance when available (see ``JointCountFit.uncertainty_status``).
     """
     groups = build_count_groups(
         dataset,
