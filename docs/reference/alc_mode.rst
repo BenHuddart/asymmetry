@@ -539,12 +539,106 @@ RF contrast with known frequency the existing choice is ``--model RFResonanceMuP
 --fix nu_RF=<MHz>``. Loading, inspection and explicit model choices remain
 available without automatic geometry relabelling or a facility restriction.
 
-References
-~~~~~~~~~~
+.. _alc-model-equations:
 
-1. S\. R. Kreitzman *et al.*, Phys. Rev. Lett. **56**, 181 (1986).
-2. R\. F. Kiefl *et al.*, Phys. Rev. A **34**, 681 (1986).
-3. S\. F. J. Cox, J. Phys. C: Solid State Phys. **20**, 3187 (1987).
+Field-scan model equations
+--------------------------
+
+All five specialist field-scan components take the swept magnetic field
+:math:`B` in **gauss** (G) as their independent variable and return values in
+the asymmetry scale of the fitted scan (dimensionless fraction in the core API
+and CLI; percent in the GUI; see :doc:`asymmetry_units`).
+
+* **``GaussianLCR``** (centred Gaussian resonance [Kreitzman1986]_):
+
+  .. math::
+
+     y(B) = f\,\exp\!\left(-\frac{(B - B_0)^2}{2 B_{\mathrm{wid}}^2}\right)
+
+  with signed amplitude ``f`` (negative for a dip), resonance centre ``B0`` (G),
+  and Gaussian standard deviation ``Bwid`` (G;
+  :math:`\mathrm{FWHM} = 2\sqrt{2\ln 2}\,B_{\mathrm{wid}} \approx 2.3548\,B_{\mathrm{wid}}`).
+
+* **``LorentzianLCR``** (centred Lorentzian resonance [Kreitzman1986]_ [Kiefl1986]_):
+
+  .. math::
+
+     y(B) = \frac{f}{1 + \left((B - B_0)/B_{\mathrm{wid}}\right)^2}
+
+  with signed amplitude ``f``, resonance centre ``B0`` (G), and half width at
+  half maximum ``Bwid`` (G; :math:`\mathrm{FWHM} = 2\,B_{\mathrm{wid}}`).
+
+* **``LorentzianLCRPair``** (differential Green − Red Lorentzian pair [Kreitzman1986]_):
+
+  .. math::
+
+     y(B) = f\left[
+       \frac{1}{1 + \left((B - B_0)/B_{\mathrm{wid}}\right)^2}
+       - \frac{1}{1 + \left((B - B_0 - \Delta B)/B_{\mathrm{wid}}\right)^2}
+     \right]
+
+  with ``f``, ``B0`` (G), HWHM ``Bwid`` (G), and signed field step
+  ``dB`` (:math:`\Delta B = B_{\mathrm{green}} - B_{\mathrm{red}}`, in G).
+
+* **``MuRepolarisation``** (time-averaged isotropic longitudinal repolarisation [Patterson1988]_ [Cox1987]_):
+
+  .. math::
+
+     y(B) = a_{\mathrm{Mu}}\,\frac{\tfrac{1}{2} + (B/B_0)^2}{1 + (B/B_0)^2} + a_{\mathrm{Dia}},
+     \qquad
+     B_0 = \frac{2\pi A_{\mathrm{hf}}}{\gamma_e + \gamma_\mu}
+         = \frac{A_{\mathrm{hf}}}{g_e + g_\mu}
+
+  with muonium amplitude ``a_Mu``, diamagnetic baseline ``a_Dia``, and
+  isotropic cyclic hyperfine coupling ``A_hf`` in **MHz** (default vacuum value
+  |muonium_vacuum_hyperfine_mhz| MHz [Liu1999]_; :math:`g_i = \gamma_i/(2\pi)`
+  in MHz/G from :mod:`asymmetry.core.utils.constants`).
+
+* **``RFResonanceMuP``** (exact-diagonalisation RF-μSR double dip for a
+  muon–electron–proton radical [McKenzie2013]_):
+
+  .. math::
+
+     \frac{\hat{\mathcal{H}}}{h} =
+       A_\mu\,\mathbf{S}_e \cdot \mathbf{S}_\mu
+       + A_p\,\mathbf{S}_e \cdot \mathbf{S}_p
+       + \bigl(g_e S_{ez} - g_\mu S_{\mu z} - g_p S_{pz}\bigr) B
+
+  in cyclic MHz (with :math:`B` in G, signed isotropic contact couplings
+  ``A_mu`` and ``A_p`` in cyclic MHz, and :math:`g_i = \gamma_i/(2\pi)` in
+  MHz/G). Exact diagonalisation of this :math:`8\times 8` Hamiltonian gives
+  ascending eigenvalues :math:`E_1 \le \dots \le E_8` (one-based) and the two
+  transition branches :math:`f_1(B) = E_7(B) - E_5(B)` and
+  :math:`f_2(B) = E_8(B) - E_6(B)`. Each resonance field :math:`B_i` is the
+  lowest ascending root of :math:`f_i(B_i; A_\mu, A_p) = \nu_{\mathrm{RF}}` on
+  :math:`[1, 2000]` G (with applied cyclic RF frequency ``nu_RF`` in MHz held
+  fixed; an unbracketed branch contributes zero), feeding two Lorentzians on a
+  flat baseline ``BG``:
+
+  .. math::
+
+     y(B) = \mathrm{BG}
+          + \mathrm{ampl}_1\,\frac{\mathrm{wid}_1^2}{\mathrm{wid}_1^2 + (B - B_1)^2}
+          + \mathrm{ampl}_2\,\frac{\mathrm{wid}_2^2}{\mathrm{wid}_2^2 + (B - B_2)^2}
+
+  with signed Lorentzian heights ``ampl1``, ``ampl2`` (negative for dips) and
+  HWHMs ``wid1``, ``wid2`` in G.
+
+.. _alc-isotope-reduced-coupling:
+
+.. warning::
+
+   **Raw muon coupling** :math:`A_\mu` **versus isotope-reduced**
+   :math:`A'_\mu`\ **.** ``RFResonanceMuP`` (and the ALC :math:`\Delta_1`
+   relation :math:`B_{\mathrm{res}} = \pi |A_\mu|(\gamma_\mu^{-1} - \gamma_e^{-1})`)
+   work in the **raw** muon hyperfine coupling :math:`A_\mu` (cyclic MHz).
+   Radical-chemistry papers frequently tabulate the **isotope-reduced**
+   coupling :math:`A'_\mu = (\gamma_p/\gamma_\mu)\,A_\mu \approx`
+   |proton_over_muon_gamma_4dp| :math:`A_\mu` so it can be compared directly
+   with EPR proton couplings :math:`A_p` [Roduner1988]_. Multiply a published
+   :math:`A'_\mu` by :math:`\gamma_\mu/\gamma_p \approx`
+   |muon_over_proton_gamma_4dp| before seeding ``A_mu`` or predicting an ALC
+   resonance field (see :ref:`convention-traps`).
 
 Repolarisation: a complementary route through parameter trending
 ----------------------------------------------------------------
@@ -771,26 +865,6 @@ Common pitfalls
   dragging a handle marks the fit stale on purpose; press **Fit baseline** (and
   then **Fit peaks**) again.
 
-References
-----------
-
-.. [Murphy1985] K\. M. Murphy and R. H. Topel, J. Bus. Econ. Stat. **3**, 370 (1985),
-   https://doi.org/10.1080/07350015.1985.10509471.
-.. [Stefanski2002] L\. A. Stefanski and D. D. Boos, Am. Stat. **56**, 29 (2002),
-   https://doi.org/10.1198/000313002753631330.
-
-* F\. L. Pratt, Physica B **289–290**, 710 (2000).
-* `WiMDA original manual, version 1.2 (2005), Sec. 11.1
-  <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`_, time-window LCR scans
-  (WiMDA 1.326 overview: `shadow.nd.rl.ac.uk/wimda/ <https://shadow.nd.rl.ac.uk/wimda/>`_).
-* Mantid 6.16.1, `PlotAsymmetryByLogValue v1
-  <https://docs.mantidproject.org/v6.16.1/algorithms/PlotAsymmetryByLogValue-v1.html>`_
-  and `Fit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`_.
-* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
-  musrfit 1.12.1 (executed build);
-  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (edition V1.10.0).
-
 Compared with other programs
 ----------------------------
 
@@ -851,3 +925,42 @@ bounds select whole bins by native centres in µs; omitted bounds use the good-b
 window. Core scan values/errors are fractions; the GUI displays and saves scan
 values in percent. Red and Green labels alone do not identify the RF acquisition
 conditions.
+
+References
+----------
+
+.. [Kreitzman1986] S\. R. Kreitzman *et al.*, Phys. Rev. Lett. **56**, 181 (1986).
+
+.. [Kiefl1986] R\. F. Kiefl *et al.*, Phys. Rev. A **34**, 681 (1986).
+
+.. [Cox1987] S\. F. J. Cox, J. Phys. C: Solid State Phys. **20**, 3187 (1987).
+
+.. [Patterson1988] B\. D. Patterson, Rev. Mod. Phys. **60**, 69 (1988).
+
+.. [Roduner1988] E\. Roduner, *The Positive Muon as a Probe in Free Radical
+   Chemistry*, Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
+
+.. [Liu1999] W\. Liu *et al.*, Phys. Rev. Lett. **82**, 711 (1999).
+
+.. [McKenzie2013] I\. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and
+   I\. M. Tucker, J. Phys. Chem. B **117**, 13614 (2013).
+
+.. [Murphy1985] K\. M. Murphy and R. H. Topel, J. Bus. Econ. Stat. **3**, 370 (1985),
+   https://doi.org/10.1080/07350015.1985.10509471.
+
+.. [Stefanski2002] L\. A. Stefanski and D. D. Boos, Am. Stat. **56**, 29 (2002),
+   https://doi.org/10.1198/000313002753631330.
+
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000).
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+- `WiMDA original manual, version 1.2 (2005), Sec. 11.1
+  <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`_, time-window LCR scans
+  (WiMDA 1.326 overview: `shadow.nd.rl.ac.uk/wimda/ <https://shadow.nd.rl.ac.uk/wimda/>`_).
+- Mantid 6.16.1, `PlotAsymmetryByLogValue v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/PlotAsymmetryByLogValue-v1.html>`_
+  and `Fit v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`_.

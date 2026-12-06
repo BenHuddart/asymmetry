@@ -84,6 +84,25 @@ when field dynamics are required by the data. Common composites are
 modulates the static recovery. A standalone ``StaticGKT_ZF`` model is
 available in the ``MODELS`` registry.
 
+.. _kt-van-vleck-trap:
+
+.. warning::
+
+   **ZF Δ versus TF Gaussian width: Hayano's √5 nuclear Van Vleck ratio ("5 effect").**
+   When comparing a zero-field ``StaticGKT_ZF`` width :math:`\Delta_{\mathrm{ZF}}`
+   against a high-TF nuclear-dipolar ``Gaussian`` width
+   :math:`\sigma_G^{\mathrm{TF}}` (:math:`e^{-(\sigma_G^{\mathrm{TF}} t)^2}`),
+   high-field truncation of the non-secular nuclear dipolar terms (factor
+   :math:`5/2`) combines with the two-component versus one-component ZF/TF
+   geometry (factor :math:`2`) to give
+   :math:`\Delta_{\mathrm{ZF}}/\sigma_G^{\mathrm{TF}} = \sqrt{5} \approx 2.236`
+   (:math:`\Delta_{\mathrm{ZF}}/\sigma_2^{\mathrm{TF}} = \sqrt{5/2} \approx 1.581`
+   against a :math:`e^{-\sigma_2^2 t^2/2}` TF width such as ``musrfit``
+   ``simpleGss``; Hayano *et al.*, Phys. Rev. B **20**, 850 (1979)). For an
+   untruncated isotropic classical field, only the geometric factor remains
+   (:math:`\Delta_{\mathrm{ZF}} = \sigma_2^{\mathrm{TF}} = \sqrt{2}\,\sigma_G^{\mathrm{TF}}`;
+   see :ref:`convention-traps`).
+
 **References**
 
 - R\. Kubo and T. Toyabe, in *Magnetic Resonance and Relaxation*, edited by
@@ -245,6 +264,20 @@ Name       Symbol           Unit   Description
 ``B_L``    :math:`B_L`      G      Applied longitudinal field.
 =========  ===============  =====  ===========================================
 
+.. _kt-nu-units-trap:
+
+.. warning::
+
+   **``nu`` is 1/τ_c in μs⁻¹, whereas ``Redfield`` ``nu`` is cyclic MHz.**
+   Both ``DynamicGaussianKT`` and ``DynamicLorentzianKT`` (and ``Abragam``,
+   ``Keren``, ``DynamicFmuF``) define ``nu`` as an inverse correlation time
+   :math:`\nu = 1/\tau_c` in μs⁻¹. The parameter-trending ``Redfield`` model
+   (:ref:`derived-redfield-convention`) instead stores a cyclic frequency scale
+   ``nu`` in MHz for every exponent ``m``; for :math:`m = 2`, the
+   exponential-correlation relation is :math:`1/\tau_c = 2\pi\nu` (a factor of
+   :math:`2\pi`), whereas other ``m`` values are empirical (see
+   :ref:`convention-traps`).
+
 For an explicitly chosen approximation in the fast/intermediate regime,
 consider :ref:`fit-keren`; it is a different function and does not inherit
 the full renewal model's numerical target. A standalone ``DynamicGaussianKT``
@@ -309,6 +342,23 @@ ratios and near coincident poles, without a fast-fluctuation crossover. Unlike
 the Gaussian case there is no motional narrowing — a Lorentzian distribution
 has no second moment — and the closed form shows the relaxation rate
 saturating at :math:`4a_L/3` for :math:`\nu \gg a_L`.
+
+.. _dlkt-uemura-trap:
+
+.. warning::
+
+   **Strong-collision ``DynamicLorentzianKT`` does not yield Uemura's √t
+   dilute spin-glass relaxation.** In the fast-fluctuation limit
+   (:math:`\nu \gg a_L`), strong-collision ``DynamicLorentzianKT`` saturates at
+   the simple exponential :math:`\exp(-\tfrac{4}{3}a_L t)`, independent of
+   :math:`\nu`. By contrast, in a dilute spin glass above :math:`T_g` where
+   each muon experiences its own locally motionally narrowed Gaussian rate
+   :math:`2\Delta_i^2/\nu` averaged over the dilute spatial distribution,
+   Uemura *et al.* (Phys. Rev. B **31**, 546 (1985)) obtain the
+   root-exponential :math:`G_z(t) = \exp(-\sqrt{\lambda_d t})` with
+   :math:`\lambda_d = 4 a_L^2 / \nu` — use ``StretchedExponential``
+   (:ref:`StretchedExponential √t note <stretched-exp-uemura-trap>`) with
+   :math:`\beta = 1/2` for that regime (see :ref:`convention-traps`).
 
 In a longitudinal field the static line shape is evaluated from a closed-form
 **spectral density**: writing the stochastic field average over the isotropic

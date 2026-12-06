@@ -1565,6 +1565,23 @@ motional-narrowing limit. The independent cosine-transform check establishes
 the parameter conversion; it does not validate Redfield theory outside that
 limit. Other :math:`m` values are empirical denominator exponents.
 
+.. _redfield-nu-units-trap:
+
+.. warning::
+
+   **``Redfield`` ``nu`` is a cyclic MHz frequency scale (1/τ_c = 2πν for
+   m = 2), unlike time-domain ``nu`` (μs⁻¹) and transport ``A`` (angular
+   μs⁻¹).**
+   Time-domain dynamic models (``DynamicGaussianKT``, ``DynamicLorentzianKT``,
+   ``Abragam``, ``Keren``, ``DynamicFmuF``) define ``nu`` directly as
+   :math:`1/\tau_c` in μs⁻¹, whereas ``Redfield`` uses a cyclic MHz frequency
+   scale (:math:`f_\mu / \nu`) for every exponent ``m`` — giving
+   :math:`1/\tau_c = 2\pi\nu` specifically for :math:`m = 2` (other ``m``
+   values are empirical). Conversely, ``DiffusionLF_*`` and ``BallisticLF_*``
+   (:ref:`transport coupling units <transport-coupling-units-trap>`) store
+   ``A`` as the angular coupling :math:`2\pi|A_{\mathrm{hf}}|` in μs⁻¹ rather
+   than cyclic MHz (see :ref:`convention-traps`).
+
 RF-μSR resonance (muon + electron + proton)
 -------------------------------------------
 

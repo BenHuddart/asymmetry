@@ -284,6 +284,17 @@ arithmetic and fraction groups. Component notation follows Blundell *et al.*
 catalogue, with the naming and parameter conventions, is
 :doc:`/reference/fit_functions/index`.
 
+.. _convention-traps:
+
+Literature and software convention traps
+----------------------------------------
+
+Seven recurring convention differences separate Asymmetry's interfaces from one
+another or from other μSR programs and primary papers. Each row summarises
+Asymmetry's rule and links to the owning warnings:
+
+.. include:: /_includes/convention_traps_table.rst
+
 Where the behaviour lives
 -------------------------
 
@@ -299,6 +310,17 @@ deadtime, background), :mod:`asymmetry.core.fitting` (models and engines),
 
 - R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and
   R\. Kubo, Phys. Rev. B **20**, 850 (1979).
+- Y\. J. Uemura, T. Yamazaki, D. R. Harshman, M. Senba, and E. J. Ansaldo,
+  Phys. Rev. B **31**, 546 (1985).
+- J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
+  Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
 - A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press,
   Oxford, 1961).
 - A\. Keren, Phys. Rev. B **50**, 10039 (1994).
+- M\. Tinkham, *Introduction to Superconductivity*, 2nd ed. (McGraw-Hill,
+  New York, 1996).
+- E\. H. Brandt, Phys. Rev. B **68**, 054506 (2003).
+- R\. Prozorov and R. W. Giannetta, Supercond. Sci. Technol. **19**, R41 (2006).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).

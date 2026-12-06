@@ -94,6 +94,27 @@ zero-field model, :math:`B_c=\Delta/\gamma_\mu` is the width of **one Cartesian
 component**, and :math:`\langle|\mathbf B|^2\rangle=3B_c^2`. See
 :ref:`gaussian-width-conventions` for the conventions across related models.
 
+.. _gaussian-sigma-convention-trap:
+
+.. warning::
+
+   **Factor of √2 versus ``musrfit`` ``simpleGss`` and Hayano's √5 ZF/TF
+   nuclear Van Vleck ratio ("5 effect").**
+   Asymmetry's ``Gaussian`` omits the :math:`1/2` in the exponent
+   (:math:`e^{-(\sigma t)^2}`), whereas ``musrfit`` ``simpleGss`` (and WiMDA
+   ``Gau2``) use :math:`e^{-\sigma_2^2 t^2/2}`, so
+   :math:`\sigma_2 = \sqrt{2}\,\sigma`. For **static nuclear dipolar** fields
+   in a polycrystal, truncating the non-secular dipolar terms in high
+   transverse field (a factor of :math:`5/2` per axis) together with the
+   two-component versus one-component ZF/TF geometry (a factor of :math:`2`)
+   gives Hayano's **"5 effect"** in the Van Vleck second-moment ratio
+   :math:`M_2^{\mathrm{ZF}}/M_2^{\mathrm{TF}} = 5` (Hayano *et al.*,
+   Phys. Rev. B **20**, 850 (1979)): in Asymmetry's parameters,
+   :math:`\Delta_{\mathrm{ZF}}/\sigma_G^{\mathrm{TF}} = \sqrt{5} \approx 2.236`
+   (:math:`\Delta_{\mathrm{ZF}}/\sigma_2^{\mathrm{TF}} = \sqrt{5/2} \approx 1.581`),
+   rather than the purely geometric :math:`\sqrt{2}` of an untruncated
+   isotropic classical field (see :ref:`convention-traps`).
+
 =========  ===============  =====  ===========================================
 Name       Symbol           Unit   Description
 =========  ===============  =====  ===========================================
@@ -143,6 +164,22 @@ to magnetic disorder or glassy dynamics requires additional physical evidence.
 The Gaussian envelope at :math:`\beta=2` has no zero-field Kubo–Toyabe dip or
 :math:`1/3` recovery; the transverse-field and zero-field responses remain
 distinct.
+
+.. _stretched-exp-uemura-trap:
+
+.. note::
+
+   **Dilute spin-glass √t relaxation (β = 1/2) versus ``DynamicLorentzianKT``.**
+   In a dilute spin glass above :math:`T_g`, spatial averaging of locally
+   motionally narrowed exponentials over dilute sites produces Uemura's
+   root-exponential form :math:`\exp(-\sqrt{\lambda_d t})` with
+   :math:`\lambda_d = 4 a_L^2 / \nu` (Uemura *et al.*, Phys. Rev. B **31**, 546
+   (1985)) — ``StretchedExponential`` with :math:`\beta = 1/2`. This is
+   physically distinct from the strong-collision ``DynamicLorentzianKT`` model
+   (:ref:`DynamicLorentzianKT warning <dlkt-uemura-trap>`), whose
+   fast-fluctuation limit saturates at the simple exponential
+   :math:`\exp(-\tfrac{4}{3}a_L t)` without motional narrowing (see
+   :ref:`convention-traps`).
 
 ==========  ===============  =====  ==========================================
 Name        Symbol           Unit   Description
@@ -200,6 +237,20 @@ Name       Symbol           Unit   Description
 ``Delta``  :math:`\Delta`   μs⁻¹   Static Gaussian field-distribution width.
 ``nu``     :math:`\nu`      μs⁻¹   Fluctuation (hop) rate.
 =========  ===============  =====  ===========================================
+
+.. _relaxation-nu-units-trap:
+
+.. note::
+
+   **Fluctuation rate ``nu`` is 1/τ_c in μs⁻¹, not cyclic MHz.**
+   Both ``Abragam`` and ``Keren`` (like the dynamic Kubo–Toyabe components)
+   take ``nu`` as an inverse correlation time :math:`\nu = 1/\tau_c` in μs⁻¹.
+   By contrast, the parameter-trending ``Redfield`` model
+   (:ref:`derived-redfield-convention`) stores a cyclic frequency scale ``nu``
+   in MHz for every exponent ``m``, with the exponential-correlation relation
+   :math:`1/\tau_c = 2\pi\nu` holding specifically for :math:`m = 2` (other
+   ``m`` values are empirical) — a factor of :math:`2\pi` when comparing rates
+   (see :ref:`convention-traps`).
 
 **References**
 

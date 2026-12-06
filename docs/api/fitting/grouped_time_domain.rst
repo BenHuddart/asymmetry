@@ -18,6 +18,8 @@ Grouped time-domain fitting
 
 .. autofunction:: asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain
 
+.. autofunction:: asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract
+
 .. autofunction:: asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract
 
 

@@ -214,8 +214,82 @@ nuclear quadrupole resonance frequency; conversion from other quadrupole
 conventions depends on their spin factors. The cited work supplies the
 dipolar/quadrupolar context, while the equation above specifies this variant.
 
+.. dropdown:: Closed-form eigenvalues and mixing weights
+
+   ``J_spin`` is rounded to the nearest positive half-integer
+   (:math:`2J = \max(\operatorname{round}(2 J_{\mathrm{spin}}), 1)`), and the
+   angular couplings are :math:`\omega_d = 2\pi f_{\mathrm{dip}}` and
+   :math:`\omega_q = 2\pi f_{\mathrm{quad}}` (rad/μs). Indexing the
+   :math:`2J + 2` Zeeman-conserving sectors by :math:`i = 0, 1, \dots, 2J + 1`
+   with :math:`m = -J + i` (where :math:`i = 1, \dots, 2J` are the mixed
+   :math:`2\times 2` blocks and :math:`i = 0, 2J + 1` are the stretched states),
+   define
+
+   .. math::
+
+      q_1(i) = (\omega_q + \omega_d)(2m - 1),
+      \qquad
+      q_2(i) = \omega_d\sqrt{\max\!\bigl(J(J+1) - m(m-1),\, 0\bigr)},
+
+   .. math::
+
+      q_3(i) = \omega_q(2m^2 - 2m + 1) + \omega_d,
+      \qquad
+      W_i = \sqrt{q_1(i)^2 + q_2(i)^2}.
+
+   The block eigenvalues (rad/μs) and signed mixing angles are
+
+   .. math::
+
+      \lambda_i^+ =
+      \begin{cases}
+        \tfrac{1}{2}\bigl(q_3(i) + W_i\bigr), & i < 2J + 1, \\
+        \omega_q J^2 - \omega_d J, & i = 2J + 1,
+      \end{cases}
+      \qquad
+      \lambda_i^- =
+      \begin{cases}
+        \tfrac{1}{2}\bigl(q_3(i) - W_i\bigr), & i > 0, \\
+        \omega_q J^2 - \omega_d J, & i = 0,
+      \end{cases}
+
+   .. math::
+
+      \cos(2\alpha_i) =
+      \begin{cases}
+        -q_1(i)/W_i, & W_i > 0, \\
+        0, & W_i = 0,
+      \end{cases}
+      \qquad
+      \cos^2\!\alpha_i = \frac{1 + \cos(2\alpha_i)}{2},
+      \qquad
+      \sin^2\!\alpha_i = 1 - \cos^2\!\alpha_i.
+
+   The unnormalised longitudinal and transverse polarisations are
+
+   .. math::
+
+      P_z(t) = 1 + \sum_{i=1}^{2J}\Bigl[
+        \cos^2(2\alpha_i)
+        + \sin^2(2\alpha_i)\cos\!\bigl((\lambda_i^+ - \lambda_i^-)t\bigr)
+      \Bigr],
+
+   .. math::
+
+      P_x(t) = \sum_{i=0}^{2J}\Bigl[
+        \cos^2\!\alpha_{i+1}\sin^2\!\alpha_i\cos\!\bigl((\lambda_{i+1}^+ - \lambda_i^+)t\bigr)
+        + \cos^2\!\alpha_{i+1}\cos^2\!\alpha_i\cos\!\bigl((\lambda_{i+1}^+ - \lambda_i^-)t\bigr)
+      \\
+        + \sin^2\!\alpha_{i+1}\sin^2\!\alpha_i\cos\!\bigl((\lambda_{i+1}^- - \lambda_i^+)t\bigr)
+        + \sin^2\!\alpha_{i+1}\cos^2\!\alpha_i\cos\!\bigl((\lambda_{i+1}^- - \lambda_i^-)t\bigr)
+      \Bigr],
+
+   giving the polycrystalline average
+   :math:`A(t) = A\,[P_z(t) + 2 P_x(t)] / [3(2J + 1)]`.
+
 **References**
 
+- P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
 - M\. Celio and P. F. Meier, Hyperfine Interact. **18**, 435 (1984).
 - O\. Hartmann, Phys. Rev. Lett. **39**, 832 (1977).
 
@@ -240,6 +314,27 @@ hosts; Brewer *et al.* extracted typical μ–F distances of about 1.17 Å
 (F–F separation ≈ 2.34–2.38 Å). Parameters: ``A`` (%), ``r_muF`` (Å). Do not
 use for inequivalent fluorines or bent geometries — use ``FmuF_General``.
 
+.. _fmuf-half-bond-warning:
+
+.. warning::
+
+   **All distance parameters are individual muon–fluorine distances; for a
+   symmetric linear F–μ–F pair, ``r_muF`` is the half-bond distance, not the
+   F–F separation 2 r_μF.** ``FmuF_Linear``, ``DynamicFmuF``, ``FmuF_Triangle``
+   (``r_muF``, ``r3``), ``MuF``, and ``FmuF_General`` (``r1``, ``r2``) all take
+   individual **muon–fluorine** distances (:math:`\approx 1.17` Å in ionic
+   fluorides). Specifically for a symmetric collinear F–μ–F pair
+   (``FmuF_Linear``, ``DynamicFmuF``, the linear pair in ``FmuF_Triangle``, or
+   equal-distance collinear ``FmuF_General`` with :math:`r_1 = r_2` and
+   :math:`\theta = 180^\circ`), ``r_muF`` is **half** of the F–F separation
+   :math:`2 r_{\mu\mathrm{F}} \approx 2.34` Å quoted alongside it in Brewer
+   *et al.* (Phys. Rev. B **33**, 7813 (1986)); because
+   :math:`\omega_d \propto r_{\mu\mathrm{F}}^{-3}`, entering the full F–F
+   separation shifts the dipolar frequency by a factor of **8**. (In bent or
+   asymmetric ``FmuF_General``, ``r1`` and ``r2`` are individual μ–F bond
+   distances with :math:`d_{\mathrm{FF}} = \sqrt{r_1^2 + r_2^2 - 2 r_1 r_2 \cos\theta}`,
+   and ``MuF`` has only one fluorine; see :ref:`convention-traps`.)
+
 **References**
 
 - J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
@@ -253,19 +348,51 @@ FmuF_General
 ------------
 
 For a bent or asymmetric two-fluorine geometry there is no compact closed
-form. The polarisation is computed numerically: the full three-spin dipolar
-Hamiltonian (including the F–F coupling) is diagonalised for each powder
-orientation and
+form. With the muon at the origin, the first fluorine is placed at
+:math:`\mathbf{r}_1 = (0, 0, r_1)` and the second at
+:math:`\mathbf{r}_2 = (r_2\sin\theta, 0, r_2\cos\theta)`, so the parameter
+``theta`` (:math:`\theta \in (0^\circ, 180^\circ]`, in **degrees**) is the
+F\ :sub:`1`–μ–F\ :sub:`2` **vertex bond angle at the muon**
+(:math:`\cos\theta = \hat{\mathbf{r}}_{\mu\mathrm{F}_1}\cdot\hat{\mathbf{r}}_{\mu\mathrm{F}_2}`;
+:math:`\theta = 180^\circ` is the collinear geometry, and the F–F separation is
+:math:`d_{\mathrm{FF}} = \sqrt{r_1^2 + r_2^2 - 2 r_1 r_2 \cos\theta}`).
+The full 8-dimensional three-spin dipolar Hamiltonian (including the F–F
+coupling) is diagonalised at each orientation of a fixed
+:math:`N_\beta \times N_\alpha \times N_\gamma = 8 \times 8 \times 6` (384-point)
+:math:`Z\!Y\!Z` Euler-angle quadrature grid,
 
 .. math::
 
-   D_z(t) = \frac{1}{N}\sum_{m,n}
-   \left|\langle m|\sigma_z^{\mu}|n\rangle\right|^2
-   \cos\left[(\omega_m-\omega_n)t\right]
+   R(\alpha, \beta, \gamma) = R_z(\alpha)\,R_y(\beta)\,R_z(\gamma),
+   \qquad
+   W_{jkl} = \frac{w_j}{2\,N_\alpha N_\gamma},
 
-is averaged over orientations (Gauss–Legendre × uniform Euler-angle
-quadrature); the geometry-dependent eigenspectrum is cached. This is the
-model for distorted two-fluorine stopping states such as the
+where :math:`\cos\beta_j` and :math:`w_j` (:math:`\sum_j w_j = 2`) are the
+:math:`N_\beta = 8` Gauss–Legendre nodes and weights on :math:`(-1, 1)`,
+:math:`\alpha_k = 2\pi k / 8` (:math:`k = 0, \dots, 7`), and
+:math:`\gamma_l = 2\pi l / 6` (:math:`l = 0, \dots, 5`). For each orientation
+:math:`\Omega_{jkl} = (\alpha_k, \beta_j, \gamma_l)`, the single-orientation
+polarisation is
+
+.. math::
+
+   P(\Omega; t) = \frac{1}{N}\sum_{m,n}
+   \left|\langle m(\Omega)|\sigma_z^{\mu}|n(\Omega)\rangle\right|^2
+   \cos\!\Bigl[\bigl(\omega_m(\Omega)-\omega_n(\Omega)\bigr)t\Bigr]
+
+(with :math:`N = 8` for three spins), and the powder-averaged polarisation is
+the weighted :math:`8 \times 8 \times 6` Euler quadrature sum
+
+.. math::
+
+   D_z(t) = \sum_{j=1}^{N_\beta}\sum_{k=0}^{N_\alpha - 1}\sum_{l=0}^{N_\gamma - 1}
+   W_{jkl}\,P(\Omega_{jkl}; t),
+
+with transition frequencies rounded to 10 decimal places and binned (weights
+normalised by their sum) before caching, then evaluated directly at the
+requested times. ``FmuF_Triangle`` uses the same :math:`8 \times 8 \times 6`
+quadrature grid and sum in its 16-dimensional four-spin space (:math:`N = 16`). This is
+the model for distorted two-fluorine stopping states such as the
 [Cu(NO₃)(pyz)₂]PF₆ site of Lancaster *et al.*
 (:math:`r_1 = 0.106(3)` nm, :math:`r_2 = 0.156(3)` nm,
 :math:`\theta = 143(1)^\circ`).
@@ -276,8 +403,19 @@ Name       Symbol           Unit   Description
 ``A``      :math:`A`        %      Component asymmetry amplitude.
 ``r1``     :math:`r_1`      Å      First muon–fluorine distance.
 ``r2``     :math:`r_2`      Å      Second muon–fluorine distance.
-``theta``  :math:`\theta`   °      F–μ–F bond angle.
+``theta``  :math:`\theta`   °      F–μ–F vertex bond angle in degrees, :math:`(0, 180]`.
 =========  ===============  =====  ============================================
+
+.. _nuclear-dipolar-angle-units:
+
+.. warning::
+
+   **Bond angles are in degrees, not radians.** ``FmuF_General`` takes
+   ``theta`` in **degrees** on :math:`(0, 180]` (default ``180.0``) and
+   ``FmuF_Triangle`` takes ``phi3`` in **degrees** (default ``90.0``),
+   converting internally with ``np.deg2rad``. By contrast, oscillation
+   ``phase`` parameters (:doc:`oscillation`) are in **radians** (see
+   :ref:`convention-traps`).
 
 Assumes exactly three coupled spins; it does not cover configurations
 requiring an additional nucleus, such as the proton-coupled HF₂⁻ state (and

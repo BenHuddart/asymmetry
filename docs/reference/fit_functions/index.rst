@@ -45,7 +45,8 @@ Conventions
 
 Time is measured in μs, frequencies in MHz, fields in Gauss, distances in Å,
 and relaxation rates in μs⁻¹; phases are in radians. The muon gyromagnetic
-ratio is :math:`\gamma_\mu/2\pi = 135.539` MHz/T. Component notation is kept
+ratio is :math:`\gamma_\mu/(2\pi) \approx` |muon_gamma_over_2pi_mhz_per_t_3dp|
+MHz/T. Component notation is kept
 consistent with Blundell, De Renzi, Lancaster and Pratt, *Muon Spectroscopy:
 An Introduction* (Oxford University Press, Oxford, 2022); each function's section
 cites the literature supporting its physical assumptions. Elementary envelopes,
@@ -64,6 +65,17 @@ fitted: time-domain representations see the time-domain categories
 (:doc:`relaxation`, :doc:`oscillation`, :doc:`kubo_toyabe`, :doc:`muonium`,
 :doc:`nuclear_dipolar`, :doc:`background`), while Fourier spectra are fitted
 with the :doc:`frequency_domain` components.
+
+.. _fit-functions-convention-traps:
+
+Literature and software convention traps
+----------------------------------------
+
+Before porting parameters between Asymmetry's interfaces, other μSR packages,
+or published tables, check these seven recurring convention traps (see also
+:ref:`convention-traps`):
+
+.. include:: /_includes/convention_traps_table.rst
 
 .. _fit-function-doc-policy:
 
@@ -122,3 +134,19 @@ with the amplitude split between the two terms. The companion empirical
 ``BeCu LF 110G`` calibration curve (a polynomial λ(T) for one cell at one
 field) is instrument calibration data rather than a fit function and was not
 ported.
+
+.. rubric:: References
+
+- R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and
+  R\. Kubo, Phys. Rev. B **20**, 850 (1979).
+- Y\. J. Uemura, T. Yamazaki, D. R. Harshman, M. Senba, and E. J. Ansaldo,
+  Phys. Rev. B **31**, 546 (1985).
+- J\. H. Brewer *et al.*, Phys. Rev. B **33**, 7813 (1986).
+- E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
+  Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
+- M\. Tinkham, *Introduction to Superconductivity*, 2nd ed. (McGraw-Hill,
+  New York, 1996).
+- E\. H. Brandt, Phys. Rev. B **68**, 054506 (2003).
+- R\. Prozorov and R. W. Giannetta, Supercond. Sci. Technol. **19**, R41 (2006).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).

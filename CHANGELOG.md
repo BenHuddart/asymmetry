@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Document specialist analysis equations (MaxEnt, FFT, count-domain, ALC/RF, radical, diamagnetic,
+  and dipolar models) and add a seven-trap convention table with cross-linked owning-page warnings.
+
 - Fix fit-model parameter units (`nu` in `µs⁻¹` for time-domain models, `MHz` for `Redfield`;
   `DiffusionLF_*`/`BallisticLF_*` angular `A` in `µs⁻¹`), `Abragam` TF tagging, and `2π` parity, equations, and citations in docs.
 

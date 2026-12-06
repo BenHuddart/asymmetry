@@ -57,19 +57,72 @@ How the correlation spectrum works
 
 Reading two lines by eye is easy for one clean radical and hard for a noisy
 spectrum or several overlapping radicals. The correlation spectrum automates it.
-For every candidate coupling :math:`A` it computes the exact Breit–Rabi pair
-:math:`(\nu_{12}, \nu_{34})` that *would* arise at the measurement field, looks
-up the spectral amplitude at **both** frequencies, and multiplies them together
-(with a ratio penalty that rewards pairs of comparable height). The product is
-large only when there really is a line at each of the two frequencies — a
-genuine pair — and small otherwise. Plotted against :math:`A`, the result peaks
-at the true coupling of each radical present.
+For every candidate isotropic coupling :math:`A` (cyclic MHz) at transverse
+field magnitude :math:`B = |\mathrm{field\_gauss}|` (G), Asymmetry evaluates
+the exact Breit–Rabi energy levels
+(:math:`x = (\gamma_e + \gamma_\mu) B / (2\pi A)` and
+:math:`d = (\gamma_e - \gamma_\mu) / (\gamma_e + \gamma_\mu)`),
+
+.. math::
+
+   E_1 = \frac{A}{4}(1 + 2 d x), \qquad
+   E_2 = \frac{A}{4}\bigl(-1 + 2\sqrt{1 + x^2}\bigr), \qquad
+   E_3 = \frac{A}{4}(1 - 2 d x), \qquad
+   E_4 = \frac{A}{4}\bigl(-1 - 2\sqrt{1 + x^2}\bigr),
+
+giving the two positive transition frequencies
+:math:`\nu_{12}(A) = |E_1 - E_2|` and :math:`\nu_{34}(A) = |E_3 - E_4|`. It
+linearly interpolates the transverse-field spectrum :math:`S(\nu)` at both
+positions (:math:`y_1 = S(\nu_{12})`, :math:`y_2 = S(\nu_{34})`, zero outside
+the sampled frequency grid) and combines them with the order-:math:`n`
+ratio-weighted line-pair combiner (``corr_fn``, default ``order = 2``):
+
+.. math::
+
+   C_n(y_1, y_2) =
+   \begin{cases}
+     |y_1 y_2|, & n \le 0, \\[6pt]
+     \dfrac{2\,|y_1 y_2|}{r^n + r^{-n}}
+       = \dfrac{2\,|y_1|^{n+1}|y_2|^{n+1}}{|y_1|^{2n} + |y_2|^{2n}},
+       \quad r = \dfrac{|y_1|}{|y_2|},
+       & n > 0 \text{ and } y_1, y_2 \neq 0, \\[8pt]
+     0, & y_1 = 0 \text{ or } y_2 = 0.
+   \end{cases}
+
+The ratio penalty :math:`2 / (r^n + r^{-n})` equals 1 when :math:`|y_1| = |y_2|`
+and falls towards 0 as the two amplitudes diverge, so a genuine radical pair
+with comparable heights is rewarded while a spurious pairing of one strong line
+with noise is suppressed. Any candidate whose pair fails the resolvability
+condition
+:math:`\nu_{12}(A) \ge \max\!\bigl(\nu_{\min},\, (\gamma_\mu/2\pi) B + 2\Delta\nu\bigr)`
+and :math:`\nu_{34}(A) \le \nu_{\max}` (where :math:`\Delta\nu` is the median
+FFT bin spacing) is set to zero. Plotted against :math:`A`, the result peaks at
+the true coupling of each radical present.
 
 The horizontal axis is therefore a **hyperfine-coupling axis** in MHz, not a
 precession-frequency or field axis: a peak at 514 MHz means :math:`A_\mu = 514`
 MHz. Because the axis is a coupling and not :math:`\gamma_\mu B`, the MHz / Gauss
 / Tesla field-unit selector is disabled for this view — converting a coupling to
 "Gauss" would be meaningless.
+
+.. _radical-isotope-reduced-coupling:
+
+.. warning::
+
+   **Raw muon coupling** :math:`A_\mu` **versus isotope-reduced**
+   :math:`A'_\mu`\ **.** The correlation axis reports the **raw** isotropic
+   muon hyperfine coupling :math:`A_\mu` (MHz). Because the muon magnetic moment
+   is :math:`\gamma_\mu / \gamma_p \approx` |muon_over_proton_gamma_4dp| times
+   larger than the proton's, radical-chemistry literature frequently quotes the
+   **isotope-reduced** coupling
+   :math:`A'_\mu = (\gamma_p / \gamma_\mu)\,A_\mu \approx`
+   |proton_over_muon_gamma_4dp| :math:`A_\mu` for direct comparison with EPR
+   proton couplings :math:`A_p` [3]_. For cyclohexadienyl in benzene,
+   :math:`A_\mu = 514.4` MHz corresponds to :math:`A'_\mu = 161.6` MHz (above
+   the unsubstituted :math:`\mathrm{C_6H_7^\bullet}` EPR value
+   :math:`A_p \approx 134` MHz because of the lighter muon's zero-point
+   motion). Confusing :math:`A_\mu` with :math:`A'_\mu` introduces a
+   factor of |muon_over_proton_gamma_4dp| (see :ref:`convention-traps`).
 
 *When to use this.* Reach for the correlation spectrum when you have transverse-
 field data on a muoniated radical and want :math:`A_\mu`: to identify which
@@ -176,6 +229,9 @@ References
 .. [2] R\. Kadono and T. U. Ito, J. Phys. Soc. Jpn. **94**, 064601 (2025),
    eq. (4) with anisotropic and nuclear couplings set to zero.
    `doi:10.7566/JPSJ.94.064601 <https://doi.org/10.7566/JPSJ.94.064601>`_.
+
+.. [3] E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
+   Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
 
 - I\. McKenzie, Annu. Rep. Prog. Chem. Sect. C **109**, 65 (2013).
 - I\. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker,

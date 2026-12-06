@@ -8,8 +8,9 @@ the data, weighting each bin by its own error [1]_ [2]_. Compared with the FFT
 this can resolve sharper lines from short or noisy time windows, at the cost of
 an iterative refinement that you drive cycle by cycle and watch converge.
 
-Asymmetry follows the **MULTIMAX lineage** of grouped-count μSR MaxEnt [3]_
-[4]_: one non-negative frequency spectrum is reconstructed *jointly* from every
+Asymmetry follows the **MULTIMAX lineage** of grouped-count μSR MaxEnt [2]_
+[3]_ [4]_: one non-negative frequency spectrum is reconstructed *jointly* from
+every
 detector group's raw count signal, carrying per-group phases, amplitudes, and
 backgrounds through a forward model of the counts. The numerical kernel is a
 deterministic entropy-regularised projected-gradient **V1** engine that shares
@@ -36,6 +37,131 @@ signals and count-domain errors required by the forward model.
    time-domain reconstruction overlay (see `Reading the reconstruction
    overlay`_) is the check that the spectrum is consistent with the data, not a
    guarantee that its amplitudes are unique.
+
+.. _maxent-formulation:
+
+Mathematical formulation
+------------------------
+
+Each selected detector group :math:`g` supplies a lifetime-corrected count
+trace :math:`s_g(t_i) = N_g(t_i)\,e^{t_i/\tau_\mu}` with propagated counting
+uncertainty :math:`\sigma_{s,g}(t_i) = \sqrt{v_g(t_i)}\,e^{t_i/\tau_\mu}`,
+where :math:`v_g(t_i)` is the binned count variance after any applied deadtime
+and background corrections (including shared background uncertainty and
+estimation-window overlap via
+:func:`~asymmetry.core.transform.fb_counts.linear_combination_variance`;
+when no explicit per-bin variance is carried, :math:`v_g(t_i)` is floored at
+:math:`1`). In the uncorrected raw-Poisson special case (and in
+:func:`~asymmetry.core.maxent.engine.maxent_from_counts`),
+:math:`v_g(t_i) = \max(N_g(t_i), 1)` and
+:math:`\sigma_{s,g}(t_i) = \sqrt{\max(N_g(t_i), 1)}\,e^{t_i/\tau_\mu}`
+(i.e. :math:`\sqrt{N_g(t_i)}\,e^{t_i/\tau_\mu}` for occupied bins). Asymmetry
+normalises each group by its inverse-variance weighted baseline,
+
+.. math::
+
+   \bar{s}_g = \frac{\sum_i s_g(t_i)/\sigma_{s,g}(t_i)^2}
+                    {\sum_i 1/\sigma_{s,g}(t_i)^2},
+   \qquad
+   y_g(t_i) = \frac{s_g(t_i)}{\bar{s}_g} - 1,
+   \qquad
+   \sigma_g(t_i) = \frac{\sigma_{s,g}(t_i)}{|\bar{s}_g|},
+
+inflating :math:`\sigma_g(t_i)` by :math:`10^8` inside an interior de-weight
+window so those bins remain on the time grid while carrying negligible weight.
+
+A single non-negative spectrum :math:`f_k \ge 10^{-15}` on the uniform
+frequency grid :math:`\{\nu_k\}_{k=1}^{M}` (MHz) predicts every group's
+normalised signal through the grouped-count forward map (``opus``),
+
+.. math::
+
+   \hat{y}_g(t_i) = a_g \sum_{k=1}^{M} R(\nu_k)\,
+   \cos\!\bigl(2\pi\nu_k t_i + \phi_g - \delta(\nu_k)\bigr)\,f_k + b_g,
+
+where :math:`a_g`, :math:`\phi_g` (converted from degrees to radians), and
+:math:`b_g` are the group's amplitude, phase, and constant offset, and
+:math:`(R(\nu_k), \delta(\nu_k))` is the pulsed-beam transfer response
+(:math:`R = 1`, :math:`\delta = 0` when pulse shaping is ignored; see
+:ref:`maxent-pulse-response`). The joint data misfit across all included groups
+and good bins is
+
+.. math::
+
+   \chi^2 = \sum_g \sum_i \left(\frac{y_g(t_i) - \hat{y}_g(t_i)}{\sigma_g(t_i)}\right)^2,
+
+and the reported Shannon–Jaynes cross-entropy relative to the uniform prior
+level :math:`m` (``default_level``) [1]_ [8]_ is
+
+.. math::
+
+   S(f) = -\sum_{k=1}^{M} f_k \ln\!\left(\frac{f_k}{m}\right),
+
+subject to unit-area normalisation :math:`\int_{\nu_{\min}}^{\nu_{\max}}
+f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule. Because ``opus``
+sums the unit-area density :math:`f_k` (:math:`\mathrm{MHz}^{-1}`) directly
+without multiplying by the grid spacing :math:`\Delta\nu`, a coherent line
+carries discrete sum :math:`\sim 1/\Delta\nu` and the fitted nuisance amplitude
+scales as :math:`a_g \approx A_{\mathrm{osc}}\,\Delta\nu` rather than the
+fractional asymmetry :math:`A_{\mathrm{osc}}` directly (motivating the
+:math:`10^{-6}` lower bound on :math:`a_g` below).
+
+.. dropdown:: Update rule and contrast with Skilling–Bryan
+
+   Classical μSR MaxEnt implementations [2]_ [4]_ optimise
+   :math:`\alpha S(f) - \tfrac{1}{2}\chi^2(f)` using the Skilling–Bryan [1]_
+   [8]_ three- (or four-) dimensional quadratic subspace Newton step, solving
+   for the Lagrange multiplier :math:`\alpha` to hit
+   :math:`\chi^2 = N_{\mathrm{obs}}`.
+
+   Asymmetry's engine instead alternates per-cycle nuisance updates with a
+   deterministic **multiplicative projected-gradient** inner loop. Each outer
+   cycle first updates whichever nuisance parameters are enabled (all default
+   on): when **Fit amplitudes** (``fit_amplitudes``) is enabled, :math:`a_g`
+   (clipped to :math:`[10^{-6}, 100]`) is refitted by :math:`1/\sigma_g`-whitened
+   linear least squares (and in ZF/LF mode :math:`a_F, a_B` are redistributed
+   in ratio :math:`\alpha:1`); whenever **either** **Fit backgrounds**
+   (``fit_backgrounds``) **or** **Fit constant background**
+   (``fit_constant_background``) is enabled, :math:`b_g` is refitted in the
+   same regression (and redistributed in ratio :math:`\alpha:1` in ZF/LF mode)
+   — **both** controls must be turned off to freeze the background offset;
+   when **Fit phases** (``fit_phases``) is enabled in general mode, each group
+   phase is refined on a nine-point :math:`\pm 4^\circ` grid around the
+   current angle (ZF/LF pins phases to :math:`0^\circ`/180°). Any disabled
+   parameter (including a background offset with both background toggles off)
+   is held fixed. It then runs ``inner_iterations`` (default 12) multiplicative
+   steps using the exact transpose (``tropus``) negative-half-gradient of
+   :math:`\chi^2`,
+
+   .. math::
+
+      g_k = -\frac{1}{2}\frac{\partial \chi^2}{\partial f_k}
+          = R(\nu_k)\sum_g a_g \sum_i
+            \cos\!\bigl(2\pi\nu_k t_i + \phi_g - \delta(\nu_k)\bigr)\,
+            \frac{y_g(t_i) - \hat{y}_g(t_i)}{\sigma_g(t_i)^2},
+
+   combined with the entropic direction :math:`-\ln(f_k/m)` (omitting the
+   constant :math:`-1` of :math:`\partial S/\partial f_k = -\ln(f_k/m) - 1`):
+
+   .. math::
+
+      p = \min\!\left(1,\, \frac{\chi^2}{N_{\mathrm{obs}}\,(\chi^2/N)_{\mathrm{target}}}\right),
+      \qquad
+      d_k = g_k + 0.02\,p\,\bigl(-\ln(f_k / m)\bigr),
+
+   .. math::
+
+      \eta = \frac{0.15}{\max_k |d_k|},
+      \qquad
+      \tilde{f}_k = f_k\,\exp\!\bigl(\operatorname{clip}(\eta\,d_k, -0.5, 0.5)\bigr),
+      \qquad
+      f_k^{(n+1)} = \max\!\left(\frac{\tilde{f}_k}{\int_{\nu_{\min}}^{\nu_{\max}} \tilde{f}(\nu)\,\mathrm{d}\nu},\, 10^{-15}\right).
+
+   Because the coupling :math:`0.02\,p`, step cap :math:`\pm 0.5`, and
+   unit-area projection are fixed rather than driven by a Skilling–Bryan
+   curvature solve, convergence depends on cycle count and stops early after
+   six warm-up cycles once :math:`\chi^2` changes by less than :math:`0.5\%` or
+   rises (a non-finite :math:`\chi^2` aborts immediately on any cycle).
 
 GUI workflow
 ------------
@@ -548,24 +674,67 @@ rather than the attenuated one. Choose:
   (μs) between the two pulses.
 
 The response is a normalised parabolic proton pulse convolved with causal
-pion decay. **Half-width (µs):** names the support half-width w, with support
-[-w, w] and FWHM = √2 w. **Separation (µs):** is fixed and consumed only for
-**Double pulse**; incident strengths are equal and weights include muon
-survival. The editable initial values, 0.05 µs and 0.324 µs, are supplied model
-assumptions, not measurements from the loaded run.
+pion decay [9]_. **Half-width (µs):** names the support half-width :math:`w`,
+with support :math:`[-w, w]` and :math:`\mathrm{FWHM} = \sqrt{2}\,w`.
+**Separation (µs):** is fixed and consumed only for **Double pulse**; incident
+strengths are equal and weights include muon survival. The editable initial
+values, 0.05 µs and 0.324 µs, are supplied model assumptions, not measurements
+from the loaded run.
+
+With angular frequency :math:`\omega = 2\pi\nu` (rad/μs) and
+:math:`x = \omega w`, the cosine transform of the normalised symmetric parabola
+:math:`\tfrac{3}{4w}[1 - (t/w)^2]` on :math:`[-w, w]` is
+
+.. math::
+
+   G(\omega) = 3\left(\frac{\sin x}{x^3} - \frac{\cos x}{x^2}\right),
+   \qquad x = \omega w,
+   \qquad G(0) = 1
+
+(evaluated by its Taylor series :math:`1 - x^2/10` for :math:`|x| < 10^{-2}` to
+avoid cancellation). Convolving with the causal pion-decay exponential
+:math:`\tau_\pi^{-1} e^{-t/\tau_\pi}\Theta(t)` (:math:`\tau_\pi =` |pion_lifetime_us| μs)
+multiplies by :math:`(1 + i\omega\tau_\pi)^{-1}`, and a second equal-strength
+pulse separated by :math:`s` (centred on their midpoint, weighted by unequal
+muon survival :math:`\tanh(s / 2\tau_\mu)` with :math:`\tau_\mu =` |muon_lifetime_us| μs)
+gives the complex transfer response :math:`P(\omega) = P_{\cos}(\omega) - i P_{\sin}(\omega)`:
+
+.. math::
+
+   P_{\cos}(\omega) = \frac{G(\omega)}{1 + (\omega\tau_\pi)^2}
+   \left[\cos\!\left(\frac{\omega s}{2}\right)
+         - \tanh\!\left(\frac{s}{2\tau_\mu}\right)\sin\!\left(\frac{\omega s}{2}\right)\omega\tau_\pi\right],
+
+.. math::
+
+   P_{\sin}(\omega) = \frac{G(\omega)}{1 + (\omega\tau_\pi)^2}
+   \left[\tanh\!\left(\frac{s}{2\tau_\mu}\right)\sin\!\left(\frac{\omega s}{2}\right)
+         + \cos\!\left(\frac{\omega s}{2}\right)\omega\tau_\pi\right],
+
+where **Single pulse** is the :math:`s = 0` limit
+(:math:`P_{\cos} = G(\omega)/[1 + (\omega\tau_\pi)^2]`,
+:math:`P_{\sin} = G(\omega)\,\omega\tau_\pi/[1 + (\omega\tau_\pi)^2]`).
+The forward kernel folds these in as amplitude and phase lag,
+
+.. math::
+
+   R(\nu) = \sqrt{P_{\cos}(\omega)^2 + P_{\sin}(\omega)^2},
+   \qquad
+   \delta(\nu) = \operatorname{atan2}\!\bigl(P_{\sin}(\omega),\, P_{\cos}(\omega)\bigr),
+
+so each frequency contributes
+:math:`P_{\cos}\cos(\omega t + \phi_g) + P_{\sin}\sin(\omega t + \phi_g) = R(\nu)\cos(\omega t + \phi_g - \delta(\nu))`,
+where :math:`t` is the already resolved observation clock. Its source origin is
+the single proton-pulse centre or double-pulse midpoint. The causal pion delay
+is included in the response, without a shift to file t₀ or good-bin bounds. The
+model describes the spectral response; it does not certify early-bin
+finite-width count predictions or an acquired source shape.
 
 Asymmetry also checks that an active width is finite and strictly positive and
 that a consumed separation is finite and nonnegative. Invalid requests report
 input guidance; they do not become an applied identity response. **Ignore**
 leaves dormant width/separation fields unused. Raw loading, inspection, and
 uncorrected analysis remain available independently of these settings.
-
-The complex response is P_cos − i P_sin. A frequency contributes
-P_cos cos(ωt + φ) + P_sin sin(ωt + φ), where t is the already resolved observation
-clock. Its source origin is the single proton-pulse centre or double-pulse
-midpoint. The causal pion delay is included in the response, without a shift to
-file t₀ or good-bin bounds. The model describes the spectral response; it does
-not certify early-bin finite-width count predictions or an acquired source shape.
 
 
 For Fourier **Pulse-response compensation** on FFT displays (gain limits and high-frequency cutoff policy), see :ref:`fourier-pulse-compensation` in :doc:`fourier_analysis`.
@@ -622,6 +791,18 @@ group IDs and converts degrees to radians. Without a completed reconstruction,
 the status reads **Reconstruct MaxEnt for this run before sending phases.**
 A provenance line records the direction and time of the exchange.
 
+.. _maxent-phase-units:
+
+.. warning::
+
+   **Phase units: MaxEnt uses degrees, time-domain fit models use radians.**
+   ``MaxEntConfig.group_phase_degrees``, the **Groups** table, and the
+   diagnostic log store phases in **degrees** (ZF/LF pins 0° and 180°).
+   **Use fitted phases** and **Send phases to fit** convert automatically
+   between degrees and the **radians** used by grouped time-domain fits; when
+   scripting, convert explicitly with ``np.deg2rad`` / ``np.rad2deg`` (see
+   :ref:`convention-traps`).
+
 .. note::
 
    **FFT and MaxEnt retain separate group-phase stores.** The manual FFT
@@ -670,9 +851,23 @@ ZF spectra as distributions, not as resolved frequencies.)
 **Zero-frequency background (SpecBG).** A ZF field distribution is dominated by
 its strong central peak, which can bury weak satellite structure. Enable
 **Zero-frequency background** (ZF/LF mode only) to subtract a zero-centred
-pseudo-Voigt model of that central peak from the *displayed* spectrum — the
-Gaussian and Lorentzian widths and the Lorentzian fraction shape the model. It
-is display-only and never alters the reconstructed spectrum.
+pseudo-Voigt model of that central peak from the *displayed* spectrum:
+
+.. math::
+
+   \Delta(\nu) = a_0\left[
+     (1 - \eta)\,\exp\!\left(-\left(\frac{\nu}{1.201\,w_G}\right)^2\right)
+     + \frac{\eta}{1 + (\nu / w_L)^2}
+   \right],
+
+where :math:`a_0` is the spectrum value at the frequency bin nearest
+:math:`\nu = 0`, :math:`w_G` and :math:`w_L` are the Gaussian and Lorentzian
+width parameters in MHz (floored at :math:`10^{-3}` MHz), :math:`\eta \in [0, 1]`
+is the Lorentzian fraction, and the factor :math:`1.201 \approx 1/\sqrt{\ln 2}`
+converts the Gaussian HWHM parameter :math:`w_G` to its :math:`1/e` half-width.
+Subtraction is skipped when the
+frequency window does not reach within :math:`\max(w_G, w_L, 10^{-3})` MHz of
+zero frequency; it is display-only and never alters the reconstructed spectrum.
 
 **Export.** **Export spectrum…** writes the spectrum as text (frequency MHz,
 field G, density, with a parameter header); **Export log…** writes the per-cycle
@@ -811,3 +1006,9 @@ References
 
 .. [7] B\. M. Huddart, T. Lancaster, S. J. Blundell, Z. Guguchia, H. Taniguchi,
    S\. J. Clark, and F. L. Pratt, Phys. Rev. Research **5**, 013015 (2023).
+
+.. [8] S\. F. Gull and J. Skilling, IEE Proc. F **131**, 646 (1984).
+
+.. [9] S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+   *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022),
+   §14.2 and §15.5.

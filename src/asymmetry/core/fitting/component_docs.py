@@ -733,6 +733,7 @@ FIT_COMPONENT_REFERENCES: dict[str, tuple[str, ...]] = {
     "ProtonDipole": _DIPOLAR_PAIR_REFERENCES,
     "ElectronDipole": _DIPOLAR_PAIR_REFERENCES,
     "DipolarSpinJ": (
+        "P. F. Meier, Hyperfine Interact. 18, 427 (1984).",
         "M. Celio and P. F. Meier, Hyperfine Interact. 18, 435 (1984).",
         "O. Hartmann, Phys. Rev. Lett. 39, 832 (1977).",
     ),

@@ -508,6 +508,29 @@ These are **field-scope** components (they appear for field-trend fits, not
 temperature trends). ``x`` is the applied field in **gauss**; ``Bc2`` is a
 parameter in **tesla**; ``lambda_ab`` is in **nm**.
 
+.. _sc-brandt-domain-units-trap:
+
+.. warning::
+
+   **Brandt Eq. (13) low-field breakdown (b = ⟨B⟩/B_c2 < 0.25/κ^1.3) and mixed
+   field units (``B0`` in G, ``Bc2`` in T).**
+   Brandt's approximation [5]_ (Eq. (13)) applies to an ideal triangular vortex
+   lattice with :math:`\kappa \ge 5` over the reduced **mean internal
+   induction** interval :math:`0.25/\kappa^{1.3} \lesssim b \le 1` where
+   :math:`b = \langle B \rangle / B_{c2}`. Asymmetry evaluates the formula
+   using the applied field :math:`B_0` (abscissa ``x``) as a proxy for
+   :math:`\langle B \rangle`: reasonable well above :math:`B_{c1}` where
+   :math:`\langle B \rangle \approx B_0`, but near first flux entry
+   :math:`\langle B \rangle` falls below :math:`B_0`, so checking the applied
+   field alone can overestimate :math:`b`. Below :math:`0.25/\kappa^{1.3}`
+   (approaching :math:`B_{c1}`, where vortices become isolated), the true
+   vortex-lattice second moment falls toward zero whereas ``SC_Brandt_*``
+   approaches the finite London plateau :math:`\sigma_0(\lambda)`, biasing
+   :math:`\lambda` upward if low-field points are included. Note also that the
+   abscissa ``x`` (:math:`B_0`) is in **gauss** while ``Bc2`` is in **tesla**
+   (converted internally by :math:`1\;\mathrm{G} = 10^{-4}\;\mathrm{T}`);
+   entering ``Bc2`` in gauss pins :math:`b \to 0` (see :ref:`convention-traps`).
+
 The field-width models take positive penetration depths. A depth of
 :math:`+\infty` leaves only the background width. Missing and nonpositive
 depths give NaN across the field range. The default fit lower bound of 1 nm
@@ -697,6 +720,25 @@ follows standard approximations:
 Treat fitted parameters accordingly when comparing strongly disordered,
 strongly anisotropic, or very low-field datasets.
 
+.. _sc-clean-vs-dirty-trap:
+
+.. warning::
+
+   **Clean-limit versus dirty-limit BCS thermal kernels.** Every temperature-dependent
+   ``SC_*`` model evaluates the **clean-limit** local London response
+   :math:`\rho_s(T) = 1 + 2\langle\int_\Delta^\infty (\partial f/\partial E) E(E^2-\Delta^2)^{-1/2}\,\mathrm{d}E\rangle_{\mathrm{FS}}`
+   [1]_. In the **dirty limit** (:math:`\ell \ll \xi_0`), an isotropic s-wave
+   superconductor instead follows the Tinkham / Mattis–Bardeen form
+   :math:`\rho_s^{\mathrm{dirty}}(T) = [\Delta(T)/\Delta(0)]\tanh[\Delta(T)/(2 k_B T)]`
+   [7]_, which stays higher across intermediate temperatures and drops more
+   steeply near :math:`T_c`
+   (:math:`\mathrm{d}\rho_s/\mathrm{d}(T/T_c)|_{T_c} \approx -2.66` at weak
+   coupling versus :math:`-2` in the clean limit). Fitting a dirty-limit
+   s-wave material with the clean-limit ``SC_SWave`` kernel therefore biases
+   ``gap_ratio`` upward, mimicking enhanced strong-coupling behaviour (for
+   example :math:`\Delta(0)/(k_B T_c) \approx 1.764 \to 2.05`; see
+   :ref:`convention-traps`).
+
 Working with lambda(T) and lambda^{-2}(T)
 ------------------------------------------
 
@@ -760,3 +802,6 @@ References
 .. [6] F\. L. Pratt, P. J. Baker, S. J. Blundell, T. Lancaster, H. J. Lewtas,
    P\. Adamson, M. J. Pitcher, D. R. Parker, and S. J. Clarke, Phys. Rev. B **79**,
    052508 (2009).
+
+.. [7] M\. Tinkham, *Introduction to Superconductivity*, 2nd ed.
+   (McGraw-Hill, New York, 1996).
