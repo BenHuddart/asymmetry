@@ -162,40 +162,16 @@ hyperfine anisotropy without measuring a coupling or motion rate. File lists
 use complete plain paths, one per line, and are finished before the final audit
 so their last line is copied as exactly as the scientific results.
 
-Anyone evaluating an agent against this skill — checking that it makes
-sensible choices on real data — should start with the rubrics and runner
-under ``tools/agent_eval/``: ``tools/agent_eval/rubrics/<dataset>.md`` records
-the expected findings for a dataset, and ``tools/agent_eval/run_eval.py``
-drives an agent against a copied dataset folder and reports the transcript
-and work directory for scoring against the rubric.
-
-The evaluation target is host-specific: use Sonnet through Claude Code and
-``gpt-6-luna`` through Codex. Record both the host and exact model with each
-result so the two evaluation tracks remain comparable without being conflated.
-The Codex runner's image-review turn writes and audits the complete final
-report after inspecting the attached plots. ``cost.json`` records
-``final_report_audited`` by comparing the reply with the last passed audit;
-an audited earlier draft does not verify a rewritten final reply. The runner
-preserves the final message's whitespace without trimming or adding a newline,
-and its audit comparison is exact. Passed audits likewise print the saved
-report unchanged between their markers. Nominated review images are copied
-into ``review-images/`` outside the agent project before the second turn;
-``image-inputs.json`` records their snapshot paths and hashes. Later replots
-cannot replace the pixels supplied for review.
-Both turns explicitly request the workspace-write approval mode; the resume
-invocation must not fall back to a read-only sandbox.
-
-
 The number-verification and reply-preparation rules are enforced by
 ``asymmetry audit`` (see :ref:`cli-audit` in :doc:`cli`).
 
 .. _agent-workflow-limits:
 
-Limits and what is not there yet
-----------------------------------
+Limits
+------
 
 - No headless ``.asymp`` project export — the workflow produces reduced
-  data, recipes, series and plots in the work directory, not a project file
+  data, recipes, series, and plots in the work directory, not a project file
   the desktop application can reopen.
 - No maximum-entropy transform; ``fourier`` is an FFT.
 - No negative-muon (μ⁻) CLI subcommand or GUI panel; the experimental
@@ -204,14 +180,12 @@ Limits and what is not there yet
 - No general N-nucleus radical repolarisation model. ``MuRepolarisation``
   seeds and fits a sum of isotropic-muonium terms, one per resolvable
   half-rise; a radical whose repolarisation curve does not decompose that
-  way (several coupled nuclei, an anisotropic or solid-state radical) needs
-  a model this workflow does not yet have.
+  way (several coupled nuclei, an anisotropic or solid-state radical) requires
+  a model outside this workflow.
 - No MCP server. The work directory is the mechanism that gives an agent
   state between separate command invocations in its place.
 - Warnings raised inside the fit wizard's worker processes are not collapsed
-  by ``_collapse_repeated_warnings`` (which only replaces
-  ``warnings.showwarning`` in the parent process), so a ``wizard`` run can
-  still print several identical multi-line warning blocks on stderr on
-  platforms that spawn worker processes. They are benign noise from seeding
-  trial models during the candidate search.
+  in the parent process, so a ``wizard`` run can still print several identical
+  multi-line warning blocks on stderr on platforms that spawn worker processes.
+  They are benign noise from seeding trial models during the candidate search.
 

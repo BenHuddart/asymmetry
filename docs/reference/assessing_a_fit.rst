@@ -12,10 +12,10 @@ links to where it is documented and driven in full.
 -------------------------
 
 For independent Gaussian observations with fixed, correctly stated errors and a
-linear model, the minimized :math:`\chi^2` has :math:`\nu=N-N_\mathrm{free}`
+linear model, the minimised :math:`\chi^2` has :math:`\nu=N-N_\mathrm{free}`
 degrees of freedom. Nonlinear or bounded fits use this law approximately;
 the tooltip states "χ² laws are approximate for nonlinear or bounded fits."
-Asymmetry reports a two-sided band at confidence :math:`R` (99.9 % by default).
+Asymmetry reports a two-sided band at confidence :math:`R` (99.9% by default).
 
 * **good** — the reduced statistic lies inside the band;
 * **poor** — it lies in the upper tail;
@@ -34,7 +34,7 @@ Its likelihood-ratio distribution approaches a χ² law at large expected
 counts [pdg_statistics]_. As a display policy, a χ² quality verdict is shown
 only when every fitted expected bin count is at least five. This threshold
 does not guarantee an exact χ² law. For coupled fits, the minimum includes
-all members of the minimized objective. With a sparse fitted bin, the tooltip
+all members of the minimised objective. With a sparse fitted bin, the tooltip
 says "Poisson deviance has no χ² quality verdict when any fitted expected count
 is below 5." If expected counts are unknown, it says "Poisson expected counts
 were not recorded; no χ² quality verdict is available." The deviance and

@@ -1168,8 +1168,8 @@ same way a batch keeps every distinct series, and lets you overlay and rank
 them.
 
 .. image:: /_generated/screenshots/single_fit_saved_fits.png
-   :alt: The reopened project's Single tab showing its 0.5–6 µs fit and range,
-      with Compare saved fits ranking the two fits over 0.05–8 µs by AICc
+   :alt: The reopened project's Single tab showing its 0.5–6 μs fit and range,
+      with Compare saved fits ranking the two fits over 0.05–8 μs by AICc
    :width: 100%
 
 *A reopened project with one synthetic ZF Gaussian-field run (Δ ≈ 0.39 μs⁻¹).*
@@ -1453,14 +1453,14 @@ After a batch or global fit completes:
       button reading Fits dot 2
    :width: 100%
 
-*A run belonging to two series — a real 0.5–5 µs and 0–6 µs batch fit over*
+*A run belonging to two series — a real 0.5–5 μs and 0–6 μs batch fit over*
 *the same EuO group, zoomed to resolve the ~22 MHz precession — with the*
 *toolbar's* **Fits · 2** *button flagging both and both curves drawn. The*
 *active series (the wider window, opened most recently) draws in the fit*
 *accent colour; the other takes a trace colour, though the two agree*
 *closely enough over their shared window that one mostly hides the other —*
 *a fitted curve is never extrapolated past its own recorded range, so only*
-*the wider series draws before 0.5 µs, the one visible difference at this*
+*the wider series draws before 0.5 μs, the one visible difference at this*
 *zoom. The button's menu would untick either curve to hide it without*
 *discarding it.*
 

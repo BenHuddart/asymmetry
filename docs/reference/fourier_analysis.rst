@@ -244,11 +244,11 @@ Fitting the displayed spectrum
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Once a Fourier spectrum has been computed, the **Frequency** workspace can be
-fit through the same **Fit** dock used for time-domain analysis.  The fit target
-is the displayed real-valued spectrum.  V1 provides Gaussian and Lorentzian peak
-components with constant or linear backgrounds; successful global frequency
-fits send ``nu0`` and ``fwhm`` values, plus derived ``B0`` and ``Bwid`` field
-equivalents, to the **Parameters** dock for trend analysis.  See
+fit through the same **Fit** dock used for time-domain analysis. The fit target
+is the displayed real-valued spectrum. The frequency fitter provides Gaussian
+and Lorentzian peak components with constant or linear backgrounds; successful
+global frequency fits send ``nu0`` and ``fwhm`` values, plus derived ``B0`` and
+``Bwid`` field equivalents, to the **Parameters** dock for trend analysis. See
 :doc:`frequency_domain_fitting` for the full workflow.
 
 A single-run fit needs a single spectrum, so fitting is blocked while an
@@ -300,7 +300,7 @@ Frequency-domain plot behaviour
 
 FFT output is shown on the dedicated ``Frequency Domain`` tab in the central
 plot workspace. Spectra draw as **solid lines** — the convention of every
-reference muSR package — with a shaded ±1σ band when the spectrum carries
+reference μSR package — with a shaded ±1σ band when the spectrum carries
 per-point errors (enable ``Average errors`` to compute them), rather than the
 time domain's error-bar points. GLE PDF and EPS exports draw a single spectrum's
 uncertainty band as an opaque tint over white using the native renderer.
@@ -658,14 +658,14 @@ for an FFT to resolve the required features.
 
 .. image:: /_generated/screenshots/apodisation_comparison.png
    :alt: Apodisation comparison on a YBCO vortex-lattice TF FFT, showing
-      None, Gaussian (Filter τ = 4.0 µs), and Lorentzian (Filter τ = 3.0 µs)
+      None, Gaussian (Filter τ = 4.0 μs), and Lorentzian (Filter τ = 3.0 μs)
       apodisation side by side
    :width: 100%
 
 *Same YBCO vortex-lattice run, same* **Compute FFT** *click, three*
 **Apodisation** *settings from the Fourier panel's controls: the*
 ``None``/``Gaussian``/``Lorentzian`` *radios with* ``Filter τ (µs)`` *set*
-*to 4.0 and 3.0 µs respectively. Going from left to right the Larmor peak*
+*to 4.0 and 3.0 μs respectively. Going from left to right the Larmor peak*
 *loses height and gains width — the resolution the filter trades away —*
 *while the sidelobe ripple away from the peak flattens out, exactly the*
 *resolution-for-leakage trade the processing-width note describes.*
@@ -753,9 +753,9 @@ you are fighting. For a heavily damped line use one of:
 
 Asymmetry checks for this case actively. After apodisation, the shared FFT
 preprocessing measures how much of the error-weighted power **above the noise
-floor** lies in the leading 15 % of the record and how much of that the window
-keeps; when it is concentrated early (≥ 75 %) *and* the window removes most of
-it (keeps ≤ 20 %), it raises
+floor** lies in the leading 15% of the record and how much of that the window
+keeps; when it is concentrated early (≥ 75%) *and* the window removes most of
+it (keeps ≤ 20%), it raises
 :class:`~asymmetry.core.fourier.apodisation.ApodisationEarlySignalWarning`
 naming both numbers and both alternatives. The warning is advisory — nothing
 about the returned spectrum changes — and it reaches the dataset and array
@@ -781,7 +781,7 @@ then reads 0.998.
 .. note::
 
    The slow baseline is an error-weighted moving mean whose kernel spans the
-   early window (15 % of the record), so it passes any oscillation with more
+   early window (15% of the record), so it passes any oscillation with more
    than a handful of cycles across the record while tracking the tail. A very
    slow oscillation — fewer than about seven cycles — is partly absorbed into
    the baseline and so is less visible to that pass; the whole-signal pass
@@ -828,7 +828,7 @@ applying anything**: it selects the filter mode, writes the matched
 ``Filter τ (µs)`` (shown in the green auto-filled colour until you edit it),
 and reports what it did in the status line —
 
-   *Suggested Lorentzian τ = 2 µs, matched to the 2.7 MHz line — maximises
+   *Suggested Lorentzian τ = 2 μs, matched to the 2.7 MHz line — maximises
    peak S/N, ≈2× its apparent width.*
 
 The out-of-date banner then flags the displayed spectrum, and your explicit
@@ -1507,8 +1507,7 @@ Complete workflow for frequency analysis:
    request; the result's outcomes say whether it was applied.
 
 
-References
-----------
+.. rubric:: References
 
 .. [1] J\. W. Cooley and J. W. Tukey, Math. Comput. **19**, 297 (1965).
 

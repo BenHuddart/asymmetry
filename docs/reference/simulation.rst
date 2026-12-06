@@ -265,7 +265,7 @@ drive their signal from a *registered* fit model. Some signals do not come
 from one — a forward model computed elsewhere, a numerical lookup table, a
 measured trace being replayed as a synthetic instrument test — and PSI
 HAL-9500-style high-transverse-field data in particular needs an independent,
-non-analytic polarization per octant. :func:`asymmetry.core.simulate.simulate_signal_run`
+non-analytic polarisation per octant. :func:`asymmetry.core.simulate.simulate_signal_run`
 is the scriptable entry point for that case; it has no dialog, since a
 caller-supplied signal is by definition not something a GUI form can capture.
 
@@ -558,8 +558,7 @@ reported numerical failure is distinct from an unusable symmetric uncertainty.
 Use the descriptive summaries and retained attempt records with the limitations
 above.
 
-References
-----------
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
   *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford,

@@ -136,7 +136,7 @@ units. Reference subtraction uses summed evidenced sample exposure for Automatic
 scaling or the explicit Manual coefficient once, retaining both-side variance.
 G−R keeps separate set preparation and independent marginal variance addition. See :doc:`/explanation/comparison`.
 
-**References**
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) —

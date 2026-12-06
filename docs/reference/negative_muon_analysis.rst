@@ -20,21 +20,21 @@ A negative muon implanted in matter forms a muonic atom at the lattice site,
 cascading to the 1s muonic orbit on a picosecond timescale. From there it either
 decays while bound or is captured by the nucleus. The bound-decay rate is
 :math:`Q/\tau_\mu`, where :math:`Q` is the Huff correction and
-:math:`\tau_\mu` is the free-muon lifetime. Suzuki et al. Eq. (4) distinguishes
+:math:`\tau_\mu` is the free-muon lifetime. Suzuki *et al.* Eq. (4) distinguishes
 this rate from the nuclear capture rate. The observable disappearance lifetime
 
 .. math::
 
    \tau(Z) = \frac{1}{\Lambda_\mathrm{cap}(Z) + Q/\tau_\mu}
 
-depends on the element, isotope and bound-state conditions. A capture rate
+depends on the element, isotope, and bound-state conditions. A capture rate
 cannot be inverted to obtain this lifetime without the bound-decay contribution.
 
 In a sample containing several elements the decay-electron histogram summed over
 all detectors is a sum of exponentials with those element-characteristic
 lifetimes. The fitted coefficient of each exponential is a count amplitude,
 not an integrated yield or an elemental abundance. Capture and transfer
-probabilities, bound-decay branching, detection efficiency and the observation
+probabilities, bound-decay branching, detection efficiency, and the observation
 window are needed to infer composition. The API reports amplitude ratios;
 it does not perform that material-dependent calibration.
 
@@ -291,13 +291,13 @@ dictionary of per-side :class:`~asymmetry.core.negmu.ratio.CaptureRatioReport`
 objects (``{"forward": ..., "backward": ...}``); for the shared-amplitude fit
 the two sides report identical ratios and differ only in the side label.
 
-References
-----------
+.. rubric:: References
 
 * T\. Suzuki, D. F. Measday, and J. P. Roalsvig,
-  `Phys. Rev. C **35**, 2212 (1987)
-  <https://doi.org/10.1103/PhysRevC.35.2212>`_, Section II and Table IV,
-  pages 2219–2220 — directly checked mean-life selections and context.
+  Phys. Rev. C **35**, 2212 (1987),
+  `doi:10.1103/PhysRevC.35.2212 <https://doi.org/10.1103/PhysRevC.35.2212>`_,
+  Section II and Table IV, pages 2219–2220 — directly checked mean-life
+  selections and context.
 * D\. F. Measday, Phys. Rep. **354**, 243 (2001) — review of the nuclear
   physics of μ⁻ capture; Λ\ :sub:`cap`\ (Z) systematics.
 * S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,

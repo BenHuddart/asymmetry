@@ -199,7 +199,7 @@ Periods
 On a two-period run (red is period 1, green period 2) each period keeps its
 own baselines, with their provenance; the gain, sense and
 :math:`\varphi_\mathrm{RF}` are shared. The distinction matters on RF data,
-where the red and green transverse baselines can differ by about 0.1 % — for
+where the red and green transverse baselines can differ by about 0.1% — for
 example when the RF is on in one period and off in the other. A single pair of
 baselines would leave the difference behind as a spurious oscillation at
 :math:`\nu_\mathrm{RF}` in the rotated curves.
@@ -216,6 +216,13 @@ read-only. Lab G+R, rotating Red, Green, and G−R remain available.
 musrfit's scalar RRF and Mantid's two-component ``RRFMuon`` are different
 observation workflows. These comparisons do not establish a native policy for
 pooling unequal period baselines. The equality check is an Asymmetry safeguard.
+
+.. figure:: /_generated/screenshots/pooled_frame_safeguard.png
+   :alt: Synthetic pooled G+R with unequal transverse baselines and an explicit unavailable message.
+   :width: 100%
+
+   Pooled G+R remains available in **Lab** when unequal transverse baselines
+   prevent rotation. The baseline fields show the reason in their tooltips.
 
 Read a difference with care. A period with the RF off carries no transverse
 signal, so when the RF is on in red and off in green, **G minus R** holds
@@ -412,11 +419,11 @@ polarimeter with directions :math:`(\pm1,\pm1,\pm1)/\sqrt{3}`, in
 - In the lab, the drive's phase at :math:`t_0` is 40°, the labels have sense
   :math:`-1`, :math:`P_y`'s amplitude is 0.92 of :math:`P_x`'s, and the
   grouped projections' baselines differ:
-  :math:`(b_x, b_y) = (0.25, -0.10)/\sqrt{3}` % in red and
-  :math:`(0.10, -0.15)/\sqrt{3}` % in green. The geometric factor comes from
+  :math:`(b_x, b_y) = (0.25, -0.10)/\sqrt{3}\%` in red and
+  :math:`(0.10, -0.15)/\sqrt{3}\%` in green. The geometric factor comes from
   averaging the unit octant directions within each half-plane.
 
-1. Select the run with the ``P_x``, ``P_y`` and ``P_z`` chips on, and click
+1. Select the run with the ``P_x``, ``P_y``, and ``P_z`` chips on, and click
    **Rotating**. The plot asks for :math:`\nu_\mathrm{RF}`.
 2. Type ``1.355`` into **ν_RF** and leave **B₁ ∥** on **x**. The rotated curves
    appear in the default frame, with :math:`\varphi_\mathrm{RF} = 0` — still
@@ -476,15 +483,22 @@ Assumptions and limitations
   in the fit-function library; the effective-frequency caveat under
   `Fitting P′_x and P′_y`_ applies to the general-purpose ones.
 
-References
-----------
+Related topics
+--------------
+
+* :doc:`vector_polarization`
+* :doc:`rotating_frame`
+* :doc:`data_reduction/period_mapping`
+* :doc:`fitting`
+
+.. rubric:: References
 
 .. [1] S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
    *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford,
    2022) — polarisation projections and the rotating reference frame in μSR.
 
 .. [2] M\. H. Levitt, *Spin Dynamics: Basics of Nuclear Magnetic Resonance*,
-   2nd ed. (Wiley, Chichester, 2008) — the rotating frame, resonance offset
+   2nd ed. (Wiley, Chichester, 2008) — the rotating frame, resonance offset,
    and nutation.
 
 .. [3] I\. I. Rabi, N. F. Ramsey, and J. Schwinger, Rev. Mod. Phys. **26**, 167
@@ -497,18 +511,3 @@ References
   <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html#asymmetry-rrf-fit-fit-type-3>`__
   (user manual edition V1.10.0).
 - Mantid 6.16.1, `RRFMuon v1 <https://docs.mantidproject.org/v6.16.1/algorithms/RRFMuon-v1.html>`__.
-
-Related topics
---------------
-
-* :doc:`vector_polarization`
-* :doc:`rotating_frame`
-* :doc:`data_reduction/period_mapping`
-* :doc:`fitting`
-
-.. figure:: /_generated/screenshots/pooled_frame_safeguard.png
-   :alt: Synthetic pooled G+R with unequal transverse baselines and an explicit unavailable message.
-   :width: 100%
-
-   Pooled G+R remains available in **Lab** when unequal transverse baselines
-   prevent rotation. The baseline fields show the reason in their tooltips.

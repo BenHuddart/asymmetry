@@ -184,7 +184,7 @@ by joint degrees of freedom, counting shared free parameters once: Poisson
 deviance for raw data or weighted chi-square after applied deadtime correction.
 Neither is used to rescale parameter errors; Poisson deviance is not an exact
 chi-square test.
-Estimate plus or minus one standard error has an approximately 68.27 % normal
+Estimate plus or minus one standard error has an approximately 68.27% normal
 reference, without an exact coverage guarantee. Optional MINOS signed offsets
 are separate profile intervals at a unit-objective change, with validity and
 availability distinct from HESSE. Neither incorporates envelope selection,
@@ -225,19 +225,6 @@ nuisance correlations and are conditional on that envelope. See
 and reference component comparisons. The historical ``count_fit`` adapter keeps
 its exponential model.
 
-**References**
-
-- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012) — musrfit, whose
-  asymmetry fit (fit type 2) defines :math:`\beta`.
-- musrfit 1.12.1 (executed build);
-  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (edition V1.10.0, "Asymmetry Fit (fit type 2)") and `Single Histograms
-  tutorial <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_.
-- F\. L. Pratt, Physica B **289–290**, 710 (2000);
-  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
-- Mantid 6.16.1, `AlphaCalc v1
-  <https://docs.mantidproject.org/v6.16.1/algorithms/AlphaCalc-v1.html>`_.
-
 Stored joint calibration
 ------------------------
 
@@ -261,3 +248,16 @@ policies, including fixed beta one, and retains their common full covariance
 and conditional error meaning in the workflow workdir. See
 :doc:`../cli` for source-period and envelope options. Reduced-signal
 errors retain the existing conditional counting convention.
+
+.. rubric:: References
+
+- A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012) — musrfit, whose
+  asymmetry fit (fit type 2) defines :math:`\beta`.
+- musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0, "Asymmetry Fit (fit type 2)") and `Single Histograms
+  tutorial <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_.
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326).
+- Mantid 6.16.1, `AlphaCalc v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/AlphaCalc-v1.html>`_.

@@ -149,9 +149,9 @@ Parameters
 ==============  ==================  ===========  ===================================================
 Name            Symbol              Unit         Description
 ==============  ==================  ===========  ===================================================
-``A``           :math:`A`           µs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
-``D_2D``        :math:`D_{nD}`      µs⁻¹         In-plane / in-chain diffusion rate (parameter name is ``D_2D`` in 1D, 2D, and 3D).
-``D_perp``      :math:`D_\perp`     µs⁻¹         Perpendicular diffusion rate.
+``A``           :math:`A`           μs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
+``D_2D``        :math:`D_{nD}`      μs⁻¹         In-plane / in-chain diffusion rate (parameter name is ``D_2D`` in 1D, 2D, and 3D).
+``D_perp``      :math:`D_\perp`     μs⁻¹         Perpendicular diffusion rate.
 ``B_LF``        :math:`B_{LF}`      G            Longitudinal field (independent variable).
 ==============  ==================  ===========  ===================================================
 
@@ -206,7 +206,7 @@ strictly one-dimensional or not strictly ballistic. Numerically,
 cosine-weighted ``scipy.integrate.quad`` integration in
 :math:`u = 2 D_{\mathrm{hop}} t` for :math:`\omega_e / D_{\mathrm{hop}} > 2.0`
 (clamping negative quadrature results to zero). This hard branch switch
-introduces a 3.6 % step discontinuity at :math:`\omega_e / D_{\mathrm{hop}} = 2.0`,
+introduces a 3.6% step discontinuity at :math:`\omega_e / D_{\mathrm{hop}} = 2.0`,
 and because the high-frequency branch evaluates a finite-:math:`u` integral
 without enforcing an explicit cutoff at :math:`4 D_{\mathrm{hop}}`, residual
 finite-window quadrature leakage remains above the theoretical band edge.
@@ -217,8 +217,8 @@ Parameters
 ============  ========================  ===========  ===================================================
 Name          Symbol                    Unit         Description
 ============  ========================  ===========  ===================================================
-``A``         :math:`A`                 µs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
-``D_hop``     :math:`D_{\mathrm{hop}}`  µs⁻¹         Ballistic hopping rate.
+``A``         :math:`A`                 μs⁻¹         Hyperfine coupling magnitude (angular, :math:`2\pi |A_{\mathrm{hf}}|`; :math:`A \ge 0`).
+``D_hop``     :math:`D_{\mathrm{hop}}`  μs⁻¹         Ballistic hopping rate.
 ``B_LF``      :math:`B_{LF}`            G            Longitudinal field (independent variable).
 ============  ========================  ===========  ===================================================
 
@@ -315,8 +315,7 @@ should be read with the following caveats in mind:
   where :math:`\omega \ll 16 D_{\mathrm{hop}}`; outside it the full spectral
   density must be used.
 
-References
-----------
+.. rubric:: References
 
 .. [1] F\. L. Pratt, F. Lang, W. Steinhardt, S. Haravifard, and S. J.
    Blundell, Phys. Rev. B **106**, L060401 (2022) — two-term

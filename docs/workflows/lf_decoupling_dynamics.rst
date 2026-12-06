@@ -13,12 +13,13 @@ LF decoupling and static-vs-dynamic field distributions
    window and candidate models from your own spectra, and check whether the
    time resolution and field range can distinguish their predictions.
 
-Do the local fields fluctuate on the timescale of the muon measurement?
-Static and slowly fluctuating fields can both give a nearly flat
-high-field spectrum. In a longitudinal-field (LF) scan, use **Fit**
-to measure the relaxation rate as the field changes, then compare the
-rate trend with a model in **Fit Parameters**. The time resolution and
-the choice of model limit what decoupling can establish.
+A longitudinal field distinguishes static local magnetic fields from fields
+that fluctuate on the muon timescale. While a large static field and a rapidly
+fluctuating one can both leave a nearly flat high-field spectrum, their
+field-dependent relaxation rates :math:`\lambda(B)` behave quite differently:
+measuring :math:`\lambda(B)` across a longitudinal-field (LF) scan in **Fit**
+and fitting its trend in **Fit Parameters** separates the two regimes within
+the limits set by the spectrometer's time resolution and field range.
 
 This chapter works the dynamic case on real data: the Ca₃Co₂O₆ magnetic-plateau
 decoupling scan from the Rigi school data (HiFi runs 9023–9051, 15 K,
@@ -118,7 +119,7 @@ relaxation is faster than the ISIS pulse width can resolve and the observed
 asymmetry is suppressed, so the zero-field and 0.1 T runs cannot yield a
 reliably resolved :math:`\lambda` in this analysis and are excluded from the trend. Second, the initial
 asymmetry is only fully recovered by ~0.5 T; the constant background grows with
-field as decay positrons spiral in the applied field (from ~7 % at 1 T to ~37 %
+field as decay positrons spiral in the applied field (from ~7% at 1 T to ~37%
 at 3.5 T), so every fit carries an additive background term.
 
 Step 1 — Load and overlay the decoupling series
@@ -131,7 +132,7 @@ Step 1 — Load and overlay the decoupling series
    Raw 15 K longitudinal-field spectra at zero field (9031), 0.5 T (9039),
    1.5 T (9045), and 3.5 T (9050), loaded as the group ``Ca₃Co₂O₆ 15 K LF
    scan`` with **Overlay** enabled. The 3.5 T trace (red) is flat and high
-   near 35–40 %: the muon is decoupled and the observed asymmetry has
+   near 35–40%: the muon is decoupled and the observed asymmetry has
    recovered. The lower-field traces relax within a few microseconds and sit
    lower, both because their relaxation is faster and because their recovered
    asymmetry is smaller. The vertical spread is therefore a mix of decoupling
@@ -149,25 +150,25 @@ Step 2 — Fit each run with a single exponential
 
 .. figure:: /_generated/corpus_screenshots/corpus_plateau_exp_fit.png
    :alt: The Exponential + Constant fit for Ca₃Co₂O₆ run 9044 at 1.0 T,
-      with the decay and background visible over 0–10 µs and the fit range
-      set to 0–16 µs in the Single tab.
+      with the decay and background visible over 0–10 μs and the fit range
+      set to 0–16 μs in the Single tab.
    :width: 100%
 
    The ``Exponential + Constant`` fit on the 1.0 T run (9044) gives an
    exponential amplitude :math:`A_1 = 8.66\,\%`, a relaxation rate
    :math:`\lambda = 1.33\;\mu\mathrm{s}^{-1}`, and a background
    :math:`A_{bg} = 7.23\,\%`. The toolbar shows **Bunch:** 1, the setting used
-   to fit 0–16 µs. For the screenshot, the plot combines five bins per point
-   and shows 0–10 µs. Changing the plot bunching after the fit marks the saved
+   to fit 0–16 μs. For the screenshot, the plot combines five bins per point
+   and shows 0–10 μs. Changing the plot bunching after the fit marks the saved
    result **Historical fit**.
 
 Load run 9044 and select it in the **Data Browser**. Keep the default
 forward/backward grouping for this longitudinal-field fit and set **Bunch:**
 to 1. Open **Analysis → Fit** and use **Single**. Set **Fit range** to
-0–16 µs and fit ``Exponential + Constant``,
+0–16 μs and fit ``Exponential + Constant``,
 :math:`A(t) = A_1\,\exp(-\lambda t) + A_{bg}`, consistent with the single-exponential limit
 of the Redfield picture with an additive background. Seed :math:`\lambda`
-high (~9 µs⁻¹) at low field and carry it downward from run to run in field
+high (~9 μs⁻¹) at low field and carry it downward from run to run in field
 order: the low-field runs are otherwise prone to walking into a spurious
 flat-line minimum. The additive :math:`A_{bg}` absorbs the field-growing
 baseline from positron spiralling. Each converged run contributes one
@@ -192,8 +193,8 @@ Step 3 — Build the λ(B) trend
    The :math:`\lambda(B)` trend in the parameter-trending panel (paper
    Fig. 2(a)), plotted on the panel's native ``B (G)`` axis. The series is
    ``λ(B) — Ca₃Co₂O₆ 15 K``; the y-parameter is ``λ (µs⁻¹)``. The three
-   regimes are visible: a rapid drop from ~4.2 µs⁻¹ at 0.2 T (2000 G),
-   a slow decrease across the 0.5–3.6 T plateau, and a levelling to ~0.3 µs⁻¹
+   regimes are visible: a rapid drop from ~4.2 μs⁻¹ at 0.2 T (2000 G),
+   a slow decrease across the 0.5–3.6 T plateau, and a levelling to ~0.3 μs⁻¹
    above 3.6 T.
 
 Fit each run from 0.2 T upward. Open **View → Show Fit Parameters**,
@@ -360,7 +361,7 @@ for the series, with the applied field fixed separately for each run.
    **A_1 (%)**, **Δ (µs⁻¹)**, and **A_bg (%)** to **Global** and enter their
    **Seed** values as 24, 0.4, and 0.3, respectively. Set **B_L (G)** to
    **File** to fix the field to each run's recorded value.
-#. Set **Fit range** to 0–10 µs and click **Run series**. In **RESULTS**,
+#. Set **Fit range** to 0–10 μs and click **Run series**. In **RESULTS**,
    click a run-number button to open its **Fit results** window. Check
    **B_L** in gauss for each member and read the fitted width and its Hessian
    standard error in the **Δ** row.
@@ -378,7 +379,7 @@ button to see its diagnostics before interpreting the result.
    The illustration uses asymmetry simulated directly at 0, 15, 50, and 100 G
    with noise seed 41 and a generating width of
    :math:`\Delta = 0.39\;\mu\mathrm{s}^{-1}`. The joint fit over the full
-   0–8 µs series gives :math:`\Delta = 0.3903(4)\;\mu\mathrm{s}^{-1}`.
+   0–8 μs series gives :math:`\Delta = 0.3903(4)\;\mu\mathrm{s}^{-1}`.
    The zero-field member's results show that shared width and its Hessian
    standard error.
 
@@ -416,7 +417,7 @@ Common pitfalls
   response, usable window, and statistics; it is not a universal ISIS cutoff.
 
 - **Forgetting the field-growing background.** The constant background rises
-  from ~7 % at 1 T to ~37 % at 3.5 T as decay positrons spiral in the applied
+  from ~7% at 1 T to ~37% at 3.5 T as decay positrons spiral in the applied
   field. Fit it (the additive ``Constant`` term) rather than assuming a
   field-independent baseline, or the recovered :math:`\lambda` and
   :math:`A_1` are biased.

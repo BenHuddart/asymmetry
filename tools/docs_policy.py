@@ -17,6 +17,7 @@ from docs.screenshots.capture import (
     scenario_names_from_source,
 )
 from docs.screenshots.capture_corpus import _static_scenarios_by_module, corpus_capture_problem
+from tools.harness_retired_docs import check_published_rst_file
 
 try:
     from sphinx.ext.autodoc._sentinels import INSTANCE_ATTR as _SPHINX_INSTANCE_ATTR
@@ -161,6 +162,14 @@ def rendered_markup(app, doctree):
                     type="docs",
                     subtype="markup",
                 )
+    source_path = Path(app.env.doc2path(app.env.docname))
+    for violation in check_published_rst_file(source_path, Path(app.srcdir)):
+        logger.warning(
+            violation.message,
+            location=(app.env.docname, violation.line),
+            type="docs",
+            subtype="hygiene",
+        )
 
 
 def _strip_private_signature_params(app, what, name, obj, options, signature, return_annotation):

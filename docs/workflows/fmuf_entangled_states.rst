@@ -1,4 +1,4 @@
-F–µ–F entangled states: measuring a bond length with muons
+F–μ–F entangled states: measuring a bond length with muons
 ==========================================================
 
 .. admonition:: Example data
@@ -8,26 +8,27 @@ F–µ–F entangled states: measuring a bond length with muons
 
    Use your own zero-field fluoride spectra with sufficient time resolution to
    resolve the beating, plus an instrument calibration. The PTFE run numbers and
-   bond-length fits below identify the demonstration. Check that an F–µ–F model
+   bond-length fits below identify the demonstration. Check that an F–μ–F model
    is appropriate for your sample, then choose the time window and additional
    relaxation or background terms from your own data.
 
-How far is the muon from its two fluorine neighbours in PTFE? The
-three coupled spins give the zero-field asymmetry a distinctive dip and
-recovery. In **Fit**, the ``FmuF_Linear`` model uses the frequencies of
-that beating to estimate the muon–fluorine separation. Compare the fit
-with the measured beats before interpreting its distance or uncertainty.
-The :ref:`nuclear dipolar reference <fit-nuclear-dipolar>` describes the
-models and their assumptions.
+An implanted muon stopped between two fluorine neighbours in PTFE forms an
+entangled three-spin F–μ–F state whose zero-field asymmetry beats with a
+distinctive dip and partial recovery. Because the dipolar coupling scales as
+:math:`r^{-3}`, fitting those beats with ``FmuF_Linear`` in **Fit** yields a
+direct sub-ångström measurement of the muon–fluorine bond length. Always check
+the fitted beats against the measured oscillations before interpreting the
+distance or its uncertainty; see :ref:`fit-nuclear-dipolar` for the full model
+family and assumptions.
 
 Why PTFE hosts an entangled three-spin state
 ---------------------------------------------
 
-PTFE has no double bonds and no unpaired electrons, so the implanted µ⁺ stays
+PTFE has no double bonds and no unpaired electrons, so the implanted μ⁺ stays
 **diamagnetic** — no muoniated radical forms. What it does instead is exploit
 fluorine's extreme electronegativity: the muon sits between two F⁻ ions and pulls
-them towards it into a nearly linear, hydrogen-bond-like **F⁻–µ⁺–F⁻** unit. The
-muon (:math:`I = 1/2`) and the two ¹⁹F nuclei (:math:`I = 1/2`, 100 % abundant,
+them towards it into a nearly linear, hydrogen-bond-like **F⁻–μ⁺–F⁻** unit. The
+muon (:math:`I = 1/2`) and the two ¹⁹F nuclei (:math:`I = 1/2`, 100% abundant,
 no quadrupole) are coupled by the magnetic dipole–dipole interaction into a
 closely bound three-spin system. In zero applied field the muon polarisation
 does not simply relax; it oscillates in a characteristic non-exponential pattern
@@ -52,7 +53,7 @@ INDC(NDS)-0794 (2019), p. 14, `doi:10.61092/iaea.yjpc-cns6
 CODATA 2018 and the revised SI (:ref:`physical-constants-api`).
 Because :math:`\nu_d \propto r_{\mu F}^{-3}`, fitting the beat frequency returns
 the bond length directly. That is the deliverable of the classic muon-school
-exercise on this dataset: *fit the F–µ–F relaxation function and derive the
+exercise on this dataset: *fit the F–μ–F relaxation function and derive the
 dipolar coupling frequency* — and hence :math:`r_{\mu F}`.
 
 The runs
@@ -77,9 +78,9 @@ temperature scan.
      - ZF (0 G)
      - 29 zero-field runs spanning roughly 20–200 K. Run ``17294`` (20 K,
        41.6 MEv) is the highest-statistics base-temperature run and carries the
-       cleanest F–µ–F beating in the set.
+       cleanest F–μ–F beating in the set.
 
-Every analysis run is zero-field: the F–µ–F coupling is nuclear and only weakly
+Every analysis run is zero-field: the F–μ–F coupling is nuclear and only weakly
 temperature-dependent, so the physics is essentially the same across the scan,
 and a single high-statistics base-temperature fit is the robust headline result.
 The files are ISIS NeXus (HDF4) histograms, which the loader reads natively.
@@ -96,18 +97,18 @@ time domain.
    :width: 100%
    :align: center
    :alt: The TF 20 G calibration run 17293 in the time domain, showing a slow
-      transverse precession of about 0.27 MHz over the first 12 µs, with an
+      transverse precession of about 0.27 MHz over the first 12 μs, with an
       advisory banner recommending the Transverse (Vector) grouping.
 
    The TF 20 G calibration run ``17293`` (Teflon, cooling), framed over the
-   first 12 µs. The 20 G field drives a slow transverse precession —
-   :math:`(\gamma_\mu / 2\pi) B \approx 0.27` MHz, a period of about 3.7 µs.
+   first 12 μs. The 20 G field drives a slow transverse precession —
+   :math:`(\gamma_\mu / 2\pi) B \approx 0.27` MHz, a period of about 3.7 μs.
    An imbalance in detector response shifts the oscillation's baseline. The
    advisory banner (*"File tag: TF · If transverse, consider Transverse (Vector).
    Open Grouping…"*) points to the
    :doc:`/reference/grouping_calibration` dialog, where **Grouping** and the
    α estimate are performed; the plot is still at ``alpha = 1`` (uncalibrated)
-   here. Past about 8 µs the forward and backward counts have run down and the
+   here. Past about 8 μs the forward and backward counts have run down and the
    raw asymmetry ratio grows noisy, which is normal for pulsed MuSR data and does
    not affect the estimate.
 
@@ -123,33 +124,33 @@ Step 2 — Read the raw zero-field signature
 ------------------------------------------
 
 Load zero-field run 17294 and select **F-B asymmetry**. Set the plot's
-**X:** limits to 0–8 µs to inspect the dip and recovery.
+**X:** limits to 0–8 μs to inspect the dip and recovery.
 
 .. figure:: /_generated/corpus_screenshots/corpus_ptfe_zf_signature.png
    :width: 100%
    :align: center
-   :alt: The zero-field asymmetry of PTFE run 17294 at 20 K over the first 8 µs,
-      showing a deep dip near 1.3 µs, a recovery bump near 2.2 µs, and decay into
-      the baseline by about 4 µs.
+   :alt: The zero-field asymmetry of PTFE run 17294 at 20 K over the first 8 μs,
+      showing a deep dip near 1.3 μs, a recovery bump near 2.2 μs, and decay into
+      the baseline by about 4 μs.
 
    The raw zero-field asymmetry of run ``17294`` (20 K), framed over the first
-   8 µs. This is the F–µ–F fingerprint: the polarisation falls from its ~15 %
-   initial value into a deep **dip** near 1.3 µs, **recovers** into a bump near
-   2.2 µs, and beats once more before decaying into the baseline by about 4 µs.
+   8 μs. This is the F–μ–F fingerprint: the polarisation falls from its ~15%
+   initial value into a deep **dip** near 1.3 μs, **recovers** into a bump near
+   2.2 μs, and beats once more before decaying into the baseline by about 4 μs.
    A simple relaxation — exponential or Gaussian — cannot produce the recovery;
    only a coherent, oscillating few-spin polarisation can. The non-monotonic
    dip-and-recovery is the direct time-domain evidence that the muon has formed a
-   coupled F–µ–F centre, and its period sets the dipolar frequency the fit will
+   coupled F–μ–F centre, and its period sets the dipolar frequency the fit will
    quantify.
 
-Step 3 — Fit the F–µ–F polarisation and read off the bond length
+Step 3 — Fit the F–μ–F polarisation and read off the bond length
 ----------------------------------------------------------------
 
 The dedicated model is ``FmuF_Linear`` — the analytic zero-field polarisation of
 the collinear three-spin centre, parameterised **directly by** :math:`r_{\mu F}`
 in ångström (see :ref:`fit-fmuf-linear`). Fitting it alone, however, fails: the
 oscillation in real PTFE damps faster than the bare three-spin form predicts,
-because each F–µ–F unit also feels weaker couplings to more distant fluorines
+because each F–μ–F unit also feels weaker couplings to more distant fluorines
 along the chain. Left uncompensated, the fit drives :math:`r_{\mu F}` to its
 bound. The remedy is to multiply the polarisation by a **Gaussian** damping
 envelope, which absorbs those distant-neighbour couplings, and add a flat
@@ -160,7 +161,7 @@ envelope, which absorbs those distant-neighbour couplings, and add a flat
 
    A(t): A_1*G_FmuF_linear(t,r_muF) exp(-(sigma*t)^2) + A_bg
 
-.. dropdown:: The collinear F–µ–F polarisation and the frequency–distance relation
+.. dropdown:: The collinear F–μ–F polarisation and the frequency–distance relation
 
    For the symmetric linear centre — muon midway between two equivalent
    fluorines, the weak F–F coupling neglected — the zero-field polarisation has
@@ -184,7 +185,7 @@ envelope, which absorbs those distant-neighbour couplings, and add a flat
    powder-averaged variants — is documented at :ref:`fit-nuclear-dipolar`.
 
 In **Fit → Single**, seed the amplitude at 14%, :math:`r_{\mu F}` at
-1.15 Å, the Gaussian width at 0.35 µs⁻¹, and the offset at 0.5%. Use
+1.15 Å, the Gaussian width at 0.35 μs⁻¹, and the offset at 0.5%. Use
 **Bounds** to set the minima for the amplitude and the Gaussian width
 to zero. Click **Fit** with the default good-time range.
 
@@ -193,16 +194,16 @@ to zero. Click **Fit** with the default good-time range.
    :align: center
    :alt: The converged FmuF_Linear times Gaussian plus Constant fit on PTFE run
       17294, with the red fit curve tracing the dip and recovery. The
-      parameter table shows r_µF = 1.297 Å, and the indicator beside Fit
+      parameter table shows r_μF = 1.297 Å, and the indicator beside Fit
       shows a reduced chi-squared of 1.44.
 
    The converged ``FmuF_Linear * Gaussian + Constant`` fit on run ``17294``,
-   framed over the first 10 µs to show the beats and the fit overlay.
+   framed over the first 10 μs to show the beats and the fit overlay.
    The red **Fit** curve traces the dip and recovery. The
-   **PARAMETERS** table reports the fitted amplitude :math:`A_1 = 14.67(5)` %,
+   **PARAMETERS** table reports the fitted amplitude :math:`A_1 = 14.67(5)\%`,
    the muon–fluorine distance :math:`r_{\mu F} = 1.297(1)` Å, the Gaussian
-   damping :math:`\sigma = 0.396(3)` µs⁻¹, and a small residual background
-   :math:`A_{bg} = 0.51(3)` %. The **χ²ᵣ** indicator beside **Fit** shows
+   damping :math:`\sigma = 0.396(3)` μs⁻¹, and a small residual background
+   :math:`A_{bg} = 0.51(3)\%`. The **χ²ᵣ** indicator beside **Fit** shows
    1.44. The **RESULTS** card records ``ndof 1862 · npar 4``.
 
 The fitted separation is about 1.30 Å. The 0.001 Å standard error
@@ -221,21 +222,21 @@ Step 4 — The frequency-domain view
 -----------------------------------
 
 The same beating can be read as a spectrum. Switch to the **FFT** view; the
-three combination lines of the F–µ–F centre sit sub-MHz, on the skirt of the
+three combination lines of the F–μ–F centre sit sub-MHz, on the skirt of the
 large zero-frequency (DC) term left by the decaying envelope. Because that DC
 skirt dominates the raw transform, an apodisation filter matched to the beat's
-coherence time is what makes the F–µ–F structure legible.
+coherence time is what makes the F–μ–F structure legible.
 
 .. figure:: /_generated/corpus_screenshots/corpus_ptfe_fft.png
    :width: 100%
    :align: center
    :alt: The Fourier spectrum of PTFE run 17294 over 0 to 1.2 MHz, with a broad
-      F–µ–F line cluster peaking near 0.47 MHz above the DC skirt, and the
-      Fourier inspector showing a Lorentzian apodisation with a 4 µs time
+      F–μ–F line cluster peaking near 0.47 MHz above the DC skirt, and the
+      Fourier inspector showing a Lorentzian apodisation with a 4 μs time
       constant.
 
    The Fourier spectrum of run ``17294`` over 0–1.2 MHz. The broad
-   sub-MHz **F–µ–F line cluster** peaks near 0.47 MHz — the frequency-domain
+   sub-MHz **F–μ–F line cluster** peaks near 0.47 MHz — the frequency-domain
    image of the time-domain beating — riding on the DC skirt, which is framed to
    run off the top so the cluster stays legible. The **Fourier** inspector on the
    right carries the transform's own controls: the **Apodisation** section is set
@@ -273,11 +274,11 @@ Assumptions and limitations
 - **The damping envelope is a modelling choice, not a prescribed term.** The
   guide names only "the FmuF relaxation function"; the Gaussian envelope is added
   because the bare centre over-oscillates. A Lorentzian (``Exponential``)
-  envelope is the alternative used for cleaner F–µ–F powders, and the choice
+  envelope is the alternative used for cleaner F–μ–F powders, and the choice
   shifts the fitted :math:`r_{\mu F}` slightly. Neither the envelope nor the fit
   window is fixed by the physics.
 
-- **One temperature, by design.** The F–µ–F coupling is nuclear and only weakly
+- **One temperature, by design.** The F–μ–F coupling is nuclear and only weakly
   temperature-dependent, so a bond-length-versus-temperature trend would be
   nearly flat; the single high-statistics base-temperature fit is the robust
   deliverable. Fits at higher temperatures need warm-starting from the
@@ -287,30 +288,10 @@ Assumptions and limitations
   ``DynamicFmuF`` (:ref:`fit-dynamic-fmuf`) is the model that turns that damping
   into a hop rate.
 
-References
-----------
-
-- J\. H. Brewer, S. R. Kreitzman, D. R. Noakes, E. J. Ansaldo, D. R. Harshman, and
-  R\. Keitel, Phys. Rev. B **33**, 7813 (1986) — the discovery of the F–µ–F
-  "hydrogen-bonded" centre in ionic fluorides, and the collinear three-spin
-  polarisation function used here (:math:`r_{\mu F} = 1.172` Å in CaF₂).
-- T\. Lancaster, F. L. Pratt, S. J. Blundell, I. McKenzie, and H. E. Assender, J.
-  Phys.: Condens. Matter **21**, 346004 (2009) — muon–fluorine entanglement in
-  fluoropolymers, the modern treatment of the F–µ–F state in PTFE and related
-  materials.
-- F\. L. Pratt, S. J. Blundell, I. M. Marshall, T. Lancaster, A. Husmann, C.
-  Steer, W. Hayes, C. Fischmeister, R. E. Martin, and A. B. Holmes, Physica B
-  **326**, 34 (2003) — µSR in polymers.
-- K\. Nishiyama, S. W. Nishiyama, and W. Higemoto, Physica B **326**, 41 (2003) —
-  the asymmetric F–µ–F interaction in polyfluorocarbons.
-- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
-  An Introduction* (Oxford University Press, Oxford, 2022) — nuclear dipolar
-  coupling and F–µ–F states.
-
 Cross-references
 ----------------
 
-- :ref:`fit-nuclear-dipolar` — the full F–µ–F fit-function family: ``MuF``,
+- :ref:`fit-nuclear-dipolar` — the full F–μ–F fit-function family: ``MuF``,
   ``FmuF_Linear``, ``FmuF_General``, ``FmuF_Triangle``, and ``DynamicFmuF``,
   with the dipolar Hamiltonian behind them.
 - :doc:`/reference/grouping_calibration` — the grouping profile and α
@@ -320,4 +301,23 @@ Cross-references
 - :doc:`/reference/composite_models` — building composite models such as
   ``FmuF_Linear * Gaussian + Constant``.
 - :doc:`/reference/fit_wizard` — the Fit Wizard, which recognises muon-fluorine
-  bonding and proposes an F–µ–F composite automatically.
+  bonding and proposes an F–μ–F composite automatically.
+
+.. rubric:: References
+
+- J\. H. Brewer, S. R. Kreitzman, D. R. Noakes, E. J. Ansaldo, D. R. Harshman, and
+  R\. Keitel, Phys. Rev. B **33**, 7813 (1986) — the discovery of the F–μ–F
+  "hydrogen-bonded" centre in ionic fluorides, and the collinear three-spin
+  polarisation function used here (:math:`r_{\mu F} = 1.172` Å in CaF₂).
+- T\. Lancaster, F. L. Pratt, S. J. Blundell, I. McKenzie, and H. E. Assender, J.
+  Phys.: Condens. Matter **21**, 346004 (2009) — muon–fluorine entanglement in
+  fluoropolymers, the modern treatment of the F–μ–F state in PTFE and related
+  materials.
+- F\. L. Pratt, S. J. Blundell, I. M. Marshall, T. Lancaster, A. Husmann, C.
+  Steer, W. Hayes, C. Fischmeister, R. E. Martin, and A. B. Holmes, Physica B
+  **326**, 34 (2003) — μSR in polymers.
+- K\. Nishiyama, S. W. Nishiyama, and W. Higemoto, Physica B **326**, 41 (2003) —
+  the asymmetric F–μ–F interaction in polyfluorocarbons.
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
+  An Introduction* (Oxford University Press, Oxford, 2022) — nuclear dipolar
+  coupling and F–μ–F states.

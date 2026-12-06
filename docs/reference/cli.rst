@@ -261,13 +261,13 @@ deeper than one level. Groups runs into scans by
 (instrument, field) ordered by temperature and by (instrument, temperature)
 ordered by field, so the structure of a multi-scan folder is visible without
 reading every file. When the logged sample temperature departs from the
-setpoint by more than 0.3 K and 1 % on any run, a ``TEMPERATURE:`` line names
+setpoint by more than 0.3 K and 1% on any run, a ``TEMPERATURE:`` line names
 those runs (``temperature_departures`` in ``--json``): they were not at their
 setpoint, and the setpoint-grouped scans that contain them are provisional.
 The line lists the runs in consecutive blocks of similar offset with each
 block's range (``T log − T/K``), so a block sitting several kelvin away from the
 rest stands out as its own measurement.
-Runs whose line sits within 15 % of muonium's weak-field triplet frequency for
+Runs whose line sits within 15% of muonium's weak-field triplet frequency for
 their field (about 1.394 MHz per gauss) are named on a ``MUONIUM:`` line, with
 the ``recipe`` (one damped line started at a low-field run's own line) and the
 ``fit-series`` that chains it up a field scan. Same-field detections instead
@@ -276,7 +276,7 @@ muonium oscillation's envelope rate, with frequency and phase constrained by
 a reference and an early window that retains the oscillation. A high-field
 diamagnetic control or slow late-time baseline is not that reaction rate.
 Each alpha-calibration candidate is listed with its own
-measured alpha, and where alpha moves by more than 10 % between consecutive
+measured alpha, and where alpha moves by more than 10% between consecutive
 candidates in run order — a sample change, a moved detector, a second
 instrument — the survey prints an ``ALPHA STEP`` line naming the two runs: no
 single run calibrates such a folder, and each block of runs is reduced with a
@@ -332,7 +332,7 @@ dominant line is compared with the Larmor frequency of the recorded field,
    * - ``prec``
      - Meaning
    * - ``larmor``
-     - A line at SNR ≥ 10 within 25 % of the Larmor frequency of the recorded
+     - A line at SNR ≥ 10 within 25% of the Larmor frequency of the recorded
        field. The field is transverse, and ``geom`` reads ``TF*`` — the ``*``
        marks a geometry the spectrum decided rather than the file.
    * - ``other@<MHz>``
@@ -388,7 +388,7 @@ zero-field runs.
 The thresholds are :data:`~asymmetry.core.workflow.survey.PRECESSION_SNR_FLOOR`
 (10) and :data:`~asymmetry.core.workflow.survey.LARMOR_FREQUENCY_TOLERANCE`
 (0.25). They were set on measured data: genuine 20 G and 100 G transverse-field
-runs score SNR 89–418 and land 3–14 % above the nominal Larmor frequency, while
+runs score SNR 89–418 and land 3–14% above the nominal Larmor frequency, while
 the longitudinal decoupling runs ISIS stamps ``Transverse`` at 40–120 G score
 about 3, and ordered-state runs put their line a factor of 4 to 40 away.
 
@@ -1162,7 +1162,7 @@ rate or line, not one of two that split it between them. Without ``--model``,
 the report ends by naming the law the series' axis and parameters call for —
 Redfield for a rate against field (and a warning when the model splits the
 rate between two components), ``OrderParameter`` for a frequency that falls
-with temperature — one that holds within 10 % along the scan follows a fixed
+with temperature — one that holds within 10% along the scan follows a fixed
 field and is pointed at the relaxation's rate and shape instead, with a note
 when it still moves by more than five combined errors (a Knight or
 diamagnetic shift) — and ``Linear`` for a rate against a supplied quantity; a
@@ -1173,7 +1173,7 @@ when that is more than five combined errors, names the step, which way it
 goes and where it falls, bracketed by where the parameter leaves the level of
 one end and reaches the other's (where it levels off), and gives the step's size
 and its percentage of the low end's level. Along temperature, in a model of two
-or more lines, a line whose amplitude at one end is under 30 % of the other's
+or more lines, a line whose amplitude at one end is under 30% of the other's
 gets a note naming where it leaves its warm level on cooling: that span is the
 line's onset, which a width it multiplies cannot show once the amplitude is
 near zero. Along a supplied axis
@@ -1211,7 +1211,7 @@ poorly constrained parameters into measurements.
 
 A series fitted in a field the survey found no Larmor
 line at (longitudinal, whatever the file's stamp), whose fitted curves lose
-less than a tenth of what a zero-field series' curves lose by 8 µs — on most
+less than a tenth of what a zero-field series' curves lose by 8 μs — on most
 runs, against the zero-field runs within its own temperature span — is read
 as decoupled: the note says the zero-field relaxation at those temperatures is
 from fields static on the muon time scale, and that a rate pinned at zero or a
@@ -1255,10 +1255,10 @@ compares the actual next measured temperature only when both estimates pass
 the parameter-quality gates; a failed intervening point cannot be skipped and
 a distant point called adjacent.
 
-Generalized Redfield exponents have a model-specific positive lower bound;
+Generalised Redfield exponents have a model-specific positive lower bound;
 this does not constrain Linear slopes. Initial Redfield fluctuation frequencies
 use the field scale converted to frequency, and the zero-field rate sets the
-initial field-distribution scale. These are optimizer seeds, not measured
+initial field-distribution scale. These are optimiser seeds, not measured
 parameters or evidence that the law is established.
 
 Excluding a row is the analyst's call: every row with a
@@ -1410,7 +1410,7 @@ command printed that exact token (``×``, ``x`` and "times" alike). A number its
 context makes arithmetic — after "a factor of" or a difference phrase ("within
 about 2 G", "differ by 0.6", "falls by about 0.03 MHz", "agree with the survey
 to about 0.02 MHz", "a margin of 3.6", "the step is about 0.007"), named as a comparison ("4 points
-better", "a 1.2–1.3 % spread"), or a spread after a bare ``±`` (``±0.2 MHz``) —
+better", "a 1.2–1.3% spread"), or a spread after a bare ``±`` (``±0.2 MHz``) —
 is listed unless a command printed it verbatim to three or more significant
 digits, as a run number or a field on the scan's grid is; a ratio in words
 ("a factor of six", "five and a half times its error", "three times broader")
@@ -2145,7 +2145,7 @@ scripted analyses.
 Temperature trend output identifies actual first/last scan members alongside
 reliable parameter endpoints. Inspect their reduced/fit plots even when their
 fits fail; the first valid middle point is not the coldest measured spectrum.
-Composition-axis summaries name the title/notes source, normalization and
+Composition-axis summaries name the title/notes source, normalisation and
 units of supplied values. TF broadening alone does not select a superconducting
 model: unknown samples retain an open physics scope and magnetic experiments
 need magnetic line-shift/splitting interpretations.

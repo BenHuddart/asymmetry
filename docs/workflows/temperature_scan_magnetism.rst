@@ -13,15 +13,16 @@ Temperature scan through a magnetic transition
    assignments with your own; check each spectrum before choosing a precession
    model or fitting a transition trend.
 
-How does the spontaneous local field change as a magnet approaches its
-ordering temperature? In zero field (ZF), the fitted muon precession
-frequency tracks that field. Fit the oscillation in each ordered run,
-then plot the frequencies against temperature in **Fit Parameters**.
-The EuO runs from the Rigi school data are the PSI GPS histograms
-``deltat_pta_gps_2923``–``2973``, analysed by Blundell *et al.* in
-their study of this localised ferromagnet. Nickel and a molecular
-antiferromagnet show how temperature units, usable fit intervals, and
-detector balance affect the comparison.
+Below a magnetic ordering transition, the spontaneous internal field at the
+muon stopping site drives zero-field (ZF) spin precession whose frequency
+tracks the magnetic order parameter. Fitting that oscillation across a
+temperature scan and trending the frequency in **Fit Parameters** maps out the
+transition temperature :math:`T_C` and critical exponent :math:`\beta`. The
+EuO runs from the Rigi school data are the PSI GPS histograms
+``deltat_pta_gps_2923``–``2973``, analysed by Blundell *et al.* in their study
+of this localised ferromagnet; nickel and a molecular antiferromagnet then
+illustrate how temperature units, usable fit intervals, and detector balance
+affect the comparison.
 
 Physical motivation
 -------------------
@@ -415,7 +416,7 @@ before selecting 17094, the Results card shows
 are hidden, click **Bounds** above the parameter table. Set the following
 starting values and limits.
 
-* Set the amplitude :math:`A_1` to 4 % and its lower limit to 0 %.
+* Set the amplitude :math:`A_1` to 4% and its lower limit to 0%.
 * Set the frequency :math:`\nu` to 1.6 MHz with limits 0.3–2.5 MHz.
 * Set the phase :math:`\phi` to 0 rad.
 * Set the relaxation rate :math:`\Lambda` to 0.2 μs⁻¹ and its lower
@@ -501,8 +502,15 @@ Common pitfalls
   file metadata can be in the wrong units. Confirm what the temperature
   means before quoting a :math:`T_C`.
 
-References
-----------
+Cross-references
+----------------
+
+- :doc:`/reference/loading_data` — load formats, including PSI ``.bin``.
+- :doc:`/reference/detector_grouping` — group definitions and α calibration.
+- :doc:`/reference/fit_wizard` — the model-recommendation tool.
+- :doc:`/reference/parameter_trending` — the trend panel.
+- :doc:`/reference/composite_models` — combining oscillatory and
+  relaxation envelopes.
 
 .. rubric:: References
 
@@ -525,13 +533,3 @@ References
 - T\. Lancaster *et al.*, Phys. Rev. B **75**, 094421 (2007). A real-data
   example on a molecular magnet with several precession frequencies near
   :math:`T_C`.
-
-Cross-references
-----------------
-
-- :doc:`/reference/loading_data` — load formats, including PSI ``.bin``.
-- :doc:`/reference/detector_grouping` — group definitions and α calibration.
-- :doc:`/reference/fit_wizard` — the model-recommendation tool.
-- :doc:`/reference/parameter_trending` — the trend panel.
-- :doc:`/reference/composite_models` — combining oscillatory and
-  relaxation envelopes.

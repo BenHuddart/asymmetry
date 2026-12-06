@@ -250,8 +250,7 @@ In short: fit-and-subtract preserves data and yields the field, and is the
 default for correlation and shifted-line work; band exclusion is the
 assumption-free fallback for lines that will not fit.
 
-References
-----------
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
   *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022),

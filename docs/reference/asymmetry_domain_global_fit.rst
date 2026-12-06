@@ -251,7 +251,7 @@ derivatives. A narrow allowed interval can still leave too little room to
 resolve curvature.
 
 For the coupled blocks, Asymmetry checks numerical stability at two derivative
-step sizes. Both curvature and propagated covariance must agree to 0.2 % when
+step sizes. Both curvature and propagated covariance must agree to 0.2% when
 each matrix element is scaled by the geometric mean of its diagonal entries.
 Up to four bounded step refinements seek a stable local estimate.
 Near-null curvature is rejected in dimensionless coordinates; this diagnostic

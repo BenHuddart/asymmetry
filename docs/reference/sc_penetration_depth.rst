@@ -28,7 +28,7 @@ used in asymmetry models for :math:`A(t)`.
 
 The superconducting workflow is:
 
-1. Fit each TF-muSR run in the time domain to extract the ``Gaussian`` width
+1. Fit each TF-μSR run in the time domain to extract the ``Gaussian`` width
    :math:`\sigma_G(T_i)` in :math:`\exp(-\sigma_G^2t^2)`.
 2. Fit the resulting :math:`\sigma(T)` trend with superconducting gap models.
 3. Interpret the fitted model in terms of :math:`\rho_s(T)` and optionally
@@ -784,8 +784,7 @@ Example: Fit sigma(T) with an s-wave model
    yerr = np.full_like(T, 0.02)
    result = fit_parameter_model(T, y, yerr, model, params)
 
-References
-----------
+.. rubric:: References
 
 .. [1] R\. Prozorov and R. W. Giannetta, Supercond. Sci. Technol. **19**, R41 (2006).
 

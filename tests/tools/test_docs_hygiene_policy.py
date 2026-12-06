@@ -1,0 +1,255 @@
+"""Tests for published documentation hygiene policy gates."""
+
+from __future__ import annotations
+
+import os
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tools.harness_retired_docs import (
+    check_published_rst_file,
+    find_published_docs_hygiene_violations,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+HARNESS = runpy.run_path(str(ROOT / "tools" / "harness.py"))
+
+
+def _write_doc(docs_dir: Path, relative: str, content: str) -> Path:
+    path = docs_dir / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
+def test_live_docs_tree_passes_published_hygiene_gates() -> None:
+    assert find_published_docs_hygiene_violations(ROOT / "docs") == []
+
+
+@pytest.mark.parametrize(
+    ("relative", "content"),
+    [
+        (
+            "reference/valid_rubric.rst",
+            "Title\n=====\n\nBody text.\n\n"
+            ".. figure:: /_generated/screenshots/example.png\n   :alt: Example\n\n"
+            "Section\n-------\n\nMore text.\n\n"
+            ".. rubric:: References\n\n- A\\. Author, Phys. Rev. B **1**, 1 (2000).\n",
+        ),
+        (
+            "reference/valid_section_refs.rst",
+            "Title\n=====\n\nSection\n-------\n\nText.\n\n"
+            "References\n----------\n\n- A\\. Author, Phys. Rev. B **1**, 1 (2000).\n",
+        ),
+        (
+            "reference/fit_functions/catalogue.rst",
+            "Catalogue\n=========\n\nModelA\n------\n\n**References**\n\n- Ref 1.\n\n"
+            "ModelB\n------\n\n**References**\n\n- Ref 2.\n",
+        ),
+        (
+            "contributing.rst",
+            "Contributing\n============\n\nRun ``python tools/harness.py lint``.\n",
+        ),
+        (
+            "reference/external_url.rst",
+            "External\n========\n\nSee https://example.org/tools/guide.html for details.\n",
+        ),
+        (
+            "reference/code_example_only.rst",
+            "Code example\n============\n\n.. code-block:: rst\n\n"
+            "   .. rubric:: References\n\n   Later heading\n   -------------\n\n"
+            "Real section\n------------\n\nText.\n",
+        ),
+        (
+            "api/core.rst",
+            "API\n===\n\n.. rubric:: References\n\nNext\n----\n\nUses tools/harness.py.\n",
+        ),
+    ],
+)
+def test_passing_published_docs_fixtures(tmp_path: Path, relative: str, content: str) -> None:
+    docs_dir = tmp_path / "docs"
+    path = _write_doc(docs_dir, relative, content)
+    assert check_published_rst_file(path, docs_dir) == []
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_fragment"),
+    [
+        (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
+            "Trailing section\n----------------\n\nBody.\n",
+            "appears after References",
+        ),
+        (
+            "Title\n=====\n\nReferences\n----------\n\n- Ref 1.\n\n"
+            "Trailing section\n----------------\n\nBody.\n",
+            "appears after References",
+        ),
+        (
+            "Title\n=====\n\nReferences\n----------\n\n- Ref 1.\n\n"
+            "Subsection\n~~~~~~~~~~\n\nBody.\n",
+            "appears after References",
+        ),
+        (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
+            ".. figure:: /_generated/screenshots/example.png\n   :alt: Example\n",
+            "Figure or image appears after References",
+        ),
+        (
+            "Title\n=====\n\nReferences\n----------\n\n- Ref 1.\n\n"
+            ".. image:: /_generated/screenshots/example.png\n   :alt: Example\n",
+            "Figure or image appears after References",
+        ),
+        (
+            "Title\n=====\n\nReferences\n----------\n\n.. rubric:: References\n\n- Ref 1.\n",
+            "Duplicate References rubric",
+        ),
+        (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n.. rubric:: References\n",
+            "Duplicate References rubric",
+        ),
+    ],
+)
+def test_post_references_defects_are_rejected(
+    tmp_path: Path, content: str, expected_fragment: str
+) -> None:
+    docs_dir = tmp_path / "docs"
+    path = _write_doc(docs_dir, "reference/bad.rst", content)
+
+    violations = check_published_rst_file(path, docs_dir)
+
+    assert len(violations) == 1
+    assert violations[0].path == path
+    assert expected_fragment in violations[0].message
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Run ``tools/global_wizard_harness.py`` to compare engines.\n",
+        "Evaluation rubrics live under ``tools/agent_eval/``.\n",
+        "Inspect tools/harness.py for details.\n",
+        ".. code-block:: bash\n\n   python tools/agent_eval/run_eval.py\n",
+        "See ``tools/`` for internal scripts.\n",
+    ],
+)
+def test_internal_tools_path_leaks_are_rejected(tmp_path: Path, body: str) -> None:
+    docs_dir = tmp_path / "docs"
+    path = _write_doc(docs_dir, "reference/leaked.rst", f"Title\n=====\n\n{body}")
+
+    violations = check_published_rst_file(path, docs_dir)
+
+    assert len(violations) == 1
+    assert violations[0].path == path
+    assert "Repository-internal path" in violations[0].message
+
+
+def test_structural_harness_reports_published_docs_hygiene_failures(tmp_path: Path) -> None:
+    baseline = tmp_path / "tools/baselines/retired_docs.txt"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text("", encoding="utf-8")
+    bad_page = _write_doc(
+        tmp_path / "docs",
+        "reference/leaked.rst",
+        "Title\n=====\n\nSee ``tools/harness.py``.\n\n"
+        ".. rubric:: References\n\n- Ref.\n\n"
+        "After\n-----\n\nBody.\n",
+    )
+
+    failures = HARNESS["find_retired_doc_violations"](tmp_path)
+
+    assert len(failures) == 2
+    assert all(failure.path == bad_page for failure in failures)
+    messages = "\n".join(failure.message for failure in failures)
+    assert "Repository-internal path" in messages
+    assert "appears after References" in messages
+
+
+def _build_sphinx_fixture(site: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tools.docs_build",
+            "--mode",
+            "source",
+            "--source-dir",
+            str(site),
+            "--output-dir",
+            str(site.parent / "html"),
+        ],
+        cwd=ROOT,
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def _create_sphinx_site(tmp_path: Path) -> Path:
+    site = tmp_path / "docs"
+    site.mkdir()
+    (site / "conf.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(ROOT)!r})\n"
+        "extensions = ['sphinx.ext.autodoc', 'tools.docs_policy']\n"
+        "project = 'Hygiene fixture'\n",
+        encoding="utf-8",
+    )
+    scenarios = site / "screenshots" / "scenarios"
+    scenarios.mkdir(parents=True)
+    (scenarios / "example.py").write_text(
+        "class Example:\n    name = 'example'\n", encoding="utf-8"
+    )
+    (site / "index.rst").write_text(
+        "Fixture\n=======\n\n.. image:: /_generated/screenshots/example.png\n\n"
+        ".. toctree::\n\n   contributing\n",
+        encoding="utf-8",
+    )
+    (site / "contributing.rst").write_text(
+        "Contributing\n============\n\nRun ``python tools/harness.py lint``.\n",
+        encoding="utf-8",
+    )
+    return site
+
+
+@pytest.mark.parametrize(
+    ("defect", "diagnostic"),
+    [
+        (
+            "\n.. rubric:: References\n\n- Ref.\n\nTrailing\n--------\n\nText.\n",
+            "appears after References",
+        ),
+        (
+            "\n.. rubric:: References\n\n- Ref.\n\n"
+            ".. figure:: /_generated/screenshots/example.png\n   :alt: Trailing\n",
+            "Figure or image appears after References",
+        ),
+        (
+            "\nRun ``tools/agent_eval/run_eval.py``.\n",
+            "Repository-internal path",
+        ),
+    ],
+)
+def test_sphinx_docs_policy_rejects_hygiene_defects(
+    tmp_path: Path, defect: str, diagnostic: str
+) -> None:
+    site = _create_sphinx_site(tmp_path)
+    with (site / "index.rst").open("a", encoding="utf-8") as stream:
+        stream.write(defect)
+
+    result = _build_sphinx_fixture(site)
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert diagnostic in result.stdout + result.stderr
+
+
+def test_sphinx_docs_policy_allows_contributing_tools_paths(tmp_path: Path) -> None:
+    site = _create_sphinx_site(tmp_path)
+
+    result = _build_sphinx_fixture(site)
+
+    assert result.returncode == 0, result.stdout + result.stderr

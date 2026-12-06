@@ -39,7 +39,7 @@ uncertainties are discussed in `Uncertainties after a shared fit`_.
 *rail, opening its card. The smooth trend curve is a* ``SC_TwoGap_SS`` *two-gap*
 *fit (the card's* **Fit ✓** *button), an MgB₂ alpha-model decomposition (small*
 *and large gap ratios; Niedermayer et al. Phys. Rev. B 65, 094512, 2002),*
-*recovering σ₀ ≈ 1.24 µs⁻¹ and Tc ≈ 35.8 K; the card's* ``χ²ᵣ`` *chip grades*
+*recovering σ₀ ≈ 1.24 μs⁻¹ and Tc ≈ 35.8 K; the card's* ``χ²ᵣ`` *chip grades*
 *it and opens the full results. The σ(T) → λ(T) inversion that follows from*
 *this fit is discussed in* :doc:`sc_penetration_depth`.
 
@@ -230,7 +230,7 @@ or non-numeric are dropped, with a note reporting how many were skipped.
 Axis transforms
 ---------------
 
-Some of the most common µSR presentations are *linearisations* of a curved
+Some of the most common μSR presentations are *linearisations* of a curved
 trend: the **Redfield** analysis plots :math:`1/\lambda` against
 :math:`(\mu_0 H)^2` so a straight line's slope and intercept give the
 fluctuation rate and field width under the chosen
@@ -1038,7 +1038,7 @@ quality verdict and reference band alongside :math:`\chi^2_r`. At the default
 setting, the band is labelled "99.9 % confidence".
 For a correct model with correct error bars, :math:`\chi^2`
 follows the chi-squared distribution with :math:`\nu = N - N_{\mathrm{free}}`
-degrees of freedom, so at 95 % confidence a good fit's :math:`\chi^2_r`
+degrees of freedom, so at 95% confidence a good fit's :math:`\chi^2_r`
 falls inside a band around 1 that tightens as :math:`\nu` grows (for
 :math:`\nu = 10` the band is 0.32–2.05; for :math:`\nu = 50`, 0.65–1.43).
 The verdict is two-sided:
@@ -1289,7 +1289,7 @@ trends are steps between two plateaus rather than a power law, and the
 unit of the trended observable. Either may be the larger, so the same form fits
 the rising wTF asymmetry and a falling zero-field tail without a sign change.
 :math:`T_c` is the midpoint, where :math:`y` lies halfway between the plateaus,
-and :math:`\Delta T` is the width: the 10–90 % rise spans
+and :math:`\Delta T` is the width: the 10–90% rise spans
 :math:`2\ln 9\,\Delta T \approx 4.4\,\Delta T`. When the low-temperature plateau
 is pure background, the magnetic volume fraction follows as
 :math:`f_\mathrm{m}(T) = [A_2 - y(T)]/(A_2 - A_1)`; for a zero-field tail, scale
@@ -1304,7 +1304,7 @@ tails. The midpoint need not coincide with the ordering temperature: Steele
 *et al.* place :math:`T_N` near :math:`T_c - \Delta T` because the relaxation
 rate peaks just above the transition [2]. The fit seeds itself from the data —
 the plateaus from the coldest and warmest fifth of the points, :math:`T_c` from
-the half-step crossing, and :math:`\Delta T` from the 10–90 % crossings — so it
+the half-step crossing, and :math:`\Delta T` from the 10–90% crossings — so it
 converges without a hand reseed. :math:`\Delta T` has a small positive lower
 bound (:math:`10^{-6}` K), because a zero width is undefined at :math:`T = T_c`.
 
@@ -1358,17 +1358,6 @@ Published forms of the same step use different names and sign conventions:
    result = fit_parameter_model(temperature, a0, errors, model, params)
    for p in result.parameters:
        print(p.name, p.value, result.uncertainties.get(p.name))
-
-References
-~~~~~~~~~~
-
-1. R\. Khasanov, G. Simutis, Y. G. Pashkevich, T. Shevtsova, W. R. Meier, M.
-   Xu, S. L. Bud'ko, V. G. Kogan, and P. C. Canfield, Phys. Rev. B **102**,
-   094504 (2020).
-2. A\. J. Steele, T. Lancaster, S. J. Blundell, P. J. Baker, F. L. Pratt, C.
-   Baines, M. M. Conner, H. I. Southerland, J. L. Manson, and J. A.
-   Schlueter, Phys. Rev. B **84**, 064412 (2011).
-3. B\. A. Frandsen *et al.*, Nat. Commun. **7**, 12519 (2016).
 
 Polynomial trends
 -----------------
@@ -1492,16 +1481,6 @@ yet have.
 
    result = fit_parameter_model(field_G, asym, errors, model, params)
    print({p.name: p.value for p in result.parameters})
-
-References
-~~~~~~~~~~
-
-1. S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-2. B\. D. Patterson, Rev. Mod. Phys. **60**, 69 (1988).
-3. J\. Orear, Am. J. Phys. **50**, 912 (1982).
-4. D\. York, N. M. Evensen, M. L. Martínez, and J. De Basabe Delgado, *Am. J.
-   Phys.* **72**, 367 (2004).
 
 .. _derived-empirical-definitions:
 
@@ -1693,14 +1672,6 @@ benefits from a complementary avoided-level-crossing (ALC) measurement.
    result = fit_parameter_model(field_G, asym, errors, model, params)
    print({p.name: p.value for p in result.parameters})
 
-References
-~~~~~~~~~~
-
-1. I\. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker,
-   J\. Phys. Chem. B **117**, 13614 (2013).
-2. E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
-   Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
-
 Compared with other programs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1753,8 +1724,7 @@ therefore travel with the data they annotate and reappear whenever the window
 shows that fit again, including across a project save/reload, and can no longer
 be orphaned when the fit is re-run. View *preferences* (log axes, plot mode,
 show-components) are not decorations: they are remembered per window, not per
-fit. Legacy projects that stored decorations under the old window-state key
-still load, and migrate to the new home on the next save.
+fit. Projects saved by earlier releases keep loading transparently.
 
 .. _group-bound-series-staleness:
 
@@ -2073,14 +2043,9 @@ is untouched.
 The window's configuration and view-toggle state — including any joint fit —
 persist with the project under the ``knight_shift_analysis_state`` key (the
 point snapshot itself is always rebuilt from the source series on load, so a
-saved project can never carry stale fitted values). Projects saved before the
-window existed stored the conversion, and any joint fit, under the trend
-panel's own ``fit_parameters_state`` block; these migrate automatically the
-first time the project is opened, so the window reopens already configured
-and, where a legacy joint fit is present, with its run-keyed branch
-assignment carried over (the migrated fit's curves render as stale — "re-run
-to refresh" — until the fit is re-run, since the unit they were originally
-fitted in is not always recoverable).
+saved project can never carry stale fitted values). Projects saved by earlier
+releases keep loading transparently, carrying over any legacy joint fit's
+run-keyed branch assignments with its curves marked stale until re-run.
 
 * **Applied field** — the precession is referenced to the bare applied field. For
   a frequency-parameterised component (MHz) the reference is the free-muon Larmor
@@ -2381,17 +2346,6 @@ assume alignment; reach for **Resolve assignment** specifically when a
 crossing has left two labellings within reach of each other and the next run
 should settle which is real.
 
-References
-~~~~~~~~~~
-
-1. A\. Amato and E. Morenzoni, *Introduction to Muon Spin Spectroscopy:
-   Applications to Solid State and Material Sciences*, Lecture Notes in Physics
-   Vol. 961 (Springer, Cham, 2024).
-2. S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-3. W\. D. Knight, Phys. Rev. **76**, 1259 (1949).
-4. A\. M. Clogston, V. Jaccarino, and Y. Yafet, Phys. Rev. **134**, A650 (1964).
-
 Runnable example
 ----------------
 
@@ -2412,7 +2366,7 @@ Information criteria for role suggestions
 -----------------------------------------
 
 **Suggest roles…** compares the Global/Local partitions on the same data and
-under the same weighting convention. Column, Absolute and Percent errors use
+under the same weighting convention. Column, Absolute, and Percent errors use
 :math:`\chi^2` as :math:`-2\ln L` up to a data-only constant. With stabilisation,
 the ranking is conditional on the floored uncertainties. None and Scatter
 profile a common unknown variance, using :math:`n\ln(\mathrm{RSS}/n)` and one
@@ -2422,10 +2376,10 @@ A zero residual variance gives an unbounded unknown-variance likelihood and
 cannot be ranked by a finite criterion.
 
 Effective-variance fits with x errors omit a parameter-dependent likelihood
-normalization term, so information criteria are unavailable for those fits.
+normalisation term, so information criteria are unavailable for those fits.
 AICc is unavailable when :math:`n-k-1\leq0`; the role search excludes that
 partition under AICc and never substitutes AIC. See :doc:`fit_wizard` for the
-formulas, assumptions and primary references. If no converged candidate has
+formulas, assumptions, and primary references. If no converged candidate has
 a defined AICc, the message is "No candidate can be ranked by AICC; roles left
 unchanged."
 
@@ -2433,4 +2387,29 @@ The rationale panel lists excluded partitions under "Not ranked (AICc):"
 (or the selected metric) with each reason. The two-study comparison uses the
 same likelihood calculation. Undefined criteria show "—" with a reason in
 the tooltip, and their differences also show "—". Differences require the
-same fitted data snapshot, point count and error mode.
+same fitted data snapshot, point count, and error mode.
+
+.. rubric:: References
+
+- R\. Khasanov, G. Simutis, Y. G. Pashkevich, T. Shevtsova, W. R. Meier, M.
+  Xu, S. L. Bud'ko, V. G. Kogan, and P. C. Canfield, Phys. Rev. B **102**,
+  094504 (2020).
+- A\. J. Steele, T. Lancaster, S. J. Blundell, P. J. Baker, F. L. Pratt, C.
+  Baines, M. M. Conner, H. I. Southerland, J. L. Manson, and J. A.
+  Schlueter, Phys. Rev. B **84**, 064412 (2011).
+- B\. A. Frandsen *et al.*, Nat. Commun. **7**, 12519 (2016).
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
+  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
+- A\. Amato and E. Morenzoni, *Introduction to Muon Spin Spectroscopy:
+  Applications to Solid State and Material Sciences*, Lecture Notes in Physics
+  Vol. 961 (Springer, Cham, 2024).
+- B\. D. Patterson, Rev. Mod. Phys. **60**, 69 (1988).
+- J\. Orear, Am. J. Phys. **50**, 912 (1982).
+- D\. York, N. M. Evensen, M. L. Martínez, and J. De Basabe Delgado, Am. J.
+  Phys. **72**, 367 (2004).
+- I\. McKenzie, R. Scheuermann, S. P. Cottrell, J. S. Lord, and I. M. Tucker,
+  J\. Phys. Chem. B **117**, 13614 (2013).
+- E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
+  Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).
+- W\. D. Knight, Phys. Rev. **76**, 1259 (1949).
+- A\. M. Clogston, V. Jaccarino, and Y. Yafet, Phys. Rev. **134**, A650 (1964).

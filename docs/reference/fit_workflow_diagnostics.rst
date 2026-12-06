@@ -217,8 +217,7 @@ See also
 * :doc:`global_fit_wizard` — the warm start from single fits, distinct from
   chaining.
 
-References
-----------
+.. rubric:: References
 
 * S\. L. Meyer, *Data Analysis for Scientists and Engineers* (Wiley, New York,
   1975) — the likelihood-profile basis of asymmetric errors.

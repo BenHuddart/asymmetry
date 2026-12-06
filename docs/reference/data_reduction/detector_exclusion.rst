@@ -74,7 +74,7 @@ Mantid detector selection and musrfit histogram lists explicitly select the
 observations to sum; their recorded grouping checks and conventions are
 summarised in :doc:`/reference/detector_grouping` and :doc:`/explanation/comparison`.
 
-**References**
+.. rubric:: References
 
 .. [wimda_grouping] F\. L. Pratt, Physica B **289–290**, 710 (2000).
    `WiMDA original manual <https://shadow.nd.rl.ac.uk/wimda/WiMDA%20Manual.doc>`_,

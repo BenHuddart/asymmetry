@@ -65,8 +65,8 @@ which value came from which calibration run.
 Backwards compatibility:
 
 * Existing scalar ``alpha`` is still supported.
-* Older projects are migrated so vector groupings initialise
-  ``alpha_x``, ``alpha_y``, and ``alpha_z`` from scalar ``alpha``.
+* Projects saved by earlier releases keep loading transparently, initialising
+  ``alpha_x``, ``alpha_y``, and ``alpha_z`` from scalar ``alpha`` when needed.
 
 Display in the main plot
 ------------------------
@@ -132,12 +132,12 @@ Persistence
 
 Per-axis alpha values are persisted in:
 
-* project files (schema v4+)
+* project files
 * dataset grouping state
 
 This preserves axis-specific alpha values across save/load cycles and across
 axis switching in vector mode. Each run's rotating frame, when it has one, is
-saved on the run as well (schema v26; see :doc:`project_files`).
+saved on the run as well (see :doc:`project_files`).
 
 Transverse-field dual grouping
 ------------------------------
@@ -205,7 +205,7 @@ projections with them in mind:
   information only when the local field is canted away from :math:`\hat{z}`, as
   in an oriented single crystal.
 - **The EMU Px/Py/Pz preset is an Asymmetry construct**, not a published EMU
-  convention (see `Detector Group Composition`_): it is verified internally
+  convention (see `Detector group composition`_): it is verified internally
   consistent against the layout's own detector angles, but should be
   cross-checked against the facility detector numbering before quantitative use.
 
@@ -219,13 +219,6 @@ propagation for Asymmetry's overlapping EMU ratios is justified by retained
 observation reuse, not verified reference-program error equivalence. See
 :doc:`rotating_frame_projection` for equations, sources, and evidence limits.
 
-References
-----------
-
-- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
-  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) —
-  detector geometry and the polarisation-projection observable.
-
 Related topics
 --------------
 
@@ -233,3 +226,9 @@ Related topics
 * :doc:`rotating_frame_projection`
 * :doc:`gui_usage`
 * :doc:`data_processing`
+
+.. rubric:: References
+
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
+  *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) —
+  detector geometry and the polarisation-projection observable.

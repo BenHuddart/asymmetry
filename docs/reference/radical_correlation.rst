@@ -220,8 +220,7 @@ network and the anisotropy and dynamics. Asymmetry already provides the ALC
 route — see :doc:`alc_mode` for the integral-asymmetry field-scan workflow and
 its resonance fitting.
 
-References
-----------
+.. rubric:: References
 
 .. [1] M\. I. Eides, Phys. Lett. B **795**, 113 (2019), eq. (2).
    `doi:10.1016/j.physletb.2019.06.011 <https://doi.org/10.1016/j.physletb.2019.06.011>`_.

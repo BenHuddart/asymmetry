@@ -12,12 +12,13 @@ EMU detector grouping and α calibration
    Asymmetry. Replace them with your runs and check the instrument defaults before
    applying a profile to a series.
 
-How do we tell detector imbalance and timing effects from a change in
-the muon signal? Use the silver runs to see how **Grouping** combines
-detector counts, how detector balance centres a clean transverse-field
-oscillation, and how timing and dead-time settings affect the first bins.
-Then use **Fit Parameters** to find the steering current that minimises
-the silver-mask precession amplitude.
+Separating instrumental detector imbalance, timing offsets, and dead-time
+distortions from genuine sample relaxation is the first step of any μSR
+experiment. Using the ISIS silver calibration runs, this walkthrough shows how
+**Grouping** combines detector counts, how transverse-field calibration centres
+a clean oscillation, and how timing and dead-time settings shape the earliest
+bins — finishing with a steering-current scan in **Fit Parameters** that
+minimises the silver-mask background signal.
 
 The runs
 --------
@@ -221,7 +222,7 @@ calibration`_ below), so nothing further needs to be selected or applied on
 it by hand. Note, though, that :math:`\alpha` is a *sample* calibration:
 carry it only to runs of the same sample and detector arrangement.
 
-Step 4 — The visual Detector Layout Editor
+Step 4 — The visual Detector Layout editor
 ---------------------------------------------
 
 Click **Detector Layout…** to open the visual editor — Asymmetry's
@@ -288,8 +289,8 @@ detector receives, so an unreasonable value is visible immediately.
    Forward/backward asymmetry of the high-rate silver run ``emu00034998``
    with dead-time **Off** (grey) and with the per-detector correction applied
    **From file** (blue). Both reductions use :math:`\alpha = 1`, background
-   correction off, and 25 native bins per point (0.400 µs). Over the plotted
-   interval through 12 µs, the largest difference is about 0.3 percentage
+   correction off, and 25 native bins per point (0.400 μs). Over the plotted
+   interval through 12 μs, the largest difference is about 0.3 percentage
    points at the first point, where the count rate is highest.
 
 Step 6 — Timing: t0 and the good-data window
@@ -310,7 +311,7 @@ helps to see what they mark.
       arrived, the interval between them shaded.
 
    The summed detector counts of the silver run ``EMU00018850`` through the
-   muon pulse. The prompt rises over roughly 0.1 µs; the stored
+   muon pulse. The prompt rises over roughly 0.1 μs; the stored
    :math:`t_0 = 0.224\ \mu\text{s}` (bin 15) sits at the mid-pulse and the
    stored :math:`t_\text{good} = 0.336\ \mu\text{s}` (bin 22) sits after the
    whole pulse has passed, leaving a good-data offset of ≈ 112 ns — the
@@ -326,7 +327,7 @@ plot the fitted phase :math:`\varphi` against the Larmor angular frequency
 :math:`\omega = 2\pi\nu` (with :math:`\gamma_\mu / 2\pi = 13.6` kHz per G),
 and adjust :math:`t_0` until the gradient :math:`\mathrm{d}\varphi /
 \mathrm{d}\omega` vanishes. A correct :math:`t_0` makes the phase
-field-independent. For EMU the fitted value lands near the stored ≈ 0.24 µs.
+field-independent. For EMU the fitted value lands near the stored ≈ 0.24 μs.
 
 Step 7 — A fit table with a manual column
 -------------------------------------------
@@ -362,7 +363,7 @@ fit dialog to show the curve on the trend.
    The **Fit Parameters** panel plotting the Ag-mask initial asymmetry
    :math:`a_0` against **Steering current (A)** — the manual column, chosen
    on the x rail's abscissa picker. The nine per-run :math:`a_0` values rise
-   from ≈ 7 % at ±1 A to a shallow minimum near zero, and a **Cubic** fit
+   from ≈ 7% at ±1 A to a shallow minimum near zero, and a **Cubic** fit
    (the card's **Fit ✓** button) is overlaid on the points. The fitted
    minimum falls at
    :math:`I = -0.060` A: with the beam centred, muons pass *through* the Ag

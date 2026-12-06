@@ -239,8 +239,7 @@ Limitations
    quality verdict for judging whether a fit is trustworthy enough to
    suggest from in the first place.
 
-References
-----------
+.. rubric:: References
 
 .. [Ratcliff2026] W\. Ratcliff II, *Accelerating Quantum Materials Characterization:
    Hybrid Active Learning for Autonomous Spin Wave Spectroscopy*, section 3.2,

@@ -349,7 +349,7 @@ Best for trending: the sharing ladders
 
 *The Compare step on a synthetic zero-field temperature scan: a dynamic*
 *Gaussian Kubo–Toyabe signal with one static width and a hop rate that rises*
-*with temperature, and one run that carries 10 % more asymmetry. The*
+*with temperature, and one run that carries 10% more asymmetry. The*
 *recommended rung shares the background, the amplitude, and Δ, leaves ν local,*
 *and exempts run 6104. The model's ladder is unfolded beneath it: with Δ or the*
 *amplitude still fitted run by run the worst trend falls to 0.58 and below, and*
@@ -400,7 +400,7 @@ A or B. A rung's row carries:
   - "Passes disagree on λ" — "Runs taken in separate passes disagree on
     λ.";
   - "Outside the 3 % band" — "Fits worse than the best model by more than
-    3 %; listed for comparison."
+    3%; listed for comparison."
 
 A rung that costs too much says so and stays pickable. The tolerance is a
 statement about noise, and a model that only reaches :math:`\chi^2_\nu
@@ -408,7 +408,7 @@ statement about noise, and a model that only reaches :math:`\chi^2_\nu
 measures; when the pattern you know to be physical costs a little more than
 2σ on such a model, pick it, read its residual strips against the
 pre-selected rung pinned as B, and continue with it. Likewise a model outside
-the 3 % band is never recommended, but it is listed with its trend quality
+the 3% band is never recommended, but it is listed with its trend quality
 and can be picked.
 
 Beneath the list, a strip plots every parameter that A leaves local against
@@ -641,7 +641,7 @@ strips. Beneath the overlay, a strip traces every parameter a phase leaves
 local, each phase in its own colour, with the boundaries dashed — the
 piecewise trend across the transition. The breaks themselves are still placed
 by BIC on the phases' best fits: a rung may cost up to 2σ and a model up to
-3 %, which on real point counts is more than a break is worth, so scoring
+3%, which on real point counts is more than a break is worth, so scoring
 breaks by the answer would let the objective move them.
 
 Under **Best statistical fit** a strip of phase chips appears beneath the
@@ -686,7 +686,7 @@ A pattern is adequate while the cost is at most **2σ for the series and for
 every run** taken on its own. The second condition matters: a parameter that
 is wrong for two runs out of twenty barely moves the series total. Between
 models the wizard applies a wider band: a model competes on its trends when
-its all-local :math:`\chi^2_\nu` is within **3 %** of the best model's. An
+its all-local :math:`\chi^2_\nu` is within **3%** of the best model's. An
 information criterion is not used for either judgement. On a run of tens of
 thousands of points a systematic difference no eye can see is worth tens of
 information units, which is how the statistical ranking comes to prefer
@@ -703,7 +703,7 @@ quality* is the product of three factors, each between 0 and 1:
   a quarter of the trace's span; the second test keeps an order parameter
   that falls to zero from being called undetermined there;
 - the **signal**, :math:`s = r/(r + 3)` with :math:`r` the trace's span (its
-  10–90 % range) over its median uncertainty. A parameter flat within its
+  10–90% range) over its median uncertainty. A parameter flat within its
   errors scores low — it has nothing to show, and should be shared;
 - one minus the **zigzag share** — the fraction of interior points that lie
   outside the interval their two neighbours span by more than two combined
@@ -753,7 +753,7 @@ sign its amplitude carries).
 neighbours — a change of slits, a sample that moved — would otherwise veto
 sharing the amplitude for the whole series, or be absorbed by a rate. Isolated
 runs whose amplitude stands apart (never three in a row, and at most the
-larger of two runs and 10 % of the series) keep their own amplitude while
+larger of two runs and 10% of the series) keep their own amplitude while
 every other run shares one; the rungs above inherit the exemption, and the
 runs are listed on every such rung.
 
@@ -857,16 +857,9 @@ why; symmetric errors are omitted. Asymmetric MINOS intervals are unavailable
 on this solver; the wizard does not request them.
 
 The exhaustive "wavefront" search that enumerates every :math:`2^P` role
-assignment has not gone away — it is retained behind the lower-level
-``search_engine="exhaustive"`` argument as the harness referee the separable
-engine is measured against, and it remains reachable through the same
-argument for the small set of callers that still want it explicitly. It is
-never reached from the GUI or from ``effort_tier``.
-``tools/global_wizard_harness.py --engine {separable,exhaustive}`` runs either
-engine against the frozen golden-verdict baseline; acceptance for a candidate
-is at least 95% verdict agreement with the frozen (exhaustive) baseline, with
-every disagreement inside the harness's IC-gap tolerance — measured at 100%
-agreement on the harness's case set.
+assignment remains available through the lower-level
+``search_engine="exhaustive"`` argument for callers that request it explicitly.
+It is never reached from the GUI or from ``effort_tier``.
 
 .. _global-fit-wizard-metrics:
 
@@ -1093,7 +1086,7 @@ what the Fit tabs' own wizard results give the global wizard: analyse a run once
 in the Fit Wizard and the series analysis does not pay for it again.
 
 The two stages behind that call are also available separately, for a caller
-that wants to reuse phase 1 across several screening calls (a scope sweep,
+that wants to reuse the first stage across several screening calls (a scope sweep,
 say) instead of paying for it every time:
 :func:`~asymmetry.core.fitting.global_fit_wizard.build_or_complete_single_fit_wizard_recommendations_for_global_portfolio`
 returns a ``GlobalFitWizardScreeningTable`` — its ``portfolio``, the completed
@@ -1101,8 +1094,8 @@ returns a ``GlobalFitWizardScreeningTable`` — its ``portfolio``, the completed
 the ``generated_run_numbers``, and the ``series_rebin_factor``. Pass that
 ``portfolio`` (together with the ``single_fit_recommendations_by_run`` that
 covers it) into ``build_global_fit_wizard_screening_recommendation(...,
-portfolio=..., single_fit_recommendations_by_run=...)`` and phase 1 is skipped
-entirely.
+portfolio=..., single_fit_recommendations_by_run=...)`` and the first stage is
+skipped entirely.
 
 Every screening recommendation also carries a ``partition_path`` — the whole
 penalty path over 0, 1, 2, … structural breaks along the series (``None`` on a
@@ -1124,7 +1117,7 @@ solution was optimised.
 ``SelectionObjective``, and the recommendation it returns records which one it
 was ranked for. ``TREND`` is the default. It asks which fit lets the parameters
 be followed along the series: for every candidate whose independent per-run
-fits come within 3 % in :math:`\chi^2_r` of the best candidate's, the wizard
+fits come within 3% in :math:`\chi^2_r` of the best candidate's, the wizard
 fits a ladder of sharing patterns — the background shared, then the amplitudes,
 then one further parameter at a time — and keeps a parameter shared only while
 the fit stays adequate, which means that :math:`\chi^2_r` rises by no more than
@@ -1142,20 +1135,13 @@ arguments apply to. One call computes one objective, and merging a result of
 one objective into a recommendation of the other replaces its optimised
 candidates.
 
-``tools/global_wizard_harness.py --engine {separable,exhaustive}`` is the
-regression check for the role search itself; see `How the role search
-works`_ above for what the two engines are and the acceptance bar between
-them. ``--objective trend`` runs the trend objective on its own planted cases
-instead.
-
 Screening never sets ``recommended_key``. That is deliberate — a pre-screen score
 comes from independent per-dataset fits, which are not evidence about a *coupled*
 global fit — but it means a script that reads ``recommended_key`` alone gets
 ``None`` from a perfectly good screen. Read the ranked table instead
-(``sorted_prescreen_assessments()``), or read ``summary``, which now names how
-many candidates scored and which one ranks first, and says explicitly when a
-screen scored *nothing* — the failure case that used to be indistinguishable
-from an ordinary one.
+(``sorted_prescreen_assessments()``), or read ``summary``, which names how
+many candidates scored, which one ranks first, and states explicitly when a
+screen scored *nothing*.
 
 .. _global-fit-wizard-effort-tiers:
 
@@ -1243,8 +1229,7 @@ establish an equivalent global model-search algorithm. See
 :ref:`comparison-binning` for sources, versions, and numerical limits.
 
 
-References
-----------
+.. rubric:: References
 
 * R\. Killick, P. Fearnhead, and I. A. Eckley, J. Am. Stat. Assoc. **107**,
   1590 (2012) — optimal partitioning of a series with a penalised cost, the

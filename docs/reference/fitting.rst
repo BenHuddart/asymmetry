@@ -60,7 +60,7 @@ shared baselines across detector groups, multiplicative envelopes,
 fraction-constrained additive groups — use the composite-model path in
 :doc:`composite_models`. The ``MODELS`` registry is intentionally
 short and contains only the standalone variants with explicit baselines;
-composite expressions are the canonical way to assemble realistic muSR
+composite expressions are the canonical way to assemble realistic μSR
 models.
 
 The ``A0`` seed above is ``25``, not ``0.25``, because a loaded dataset's
@@ -119,7 +119,7 @@ likelihood. Ordinary reduced errors condition on the selected alpha/beta; see
 undefined ratios and exactly zero propagated-variance observations; see
 :ref:`asymmetry-error-fallback`.
 Invalid points raise ``FitInputError``
-(a ``ValueError``) before minimization; no replacement weight is inserted.
+(a ``ValueError``) before minimisation; no replacement weight is inserted.
 
 .. list-table:: Likelihood inputs
    :header-rows: 1
@@ -133,7 +133,7 @@ Invalid points raise ``FitInputError``
      - Finite times; finite, non-negative integer counts with ``CountSource.RAW``.
 
 The error identifies the run, zero-based point index and time. A zero error at
-point 3 of run 7 produces: "run 7, point 3 (t = 0.300 µs): uncertainty 0 is not
+point 3 of run 7 produces: "run 7, point 3 (t = 0.300 μs): uncertainty 0 is not
 finite and positive; Gaussian fits need finite positive errors".
 ``fit_arrays(..., run_number=7)`` supplies this context for bare arrays.
 
@@ -179,12 +179,10 @@ Batch tabs those two columns are shown or hidden together by the **Bounds**
 chip above the table (on by default on the Single tab, off by default on the
 Batch tab; each column is narrow, holding ``-inf``, ``1e6`` or the ±∞ glyphs),
 and the **↗** button beside the rail pops the whole table — every column,
-whatever the chips show — into its own window. Parameter
-metadata — symbol, unit, default lower bound, physical description — comes
-from
-``PARAM_INFO_REGISTRY``; symbols
+whatever the chips show — into its own window. Parameter metadata — symbol, unit, default lower bound, and physical
+description — comes from the built-in parameter metadata table; symbols
 and units displayed in the GUI, in fit reports, and in exported GLE
-figures all derive from this registry, so they are guaranteed to be
+figures all derive from that source, so they are guaranteed to be
 consistent with what the model function actually expects.
 
 .. _fit-statistics:
@@ -225,7 +223,7 @@ messages on ``result.warnings`` (they are also emitted through the Python
   seeded model sit on different asymmetry scales (the percent-vs-fraction
   mix-up; a loaded ``MuonDataset.asymmetry`` is on the **percent** scale).
 - :class:`~asymmetry.core.fitting.engine.FixedFrequencyFieldMismatchWarning` — a
-  precession ``frequency`` held **fixed** more than ~2 % from :math:`\gamma_\mu B`
+  precession ``frequency`` held **fixed** more than ~2% from :math:`\gamma_\mu B`
   implied by the run's ``field``; the misfit then leaks into the damping term and
   inflates the fitted Gaussian ``sigma`` (the vortex-state transverse-field trap).
 
@@ -240,9 +238,9 @@ A stuck χ² ≈ 200? Free the background amplitude (TF data)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A frequent cause of a huge, stubborn reduced :math:`\chi^2` (often
-:math:`\chi^2_r \approx 200`) on **muSR transverse-field** data is a background
-amplitude pinned at a non-physical zero lower bound. In ``PARAM_INFO_REGISTRY``,
-``A_bg`` and the standalone ``baseline`` are **unbounded by default**
+:math:`\chi^2_r \approx 200`) on **μSR transverse-field** data is a background
+amplitude pinned at a non-physical zero lower bound. By default,
+``A_bg`` and the standalone ``baseline`` are **unbounded**
 (``default_min=None``) specifically because TF backgrounds are routinely
 **negative** — commonly around :math:`-20` in percent-scale asymmetry — owing
 to detector-pair imbalance and the asymmetry baseline convention. Adding an
@@ -594,7 +592,7 @@ Fixed double-pulse prediction
 
 For a two-pulse source, the populations have different muon ages at one
 observation time. In **Edit…** → **Build Fit Function**, set **Time response**
-to **Fixed double pulse** and supply **Pulse separation** in µs. **Off** is the
+to **Fixed double pulse** and supply **Pulse separation** in μs. **Off** is the
 default. The tooltip describes “Two instantaneous pulses with equal incident
 strengths and muon-survival weighting.” The supplied pulse midpoint is the
 origin on the resolved observation clock; acquired time zero and good bounds
@@ -691,30 +689,6 @@ fit selections, rounded-output tolerances, and optional fresh execution are
 qualified in :doc:`/explanation/comparison`. This scalar objective check does not
 certify nonlinear uncertainty or interval coverage.
 
-References
-----------
-
-[1] F. James and M. Roos, Comput. Phys. Commun. **10**, 343 (1975).
-
-[2] F. L. Pratt, Physica B **289–290**, 710 (2000),
-`WiMDA <https://www.isis.stfc.ac.uk/Pages/wimda-paper.pdf>`_.
-
-[3] Mantid 6.16.1, `DoublePulseFit v1
-<https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_.
-
-See also
---------
-
-- :doc:`composite_models` — composite-expression grammar, fraction groups,
-  and the GUI **Build Fit Function** dialog.
-- :doc:`fit_wizard` and :doc:`global_fit_wizard` — guided model selection
-  for single and series-wide fits.
-- :doc:`parameter_trending` — fitting extracted parameters as a function
-  of field, temperature, or run number, including the field-dependent
-  transport models in :doc:`diffusion_ballistic_lf` and the
-  superconducting :math:`\sigma(T)` models in :doc:`sc_penetration_depth`.
-- :doc:`grouped_time_domain_fitting` — multi-detector-group fits.
-
 Execution compatibility of saved fits
 -------------------------------------
 
@@ -729,7 +703,6 @@ The displayed curve uses its own sampling grid and spans those centres.
 This compatibility check changes neither the objective nor the statistical
 meaning of its uncertainties. See :doc:`project_files` for saved history and
 :doc:`cli` for persistent work-directory recomputation.
-
 
 Source context and retained fits
 --------------------------------
@@ -747,3 +720,24 @@ Series with changed, unavailable, or unknown source context report
 This is a currentness qualifier, not a prohibition on new fitting. A joint refit
 with changed member source context records fresh member series and a fresh joint
 record; the original members and joint summary remain intact.
+
+See also
+--------
+
+- :doc:`composite_models` — composite-expression grammar, fraction groups,
+  and the GUI **Build Fit Function** dialog.
+- :doc:`fit_wizard` and :doc:`global_fit_wizard` — guided model selection
+  for single and series-wide fits.
+- :doc:`parameter_trending` — fitting extracted parameters as a function
+  of field, temperature, or run number, including the field-dependent
+  transport models in :doc:`diffusion_ballistic_lf` and the
+  superconducting :math:`\sigma(T)` models in :doc:`sc_penetration_depth`.
+- :doc:`grouped_time_domain_fitting` — multi-detector-group fits.
+
+.. rubric:: References
+
+- F\. James and M. Roos, Comput. Phys. Commun. **10**, 343 (1975).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000),
+  `WiMDA <https://www.isis.stfc.ac.uk/Pages/wimda-paper.pdf>`_.
+- Mantid 6.16.1, `DoublePulseFit v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_.

@@ -77,7 +77,7 @@ Walkthrough
    with **Bunch:** set to 1. Right-click the group and choose **Fit this
    group…**. In **Batch**, click **Edit…**, then **Edit as text**. Replace
    the expression with ``Oscillatory * Exponential + Oscillatory * Exponential``
-   and click **OK**. Set **Fit range** to 0–9 µs and **Seeding** to
+   and click **OK**. Set **Fit range** to 0–9 μs and **Seeding** to
    **Independent seeds**. Enable **Bounds** to show the **Min** and **Max**
    columns, then enter these values in the parameter table.
 
@@ -209,8 +209,7 @@ See also
 - :doc:`temperature_scan_magnetism` — the companion trend workflow, fitting a
   power law to a frequency trend rather than an anisotropy to a shift.
 
-References
-----------
+.. rubric:: References
 
 1. A\. Amato and E. Morenzoni, *Introduction to Muon Spin Spectroscopy:
    Applications to Solid State and Material Sciences*, Lecture Notes in Physics

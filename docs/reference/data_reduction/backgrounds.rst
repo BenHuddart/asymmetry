@@ -668,16 +668,16 @@ treats its points as independent and does not carry these shared components.
    :alt: Grouping preview with deadtime correction, fitted background, and bunched asymmetry errors
    :width: 100%
 
-   The asymmetry preview with manual deadtime coefficients of 0.1 µs,
+   The asymmetry preview with manual deadtime coefficients of 0.1 μs,
    **Tail fit** background subtraction and fixed bunching. Error bars retain
    measured counting variance and include the level shared by each merged group
    of bins.
 
-**References**
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-- S\. R. Giblin *et al.*, Nucl. Instrum. Methods Phys. Res. A **751**, 70–78
+- S\. R. Giblin *et al.*, Nucl. Instrum. Methods Phys. Res. A **751**, 70
   (2014), `doi:10.1016/j.nima.2014.03.010
   <https://doi.org/10.1016/j.nima.2014.03.010>`_.
 - A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
@@ -690,10 +690,10 @@ treats its points as independent and does not carry these shared components.
   and `Minus v1 <https://docs.mantidproject.org/v6.16.1/algorithms/Minus-v1.html>`_.
 
 .. [Fisher1922] R\. A. Fisher, Philos. Trans. R. Soc. A **222**,
-   309–368 (1922). `doi:10.1098/rsta.1922.0009 <https://doi.org/10.1098/rsta.1922.0009>`_.
+   309 (1922). `doi:10.1098/rsta.1922.0009 <https://doi.org/10.1098/rsta.1922.0009>`_.
 
 .. [BakerCousins1984] S\. Baker and R. D. Cousins, Nucl. Instrum. Methods **221**,
-   437–442 (1984). `doi:10.1016/0167-5087(84)90016-4
+   437 (1984). `doi:10.1016/0167-5087(84)90016-4
    <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
 
 .. [MusrfitTutorial] `musrfit tutorial: sample and holder signals

@@ -266,7 +266,7 @@ Asymmetry also checks derivative identity at its shared fit-input boundary:
 do not specify an independent likelihood. This support limit applies to API
 and restored workflow scans, not only GUI controls, and is not a restriction
 attributed to other programs. Derivative identity survives selection and workflow
-serialization. Legacy payloads without the flag retain original-observable identity.
+serialisation. Legacy payloads without the flag retain original-observable identity.
 
 Changing the axis or derivative view clears baseline, peaks, and RF overlays.
 Baseline and RF fitting require the original view; peak fitting requires its
@@ -355,7 +355,7 @@ Below the peaks table, a summary line reports, for each peak, the resonance
 field :math:`B_0` with its uncertainty, the full width at half maximum, and the
 amplitude — for example::
 
-   Peak 1 (Gaussian): B₀ = 3104 ± 0.11 G, FWHM = 563.4 ± 0.21 G, amp = -8.96 ± 0.0038 %
+   Peak 1 (Gaussian): B₀ = 3104 ± 0.11 G, FWHM = 563.4 ± 0.21 G, amp = -8.96 ± 0.0038%
    Uncertainties include the fitted baseline.
 
 The position, FWHM, and amplitude uncertainties include the fitted baseline
@@ -921,13 +921,12 @@ G+R pools prepared corrected counts before the selected estimator, preserving
 each acquired period's correction and timing before pooling. G−R subtracts the
 two period asymmetries with one shared chosen α/β and common observed native
 support. Red and Green select their own acquired periods. Inclusive time-window
-bounds select whole bins by native centres in µs; omitted bounds use the good-bin
+bounds select whole bins by native centres in μs; omitted bounds use the good-bin
 window. Core scan values/errors are fractions; the GUI displays and saves scan
 values in percent. Red and Green labels alone do not identify the RF acquisition
 conditions.
 
-References
-----------
+.. rubric:: References
 
 .. [Kreitzman1986] S\. R. Kreitzman *et al.*, Phys. Rev. Lett. **56**, 181 (1986).
 

@@ -129,7 +129,7 @@ A ``⚠`` button exposes advisory messages about file disagreement, detector-shi
 spread, and a good window opening on the detected feature. Valid file timing is
 not rejected by these messages. The display threshold is the larger of a family
 floor (two bins continuous, three bins pulsed) and the median feature width.
-Prompt FWHM, pulsed 10–90 % rise width, spread, and thresholds are descriptive
+Prompt FWHM, pulsed 10–90% rise width, spread, and thresholds are descriptive
 diagnostics, not confidence intervals, localisation limits, or calibration tests.
 
 * ``First good bin N is at or before the detected t0 (bin M)`` appears when the
@@ -268,8 +268,7 @@ searches use original acquired counts; a Red/Green held-set search cannot supply
 an anchor for several distinct acquisitions. See :doc:`period_mapping`.
 
 
-References
-----------
+.. rubric:: References
 
 * S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
   An Introduction* (Oxford University Press, Oxford, 2022), time-zero calibration.

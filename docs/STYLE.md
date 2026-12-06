@@ -47,7 +47,11 @@ British, and so are these docs.
   low-temperature, muon-spin. Do not hyphenate adverb + adjective ("externally
   applied field", "strongly damped relaxation").
 - **Units**: a space between the number and the unit — 2.2 μs, 135.5 MHz, 39 K,
-  500 mT, 16 ns. Use the μ glyph for the micro prefix.
+  500 mT, 16 ns — except for `%`, which is unspaced following *Phys. Rev.* / APS
+  style (`25%`, `10–90%`, not `25 %`; keep a space only inside verbatim quoted
+  UI strings or literal output that emit one). Use Greek `μ` (`U+03BC`) in prose
+  (keeping micro sign `µ` `U+00B5` only inside verbatim quoted GUI labels or
+  literal outputs that use it).
 - **Uncertainties** in parentheses on the trailing digit(s): T_N = 0.23(1) K.
 - **Numbers**: spell out below ten in running prose ("two detector groups"); use
   numerals for ten and above, and wherever a quantity carries a unit ("8 bins",
@@ -77,7 +81,12 @@ British, and so are these docs.
   that…".
 - A feature or reference page generally follows: motivation → what it does → how
   to use it (with a worked example) → options and parameters → limitations and
-  cross-references.
+  cross-references → `.. rubric:: References` strictly last (with no sections or
+  figures after it).
+- Published pages describe current behaviour only — no repository-internal paths
+  (`tools/`, `src/`, `core/`, `tests/`), private helper names, version-by-version
+  migration histories, or roadmap notes (`docs/contributing.rst` is the one
+  contributor-facing page that documents repository tooling).
 
 ## Citations (APS style)
 
