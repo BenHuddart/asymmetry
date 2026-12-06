@@ -13,5 +13,4 @@ candidate's components are unlabelled.
 
 .. automodule:: asymmetry.core.fitting.experiment_design
    :members:
-   :undoc-members:
    :show-inheritance:

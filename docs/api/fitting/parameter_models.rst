@@ -6,42 +6,34 @@ Parameter trend models
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ParameterModelComponentDefinition
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ParameterCompositeModel
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ParameterModelFitResult
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ModelFitRange
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ParameterModelFit
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ParameterModelFitExecution
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.ParameterGroupData
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameter_models.CrossGroupFitResult
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autofunction:: asymmetry.core.fitting.parameter_models.component_names_for_x
@@ -100,7 +92,7 @@ operations are needed independently of a peak fit. Their property counterparts
 retain the ordinary no-callback API. Work-unit limits are described in
 :doc:`/reference/alc_mode`.
 
-.. autofunction:: asymmetry.core.fitting.fit_scan_baseline
+.. autofunction:: asymmetry.core.fitting.field_scan.fit_scan_baseline
 
 .. autoclass:: asymmetry.core.fitting.ScanBaselineResult
    :members:
@@ -141,11 +133,15 @@ edits do not relabel history. See :ref:`trend-width-inputs` for the refusal and
 legacy-data policy.
 
 .. autoclass:: asymmetry.core.fitting.sc.trend_width.WidthSource
+   :members:
 
 .. autoclass:: asymmetry.core.fitting.sc.trend_width.TrendWidthContext
+   :members:
 
-Parameter models
-----------------
+Seeding and component registry
+------------------------------
+
+.. py:module:: asymmetry.core.fitting.parameter_models
 
 .. autofunction:: asymmetry.core.fitting.parameter_models.suggest_trend_seeds
 
@@ -158,11 +154,6 @@ Parameter models
    :module: asymmetry.core.fitting.parameter_models
 
    Default values keyed by the composite model's parameter names.
-
-Parameter models
-----------------
-
-.. py:module:: asymmetry.core.fitting.parameter_models
 
 .. py:data:: PARAMETER_MODEL_COMPONENTS
    :module: asymmetry.core.fitting.parameter_models

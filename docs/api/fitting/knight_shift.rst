@@ -10,15 +10,12 @@ workflow.
 
 .. automodule:: asymmetry.core.fitting.knight_shift
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. automodule:: asymmetry.core.fitting.angular_assignment
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. automodule:: asymmetry.core.fitting.knight_analysis
    :members:
-   :undoc-members:
    :show-inheritance:

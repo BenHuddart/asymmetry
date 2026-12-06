@@ -75,8 +75,8 @@ def apply_maxent_specbg(dataset: MuonDataset, config: MaxEntConfig) -> MuonDatas
     Display-only and a no-op unless SpecBG is enabled in ZF/LF mode; mutates and
     returns the (freshly built) spectrum dataset in place.  This is the **single
     application point** for SpecBG — both the on-demand representation
-    (:class:`FrequencyMaxEnt`) and the live worker path reach it through
-    :meth:`MaxEntResult.as_dataset`, so the two cannot drift.
+    (``FrequencyMaxEnt``) and the live worker path reach it through
+    :meth:`~asymmetry.core.maxent.engine.MaxEntResult.as_dataset`, so the two cannot drift.
     """
     if not (config.specbg_enabled and config.mode == "zf_lf"):
         return dataset

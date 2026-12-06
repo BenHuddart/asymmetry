@@ -6,14 +6,15 @@ Frequency-domain helpers
 
 .. automodule:: asymmetry.core.fitting.spectral
    :members:
-   :undoc-members:
 
 Field scan
 ----------
 
-.. autofunction:: asymmetry.core.fitting.field_scan.fit_rf_resonance
+For baseline fitting see
+:func:`~asymmetry.core.fitting.field_scan.fit_scan_baseline` on
+:doc:`parameter_models`.
 
-.. autofunction:: asymmetry.core.fitting.field_scan.fit_scan_baseline
+.. autofunction:: asymmetry.core.fitting.field_scan.fit_rf_resonance
 
 .. autofunction:: asymmetry.core.fitting.field_scan.fit_scan_model
 

@@ -54,7 +54,7 @@ def effective_detector_t0_bins(histograms: list[Histogram], grouping: dict | Non
 
     The single resolver: a policy-resolved override from the grouping
     (:data:`EFFECTIVE_DETECTOR_T0_KEY`, written by a *manual* or *auto_detect*
-    :class:`~asymmetry.core.project.profiles.T0Policy`) when present and of
+    ``T0Policy``) when present and of
     matching length; malformed explicit tables raise. When absent, use each
     histogram's own file-derived ``t0_bin``. The
     override is non-destructive — ``Histogram.t0_bin`` is never rewritten — so

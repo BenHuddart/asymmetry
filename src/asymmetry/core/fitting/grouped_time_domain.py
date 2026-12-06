@@ -580,13 +580,12 @@ def _member_quality_map(member_results: dict[int, FitResult]) -> dict[int, Membe
 class GroupedSeriesFitResult:
     """Result bundle for a multi-member grouped time-domain *series* fit.
 
-    ``member_results`` is keyed by the synthetic group-member key
-    (:func:`_group_dataset_run_number`) so it maps directly onto a group
-    :class:`~asymmetry.core.representation.series.FitSeries`'s
-    ``results_by_run``.  ``member_source_run`` / ``member_group_id`` resolve each
-    key back to its physical run and detector group.  ``shared_parameters`` holds
-    the cross-run global parameters for a ``"global"`` relationship and is empty
-    for ``"individual"`` / ``"batch"``.
+    ``member_results`` is keyed by synthetic group-member key so it maps
+    directly onto a group :class:`~asymmetry.core.representation.series.FitSeries`'s
+    ``results_by_run``. ``member_source_run`` and ``member_group_id`` resolve
+    each key back to its physical run and detector group. ``shared_parameters``
+    holds the cross-run global parameters for ``"global"`` fits and is empty
+    otherwise.
     """
 
     success: bool

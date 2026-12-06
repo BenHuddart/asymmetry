@@ -991,9 +991,8 @@ def merge_early_peaks(
       Hann peaks in their own SNR order, then the early additions in theirs, and
       each peak keeps its ``source`` (and ``crop_us``) so downstream consumers
       can rank within a pass.
-    * **The ``max_peaks`` cap survives the merge**, with ``_EARLY_RESERVED_PEAKS``
-      slots reserved for early additions — otherwise a full Hann peak set could
-      starve the pass that exists to see what Hann cannot.
+    * **Cap preservation.** The ``max_peaks`` limit survives the merge, with
+      ``_EARLY_RESERVED_PEAKS`` slots reserved so a full Hann set cannot starve early additions.
     """
     additions = [
         peak

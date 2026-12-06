@@ -6,10 +6,9 @@ for HiFi, EMU, MuSR, PSI FLAME, PSI HAL-9500, and PSI GPS (in three variants —
 ``GPS-RD``, and the 15-detector ROOT layout ``GPS-RD15`` that exports the combined
 counters *and* the sub-detectors, all shown to the user as "GPS"), along with
 standard grouping presets, plus a preset-free generic ring
-(:func:`generic_layout`) for instruments it does not know.  The data here is used by the interactive detector
-layout editor
-(:class:`~asymmetry.gui.windows.detector_layout_dialog.DetectorLayoutDialog`)
-but has no GUI dependencies and can be used independently.
+(:func:`generic_layout`) for instruments it does not know.  The data here backs
+the interactive detector layout editor, but this module has no GUI dependencies
+and can be used independently.
 
 PSI declarations distinguish acquired readouts, physical affiliations and drawing
 occurrences. Their sources and unresolved assumptions are published with each profile.
@@ -279,6 +278,8 @@ _LAYOUT_KEYS = tuple(
     for profile in PROFILES
     for config in profile.detectors.acquisitions
 )
+#: Ordered tuple of canonical instrument layout registry keys (for example
+#: ``"HiFi"``, ``"EMU"``, ``"MuSR"``, ``"GPS"``, ``"FLAME"``, ``"HAL-9500"``).
 INSTRUMENT_NAMES: Final[tuple[str, ...]] = tuple(
     dict.fromkeys((*[name for name in _DISPLAY_ORDER if name in _LAYOUT_KEYS], *_LAYOUT_KEYS))
 )

@@ -27,7 +27,7 @@ internal error (a traceback, because that is a bug worth reporting).
 ``--verbose`` (on the main parser, before the subcommand) shows every warning
 as Python's own traceback-style block; without it, a repeated warning
 (the fit wizard's ``AsymmetryScaleWarning`` and others) prints once, not once
-per occurrence — see :func:`_collapse_repeated_warnings`.
+per occurrence.
 """
 
 from __future__ import annotations

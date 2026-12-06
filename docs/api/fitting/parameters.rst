@@ -6,12 +6,10 @@ Parameters
 
 .. autoclass:: asymmetry.core.fitting.parameters.Parameter
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.parameters.ParameterSet
    :members:
-   :undoc-members:
    :show-inheritance:
 
 Fit results
@@ -42,8 +40,11 @@ Seeding
    :no-members:
    :no-special-members:
 
-Parameters
-----------
+Parameter metadata and ties
+---------------------------
+
+.. autoclass:: asymmetry.core.fitting.parameters.ParamInfo
+   :members:
 
 .. autoclass:: asymmetry.core.fitting.parameters.AffineTie
    :no-members:

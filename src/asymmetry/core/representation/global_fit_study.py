@@ -37,9 +37,8 @@ class GlobalFitStudy:
     """A named, persisted cross-group global parameter fit.
 
     ``study_id`` is caller-supplied (the GUI derives a deterministic
-    ``modelfit-<digest>`` id, matching the existing decoration-keying scheme
-    used by :mod:`asymmetry.gui.windows.global_parameter_fit_window`) — this
-    module never generates one.
+    ``modelfit-<digest>`` id for decoration keying) — this module never
+    generates one.
 
     ``input_digest`` is a caller-computed hash of the snapshot ``groups``
     arrays (see :func:`~asymmetry.core.representation.global_fit_study.compute_group_input_digest`); it lets a GUI detect that

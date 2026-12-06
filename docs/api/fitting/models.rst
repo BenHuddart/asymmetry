@@ -52,8 +52,8 @@ For a loaded dataset, pass the dataset, model callable, and parameters to
 :doc:`/reference/cookbook` for other scripting recipes and the
 :doc:`/reference/fit_functions/index` guide for model selection.
 
-Models
-------
+Built-in time-domain models
+---------------------------
 
 Use ``MODELS["Oscillatory"].function`` when the damped sinusoid with a
 constant baseline is the whole model. Its parameters after ``t`` are
@@ -69,10 +69,17 @@ equivalent expressions.
    ordered parameter names, and default seeds.
 
 .. automodule:: asymmetry.core.fitting.models
+   :members:
    :exclude-members: LINEAR_PARAM_ROLE_NAMES, default_linear_params, ModelDefinition, MODELS, LARMOR_RAD_PER_US_PER_GAUSS, field_decoupling_threshold_gauss
 
 Mu kinetics
 -----------
+
+.. autoclass:: asymmetry.core.fitting.mu_kinetics.ArrheniusResult
+   :members:
+
+.. autoclass:: asymmetry.core.fitting.mu_kinetics.MuRelaxationSeriesResult
+   :members:
 
 .. autofunction:: asymmetry.core.fitting.mu_kinetics.fit_arrhenius
 
@@ -80,13 +87,11 @@ Mu kinetics
 
 .. autofunction:: asymmetry.core.fitting.mu_kinetics.mu_relaxation_from_amplitude
 
-.. py:attribute:: MuRelaxationSeriesResult.shared_amplitude
-   :module: asymmetry.core.fitting.mu_kinetics
-
 Model metadata and solver support
 ---------------------------------
 
 .. autoclass:: asymmetry.core.fitting.models.ModelDefinition
+   :members:
 
 .. autofunction:: asymmetry.core.fitting.models.default_linear_params
 

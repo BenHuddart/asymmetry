@@ -389,7 +389,7 @@ class SeriesBranch:
     has two, and they can resolve their seeding differently — a branch with too
     few members to chain falls back to independent seeds while the other one
     chains (see
-    :func:`~asymmetry.core.fitting.series_seeding.recommend_series_seeding`).
+    ``recommend_series_seeding``).
     That is why the seeding is reported per branch rather than once.
 
     ``seeding_reason`` quotes the branch's *chaining* coordinate, which on a
@@ -430,7 +430,7 @@ class SeriesOutcome:
     branches: list[SeriesBranch]
     #: Runs reseeded mid-chain, in scan order.
     reseeded_runs: list[int]
-    #: One entry per run, in scan order: ``fit_result_summary`` output plus
+    #: One entry per run in scan order — ``fit_result_summary`` output plus
     #: ``run``, ``x``, ``reseeded`` and the series' own ``member_quality``.
     results: list[dict[str, Any]]
     trend: TrendTable
@@ -627,7 +627,7 @@ def fit_one(dataset: MuonDataset, recipe: FitRecipe) -> dict[str, Any]:
     the one being fitted; a single fit the caller aimed at one run should do
     what the recipe says.
 
-    Returns :func:`~asymmetry.core.fitting.result_summary.fit_result_summary`
+    Returns ``fit_result_summary``
     output — values, uncertainties, χ², the quality verdict, ``params_at_bound``
     and the advisory ``quality_flags`` — with the run number and the recipe's
     free parameters alongside.

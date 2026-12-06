@@ -1,9 +1,10 @@
-"""Rotating-reference-frame (RRF) demodulation of the FB asymmetry.
+r"""Rotating-reference-frame (RRF) demodulation of the FB asymmetry.
 
-A transverse-field precession signal A(t) = a(t)·cos(2πνt + φ_d) collapses to
-its slow envelope when multiplied by the complex carrier 2·e^{−i(2πν₀t+φ)}:
-the product contains the rotating-frame signal a(t)·e^{i(2π(ν−ν₀)t+φ_d−φ)}
-plus an image at ν + ν₀, which a low-pass filter removes.  The real part is
+A transverse-field precession signal :math:`A(t) = a(t)\cos(2\pi\nu t + \phi_d)`
+collapses to its slow envelope when multiplied by the complex carrier
+:math:`2 e^{-i(2\pi\nu_0 t + \phi)}`: the product contains the rotating-frame
+signal :math:`a(t) e^{i(2\pi(\nu - \nu_0) t + \phi_d - \phi)}` plus an image at
+:math:`\nu + \nu_0`, which a low-pass filter removes.  The real part is
 the in-phase component, the imaginary part the quadrature, and the magnitude
 the phase-free envelope (Blundell, De Renzi, Lancaster & Pratt, *Muon
 Spectroscopy*, OUP 2022, the rotating-reference-frame section of the
@@ -255,7 +256,7 @@ def rrf_demodulate(
     method: str = "fir",
     wimda_box_width_us: float | None = None,
 ) -> RRFCurve:
-    """Demodulate an asymmetry curve into the rotating frame at ν₀.
+    r"""Demodulate an asymmetry curve into the rotating frame at :math:`\nu_0`.
 
     Parameters
     ----------
@@ -273,7 +274,8 @@ def rrf_demodulate(
         the caller through :mod:`asymmetry.core.fourier.units` — this module
         speaks MHz only.
     phase_deg : float
-        Frame phase φ in degrees; the carrier is e^{−i(2πν₀t + φ)}.
+        Frame phase :math:`\phi` in degrees; the carrier is
+        :math:`e^{-i(2\pi\nu_0 t + \phi)}`.
     bandwidth_mhz : float, optional
         Single-sided FIR cutoff; defaults to :func:`~asymmetry.core.transform.rrf.default_bandwidth_mhz`.
         Ignored by the WiMDA mode.

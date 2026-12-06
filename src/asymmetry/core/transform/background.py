@@ -143,11 +143,13 @@ def fit_tail_background(
     last_good_bin: int | None = None,
     fit_start_bin: int | None = None,
 ) -> TailFitResult:
-    """Fit exponential + flat background to the late-time spectrum.
+    r"""Fit exponential + flat background to the late-time spectrum.
 
     The model is the muon exponential averaged across each bin plus a flat rate:
 
-        µ_i = [p₁ · e^{−t_i/τ_µ} · sinh(w/2τ_µ)/(w/2τ_µ) + p₂] · w
+    .. math::
+
+       \mu_i = \left[p_1 \, e^{-t_i/\tau_\mu} \frac{\sinh(w/2\tau_\mu)}{w/2\tau_\mu} + p_2\right] w
 
     with w the bin width and t_i the bin centre relative to t0. Estimation is
     by nonnegative Poisson maximum likelihood, profiling the total expected

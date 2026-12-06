@@ -36,9 +36,6 @@ Public API
 
 .. autodata:: CURRENT_SCHEMA_VERSION
 
-   The storage schema is ``40``. Wizard payload, workdir, effective-recipe, and
-   scientific computation versions are separate authorities.
-
 Preparation and application
 ---------------------------
 
@@ -144,6 +141,9 @@ Verified source application
 
 .. autofunction:: verify_project_sources
 
+.. autoclass:: ProjectSourceVerification
+   :members:
+
 .. autofunction:: apply_source_decisions
 
 .. autoclass:: ProjectSourceApplication
@@ -194,7 +194,6 @@ Profiles
 --------
 
 .. autoclass:: asymmetry.core.project.profiles.GroupingProfile
-   :no-members:
-   :no-special-members:
+   :members:
 
 .. autofunction:: asymmetry.core.project.profiles.resolve_effective_grouping

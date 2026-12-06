@@ -129,7 +129,7 @@ def fit_scan_model(
 
     The thin adapter that lets a :class:`~asymmetry.core.transform.integral.FieldScan` flow into the existing
     ``fit_parameter_model``. Used for the peak-fit step on a (typically
-    baseline-corrected) scan; **check ``result.success`` before** reading the
+    baseline-corrected) scan; check ``result.success`` before reading the
     resonance field and width from :attr:`~asymmetry.core.fitting.parameter_models.ParameterModelFitResult.parameters`
     (e.g. ``B0`` / ``Bwid`` for ``GaussianLCR``) — on a failed fit the parameter
     set may be empty.
@@ -209,7 +209,7 @@ def fit_rf_resonance(
     :func:`asymmetry.core.io.periods.build_rf_difference_scan`. ``ν_RF`` is a
     known acquisition constant and is **held fixed by default**; ``A_µ`` (mean dip
     position) and ``A_p`` (dip splitting) are the couplings read off the result —
-    **check ``result.success`` first**. Seeds come from :func:`rf_resonance_seeds`.
+    check ``result.success`` first. Seeds come from :func:`rf_resonance_seeds`.
     """
     scan = scan_fit_input(scan, x_min=x_min, x_max=x_max)
     composite = as_composite_model(RF_RESONANCE_COMPONENT)

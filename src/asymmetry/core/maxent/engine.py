@@ -563,7 +563,7 @@ def resolve_maxent_auto_steering(
        (HiFi/HAL ``.mdu`` at ~0.02 ns bins → 20 GHz Nyquist) carries far more
        bandwidth than any windowed reconstruction needs.  Applies only when
        the window is known without the data (field-derived auto window or
-       explicit bounds) — see :func:`_steering_frequency_ceiling`.
+       explicit bounds).
     2. **End time** (``t_max_us`` unset): cap the post-binning grid at
        ``_AUTO_STEER_MAX_TIME_POINTS`` points per group, cutting the
        statistically weakest late-time tail first.
@@ -2117,10 +2117,9 @@ def build_maxent_input_from_counts(
 ) -> MaxEntInput:
     """Build MaxEnt input from per-group raw counts — no :class:`~asymmetry.core.data.dataset.Run` required.
 
-    The array-taking counterpart to :func:`build_maxent_input`. Both convert
-    their per-group count signals through one shared core
-    (:func:`_maxent_input_from_group_signals`), so the resulting
-    :class:`~asymmetry.core.maxent.engine.MaxEntInput` is identical when the counts are.
+    The array-taking counterpart to :func:`build_maxent_input`, sharing the same
+    count-conversion core so identical counts produce identical
+    :class:`~asymmetry.core.maxent.engine.MaxEntInput` objects.
 
     See :func:`maxent_from_counts` for the full argument documentation.
     """

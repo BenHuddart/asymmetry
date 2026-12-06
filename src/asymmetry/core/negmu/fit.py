@@ -435,13 +435,17 @@ def fit_capture_fb_alpha(
     minos: bool = False,
     cancel_callback: Callable[[], bool] | None = None,
 ) -> GroupedTimeDomainFitResult:
-    """Simultaneously fit forward and backward capture histograms with shared
-    per-element amplitudes amp_<label>, shared τ_i, and a free detector balance α:
+    r"""Simultaneously fit forward and backward capture histograms with shared
+    per-element amplitudes ``amp_<label>``, shared :math:`\tau_i`, and a free
+    detector balance :math:`\alpha`:
 
-        N_F(t) = √α · Σ_i amp_i·exp(−t/τ_i) + bg_F
-        N_B(t) = (1/√α) · Σ_i amp_i·exp(−t/τ_i) + bg_B
+    .. math::
 
-    mirroring ``build_count_groups`` geometry and the √α detector-balance split.
+       N_F(t) &= \sqrt{\alpha} \sum_i A_i \, e^{-t/\tau_i} + b_F, \\
+       N_B(t) &= \frac{1}{\sqrt{\alpha}} \sum_i A_i \, e^{-t/\tau_i} + b_B,
+
+    mirroring ``build_count_groups`` geometry and the :math:`\sqrt{\alpha}`
+    detector-balance split.
     Both banks built in ONE context (``build_count_groups``) for a common t0.
     Returns a :class:`~asymmetry.core.fitting.grouped_time_domain.GroupedTimeDomainFitResult`: ``group_results`` keyed by
     ``forward_group`` / ``backward_group``; ``shared_parameters`` holds α,

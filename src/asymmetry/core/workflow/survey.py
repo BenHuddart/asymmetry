@@ -80,7 +80,7 @@ PRECESSION_STATES = ("larmor", "other", "none")
 ROW_GEOMETRY_SOURCES = ("field", "measured", "coils", "refuted", "file", "none")
 
 #: One field component must exceed the other this many times over before the
-#: logged coils name a geometry (see :func:`coil_geometry`).
+#: logged coils name a geometry (see ``coil_geometry``).
 COIL_DOMINANCE = 10.0
 
 #: HiFi's Z coil carries up to this much field cancelling the stray axial field
@@ -318,7 +318,7 @@ def resolve_row_geometry(
         :func:`run_geometry` cannot reach, because ISIS EMU files record no
         field state at all.
     ``"coils"``
-        The run's logged field-coil readbacks (:func:`coil_geometry`) name the
+        The run's logged field-coil readbacks (``coil_geometry``) name the
         geometry. They are the run's own measurement of the field it applied,
         so they outrank both a silent spectrum (a transverse line can be too
         damped to resolve) and the file's field-state stamp, which HiFi sets to
@@ -592,7 +592,7 @@ class ScanGroup:
     #: identity, since one sample at one temperature is often scanned several
     #: ways; empty for a temperature scan, whose identity it is not.
     notes: str = ""
-    #: The members' samples in scan order (see :func:`sample_name`), each once:
+    #: Distinct sample names in scan order.
     #: more than one says the scan crosses samples.
     samples: tuple[str, ...] = ()
     #: The acquisition periods every member records (part of the set-up key).
@@ -1501,11 +1501,9 @@ def survey_folder(
     Two instruments in one folder may share run numbers, so everything the
     survey measures per run is keyed by file, and scans never mix instruments.
 
-    Raises :class:`ValueError` when *folder* is not a directory or *instrument*
-    names none of its files (from :meth:`RunSelection.scan`), or when it holds
-    no run files of its own but its immediate sub-folders do — naming them with
-    their run counts, so the caller can point at one instead of at a folder
-    that merely contains the experiment.
+    Raises :class:`ValueError` when *folder* is not a directory, *instrument*
+    names none of its files (from :meth:`~asymmetry.core.workflow.workdir.RunSelection.scan`),
+    or *folder* holds no run files itself while its immediate sub-folders do.
     """
     from asymmetry.core.io import load
     from asymmetry.core.io.periods import period_count

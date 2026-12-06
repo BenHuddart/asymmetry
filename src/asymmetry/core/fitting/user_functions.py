@@ -274,7 +274,7 @@ def register_component(
     with a settled meaning: ``A`` is an ``"amplitude"``, ``A_bg`` a
     ``"background"`` and ``phase`` a ``"phase"``.
 
-    Returns the registered :class:`ComponentDefinition` (flagged ``user=True``).
+    Returns the registered :class:`~asymmetry.core.fitting.composite.ComponentDefinition` (flagged ``user=True``).
     Raises :class:`~asymmetry.core.fitting.user_functions.UserFunctionError` on any validation failure, in which case
     no registry is modified.
     """

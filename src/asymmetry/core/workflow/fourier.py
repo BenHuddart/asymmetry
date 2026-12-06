@@ -166,7 +166,7 @@ def correlation_spectrum(
 ) -> FourierOutcome:
     """The muoniated-radical correlation spectrum of *run*'s detector groups, quantified.
 
-    :func:`compute_average_group_spectrum` in its ``correlation`` display: the
+    :func:`~asymmetry.core.fourier.spectrum.compute_average_group_spectrum` in its ``correlation`` display: the
     averaged amplitude spectrum of *group_ids*, on the run's own bins and under
     the corrections its grouping payload carries, mapped onto the hyperfine
     coupling axis, where a radical's line pair (ν₁₂, ν₃₄) peaks at A_µ. *time*

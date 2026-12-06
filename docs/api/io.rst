@@ -78,7 +78,6 @@ Registry
 
 .. autoclass:: asymmetry.core.io.base.LoaderRegistry
    :members:
-   :undoc-members:
    :show-inheritance:
 
 Loaders
@@ -89,7 +88,6 @@ Base loader
 
 .. autoclass:: asymmetry.core.io.base.BaseLoader
    :members:
-   :undoc-members:
    :show-inheritance:
 
 NeXus loader
@@ -97,7 +95,6 @@ NeXus loader
 
 .. autoclass:: asymmetry.core.io.nexus.NexusLoader
    :members:
-   :undoc-members:
    :show-inheritance:
 
 PSI loader
@@ -110,7 +107,6 @@ and parsed using Mantid ``LoadPSIMuonBin``-compatible rules, then exposed as
 
 .. autoclass:: asymmetry.core.io.psi.PsiLoader
    :members:
-   :undoc-members:
    :show-inheritance:
 
 ROOT loader
@@ -127,7 +123,6 @@ supported v4 banks and unavailable timing.
 
 .. autoclass:: asymmetry.core.io.root.RootLoader
    :members:
-   :undoc-members:
    :show-inheritance:
 
 NeXus writer
@@ -141,7 +136,6 @@ simulation provenance stored in a ``/run/simulation`` group.
 
 .. automodule:: asymmetry.core.io.nexus_writer
    :members:
-   :undoc-members:
 
 Run arithmetic metadata
 ------------------------

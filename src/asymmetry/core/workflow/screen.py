@@ -2,7 +2,7 @@
 
 :func:`screen_run` is the scripted form of the desktop Fit Wizard: it hands one
 reduced spectrum to
-:func:`~asymmetry.core.fitting.build_fit_wizard_recommendation` and returns the
+:func:`~asymmetry.core.fitting.fit_wizard.build_fit_wizard_recommendation` and returns the
 recommendation, the decision narrative, the ranked candidate table and — the
 part the rest of the workflow consumes — a :class:`~asymmetry.core.workflow.recipe.FitRecipe`
 built from the recommended candidate's own fitted parameters.
@@ -11,7 +11,7 @@ Geometry
 --------
 
 The wizard scopes its candidate families by the run's applied-field geometry,
-which :func:`~asymmetry.core.fitting.wizard_scope.resolve_scope_for_dataset`
+which ``resolve_scope_for_dataset``
 reads from the recorded ``field_direction``/``field_state`` token. Real files
 are unreliable there: ISIS stamps ``TF`` on the zero-field runs of a scan that
 opened with a weak transverse-field calibration, and some files record nothing
@@ -227,7 +227,7 @@ class ScreenResult:
     recommended_key: str | None
     candidates: list[ScreenCandidate]
     narrative: str
-    #: :func:`serialize_fit_wizard_recommendation` output, ``compact=True``.
+    #: ``serialize_fit_wizard_recommendation`` output, ``compact=True``.
     recommendation: dict[str, Any]
     #: The recipe built from the recommended candidate, or ``None`` when the
     #: wizard made no recommendation (the payload then says so).

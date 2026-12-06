@@ -74,7 +74,7 @@ class SpectrumMoments:
     beta_err: float = float("nan")
     #: Peak amplitude inside the window (the cutoff reference); ``NaN`` if empty.
     window_peak_amplitude: float = float("nan")
-    #: Extraction provenance: range, cutoff, unit, mode, uncertainty seed/method.
+    #: Extraction provenance (range, cutoff, unit, mode, uncertainty seed/method).
     recipe: dict[str, Any] = field(default_factory=dict)
     computation_revision: str | None = None
 

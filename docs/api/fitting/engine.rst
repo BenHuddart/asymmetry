@@ -6,7 +6,6 @@ Fit engine
 
 .. autoclass:: asymmetry.core.fitting.engine.FitEngine
    :members:
-   :undoc-members:
    :show-inheritance:
 
 
@@ -24,8 +23,7 @@ Asymmetry global
 ----------------
 
 .. autoclass:: asymmetry.core.fitting.asymmetry_global.GlobalFitResult
-   :no-members:
-   :no-special-members:
+   :members:
 
 .. autofunction:: asymmetry.core.fitting.asymmetry_global.fit_global
 
@@ -55,6 +53,9 @@ Engine
 
 Fit quality
 -----------
+
+.. autoclass:: asymmetry.core.fitting.fit_quality.FitQuality
+   :members:
 
 .. autofunction:: asymmetry.core.fitting.fit_quality.assess_fit_quality
 

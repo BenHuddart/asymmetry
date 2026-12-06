@@ -36,13 +36,13 @@ sidecar was written under. A cached entry whose digest no longer matches is
 stale and is recomputed, never trusted; one written under an older schema is
 refused until ``reduce`` rewrites it.
 
-A series derived from other series (``kind`` in :data:`DERIVED_SERIES_KINDS`)
-records a :func:`series_digest` of what it read from each member, and is
+A series derived from other series (``kind`` in ``DERIVED_SERIES_KINDS``)
+records a ``series_digest`` of what it read from each member, and is
 refused as stale once a member no longer matches — refitted, its trend fit
 replaced, or removed — for the same reason: it is rebuilt, never trusted.
 
 Names a caller chooses — a recipe's, a series' — become path components under
-this directory, so every path built from one goes through :func:`safe_name`.
+this directory, so every path built from one goes through ``safe_name``.
 """
 
 from __future__ import annotations
@@ -74,17 +74,12 @@ from asymmetry.core.workflow.jsonio import write_json as _write_json
 from asymmetry.core.workflow.recipe import FitRecipe
 from asymmetry.core.workflow.reduction import ALPHA_ESTIMATED_PREFIX, ReductionSettings
 
-#: Schema version stamped into every file the work directory writes. 2: a
-#: reduced sidecar's run record carries ``sample_temperature_logged``, and every
-#: stored series its ``trend`` and ``trend_fits``. 3: reduction settings carry
-#: the pair, background range and t0/t_good offsets. 4: the manifest records the
-#: instrument whose runs the session holds, and a reduced sidecar the runs it
-#: co-adds; every stored series names its ``kind``, its trend rows carry a
-#: string ``key`` (a run number or a member series) instead of ``run``, its
-#: ``trend_fits`` are keyed ``param:expression``, and a derived series records
-#: its ``members`` with their digests.
-#: 5: trend rows retain the names of bound-pinned parameters so diagnostics
-#: and plotting distinguish an observable from an unconstrained nuisance term.
+#: Current schema version stamped into every file the work directory writes.
+#: Schema 2 adds ``sample_temperature_logged``, ``trend``, and ``trend_fits``;
+#: 3 adds pair, background range, and t0/t_good offsets; 4 adds instrument,
+#: co-added runs, series ``kind``, string ``key``, ``param:expression`` trend
+#: fits, and derived-series ``members`` digests; 5 retains bound-pinned
+#: parameter names in trend rows.
 SCHEMA = 8
 
 #: Series built from other stored series rather than from runs: a batch of
@@ -150,7 +145,7 @@ class RunSelection:
         return self.instrument is None or instrument_name(prefix) == self.instrument
 
     def scan(self) -> ScanRunFilesResult:
-        """:func:`scan_run_files` on the folder, keeping the selected files only.
+        """Run ``scan_run_files`` on the folder, keeping the selected files only.
 
         :class:`ValueError` when the folder is not a directory, and when the
         instrument names none of the files it holds — listing the instruments
@@ -704,7 +699,7 @@ class WorkDir:
         """Where the recipe called *name* is stored.
 
         Raises :class:`ValueError` for a *name* that is not one path component
-        (see :func:`safe_name`), so ``write_recipe``/``read_recipe`` cannot be
+        (see ``safe_name``), so ``write_recipe``/``read_recipe`` cannot be
         talked into a path outside ``recipes/``.
         """
         return self.recipes_dir / f"{safe_name(name)}.json"
@@ -733,7 +728,7 @@ class WorkDir:
         """Where the series called *name* is stored.
 
         Raises :class:`ValueError` for a *name* that is not one path component
-        (see :func:`safe_name`).
+        (see ``safe_name``).
         """
         return self.series_dir / f"{safe_name(name)}.json"
 
@@ -741,7 +736,7 @@ class WorkDir:
         """``plots/<name>/`` — where a series' per-run fit PNGs go.
 
         Raises :class:`ValueError` for a *name* that is not one path component
-        (see :func:`safe_name`); the plot paths are built here rather than in
+        (see ``safe_name``); the plot paths are built here rather than in
         the command modules so every one of them is checked.
         """
         return self.plots_dir / safe_name(name)
@@ -750,7 +745,7 @@ class WorkDir:
         """``plots/<name>-trend-<param>.png`` — a series' trend PNG for one parameter.
 
         Raises :class:`ValueError` for a *name* that is not one path component
-        (see :func:`safe_name`). *param_name* comes from the fitted model, not
+        (see ``safe_name``). *param_name* comes from the fitted model, not
         from a path the user typed.
         """
         return self.plots_dir / f"{safe_name(name)}-trend-{param_name}.png"

@@ -498,6 +498,7 @@ def _start_project_window(
 
 
 def main() -> None:
+    """Launch the Asymmetry PySide6 desktop application."""
     mp.freeze_support()
 
     args_after_prog = sys.argv[1:]

@@ -36,18 +36,23 @@ at the diagnostic times; sampled-only ``detrend_curve`` requires the same grid.
 
 Single-spectrum fit-wizard helpers:
 
-.. autoclass:: asymmetry.core.fitting.CandidateTemplate
+.. autoclass:: asymmetry.core.fitting.fit_wizard.CandidateTemplate
    :members:
 
-.. autoclass:: asymmetry.core.fitting.CandidateAssessment
+.. autoclass:: asymmetry.core.fitting.fit_wizard.CandidateAssessment
    :members:
 
-.. autoclass:: asymmetry.core.fitting.FitWizardRecommendation
+.. py:attribute:: CandidateAssessment.parameter_count
+   :module: asymmetry.core.fitting.fit_wizard
+
+   Number of free parameters in the fitted model.
+
+.. autoclass:: asymmetry.core.fitting.fit_wizard.FitWizardRecommendation
    :members:
 
-.. autofunction:: asymmetry.core.fitting.build_fit_wizard_recommendation
+.. autofunction:: asymmetry.core.fitting.fit_wizard.build_fit_wizard_recommendation
 
-.. autofunction:: asymmetry.core.fitting.rerank_fit_wizard_recommendation
+.. autofunction:: asymmetry.core.fitting.fit_wizard.rerank_fit_wizard_recommendation
 
 Global fit-wizard helpers:
 
@@ -113,23 +118,9 @@ Fit wizard
 
 .. autofunction:: asymmetry.core.fitting.fit_wizard.analysis_rebin_factor
 
-.. autofunction:: asymmetry.core.fitting.fit_wizard.build_fit_wizard_recommendation
-
 .. autofunction:: asymmetry.core.fitting.fit_wizard.fingerprint_spectrum
 
 .. autofunction:: asymmetry.core.fitting.fit_wizard.single_fit_build_signature
-
-.. py:attribute:: CandidateAssessment.refinement_delta_chi_squared
-   :module: asymmetry.core.fitting.fit_wizard
-
-.. py:attribute:: CandidateAssessment.under_converged
-   :module: asymmetry.core.fitting.fit_wizard
-
-.. py:attribute:: FitWizardRecommendation.rebin_factor
-   :module: asymmetry.core.fitting.fit_wizard
-
-.. py:attribute:: FitWizardRecommendation.analysed_points
-   :module: asymmetry.core.fitting.fit_wizard
 
 Global fit wizard
 -----------------

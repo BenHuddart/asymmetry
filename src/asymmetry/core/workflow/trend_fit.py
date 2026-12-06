@@ -8,7 +8,7 @@ fit converges here exactly when it converges there. Bounds are the model's
 static defaults (a rate's floor at zero), as for a fit recipe.
 
 Which points enter is explicit. Excluding a point is the analyst's call, never
-automatic (as for a series, see :mod:`asymmetry.core.fitting.member_quality`):
+automatic (as for a series, see ``asymmetry.core.fitting.member_quality``):
 every row with a value enters unless its key is named in ``exclude`` or it
 falls outside the x range. The outcome reports every row left out with the
 reason, and every flagged row that entered with its flags, so the analyst
@@ -263,7 +263,7 @@ def fit_trend_table(
 
     *fits* maps each member series to the stored :class:`TrendFitOutcome` dict
     it contributes; the rows follow *axis*. Each row carries the parameter's
-    error scaled by :func:`error_scale`, so a law fitted through them weighs
+    error scaled by ``error_scale``, so a law fitted through them weighs
     each point by the honest error, and is flagged ``failed`` for a fit that
     did not converge and ``bound_pinned`` for a parameter at a bound. Raises
     :class:`ValueError` naming a member whose law has no parameter *param*.

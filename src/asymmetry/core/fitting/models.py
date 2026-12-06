@@ -610,7 +610,7 @@ def static_lorentzian_kt_lf(
     B_L: float,
     baseline: float = 0.0,
 ) -> NDArray:
-    """Static Lorentzian Kubo-Toyabe in a longitudinal field (computed numerically).
+    r"""Static Lorentzian Kubo-Toyabe in a longitudinal field (computed numerically).
 
     Blundell, De Renzi, Lancaster & Pratt, *Muon Spectroscopy* (OUP, 2022), sec
     5.3, note that the Kubo-Toyabe function "becomes modified in applied field ...
@@ -620,7 +620,7 @@ def static_lorentzian_kt_lf(
     via the closed-form spectral density of ``asymmetry.core.fitting.models._lorentzian_lf_uniform``.
 
     - ``B_L -> 0``   : reduces to the zero-field Lorentzian KT (eqn 5.47),
-      1/3 + 2/3 (1 - a_L t) e^{-a_L t}.
+      :math:`\tfrac{1}{3} + \tfrac{2}{3}(1 - a_L t) e^{-a_L t}`.
     - ``B_L -> inf`` : decoupling, G -> 1.
 
     The line shape is evaluated by the closed-form spectral density of
