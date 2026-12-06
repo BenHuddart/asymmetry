@@ -773,14 +773,15 @@ explicit, stored choice, never inferred from comparing values:
     (strategy name and detector spread), plus which run the values came from.
 
 Projects saved by earlier releases with an absolute-bin manual t0 keep loading
-transparently: on project open, once the runs are loaded, ``heal_t0_policies``
-converts any legacy absolute t0 value into the equivalent ``offset_bins``
-against its recorded ``source_run`` (or, if that run is unavailable, the first
-loaded run matching the profile's fingerprint) and restores zero-offset manual
-entries to ``from_file``. If no matching run with histograms is loaded, the
-stored value remains unresolved until a suitable run is loaded. Each repair is
-logged (see :doc:`detector_grouping`); the project file itself is not rewritten
-until the next save.
+transparently: when opening the project, once the runs are loaded, any legacy
+absolute t0 value is converted into the equivalent ``offset_bins`` against its
+recorded ``source_run`` (or, if that run is unavailable, the first loaded run
+matching the profile's fingerprint), and zero-offset manual entries are
+restored to ``from_file``. Because conversion runs on project open, if no
+matching run with histograms is available at that time, the stored value
+remains unresolved until the project is reopened with a suitable reference run
+available. Each repair is logged (see :doc:`detector_grouping`); the project
+file itself is not rewritten until the next save.
 
 Good-window policy
 ~~~~~~~~~~~~~~~~~~~

@@ -32,17 +32,23 @@ INTERNAL_TOOLS_PATH_EXEMPT = frozenset({"contributing.rst"})
 # Full docutils RST section adornment character set (all 32 ASCII punctuation marks).
 _ADORNMENT_CHARS = re.escape("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 _UNDERLINE_RE = re.compile(rf"^([{_ADORNMENT_CHARS}])\1{{2,}}\s*$")
+_LIST_BULLET_RE = re.compile(r"^(\s*)(?:[-*+]|\d+\.|#\.)\s+(.*)$")
 _NON_RENDERED_DIRECTIVE_RE = re.compile(
     r"^\.\.\s+(?:code-block|code|sourcecode|literalinclude|math|raw)::"
 )
 _EXPLICIT_MARKUP_RE = re.compile(
     r"^\.\.\s+(?:[A-Za-z0-9_.-]+::|\[[^\]]+\]\s|_[^:]+:|__:|\|[^|]+\|\s)"
 )
-_INCLUDE_DIRECTIVE_RE = re.compile(r"^(\s*)\.\.\s+include::\s+(\S+)\s*$")
-_INCLUDE_LITERAL_OPT_RE = re.compile(r"^\s*:(?:literal|code):")
-_RUBRIC_REFERENCES_RE = re.compile(r"^\.\.\s+rubric::\s+References\s*$", re.IGNORECASE)
-_FIGURE_OR_IMAGE_RE = re.compile(r"^\s*\.\.\s+(?:figure|image)::")
+_INCLUDE_DIRECTIVE_RE = re.compile(r"^\.\.\s+include::\s+(\S+)\s*$")
+_INCLUDE_OPTION_RE = re.compile(r"^\s*:([a-z-]+):(.*)$")
+_RUBRIC_RE = re.compile(r"^\.\.\s+rubric::\s*(.*?)\s*$", re.IGNORECASE)
+_FIGURE_OR_IMAGE_RE = re.compile(r"^\.\.\s+(?:figure|image)::")
 _URL_RE = re.compile(r"https?://\S+")
+_OWN_REPO_TOOLS_URL_RE = re.compile(
+    r"https?://(?:(?:www\.)?github\.com|raw\.githubusercontent\.com)/benhuddart/asymmetry/"
+    r"[^\s>`\"')\]}]*?/tools/(?:[A-Za-z0-9_./-]+)?",
+    re.IGNORECASE,
+)
 _TOOLS_PATH_RE = re.compile(r"(?:^|[\s(`\"'\[<])((?:\.\.?/)*tools/(?:[A-Za-z0-9_./-]+)?)")
 
 
@@ -60,6 +66,26 @@ def is_published_rst(path: Path, docs_dir: Path) -> bool:
     )
 
 
+def find_tools_path_match(text: str) -> str | None:
+    """Return a matched repository-internal tools/ path or own-repo tools/ URL, else None."""
+    own_repo = _OWN_REPO_TOOLS_URL_RE.search(text)
+    if own_repo:
+        return own_repo.group(0)
+    cleaned = _URL_RE.sub("", text)
+    match = _TOOLS_PATH_RE.search(cleaned)
+    return match.group(1) if match else None
+
+
+def _strip_list_prefix(line: str) -> tuple[int, str]:
+    """Return `(content_indent, body)` after stripping a leading RST list-item marker if present."""
+    match = _LIST_BULLET_RE.match(line)
+    if match:
+        body = match.group(2)
+        return len(line) - len(body), body
+    stripped = line.lstrip()
+    return len(line) - len(stripped), stripped
+
+
 def _is_comment_start(stripped: str) -> bool:
     """Return True for RST comment headers (`..` alone or `.. text` that is not explicit markup)."""
     if stripped == "..":
@@ -74,89 +100,155 @@ def _resolve_include_path(source_path: Path, docs_dir: Path, target: str) -> Pat
     return (source_path.parent / target).resolve()
 
 
+def _slice_included_lines(
+    lines: list[str],
+    *,
+    start_line: int | None = None,
+    end_line: int | None = None,
+    start_after: str | None = None,
+    end_before: str | None = None,
+) -> list[tuple[int, str]]:
+    """Apply docutils `.. include::` slicing options while retaining 1-based line numbers."""
+    indexed = list(enumerate(lines, 1))[start_line:end_line]
+    if not indexed:
+        return []
+    if start_after is None and end_before is None:
+        return indexed
+    first_lineno = indexed[0][0]
+    text = "\n".join(line for _, line in indexed)
+    if start_after is not None:
+        pos = text.find(start_after)
+        if pos == -1:
+            return []
+        cut = pos + len(start_after)
+        first_lineno += text[:cut].count("\n")
+        text = text[cut:]
+    if end_before is not None:
+        pos = text.find(end_before)
+        if pos == -1:
+            return []
+        text = text[:pos]
+    return [(first_lineno + offset, line) for offset, line in enumerate(text.splitlines())]
+
+
 def _expand_rst_lines(
     path: Path,
     docs_dir: Path,
     *,
     _seen: frozenset[Path] = frozenset(),
     _literal: bool = False,
-) -> list[tuple[Path, int, str, bool]]:
-    """Return expanded `(source_path, lineno, line, is_rendered_rst)` entries across `.. include::`."""
+    _start_line: int | None = None,
+    _end_line: int | None = None,
+    _start_after: str | None = None,
+    _end_before: str | None = None,
+) -> list[tuple[Path, int, str, str]]:
+    """Expand `.. include::` into `(path, lineno, line, kind)` where kind is rst/code/comment."""
     resolved_self = path.resolve()
     if resolved_self in _seen or not resolved_self.is_file():
         return []
     seen = _seen | {resolved_self}
-    lines = path.read_text(encoding="utf-8").splitlines()
-    entries: list[tuple[Path, int, str, bool]] = []
+    raw_lines = path.read_text(encoding="utf-8").splitlines()
+    numbered = _slice_included_lines(
+        raw_lines,
+        start_line=_start_line,
+        end_line=_end_line,
+        start_after=_start_after,
+        end_before=_end_before,
+    )
+    entries: list[tuple[Path, int, str, str]] = []
 
-    in_non_rendered = _literal
+    block_kind: str | None = "code" if _literal else None
     block_indent = -1 if _literal else 0
     idx = 0
-    while idx < len(lines):
-        lineno = idx + 1
-        line = lines[idx]
+    while idx < len(numbered):
+        lineno, line = numbered[idx]
         stripped = line.lstrip()
         indent = len(line) - len(stripped)
 
-        if not _literal and in_non_rendered:
+        if _literal:
+            entries.append((path, lineno, line, "code"))
+            idx += 1
+            continue
+
+        if block_kind is not None:
             if stripped and indent <= block_indent:
-                in_non_rendered = False
+                block_kind = None
             else:
-                entries.append((path, lineno, line, False))
+                entries.append((path, lineno, line, block_kind))
                 idx += 1
                 continue
 
-        if _literal:
-            entries.append((path, lineno, line, False))
+        eff_indent, eff_body = _strip_list_prefix(line)
+
+        if _is_comment_start(eff_body):
+            entries.append((path, lineno, line, "comment"))
+            block_kind = "comment"
+            block_indent = eff_indent
             idx += 1
             continue
 
-        if _is_comment_start(stripped):
-            entries.append((path, lineno, line, False))
-            in_non_rendered = True
-            block_indent = indent
+        if _NON_RENDERED_DIRECTIVE_RE.match(eff_body):
+            entries.append((path, lineno, line, "code"))
+            block_kind = "code"
+            block_indent = eff_indent
             idx += 1
             continue
 
-        if _NON_RENDERED_DIRECTIVE_RE.match(stripped):
-            entries.append((path, lineno, line, False))
-            in_non_rendered = True
-            block_indent = indent
-            idx += 1
-            continue
-
-        include_match = _INCLUDE_DIRECTIVE_RE.match(line)
+        include_match = _INCLUDE_DIRECTIVE_RE.match(eff_body)
         if include_match:
-            entries.append((path, lineno, line, False))
-            include_indent = len(include_match.group(1))
-            target = include_match.group(2)
+            entries.append((path, lineno, line, "code"))
+            target = include_match.group(1)
             idx += 1
             literal_include = False
-            while idx < len(lines):
-                opt_line = lines[idx]
+            inc_start_line: int | None = None
+            inc_end_line: int | None = None
+            inc_start_after: str | None = None
+            inc_end_before: str | None = None
+            while idx < len(numbered):
+                opt_lineno, opt_line = numbered[idx]
                 opt_stripped = opt_line.lstrip()
                 opt_indent = len(opt_line) - len(opt_stripped)
                 if not opt_stripped:
-                    entries.append((path, idx + 1, opt_line, False))
+                    entries.append((path, opt_lineno, opt_line, "code"))
                     idx += 1
                     break
-                if opt_indent > include_indent and opt_stripped.startswith(":"):
-                    if _INCLUDE_LITERAL_OPT_RE.match(opt_line):
+                opt_match = _INCLUDE_OPTION_RE.match(opt_line) if opt_indent > eff_indent else None
+                if opt_match:
+                    opt_name = opt_match.group(1)
+                    opt_val = opt_match.group(2).strip()
+                    if opt_name in ("literal", "code"):
                         literal_include = True
-                    entries.append((path, idx + 1, opt_line, False))
+                    elif opt_name == "start-line" and opt_val.lstrip("-").isdigit():
+                        inc_start_line = int(opt_val)
+                    elif opt_name == "end-line" and opt_val.lstrip("-").isdigit():
+                        inc_end_line = int(opt_val)
+                    elif opt_name == "start-after":
+                        inc_start_after = opt_val
+                    elif opt_name == "end-before":
+                        inc_end_before = opt_val
+                    entries.append((path, opt_lineno, opt_line, "code"))
                     idx += 1
                     continue
                 break
             included_path = _resolve_include_path(path, docs_dir, target)
             entries.extend(
-                _expand_rst_lines(included_path, docs_dir, _seen=seen, _literal=literal_include)
+                _expand_rst_lines(
+                    included_path,
+                    docs_dir,
+                    _seen=seen,
+                    _literal=literal_include,
+                    _start_line=inc_start_line,
+                    _end_line=inc_end_line,
+                    _start_after=inc_start_after,
+                    _end_before=inc_end_before,
+                )
             )
             continue
 
-        entries.append((path, lineno, line, True))
-        if stripped.endswith("::") and not stripped.startswith(".. "):
-            in_non_rendered = True
-            block_indent = indent
+        entries.append((path, lineno, line, "rst"))
+        if eff_body.endswith("::") and not eff_body.startswith(".. "):
+            block_kind = "code"
+            block_indent = eff_indent
         idx += 1
 
     return entries
@@ -165,7 +257,7 @@ def _expand_rst_lines(
 def find_post_references_violations(
     path: Path, docs_dir: Path | None = None
 ) -> list[HarnessFailure]:
-    """Reject sections, figures, images, or duplicate References after page References."""
+    """Reject sections, rubrics, figures, or images placed after page References."""
     base_dir = path.parent if docs_dir is None else docs_dir
     entries = _expand_rst_lines(path, base_dir)
     seen_underlines: list[str] = []
@@ -174,28 +266,31 @@ def find_post_references_violations(
 
     idx = 0
     while idx < len(entries):
-        src_path, lineno, line, is_rendered = entries[idx]
-        if not is_rendered:
+        src_path, lineno, line, kind = entries[idx]
+        if kind != "rst":
             idx += 1
             continue
 
-        if not line.startswith(" ") and _RUBRIC_REFERENCES_RE.match(line):
-            if references_line is None:
-                references_line = lineno
-            else:
+        _eff_indent, eff_body = _strip_list_prefix(line)
+        rubric_match = _RUBRIC_RE.match(eff_body)
+        if rubric_match:
+            title = rubric_match.group(1)
+            if references_line is not None:
                 failures.append(
                     HarnessFailure(
                         src_path,
                         lineno,
-                        f"Duplicate References rubric after line {references_line}; keep one References block at the end of the page.",
+                        f"Rubric heading {title!r} appears after References (line {references_line}); move it above References.",
                     )
                 )
+            elif title.casefold() == "references":
+                references_line = lineno
             idx += 1
             continue
 
         next_is_underline = (
             idx + 1 < len(entries)
-            and entries[idx + 1][3]
+            and entries[idx + 1][3] == "rst"
             and entries[idx + 1][0] == src_path
             and bool(_UNDERLINE_RE.match(entries[idx + 1][2]))
         )
@@ -225,7 +320,7 @@ def find_post_references_violations(
             idx += 2
             continue
 
-        if references_line is not None and _FIGURE_OR_IMAGE_RE.match(line):
+        if references_line is not None and _FIGURE_OR_IMAGE_RE.match(eff_body):
             failures.append(
                 HarnessFailure(
                     src_path,
@@ -239,17 +334,18 @@ def find_post_references_violations(
 
 
 def find_internal_tools_path_violations(path: Path, docs_dir: Path) -> list[HarnessFailure]:
-    """Reject repository-internal tools/ path references in published user docs and their includes."""
+    """Reject repository-internal tools/ path references in published docs and their includes."""
     relative = path.relative_to(docs_dir).as_posix()
     if relative in INTERNAL_TOOLS_PATH_EXEMPT:
         return []
     failures: list[HarnessFailure] = []
     seen_hits: set[tuple[Path, int, str]] = set()
-    for src_path, lineno, line, _is_rendered in _expand_rst_lines(path, docs_dir):
-        cleaned = _URL_RE.sub("", line)
-        match = _TOOLS_PATH_RE.search(cleaned)
-        if match:
-            hit = (src_path, lineno, match.group(1))
+    for src_path, lineno, line, kind in _expand_rst_lines(path, docs_dir):
+        if kind == "comment":
+            continue
+        matched = find_tools_path_match(line)
+        if matched is not None:
+            hit = (src_path, lineno, matched)
             if hit in seen_hits:
                 continue
             seen_hits.add(hit)
@@ -257,7 +353,7 @@ def find_internal_tools_path_violations(path: Path, docs_dir: Path) -> list[Harn
                 HarnessFailure(
                     src_path,
                     lineno,
-                    f"Repository-internal path {match.group(1)!r} in published docs; describe user-facing behaviour instead.",
+                    f"Repository-internal path {matched!r} in published docs; describe user-facing behaviour instead.",
                 )
             )
     return failures

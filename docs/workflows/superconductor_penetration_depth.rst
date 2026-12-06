@@ -17,8 +17,10 @@ Superconductor penetration depth from σ(T)
 In the mixed state of a type-II superconductor, the vortex-lattice field
 distribution broadens the transverse-field (TF) μSR precession line and damps
 the oscillation below :math:`T_c`. Fitting that damping in **Fit** and
-trending the linewidth in **Fit Parameters** yields the temperature dependence
-of the magnetic penetration depth. The Rigi school example **A high-Tc
+trending the total linewidth in **Fit Parameters** provides the input for
+inferring the temperature dependence of the magnetic penetration depth once
+the superconducting broadening is isolated from normal-state contributions and
+a vortex-lattice model is chosen. The Rigi school example **A high-Tc
 cuprate** follows a bismuth-strontium-calcium-copper-oxide (BiSCCO) sample
 measured on ISIS MuSR at 400 G and 200 G over 10–125 K.
 

@@ -18,10 +18,9 @@ from docs.screenshots.capture import (
 )
 from docs.screenshots.capture_corpus import _static_scenarios_by_module, corpus_capture_problem
 from tools.harness_retired_docs import (
-    _TOOLS_PATH_RE,
-    _URL_RE,
     INTERNAL_TOOLS_PATH_EXEMPT,
     find_internal_tools_path_violations,
+    find_tools_path_match,
     is_published_rst,
 )
 
@@ -180,16 +179,16 @@ def _walk_post_references(doctree):
         if isinstance(node, (addnodes.desc_content, nodes.comment)):
             return
         if isinstance(node, nodes.rubric):
-            if node.astext().strip().casefold() == "references":
-                if references_seen:
-                    findings.append(
-                        (
-                            node,
-                            "Duplicate References rubric; keep one References block at the end of the page.",
-                        )
+            title = node.astext().strip()
+            if references_seen:
+                findings.append(
+                    (
+                        node,
+                        f"Rubric heading {title!r} appears after References; move it above References.",
                     )
-                else:
-                    references_seen = True
+                )
+            elif title.casefold() == "references":
+                references_seen = True
             return
         if isinstance(node, nodes.section):
             title_node = node.next_node(nodes.title)
@@ -239,9 +238,9 @@ def published_docs_hygiene(app, doctree):
 
     reported_paths: set[str] = set()
     for violation in find_internal_tools_path_violations(source_path, docs_dir):
-        match = _TOOLS_PATH_RE.search(violation.message)
-        if match:
-            reported_paths.add(match.group(1))
+        matched = find_tools_path_match(violation.message)
+        if matched is not None:
+            reported_paths.add(matched)
         location = (
             (app.env.docname, violation.line)
             if violation.path.resolve() == source_path.resolve()
@@ -252,14 +251,28 @@ def published_docs_hygiene(app, doctree):
     for text_node in doctree.findall(nodes.Text):
         if isinstance(text_node.parent, nodes.comment):
             continue
-        cleaned = _URL_RE.sub("", str(text_node))
-        match = _TOOLS_PATH_RE.search(cleaned)
-        if match and match.group(1) not in reported_paths:
-            reported_paths.add(match.group(1))
+        matched = find_tools_path_match(str(text_node))
+        if matched is not None and matched not in reported_paths:
+            reported_paths.add(matched)
             logger.warning(
                 "Repository-internal path %r in published docs; describe user-facing behaviour instead.",
-                match.group(1),
+                matched,
                 location=text_node.parent,
+                type="docs",
+                subtype="hygiene",
+            )
+
+    for ref_node in doctree.findall(nodes.reference):
+        uri = ref_node.get("refuri")
+        if not uri:
+            continue
+        matched = find_tools_path_match(uri)
+        if matched is not None and matched not in reported_paths:
+            reported_paths.add(matched)
+            logger.warning(
+                "Repository-internal path %r in published docs; describe user-facing behaviour instead.",
+                matched,
+                location=ref_node,
                 type="docs",
                 subtype="hygiene",
             )

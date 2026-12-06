@@ -59,6 +59,13 @@ def test_live_docs_tree_passes_published_hygiene_gates() -> None:
             "External\n========\n\nSee https://example.org/tools/guide.html for details.\n",
         ),
         (
+            "reference/comment_with_tools_path.rst",
+            "Notes\n=====\n\n"
+            ".. Maintainer note: regenerate figures with tools/harness.py.\n\n"
+            "..\n   Also mentions ../tools/agent_eval/run_eval.py inside a block comment.\n\n"
+            "User-facing prose.\n",
+        ),
+        (
             "reference/code_example_only.rst",
             "Code example\n============\n\n.. code-block:: rst\n\n"
             "   .. rubric:: References\n\n   Later heading\n   -------------\n\n"
@@ -74,6 +81,8 @@ def test_live_docs_tree_passes_published_hygiene_gates() -> None:
             ".. code:: rst\n\n"
             "   .. image:: /_generated/screenshots/example.png\n"
             "   Heading inside code\n   -------------------\n\n"
+            "- .. code-block:: rst\n\n"
+            "     .. image:: /_generated/screenshots/example.png\n\n"
             "Literal example::\n\n"
             "   .. image:: /_generated/screenshots/example.png\n",
         ),
@@ -87,6 +96,40 @@ def test_passing_published_docs_fixtures(tmp_path: Path, relative: str, content:
     docs_dir = tmp_path / "docs"
     path = _write_doc(docs_dir, relative, content)
     assert check_published_rst_file(path, docs_dir) == []
+
+
+def test_sliced_include_ignores_excluded_tail(tmp_path: Path) -> None:
+    docs_dir = tmp_path / "docs"
+    _write_doc(
+        docs_dir,
+        "_includes/shared.rst",
+        "Intro line\n"
+        ".. start-marker\n"
+        "- A\\. Author, Phys. Rev. B **1**, 1 (2000).\n"
+        ".. end-marker\n"
+        "Excluded trailing section\n"
+        "-------------------------\n\n"
+        "Excluded internal note: tools/harness.py\n",
+    )
+    page_by_markers = _write_doc(
+        docs_dir,
+        "reference/sliced_markers.rst",
+        "Title\n=====\n\n.. rubric:: References\n\n"
+        ".. include:: /_includes/shared.rst\n"
+        "   :start-after: .. start-marker\n"
+        "   :end-before: .. end-marker\n",
+    )
+    page_by_lines = _write_doc(
+        docs_dir,
+        "reference/sliced_lines.rst",
+        "Title\n=====\n\n.. rubric:: References\n\n"
+        ".. include:: /_includes/shared.rst\n"
+        "   :start-line: 2\n"
+        "   :end-line: 3\n",
+    )
+
+    assert check_published_rst_file(page_by_markers, docs_dir) == []
+    assert check_published_rst_file(page_by_lines, docs_dir) == []
 
 
 @pytest.mark.parametrize(
@@ -123,12 +166,26 @@ def test_passing_published_docs_fixtures(tmp_path: Path, relative: str, content:
             "Figure or image appears after References",
         ),
         (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
+            "- .. figure:: /_generated/screenshots/example.png\n     :alt: Nested\n",
+            "Figure or image appears after References",
+        ),
+        (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
+            "1. .. image:: /_generated/screenshots/example.png\n",
+            "Figure or image appears after References",
+        ),
+        (
             "Title\n=====\n\nReferences\n----------\n\n.. rubric:: References\n\n- Ref 1.\n",
-            "Duplicate References rubric",
+            "Rubric heading 'References' appears after References",
         ),
         (
             "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n.. rubric:: References\n",
-            "Duplicate References rubric",
+            "Rubric heading 'References' appears after References",
+        ),
+        (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n.. rubric:: Further analysis\n",
+            "Rubric heading 'Further analysis' appears after References",
         ),
     ],
 )
@@ -156,6 +213,8 @@ def test_post_references_defects_are_rejected(
         ".. literalinclude:: ../tools/demo.py\n   :language: python\n",
         ".. code-block:: bash\n\n   python tools/agent_eval/run_eval.py\n",
         "See ``tools/`` for internal scripts.\n",
+        "See `harness <https://github.com/BenHuddart/asymmetry/blob/main/tools/harness.py>`_.\n",
+        "See https://github.com/BenHuddart/Asymmetry/tree/main/tools/agent_eval for rubrics.\n",
     ],
 )
 def test_internal_tools_path_leaks_are_rejected(tmp_path: Path, body: str) -> None:
@@ -294,6 +353,10 @@ def _create_sphinx_site(tmp_path: Path) -> Path:
             "appears after References",
         ),
         (
+            "\n.. rubric:: References\n\n- Ref.\n\n.. rubric:: Further analysis\n\nText.\n",
+            "Rubric heading 'Further analysis' appears after References",
+        ),
+        (
             "\n.. rubric:: References\n\n- Ref.\n\n"
             ".. figure:: /_generated/screenshots/example.png\n   :alt: Trailing\n",
             "Figure or image appears after References",
@@ -309,6 +372,10 @@ def _create_sphinx_site(tmp_path: Path) -> Path:
         ),
         (
             "\nSee ``../../tools/harness.py``.\n",
+            "Repository-internal path",
+        ),
+        (
+            "\nSee `internal <https://github.com/BenHuddart/asymmetry/blob/main/tools/harness.py>`_.\n",
             "Repository-internal path",
         ),
     ],
@@ -364,15 +431,26 @@ def test_sphinx_docs_policy_rejects_included_and_literalinclude_defects(tmp_path
     assert "Repository-internal path" in result3.stdout + result3.stderr
 
 
-def test_sphinx_docs_policy_allows_contributing_comments_and_code_after_refs(
+def test_sphinx_docs_policy_allows_contributing_comments_sliced_include_and_code(
     tmp_path: Path,
 ) -> None:
     site = _create_sphinx_site(tmp_path)
+    _write_doc(
+        site,
+        "_includes/sliced.inc",
+        "keep-start\n- Ref from slice.\nkeep-end\nExcluded\n--------\n\nSee tools/harness.py.\n",
+    )
     with (site / "index.rst").open("a", encoding="utf-8") as stream:
         stream.write(
-            "\n.. rubric:: References\n\n- Ref.\n\n"
+            "\n.. Maintainer note: run tools/harness.py locally.\n\n"
+            "See https://example.org/tools/guide.html for third-party docs.\n\n"
+            ".. rubric:: References\n\n"
+            ".. include:: /_includes/sliced.inc\n"
+            "   :start-after: keep-start\n"
+            "   :end-before: keep-end\n\n"
             "..\n   .. image:: /_generated/screenshots/example.png\n\n"
-            ".. code:: rst\n\n   .. image:: /_generated/screenshots/example.png\n"
+            ".. code:: rst\n\n   .. image:: /_generated/screenshots/example.png\n\n"
+            "- .. code-block:: rst\n\n     .. image:: /_generated/screenshots/example.png\n"
         )
 
     result = _build_sphinx_fixture(site)
