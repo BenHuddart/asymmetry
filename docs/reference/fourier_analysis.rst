@@ -828,7 +828,7 @@ applying anything**: it selects the filter mode, writes the matched
 ``Filter τ (µs)`` (shown in the green auto-filled colour until you edit it),
 and reports what it did in the status line —
 
-   *Suggested Lorentzian τ = 2 μs, matched to the 2.7 MHz line — maximises
+   *Suggested Lorentzian τ = 2 µs, matched to the 2.7 MHz line — maximises
    peak S/N, ≈2× its apparent width.*
 
 The out-of-date banner then flags the displayed spectrum, and your explicit

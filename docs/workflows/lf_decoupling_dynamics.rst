@@ -13,13 +13,12 @@ LF decoupling and static-vs-dynamic field distributions
    window and candidate models from your own spectra, and check whether the
    time resolution and field range can distinguish their predictions.
 
-A longitudinal field distinguishes static local magnetic fields from fields
-that fluctuate on the muon timescale. While a large static field and a rapidly
-fluctuating one can both leave a nearly flat high-field spectrum, their
-field-dependent relaxation rates :math:`\lambda(B)` behave quite differently:
-measuring :math:`\lambda(B)` across a longitudinal-field (LF) scan in **Fit**
-and fitting its trend in **Fit Parameters** separates the two regimes within
-the limits set by the spectrometer's time resolution and field range.
+Static and fluctuating local magnetic fields respond differently to an applied
+longitudinal field, though both can leave a nearly flat high-field spectrum. A
+longitudinal-field (LF) scan lets you compare candidate time-domain models in
+**Fit** and test a field-dependent relaxation-rate trend against a physical
+model in **Fit Parameters**, within the limits set by the spectrometer's time
+resolution, field range, and chosen model.
 
 This chapter works the dynamic case on real data: the Ca₃Co₂O₆ magnetic-plateau
 decoupling scan from the Rigi school data (HiFi runs 9023–9051, 15 K,

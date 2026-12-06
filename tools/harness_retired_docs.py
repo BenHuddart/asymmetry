@@ -29,12 +29,21 @@ SKIPPED_PUBLISHED_DOCS_PARTS = frozenset(
 # Contributor-facing pages that legitimately document repository tooling commands.
 INTERNAL_TOOLS_PATH_EXEMPT = frozenset({"contributing.rst"})
 
-_UNDERLINE_RE = re.compile(r"^([=\-~^\"`#*+':._])\1{2,}\s*$")
-_CODE_BLOCK_RE = re.compile(r"^\.\.\s+(?:code-block|literalinclude|math)::")
+# Full docutils RST section adornment character set (all 32 ASCII punctuation marks).
+_ADORNMENT_CHARS = re.escape("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+_UNDERLINE_RE = re.compile(rf"^([{_ADORNMENT_CHARS}])\1{{2,}}\s*$")
+_NON_RENDERED_DIRECTIVE_RE = re.compile(
+    r"^\.\.\s+(?:code-block|code|sourcecode|literalinclude|math|raw)::"
+)
+_EXPLICIT_MARKUP_RE = re.compile(
+    r"^\.\.\s+(?:[A-Za-z0-9_.-]+::|\[[^\]]+\]\s|_[^:]+:|__:|\|[^|]+\|\s)"
+)
+_INCLUDE_DIRECTIVE_RE = re.compile(r"^(\s*)\.\.\s+include::\s+(\S+)\s*$")
+_INCLUDE_LITERAL_OPT_RE = re.compile(r"^\s*:(?:literal|code):")
 _RUBRIC_REFERENCES_RE = re.compile(r"^\.\.\s+rubric::\s+References\s*$", re.IGNORECASE)
 _FIGURE_OR_IMAGE_RE = re.compile(r"^\s*\.\.\s+(?:figure|image)::")
 _URL_RE = re.compile(r"https?://\S+")
-_TOOLS_PATH_RE = re.compile(r"(?:^|[\s(`\"'\[])(tools/(?:[A-Za-z0-9_./-]+)?)")
+_TOOLS_PATH_RE = re.compile(r"(?:^|[\s(`\"'\[<])((?:\.\.?/)*tools/(?:[A-Za-z0-9_./-]+)?)")
 
 
 def is_published_rst(path: Path, docs_dir: Path) -> bool:
@@ -51,42 +60,124 @@ def is_published_rst(path: Path, docs_dir: Path) -> bool:
     )
 
 
-def _iter_non_code_lines(lines: list[str]):
-    """Yield (1-based line number, text) for lines outside RST code/math/literal blocks."""
-    in_block = False
-    block_indent = 0
-    for lineno, line in enumerate(lines, 1):
+def _is_comment_start(stripped: str) -> bool:
+    """Return True for RST comment headers (`..` alone or `.. text` that is not explicit markup)."""
+    if stripped == "..":
+        return True
+    return stripped.startswith(".. ") and not _EXPLICIT_MARKUP_RE.match(stripped)
+
+
+def _resolve_include_path(source_path: Path, docs_dir: Path, target: str) -> Path:
+    """Resolve an RST `.. include::` target relative to *docs_dir* (leading `/`) or *source_path*."""
+    if target.startswith("/"):
+        return (docs_dir / target.lstrip("/")).resolve()
+    return (source_path.parent / target).resolve()
+
+
+def _expand_rst_lines(
+    path: Path,
+    docs_dir: Path,
+    *,
+    _seen: frozenset[Path] = frozenset(),
+    _literal: bool = False,
+) -> list[tuple[Path, int, str, bool]]:
+    """Return expanded `(source_path, lineno, line, is_rendered_rst)` entries across `.. include::`."""
+    resolved_self = path.resolve()
+    if resolved_self in _seen or not resolved_self.is_file():
+        return []
+    seen = _seen | {resolved_self}
+    lines = path.read_text(encoding="utf-8").splitlines()
+    entries: list[tuple[Path, int, str, bool]] = []
+
+    in_non_rendered = _literal
+    block_indent = -1 if _literal else 0
+    idx = 0
+    while idx < len(lines):
+        lineno = idx + 1
+        line = lines[idx]
         stripped = line.lstrip()
         indent = len(line) - len(stripped)
-        if in_block:
+
+        if not _literal and in_non_rendered:
             if stripped and indent <= block_indent:
-                in_block = False
+                in_non_rendered = False
             else:
+                entries.append((path, lineno, line, False))
+                idx += 1
                 continue
-        if _CODE_BLOCK_RE.match(stripped):
-            in_block = True
-            block_indent = indent
+
+        if _literal:
+            entries.append((path, lineno, line, False))
+            idx += 1
             continue
-        yield lineno, line
-        if stripped.endswith("::") and not stripped.startswith(".. "):
-            in_block = True
+
+        if _is_comment_start(stripped):
+            entries.append((path, lineno, line, False))
+            in_non_rendered = True
             block_indent = indent
+            idx += 1
+            continue
+
+        if _NON_RENDERED_DIRECTIVE_RE.match(stripped):
+            entries.append((path, lineno, line, False))
+            in_non_rendered = True
+            block_indent = indent
+            idx += 1
+            continue
+
+        include_match = _INCLUDE_DIRECTIVE_RE.match(line)
+        if include_match:
+            entries.append((path, lineno, line, False))
+            include_indent = len(include_match.group(1))
+            target = include_match.group(2)
+            idx += 1
+            literal_include = False
+            while idx < len(lines):
+                opt_line = lines[idx]
+                opt_stripped = opt_line.lstrip()
+                opt_indent = len(opt_line) - len(opt_stripped)
+                if not opt_stripped:
+                    entries.append((path, idx + 1, opt_line, False))
+                    idx += 1
+                    break
+                if opt_indent > include_indent and opt_stripped.startswith(":"):
+                    if _INCLUDE_LITERAL_OPT_RE.match(opt_line):
+                        literal_include = True
+                    entries.append((path, idx + 1, opt_line, False))
+                    idx += 1
+                    continue
+                break
+            included_path = _resolve_include_path(path, docs_dir, target)
+            entries.extend(
+                _expand_rst_lines(included_path, docs_dir, _seen=seen, _literal=literal_include)
+            )
+            continue
+
+        entries.append((path, lineno, line, True))
+        if stripped.endswith("::") and not stripped.startswith(".. "):
+            in_non_rendered = True
+            block_indent = indent
+        idx += 1
+
+    return entries
 
 
-def find_post_references_violations(path: Path) -> list[HarnessFailure]:
+def find_post_references_violations(
+    path: Path, docs_dir: Path | None = None
+) -> list[HarnessFailure]:
     """Reject sections, figures, images, or duplicate References after page References."""
-    lines = path.read_text(encoding="utf-8").splitlines()
-    non_code = dict(_iter_non_code_lines(lines))
+    base_dir = path.parent if docs_dir is None else docs_dir
+    entries = _expand_rst_lines(path, base_dir)
     seen_underlines: list[str] = []
     references_line: int | None = None
     failures: list[HarnessFailure] = []
 
-    lineno = 1
-    while lineno <= len(lines):
-        if lineno not in non_code:
-            lineno += 1
+    idx = 0
+    while idx < len(entries):
+        src_path, lineno, line, is_rendered = entries[idx]
+        if not is_rendered:
+            idx += 1
             continue
-        line = lines[lineno - 1]
 
         if not line.startswith(" ") and _RUBRIC_REFERENCES_RE.match(line):
             if references_line is None:
@@ -94,25 +185,29 @@ def find_post_references_violations(path: Path) -> list[HarnessFailure]:
             else:
                 failures.append(
                     HarnessFailure(
-                        path,
+                        src_path,
                         lineno,
                         f"Duplicate References rubric after line {references_line}; keep one References block at the end of the page.",
                     )
                 )
-            lineno += 1
+            idx += 1
             continue
 
+        next_is_underline = (
+            idx + 1 < len(entries)
+            and entries[idx + 1][3]
+            and entries[idx + 1][0] == src_path
+            and bool(_UNDERLINE_RE.match(entries[idx + 1][2]))
+        )
         is_heading = (
             bool(line.strip())
             and not line.startswith(" ")
             and not line.startswith(".. ")
             and not _UNDERLINE_RE.match(line)
-            and lineno < len(lines)
-            and (lineno + 1) in non_code
-            and bool(_UNDERLINE_RE.match(lines[lineno]))
+            and next_is_underline
         )
         if is_heading:
-            underline_char = lines[lineno][0]
+            underline_char = entries[idx + 1][2][0]
             if underline_char not in seen_underlines:
                 seen_underlines.append(underline_char)
             depth = seen_underlines.index(underline_char)
@@ -120,42 +215,47 @@ def find_post_references_violations(path: Path) -> list[HarnessFailure]:
             if references_line is not None:
                 failures.append(
                     HarnessFailure(
-                        path,
+                        src_path,
                         lineno,
                         f"Section heading {title!r} appears after References (line {references_line}); move it above References.",
                     )
                 )
             elif title.casefold() == "references" and depth <= 1:
                 references_line = lineno
-            lineno += 2
+            idx += 2
             continue
 
         if references_line is not None and _FIGURE_OR_IMAGE_RE.match(line):
             failures.append(
                 HarnessFailure(
-                    path,
+                    src_path,
                     lineno,
                     f"Figure or image appears after References (line {references_line}); move it into its owning section above References.",
                 )
             )
-        lineno += 1
+        idx += 1
 
     return failures
 
 
 def find_internal_tools_path_violations(path: Path, docs_dir: Path) -> list[HarnessFailure]:
-    """Reject repository-internal tools/ path references in published user docs."""
+    """Reject repository-internal tools/ path references in published user docs and their includes."""
     relative = path.relative_to(docs_dir).as_posix()
     if relative in INTERNAL_TOOLS_PATH_EXEMPT:
         return []
     failures: list[HarnessFailure] = []
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    seen_hits: set[tuple[Path, int, str]] = set()
+    for src_path, lineno, line, _is_rendered in _expand_rst_lines(path, docs_dir):
         cleaned = _URL_RE.sub("", line)
         match = _TOOLS_PATH_RE.search(cleaned)
         if match:
+            hit = (src_path, lineno, match.group(1))
+            if hit in seen_hits:
+                continue
+            seen_hits.add(hit)
             failures.append(
                 HarnessFailure(
-                    path,
+                    src_path,
                     lineno,
                     f"Repository-internal path {match.group(1)!r} in published docs; describe user-facing behaviour instead.",
                 )
@@ -168,7 +268,7 @@ def check_published_rst_file(path: Path, docs_dir: Path) -> list[HarnessFailure]
     if not is_published_rst(path, docs_dir):
         return []
     return [
-        *find_post_references_violations(path),
+        *find_post_references_violations(path, docs_dir),
         *find_internal_tools_path_violations(path, docs_dir),
     ]
 

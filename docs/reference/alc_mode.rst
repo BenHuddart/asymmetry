@@ -355,7 +355,7 @@ Below the peaks table, a summary line reports, for each peak, the resonance
 field :math:`B_0` with its uncertainty, the full width at half maximum, and the
 amplitude — for example::
 
-   Peak 1 (Gaussian): B₀ = 3104 ± 0.11 G, FWHM = 563.4 ± 0.21 G, amp = -8.96 ± 0.0038%
+   Peak 1 (Gaussian): B₀ = 3104 ± 0.11 G, FWHM = 563.4 ± 0.21 G, amp = -8.96 ± 0.0038 %
    Uncertainties include the fitted baseline.
 
 The position, FWHM, and amplitude uncertainties include the fitted baseline

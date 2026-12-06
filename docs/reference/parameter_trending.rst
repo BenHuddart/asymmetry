@@ -1293,7 +1293,8 @@ and :math:`\Delta T` is the width: the 10–90% rise spans
 :math:`2\ln 9\,\Delta T \approx 4.4\,\Delta T`. When the low-temperature plateau
 is pure background, the magnetic volume fraction follows as
 :math:`f_\mathrm{m}(T) = [A_2 - y(T)]/(A_2 - A_1)`; for a zero-field tail, scale
-the lost asymmetry by 3/2 to account for the unobserved 2/3 component [3].
+the lost asymmetry by 3/2 to account for the unobserved 2/3 component
+[Frandsen2016]_.
 
 A broad :math:`\Delta T` is best read as a distribution of local transition
 temperatures across the sample, not as critical behaviour. The logistic step
@@ -1302,7 +1303,7 @@ corresponds to a logistic distribution with standard deviation
 gives the closely similar error-function step, which differs mainly in the
 tails. The midpoint need not coincide with the ordering temperature: Steele
 *et al.* place :math:`T_N` near :math:`T_c - \Delta T` because the relaxation
-rate peaks just above the transition [2]. The fit seeds itself from the data —
+rate peaks just above the transition [Steele2011]_. The fit seeds itself from the data —
 the plateaus from the coldest and warmest fifth of the points, :math:`T_c` from
 the half-step crossing, and :math:`\Delta T` from the 10–90% crossings — so it
 converges without a hand reseed. :math:`\Delta T` has a small positive lower
@@ -1316,10 +1317,10 @@ Published forms of the same step use different names and sign conventions:
 
    * - Published form
      - ``FermiStep`` equivalent
-   * - :math:`A_s(0)/(1 + e^{(T_N - T)/\Delta T_N}) + A_\mathrm{bg}(0)` [1]
+   * - :math:`A_s(0)/(1 + e^{(T_N - T)/\Delta T_N}) + A_\mathrm{bg}(0)` [Khasanov2020]_
      - :math:`A_1 = A_\mathrm{bg}(0)`, :math:`A_2 = A_s(0) + A_\mathrm{bg}(0)`,
        :math:`T_c = T_N`, :math:`\Delta T = \Delta T_N`.
-   * - :math:`A_2 + (A_1 - A_2)/(e^{(T - T_\mathrm{mid})/w} + 1)` [2]
+   * - :math:`A_2 + (A_1 - A_2)/(e^{(T - T_\mathrm{mid})/w} + 1)` [Steele2011]_
      - Identical, with :math:`T_c = T_\mathrm{mid}` and :math:`\Delta T = w`.
    * - Mantid ``SmoothTransition``
      - ``A1`` → :math:`A_1`, ``A2`` → :math:`A_2`, ``Midpoint`` → :math:`T_c`,
@@ -2391,13 +2392,16 @@ same fitted data snapshot, point count, and error mode.
 
 .. rubric:: References
 
-- R\. Khasanov, G. Simutis, Y. G. Pashkevich, T. Shevtsova, W. R. Meier, M.
-  Xu, S. L. Bud'ko, V. G. Kogan, and P. C. Canfield, Phys. Rev. B **102**,
-  094504 (2020).
-- A\. J. Steele, T. Lancaster, S. J. Blundell, P. J. Baker, F. L. Pratt, C.
-  Baines, M. M. Conner, H. I. Southerland, J. L. Manson, and J. A.
-  Schlueter, Phys. Rev. B **84**, 064412 (2011).
-- B\. A. Frandsen *et al.*, Nat. Commun. **7**, 12519 (2016).
+.. [Khasanov2020] R\. Khasanov, G. Simutis, Y. G. Pashkevich, T. Shevtsova,
+   W. R. Meier, M. Xu, S. L. Bud'ko, V. G. Kogan, and P. C. Canfield, Phys.
+   Rev. B **102**, 094504 (2020).
+
+.. [Steele2011] A\. J. Steele, T. Lancaster, S. J. Blundell, P. J. Baker, F. L.
+   Pratt, C. Baines, M. M. Conner, H. I. Southerland, J. L. Manson, and J. A.
+   Schlueter, Phys. Rev. B **84**, 064412 (2011).
+
+.. [Frandsen2016] B\. A. Frandsen *et al.*, Nat. Commun. **7**, 12519 (2016).
+
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
 - A\. Amato and E. Morenzoni, *Introduction to Muon Spin Spectroscopy:

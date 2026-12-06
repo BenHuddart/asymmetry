@@ -371,7 +371,7 @@ Count loss and double pulse
   :math:`f_a(f_b(N))=f_{a+b}(N)`. The captured total table is independent of
   later edits to the live grouping. A forward/backward fit promotes both banks;
   a single-group fit adds its increment only to that group's detectors.
-  For example: "Group 1 detectors: DT₀ +0.0012 μs added to the applied correction.
+  For example: "Group 1 detectors: DT₀ +0.0012 µs added to the applied correction.
   Re-reduce the run to apply." The correction is enabled in Manual mode and
   records the ``count_fit`` method and source run. Promotion writes the captured
   total, so repeating it does not add the increment a second time.

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from docutils import nodes
-from sphinx import version_info
+from sphinx import addnodes, version_info
 from sphinx.errors import ConfigError
 from sphinx.ext.autodoc import ALL, INSTANCEATTR
 from sphinx.util import logging
@@ -17,7 +17,13 @@ from docs.screenshots.capture import (
     scenario_names_from_source,
 )
 from docs.screenshots.capture_corpus import _static_scenarios_by_module, corpus_capture_problem
-from tools.harness_retired_docs import check_published_rst_file
+from tools.harness_retired_docs import (
+    _TOOLS_PATH_RE,
+    _URL_RE,
+    INTERNAL_TOOLS_PATH_EXEMPT,
+    find_internal_tools_path_violations,
+    is_published_rst,
+)
 
 try:
     from sphinx.ext.autodoc._sentinels import INSTANCE_ATTR as _SPHINX_INSTANCE_ATTR
@@ -162,14 +168,101 @@ def rendered_markup(app, doctree):
                     type="docs",
                     subtype="markup",
                 )
+
+
+def _walk_post_references(doctree):
+    """Yield `(node, message)` for sections, figures, images, or duplicate rubrics after References."""
+    references_seen = False
+    findings = []
+
+    def visit(node, section_depth):
+        nonlocal references_seen
+        if isinstance(node, (addnodes.desc_content, nodes.comment)):
+            return
+        if isinstance(node, nodes.rubric):
+            if node.astext().strip().casefold() == "references":
+                if references_seen:
+                    findings.append(
+                        (
+                            node,
+                            "Duplicate References rubric; keep one References block at the end of the page.",
+                        )
+                    )
+                else:
+                    references_seen = True
+            return
+        if isinstance(node, nodes.section):
+            title_node = node.next_node(nodes.title)
+            title = title_node.astext().strip() if title_node is not None else ""
+            if references_seen:
+                findings.append(
+                    (
+                        node,
+                        f"Section heading {title!r} appears after References; move it above References.",
+                    )
+                )
+                return
+            if section_depth <= 1 and title.casefold() == "references":
+                references_seen = True
+            for child in node.children:
+                visit(child, section_depth + 1)
+            return
+        if isinstance(node, (nodes.figure, nodes.image)):
+            if references_seen:
+                findings.append(
+                    (
+                        node,
+                        "Figure or image appears after References; move it into its owning section above References.",
+                    )
+                )
+            return
+        if isinstance(node, nodes.Element):
+            for child in node.children:
+                visit(child, section_depth)
+
+    visit(doctree, 0)
+    return findings
+
+
+def published_docs_hygiene(app, doctree):
+    """Enforce post-References placement (on the parsed doctree) and internal tools/ path rules."""
+    docs_dir = Path(app.srcdir)
     source_path = Path(app.env.doc2path(app.env.docname))
-    for violation in check_published_rst_file(source_path, Path(app.srcdir)):
-        logger.warning(
-            violation.message,
-            location=(app.env.docname, violation.line),
-            type="docs",
-            subtype="hygiene",
+    if not is_published_rst(source_path, docs_dir):
+        return
+
+    for node, message in _walk_post_references(doctree):
+        logger.warning(message, location=node, type="docs", subtype="hygiene")
+
+    if source_path.relative_to(docs_dir).as_posix() in INTERNAL_TOOLS_PATH_EXEMPT:
+        return
+
+    reported_paths: set[str] = set()
+    for violation in find_internal_tools_path_violations(source_path, docs_dir):
+        match = _TOOLS_PATH_RE.search(violation.message)
+        if match:
+            reported_paths.add(match.group(1))
+        location = (
+            (app.env.docname, violation.line)
+            if violation.path.resolve() == source_path.resolve()
+            else f"{violation.path}:{violation.line}"
         )
+        logger.warning(violation.message, location=location, type="docs", subtype="hygiene")
+
+    for text_node in doctree.findall(nodes.Text):
+        if isinstance(text_node.parent, nodes.comment):
+            continue
+        cleaned = _URL_RE.sub("", str(text_node))
+        match = _TOOLS_PATH_RE.search(cleaned)
+        if match and match.group(1) not in reported_paths:
+            reported_paths.add(match.group(1))
+            logger.warning(
+                "Repository-internal path %r in published docs; describe user-facing behaviour instead.",
+                match.group(1),
+                location=text_node.parent,
+                type="docs",
+                subtype="hygiene",
+            )
 
 
 def _strip_private_signature_params(app, what, name, obj, options, signature, return_annotation):
@@ -221,6 +314,8 @@ def _skip_private_and_qt_members(app, what, name, obj, skip, options):
 def setup(app):
     app.add_config_value("docs_build_mode", "source", "env", types=[str])
     app.connect("config-inited", configure, priority=100)
+    # Run hygiene before generated_images (priority 100) replaces missing source-mode images.
+    app.connect("doctree-read", published_docs_hygiene, priority=50)
     app.connect("doctree-read", generated_images, priority=100)
     app.connect("doctree-read", rendered_markup)
     app.connect("autodoc-process-signature", _strip_private_signature_params)

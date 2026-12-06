@@ -400,7 +400,7 @@ A or B. A rung's row carries:
   - "Passes disagree on λ" — "Runs taken in separate passes disagree on
     λ.";
   - "Outside the 3 % band" — "Fits worse than the best model by more than
-    3%; listed for comparison."
+    3 %; listed for comparison."
 
 A rung that costs too much says so and stays pickable. The tolerance is a
 statement about noise, and a model that only reaches :math:`\chi^2_\nu

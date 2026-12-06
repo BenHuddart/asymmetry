@@ -65,6 +65,19 @@ def test_live_docs_tree_passes_published_hygiene_gates() -> None:
             "Real section\n------------\n\nText.\n",
         ),
         (
+            "reference/comment_and_code_after_refs.rst",
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
+            "..\n   .. image:: /_generated/screenshots/example.png\n"
+            "   Commented heading\n   -----------------\n\n"
+            ".. This comment contains a directive example\n"
+            "   .. figure:: /_generated/screenshots/example.png\n\n"
+            ".. code:: rst\n\n"
+            "   .. image:: /_generated/screenshots/example.png\n"
+            "   Heading inside code\n   -------------------\n\n"
+            "Literal example::\n\n"
+            "   .. image:: /_generated/screenshots/example.png\n",
+        ),
+        (
             "api/core.rst",
             "API\n===\n\n.. rubric:: References\n\nNext\n----\n\nUses tools/harness.py.\n",
         ),
@@ -82,6 +95,11 @@ def test_passing_published_docs_fixtures(tmp_path: Path, relative: str, content:
         (
             "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
             "Trailing section\n----------------\n\nBody.\n",
+            "appears after References",
+        ),
+        (
+            "Title\n=====\n\n.. rubric:: References\n\n- Ref 1.\n\n"
+            "Trailing section\n<<<<<<<<<<<<<<<<\n\nBody.\n",
             "appears after References",
         ),
         (
@@ -133,6 +151,9 @@ def test_post_references_defects_are_rejected(
         "Run ``tools/global_wizard_harness.py`` to compare engines.\n",
         "Evaluation rubrics live under ``tools/agent_eval/``.\n",
         "Inspect tools/harness.py for details.\n",
+        "Run ``./tools/harness.py`` or ``../tools/demo.py``.\n",
+        "See ``../../tools/harness.py`` for the runner.\n",
+        ".. literalinclude:: ../tools/demo.py\n   :language: python\n",
         ".. code-block:: bash\n\n   python tools/agent_eval/run_eval.py\n",
         "See ``tools/`` for internal scripts.\n",
     ],
@@ -148,6 +169,51 @@ def test_internal_tools_path_leaks_are_rejected(tmp_path: Path, body: str) -> No
     assert "Repository-internal path" in violations[0].message
 
 
+@pytest.mark.parametrize(
+    ("include_rel", "include_target", "include_content", "expected_fragment"),
+    [
+        (
+            "_includes/trailing_section.rst",
+            "/_includes/trailing_section.rst",
+            "Included trailing section\n-------------------------\n\nBody.\n",
+            "appears after References",
+        ),
+        (
+            "reference/trailing_fig.inc",
+            "trailing_fig.inc",
+            ".. figure:: /_generated/screenshots/example.png\n   :alt: Included\n",
+            "Figure or image appears after References",
+        ),
+        (
+            "_includes/tools_leak.inc",
+            "../_includes/tools_leak.inc",
+            "Run ``../../tools/harness.py`` for checks.\n",
+            "Repository-internal path",
+        ),
+    ],
+)
+def test_included_fragments_are_checked_by_structural_gate(
+    tmp_path: Path,
+    include_rel: str,
+    include_target: str,
+    include_content: str,
+    expected_fragment: str,
+) -> None:
+    docs_dir = tmp_path / "docs"
+    included = _write_doc(docs_dir, include_rel, include_content)
+    page = _write_doc(
+        docs_dir,
+        "reference/page.rst",
+        f"Title\n=====\n\n.. rubric:: References\n\n- Ref.\n\n.. include:: {include_target}\n",
+    )
+
+    violations = check_published_rst_file(page, docs_dir)
+
+    assert len(violations) == 1
+    assert violations[0].path == included
+    assert expected_fragment in violations[0].message
+
+
 def test_structural_harness_reports_published_docs_hygiene_failures(tmp_path: Path) -> None:
     baseline = tmp_path / "tools/baselines/retired_docs.txt"
     baseline.parent.mkdir(parents=True)
@@ -155,9 +221,9 @@ def test_structural_harness_reports_published_docs_hygiene_failures(tmp_path: Pa
     bad_page = _write_doc(
         tmp_path / "docs",
         "reference/leaked.rst",
-        "Title\n=====\n\nSee ``tools/harness.py``.\n\n"
+        "Title\n=====\n\nSee ``../../tools/harness.py``.\n\n"
         ".. rubric:: References\n\n- Ref.\n\n"
-        "After\n-----\n\nBody.\n",
+        "After\n<<<<<\n\nBody.\n",
     )
 
     failures = HARNESS["find_retired_doc_violations"](tmp_path)
@@ -192,7 +258,7 @@ def _build_sphinx_fixture(site: Path) -> subprocess.CompletedProcess[str]:
 
 def _create_sphinx_site(tmp_path: Path) -> Path:
     site = tmp_path / "docs"
-    site.mkdir()
+    site.mkdir(parents=True)
     (site / "conf.py").write_text(
         f"import sys\nsys.path.insert(0, {str(ROOT)!r})\n"
         "extensions = ['sphinx.ext.autodoc', 'tools.docs_policy']\n"
@@ -224,12 +290,25 @@ def _create_sphinx_site(tmp_path: Path) -> Path:
             "appears after References",
         ),
         (
+            "\n.. rubric:: References\n\n- Ref.\n\nTrailing\n<<<<<<<<\n\nText.\n",
+            "appears after References",
+        ),
+        (
             "\n.. rubric:: References\n\n- Ref.\n\n"
             ".. figure:: /_generated/screenshots/example.png\n   :alt: Trailing\n",
             "Figure or image appears after References",
         ),
         (
+            "\n.. rubric:: References\n\n- Ref.\n\n"
+            ".. image:: /_generated/screenshots/example.png\n",
+            "Figure or image appears after References",
+        ),
+        (
             "\nRun ``tools/agent_eval/run_eval.py``.\n",
+            "Repository-internal path",
+        ),
+        (
+            "\nSee ``../../tools/harness.py``.\n",
             "Repository-internal path",
         ),
     ],
@@ -247,8 +326,54 @@ def test_sphinx_docs_policy_rejects_hygiene_defects(
     assert diagnostic in result.stdout + result.stderr
 
 
-def test_sphinx_docs_policy_allows_contributing_tools_paths(tmp_path: Path) -> None:
+def test_sphinx_docs_policy_rejects_included_and_literalinclude_defects(tmp_path: Path) -> None:
     site = _create_sphinx_site(tmp_path)
+    _write_doc(
+        site,
+        "_includes/post_refs.inc",
+        "Included section\n----------------\n\nText.\n",
+    )
+    with (site / "index.rst").open("a", encoding="utf-8") as stream:
+        stream.write(
+            "\n.. rubric:: References\n\n- Ref.\n\n.. include:: /_includes/post_refs.inc\n"
+        )
+
+    result = _build_sphinx_fixture(site)
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "appears after References" in result.stdout + result.stderr
+
+    site2 = _create_sphinx_site(tmp_path / "case2")
+    _write_doc(tmp_path / "case2", "tools/demo.py", "VALUE = 1\n")
+    with (site2 / "index.rst").open("a", encoding="utf-8") as stream:
+        stream.write("\n.. literalinclude:: ../tools/demo.py\n   :language: python\n")
+
+    result2 = _build_sphinx_fixture(site2)
+
+    assert result2.returncode != 0, result2.stdout + result2.stderr
+    assert "Repository-internal path" in result2.stdout + result2.stderr
+
+    site3 = _create_sphinx_site(tmp_path / "case3")
+    _write_doc(site3, "_includes/tools_leak.inc", "Run ``../tools/harness.py``.\n")
+    with (site3 / "index.rst").open("a", encoding="utf-8") as stream:
+        stream.write("\n.. include:: /_includes/tools_leak.inc\n")
+
+    result3 = _build_sphinx_fixture(site3)
+
+    assert result3.returncode != 0, result3.stdout + result3.stderr
+    assert "Repository-internal path" in result3.stdout + result3.stderr
+
+
+def test_sphinx_docs_policy_allows_contributing_comments_and_code_after_refs(
+    tmp_path: Path,
+) -> None:
+    site = _create_sphinx_site(tmp_path)
+    with (site / "index.rst").open("a", encoding="utf-8") as stream:
+        stream.write(
+            "\n.. rubric:: References\n\n- Ref.\n\n"
+            "..\n   .. image:: /_generated/screenshots/example.png\n\n"
+            ".. code:: rst\n\n   .. image:: /_generated/screenshots/example.png\n"
+        )
 
     result = _build_sphinx_fixture(site)
 

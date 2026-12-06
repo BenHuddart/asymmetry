@@ -33,8 +33,8 @@ single-fit tab, which goes on fitting your range. Where that range would
 exclude a line the recommendation rests on, the wizard says so above the
 result:
 
-   The plot's fit range starts at 1.2 μs, after the 240 MHz line
-   (1/λ = 0.023 μs) has decayed; widen the range before applying this fit.
+   The plot's fit range starts at 1.2 µs, after the 240 MHz line
+   (1/λ = 0.023 µs) has decayed; widen the range before applying this fit.
 
 Completed wizard analyses are cached per dataset in the
 fit-panel state, reused when the wizard is reopened on the same run,

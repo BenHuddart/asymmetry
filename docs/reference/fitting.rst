@@ -132,8 +132,8 @@ Invalid points raise ``FitInputError``
    * - ``PoissonCounts``
      - Finite times; finite, non-negative integer counts with ``CountSource.RAW``.
 
-The error identifies the run, zero-based point index and time. A zero error at
-point 3 of run 7 produces: "run 7, point 3 (t = 0.300 μs): uncertainty 0 is not
+The error identifies the run, zero-based point index, and time. A zero error at
+point 3 of run 7 produces: "run 7, point 3 (t = 0.300 µs): uncertainty 0 is not
 finite and positive; Gaussian fits need finite positive errors".
 ``fit_arrays(..., run_number=7)`` supplies this context for bare arrays.
 

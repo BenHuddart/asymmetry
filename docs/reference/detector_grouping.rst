@@ -410,7 +410,7 @@ settings to every run following the profile.
   selected run in bold — "7101 (selected run)" — followed, muted, by the
   forward/backward group names, the binning, the reduced time window, and the
   active deadtime/background corrections, e.g. "· F = Det 1 (0°) · B = Det 2
-  (90°) · bin 5 · 0.2 – 9.5 μs · Background: tail fit (late-time)"; in vector
+  (90°) · bin 5 · 0.2 – 9.5 µs · Background: tail fit (late-time)"; in vector
   mode it appends the previewed projection, e.g. "· P_z pair" — so the plot
   can never be mistaken for a different run, pair, or binning than the one it
   draws.
@@ -868,7 +868,7 @@ workflows and their different controls.
 A read-only line beneath the pair always shows the t_good offset in time,
 e.g. ``≈ 0.112 µs after t0``, computed from the selected run's own bin
 width; in Manual mode it also names the file's own values, so you can see
-what you overrode alongside what you chose, e.g. ``≈ 0.112 μs after t0 ·
+what you overrode alongside what you chose, e.g. ``≈ 0.112 µs after t0 ·
 File: offset 3 · last bin 32``.
 
 As with the t0 row, an overridden run has no selector: :ref:`Editing target
