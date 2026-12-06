@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Raise the Linux GUI PySide6 upper bound to `<6.13` so Ubuntu installations can resolve PySide6 6.12.1.
+
 - Update the macOS GUI to PySide6 6.12.1 to improve stability during native accessibility scans.
 
 - Fix MaxEnt ZF/LF mode (`mode="zf_lf"`) to estimate a joint `α`-coupled unpolarised baseline
