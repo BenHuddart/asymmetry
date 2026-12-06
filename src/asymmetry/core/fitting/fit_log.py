@@ -122,9 +122,29 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
         f"{indent}Run: {_recorded(run)}",
         f"{indent}Source file: {_recorded(basename(source_file))}",
     ]
+    constituents = recipe.get("constituents") or ()
+    if len(constituents) == 1:
+        member = constituents[0]
+        member_source = member.get("source") or {}
+        reduced_period = member_source.get("reduced_period_number")
+        if reduced_period is None:
+            reduced_period = source.get("reduced_period_number")
+        data_period = member_source.get("data_period_number")
+        if data_period is None and reduced_period is None:
+            data_period = member.get("period_number")
+        dae_period = member_source.get("dae_period_number")
+    elif len(constituents) > 1:
+        data_period = None
+        dae_period = None
+        reduced_period = None
+    else:
+        data_period = source.get("data_period_number", source.get("period_number"))
+        dae_period = source.get("dae_period_number")
+        reduced_period = source.get("reduced_period_number")
     for name, number in (
-        ("Data period", source.get("data_period_number", source.get("period_number"))),
-        ("DAE period", source.get("dae_period_number")),
+        ("Data period", data_period),
+        ("DAE period", dae_period),
+        ("Reduced period", reduced_period if data_period is None else None),
     ):
         if number is not None:
             lines.append(f"{indent}{name}: {number}")
@@ -144,19 +164,27 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
         if isinstance(value, Mapping) and value.get("status"):
             mode += f" ({value['status']})"
         lines.append(f"{indent}{name.capitalize()}: {mode}")
-    for member in recipe.get("constituents") or ():
-        source = member.get("source") or {}
+    for member in constituents:
+        member_source = member.get("source") or {}
         facts = [
             "constituent",
-            f"run {_recorded(source.get('run_number'))}",
-            _recorded(basename(source.get("source_file") or "")),
+            f"run {_recorded(member_source.get('run_number'))}",
+            _recorded(basename(member_source.get("source_file") or "")),
         ]
-        period = source.get("data_period_number")
+        period = member_source.get("data_period_number")
+        member_reduced = member_source.get("reduced_period_number")
+        period_fact = (
+            ("period", period)
+            if period is not None
+            else ("reduced period", member_reduced)
+            if member_reduced is not None
+            else ("period", member.get("period_number"))
+        )
         facts.extend(
             f"{label} {value}"
             for label, value in (
-                ("period", member.get("period_number") if period is None else period),
-                ("DAE period", source.get("dae_period_number")),
+                period_fact,
+                ("DAE period", member_source.get("dae_period_number")),
                 ("input", member.get("input_number")),
             )
             if value is not None

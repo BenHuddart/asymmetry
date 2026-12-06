@@ -289,6 +289,9 @@ def period_run(combined: Run, index: int) -> Run:
             metadata.pop(key, None)
             if owner is not combined and key in owner.metadata:
                 metadata[key] = owner.metadata[key]
+    elif index != 0:
+        metadata.pop("data_period_number", None)
+        metadata.pop("dae_period_number", None)
     if count == 2:
         metadata["period_label"] = str((PeriodMode.RED, PeriodMode.GREEN)[index])
 

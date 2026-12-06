@@ -258,3 +258,215 @@ def test_poisson_log_uses_recorded_objective_and_unknown_has_no_verdict():
     text = FitLog().format_record(record)
     assert "Fit statistic/nu = 1.0000" in text
     assert "[good" not in text
+
+
+def test_format_record_reports_original_data_and_dae_periods_for_all_modes_and_mappings(tmp_path):
+    import h5py
+
+    from asymmetry.core.io import load
+    from asymmetry.core.io.periods import combine_mapped_periods
+    from asymmetry.core.transform.preparation import prepare_histogram_asymmetry
+    from tests.io.test_nexus_loader import _write_v2_file
+
+    path = tmp_path / "periods.nxs"
+    _write_v2_file(path, multiperiod=True)
+    with h5py.File(path, "a") as handle:
+        beam = handle["raw_data_1/instrument"].create_group("beam")
+        beam.create_dataset("period_type", data=[2, 1, 2, 1])
+
+    dataset = load(str(path))
+    run = dataset.run
+
+    def report_for(target_run, mode):
+        target_run.grouping["period_mode"] = mode
+        reduced = prepare_histogram_asymmetry(target_run, merge=1, facility=None, reference=None)
+        return FitLog().format_record(
+            {"input_attribution": {"effective_recipe": reduced.effective_recipe.to_dict()}}
+        )
+
+    red_text = report_for(run, "red")
+    assert "    Data period: 1\n    DAE period: 2\n" in red_text
+    assert "Reduced period:" not in red_text
+    assert "period 1, DAE period 2, input 1, coefficient 1.0" in red_text
+
+    green_text = report_for(run, "green")
+    assert "    Data period: 2\n    DAE period: 4\n" in green_text
+    assert "Data period: 1" not in green_text
+    assert "DAE period: 2" not in green_text
+    assert "Reduced period:" not in green_text
+    assert "period 2, DAE period 4, input 2, coefficient 1.0" in green_text
+
+    diff_text = report_for(run, "green_minus_red")
+    green_block, red_block = diff_text.split("  Period red (coefficient -1):")
+    assert "  Period green (coefficient 1):" in green_block
+    assert "    Data period: 2\n    DAE period: 4\n" in green_block
+    assert "Data period: 1" not in green_block
+    assert "    Data period: 1\n    DAE period: 2\n" in red_block
+    assert "Data period: 2" not in red_block
+
+    sum_text = report_for(run, "green_plus_red")
+    assert "Data period:" not in sum_text
+    assert "DAE period:" not in sum_text
+    assert "Reduced period:" not in sum_text
+    assert "period 1, DAE period 2, input 1, coefficient 1.0" in sum_text
+    assert "period 2, DAE period 4, input 2, coefficient 1.0" in sum_text
+
+    ignored = combine_mapped_periods(dataset, {1: "ignore", 2: "red"})
+    ignored_text = report_for(ignored.run, "red")
+    assert "    Data period: 2\n    DAE period: 4\n" in ignored_text
+    assert "Data period: 1" not in ignored_text
+    assert "Reduced period:" not in ignored_text
+
+    swapped = combine_mapped_periods(dataset, {1: "green", 2: "red"})
+    swapped_red = report_for(swapped.run, "red")
+    swapped_green = report_for(swapped.run, "green")
+    assert "    Data period: 2\n    DAE period: 4\n" in swapped_red
+    assert "    Data period: 1\n    DAE period: 2\n" in swapped_green
+
+    pooled = combine_mapped_periods(dataset, {1: "red", 2: "red"})
+    pooled_text = report_for(pooled.run, "red")
+    assert "Data period:" not in pooled_text
+    assert "DAE period:" not in pooled_text
+    assert "Reduced period:" not in pooled_text
+    assert "period 1, DAE period 2, input 1, coefficient 1.0" in pooled_text
+    assert "period 2, DAE period 4, input 2, coefficient 1.0" in pooled_text
+
+
+def test_format_record_labels_reduced_only_period_and_repairs_historical_container_mismatch():
+    from asymmetry.core.transform.preparation import prepare_histogram_asymmetry
+    from tests.core.test_workflow_reduction import _two_period_run
+
+    run = _two_period_run()
+    for mode, expected_slot in (("red", 1), ("green", 2)):
+        run.grouping["period_mode"] = mode
+        reduced = prepare_histogram_asymmetry(run, merge=1, facility=None, reference=None)
+        text = FitLog().format_record(
+            {"input_attribution": {"effective_recipe": reduced.effective_recipe.to_dict()}}
+        )
+        assert f"    Reduced period: {expected_slot}\n" in text
+        assert "Data period:" not in text
+        assert "DAE period:" not in text
+        assert f"reduced period {expected_slot}, coefficient 1.0" in text
+
+    run.grouping["period_mode"] = "green_plus_red"
+    summed = prepare_histogram_asymmetry(run, merge=1, facility=None, reference=None)
+    sum_text = FitLog().format_record(
+        {"input_attribution": {"effective_recipe": summed.effective_recipe.to_dict()}}
+    )
+    assert "Data period:" not in sum_text
+    assert "Reduced period:" not in sum_text
+    assert "reduced period 1, coefficient 1.0" in sum_text
+    assert "reduced period 2, coefficient 1.0" in sum_text
+
+    # Pre-existing historical recipe where container source disagrees with the single constituent.
+    historical_recipe = {
+        "version": 1,
+        "operation": "green",
+        "period_coefficients": {"green": 1},
+        "periods": {
+            "green": {
+                "version": 1,
+                "operation": "fb_asymmetry",
+                "source": {
+                    "run_number": 103277,
+                    "source_file": "/private/HIFI00103277.nxs",
+                    "data_period_number": 1,
+                    "dae_period_number": 2,
+                },
+                "constituents": [
+                    {
+                        "source": {
+                            "run_number": 103277,
+                            "source_file": "/private/HIFI00103277.nxs",
+                            "data_period_number": 2,
+                            "dae_period_number": 4,
+                        },
+                        "input_number": 2,
+                        "period_number": 2,
+                        "coefficient": 1.0,
+                    }
+                ],
+            }
+        },
+    }
+    historical_text = FitLog().format_record(
+        {"input_attribution": {"effective_recipe": historical_recipe}}
+    )
+    assert "    Data period: 2\n    DAE period: 4\n" in historical_text
+    assert "Data period: 1" not in historical_text
+    assert "DAE period: 2" not in historical_text
+    assert "Reduced period:" not in historical_text
+
+    # Historical single constituent without source.data_period_number falls back to member.period_number.
+    fallback_recipe = {
+        "version": 1,
+        "operation": "green",
+        "periods": {
+            "green": {
+                "source": {
+                    "run_number": 103277,
+                    "source_file": "HIFI00103277.nxs",
+                    "data_period_number": 1,
+                },
+                "constituents": [
+                    {
+                        "source": {"run_number": 103277, "source_file": "HIFI00103277.nxs"},
+                        "period_number": 2,
+                        "coefficient": 1.0,
+                    }
+                ],
+            }
+        },
+    }
+    fallback_text = FitLog().format_record(
+        {"input_attribution": {"effective_recipe": fallback_recipe}}
+    )
+    assert "    Data period: 2\n" in fallback_text
+    assert "Data period: 1" not in fallback_text
+    assert "Reduced period:" not in fallback_text
+
+    # When container metadata carries Red's original period on a held-period-only run,
+    # Green and G+R must not inherit it, and Red keeps its evidenced Data/DAE period without Reduced period.
+    run.metadata.update(data_period_number=1, dae_period_number=2, period_number=1)
+    run.grouping["period_mode"] = "red"
+    red_evidenced = FitLog().format_record(
+        {
+            "input_attribution": {
+                "effective_recipe": prepare_histogram_asymmetry(
+                    run, merge=1, facility=None, reference=None
+                ).effective_recipe.to_dict()
+            }
+        }
+    )
+    assert "    Data period: 1\n    DAE period: 2\n" in red_evidenced
+    assert "Reduced period:" not in red_evidenced
+
+    run.grouping["period_mode"] = "green"
+    green_no_leak = FitLog().format_record(
+        {
+            "input_attribution": {
+                "effective_recipe": prepare_histogram_asymmetry(
+                    run, merge=1, facility=None, reference=None
+                ).effective_recipe.to_dict()
+            }
+        }
+    )
+    assert "    Reduced period: 2\n" in green_no_leak
+    assert "Data period:" not in green_no_leak
+    assert "DAE period:" not in green_no_leak
+
+    # A recipe carrying both data_period_number and reduced_period_number omits Reduced period:.
+    both_recipe = {
+        "version": 1,
+        "operation": "fb_asymmetry",
+        "source": {
+            "run_number": 103277,
+            "source_file": "HIFI00103277.nxs",
+            "data_period_number": 2,
+            "dae_period_number": 4,
+            "reduced_period_number": 1,
+        },
+    }
+    both_text = FitLog().format_record({"input_attribution": {"effective_recipe": both_recipe}})
+    assert "  Data period: 2\n  DAE period: 4\n" in both_text
+    assert "Reduced period:" not in both_text

@@ -35,6 +35,14 @@ _PRESENTATION = frozenset(
         "scale_summary",
     }
 )
+_SOURCE_REFERENCE_KEYS = frozenset(
+    {
+        "run_number",
+        "data_period_number",
+        "dae_period_number",
+        "content_identity",
+    }
+)
 
 
 def numerical_recipe(
@@ -64,12 +72,10 @@ def numerical_recipe(
                 include_content
                 or k != "content_identity"
                 or set(value) - _PRESENTATION
-                == {
-                    "run_number",
-                    "data_period_number",
-                    "dae_period_number",
-                    "content_identity",
-                }
+                in (
+                    _SOURCE_REFERENCE_KEYS,
+                    _SOURCE_REFERENCE_KEYS | {"reduced_period_number"},
+                )
             )
         }
     if isinstance(value, list):
@@ -221,6 +227,11 @@ def source_reference(metadata: dict | None) -> dict:
         "dae_period_number": metadata.get("dae_period_number"),
         "content_identity": metadata.get("content_identity"),
         **(
+            {"reduced_period_number": metadata["reduced_period_number"]}
+            if metadata.get("reduced_period_number") is not None
+            else {}
+        ),
+        **(
             {"source_assessment": metadata["source_assessment"].to_dict()}
             if "source_assessment" in metadata
             else {}
@@ -291,12 +302,22 @@ def preparation_recipe(
             }
         )
         offset += size
+    source = source_reference(metadata)
+    if len(members) > 1:
+        source["data_period_number"] = None
+        source["dae_period_number"] = None
+        source.pop("reduced_period_number", None)
+    elif "period_inputs" in grouping and len(members) == 1:
+        member_source = members[0]["source"]
+        source["data_period_number"] = member_source["data_period_number"]
+        source["dae_period_number"] = member_source["dae_period_number"]
+        source.pop("reduced_period_number", None)
     calibration = calibration_attribution(grouping)
     return EffectiveReductionRecipe.from_dict(
         {
             "version": 1,
             "operation": "prepared_counts",
-            "source": source_reference(metadata),
+            "source": source,
             "constituent_policy": CONSTITUENT_PREPARATION_POLICY,
             **run_arithmetic_policy(metadata or {}),
             "constituents": members,
