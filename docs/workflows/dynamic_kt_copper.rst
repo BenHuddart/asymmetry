@@ -12,13 +12,15 @@ Muon diffusion in copper: Kubo–Toyabe, Abragam, and QLCR
    static width and suitable models from its own spectra; do not copy the copper
    width or fit starting values without checking them.
 
-How does the muon hop rate in copper change with temperature? At low
-mobility the muon stays near one octahedral site and its spin dephases
-in the nuclear fields of nearby copper atoms. Hopping changes the field
-seen by the muon and changes the shape of the relaxation. Compare the
-zero-field traces, then use Kubo–Toyabe fits in **Fit** to track the
-fluctuation rate. The transverse-field Abragam fit checks the same
-rate through the damping of a precession signal.
+Copper is the textbook arena for following muon diffusion across three
+regimes: static nuclear-dipolar dephasing at intermediate temperatures,
+thermally activated hopping on warming, and quantum tunnelling below 40 K. At
+low mobility a muon stays near one octahedral site and dephases in the static
+nuclear fields of nearby copper atoms; hopping modulates that field and
+narrows the relaxation. This walkthrough compares zero-field spectra, extracts
+the fluctuation rate :math:`\nu(T)` with dynamic Kubo–Toyabe fits in **Fit**,
+and cross-checks it against transverse-field Abragam damping and a
+longitudinal-field quadrupolar level-crossing resonance.
 
 This worked example follows the WiMDA muon-school copper set through the three
 field geometries the guide prescribes, using the Rigi school data at every step:
@@ -84,7 +86,7 @@ from that metadata.
 The static Kubo–Toyabe signature
 --------------------------------
 
-At 40 K the muon is effectively static on the µSR timescale: it sits in one
+At 40 K the muon is effectively static on the μSR timescale: it sits in one
 interstitial site for far longer than the microseconds over which its spin
 relaxes. A static, dense, isotropic distribution of local fields produces the
 **static Gaussian Kubo–Toyabe** relaxation, whose zero-field shape is
@@ -97,29 +99,29 @@ local field pointing along their initial spin and do not depolarise.
    :width: 100%
    :align: center
    :alt: Static Gaussian Kubo–Toyabe fit to the ARGUS 40 K zero-field copper run
-      76935, showing the Gaussian dip to a minimum near 4.5 µs, recovery to a
-      flat ⅓ tail, and the red fit overlay, with Δ = 0.394 µs⁻¹ in the
+      76935, showing the Gaussian dip to a minimum near 4.5 μs, recovery to a
+      flat ⅓ tail, and the red fit overlay, with Δ = 0.394 μs⁻¹ in the
       parameters table.
 
    The **StaticGKT_ZF + Constant** fit to the ARGUS 40 K zero-field run
    ``76935`` in the **Single** fit tab. The red **Fit** curve traces the
-   Gaussian dip to its minimum near 4.5 µs and the recovery to the flat ⅓ tail —
+   Gaussian dip to its minimum near 4.5 μs and the recovery to the flat ⅓ tail —
    the signature static Kubo–Toyabe. The **PARAMETERS** table reports
-   :math:`A_1 = 21.5` %, a static width :math:`\Delta = 0.394` µs⁻¹, and a
-   background :math:`A_{bg} = 5.5` %. That width lands squarely on the
+   :math:`A_1 = 21.5\%`, a static width :math:`\Delta = 0.394` μs⁻¹, and a
+   background :math:`A_{bg} = 5.5\%`. That width lands squarely on the
    literature anchor for octahedral muons in copper,
-   :math:`\Delta \approx 0.38`–:math:`0.39` µs⁻¹. The **χ²ᵣ** indicator
+   :math:`\Delta \approx 0.38`–:math:`0.39` μs⁻¹. The **χ²ᵣ** indicator
    beside **Fit** shows 1.45. The **RESULTS** card rates the fit **poor**
    because the reduced χ² exceeds the expected band for 1599 degrees of
-   freedom. The plot shows the first 13 µs. The noise fan at the right widens
+   freedom. The plot shows the first 13 μs. The noise fan at the right widens
    as the denominator of the forward/backward asymmetry ratio falls.
 
 The width :math:`\Delta` is a property of the *lattice* — the geometry and
 magnitude of the ⁶³Cu/⁶⁵Cu dipolar fields at the muon site — not of temperature,
 so it serves as a fixed anchor for the dynamic fits that follow. The Rigi school
 guide states no target value for it; the :math:`0.38`–:math:`0.39`
-µs⁻¹ figure is a literature sanity anchor (a zero-field measurement gives
-:math:`0.389(3)` µs⁻¹), used here only to confirm the fit is physical.
+μs⁻¹ figure is a literature sanity anchor (a zero-field measurement gives
+:math:`0.389(3)` μs⁻¹), used here only to confirm the fit is physical.
 
 .. dropdown:: The static Gaussian Kubo–Toyabe function
 
@@ -149,7 +151,7 @@ differ — and why? Overlaying the two ZF runs answers both at once.
    :width: 100%
    :align: center
    :alt: EMU zero-field copper runs 20886 (40 K) and 20887 (~5 K) overlaid over
-      0–12 µs. Both show the Kubo–Toyabe dip; at late times the 40 K trace sits
+      0–12 μs. Both show the Kubo–Toyabe dip; at late times the 40 K trace sits
       higher on its ⅓ tail while the ~5 K trace relaxes below it.
 
    The EMU zero-field runs ``20886`` (40 K, blue) and ``20887`` (~5 K, orange)
@@ -159,7 +161,7 @@ differ — and why? Overlaying the two ZF runs answers both at once.
    sees is temperature-independent. The difference is in the tail: at 40 K
    (blue) the polarisation recovers to a **flat** ⅓ plateau, the static-KT
    expectation; at ~5 K (orange) that tail **relaxes** further, drifting below
-   the 40 K trace past about 6 µs.
+   the 40 K trace past about 6 μs.
 
 A relaxing ⅓ tail is the tell-tale of a field that is not quite static: the
 distribution is being partly averaged by motion. The counter-intuitive part is
@@ -170,7 +172,7 @@ the muon delocalises and moves by **coherent quantum tunnelling** rather than by
 thermal activation over the site-to-site barrier. This is the low-temperature
 branch of quantum diffusion, seen directly in copper by Luke *et al.*, Phys.
 Rev. B **43**, 3284 (1991), who tracked the hop rate rising again below ~1 K
-while the static width stayed fixed at :math:`\approx 0.39` µs⁻¹.
+while the static width stayed fixed at :math:`\approx 0.39` μs⁻¹.
 
 .. note::
 
@@ -196,13 +198,13 @@ exponential :math:`\exp(-2\Delta^2 t/\nu)`. The rate :math:`\nu` *is* the muon
 hop rate, so fitting it at each temperature is the measurement.
 
 In **Fit → Single**, use ``DynamicGaussianKT + Constant``. The parameters are the amplitude ``A_1`` (%), the static width ``Delta``
-(:math:`\mu\mathrm{s}^{-1}`), the fluctuation rate ``nu`` (µs⁻¹), a longitudinal
+(:math:`\mu\mathrm{s}^{-1}`), the fluctuation rate ``nu`` (μs⁻¹), a longitudinal
 field ``B_L`` (G) held at zero, and the background ``A_bg`` (%). Two settings
 matter:
 
 - **Fix** ``B_L = 0``. The runs are zero-field; the ⅓ tail belongs to the KT
   function itself, and a spurious field would compete with it.
-- **Fix** ``Delta`` at its static value (0.37–0.39 µs⁻¹ from the low-temperature
+- **Fix** ``Delta`` at its static value (0.37–0.39 μs⁻¹ from the low-temperature
   reference) and **float** ``nu`` — because :math:`\Delta` and :math:`\nu` are
   strongly correlated and floating both is degenerate, the fit trading width
   against rate at essentially the same :math:`\chi^2`.
@@ -219,11 +221,11 @@ matter:
      - 20
      - free
      - Asymmetry amplitude
-   * - ``Delta`` (µs⁻¹)
+   * - ``Delta`` (μs⁻¹)
      - 0.37
      - **fixed**
      - Static Gaussian width, from the low-:math:`T` reference
-   * - ``nu`` (µs⁻¹)
+   * - ``nu`` (μs⁻¹)
      - 1.0
      - free
      - Field-fluctuation / hop rate — the quantity of interest
@@ -295,10 +297,10 @@ remaining parameters **Local** and use **Bounds** to enter their limits.
    * - ``A_1`` (%)
      - 20
      - 0 to 40
-   * - ``Delta`` (µs⁻¹)
+   * - ``Delta`` (μs⁻¹)
      - 0.38
      - 0.1 to 0.8
-   * - ``nu`` (µs⁻¹)
+   * - ``nu`` (μs⁻¹)
      - 0.05
      - 0 to 20
    * - ``A_bg`` (%)
@@ -324,9 +326,9 @@ Read the activation energy from the fitted ``Ea`` parameter in meV.
 
    The :math:`\nu(T)` trend in the parameter-trending panel, with the **log**
    toggle on the :math:`\nu` axis enabled so the two-decade span reads in one
-   frame. The rate falls from :math:`\approx 0.10` µs⁻¹ at ~5 K to a **minimum**
-   of :math:`\approx 0.02` µs⁻¹ near 60 K — the mobility minimum — and then climbs
-   steeply to :math:`\approx 2.3` µs⁻¹ at 200 K. The blue curve is the
+   frame. The rate falls from :math:`\approx 0.10` μs⁻¹ at ~5 K to a **minimum**
+   of :math:`\approx 0.02` μs⁻¹ near 60 K — the mobility minimum — and then climbs
+   steeply to :math:`\approx 2.3` μs⁻¹ at 200 K. The blue curve is the
    ``Arrhenius + Constant`` fit to the rates against temperature over
    90–200 K. Its fitted ``Ea`` is about 74 meV. The logarithmic y axis
    is for display.
@@ -344,8 +346,8 @@ about 62 meV over a slightly different window.
    **The low-temperature upturn is resolved but not fully mapped.** There is only
    one sub-40 K zero-field run per instrument (EMU ``20887`` at ~5 K) and no
    sub-kelvin data, so the mobility *minimum* is clear — the ~5 K rate
-   (:math:`\approx 0.10` µs⁻¹) sits well above the ~60 K minimum
-   (:math:`\approx 0.02` µs⁻¹) — but the full coherent-tunnelling upturn that
+   (:math:`\approx 0.10` μs⁻¹) sits well above the ~60 K minimum
+   (:math:`\approx 0.02` μs⁻¹) — but the full coherent-tunnelling upturn that
    Luke *et al.* traced below ~1 K is out of range. Read the low-T side as
    "minimum plus a single elevated point", not as a complete quantum-diffusion
    curve.
@@ -379,16 +381,16 @@ components, so the composite collapses to a single amplitude
    :width: 100%
    :align: center
    :alt: Abragam fit to the EMU 100 G transverse-field copper run 20885 at 100 K,
-      showing about eight precession cycles over 0–6 µs under a decaying
-      envelope, with the red fit overlay and Δ = 0.385 µs⁻¹, ν = 0.267 µs⁻¹ in
+      showing about eight precession cycles over 0–6 μs under a decaying
+      envelope, with the red fit overlay and Δ = 0.385 μs⁻¹, ν = 0.267 μs⁻¹ in
       the parameters table.
 
    The ``Oscillatory × Abragam + Constant`` fit to the EMU 100 G transverse-field
-   run ``20885`` (100 K), framed to the first 6 µs so the ~1.4 MHz precession and
+   run ``20885`` (100 K), framed to the first 6 μs so the ~1.4 MHz precession and
    its damping envelope are both resolved. The **PARAMETERS** table reports
    :math:`f = 1.395` MHz (near the expected Larmor frequency at 100 G),
-   :math:`\varphi = 0.22` rad, a width :math:`\Delta = 0.385` µs⁻¹, and a hop
-   rate :math:`\nu = 0.267` µs⁻¹. The **χ²ᵣ** indicator beside **Fit** shows
+   :math:`\varphi = 0.22` rad, a width :math:`\Delta = 0.385` μs⁻¹, and a hop
+   rate :math:`\nu = 0.267` μs⁻¹. The **χ²ᵣ** indicator beside **Fit** shows
    1.12. The fitted width cross-checks the zero-field static width to within
    a few percent — the same nuclear-dipolar distribution, seen in a different
    geometry — and the transverse-field hop rate is consistent with the ZF
@@ -410,7 +412,7 @@ relaxation channel. The result is a **quadrupolar level-crossing resonance
 through the crossing.
 
 Select runs 20888–20900 in the Data Browser and click **Integral scan**.
-Set **Integration window** to 0.1–31.75 µs and click **Build Scan**.
+Set **Integration window** to 0.1–31.75 μs and click **Build Scan**.
 Each point shows one run's integral asymmetry at its applied field.
 Look for the minimum in that scan.
 
@@ -428,10 +430,10 @@ Look for the minimum in that scan.
    **B (G)** field axis in the **Integral scan** view. The scan dips to a clear
    minimum near **78 G** — the level-crossing field — on a gently rising
    baseline, the reason the **Baseline** model is set to **Linear**. The slim
-   **Integration window** strip beneath the scan shows the 0.1–31.75 µs window
+   **Integration window** strip beneath the scan shows the 0.1–31.75 μs window
    over which each run was integrated, and the **Parameters** dock carries the
    **Baseline**, **Peaks** (**+ Gaussian** / **+ Lorentzian**), and **RF
-   resonance (A_µ, A_p)** sections used to fit the dip. The densest sampling sits
+   resonance (A_μ, A_p)** sections used to fit the dip. The densest sampling sits
    at 75–90 G, deliberately concentrated to pin the resonance field.
 
 The Rigi school exercise asks for the resonance field to be
@@ -468,7 +470,7 @@ Assumptions and limitations
 - **Δ is anchored, not measured per run.** The dynamic-KT hop rate depends on
   holding :math:`\Delta` fixed at its static value; :math:`\Delta` and
   :math:`\nu` are degenerate in a single spectrum. The static width is taken from
-  the low-temperature ZF fit (0.37–0.39 µs⁻¹), and the extracted :math:`\nu`
+  the low-temperature ZF fit (0.37–0.39 μs⁻¹), and the extracted :math:`\nu`
   inherits any error in that anchor. Above ~100 K a free-:math:`\Delta` fit
   drifts lower (motional narrowing), which is expected but also a reminder that
   the fixed value is an approximation there.
@@ -492,32 +494,10 @@ Assumptions and limitations
 
 - **ν units differ across conventions.** In Asymmetry's time-domain
   Kubo–Toyabe and Abragam components, :math:`\nu = 1/\tau_c` is an inverse
-  correlation time in µs⁻¹ (whereas some literature labels the same numerical
+  correlation time in μs⁻¹ (whereas some literature labels the same numerical
   value "MHz" or defines a cyclic frequency differing by :math:`2\pi`, and the
   parameter-trending ``Redfield`` component uses cyclic MHz). Check the
   definition before comparing numbers across sources.
-
-References
-----------
-
-- R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo,
-  Phys. Rev. B **20**, 850 (1979) — the dynamic Kubo–Toyabe strong-collision
-  theory used for the ZF hop-rate fits.
-- R\. Kubo and T. Toyabe, in *Magnetic Resonance and Relaxation*, edited by
-  R\. Blinc (North-Holland, Amsterdam, 1967), p. 810 — the original Kubo–Toyabe
-  zero-field relaxation function.
-- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press,
-  Oxford, 1961) — the Gaussian-to-exponential crossover envelope used on the
-  transverse-field line shape.
-- G\. M. Luke, J. H. Brewer, S. R. Kreitzman, D. R. Noakes, M. Celio, R. Kadono,
-  and E. J. Ansaldo, Phys. Rev. B **43**, 3284 (1991) — muon diffusion and spin
-  dynamics in copper, including the low-temperature quantum-diffusion upturn.
-- S\. R. Kreitzman, J. H. Brewer, D. R. Harshman, R. Keitel, and D. Ll. Williams,
-  Phys. Rev. Lett. **56**, 181 (1986) — the quadrupolar level-crossing resonance
-  of the muon in copper.
-- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), Ch. 5–6
-  — Kubo–Toyabe relaxation, dynamics, and level-crossing resonance.
 
 Cross-references
 ----------------
@@ -539,3 +519,24 @@ Cross-references
   static-versus-dynamic Kubo–Toyabe formalism and Redfield linearisation.
 - :doc:`global_fit_ionic_motion` — the same dynamic-relaxation trending workflow
   applied to Li⁺ ionic motion, via a global fit across fields.
+
+.. rubric:: References
+
+- R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo,
+  Phys. Rev. B **20**, 850 (1979) — the dynamic Kubo–Toyabe strong-collision
+  theory used for the ZF hop-rate fits.
+- R\. Kubo and T. Toyabe, in *Magnetic Resonance and Relaxation*, edited by
+  R\. Blinc (North-Holland, Amsterdam, 1967), p. 810 — the original Kubo–Toyabe
+  zero-field relaxation function.
+- A\. Abragam, *The Principles of Nuclear Magnetism* (Clarendon Press,
+  Oxford, 1961) — the Gaussian-to-exponential crossover envelope used on the
+  transverse-field line shape.
+- G\. M. Luke, J. H. Brewer, S. R. Kreitzman, D. R. Noakes, M. Celio, R. Kadono,
+  and E. J. Ansaldo, Phys. Rev. B **43**, 3284 (1991) — muon diffusion and spin
+  dynamics in copper, including the low-temperature quantum-diffusion upturn.
+- S\. R. Kreitzman, J. H. Brewer, D. R. Harshman, R. Keitel, and D. Ll. Williams,
+  Phys. Rev. Lett. **56**, 181 (1986) — the quadrupolar level-crossing resonance
+  of the muon in copper.
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
+  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), Ch. 5–6
+  — Kubo–Toyabe relaxation, dynamics, and level-crossing resonance.

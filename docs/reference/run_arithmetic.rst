@@ -268,8 +268,7 @@ Its overlap and likelihood safeguards are additional checks with the scope
 stated above; no general shared-observation covariance solution is established
 by these reference operations.
 
-References
-----------
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).

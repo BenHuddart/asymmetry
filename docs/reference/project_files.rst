@@ -247,14 +247,13 @@ current result while retaining the superseded parameter archive.
    :alt: A restored historical fit with canonical snapshot values and a constraint-editing message.
 
 Asymmetry's project file is JSON with an integer schema version, which
-is independent of the package version: opening a project written by an
-older release triggers automatic schema migration, and the loader
-refuses to silently accept a file written by a future schema it does
-not understand. The format is therefore directly diffable in version
-control, which is the main practical difference from musrfit's
-hand-editable ``.msr`` text format
-whereas Mantid Workbench uses a ``.mantidproj`` project description referencing
-saved NeXus workspaces (`Mantid Project documentation
+is independent of the package version: projects saved by earlier releases
+keep loading transparently, and the loader refuses to silently accept a file
+written by a future schema it does not understand. The format is therefore
+directly diffable in version control, which is the main practical difference
+from musrfit's hand-editable ``.msr`` text format, whereas Mantid Workbench
+uses a ``.mantidproj`` project description referencing saved NeXus workspaces
+(`Mantid Project documentation
 <https://docs.mantidproject.org/v5.1.1/concepts/Project.html>`_).
 
 Reference-background requests persist their declared source acquisition and
@@ -318,8 +317,7 @@ Project files store:
 * Plot state (ranges, selected run, bunch factor, overlay mode, waterfall
   stacking — see :ref:`waterfall stacking <waterfall-stacking>` — and the
   **Lab | Rotating** switch with the ν_RF unit, under ``rotating_frame``)
-* Each run's rotating frame, on its dataset entry (see `Rotating frames
-  (schema v26)`_)
+* Each run's rotating frame, on its dataset entry (see `Rotating frames`_)
 * Fit-panel and Fourier-panel state
 * Separate frequency-fit state for displayed Fourier spectra
 * Per-run Fourier group-phase tables, included groups, and auto-estimated
@@ -334,9 +332,9 @@ Project files store:
   representation records a *recipe* (for FFT: the generation config) and its
   ``single_fits`` — the Single tab's saved fits for that representation only,
   per projection, each a *FitSlot*: model, parameters, result summary,
-  provenance (``"none"``/``"single"``/``"wizard"``), its window, name and id,
+  provenance (``"none"``/``"single"``/``"wizard"``), its window, name, and id,
   and, when the single-fit GUI produced it, a ``ui_state`` blob that restores
-  the form verbatim (see `Saved single fits (schema v25)`_). Fourier spectra
+  the form verbatim (see `Saved single fits`_). Fourier spectra
   are re-generated from the recipe on load; time-domain asymmetry is
   re-computed from the raw data.
 * **Combined runs** — each ``combined_datasets`` row names its source runs and
@@ -391,9 +389,9 @@ is re-run rather than requiring a fresh batch fit. Each top-level
 
 A group is a **phase** when its ``parent_group_id`` names another
 ``data_groups`` entry — the series group a transition partitions it out of
-(see :ref:`phases-within-a-group` in :doc:`gui_usage`). Schema v19 adds six
-additive phase fields to every ``data_groups`` entry, meaningless (and left at
-their defaults) on an ordinary group:
+(see :ref:`phases-within-a-group` in :doc:`gui_usage`). Each ``data_groups``
+entry carries six optional phase fields, left at their defaults on an ordinary
+group:
 
 ``parent_group_id``
     The id of the series group this phase belongs to, or ``null`` for an
@@ -430,10 +428,9 @@ Each run-membered (``member_kind == "runs"``) entry in ``batches`` gains:
 
 ``group_id``
     The id of the ``data_groups`` entry that owns this series, or ``null`` for
-    a **frozen** series — a legacy analysis, or one whose owning group has
-    since been deleted with its fits kept (rather than deleted with the
-    group). A frozen series' membership is a fixed snapshot, exactly the
-    pre-v15 behaviour.
+    a **frozen** series — an ungrouped analysis, or one whose owning group has
+    been deleted with its fits kept (rather than deleted with the group). A
+    frozen series' membership is a fixed snapshot.
 
 ``excluded_run_numbers``
     Run numbers the user has dropped from *this* series without removing them
@@ -472,15 +469,15 @@ Project files do not embed raw detector arrays or computed Fourier spectra.
 Fit series recipe and active series
 ------------------------------------
 
-Every ``batches`` entry (schema v20) carries the setup that produced it as a
-``recipe`` dict, and its own trend gating:
+Every ``batches`` entry carries the setup that produced it as a
+``recipe`` dict, along with its own trend gating:
 
 ``recipe``
     ``{"parameters": [...], "fit_range": {"min": ..., "max": ...}, "seeding":
     "auto"|..., "coadd": {"mode": "off"|..., "window": 2}}``. ``parameters``
     is the Batch tab's table at record time — one entry per physics
     parameter with ``name``, ``value``, ``type`` (``Global``/``Local``/
-    ``Fixed``/``File``), ``bounds`` and ``seeded``; ``fit_range`` is the
+    ``Fixed``/``File``), ``bounds``, and ``seeded``; ``fit_range`` is the
     window the series was cropped to, in the representation's own unit,
     with either bound ``null`` for unbounded; ``seeding`` is the Batch tab's
     per-run seeding mode; ``coadd`` is the co-add mode and window. This is
@@ -489,9 +486,7 @@ Every ``batches`` entry (schema v20) carries the setup that produced it as a
 
 ``trend_excluded_runs``
     Member run numbers ticked out of *this* series' trend without touching
-    its fit — the per-series successor to the old per-slot
-    ``include_in_trend`` flag, toggled from the same **Exclude from trend**
-    plot action.
+    its fit, toggled from the **Exclude from trend** plot action.
 
 Recording a series compares its recipe and effective member set against
 what is already recorded — the series open in the Batch tab first, then the
@@ -513,8 +508,8 @@ highlights, and the plot draws by default on every run the series covers.
 Deleting a series clears any ``active_series`` entry that pointed at it,
 leaving that representation with none until another is opened or recorded.
 
-Joint fits (schema v22)
-------------------------
+Joint fits
+----------
 
 The top-level ``joint_fits`` list holds one entry per recorded
 :doc:`joint fit <joint_fit>`, serialised from
@@ -540,11 +535,9 @@ The top-level ``joint_fits`` list holds one entry per recorded
     curves; the curves are each member's own ``results_by_run``, already
     persisted there under its own ``batch_id``.
 
-A pre-v22 project has no joint fits: ``_migrate_v21_to_v22`` is purely
-additive (version bump plus an empty ``joint_fits`` list). A malformed
-``shared`` row is dropped individually on load rather than failing the whole
-record, and a record naming fewer than two members is dropped entirely — a
-joint fit of one series composes nothing.
+A malformed ``shared`` row is dropped individually on load rather than failing
+the whole record, and a record naming fewer than two members is dropped
+entirely — a joint fit of one series composes nothing.
 
 Every entry in ``batches`` gains two optional, additive fields once a joint
 run has recorded onto it: ``joint_fit_id`` (the owning record's id, or
@@ -560,8 +553,8 @@ in :doc:`joint_fit`) computable from live project state rather than stored.
 
 .. _saved-single-fits-v25:
 
-Saved single fits (schema v25)
-------------------------------
+Saved single fits
+-----------------
 
 A representation's ``single_fits`` maps each projection to the single fits
 saved on it (:ref:`saved-single-fits`): ``""`` keys the default view, a label
@@ -571,15 +564,11 @@ the one the Single tab shows. An ``open_id`` that names no fit (a hand-edited
 file) opens the newest. Each fit is a *FitSlot* holding a Single-tab fit alone:
 
 ``model``, ``parameters``, ``result``
-    The composite model, its parameter table and the fit-result summary —
+    The composite model, its parameter table, and the fit-result summary —
     ``null``/empty for a representation that has never been singly fitted.
 
 ``provenance``
-    ``"none"``, ``"single"`` or ``"wizard"``. ``"batch"`` and ``"global"``
-    are recognised only while reading an older file — schema v19 and
-    earlier wrote them for a run that belonged to a batch or global fit;
-    the v19→v20 migration drops such a slot entirely, since its result
-    already lives on the series that recorded it.
+    ``"none"``, ``"single"``, or ``"wizard"``.
 
 ``ui_state``
     The single-fit form payload (composite model, parameters, result HTML,
@@ -597,19 +586,16 @@ file) opens the newest. Each fit is a *FitSlot* holding a Single-tab fit alone:
 A saved fit without captured observation attribution remains inspectable but
 does not enter a verified same-data ranking. A missing window remains unknown.
 
-A slot no longer carries ``batch_id``, ``diverged`` or ``include_in_trend``:
-per-run state cannot diverge when it only ever holds one fit, and trend
-gating moved to the series' own ``trend_excluded_runs`` above. A run with no
-single fit but a series result still shows fitted state on the Single tab —
-reconstructed from the active series' recorded result for that run, not
-stored on the slot itself (:doc:`gui_usage`, "Carrying a model forward
+A run with no single fit but a series result still shows fitted state on the
+Single tab — reconstructed from the active series' recorded result for that
+run, not stored on the slot itself (:doc:`gui_usage`, "Carrying a model forward
 between runs").
 
-Rotating frames (schema v26)
-----------------------------
+Rotating frames
+---------------
 
-Schema v26 records the :doc:`rotating-frame projection
-<rotating_frame_projection>` in three places, all optional and additive.
+The :doc:`rotating-frame projection <rotating_frame_projection>` is stored in
+three places, all optional and additive:
 
 ``rotating_frame`` on a dataset entry
     The run's frame, serialised from
@@ -617,8 +603,8 @@ Schema v26 records the :doc:`rotating-frame projection
     ``frequency_mhz`` (ν_RF in MHz), ``b1_axis`` (``"x"`` or ``"y"``),
     ``rf_phase_deg`` (φ_RF in degrees), ``sense`` (``1`` or ``-1``), ``gain``
     (a_y/a_x), ``baselines`` — one ``{"x", "y", "provenance"}`` per period, in
-    per cent, red first — and ``provenance``, mapping each of the five scalar
-    fields to ``"default"``, ``"estimated"`` or ``"typed"``. A run never shown
+    percent, red first — and ``provenance``, mapping each of the five scalar
+    fields to ``"default"``, ``"estimated"``, or ``"typed"``. A run never shown
     in the rotating frame has no key.
 
 ``frame_snapshot`` on a single fit
@@ -627,7 +613,7 @@ Schema v26 records the :doc:`rotating-frame projection
     "reduction": "<sha256 hex>"}``. The weights say how the fitted curve
     combined the run's periods (``[1, 0]`` for red, ``[-1, 1]`` for
     green − red); ``reduction`` is a digest of the grouping settings that shape
-    *P*\ :sub:`x` and *P*\ :sub:`y` (groups, α, binning, t0, deadtime and the
+    *P*\ :sub:`x` and *P*\ :sub:`y` (groups, α, binning, t0, deadtime, and the
     like), leaving out which projection or period is displayed. A fit whose run
     now rotates differently, or whose pair is reduced differently, is shown as
     stale. The snapshot is the data's
@@ -636,15 +622,11 @@ Schema v26 records the :doc:`rotating-frame projection
 ``projection`` and ``member_frames`` on a ``batches`` entry
     ``projection`` is the rotated projection every member was fitted on
     (``"P′_x"`` or ``"P′_y"``), the lab axis of a vector-polarisation series
-    (``"P_x"``, ``"P_y"`` or ``"P_z"``), or ``null`` for a series without
+    (``"P_x"``, ``"P_y"``, or ``"P_z"``), or ``null`` for a series without
     projections; it is part of ``FitSeries.recipe_identity()``, so a rotated series
     and a lab-frame one are never merged. ``member_frames`` maps each member's
     run number (as a string) to the snapshot it was fitted in, and is empty
     for every other series.
-
-``_migrate_v25_to_v26`` only moves the version: a pre-v26 project has no
-frames, no rotated fits and no rotated series, and each reader takes an absent
-key as none.
 
 Wizard cache state
 ------------------
@@ -667,28 +649,22 @@ without rerunning the expensive analysis.
 
 Each cache records the scope it was screened under (the model family picker's
 state; see :ref:`fit-wizard-model-family-picker`) in its signature, and a
-single-fit recommendation also inside its ``build_signature`` string. Since
-schema v23 a scope is ``{"version": 2, "physics", "include", "exclude",
-"skip_slow"}``: the physics classes looked for (an empty list means every
-class), the models switched on and off by name, and the **Leave out slow
-models** switch. Up to v22 a scope named a preset that fixed a geometry as
-well as the physics; ``_migrate_v22_to_v23`` rewrites each one to that
-preset's physics classes, keeps its include and exclude lists, and drops the
-geometry, which now always comes from the runs.
+single-fit recommendation also inside its ``build_signature`` string. A scope
+is ``{"version": 2, "physics", "include", "exclude", "skip_slow"}``: the
+physics classes looked for (an empty list means every class), the models
+switched on and off by name, and the **Leave out slow models** switch.
 
-Since schema v24 a stored Global Fit Wizard recommendation records its
-``objective`` (``"trend"`` or ``"statistical"``), and each candidate a ``rung``:
-``null`` for a candidate of the statistical role search, otherwise what its
-sharing-ladder fit cost in *σ*, the trend quality of each local
-parameter, and the runs exempt from a shared amplitude.
-``_migrate_v23_to_v24`` marks every older recommendation ``"statistical"`` with
-no rungs and drops the trace diagnostics its parameter roles used to carry.
+A stored Global Fit Wizard recommendation records its ``objective``
+(``"trend"`` or ``"statistical"``), and each candidate a ``rung``: ``null``
+for a candidate of the statistical role search, otherwise its sharing-ladder
+fit cost in *σ*, the trend quality of each local parameter, and the runs
+exempt from a shared amplitude.
 
 A field direction the user answered in the picker, for a run whose file records
 none, is saved in that dataset's ``metadata_overrides`` as ``field_direction``
 (``"Zero field"``, ``"Longitudinal"``, or ``"Transverse"``) together with
 ``field_direction_source: "user"``. On open it is re-applied only while the file
-still records no direction. The keys are optional, so no migration is involved.
+still records no direction.
 
 The stored recommendation is a **compact** form of the in-memory one. A live
 recommendation keeps, for every candidate it assessed, a fitted curve, its
@@ -714,15 +690,14 @@ analysis: the Fit Wizard's comparison table and answer card, or the Global Fit
 Wizard's Screen and Compare steps. Re-running the wizard always
 restores full-resolution curves and residuals.
 
-Payloads written before this change (full-resolution curves, residuals
-included) still load unchanged; no schema bump is involved, since the block is
-optional and both shapes deserialise.
+Projects saved by earlier releases with full-resolution cached curves and
+residuals keep loading transparently.
 
 Grouping profiles and assignments
 ---------------------------------
 
 The project's named grouping profiles (see :doc:`detector_grouping`) are
-stored in a top-level ``grouping_profiles`` list. Each entry is a serialized
+stored in a top-level ``grouping_profiles`` list. Each entry is a serialised
 profile — its ``name``, ``fingerprint`` (``{"instrument": ...,
 "histogram_count": ..., "acquisition": ...}``), the grouping structure, and the alpha, deadtime,
 background, and t0 policies. The ``active`` flag marks each fingerprint's
@@ -731,10 +706,10 @@ profiles of the same fingerprint may be in concurrent use. An optional
 ``color`` (a ``#rrggbb`` string, assigned from the GUI palette when a
 non-default profile is first saved; the ★ default stays colourless) is the
 profile's identity colour, worn by its runs' numbers in the Data Browser and
-throughout the Grouping window; profiles saved before colours existed are
-tolerated and recoloured on next save.
+throughout the Grouping window; older profiles without a colour are tolerated
+and recoloured on next save.
 
-Each dataset entry records which profile it follows (schema v17):
+Each dataset entry records which profile it follows:
 
 ``profile``
     The name of the dataset's assigned grouping profile. A dataset carrying
@@ -778,43 +753,35 @@ source record alongside their timing intent; see
 
 .. _t0-policy-schema:
 
-t0 policy (schema v21)
-~~~~~~~~~~~~~~~~~~~~~~
+t0 policy
+~~~~~~~~~
 
 Each profile's ``t0_policy`` block stores which of the three t0 modes
 (:doc:`detector_grouping` § Time-zero (t0) modes) it uses — it is always an
 explicit, stored choice, never inferred from comparing values:
 
 ``mode``
-    ``"from_file"`` (the default), ``"manual"`` or ``"auto_detect"``.
+    ``"from_file"`` (the default), ``"manual"``, or ``"auto_detect"``.
 
 ``offset_bins``
     *Manual* only — the signed offset, in bins, from each run's own file t0
     (not an absolute bin: one profile shifts every run in scope by the same
     amount, however their individual headers differ).
 
-``legacy_value``
-    A pre-v21 absolute-bin manual t0, carried over unconverted from schema
-    v20 and older. It is not itself resolvable: only project *open*, once the
-    runs are loaded, can convert it into the equivalent ``offset_bins``
-    against the run the value was originally typed against (``source_run``
-    when recorded, else the first loaded run of the profile's fingerprint).
-    Resolving a policy that still carries ``legacy_value`` raises. Schema
-    v20's absolute ``value`` is renamed to ``legacy_value`` on migration
-    (``_migrate_v20_to_v21``); nothing is converted at that point.
-
 ``strategy`` / ``spread_bins`` / ``source_run``
     *Auto-detect* only — provenance from the last resolution's search
     (strategy name and detector spread), plus which run the values came from.
 
-On project open, ``heal_t0_policies`` repairs two states that can only be
-recognised once the runs are known: it converts any surviving
-``legacy_value`` (see above), and it heals a ``manual`` policy whose
-``offset_bins`` resolves to zero against every run in its scope back to
-``from_file`` — a leftover of the pre-v21 comparison-based inference that
-mislabelled a plain From file profile as Manual. Each repair is logged (see
-:doc:`detector_grouping`); the project file itself is not rewritten until
-the next save.
+Projects saved by earlier releases with an absolute-bin manual t0 keep loading
+transparently: when opening the project, once the runs are loaded, any legacy
+absolute t0 value is converted into the equivalent ``offset_bins`` against its
+recorded ``source_run`` (or, if that run is unavailable, the first loaded run
+matching the profile's fingerprint), and zero-offset manual entries are
+restored to ``from_file``. Because conversion runs on project open, if no
+matching run with histograms is available at that time, the stored value
+remains unresolved until the project is reopened with a suitable reference run
+available. Each repair is logged (see :doc:`detector_grouping`); the project
+file itself is not rewritten until the next save.
 
 Good-window policy
 ~~~~~~~~~~~~~~~~~~~
@@ -823,12 +790,10 @@ Each profile's ``good_window_policy`` block stores which of the two
 good-window modes (:doc:`detector_grouping` § Good-window modes) it uses —
 an explicit, stored choice, never inferred from a run's resolved values.
 It is written only when the mode is not ``from_file``, so a project without
-a Manual good window round-trips with no trace of the key and needs no
-schema bump.
+a Manual good window omits the key cleanly.
 
 ``mode``
-    ``"from_file"`` (the default, and the only value ever written before
-    this feature) or ``"manual"``.
+    ``"from_file"`` (the default) or ``"manual"``.
 
 ``first_offset_bins`` / ``last_offset_bins``
     *Manual* only — each end's signed offset, in bins, from the run's own
@@ -958,7 +923,7 @@ loading preserves authored bounds without requiring a new project schema.
     when a *manual* or *auto-detect* t0 policy resolves to a shift from the
     file values. Every alignment consumer in the app reads this (when
     present) in preference to ``detector_t0_bins`` through one resolver,
-    ``effective_detector_t0_bins()`` in ``core/transform/t0.py`` — the run's
+    ``asymmetry.core.transform.t0.effective_detector_t0_bins`` — the run's
     loaded histograms and their file-derived ``detector_t0_bins`` are never
     mutated.
 

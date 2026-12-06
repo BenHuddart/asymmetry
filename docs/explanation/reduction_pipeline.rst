@@ -476,21 +476,6 @@ are checked at the combination request boundary. Unknown correspondence keeps
 recorded channel/data-order assumptions. See :doc:`/reference/run_arithmetic`
 for the bounded reuse checks, reference comparisons, and repair paths.
 
-.. rubric:: References
-
-* S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
-  An Introduction* (Oxford University Press, Oxford, 2022).
-* F\. L. Pratt, Physica B **289–290**, 710 (2000),
-  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
-* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
-  musrfit 1.12.1 (executed build);
-  `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (edition V1.10.0).
-* Mantid 6.16.1, `GeneratePythonScript v1
-  <https://docs.mantidproject.org/v6.16.1/algorithms/GeneratePythonScript-v1.html>`_;
-  `Mantid v6.9.0 muon reduction tutorial
-  <https://docs.mantidproject.org/v6.9.0/tutorials/muon_GUI_course/basics_of_data_reductions.html>`_.
-
 Pulse response belongs to prediction
 ------------------------------------
 
@@ -507,7 +492,6 @@ preserve raw counts, file t₀, and good bounds. Explicit Ignore/off is the iden
 active finite-width requests need a positive finite support half-width. Source
 labels and ambiguous file width fields do not establish that input. See
 :doc:`/reference/count_domain_fitting` and :doc:`/reference/fourier_analysis`.
-
 
 Fixed supplied TF calibration response
 --------------------------------------
@@ -535,3 +519,18 @@ with unknown source identity and reopens unverified. See
 :doc:`/reference/project_files` for acquisition-content capture, publishable
 recipe projections, and the reopening decision workflow, and :doc:`/api/io`
 for explicit content comparison and cancellation.
+
+.. rubric:: References
+
+* S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon Spectroscopy:
+  An Introduction* (Oxford University Press, Oxford, 2022).
+* F\. L. Pratt, Physica B **289–290**, 710 (2000),
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
+* A\. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  musrfit 1.12.1 (executed build);
+  `musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+* Mantid 6.16.1, `GeneratePythonScript v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/GeneratePythonScript-v1.html>`_;
+  `Mantid v6.9.0 muon reduction tutorial
+  <https://docs.mantidproject.org/v6.9.0/tutorials/muon_GUI_course/basics_of_data_reductions.html>`_.

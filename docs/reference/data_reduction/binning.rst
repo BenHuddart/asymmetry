@@ -273,7 +273,7 @@ the run's base output bins. This is the same numerical operation used by the
 histogram toolbar. The API is synchronous; interactive applications run expensive
 preparation in their task infrastructure and can supply ``cancel_check``.
 
-Absent binning keys use fixed factor 1 and widths 0.08/0.25 µs. Present invalid
+Absent binning keys use fixed factor 1 and widths 0.08/0.25 μs. Present invalid
 values raise errors, for example
 ``binning mode 'Varaible' is not one of fixed, variable, constant_error.`` or
 ``bunching factor must be an integer >= 1; got 'abc'.`` Both widths must be
@@ -395,7 +395,7 @@ before summing their counts. The full output time grid is retained for spectral
 operations. Gaussian fitting alone selects the usable observations, as described
 in :ref:`asymmetry-error-fallback`.
 
-**References**
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) —

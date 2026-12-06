@@ -3,7 +3,7 @@ Composite models
 
 The shared **Build Fit Function** dialog offers **Time response** (**Off** or
 **Fixed double pulse**) and **Pulse separation** for ordinary time fits. The
-serialized model owns this fixed setting independently of its expression and
+serialised model owns this fixed setting independently of its expression and
 parameters. See :ref:`ordinary-time-response` for the normalised operator and
 point-evaluation limits.
 
@@ -224,7 +224,7 @@ applied field, and, in the frequency domain, the displayed spectrum's peak.
 
 For a time-domain model, the record-scale estimate uses the same
 :ref:`usable observations as a Gaussian fit <asymmetry-error-fallback>`.
-The early and late windows cover the first 5 % and last 10 % of those samples,
+The early and late windows cover the first 5% and last 10% of those samples,
 respectively, with a minimum of five per window if available. With no usable
 observations, this layer leaves the component defaults in place.
 

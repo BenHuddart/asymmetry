@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Align user documentation with `docs/STYLE.md` (unspaced `%`, British spelling, Greek `μ`, APS
+  citations, trailing `References`, no repo internals) and enforce post-`References` / `tools/` hygiene gates.
+
 - Complete NumPy-style parameter/return docstrings (types, shapes, units) across public
   `asymmetry.core` APIs, standardise British prose, and block internal WiMDA identifiers in API HTML.
 

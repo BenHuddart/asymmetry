@@ -14,13 +14,15 @@ Superconductor penetration depth from σ(T)
    own component model and non-superconducting linewidth before converting a
    linewidth trend to penetration depth.
 
-How does the width of the local-field distribution change as a
-superconductor cools through its transition? In transverse-field (TF)
-μSR the spread of precession frequencies damps the oscillation. Fit that
-damping in **Fit**, then compare the linewidths at two applied fields in
-**Fit Parameters**. The Rigi school example **A high-Tc cuprate** uses a
-bismuth-strontium-calcium-copper-oxide (BiSCCO) sample measured on ISIS
-MuSR at 400 G and 200 G over 10–125 K.
+In the mixed state of a type-II superconductor, the vortex-lattice field
+distribution broadens the transverse-field (TF) μSR precession line and damps
+the oscillation below :math:`T_c`. Fitting that damping in **Fit** and
+trending the total linewidth in **Fit Parameters** provides the input for
+inferring the temperature dependence of the magnetic penetration depth once
+the superconducting broadening is isolated from normal-state contributions and
+a vortex-lattice model is chosen. The Rigi school example **A high-Tc
+cuprate** follows a bismuth-strontium-calcium-copper-oxide (BiSCCO) sample
+measured on ISIS MuSR at 400 G and 200 G over 10–125 K.
 
 The LiFeAs example compares the spectra at cold and warm setpoints and
 checks the residuals of the linewidth fits. The Re₆Zr example shows a fitted
@@ -318,7 +320,7 @@ headers also contain unlabelled sensor readings. In these spin-rotated
    :width: 100%
 
    Detector-pair comparison on run 3366 at a nominal setpoint of 1.5 K.
-   Both traces use the same counts-first reduction and show the 0.05–2.5 µs
+   Both traces use the same counts-first reduction and show the 0.05–2.5 μs
    interval.
 
 For each pair, align the detector histograms using each detector's file time
@@ -327,8 +329,8 @@ zero and intersect their aligned file good-bin ranges. In this scan ``Up`` and
 (zero-based). Sum ten native 1.25 ns bins per group before forming the
 asymmetry and propagating its Poisson counting error. The reduction uses
 :math:`\alpha=\beta=1`, with deadtime correction and count-background
-subtraction turned off. The 0.05–6 µs window selects 476 merged bin centres
-from 0.050625 to 5.988125 µs for each fit and spectrum.
+subtraction turned off. The 0.05–6 μs window selects 476 merged bin centres
+from 0.050625 to 5.988125 μs for each fit and spectrum.
 
 Select runs 3366–3373 and open **Grouping**. Set **Forward Group** to
 ``3: Up`` and **Backward Group** to ``4: Down``. Keep **From file** for
@@ -336,7 +338,7 @@ Select runs 3366–3373 and open **Grouping**. Set **Forward Group** to
 enter 10. Leave the toolbar **Bunch:** at 1 so the counts are merged once.
 Set **Deadtime** to **Off** and **Background** to **None**, keep
 :math:`\alpha=\beta=1`, and click **Apply**. In **F-B asymmetry**, set the
-**Fit range** to 0.05–6 µs for each fit below.
+**Fit range** to 0.05–6 μs for each fit below.
 
 For the scripted reduction, point the CLI at the LiFeAs data directory.
 
@@ -355,7 +357,7 @@ For the scripted reduction, point the CLI at the LiFeAs data directory.
    vortex lattice. Each untapered FFT is normalised to its own peak in the
    plotted band.
 
-The 476 bins at 12.5 ns spacing give a 5.95 µs rectangular record and an
+The 476 bins at 12.5 ns spacing give a 5.95 μs rectangular record and an
 unpadded Fourier spacing of about 0.168 MHz. Eightfold zero padding samples
 the spectrum every 0.021 MHz. For an isolated undamped line, this record gives
 an amplitude half-height width of about 0.203 MHz. In the plotted band, the
@@ -369,7 +371,7 @@ Use the nominal setpoint to choose the model. Select runs 3366–3372, the
 seven runs up to and including the published transition temperature of 16 K.
 Open **Fit → Batch**. If it is editing a series with different members,
 click **New series from selection**. Set the series' **Fit range** to
-0.05–6 µs and use ``Oscillatory * Gaussian + Oscillatory * Gaussian + Constant``.
+0.05–6 μs and use ``Oscillatory * Gaussian + Oscillatory * Gaussian + Constant``.
 Set the free parameters to **Local** for separate values in each run and click
 **Run series**. The second damped oscillation models the weakly relaxing
 contribution of muons stopping in the silver support. Fit the two frequencies
@@ -416,7 +418,7 @@ so a quantitative trend fit would need to account for that covariance.
    excesses relative to the same candidate reference. The dashed line marks
    reduced :math:`\chi^2=1`.
 
-Shortening the window to 0.10–5 µs leaves structure in both endpoint
+Shortening the window to 0.10–5 μs leaves structure in both endpoint
 residuals. Applying the automatic pre-time-zero count background subtraction
 (``--background range``) with the original fit window lowers reduced
 :math:`\chi^2` to 1.52 and 1.40, respectively, with residual correlations still
@@ -427,8 +429,8 @@ candidate reference limit this example to qualitative broadening.
 
 Pratt *et al.* report
 :math:`\lambda_{ab}=195(2)\;\mathrm{nm}` from a fit to the field dependence of
-the Sample 1 linewidth using a Ginzburg–Landau model (Fig. 2(a)).
-`Pratt et al. <https://doi.org/10.1103/PhysRevB.79.052508>`__.
+the Sample 1 linewidth using a Ginzburg–Landau model (Fig. 2(a);
+`doi:10.1103/PhysRevB.79.052508 <https://doi.org/10.1103/PhysRevB.79.052508>`__).
 
 .. _re6zr-penetration-depth:
 
@@ -448,7 +450,7 @@ the `ISIS dataset for MuSR runs 38176–38275
 <https://doi.org/10.5286/ISIS.E.24088625>`__.
 
 .. figure:: /_generated/corpus_screenshots/corpus_trsb_sigma_sc_t.png
-   :alt: Fitted Re₆Zr transverse-field Gaussian linewidth σ_G(T) in µs⁻¹ at 40 mT, falling to a finite normal-state width
+   :alt: Fitted Re₆Zr transverse-field Gaussian linewidth σ_G(T) in μs⁻¹ at 40 mT, falling to a finite normal-state width
    :width: 100%
 
    The **Fit Parameters** panel shows the fitted Gaussian linewidth
@@ -519,8 +521,21 @@ Assumptions and limitations
   :math:`T/T_c \approx 0.3` a small gap in a two-gap model is poorly
   constrained.
 
-References
-----------
+Cross-references
+----------------
+
+- :doc:`/reference/loading_data` — loading the ISIS ``.nxs`` and PSI
+  ``.bin`` example runs.
+- :doc:`/reference/detector_grouping` — the transverse (Up/Down) grouping
+  choice for spin-rotated runs.
+- :doc:`/reference/composite_models` — building the
+  ``Oscillatory * Gaussian + Constant`` time-domain composite.
+- :doc:`/reference/fourier_analysis` — inspecting the :math:`p(B)` line
+  shape by FFT and maximum entropy.
+- :doc:`/reference/parameter_trending` — the σ → λ → gap-model pipeline and
+  multi-series overlays.
+- :doc:`/reference/sc_penetration_depth` — the parametric ``SC_*`` gap-model
+  reference page.
 
 .. rubric:: References
 
@@ -551,19 +566,3 @@ References
   Applications to Solid State and Material Sciences*, Lecture Notes in
   Physics Vol. 961 (Springer, Cham, 2024), Ch. 6 — the vortex-state field
   distribution, multiband superconductivity, and unconventional pairing.
-
-Cross-references
-----------------
-
-- :doc:`/reference/loading_data` — loading the ISIS ``.nxs`` and PSI
-  ``.bin`` example runs.
-- :doc:`/reference/detector_grouping` — the transverse (Up/Down) grouping
-  choice for spin-rotated runs.
-- :doc:`/reference/composite_models` — building the
-  ``Oscillatory * Gaussian + Constant`` time-domain composite.
-- :doc:`/reference/fourier_analysis` — inspecting the :math:`p(B)` line
-  shape by FFT and maximum entropy.
-- :doc:`/reference/parameter_trending` — the σ → λ → gap-model pipeline and
-  multi-series overlays.
-- :doc:`/reference/sc_penetration_depth` — the parametric ``SC_*`` gap-model
-  reference page.

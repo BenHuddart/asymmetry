@@ -71,7 +71,7 @@ For each detector they fit the rational forward mean [isis_deadtime]_
    M(t)=\frac{N(t)}{1+N(t)d/(\Delta t F)}.
 
 The free parameters are a non-negative amplitude :math:`N_0` and a signed
-coefficient :math:`d` in µs. The lifetime is fixed to the canonical muon
+coefficient :math:`d` in μs. The lifetime is fixed to the canonical muon
 lifetime; there is no fitted count background or polarisation term. The
 objective is the sum of squared raw-count residuals divided by
 :math:`\max(M_\mathrm{observed},1)`. These plug-in Poisson weights do not use
@@ -206,7 +206,7 @@ periods or requested group cohort. An unused missing File entry cannot suppress 
 remain validated for every detector.
 
 For example, 10 counts, a
-0.1 µs coefficient, 1 µs bins and one frame produce:
+0.1 μs coefficient, 1 μs bins and one frame produce:
 
    "Deadtime correction rejected for detector 1: occupancy N·τ/(Δt·F) reaches 1
    at bin 0 (1 bins at or above 1); the non-paralysable model requires < 1."
@@ -249,14 +249,14 @@ includes uncertainty in its calibration coefficient or frame exposure.
 
 An executed **Mantid 6.16.1** comparison of **ApplyDeadTimeCorr** preserves the
 workspace's supplied errors, including errors that differ from :math:`\sqrt{M}`.
-With counts [100, 25], errors [10, 5], 1 µs bins, 100 frames, and a 0.2 µs
+With counts [100, 25], errors [10, 5], 1 μs bins, 100 frames, and a 0.2 μs
 coefficient, the corrected values are [125, 26.315789473684212] and the errors
 remain [10, 5]. The correction table supplies coefficients, without a
 coefficient-error column [mantid_deadtime_errors]_.
 
 An executed **musrfit 1.12.1** comparison (revision ``708f777b``, ROOT 6.40.04)
 of single-histogram fitting gives a different error convention. For 100000
-counts per 0.1 µs bin, 100000 frames, and a 0.02 µs coefficient, its exported
+counts per 0.1 μs bin, 100000 frames, and a 0.02 μs coefficient, its exported
 corrected count is 125000 and its error is 353.553, the rounded value of
 :math:`\sqrt{125000}`. The check disables count-rate scaling and uses one raw
 bin per output bin. Grouping unequal detectors and packing four bins retains
@@ -266,7 +266,7 @@ single-histogram errors, not every musrfit fit or likelihood mode.
 
 Asymmetry uses :math:`v_{\mathrm{measured}}`: the independent variance is the
 measured count before correction, or a supplied ``Histogram.count_variance``.
-For example, 100 measured counts, a 0.2 µs coefficient, 1 µs bins, and 100
+For example, 100 measured counts, a 0.2 μs coefficient, 1 μs bins, and 100
 frames give 125 corrected counts with counting error 10. This agrees with
 Mantid's retention of supplied errors on the recorded inputs. The coefficient
 and exposure are fixed; their uncertainties and physical deadtime-induced
@@ -324,21 +324,21 @@ a subset cannot serve another group or a larger cohort. Standalone
 ``prepare_histograms_with_deadtime`` still corrects every supplied observation.
 
 **Mantid 6.16.1**, run as a binary, accepts signed coefficients in
-``ApplyDeadTimeCorr`` v1. For counts [5, 20], 1 µs bins and 10 good frames,
-coefficients −0.1, 0 and +0.1 µs give [4.761904761904762, 16.666666666666668],
+``ApplyDeadTimeCorr`` v1. For counts [5, 20], 1 μs bins and 10 good frames,
+coefficients −0.1, 0 and +0.1 μs give [4.761904761904762, 16.666666666666668],
 [5, 20] and [5.2631578947368425, 25], respectively. Asymmetry agrees with both
 these outputs and the analytic inverse to relative tolerance :math:`10^{-12}`.
 Mantid's ``CalMuonDeadTime`` v1 also returns signed fits: noiseless synthetic
-inputs generated with coefficients −0.02, 0 and +0.02 µs recovered those
-coefficients within :math:`2\times10^{-12}` µs. Those inputs used
-:math:`N_0=10000` counts/bin, a 2.1969811 µs lifetime, 0.016 µs bins with edges
-:math:`0.496+k\times0.016` µs (:math:`k=0,\ldots,282`), one million frames,
-and a 0.5–5 µs fit range. Measured means were generated from the forward
+inputs generated with coefficients −0.02, 0 and +0.02 μs recovered those
+coefficients within :math:`2\times10^{-12}` μs. Those inputs used
+:math:`N_0=10000` counts/bin, a 2.1969811 μs lifetime, 0.016 μs bins with edges
+:math:`0.496+k\times0.016` μs (:math:`k=0,\ldots,282`), one million frames,
+and a 0.5–5 μs fit range. Measured means were generated from the forward
 non-paralysable model with Poisson standard deviations. Its published algorithm
 examples include negative fitted values [mantid_deadtime]_. This establishes signed
 behaviour, without implying that every fitted calibration is adequate.
 Asymmetry's rational calibration agrees on these noiseless inputs within
-:math:`10^{-9}` µs. It fits raw-count residuals with Poisson standard deviations;
+:math:`10^{-9}` μs. It fits raw-count residuals with Poisson standard deviations;
 Mantid fits the transformed regression, so noisy-data estimator equivalence is
 not asserted.
 
@@ -355,8 +355,7 @@ distinctions, including Mantid 6.16.1 and musrfit 1.12.1.
    :alt: Deadtime card showing finite negative and positive manual coefficients
    :width: 620px
 
-References
-----------
+.. rubric:: References
 
 .. [isis_deadtime] S\. H. Kilcoyne, RAL-94-080 (1994), Sec. 4, pp. 30–31,
    `ISIS report <https://epubs.stfc.ac.uk/manifestation/7175/RAL-94-080.pdf>`__.

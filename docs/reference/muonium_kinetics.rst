@@ -158,8 +158,7 @@ supplied reference amplitude; uncertainty in that reference is not propagated:
    :ref:`radical isotope-reduced coupling <radical-isotope-reduced-coupling>`
    and :ref:`convention-traps`).
 
-References
-----------
+.. rubric:: References
 
 .. [1] E\. Roduner, *The Positive Muon as a Probe in Free Radical Chemistry*,
    Lecture Notes in Chemistry Vol. 49 (Springer, Berlin, 1988).

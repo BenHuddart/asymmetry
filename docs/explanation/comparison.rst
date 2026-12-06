@@ -252,7 +252,7 @@ detector grouping, and pair asymmetry; see :ref:`comparison-membership`). In
 ``AsymmetryCalc v1``, beta is one and alpha has no error; its documented
 count-based rule is :math:`\sigma_A^2=(F+\alpha^2B)(1+A^2)/(F+\alpha B)^2`,
 treating numerator and denominator as independent. With 6000 forward and 4000
-backward counts and unity alpha, both values are 20 %, but that documented rule
+backward counts and unity alpha, both values are 20%, but that documented rule
 gives 1.019803903 percentage points, compared with Asymmetry's 0.979795897.
 This is documented arithmetic, not a native Mantid execution comparison.
 
@@ -461,7 +461,7 @@ support the conditional standard-error scale on the stated informative TF
 cases; their Monte Carlo precision, interval availability, selector outcomes,
 and misspecified/weak-contrast limits are given in
 :doc:`/reference/data_reduction/alpha_calibration`. The normal ±SE reference is
-approximately 68.27 %, without an exact guarantee. Optional MINOS profile
+approximately 68.27%, without an exact guarantee. Optional MINOS profile
 intervals remain separate from HESSE errors. Neither native agreement nor these
 bounded controls establish physical deadtime coverage, selection-adjusted
 intervals, or a universal precision ranking. Quick Diamagnetic/General supply
@@ -711,9 +711,9 @@ The banks must not be combined as independent observations. The initial pairs
 in these two v4 files select bank-00 left/right; this is no general default
 geometry certification. Version 5 extra-bank calibration is outside this check.
 
-Serialized v4 regression inputs remain optional external examples. Always-on
+Serialised v4 regression inputs remain optional external examples. Always-on
 normalisation tests cover sparse/reordered identities and unavailable anchors,
-but no independently authored serialized-v4 CI fixture is supplied. Loading
+but no independently authored serialised-v4 CI fixture is supplied. Loading
 checks over 37 external ROOT files establish compatibility and retained data,
 not numerical certification of every layout or default reduction. See
 :doc:`/reference/loading_data` and the
@@ -875,16 +875,16 @@ The published ISIS silver-calibration method and the numerical domain are
 explained in :doc:`/reference/data_reduction/deadtime`.
 
 A native **Mantid 6.16.1** check of ``ApplyDeadTimeCorr`` v1 used raw counts
-[5, 20], 1 µs bins, 10 good frames and coefficients −0.1, 0 and +0.1 µs.
+[5, 20], 1 μs bins, 10 good frames and coefficients −0.1, 0 and +0.1 μs.
 Asymmetry agrees with Mantid and the analytic inverse to relative tolerance
 :math:`10^{-12}`. ``CalMuonDeadTime`` v1 recovered noiseless signed synthetic
-coefficients −0.02, 0 and +0.02 µs within :math:`2\times10^{-12}` µs; its
+coefficients −0.02, 0 and +0.02 μs within :math:`2\times10^{-12}` μs; its
 `published examples <https://docs.mantidproject.org/v6.16.1/algorithms/CalMuonDeadTime-v1.html>`__
 also include negative fitted values. Asymmetry's rational per-detector fit
-agrees on these noiseless inputs within :math:`10^{-9}` µs. The inputs are
-:math:`N_0=10000` counts/bin, lifetime 2.1969811 µs, one million frames,
-0.016 µs bins with edges :math:`0.496+k\times0.016` µs
-(:math:`k=0,\ldots,282`), and fit range 0.5–5 µs. Asymmetry weights raw-count
+agrees on these noiseless inputs within :math:`10^{-9}` μs. The inputs are
+:math:`N_0=10000` counts/bin, lifetime 2.1969811 μs, one million frames,
+0.016 μs bins with edges :math:`0.496+k\times0.016` μs
+(:math:`k=0,\ldots,282`), and fit range 0.5–5 μs. Asymmetry weights raw-count
 residuals by Poisson standard deviations, while Mantid fits the transformed
 regression; this is not a claim of noisy-data estimator equivalence.
 Calibration noise and model mismatch can
@@ -921,12 +921,12 @@ are not established by that description. No numerical WiMDA calibration
 agreement is claimed here.
 
 For an independent illustration using Asymmetry's rational model, two detectors
-with the same 0.02 µs coefficient and equal rates give 0.02 µs both by averaging
+with the same 0.02 μs coefficient and equal rates give 0.02 μs both by averaging
 fits and by fitting their mean observations. With a 4:1 amplitude ratio,
-averaging the independent fits still gives 0.02 µs, while fitting the mean
-observations gives about 0.02636 µs. This noiseless illustration uses amplitudes
-100000 and 25000 counts/bin at time zero, lifetime 2.1969811 µs, 100000 frames,
-0.05 µs bins, and centres 0.525–6.475 µs. It demonstrates noncommuting operations
+averaging the independent fits still gives 0.02 μs, while fitting the mean
+observations gives about 0.02636 μs. This noiseless illustration uses amplitudes
+100000 and 25000 counts/bin at time zero, lifetime 2.1969811 μs, 100000 frames,
+0.05 μs bins, and centres 0.525–6.475 μs. It demonstrates noncommuting operations
 for a nonlinear response; it is our own pooling experiment, not WiMDA output
 or a recommendation to change the estimator.
 
@@ -974,15 +974,15 @@ The deadtime inverse and its count-error convention are separate choices.
 Executed synthetic checks distinguish two reference programs:
 
 * **Mantid 6.16.1**, **ApplyDeadTimeCorr**, retains supplied workspace errors.
-  With 1 µs bins, 100 frames, counts [100, 25], and a 0.2 µs coefficient,
+  With 1 μs bins, 100 frames, counts [100, 25], and a 0.2 μs coefficient,
   corrected values are [125, 26.315789473684212]; errors [10, 5] remain
   [10, 5]. Supplying [7, 3] instead retains [7, 3]. Signed coefficients,
   unequal detector rates, grouping, and bin merging preserve that behaviour.
 * **musrfit 1.12.1**, revision ``708f777b`` with ROOT 6.40.04, exports
   single-histogram errors from corrected counts. With count-rate scaling
-  disabled, 100000 counts/bin, 0.1 µs bins, 100000 frames, and a 0.02 µs
+  disabled, 100000 counts/bin, 0.1 μs bins, 100000 frames, and a 0.02 μs
   coefficient give 125000 counts and error 353.553. The signed grid
-  [−0.02, 0, 0.005, 0.02, 0.05] µs, single and unequal grouped detectors
+  [−0.02, 0, 0.005, 0.02, 0.05] μs, single and unequal grouped detectors
   (100000 and 25000 counts/bin), and packing factors one and four agree
   with this convention to relative tolerance :math:`5\times10^{-6}`, set
   by the ASCII export precision.
@@ -1991,29 +1991,6 @@ step. The owning model page records inputs, conventions, and the individual
 comparisons. No native WiMDA dynamic numerical agreement is claimed.
 
 
-References
-----------
-
-Software references (versions compared above):
-
-* **WiMDA** (version 1.326; original manual v1.2, 2005): F. L. Pratt,
-  Physica B **289–290**, 710 (2000);
-  `overview and manual <https://shadow.nd.rl.ac.uk/wimda/>`__.
-* **musrfit** (executed build 1.12.1, revision ``708f777b``, ROOT 6.40.04):
-  A. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
-  `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__
-  (edition V1.10.0);
-  source: https://bitbucket.org/muonspin/musrfit.
-* **Mantid** (version 6.16.1): O. Arnold *et al.*, Nucl. Instrum. Methods A
-  **764**, 156 (2014);
-  `documentation <https://docs.mantidproject.org/v6.16.1/>`__;
-  source: https://github.com/mantidproject/mantid.
-
-For the underlying physics see S. J. Blundell, R. De Renzi, T. Lancaster,
-and F. L. Pratt, *Muon Spectroscopy: An Introduction* (Oxford University
-Press, Oxford, 2022).
-
-
 .. _spectral-error-comparison:
 
 Spectral errors and selected moments
@@ -2040,3 +2017,25 @@ describes the transform/display settings. These are bounded output conventions,
 not statements about every extension or workflow. They establish neither native
 agreement with Asymmetry's error estimates nor a reason to describe its scalar
 padding rule as generally correct.
+
+
+.. rubric:: References
+
+Software references (versions compared above):
+
+* **WiMDA** (version 1.326; original manual v1.2, 2005): F. L. Pratt,
+  Physica B **289–290**, 710 (2000);
+  `overview and manual <https://shadow.nd.rl.ac.uk/wimda/>`__.
+* **musrfit** (executed build 1.12.1, revision ``708f777b``, ROOT 6.40.04):
+  A. Suter and B. M. Wojek, Phys. Procedia **30**, 69 (2012);
+  `user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__
+  (edition V1.10.0);
+  source: https://bitbucket.org/muonspin/musrfit.
+* **Mantid** (version 6.16.1): O. Arnold *et al.*, Nucl. Instrum. Methods A
+  **764**, 156 (2014);
+  `documentation <https://docs.mantidproject.org/v6.16.1/>`__;
+  source: https://github.com/mantidproject/mantid.
+
+For the underlying physics see S. J. Blundell, R. De Renzi, T. Lancaster,
+and F. L. Pratt, *Muon Spectroscopy: An Introduction* (Oxford University
+Press, Oxford, 2022).

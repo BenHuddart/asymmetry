@@ -383,7 +383,7 @@ Count loss and double pulse
   residual calibration.
 
   When available, ``FitResult.deadtime_calibration`` holds the immutable total
-  coefficients, errors in µs, method and source run. An error is unknown when a nonzero
+  coefficients, errors in μs, method and source run. An error is unknown when a nonzero
   applied base has no recorded covariance with the residual fit; promotion
   does not invent a total uncertainty.
 
@@ -503,11 +503,11 @@ and a complete transferable calibration are distinct quantities. See
 assumptions, and :ref:`comparison-deadtime-calibration` for reference differences.
 
 A recorded Mantid 6.16.1 ``CalMuonDeadTime`` v1 binary check used noiseless
-coefficients −0.02, 0 and +0.02 µs, :math:`N_0=10000` counts/bin, lifetime
-2.1969811 µs, one million frames, 0.016 µs bins with edges
-:math:`0.496+k\times0.016` µs (:math:`k=0,\ldots,282`), and fit range
-0.5–5 µs. Mantid recovered each coefficient within :math:`2\times10^{-12}` µs;
-Asymmetry agrees within :math:`10^{-9}` µs. The weighting conventions differ
+coefficients −0.02, 0 and +0.02 μs, :math:`N_0=10000` counts/bin, lifetime
+2.1969811 μs, one million frames, 0.016 μs bins with edges
+:math:`0.496+k\times0.016` μs (:math:`k=0,\ldots,282`), and fit range
+0.5–5 μs. Mantid recovered each coefficient within :math:`2\times10^{-12}` μs;
+Asymmetry agrees within :math:`10^{-9}` μs. The weighting conventions differ
 for noisy data, so this check establishes agreement on the noiseless mean,
 not statistical equivalence of the estimators. See
 :doc:`data_reduction/deadtime` for the primary ISIS report and
@@ -521,8 +521,7 @@ twice. F/B fits explicitly evaluate HESSE before optional MINOS. The fixed/free
 beta TF calibration API is described in :doc:`data_reduction/alpha_calibration`
 and :doc:`/api/fitting/calibration`.
 
-References
-----------
+.. rubric:: References
 
 .. [Cash1979] W\. Cash, Astrophys. J. **228**, 939 (1979).
 

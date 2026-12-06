@@ -64,7 +64,7 @@ Quick chooser
      - Global (batch) fit with shared parameters, Keren model, axis
        transforms, Arrhenius trend
    * - :doc:`fmuf_entangled_states`
-     - Identify an F–µ–F entangled state and measure the muon–fluorine
+     - Identify an F–μ–F entangled state and measure the muon–fluorine
        bond length (real PTFE data)
      - FmuF models, ZF beating signature, sub-MHz FFT
    * - :doc:`knight_shift_angle`

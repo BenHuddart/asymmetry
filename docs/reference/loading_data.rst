@@ -1,11 +1,11 @@
-Loading Data
+Loading data
 ============
 
 Trace the :doc:`interactive route from detector counts to a result
 </explanation/reduction_pipeline>` for the operation order and calibration
 dependencies.
 
-Asymmetry reads the major muSR raw-data formats through a common
+Asymmetry reads the major μSR raw-data formats through a common
 :func:`~asymmetry.core.io.load` API and a uniform Grouping dialog: ISIS
 muon NeXus (legacy V1 and V2), PSI BIN/MDU, and MusrRoot/LEM ROOT. The
 practical consequence is that data from different facilities can be
@@ -421,7 +421,7 @@ is not verification of the unit. Historical metadata without interpretation
 provenance displays **Interpretation not recorded**.
 
 Recognised field and temperature declarations use the shared conversion table,
-including µT, kG and mK. Missing, unsupported and incompatible metadata units
+including μT, kG and mK. Missing, unsupported and incompatible metadata units
 retain the format's existing compatibility behaviour; they do not prevent
 loading a usable acquisition. Raw logs remain in their original units. Existing
 header/log selection and averaging rules determine which values are used.
@@ -937,7 +937,7 @@ unlabelled header sensor rather than a genuine channel label — when it looks
 like a reading of the sample rather than the setpoint or an unconnected
 probe:
 
-- it must be **steady**: its deviation over the run under 5 % of its mean;
+- it must be **steady**: its deviation over the run under 5% of its mean;
 - it must sit **within a factor of two of the setpoint** either way.
 
 Sensor 0 consistently tracks the *setpoint* (the control sensor) rather than
@@ -1026,7 +1026,7 @@ and musrfit's legacy ROOT calibration conventions:
   in ``RunInfo/Sample Temperature`` so the Get Info temperature row still opens
   the corresponding log plot.
 
-Legacy LEM ROOT files can carry a serialized ``TLemRunHeader`` version 4 or 5 in
+Legacy LEM ROOT files can carry a serialised ``TLemRunHeader`` version 4 or 5 in
 ``RunInfo``. Asymmetry reads its numeric resolution in ns and per-detector t0
 in zero-based bins, then uses the same unit conversion, alignment, and reduction
 as modern ROOT and PSI BIN. Histogram numbers (including ``hDecay00``), titles,

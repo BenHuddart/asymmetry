@@ -259,14 +259,14 @@ the counts decay at exactly :math:`\tau_\mu`. Two windows give one equation for
 one unknown, so counts whose *effective* lifetime differs slightly from
 :math:`\tau_\mu` — through pile-up rejection, or a background subtracted a
 little too generously — are indistinguishable from a detector imbalance, and the
-whole mismatch is absorbed into :math:`\alpha`. A 0.5 % lifetime error is enough
-to shift :math:`\alpha` by 10 % at a 20 % asymmetry, and by tens of per cent
+whole mismatch is absorbed into :math:`\alpha`. A 0.5% lifetime error is enough
+to shift :math:`\alpha` by 10% at a 20% asymmetry, and by tens of per cent
 when the asymmetry is small.
 
 Asymmetry also checks the flatness after solving, across eight
 equal-statistics sub-windows and with :math:`\alpha` re-freed, and reads the
 surviving time trend back as an effective lifetime. When that lifetime differs
-from :math:`\tau_\mu` by more than 0.15 % *and* the deviation is resolved at
+from :math:`\tau_\mu` by more than 0.15% *and* the deviation is resolved at
 2.5 standard errors, the estimate comes back with ``ok`` false and a message
 naming the deviation, so a wrong number is not presented as a good one. The
 value itself is never altered by the gate, and ``objective_value`` carries the
@@ -376,7 +376,7 @@ oscillation amplitude :math:`u = a_0 P_z(t)`, the estimating equation is
 :math:`\sum s\,u = \frac{\alpha - 1}{\alpha + 1}\sum s\,u^2 + O(u^3)`. The
 second-order term survives even for a perfectly zero-mean oscillation, so the
 estimate is displaced by roughly :math:`a_0^2 (\alpha-1)/(\alpha+1)` — a few
-tenths of a percent at a typical 20 % asymmetry, growing quadratically with the
+tenths of a percent at a typical 20% asymmetry, growing quadratically with the
 asymmetry and reversing sign for :math:`\alpha < 1`. In resolved, many-cycle
 controls this bias need not track frequency. Finite
 windows, packing, and unresolved oscillations can introduce further dependence;
@@ -384,7 +384,7 @@ a field-dependent estimate does not by itself locate an instrumental defect.
 
 A standard error describes a local uncertainty scale. Interpreting estimate
 plus or minus one standard error as an interval uses an approximately normal
-sampling distribution, with an approximately 68.27 % reference probability,
+sampling distribution, with an approximately 68.27% reference probability,
 not an exact confidence guarantee [gum]_. Boundary, weak-contrast, and skewed
 cases can violate that approximation. The standard deviation of repeated
 estimates and half the 15.865–84.135 percentile range are different summaries
@@ -447,7 +447,7 @@ Fixed supplied pulse response
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a pulsed calibration, choose **Time response** → **Fixed double pulse**
-and supply **Pulse separation** in µs. **Off** is the default. These TF-only
+and supply **Pulse separation** in μs. **Off** is the default. These TF-only
 controls are inactive for Diamagnetic, Decay balance, and Count ratio ΣF/ΣB.
 The shared setting applies to every TF candidate and vector alpha projection;
 it adds no fitted parameter or model-selection candidate. **Calibrate β** keeps
@@ -470,7 +470,7 @@ evaluated only at its own live age :math:`u=t-b_j\geq0`. The count means are
 The backgrounds occur once, outside the birth sum; a birthless observation has
 background-only predicted counts. The polarisation baseline is fixed at zero.
 Input amplitude is percent and is converted once to fractional polarisation;
-frequency is MHz, phase radians, and relaxation rates inverse µs. Detector beta
+frequency is MHz, phase radians, and relaxation rates inverse μs. Detector beta
 scales only backward polarisation, independently of the stretched exponent.
 The absolute surviving population fixes count normalisation; the normalised
 ordinary-asymmetry response alone cannot predict these counts.
@@ -549,7 +549,7 @@ beta has no fitted error or alpha–beta correlation.
 
 MINOS stores signed lower and upper offsets from the fitted value at the
 unit-objective profile criterion, separately from HESSE standard errors. Its
-usual approximately 68.27 % interpretation requires regular likelihood
+usual approximately 68.27% interpretation requires regular likelihood
 conditions [minuit-intervals]_; it is not a physical detector-coverage certificate. Missing valid
 MINOS endpoints remain absent even if HESSE is available. Fit success,
 calibration usability, covariance quality, a parameter at a boundary, and
@@ -665,7 +665,7 @@ Validation scope
 
 Independent acquired-Poisson controls exercise the public preparation and
 calibration routes with 16 ns bins, raw bins 4–498, generating alpha 1.25,
-forward normalisation 20000 counts/bin, amplitude 20 %, frequency 1.3 MHz,
+forward normalisation 20000 counts/bin, amplitude 20%, frequency 1.3 MHz,
 phase 0.17 rad, and separate backgrounds 70/110 counts/bin. Free-beta
 controls have generating beta 0.8; the selected-envelope control has
 exponential truth. Exponential rate
@@ -675,7 +675,7 @@ streams. Each row has 2500 attempts, usable fits, and available HESSE intervals;
 the covering yield over all attempts therefore equals coverage conditional on
 availability in these rows.
 
-.. list-table:: HESSE ±SE hit counts and 95 % Wilson intervals
+.. list-table:: HESSE ±SE hit counts and 95% Wilson intervals
    :header-rows: 1
    :widths: 40 30 30
 
@@ -684,23 +684,23 @@ availability in these rows.
      - Beta hits
    * - Exponential, fixed beta
      - | 1684/2500
-       | (65.50–69.17 %)
+       | (65.50–69.17%)
      - Fixed; no fitted interval
    * - Exponential, free beta
      - | 1695/2500
-       | (65.94–69.60 %)
+       | (65.94–69.60%)
      - | 1691/2500
-       | (65.78–69.45 %)
+       | (65.78–69.45%)
    * - Gaussian, free beta
      - | 1706/2500
-       | (66.39–70.04 %)
+       | (66.39–70.04%)
      - | 1678/2500
-       | (65.25–68.93 %)
+       | (65.25–68.93%)
    * - Selected, free beta
      - | 1711/2500
-       | (66.59–70.23 %)
+       | (66.59–70.23%)
      - | 1709/2500
-       | (66.51–70.15 %)
+       | (66.51–70.15%)
 
 Monte Carlo standard errors are about 0.93–0.94 percentage points, distinct
 from fitted calibration errors [simulation]_. In the exponential free-beta
@@ -802,48 +802,6 @@ On an owned rounded beta-one TF control, TF alpha is 1.249995 against generating
 1.25, while the quick values above are about 1.237. The mean reduced asymmetry
 changes by about −0.53 percentage points on those same counts. These owned synthetic controls compare estimators, without establishing
 acquired physical alpha truth, a universal default, or uncertainty coverage.
-
-**References**
-
-- `PSI MuSRFit interface <https://musruser.psi.ch/?page_id=148>`_, exponential,
-  Gaussian, and Stretch Cosine components (musrfit 1.12.1).
-- Mantid 6.16.1, `DoublePulseFit v1
-  <https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_
-  and `StretchExpMuon
-  <https://docs.mantidproject.org/v6.16.1/fitting/fitfunctions/StretchExpMuon.html>`_.
-- `musrfit Single Histograms tutorial
-  <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_, global histogram
-  calibration and shared geometric parameters;
-  musrfit 1.12.1 (executed build);
-  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
-  (edition V1.10.0).
-- S\. Baker and R. D. Cousins, Nucl. Instrum. Methods Phys. Res. **221**, 437 (1984),
-  `doi:10.1016/0167-5087(84)90016-4 <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
-- `CERN Minuit2 manual <https://root.cern.ch/root/htmldoc/guides/minuit2/Minuit2.html>`_,
-  function normalisation, HESSE, and MINOS.
-- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
-- F\. L. Pratt, Physica B **289–290**, 710 (2000);
-  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
-- A\. Yaouanc and P. Dalmas de Réotier, *Muon Spin Rotation, Relaxation, and
-  Resonance: Applications to Condensed Matter* (Oxford University Press,
-  Oxford, 2011).
-
-.. [gum] Joint Committee for Guides in Metrology, *Evaluation of measurement
-   data — Guide to the expression of uncertainty in measurement*, JCGM 100:2008,
-   Secs. 5.1–5.2 and Annex G,
-   `doi:10.59161/JCGM100-2008E <https://doi.org/10.59161/JCGM100-2008E>`_.
-
-.. [minuit-intervals] iminuit documentation, `Hesse and Minos
-   <https://scikit-hep.org/iminuit/notebooks/hesse_and_minos.html>`_,
-   curvature, profile intervals, and asymptotic coverage.
-
-.. [simulation] T\. P. Morris, I. R. White, and M. J. Crowther,
-   Stat. Med. **38**, 2074 (2019),
-   `doi:10.1002/sim.8086 <https://doi.org/10.1002/sim.8086>`_.
-
-.. [roundoff] N\. J. Higham, *Accuracy and Stability of Numerical Algorithms*,
-   2nd ed. (SIAM, Philadelphia, 2002), Sec. 3.1.
 
 Stored calibration meaning
 --------------------------
@@ -957,3 +915,45 @@ source into its amplitude, phase, and normalisation. This checks point estimates
 after both births; it does not test native onset, bin integration, or error
 equivalence. Independent count and full-nuisance information controls provide
 the separate scientific targets.
+
+.. rubric:: References
+
+- `PSI MuSRFit interface <https://musruser.psi.ch/?page_id=148>`_, exponential,
+  Gaussian, and Stretch Cosine components (musrfit 1.12.1).
+- Mantid 6.16.1, `DoublePulseFit v1
+  <https://docs.mantidproject.org/v6.16.1/algorithms/DoublePulseFit-v1.html>`_
+  and `StretchExpMuon
+  <https://docs.mantidproject.org/v6.16.1/fitting/fitfunctions/StretchExpMuon.html>`_.
+- `musrfit Single Histograms tutorial
+  <https://musruser.psi.ch/Tutorial/Tutorial2.html>`_, global histogram
+  calibration and shared geometric parameters;
+  musrfit 1.12.1 (executed build);
+  `musrfit user manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`_
+  (edition V1.10.0).
+- S\. Baker and R. D. Cousins, Nucl. Instrum. Methods Phys. Res. **221**, 437 (1984),
+  `doi:10.1016/0167-5087(84)90016-4 <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
+- `CERN Minuit2 manual <https://root.cern.ch/root/htmldoc/guides/minuit2/Minuit2.html>`_,
+  function normalisation, HESSE, and MINOS.
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
+  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022).
+- F\. L. Pratt, Physica B **289–290**, 710 (2000);
+  `WiMDA <https://shadow.nd.rl.ac.uk/wimda/>`_ (version 1.326; original manual v1.2, 2005).
+- A\. Yaouanc and P. Dalmas de Réotier, *Muon Spin Rotation, Relaxation, and
+  Resonance: Applications to Condensed Matter* (Oxford University Press,
+  Oxford, 2011).
+
+.. [gum] Joint Committee for Guides in Metrology, *Evaluation of measurement
+   data — Guide to the expression of uncertainty in measurement*, JCGM 100:2008,
+   Secs. 5.1–5.2 and Annex G,
+   `doi:10.59161/JCGM100-2008E <https://doi.org/10.59161/JCGM100-2008E>`_.
+
+.. [minuit-intervals] iminuit documentation, `Hesse and Minos
+   <https://scikit-hep.org/iminuit/notebooks/hesse_and_minos.html>`_,
+   curvature, profile intervals, and asymptotic coverage.
+
+.. [simulation] T\. P. Morris, I. R. White, and M. J. Crowther,
+   Stat. Med. **38**, 2074 (2019),
+   `doi:10.1002/sim.8086 <https://doi.org/10.1002/sim.8086>`_.
+
+.. [roundoff] N\. J. Higham, *Accuracy and Stability of Numerical Algorithms*,
+   2nd ed. (SIAM, Philadelphia, 2002), Sec. 3.1.

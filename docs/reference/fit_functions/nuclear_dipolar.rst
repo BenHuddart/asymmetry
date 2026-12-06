@@ -8,9 +8,8 @@ Nuclear dipolar
    :width: 100%
 
 *Synthetic PbF₂ ZF dataset with r\ :sub:`μF` = 1.17 Å and a λ = 0.3 μs⁻¹
-relaxation envelope (literature-plausible for F–μ–F powders; see*
-``make_pbf2_fmuf`` *in* ``docs/screenshots/data/archetypes.py``
-*for the reasoning), fitted with the wizard-recommended*
+relaxation envelope (literature-plausible for F–μ–F powders), fitted with the
+wizard-recommended*
 ``FmuF_Linear * Exponential + Constant`` *composite (converged,
 r_μF = 1.17 Å, λ = 0.30 μs⁻¹,* :math:`\chi^2_\nu = 0.98`\ *). The plot is
 shown over the first 10 μs, where both the beats and their decay are
@@ -61,7 +60,7 @@ MuF
    + \cos(\omega_d t) + 2\cos\left(\frac{3\omega_d t}{2}\right)\right]
 
 The entangled two-spin μ–F pair: a muon strongly coupled to a single dominant
-:sup:`19`\ F nucleus (:math:`I = 1/2`, 100 % abundant, no quadrupole),
+:sup:`19`\ F nucleus (:math:`I = 1/2`, 100% abundant, no quadrupole),
 giving the characteristic three-frequency pattern. This is Case I of the
 molecular-magnet analysis of Lancaster *et al.* — the relevant model when a
 symmetric site between two fluorines is chemically disfavoured, as in

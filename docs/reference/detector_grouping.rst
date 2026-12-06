@@ -1,4 +1,4 @@
-Detector Grouping and Layout
+Detector grouping and layout
 ============================
 
 .. index:: !grouping
@@ -166,8 +166,8 @@ remains a separate scientific action: its chosen preset and any detector edits
 are retained for the selected run when the identity is confirmed. An incompatible
 choice changes the pending scope to **Editing override for run N — this run only**;
 subsequent edits affect that run while other followers retain their shared
-profile. Canceling the Grouping window discards the pending choice and edits.
-Canceling the identity confirmation discards the layout editor's proposed changes.
+profile. Cancelling the Grouping window discards the pending choice and edits.
+Cancelling the identity confirmation discards the layout editor's proposed changes.
 
 .. figure:: /_generated/screenshots/instrument_identity_conflict.png
    :alt: Explicit review of a retained GPS identity against FLAME file evidence
@@ -213,7 +213,7 @@ For each following run, reassignment applies the target profile's Forward and
 Backward groups and resolves time zero from the selected channels of that run's
 acquisition using the target profile's timing policy. A successful move saves
 the new assignment with the project. If the pair cannot be applied or timing
-preparation is canceled, the run keeps its prior assignment and reduction.
+preparation is cancelled, the run keeps its prior assignment and reduction.
 The status bar shows the reason and the log lists failed assignments.
 When an overlaid run fails to move, **F-B asymmetry** shows each run's
 applied curve. The same profile settings govern a newly loaded run and its reduction when
@@ -310,35 +310,15 @@ asymmetry — the same order the Grouping window's live preview and the main
 reduction path both use, so what you see while editing is what you get after
 Apply.
 
-Migration from older projects
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Compatibility with earlier projects
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Projects saved before profiles existed (schema v11 and earlier) store a
-complete grouping payload on every dataset. Opening such a project migrates
-it to schema v12 automatically: datasets are grouped by instrument, and
-within each instrument
-
-* if every run's *shareable* settings already agree, one active profile named
-  "Default (<instrument>)" is created and every contributing run switches
-  from its own payload to a reference to that profile;
-* if the shareable settings disagree, a profile is built from the majority
-  payload; runs matching it inherit the profile, and the remaining,
-  genuinely divergent runs keep their per-run payload untouched, exactly as
-  a manually released run would.
-
-The migration is additive: nothing that could not be faithfully represented
-as a profile is discarded, and a run whose instrument cannot be
-identified (missing instrument metadata) is left with its original payload and
-joins no profile.
-
-Projects from before assignments were explicit (schema v16 and earlier, where
-each instrument had a single *active* profile that runs inherited implicitly)
-migrate to schema v17 by recording each run's assignment: a run that named a
-profile keeps it as its explicit assignment, and a released run additionally
-records the instrument's active profile as its base — the reattach target —
-while keeping its override payload untouched. The behaviour of a
-single-profile project is unchanged. Saving the project afterwards writes the
-current schema (see :doc:`project_files`).
+Projects saved by earlier releases without grouping profiles or explicit per-run
+assignments keep loading transparently. Datasets are grouped by instrument:
+runs whose shareable settings agree follow a shared profile, genuinely divergent
+runs keep their per-run override payloads untouched, and runs without instrument
+metadata remain unmodified. Saving the project afterwards writes the current
+format (see :doc:`project_files`).
 
 The Grouping window
 --------------------
@@ -587,7 +567,7 @@ The grouping payload stores:
   ``background_ranges``, ``background_values``, and ``background_method``
 
 These settings are persisted in project files, as grouping profiles with
-per-run assignments (schema v17), and in instrument presets.
+per-run assignments, and in instrument presets.
 
 .. _Transverse-field grouping hint:
 
@@ -783,12 +763,11 @@ The :doc:`loading_data` example gives the raw-bin and timestamp coordinates.
 **One resolver for every consumer.** Whichever mode is active, the
 per-detector bins it resolves to are read back by reduction, grouped
 Fourier, MaxEnt, count-domain fits, the deadtime calibration window, and the
-plot's good-window mask through a single function,
-``effective_detector_t0_bins`` (``core/transform/t0.py``) — a structural
-rule fails the build if any of them re-derives alignment from the file
-values directly instead. A Manual offset or an Auto-detect result therefore
-shifts every one of those consistently; nothing downstream can silently fall
-back to the file t0 that the mode overrode.
+plot's good-window mask through one shared resolver
+(``asymmetry.core.transform.t0.effective_detector_t0_bins``). A Manual offset
+or an Auto-detect result therefore shifts every one of those consistently;
+nothing downstream can silently fall back to the file t0 that the mode
+overrode.
 
 **Integer alignment and exact time-zero.** Only the effective selected channels,
 after exclusions, determine the alignment and time axis. Their acquisition grids
@@ -1155,7 +1134,7 @@ quoted: a dashed line across the curve at :math:`\langle A \rangle`, in the
 same colour as the curve it describes, labelled
 "⟨A⟩ = −0.083 ± 0.006 % (residual baseline)". The y-axis always follows the
 **as-reduced (solid) curve** alone: a ghost that sits far off-scale (an
-uncorrected FLAME run's ghost can reach :math:`\sim 10^7` %) never stretches
+uncorrected FLAME run's ghost can reach :math:`\sim 10^7\%`) never stretches
 the axis and never crushes the solid curve flat. The pager label's tooltip
 states the contract — "Comparing overlays one stage's before/after — the
 reduction always applies every stage": comparing never changes what Apply
@@ -1747,7 +1726,7 @@ counters, so Asymmetry refuses rather than doing it silently.
    (Forward is downstream, Backward is upstream). For surface muons the spin is
    antiparallel to the momentum, so the initial polarisation points toward the
    **Backward** detector. Following the GPS instrument paper (Amato *et al.*,
-   *Rev. Sci. Instrum.* **88**, 093301 (2017), Eq. 2) and musrfit, the analysis
+   Rev. Sci. Instrum. **88**, 093301 (2017), Eq. 2) and musrfit, the analysis
    convention is :math:`A = (B - \alpha F)/(B + \alpha F)` — the *Backward*-named
    group occupies the analysis-forward slot. Every GPS, FLAME, and HAL-9500
    Longitudinal preset declares that convention directly, while keeping the
@@ -1786,8 +1765,8 @@ Presets:
 
 The published GPS hardware description identifies combined transverse counters
 and their constituent halves, with Mobile contributing to Left or Right
-according to the cryostat port (Amato et al., *Review of Scientific Instruments*
-**88**, 093301, sections II A–B; `primary paper
+according to the cryostat port (Amato *et al.*, Rev. Sci. Instrum.
+**88**, 093301 (2017), sections II A–B; `primary paper
 <https://arxiv.org/abs/1705.10687>`_). These shared-event relationships do not
 establish exact exported-bin sums or statistical independence. The exported
 channel associations are marked unverified in the instrument review page.

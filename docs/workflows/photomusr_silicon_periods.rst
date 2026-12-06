@@ -8,13 +8,13 @@ Photo-μSR in silicon: carrier recombination from period-mode runs
    densities and laser delays. For another experiment, use its period labels,
    timing log and density calibration.
 
-How quickly do laser-injected carriers recombine in silicon? In photoexcited
-μSR, a laser pulse injects electron–hole pairs into the sample.
-These excess carriers interact with the bound electron in muonium and relax
-the muon spin. At fixed field and temperature, the illuminated relaxation
-rate :math:`\lambda` can be calibrated against the excess carrier density
-:math:`\Delta n`. Repeating the measurement at different laser-to-muon delays
-then tracks carrier recombination.
+In photoexcited μSR, a synchronised laser pulse injects electron–hole pairs
+into a semiconductor, and spin-exchange scattering with those excess carriers
+relaxes the bound electron of muonium. At fixed field and temperature,
+calibrating the illuminated relaxation rate :math:`\lambda` against the
+injected carrier density :math:`\Delta n` turns a laser-to-muon delay scan into
+a direct measurement of the carrier recombination lifetime in intrinsic
+silicon.
 
 The school runs
 ---------------
@@ -29,7 +29,7 @@ in `Phys. Rev. Lett. 119, 226601 <https://doi.org/10.1103/PhysRevLett.119.226601
   :math:`9.3 \times 10^{12}\;\mathrm{cm^{-3}}` at a fixed, near-coincident
   laser and muon arrival.
 - Runs 103287–103298 form the delay scan. At fixed injection, the muons probe
-  the remaining carriers :math:`\Delta T = 0.1` to 70 µs after the laser pulse.
+  the remaining carriers :math:`\Delta T = 0.1` to 70 μs after the laser pulse.
 - Run 103299 is a transverse-field detector-balance run at 20 G. The figures
   use the file grouping, timing and good bins with detector balance
   :math:`\alpha_{\mathrm{det}} = 1`. Use the transverse-field calibration
@@ -115,7 +115,7 @@ in a fresh project to collect a dedicated series of the Red fits.
 #. Open **Analysis → Fit** and choose **Single**. In **Model**, click
    **Edit… → Edit as text**, replace the whole expression with
    ``Exponential``, and click **Apply** and then **OK**. Set **Bunch:** to 1
-   on the main toolbar and **Fit range** to 0–1 µs.
+   on the main toolbar and **Fit range** to 0–1 μs.
 #. In **Parameters**, leave **Fix** clear for both parameters and click
    **Fit**. This fits :math:`A(t)=A_1 e^{-\lambda t}`. Record the fitted
    :math:`A_1` from the **Value** column.
@@ -146,13 +146,13 @@ balance are outside those errors.
 
    Run 103277 gives a dark amplitude of about 15.54% and an illuminated rate
    of :math:`1.270 \pm 0.021\;\mathrm{\mu s^{-1}}`. The file's good bins in
-   the nominal 0–1 µs window span approximately 0.108–0.988 µs. The
+   the nominal 0–1 μs window span approximately 0.108–0.988 μs. The
    illuminated exponential has :math:`\chi^2/\nu \approx 2.68`. Departures
    from the exponential are outside the formal rate error.
 
 The paper also fits the first microsecond. A single rate in that window
-approximates the carrier density as constant. A lifetime of about 10 µs
-implies about a 9% density drop over 1 µs, so the fit yields an effective
+approximates the carrier density as constant. A lifetime of about 10 μs
+implies about a 9% density drop over 1 μs, so the fit yields an effective
 early-time rate.
 The rate can also approach the dark relaxation when the carrier density is low.
 
@@ -204,7 +204,7 @@ Open **View → Show Fit Parameters** (or **Analysis → Fit Parameters**) and
 select the series you built from the
 Red fits. In the Data Browser, choose **+ → Custom column…** and enter a
 name such as ``Laser delay (µs)`` in **Column name:**. Click **OK**.
-Double-click the delay cells to enter each delay in µs from the school
+Double-click the delay cells to enter each delay in μs from the school
 table. Leave the calibration rows blank. Select the new column in the
 **x** picker and show the :math:`\lambda` card.
 
@@ -222,13 +222,13 @@ Fit the carrier lifetime
 ------------------------
 
 Fit **ExponentialDecay** with :math:`c=0` fixed to the inferred densities
-over 0.1–20 µs. The model
+over 0.1–20 μs. The model
 :math:`\Delta n(\Delta T)=\Delta n(0)e^{-\Delta T/\tau}` gives the carrier
-lifetime :math:`\tau`. At 0.1 µs the inferred density is about 0.9% above
+lifetime :math:`\tau`. At 0.1 μs the inferred density is about 0.9% above
 the highest calibration density. This short-delay point is retained in the
-main fit. All points from 25 µs onward fall below the calibration range and
-are displayed as extrapolations outside the fit. At 70 µs the illuminated rate
-is about 0.076 µs⁻¹ and the dark rate is about 0.090 µs⁻¹.
+main fit. All points from 25 μs onward fall below the calibration range and
+are displayed as extrapolations outside the fit. At 70 μs the illuminated rate
+is about 0.076 μs⁻¹ and the dark rate is about 0.090 μs⁻¹.
 
 .. figure:: /_generated/corpus_screenshots/corpus_si_tau_decay.png
    :alt: Inferred excess carrier density in units of 10¹³ per cubic centimetre
@@ -238,14 +238,14 @@ is about 0.076 µs⁻¹ and the dark rate is about 0.090 µs⁻¹.
 
    The script writes all twelve delay points to ``silicon-decay.png``.
    The bars propagate each illuminated rate error with the calibration
-   held fixed. The curve through 20 µs gives :math:`\tau=10.42\;\mathrm{\mu s}`
+   held fixed. The curve through 20 μs gives :math:`\tau=10.42\;\mathrm{\mu s}`
    and :math:`\Delta n(0)=9.85 \times 10^{13}\;\mathrm{cm^{-3}}`.
-   The fit curve stops at 20 µs, before the late-delay extrapolations.
+   The fit curve stops at 20 μs, before the late-delay extrapolations.
 
 The script uses the same weighting as **Column (stabilised errors)** in
 **Fit Parameters**. This raises small input errors to half the median of
 the included errors for weighting. The plotted bars show the supplied
-standard errors. The rate-only lifetime standard error is 0.21 µs.
+standard errors. The rate-only lifetime standard error is 0.21 μs.
 With the stabilised weights, the sum of squared weighted residuals
 per degree of freedom is 7.4.
 
@@ -254,12 +254,12 @@ lifetime, shift the prefactor :math:`a` and exponent :math:`n` together by
 one standard deviation in both directions along each principal direction of
 their fitted covariance, in coordinate order :math:`(a,n)`. Invert all rates
 and refit :math:`\tau` after each shift. Half of each paired difference,
-combined in quadrature, gives a separate calibration sensitivity of 0.17 µs.
+combined in quadrature, gives a separate calibration sensitivity of 0.17 μs.
 This calculation keeps the offset fixed and treats the nominal injection
 densities as given.
 
-Fitting only 3–20 µs gives 9.60 µs, a change of about 0.8 µs when the first point
-is omitted. The main estimate is 0.68 µs below the paper's
+Fitting only 3–20 μs gives 9.60 μs, a change of about 0.8 μs when the first point
+is omitted. The main estimate is 0.68 μs below the paper's
 :math:`11.1(9)\;\mathrm{\mu s}` in Fig. 1(e). The endpoint sensitivity,
 short-window approximation, fixed dark amplitude and unavailable injection
 errors limit the precision of that comparison.
@@ -279,7 +279,7 @@ Matplotlib for ``--plots``. Pass the directory containing
    python silicon_lifetime.py school-rates.tsv --data-dir "path/to/Data" --plots silicon-figures
 
 For each run the script loads the two periods, fits the Green amplitude and
-rate over 0–1 µs, and fits the Red rate over the same range with the
+rate over 0–1 μs, and fits the Red rate over the same range with the
 amplitude fixed to that run’s Green value. It writes the 22 illuminated rates
 and their conditional standard errors to ``school-rates.tsv``, then reads it
 to fit the calibration and lifetime. With ``--plots``, it writes the three

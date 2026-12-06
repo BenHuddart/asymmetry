@@ -94,7 +94,7 @@ carry the filter as a systematic: the widths and skewness include the filter's
 broadening, not just the sample's. When the active spectrum was computed with a
 Lorentzian or Gaussian filter, the moments readout shows an amber caveat —
 
-   *Apodised spectrum (lorentzian, τ = 1.8 µs): widths and skewness include the
+   *Apodised spectrum (lorentzian, τ = 1.8 μs): widths and skewness include the
    filter's broadening.*
 
 — so a filtered reading is never silently mistaken for the unfiltered physics.
@@ -139,12 +139,12 @@ RMS width is not automatically the width of an unwindowed physical field
 distribution. Neither these errors nor run-to-run scatter remove that distinction.
 
 The scripting option ``uncertainty="propagate"`` uses the complete first-order
-Jacobian with independent per-point errors [4], including normalization and
+Jacobian with independent per-point errors [4], including normalisation and
 motion of the refined parabolic peak. It reports errors for the mean, both RMS
 widths, :math:`\gamma_1`, the peak, the mean-minus-peak difference and
 :math:`\beta`. The support above the cutoff and the discrete peak bin are held
 fixed. A positive cutoff can make these errors too small when noisy points
-cross its threshold; peak-bin changes are also outside the linearization.
+cross its threshold; peak-bin changes are also outside the linearisation.
 Bootstrap instead re-finds both support and peak on each draw.
 
 Cube-root :math:`\alpha` has no propagated uncertainty because its derivative
@@ -205,8 +205,7 @@ assumption-light trend; a lineshape fit gives the interpreted physics.
    - :doc:`parameter_trending` and :doc:`sc_penetration_depth` for fitting the
      resulting :math:`B_{\mathrm{rms}}(T)`.
 
-References
-----------
+.. rubric:: References
 
 [1] E. H. Brandt, Phys. Rev. B **37**, 2349 (1988); Phys. Rev. B **68**, 054506
 (2003).

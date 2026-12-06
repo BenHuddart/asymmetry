@@ -144,8 +144,7 @@ high-field precession in :doc:`/reference/rotating_frame`, while the
 frequency-domain counterpart to this time-domain account is introduced in
 :doc:`/reference/fourier_analysis`.
 
-References
-----------
+.. rubric:: References
 
 .. [primer_blundell] S\. J. Blundell, Contemp. Phys. **40**, 175 (1999),
    `author manuscript <https://arxiv.org/abs/cond-mat/0207699>`_, sections 3–5.

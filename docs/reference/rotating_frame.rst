@@ -152,8 +152,7 @@ oracle for this FIR. No new native-program error agreement is asserted. WiMDA's
 published description is given by F. L. Pratt, Physica B **289–290**, 710 (2000),
 `doi:10.1016/S0921-4526(00)00328-8 <https://doi.org/10.1016/S0921-4526(00)00328-8>`_.
 
-References
-----------
+.. rubric:: References
 
 .. [1] S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt,
    *Muon Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) — the

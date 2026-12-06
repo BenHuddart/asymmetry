@@ -149,16 +149,16 @@ terms is exactly this case. A model
 that instead sums several independent component amplitudes has no single
 column that *is* the initial asymmetry; constraining that sum to a shared
 value is a genuine physical constraint, but it is not what a shared
-parameter expresses, and v1 does not offer it. This is why the suggestion
+parameter expresses, and joint fitting does not offer algebraic sum
+constraints. This is why the suggestion
 above proposes ``A_1`` only as a candidate: the same name can be the sole
 amplitude of one model and one term among several in another.
 
 The **Label** field defaults to "Joint: *<series>* + *<series>*", built from
 each ticked series' *short* name — its own label, else its data group's
 name, else its model's expression — rather than that series' full
-``<model> · <fit-range>[ · <group>]`` fallback name, which is what made an
-early build's default read as "Joint: OverhauserPowderCutoff ·
-0.002–0.1 µs · low + Exponential · 0.002–0.1 µs · high". Two ticked series
+``<model> · <fit-range>[ · <group>]`` fallback name, keeping the default label
+compact. Two ticked series
 that still resolve to the same short name (no label, no group, the same
 model) fall back to that series' full name so the label stays unambiguous.
 The field's tooltip always lists every ticked series' full name, one per
@@ -387,7 +387,7 @@ Limits in this version
   ``strategy="profiled"`` raises: it profiles one shared set of globals over
   datasets that already share one model, which a joint fit's differently modelled
   series do not.
-* **No wizard entry point yet.** The Global Fit Wizard's phase partition does
-  not yet offer "make these phases a joint fit" — for now, record each
-  phase's series from the wizard or the Batch tab as usual, then compose
-  them from **Analysis ▸ New joint fit…**.
+* **Separate from the wizard.** The Global Fit Wizard's phase partition does
+  not launch a joint fit directly: record each phase's series from the wizard
+  or the Batch tab as usual, then compose them from **Analysis ▸ New joint
+  fit…**.

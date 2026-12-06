@@ -166,7 +166,7 @@ See also
 * :doc:`../fourier_analysis` — the FFT background inheritance.
 * :doc:`../maxent` — MaxEnt SpecBG.
 
-**References**
+.. rubric:: References
 
 - S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
   Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022) — the

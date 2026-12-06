@@ -12,13 +12,13 @@ ALC field scan in TCNQ
    own scan, inspect its resonance and non-resonant regions, and choose the
    baseline windows and resonance model to match it.
 
-What hyperfine coupling does the muoniated TCNQ radical produce, and
-how does it change on cooling? Near an avoided level crossing (ALC),
-resonant spin relaxation reduces the time-integral asymmetry. Find the
-dip in a longitudinal-field scan, then use its fitted centre to
-calculate the coupling. The corannulene example uses the same
-observable to distinguish four radical sites and follow their response
-to warming.
+Near an avoided level crossing (ALC), resonant spin relaxation between the
+muon and a coupled electron or nuclear spin reduces the time-integral
+asymmetry. Sweeping the longitudinal field maps that dip directly, and its
+fitted centre gives the hyperfine coupling of the muoniated TCNQ radical and
+its temperature dependence. The corannulene example uses the same observable
+to distinguish four radical sites and follow their motional narrowing on
+warming.
 
 The **Integral scan** mode is Asymmetry's home for this analysis: it reduces
 every run to one integral-asymmetry value and plots it against the swept field,
@@ -83,12 +83,12 @@ Building the integral scan
    :align: center
    :alt: The Integral scan view on the 350 K TCNQ scan: 31 EMU runs reduced to
       integral asymmetry versus longitudinal field, with a clear dip near 3100 G
-      out of a flat ~25 % baseline, the integration-window strip beneath, and the
+      out of a flat ~25% baseline, the integration-window strip beneath, and the
       empty Baseline and Peaks panels awaiting input.
 
    The raw 350 K scan, freshly built. The 31 selected runs
    (``19489``–``19519``) have each been reduced to one integral-asymmetry value
-   and plotted against **B (G)**: a flat ≈ 25 % baseline off resonance collapses
+   and plotted against **B (G)**: a flat ≈ 25% baseline off resonance collapses
    into a clean **D1 dip near 3100 G**. The provenance line reads *31 runs in
    scan* and the log confirms *Built integral scan 'Integral scan 1' (31
    points)*. The integration-window strip below shows this scan taken over the
@@ -118,7 +118,7 @@ two stages — subtract the baseline, then fit the peak on what remains.
    that bracket the dip, ``2000``–``2600`` G and ``3400``–``5000`` G (type them,
    or drag the shaded region edges on the plot). Press **Fit baseline**.
 2. **Fit the resonance peak.** In the **Peaks** section press **+ Lorentzian** to
-   add a peak. Enter 3050 G for **B0 (G)**, 140 G for **B_wid (G)** and −5 %
+   add a peak. Enter 3050 G for **B0 (G)**, 140 G for **B_wid (G)** and −5%
    for **Amp (%)**, then press **Fit peaks**. The 140 G seed is the Lorentzian
    half width at half maximum (HWHM). The plot overlays the sum of the baseline
    and peak, and the readout below the table gives the fitted resonance field,
@@ -131,7 +131,7 @@ two stages — subtract the baseline, then fit the peak on what remains.
       scan. The red baseline tracks the two shaded non-resonant regions, the blue
       total fit traces the dip, a green dashed line marks the resonance centre at
       3104 G, and the readout reports B₀ = 3104 ± 0.89 G, FWHM = 325.2 ± 1.6 G,
-      amp = -6.01 ± 0.03 %.
+      amp = -6.01 ± 0.03%.
 
    The converged fit. The **Cubic** baseline (red) is fitted over the two shaded
    non-resonant regions and the **Lorentzian** (blue total) traces the D1 dip.
@@ -257,7 +257,7 @@ including HDF4 for the older HiFi files.
 The script integrates each run over its full good-time interval using the
 loader's default grouping and calibration. It fits the **Cubic** baseline in
 2000–2600 G and 3400–5000 G and starts one **Lorentzian** at 3050 G, with a
-half width at half maximum of 140 G and an amplitude of −5 %. It uses the same
+half width at half maximum of 140 G and an amplitude of −5%. It uses the same
 baseline-first peak fitter as **Fit peaks**, then prints each setpoint's centre,
 FWHM, depth, and derived couplings. The two figures below correspond to
 ``alc-figures/tcnq_temperature.png`` and ``alc-figures/tcnq_couplings.png``.
@@ -268,13 +268,13 @@ Pass ``--output DIRECTORY`` to the example script to choose another folder.
    :align: center
    :alt: The four TCNQ ALC scans (350/100/50/10 K) overlaid, each with its fitted
       Lorentzian-plus-cubic curve. As temperature rises the D1 dip deepens and
-      narrows: the 350 K dip is deepest (depth 6.0 %, FWHM 325 G) and the cold
-      scans are shallow and broad (10 K, depth 2.2 %, FWHM 431 G).
+      narrows: the 350 K dip is deepest (depth 6.0%, FWHM 325 G) and the cold
+      scans are shallow and broad (10 K, depth 2.2%, FWHM 431 G).
 
    Each field scan is overlaid with its fitted Lorentzian-plus-cubic curve.
    This figure shows the 350 K scan in vermillion and the 10 K scan in blue.
    The legend gives each fitted width and depth. The D1 dip **deepens and
-   narrows** from 2.2 % and 431 G at 10 K to 6.0 % and 325 G at 350 K.
+   narrows** from 2.2% and 431 G at 10 K to 6.0% and 325 G at 350 K.
    A narrowing resonance with rising temperature is the signature of
    **motional averaging**: as molecular motion speeds up it averages the
    anisotropic (dipolar) part of the hyperfine tensor towards zero, so the line
@@ -289,9 +289,9 @@ the whole experiment.
    :width: 90%
    :align: center
    :alt: Two stacked panels versus temperature on a log axis. Top: the muon
-      hyperfine coupling A_µ rises from 81.9 MHz at 10 K to 84.6 MHz at 350 K,
+      hyperfine coupling A_μ rises from 81.9 MHz at 10 K to 84.6 MHz at 350 K,
       just above a dashed 80 MHz target line. Bottom: the dipolar coupling
-      D_µ = FWHM/68 falls from about 6.3 MHz at 10 K to 4.8 MHz at 350 K.
+      D_μ = FWHM/68 falls from about 6.3 MHz at 10 K to 4.8 MHz at 350 K.
 
    The script plots the hyperfine parameters against the four setpoints.
    The muon coupling :math:`A_\mu(T)` (top) stays close to the ≈ 80 MHz
@@ -303,7 +303,7 @@ the whole experiment.
    10 K point breaks strict monotonicity, consistent with its first runs still
    settling in temperature.
 
-Advanced: a four-resonance µLCR spectrum
+Advanced: a four-resonance μLCR spectrum
 ----------------------------------------
 
 Which corannulene resonances narrow as the molecules start to rotate?
@@ -312,12 +312,12 @@ First separate the four dips from the field-dependent background in the
 *et al.*, *Carbon* **155**, 432 (2019). Corannulene, C₂₀H₁₀, is a cup-shaped polycyclic
 aromatic hydrocarbon — roughly one third of a C₆₀ ball — that chemisorbs muonium
 to form **four** long-lived muoniated-radical adducts, R1–R4, each with its own
-muon hyperfine coupling and so its own µLCR resonance.
+muon hyperfine coupling and so its own μLCR resonance.
 
 The wide corannulene field scan
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The measurement is a **µLCR** (muon level-crossing resonance) field scan on the
+The measurement is a **μLCR** (muon level-crossing resonance) field scan on the
 HiFi spectrometer, run at two temperatures whose measured sample values are the
 paper's **40 K** (setpoint 50 K) and **410 K** (setpoint 420 K). The 40 K wide
 scan contains **158 runs stepped from 0.5 to 3.0 T**. Load runs 118259–118416
@@ -332,7 +332,7 @@ each run's full good-bin interval, and the loader's calibration of
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_ulcr_scan.png
    :width: 100%
    :align: center
-   :alt: The Integral scan view on the 158-run 40 K corannulene µLCR scan,
+   :alt: The Integral scan view on the 158-run 40 K corannulene μLCR scan,
       spanning 5000 to 30000 G. Four resonance dips sit on a broad
       repolarisation background that climbs towards high field.
 
@@ -412,7 +412,7 @@ The comparison uses the uncertainties in the paper's Table 1.
    :width: 100%
    :align: center
    :alt: The background-subtracted 40 K corannulene spectrum with four Gaussian
-      resonance dips fitted. Marked resonance fields give A_µ = 190, 418, 485,
+      resonance dips fitted. Marked resonance fields give A_μ = 190, 418, 485,
       667 MHz for R4/R3/R2/R1, each annotated against the paper's 192, 419, 484,
       665 MHz.
 
@@ -445,7 +445,7 @@ listed above. The 410 K quartic uses 5000–6200, 9000–13500, and
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_temperature.png
    :width: 100%
    :align: center
-   :alt: The 40 K and 410 K corannulene µLCR scans overlaid with a vertical
+   :alt: The 40 K and 410 K corannulene μLCR scans overlaid with a vertical
       offset. At 410 K the low-field R4 and R3 dips narrow into sharp needles
       while the higher-field R1 all but vanishes and R2 weakens.
 
@@ -504,7 +504,7 @@ reference gives a span of about 4 G at 40 K and 25 G at 410 K. For the
 counting-only check, the script draws 10,000 replicas per temperature with a
 NumPy random generator seeded with 777. Each replica adds independent Gaussian
 noise with the per-point counting errors as standard deviations and recomputes
-both reference means. The central 68 % interval has a half-width of about
+both reference means. The central 68% interval has a half-width of about
 1 G at 40 K and 2 G at 410 K.
 
 .. figure:: /_generated/corpus_screenshots/corpus_corannulene_repolarisation.png
@@ -547,32 +547,13 @@ Assumptions and limitations
   corannulene dip positions are robust to a small over-shoot of the Quartic
   between R1 and R2, but a precise depth or area would not be.
 
-- **Resonance amplitudes.** The corannulene paper plots the µLCR spectra in
+- **Resonance amplitudes.** The corannulene paper plots the μLCR spectra in
   arbitrary units with the two temperatures offset. Compare the fitted
   centres and the changes in linewidth across temperatures.
 
 - **Field geometry labelling.** These scans are longitudinal-field sweeps, though
   the corannulene NeXus metadata mislabels the field state; the applied-field
   *magnitude* used for the scan axis is reliable.
-
-References
-----------
-
-- M\. Gaboardi, F. L. Pratt, C. Milanese, J. Taylor, J. Siegel, and
-  F\. Fernandez-Alonso, Carbon **155**, 432 (2019) — the study of corannulene's
-  four muoniated-radical hyperfine couplings and their motional narrowing.
-  `DOI <https://doi.org/10.1016/j.carbon.2019.08.087>`__.
-- F\. L. Pratt *et al.*, Magn. Reson. Chem. **38**, S27 (2000) — muonium addition
-  to TCNQ and the muoniated radical.
-- R\. M. Macrae, Magn. Reson. Chem. **38**, S33 (2000) — the *ab initio*
-  assignment of the muon addition site on TCNQ.
-- E\. Roduner, Chem. Soc. Rev. **22**, 337 (1993) — the ALC-µSR technique and the
-  D1 resonance condition.
-- F\. L. Pratt, Physica B **289–290**, 710 (2000) — WiMDA, whose count-integral
-  ALC the Integral scan mode follows.
-- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), Ch. 6 —
-  muonium, radicals, and avoided-level-crossing spectroscopy.
 
 Cross-references
 ----------------
@@ -588,3 +569,21 @@ Cross-references
   constant directly.
 - :doc:`/reference/composite_models` — building the composite Gaussian /
   Lorentzian-plus-polynomial models a multi-resonance scan is fitted with.
+
+.. rubric:: References
+
+- M\. Gaboardi, F. L. Pratt, C. Milanese, J. Taylor, J. Siegel, and
+  F\. Fernandez-Alonso, Carbon **155**, 432 (2019) — the study of corannulene's
+  four muoniated-radical hyperfine couplings and their motional narrowing.
+  `DOI <https://doi.org/10.1016/j.carbon.2019.08.087>`__.
+- F\. L. Pratt *et al.*, Magn. Reson. Chem. **38**, S27 (2000) — muonium addition
+  to TCNQ and the muoniated radical.
+- R\. M. Macrae, Magn. Reson. Chem. **38**, S33 (2000) — the *ab initio*
+  assignment of the muon addition site on TCNQ.
+- E\. Roduner, Chem. Soc. Rev. **22**, 337 (1993) — the ALC-μSR technique and the
+  D1 resonance condition.
+- F\. L. Pratt, Physica B **289–290**, 710 (2000) — WiMDA, whose count-integral
+  ALC the Integral scan mode follows.
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
+  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), Ch. 6 —
+  muonium, radicals, and avoided-level-crossing spectroscopy.

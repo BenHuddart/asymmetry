@@ -30,7 +30,7 @@ interface, the fitted parameters, and the exported data:
      - Å
      - muon–nucleus distances in dipolar models
    * - Relaxation rate
-     - µs⁻¹
+     - μs⁻¹
      - relaxation rates, angular field-distribution widths, and angular coupling rates (radians omitted)
    * - Phase
      - radians
@@ -62,7 +62,7 @@ The :ref:`physical constants API <physical-constants-api>` gives
 values, units, uncertainties, and sources. Exact defining values follow the
 2019 SI; magnetic constants follow CODATA 2018, lifetimes follow PDG 2024,
 the fluorine-19 ratio follows Stone’s recommended 2019 nuclear moment,
-and the vacuum muonium hyperfine starting value follows Liu et al. (1999).
+and the vacuum muonium hyperfine starting value follows Liu *et al.* (1999).
 Derived SI constants use the defining values directly. This fixed reference set
 keeps calculations independent of the SciPy version installed.
 
@@ -185,7 +185,7 @@ forward/backward groups with retained count variances :math:`V_F,V_B`,
 This retains the covariance between numerator and denominator. For raw Poisson
 counts, :math:`V_F=F,V_B=B`; at unity balances it reduces to
 :math:`\operatorname{var}(A)\simeq(1-A^2)/(F+B)`. For example, 6000 forward
-and 4000 backward counts give 20 % asymmetry with a standard error of
+and 4000 backward counts give 20% asymmetry with a standard error of
 0.979795897 percentage points. This is a local approximation, not an exact
 finite-count variance or confidence interval; sparse counts and cancellation
 can make the Gaussian approximation poor. The uncertainty framework is the

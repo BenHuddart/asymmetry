@@ -13,9 +13,9 @@ Asymmetry follows the **MULTIMAX lineage** of grouped-count μSR MaxEnt [2]_
 every
 detector group's raw count signal, carrying per-group phases, amplitudes, and
 backgrounds through a forward model of the counts. The numerical kernel is a
-deterministic entropy-regularised projected-gradient **V1** engine that shares
+deterministic entropy-regularised projected-gradient engine that shares
 the forward/adjoint contract of the full three-direction Skilling–Bryan search
-[1]_ but does not yet implement that search itself; it is available from both
+[1]_ without implementing that search itself; it is available from both
 the core Python API and the desktop GUI. A reduced asymmetry curve is not an
 input to this implementation: it does not retain the separate detector-group
 signals and count-domain errors required by the forward model.
@@ -543,9 +543,9 @@ spectra, then pass each result's ``maxent_input`` and ``state`` to
 
 * The grouped FFT uses ``compute_average_group_spectrum`` with
   ``display="(Power)^1/2"``, ``subtract_average_signal=True``, a Lorentzian
-  filter starting at 0 µs with τ = 6 µs, and a zero-pad factor of 4. The API
-  explicitly selects 0–31 µs. With no filter, the cold spectrum retains side
-  structure over 0–12 µs and 0–18 µs, although the maxima shift. At 31 µs
+  filter starting at 0 μs with τ = 6 μs, and a zero-pad factor of 4. The API
+  explicitly selects 0–31 μs. With no filter, the cold spectrum retains side
+  structure over 0–12 μs and 0–18 μs, although the maxima shift. At 31 μs
   without a filter, the noisy late bins have more influence and obscure the
   pattern. The warm FFT has weaker side structure on the shorter windows.
 * The MaxEnt reconstruction uses 0.9–1.9 MHz, 128 spectrum points, the
@@ -562,7 +562,7 @@ Use the desktop controls to inspect these runs interactively.
    Choose **Grouped average**, **(Power)^1/2**, and **Lorentzian**. Set **Filter start (µs)** to 0, **Filter τ (µs)** to 6,
    and **Zero-pad factor** to 4, and enable **Subtract average signal**.
    Click **Compute FFT (2 runs)**. The **Fit range** in **Single** sets the requested
-   window, and the sparse-count cutoff caps it at about 10.23 µs for both
+   window, and the sparse-count cutoff caps it at about 10.23 μs for both
    runs with the school files' default timing. Use the grouped FFT API to
    reproduce the longer windows in the figure and the sensitivity check.
 #. Open **MaxEnt** with the cold run active and both runs selected. Untick
@@ -586,7 +586,7 @@ Use the desktop controls to inspect these runs interactively.
    to view the residuals by group. Use **Restart** after changing the
    window or grid for a sensitivity check.
 
-On the 31 µs FFT the unpadded grid spacing is about 32 kHz, and a zero-pad
+On the 31 μs FFT the unpadded grid spacing is about 32 kHz, and a zero-pad
 factor of 4 samples it about every 8 kHz. The MaxEnt grid in the figure is
 also spaced by about 8 kHz. These increments describe where the spectra are
 sampled. The usable signal duration, time weighting, and noise affect whether
@@ -685,7 +685,7 @@ pion decay [9]_. **Half-width (µs):** names the support half-width :math:`w`,
 with support :math:`[-w, w]` and :math:`\mathrm{FWHM} = \sqrt{2}\,w`.
 **Separation (µs):** is fixed and consumed only for **Double pulse**; incident
 strengths are equal and weights include muon survival. The editable initial
-values, 0.05 µs and 0.324 µs, are supplied model assumptions, not measurements
+values, 0.05 μs and 0.324 μs, are supplied model assumptions, not measurements
 from the loaded run.
 
 With angular frequency :math:`\omega = 2\pi\nu` (rad/μs) and
@@ -935,7 +935,7 @@ forward-ring readout and load with **Transverse (opposed pairs)**. In
 excluded. The FFT uses **F−B asymmetry** with F1 as **Forward Group** and
 F5 as **Backward Group**. MaxEnt uses all eight forward groups. Keep the
 file timing and good-bin limits. For the FFT overlay, set the
-**Fit range** in **Single** to 0–8 µs, within both runs' usable count
+**Fit range** in **Single** to 0–8 μs, within both runs' usable count
 statistics. Select both runs and open **FFT**. Select
 **F−B asymmetry**, **(Power)^1/2**, and **Lorentzian**, and set
 **Filter τ (µs)** to 3. Click **Compute FFT (2 runs)**, then turn on
@@ -947,8 +947,8 @@ statistics. Select both runs and open **FFT**. Select
    :width: 100%
 
    Two 6 T runs overlaid with **Label** set to **Temperature (K)**. Both
-   transforms use 0–8 µs, **F−B asymmetry**, **(Power)^1/2**, and
-   **Lorentzian** apodisation with a 3 µs time constant. The peaks sit near 813.6 MHz, and
+   transforms use 0–8 μs, **F−B asymmetry**, **(Power)^1/2**, and
+   **Lorentzian** apodisation with a 3 μs time constant. The peaks sit near 813.6 MHz, and
    the ordered run (3.24 K) has the lower central peak. The view is zoomed
    to the line so the two traces can be compared on the same scale.
    The lower central peak in the cold run is consistent with spectral
@@ -995,8 +995,7 @@ method and source run. A result for another run, or an obsolete fit request,
 cannot replace the active calibration. See :doc:`data_reduction/deadtime` for the
 mean model and its domain.
 
-References
-----------
+.. rubric:: References
 
 .. [1] J\. Skilling and R. K. Bryan, Mon. Not. R. Astron. Soc. **211**, 111 (1984).
 

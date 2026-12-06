@@ -7,7 +7,7 @@ The μSR asymmetry is a ratio, so it has no physical unit — but it does have a
 *scale*, and Asymmetry's public API uses two of them. The low-level primitives
 return a dimensionless **fraction**; the loaders, the reductions, and every
 built-in time-domain asymmetry model work **in percent** (fraction × 100),
-the WiMDA-style convention in which a 16 % asymmetry is the number ``16.0``. Both conventions are internally consistent, and
+the WiMDA-style convention in which a 16% asymmetry is the number ``16.0``. Both conventions are internally consistent, and
 each is the natural one where it is used: a fraction composes cleanly with
 polarisation functions, while percent is what a fitted amplitude is quoted as in
 a paper.
@@ -18,8 +18,8 @@ percentage points. See :ref:`asymmetry-counting-errors` for propagation,
 calibration conditioning, and current sparse-bin fallbacks.
 
 The cost of having two is that mixing them is a silent factor of 100. It does not
-raise, and it rarely looks like an error: a 20 % transverse-field amplitude fitted
-against fraction-scale data reads as 0.2 %, which is a perfectly plausible number
+raise, and it rarely looks like an error: a 20% transverse-field amplitude fitted
+against fraction-scale data reads as 0.2%, which is a perfectly plausible number
 for a paramagnet. This page is the map of which scale each part of the API speaks,
 so no call site has to guess.
 
@@ -218,7 +218,7 @@ scale it was given: it is safe on either, and never converts.
        (:data:`~asymmetry.core.fitting.models.MODELS`, the composite
        ``COMPONENTS``)
      - **percent**
-     - Why ``A0`` seeds at ``25``, and why ``PARAM_INFO_REGISTRY`` labels ``A``
+     - Why ``A0`` seeds at ``25``, and why built-in parameter metadata labels ``A``
        with ``%``.
    * - :func:`~asymmetry.core.fitting.count_domain.fit_single_histogram`,
        :func:`~asymmetry.core.fitting.count_domain.fit_fb_alpha`

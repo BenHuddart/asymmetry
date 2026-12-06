@@ -272,7 +272,7 @@ The ``relationship`` argument selects the sharing mode. The valid values are
 
 Programmatic callers can use
 :func:`~asymmetry.core.fitting.grouped_seeding.seed_group_background_and_n0`
-for the same heuristic background, normalization and amplitude starts as the
+for the same heuristic background, normalisation and amplitude starts as the
 GUI. It takes lifetime-corrected counts and their time axis in microseconds.
 :func:`~asymmetry.core.fitting.grouped_seeding.seed_group_absolute_phases`
 takes grouped traces and returns their absolute FFT peak phases in radians;

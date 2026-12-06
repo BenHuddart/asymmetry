@@ -196,8 +196,8 @@ Name               Symbol             Unit     Description
 =================  =================  =======  ==========================================
 ``A``              :math:`A`          %        Component asymmetry amplitude.
 ``frequency``      :math:`f`          MHz      Field-distribution edge, γ\ :sub:`μ`\ B\ :sub:`max`\ /2π.
-``lambda_T``       :math:`\lambda_T`  µs⁻¹     Relaxation of the precessing ⅔ fraction.
-``lambda_L``       :math:`\lambda_L`  µs⁻¹     Relaxation of the non-precessing ⅓ fraction.
+``lambda_T``       :math:`\lambda_T`  μs⁻¹     Relaxation of the precessing ⅔ fraction.
+``lambda_L``       :math:`\lambda_L`  μs⁻¹     Relaxation of the non-precessing ⅓ fraction.
 =================  =================  =======  ==========================================
 
 ``frequency``, ``lambda_T`` and ``lambda_L`` are bounded non-negative. A
@@ -269,8 +269,8 @@ Name                    Symbol                     Unit     Description
 ``frequency``           :math:`f_{\max}`           MHz      Upper cut-off frequency (OverhauserPowderCutoff).
 ``ratio``               :math:`r`                  —        :math:`B_{\min}/B_{\max}` (OverhauserPowderCutoff).
 ``phase``               :math:`\phi`               rad      Phase offset.
-``lambda_T``            :math:`\lambda_T`          µs⁻¹     Relaxation of the precessing ⅔ fraction.
-``lambda_L``            :math:`\lambda_L`          µs⁻¹     Relaxation of the non-precessing ⅓ fraction.
+``lambda_T``            :math:`\lambda_T`          μs⁻¹     Relaxation of the precessing ⅔ fraction.
+``lambda_L``            :math:`\lambda_L`          μs⁻¹     Relaxation of the non-precessing ⅓ fraction.
 =====================  =========================  =======  ==========================================
 
 =====================  =========================  =======  ==========================================
@@ -280,8 +280,8 @@ Name                    Symbol                     Unit     Description
 ``frequency``           :math:`f_{\mathrm{av}}`    MHz      Centre frequency (OverhauserPowderCentre).
 ``delta_frequency``     :math:`\Delta f`           MHz      Half-width between the two cut-offs.
 ``phase``               :math:`\phi`               rad      Phase offset.
-``lambda_T``            :math:`\lambda_T`          µs⁻¹     Relaxation of the precessing ⅔ fraction.
-``lambda_L``            :math:`\lambda_L`          µs⁻¹     Relaxation of the non-precessing ⅓ fraction.
+``lambda_T``            :math:`\lambda_T`          μs⁻¹     Relaxation of the precessing ⅔ fraction.
+``lambda_L``            :math:`\lambda_L`          μs⁻¹     Relaxation of the non-precessing ⅓ fraction.
 =====================  =========================  =======  ==========================================
 
 In the Fit Wizard, ``ratio`` and :math:`\phi` are bounded to :math:`[0, 1]`
@@ -397,8 +397,8 @@ Name           Symbol             Unit     Description
 ``frequency``  :math:`f`          MHz      Upper cut-off, γ\ :sub:`μ`\ B\ :sub:`max`\ /2π.
 ``ratio``      :math:`r`          —        :math:`B_{\min}/B_{\max}`.
 ``phase``      :math:`\phi`       rad      Phase offset; starts fixed at 0.
-``lambda_T``   :math:`\lambda_T`  µs⁻¹     Relaxation of the precessing ⅔ fraction.
-``lambda_L``   :math:`\lambda_L`  µs⁻¹     Relaxation of the non-precessing ⅓ fraction.
+``lambda_T``   :math:`\lambda_T`  μs⁻¹     Relaxation of the precessing ⅔ fraction.
+``lambda_L``   :math:`\lambda_L`  μs⁻¹     Relaxation of the non-precessing ⅓ fraction.
 =============  =================  =======  ==========================================
 
 ``phase`` starts fixed at 0. In zero field every muon starts precessing from
@@ -470,8 +470,8 @@ Name           Symbol             Unit     Description
 ``theta_h``    :math:`\theta_h`   °        Angle between the polarisation and the helix-plane normal.
 ``phi_h``      :math:`\phi_h`     °        In-plane angle of the polarisation from the B\ :sub:`max` axis.
 ``phase``      :math:`\phi`       rad      Phase offset; starts fixed at 0.
-``lambda_T``   :math:`\lambda_T`  µs⁻¹     Relaxation of the precessing fraction.
-``lambda_L``   :math:`\lambda_L`  µs⁻¹     Relaxation of the non-precessing fraction.
+``lambda_T``   :math:`\lambda_T`  μs⁻¹     Relaxation of the precessing fraction.
+``lambda_L``   :math:`\lambda_L`  μs⁻¹     Relaxation of the non-precessing fraction.
 =============  =================  =======  ==========================================
 
 Take ``theta_h`` and ``phi_h`` from the known magnetic structure and the

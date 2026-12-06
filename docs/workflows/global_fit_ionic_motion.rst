@@ -12,13 +12,14 @@ Global fitting across fields: Li⁺ ionic motion in a garnet electrolyte
    temperatures, verify the field units, and decide which parameters can
    physically be shared before fitting them together.
 
-What energy barrier governs lithium-ion hopping in a garnet electrolyte?
-The hopping changes the local fields that relax the muon spin. Fit three
-longitudinal-field (LF) measurements at a time to resolve the fluctuation
-rate, then use its temperature dependence to estimate the activation energy.
-The measurements come from EMU at ISIS and probe an aluminium-doped lithium garnet (Al-LLZ), a
-candidate solid electrolyte for lithium-ion batteries. Amores *et al.*
-use these measurements to study lithium diffusion within grains [Amores2016]_.
+Thermally activated Li⁺ hopping modulates the nuclear dipolar fields seen by
+muons implanted in a solid electrolyte, but a single longitudinal-field (LF)
+spectrum leaves the static field width and fluctuation rate degenerate.
+Fitting three applied fields simultaneously at each temperature breaks that
+degeneracy and yields the hop rate :math:`\nu(T)`, from which an Arrhenius
+trend gives the activation barrier. The demonstration uses EMU measurements on
+an aluminium-doped lithium garnet (Al-LLZ), a candidate solid electrolyte for
+lithium-ion batteries studied by Amores *et al.* [Amores2016]_.
 
 The related demonstration, :doc:`lf_decoupling_dynamics`, uses a magnetic
 longitudinal-field series and works through the static-versus-dynamic
@@ -115,7 +116,7 @@ becomes visible.
 .. figure:: /_generated/corpus_screenshots/corpus_llz_lf_triplet.png
    :width: 100%
    :alt: The Al-LLZ 160 K longitudinal-field triplet (runs 51341/51342/51343 at
-      0/5/10 G) overlaid over 0–12 µs, showing the zero-field run relaxing
+      0/5/10 G) overlaid over 0–12 μs, showing the zero-field run relaxing
       fastest and the 10 G run least.
 
    The 160 K triplet — runs ``51341`` (0 G), ``51342`` (5 G) and ``51343``
@@ -124,7 +125,7 @@ becomes visible.
    the 5 G trace (orange) more slowly, and the 10 G trace (green) least of all.
    That progressive slowing with field *is* the decoupling, and each field
    samples the :math:`(\Delta, \nu)` pair differently — the raw justification
-   for fitting them together. The plot is clipped to the 0–12 µs analysis
+   for fitting them together. The plot is clipped to the 0–12 μs analysis
    window (see the fit-range note below).
 
 The separation between the three curves is modest — this is *weak* decoupling,
@@ -180,13 +181,13 @@ Select the three runs at one temperature in the **Data Browser**. Open the
    :alt: The Batch fit tab on the 160 K triplet, showing the Keren + Constant
       model and the parameter-classification table with A_1, Δ, ν and A_bg set
       to Global and B_L set to File, seeded with the guide's starting values
-      over a 12 µs fit range.
+      over a 12 μs fit range.
 
    The **Batch** tab for the 160 K triplet. In **Parameter Classification**,
    **Global** shares :math:`\Delta`, :math:`\nu`, and the amplitudes across the
    three runs. The 7.5 G shown in **Seed** is the mean of the two nonzero
    fields. **File** holds :math:`B_L` at the three fields from the run headers,
-   0 G, 5 G, and 10 G, respectively. The **Fit range** is 0–12 µs.
+   0 G, 5 G, and 10 G, respectively. The **Fit range** is 0–12 μs.
 
 .. list-table::
    :header-rows: 1
@@ -202,12 +203,12 @@ Select the three runs at one temperature in the **Data Browser**. Open the
      - **Global**
      - 0 / 40
      - Common sample asymmetry amplitude within the triplet.
-   * - :math:`\Delta` (µs⁻¹)
+   * - :math:`\Delta` (μs⁻¹)
      - 0.3
      - **Global**
      - 0 / 2
      - One field-distribution width for the three fields at this temperature.
-   * - :math:`\nu` (µs⁻¹)
+   * - :math:`\nu` (μs⁻¹)
      - 0.2
      - **Global**
      - 0 / 8
@@ -226,7 +227,7 @@ Select the three runs at one temperature in the **Data Browser**. Open the
      - Common flat asymmetry offset within the triplet.
 
 Show **Bounds** to enter the **Min** and **Max** values, set **Fit range** to
-0–12 µs, and keep **Bunch** at 1 for the fits. The counts become sparse in the
+0–12 μs, and keep **Bunch** at 1 for the fits. The counts become sparse in the
 tail, where the asymmetry ratio is noisy. Each batch uses three fields at a
 single temperature so that sharing :math:`\nu` still allows it to vary across
 the temperature scan.
@@ -246,8 +247,8 @@ fitted values from one triplet as seeds for the next.
 
    The joint fit of the three fields at 160 K. The curve shown is for the 0 G
    run. The fitted values shared across the triplet are
-   :math:`\Delta=0.357` µs⁻¹, :math:`\nu=0.266` µs⁻¹,
-   :math:`A_1=14.0` %, and :math:`A_{bg}=4.02` %. The average reduced
+   :math:`\Delta=0.357` μs⁻¹, :math:`\nu=0.266` μs⁻¹,
+   :math:`A_1=14.0\%`, and :math:`A_{bg}=4.02\%`. The average reduced
    :math:`\chi^2` shown for the three runs is 1.67.
 
 Step 5 — Trend ν(T) and extract the activation energy
@@ -255,7 +256,7 @@ Step 5 — Trend ν(T) and extract the activation energy
 
 As lithium ions become mobile, their nuclear moments change the local field at
 an implanted muon more frequently. The fitted :math:`\nu` is close to
-0.27 µs⁻¹ at the five lowest setpoints and rises to about 1.09 µs⁻¹ at 404 K.
+0.27 μs⁻¹ at the five lowest setpoints and rises to about 1.09 μs⁻¹ at 404 K.
 The rising part of the rate is the signal used to estimate a hopping barrier.
 
 Collect the rates with the CLI
@@ -316,7 +317,7 @@ by their mean file setpoint in kelvin with ``--group-order temperature``.
 The 13 fits are stored as ``llz-1`` through ``llz-13`` in
 ``asymmetry-work/series/``. The ``llz`` trend has one row per triplet and exports
 the setpoint as ``x``, the shared rate as ``nu``, and its standard error as
-``nu_err`` in µs⁻¹. Use `Replay from the fitted rates`_ on the CSV to fit the
+``nu_err`` in μs⁻¹. Use `Replay from the fitted rates`_ on the CSV to fit the
 plateau-subtracted logarithm against reciprocal temperature.
 
 Collect the desktop trend
@@ -332,7 +333,7 @@ again after refitting a source series.
 
 Treat the low-temperature plateau as a residual fluctuation rate :math:`c`
 in the teaching law :math:`\nu(T) = c + \nu_0 e^{-E_a/(k_B T)}`. The mean of the
-five rates at 160, 180, 200, 220, and 240 K is 0.273517 µs⁻¹. This rate offset
+five rates at 160, 180, 200, 220, and 240 K is 0.273517 μs⁻¹. This rate offset
 belongs to the temperature trend. The fitted asymmetry offset :math:`A_{bg}`
 belongs to the time-domain fit and has units of percent.
 
@@ -511,7 +512,7 @@ unresolved.
    :math:`Z_{v,i}` the destination vacancy fraction, and :math:`s_i` the jump
    distance. Using the measured room-temperature :math:`\nu`, the paper reports
    :math:`D = 4.62\times10^{-11}\ \mathrm{cm^2\,s^{-1}}` and a mobile Li-ion
-   fraction of 21.7 %. Asymmetry does not compute :math:`D` itself — it stops at
+   fraction of 21.7%. Asymmetry does not compute :math:`D` itself — it stops at
    :math:`\nu(T)` and :math:`E_a` — but the extracted rate is the input this
    relation needs.
 
@@ -529,23 +530,6 @@ Assumptions and limitations
   systematically lower (157–391 K). For a higher-precision Arrhenius slope, trend
   against the logged temperatures instead (see :ref:`trend-abscissa-coordinate`).
 
-References
-----------
-
-.. [Amores2016] M\. Amores, T. E. Ashton, P. J. Baker, E. J. Cussen, and
-   S. A. Corr, J. Mater. Chem. A **4**, 1729 (2016), section 3.2.2 and
-   Figs. 4–7. `DOI <https://doi.org/10.1039/C5TA08107F>`__.
-   `Author manuscript <https://strathprints.strath.ac.uk/55263/1/Amores_etal_JOMCA_2015_Fast_microwave_assisted_synthesis_of_Li_stuffed_garnets_and_insights_into_Li_diffusion_from_muon.pdf>`__.
-
-- A\. Keren, Phys. Rev. B **50**, 10039 (1994) — the analytic longitudinal-field
-  relaxation function used here.
-- R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo,
-  Phys. Rev. B **20**, 850 (1979) — the dynamic Kubo–Toyabe theory of field
-  decoupling that Keren's function generalises.
-- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
-  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), Ch. 5
-  — LF decoupling and dynamic relaxation.
-
 Cross-references
 ----------------
 
@@ -561,3 +545,19 @@ Cross-references
   and the Arrhenius-on-a-plateau recipe.
 - :doc:`/reference/composite_models` — building composite models such as
   ``Keren + Constant``.
+
+.. rubric:: References
+
+.. [Amores2016] M\. Amores, T. E. Ashton, P. J. Baker, E. J. Cussen, and
+   S. A. Corr, J. Mater. Chem. A **4**, 1729 (2016), section 3.2.2 and
+   Figs. 4–7. `DOI <https://doi.org/10.1039/C5TA08107F>`__.
+   `Author manuscript <https://strathprints.strath.ac.uk/55263/1/Amores_etal_JOMCA_2015_Fast_microwave_assisted_synthesis_of_Li_stuffed_garnets_and_insights_into_Li_diffusion_from_muon.pdf>`__.
+
+- A\. Keren, Phys. Rev. B **50**, 10039 (1994) — the analytic longitudinal-field
+  relaxation function used here.
+- R\. S. Hayano, Y. J. Uemura, J. Imazato, N. Nishida, T. Yamazaki, and R. Kubo,
+  Phys. Rev. B **20**, 850 (1979) — the dynamic Kubo–Toyabe theory of field
+  decoupling that Keren's function generalises.
+- S\. J. Blundell, R. De Renzi, T. Lancaster, and F. L. Pratt, *Muon
+  Spectroscopy: An Introduction* (Oxford University Press, Oxford, 2022), Ch. 5
+  — LF decoupling and dynamic relaxation.
