@@ -42,9 +42,8 @@ from asymmetry.core.maxent.pulse import (
 from asymmetry.core.maxent.specbg import apply_maxent_specbg
 from asymmetry.core.maxent.state_identity import state_signature
 from asymmetry.core.maxent.zf_lf import (
+    estimate_zf_lf_baselines,
     fit_zf_lf_nuisance,
-    inflate_excluded_sigma,
-    resolve_group_baselines,
     resolve_zf_lf_pair,
 )
 from asymmetry.core.transform.grouping import (
@@ -1020,29 +1019,53 @@ def _maxent_input_from_group_signals(
             "points in the selected time/exclusion window."
         )
 
-    baselines = resolve_group_baselines(
-        prepared_signals,
-        resolved_config,
-        zf_lf_alpha=zf_lf_alpha,
-        exclusion_sigma_inflation=_EXCLUSION_SIGMA_INFLATION,
-        min_positive=_MIN_POSITIVE,
-    )
-
     ex_lo = resolved_config.exclude_t_min_us
     ex_hi = resolved_config.exclude_t_max_us
-    groups: list[MaxEntGroupInput] = []
-    max_points = 0
-    for (group_signal, mask), baseline in zip(prepared_signals, baselines, strict=True):
-        group_id = group_signal.group_id
-        time = group_signal.time_us
-        normalized = (group_signal.signal / baseline) - 1.0
-        normalized_sigma = inflate_excluded_sigma(
-            time,
-            np.maximum(group_signal.sigma / abs(baseline), _MIN_POSITIVE),
+    zf_lf_baselines: tuple[float, float] | None = None
+    if resolved_config.mode == "zf_lf":
+        if zf_lf_alpha is None:
+            raise ValueError("ZF/LF mode requires a finite positive alpha; got None.")
+        (f_sig, f_mask), (b_sig, b_mask) = prepared_signals
+        zf_lf_baselines = estimate_zf_lf_baselines(
+            forward_time_us=f_sig.time_us,
+            forward_signal=f_sig.signal,
+            forward_mask=f_mask,
+            backward_time_us=b_sig.time_us,
+            backward_signal=b_sig.signal,
+            backward_mask=b_mask,
+            alpha=float(zf_lf_alpha),
             exclude_t_min_us=ex_lo,
             exclude_t_max_us=ex_hi,
-            inflation=_EXCLUSION_SIGMA_INFLATION,
+            min_positive=_MIN_POSITIVE,
         )
+
+    groups: list[MaxEntGroupInput] = []
+    max_points = 0
+    for idx, (group_signal, mask) in enumerate(prepared_signals):
+        group_id = group_signal.group_id
+        time = group_signal.time_us
+        signal = group_signal.signal
+        sigma = group_signal.sigma
+        if zf_lf_baselines is not None:
+            baseline = zf_lf_baselines[idx]
+        else:
+            # 1/σ²-weighted mean pins the baseline to early high-statistics bins
+            # rather than late e^{t/τ}-amplified bins.
+            weights = 1.0 / np.square(np.maximum(sigma[mask], _MIN_POSITIVE))
+            weight_total = float(np.sum(weights))
+            if np.isfinite(weight_total) and weight_total > 0.0:
+                baseline = float(np.sum(signal[mask] * weights) / weight_total)
+            else:
+                baseline = float(np.nanmean(signal[mask]))
+            if not np.isfinite(baseline) or abs(baseline) <= _MIN_POSITIVE:
+                baseline = 1.0
+        normalized = (signal / baseline) - 1.0
+        normalized_sigma = np.maximum(sigma / abs(baseline), _MIN_POSITIVE)
+        if ex_lo is not None and ex_hi is not None and ex_hi > ex_lo:
+            in_window = (time >= float(ex_lo)) & (time <= float(ex_hi))
+            normalized_sigma = np.where(
+                in_window, normalized_sigma * _EXCLUSION_SIGMA_INFLATION, normalized_sigma
+            )
         max_points = max(max_points, int(np.count_nonzero(mask)))
         groups.append(
             MaxEntGroupInput(

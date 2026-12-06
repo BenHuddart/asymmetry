@@ -22,7 +22,7 @@ from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
 
 def _fb_run_from_polarisation(
-    polarisation: np.ndarray,
+    polarisation: np.ndarray | object,
     *,
     alpha: float = 1.2,
     asymmetry: float = 0.25,
@@ -31,17 +31,21 @@ def _fb_run_from_polarisation(
     noisy: bool = True,
     seed: int = 4,
     t0_bins: tuple[int, int] = (0, 0),
+    n_bins: int | None = None,
 ) -> Run:
     """Build a synthetic F/B run with ``s_F = α N_{0,B}(1 + A P)``, ``s_B = N_{0,B}(1 - A P)``."""
     rng = np.random.default_rng(seed)
-    n = polarisation.size
+    n = int(n_bins) if callable(polarisation) else int(np.asarray(polarisation).size)
     n0_b = float(n0_total) / (1.0 + float(alpha))
     n0_f = float(alpha) * n0_b
     histograms: list[Histogram] = []
     for phase, n0_g, t0_bin in ((0.0, n0_f, t0_bins[0]), (180.0, n0_b, t0_bins[1])):
         time = (np.arange(n, dtype=float) - float(t0_bin)) * bin_width
+        pol = np.asarray(
+            polarisation(time) if callable(polarisation) else polarisation, dtype=float
+        )
         decay = np.exp(-time / MUON_LIFETIME_US)
-        expected = n0_g * decay * (1.0 + asymmetry * polarisation * np.cos(np.deg2rad(phase)))
+        expected = n0_g * decay * (1.0 + asymmetry * pol * np.cos(np.deg2rad(phase)))
         counts = (
             rng.poisson(np.clip(expected, 1.0, None)).astype(float)
             if noisy
@@ -257,22 +261,29 @@ def test_zf_lf_joint_baseline_recovers_exact_polarisation(alpha: float, kind: st
         np.testing.assert_allclose(actual.sigma, expected.sigma, rtol=1e-14, atol=1e-14)
 
 
-def test_zf_lf_joint_baseline_non_aligned_grid_and_disjoint_mask_fallback() -> None:
+@pytest.mark.parametrize("kind", ["kubo_toyabe", "damped_cosine"])
+def test_zf_lf_joint_baseline_matches_physical_times_for_relaxing_signal(kind: str) -> None:
     bin_width = 0.04
     n = 160
     asymmetry = 0.25
     alpha = 1.5
-    polarisation = np.ones(n, dtype=float)
 
-    # Case 1: different t0_bin shifts the two time axes so they do not align elementwise.
+    def polarisation_fn(t: np.ndarray) -> np.ndarray:
+        if kind == "kubo_toyabe":
+            return _kubo_toyabe_polarisation(t, delta=0.3)
+        return np.exp(-0.25 * np.abs(t)) * np.cos(2.0 * np.pi * 1.8 * t)
+
+    # Shifted integer t0_bins: the two arrays are not elementwise aligned, yet
+    # they share almost their entire physical time range.
     run_shifted = _fb_run_from_polarisation(
-        polarisation,
+        polarisation_fn,
         alpha=alpha,
         asymmetry=asymmetry,
         n0_total=10000.0,
         bin_width=bin_width,
         noisy=False,
-        t0_bins=(0, 3),
+        t0_bins=(0, 5),
+        n_bins=n,
     )
     config = MaxEntConfig(
         n_spectrum_points=64,
@@ -285,42 +296,309 @@ def test_zf_lf_joint_baseline_non_aligned_grid_and_disjoint_mask_fallback() -> N
     shifted_input = build_maxent_input(run_shifted, config)
     f_grp, b_grp = shifted_input.groups
     assert not np.allclose(f_grp.time_us, b_grp.time_us)
-    np.testing.assert_allclose(f_grp.signal[f_grp.mask], asymmetry, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(b_grp.signal[b_grp.mask], -asymmetry, rtol=1e-12, atol=1e-12)
+    # Matching physical times cancels ±A_0 P(t) identically on the overlap, so
+    # both traces recover exact ±A_0 P(t) without mean_F(P) - mean_B(P) bias.
+    np.testing.assert_allclose(
+        f_grp.signal[f_grp.mask],
+        asymmetry * polarisation_fn(f_grp.time_us[f_grp.mask]),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        b_grp.signal[b_grp.mask],
+        -asymmetry * polarisation_fn(b_grp.time_us[b_grp.mask]),
+        rtol=1e-12,
+        atol=1e-12,
+    )
 
-    # Case 2: aligned grids with non-overlapping valid masks exercise the same fallback.
+
+def test_zf_lf_joint_baseline_rejects_disjoint_or_all_excluded_grids() -> None:
     from asymmetry.core.maxent.zf_lf import estimate_zf_lf_baselines
 
+    bin_width = 0.04
+    n = 100
     time = np.arange(n, dtype=float) * bin_width
-    decay = np.exp(-time / MUON_LIFETIME_US)
-    alpha_disjoint = 0.7
-    n0_b = 5000.0
-    s_f = alpha_disjoint * n0_b * (1.0 + asymmetry) * np.ones(n, dtype=float)
-    s_b = n0_b * (1.0 - asymmetry) * np.ones(n, dtype=float)
-    sigma_f = np.sqrt(np.maximum(s_f * decay, 1.0)) / decay
-    sigma_b = np.sqrt(np.maximum(s_b * decay, 1.0)) / decay
+    s_f = 1.2 * 5000.0 * np.ones(n, dtype=float)
+    s_b = 5000.0 * np.ones(n, dtype=float)
+
+    # Disjoint valid masks on an aligned grid must raise (never fall back silently).
     mask_f = np.arange(n) < (n // 2)
     mask_b = ~mask_f
-    assert not np.any(mask_f & mask_b)
-    base_f, base_b = estimate_zf_lf_baselines(
-        forward_time_us=time,
-        forward_signal=s_f,
-        forward_sigma=sigma_f,
-        forward_mask=mask_f,
-        backward_time_us=time,
-        backward_signal=s_b,
-        backward_sigma=sigma_b,
-        backward_mask=mask_b,
-        alpha=alpha_disjoint,
-        exclude_t_min_us=None,
-        exclude_t_max_us=None,
-        exclusion_sigma_inflation=1.0e8,
+    with pytest.raises(ValueError, match="overlapping non-excluded valid time bins"):
+        estimate_zf_lf_baselines(
+            forward_time_us=time,
+            forward_signal=s_f,
+            forward_mask=mask_f,
+            backward_time_us=time,
+            backward_signal=s_b,
+            backward_mask=mask_b,
+            alpha=1.2,
+            exclude_t_min_us=None,
+            exclude_t_max_us=None,
+            min_positive=1.0e-15,
+        )
+
+    # Disjoint physical time grids (half-bin offset) must also raise.
+    with pytest.raises(ValueError, match="overlapping non-excluded valid time bins"):
+        estimate_zf_lf_baselines(
+            forward_time_us=time,
+            forward_signal=s_f,
+            forward_mask=np.ones(n, dtype=bool),
+            backward_time_us=time + 0.5 * bin_width,
+            backward_signal=s_b,
+            backward_mask=np.ones(n, dtype=bool),
+            alpha=1.2,
+            exclude_t_min_us=None,
+            exclude_t_max_us=None,
+            min_positive=1.0e-15,
+        )
+
+    # Exclusion window covering all overlapping bins must raise.
+    run = _fb_run_from_polarisation(np.ones(n), alpha=1.2, noisy=False, bin_width=bin_width)
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+        exclude_t_min_us=-1.0,
+        exclude_t_max_us=100.0,
+    )
+    with pytest.raises(ValueError, match="overlapping non-excluded valid time bins"):
+        build_maxent_input(run, config)
+
+
+def test_zf_lf_rejects_non_unit_beta() -> None:
+    run = _kubo_toyabe_fb_run(alpha=1.2, noisy=False)
+    run.grouping["beta"] = 1.25
+    config = MaxEntConfig(
+        n_spectrum_points=64,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+    )
+    with pytest.raises(ValueError, match="beta"):
+        build_maxent_input(run, config)
+
+    # Unit beta succeeds normally.
+    run.grouping["beta"] = 1.0
+    prepared = build_maxent_input(run, config)
+    assert prepared.zf_lf_alpha == pytest.approx(1.2)
+
+
+@pytest.mark.parametrize("alpha", [0.5, 1.0, 2.0])
+def test_zf_lf_baseline_unbiased_for_sparse_poisson(alpha: float) -> None:
+    from asymmetry.core.maxent.zf_lf import estimate_zf_lf_baselines
+
+    bin_width = 0.04
+    n = 150
+    time = np.arange(n, dtype=float) * bin_width
+    decay = np.exp(-time / MUON_LIFETIME_US)
+    polarisation = _kubo_toyabe_polarisation(time, delta=0.3)
+    n0_b_true = 5.0
+    asymmetry = 0.25
+    expected_f = alpha * n0_b_true * decay * (1.0 + asymmetry * polarisation)
+    expected_b = n0_b_true * decay * (1.0 - asymmetry * polarisation)
+    mask = np.ones(n, dtype=bool)
+
+    rng = np.random.default_rng(12345 + int(round(alpha * 100)))
+    n_trials = 200
+    estimates = np.empty(n_trials, dtype=float)
+    for trial in range(n_trials):
+        counts_f = rng.poisson(expected_f).astype(float)
+        counts_b = rng.poisson(expected_b).astype(float)
+        _, est_n0_b = estimate_zf_lf_baselines(
+            forward_time_us=time,
+            forward_signal=counts_f / decay,
+            forward_mask=mask,
+            backward_time_us=time,
+            backward_signal=counts_b / decay,
+            backward_mask=mask,
+            alpha=alpha,
+            exclude_t_min_us=None,
+            exclude_t_max_us=None,
+            min_positive=1.0e-15,
+        )
+        estimates[trial] = est_n0_b
+
+    sample_mean = float(np.mean(estimates))
+    stderr = float(np.std(estimates, ddof=1) / np.sqrt(n_trials))
+    assert abs(sample_mean - n0_b_true) < 3.0 * stderr
+    assert abs(sample_mean - n0_b_true) / n0_b_true < 0.02
+
+
+def test_zf_lf_rejects_zero_or_non_positive_baseline() -> None:
+    from asymmetry.core.maxent.zf_lf import estimate_zf_lf_baselines
+
+    n = 64
+    config = MaxEntConfig(
+        n_spectrum_points=32,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        selected_group_ids=[1, 2],
+    )
+    with pytest.raises(ValueError, match="strictly positive unpolarised baseline"):
+        build_maxent_input_from_counts(
+            {1: np.zeros(n), 2: np.zeros(n)},
+            config,
+            bin_width_us=0.04,
+            alpha=1.2,
+        )
+
+    time = np.arange(n, dtype=float) * 0.04
+    with pytest.raises(ValueError, match="strictly positive unpolarised baseline"):
+        estimate_zf_lf_baselines(
+            forward_time_us=time,
+            forward_signal=-10.0 * np.ones(n),
+            forward_mask=np.ones(n, dtype=bool),
+            backward_time_us=time,
+            backward_signal=-5.0 * np.ones(n),
+            backward_mask=np.ones(n, dtype=bool),
+            alpha=1.2,
+            exclude_t_min_us=None,
+            exclude_t_max_us=None,
+            min_positive=1.0e-15,
+        )
+
+
+@pytest.mark.parametrize(
+    ("true_amp", "expected_bound"),
+    [(-0.5, 1.0e-6), (250.0, 100.0)],
+    ids=["floor_bound", "cap_bound"],
+)
+def test_zf_lf_nuisance_clamped_amplitude_refits_offset_and_surfaces_failure(
+    true_amp: float,
+    expected_bound: float,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from asymmetry.core.maxent.engine import MaxEntGroupInput, MaxEntInput
+    from asymmetry.core.maxent.zf_lf import fit_zf_lf_nuisance
+
+    n = 60
+    time = np.arange(n, dtype=float) * 0.04
+    # Asymmetric bare projection (non-zero weighted mean) + true constant offset
+    # so clamping the amplitude shifts the optimal intercept significantly.
+    base_f = 1.0 + 0.5 * np.cos(2.0 * np.pi * 1.2 * time)
+    base_b = -0.3 + 0.5 * np.cos(2.0 * np.pi * 1.2 * time + np.pi)
+    sigma_f = np.full(n, 0.05)
+    sigma_b = np.full(n, 0.08)
+    true_bg = 0.25
+    y_f = true_amp * base_f + true_bg
+    y_b = true_amp * base_b + true_bg
+
+    maxent_input = MaxEntInput(
+        run_number=1,
+        groups=(
+            MaxEntGroupInput(
+                group_id=1,
+                group_name="F",
+                time_us=time,
+                signal=y_f,
+                sigma=sigma_f,
+                phase_degrees=0.0,
+                mask=np.ones(n, dtype=bool),
+            ),
+            MaxEntGroupInput(
+                group_id=2,
+                group_name="B",
+                time_us=time,
+                signal=y_b,
+                sigma=sigma_b,
+                phase_degrees=180.0,
+                mask=np.ones(n, dtype=bool),
+            ),
+        ),
+        n_spectrum_points=32,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        default_level=0.01,
+        mode="zf_lf",
+        zf_lf_alpha=1.0,
+    )
+    config = MaxEntConfig(
+        n_spectrum_points=32,
+        f_min_mhz=0.0,
+        f_max_mhz=3.0,
+        auto_window=False,
+        mode="zf_lf",
+        fit_amplitudes=True,
+        fit_backgrounds=True,
+        fit_constant_background=True,
+    )
+    state = initialize_state(maxent_input, config)
+    predictions = {1: base_f.copy(), 2: base_b.copy()}
+
+    fit_zf_lf_nuisance(
+        state,
+        maxent_input,
+        config,
+        predictions=predictions,
+        amplitude_floor=1.0e-6,
+        amplitude_cap=100.0,
         min_positive=1.0e-15,
     )
-    assert base_b == pytest.approx(n0_b, rel=1e-12)
-    assert base_f == pytest.approx(alpha_disjoint * n0_b, rel=1e-12)
-    np.testing.assert_allclose(s_f[mask_f] / base_f - 1.0, asymmetry, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(s_b[mask_b] / base_b - 1.0, -asymmetry, rtol=1e-12, atol=1e-12)
+    a_fit = state.amplitudes[1]
+    b_fit = state.backgrounds[1]
+    assert a_fit == pytest.approx(expected_bound, rel=1e-12)
+    assert state.amplitudes[2] == pytest.approx(a_fit, rel=1e-12)
+    assert state.backgrounds[2] == pytest.approx(b_fit, rel=1e-12)
+
+    # Exact first-order optimality ∂χ²/∂b = 0 at the clamped amplitude.
+    grad_b = float(
+        np.sum((y_f - a_fit * base_f - b_fit) / sigma_f**2)
+        + np.sum((y_b - a_fit * base_b - b_fit) / sigma_b**2)
+    )
+    assert grad_b == pytest.approx(0.0, abs=1e-10)
+
+    # Strictly lower χ² than retaining the unconstrained intercept true_bg.
+    chi2_refit = float(
+        np.sum(((y_f - a_fit * base_f - b_fit) / sigma_f) ** 2)
+        + np.sum(((y_b - a_fit * base_b - b_fit) / sigma_b) ** 2)
+    )
+    chi2_unconstrained_bg = float(
+        np.sum(((y_f - a_fit * base_f - true_bg) / sigma_f) ** 2)
+        + np.sum(((y_b - a_fit * base_b - true_bg) / sigma_b) ** 2)
+    )
+    assert chi2_refit < chi2_unconstrained_bg
+
+    # Non-finite predictions or LinAlgError must raise without mutating state.
+    saved_amps = dict(state.amplitudes)
+    saved_bgs = dict(state.backgrounds)
+    bad_predictions = {1: np.full(n, np.nan), 2: base_b.copy()}
+    with pytest.raises(ValueError, match="failed to produce finite parameters"):
+        fit_zf_lf_nuisance(
+            state,
+            maxent_input,
+            config,
+            predictions=bad_predictions,
+            amplitude_floor=1.0e-6,
+            amplitude_cap=100.0,
+            min_positive=1.0e-15,
+        )
+    assert state.amplitudes == saved_amps
+    assert state.backgrounds == saved_bgs
+
+    def _raise_linalg(*_args, **_kwargs):
+        raise np.linalg.LinAlgError("SVD did not converge")
+
+    monkeypatch.setattr(np.linalg, "lstsq", _raise_linalg)
+    with pytest.raises(ValueError, match="failed to produce finite parameters"):
+        fit_zf_lf_nuisance(
+            state,
+            maxent_input,
+            config,
+            predictions=predictions,
+            amplitude_floor=1.0e-6,
+            amplitude_cap=100.0,
+            min_positive=1.0e-15,
+        )
+    assert state.amplitudes == saved_amps
+    assert state.backgrounds == saved_bgs
 
 
 @pytest.mark.parametrize("t0_bins", [(0, 0), (0, 2)], ids=["aligned", "non_aligned"])
