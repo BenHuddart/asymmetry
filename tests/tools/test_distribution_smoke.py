@@ -75,7 +75,12 @@ def test_supported_minimum_matches_required_enum_api() -> None:
 
 @pytest.mark.parametrize(
     ("platform", "specifier"),
-    [("darwin", "==6.12.1"), ("linux", ">=6.5,<6.11"), ("win32", ">=6.5,<6.11")],
+    [
+        ("darwin", "==6.12.1"),
+        ("linux", ">=6.5,<6.13"),
+        ("win32", ">=6.5,<6.11"),
+        ("freebsd14", ">=6.5,<6.11"),
+    ],
 )
 def test_gui_requirements_agree_with_install_constraints(platform: str, specifier: str) -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]

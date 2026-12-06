@@ -83,7 +83,11 @@ Optional dependencies
 
 Extras can be combined inside the quoted brackets. ``gui`` installs the interface
 only; choose the readers that your acquisitions need. On macOS, the GUI extra
-requires macOS 14 or later.
+requires macOS 14 or later. On Linux, the GUI extra selects PySide6 >= 6.5, < 6.13;
+resolving 6.12.1 depends on compatible manylinux wheels (PySide6 6.10+ Linux binary
+wheels require glibc 2.34+ on ``x86_64``, such as Ubuntu 22.04+, and glibc 2.39+ on
+``aarch64``, while older compatible ``x86_64`` systems resolve an earlier wheel in
+the range).
 
 .. list-table:: Installation extras
    :class: installation-extras
@@ -98,7 +102,7 @@ requires macOS 14 or later.
      - GUI, readers, headless plots, and GLE support
    * - ``gui``
      - Desktop interface
-     - PySide6 (6.12.1 on macOS) and Matplotlib
+     - PySide6 (6.12.1 on macOS; >= 6.5, < 6.13 on Linux) and Matplotlib
    * - ``agent``
      - Headless plots and HDF5 loading
      - Matplotlib and h5py
