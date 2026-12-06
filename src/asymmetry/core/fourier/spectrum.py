@@ -138,7 +138,7 @@ class GroupSpectrumConfig:
     #: Transverse field (Gauss) for muoniated-radical correlation spectra, used for
     #: the Breit–Rabi pairing; ``None`` resolves from the run's applied field.
     correlation_reference_field_gauss: float | None = None
-    #: ``CorrFn`` ratio-penalty order for the correlation spectrum.
+    #: Ratio-penalty order for the muoniated-radical correlation spectrum.
     correlation_order: int = DEFAULT_CORR_ORDER
 
     def to_dict(self) -> dict:

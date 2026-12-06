@@ -37,13 +37,13 @@ from asymmetry.core.fitting.parameter_models import (
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 
-#: K(θ) basis models eligible for the joint fit (angle-scoped, Phase 5/6).
+#: Angle-scoped K(θ) basis models eligible for the joint assignment fit.
 ANGULAR_MODELS: tuple[str, ...] = ("KnightAnisotropy", "AngularCos2", "AngularFourier2")
 
 
 @dataclass
 class AngularAssignmentAlternative:
-    """A near-degenerate runner-up assignment kept for discrimination (§3.3).
+    """A near-degenerate runner-up assignment kept for model discrimination.
 
     Carries the competing per-point ``assignment`` (distinct from the winner's),
     its converged per-curve ``curves`` (canonicalised like the winner), the
@@ -173,7 +173,7 @@ def _crossing_swap_seeds(
     continuity seeds cannot escape. Toggling the involved pair past a crossing
     converts the envelope labelling into the continued-through-crossing labelling;
     the lowest-χ² seed (selected by the caller) recovers the physical curves.
-    Reuses :func:`component_tracking.detect_crossings` (Phase 3b).
+    Reuses :func:`component_tracking.detect_crossings`.
     """
     n_points, n_components = values.shape
     order = np.argsort(angles, kind="stable")

@@ -71,11 +71,35 @@ _TF_MODELS = {
 
 @dataclass(frozen=True)
 class TFCalibrationRequest:
-    """Intent applied to the supplied acquisition's existing grouping/corrections.
+    """Calibration request applied to an acquisition's grouping and corrections.
 
     ``period=None`` uses the supplied run; an explicit selector delegates to
-    ``select_period``. Parameter overrides use the existing count-model names.
-    The amplitude is percent, frequency MHz, phase radians and rate inverse µs.
+    ``select_period``. Parameter overrides use the existing count-model names:
+    ``A0`` in ``%``, ``frequency`` in MHz, ``phase`` in rad, ``Lambda``/``sigma``
+    in μs⁻¹, and ``alpha``/``beta``/``stretch`` dimensionless.
+
+    Parameters
+    ----------
+    forward_group, backward_group : int
+        Two distinct detector-group IDs from ``run.grouping["groups"]``.
+    fit_beta : bool, optional
+        If ``True``, fit intrinsic-asymmetry balance β jointly with α; if
+        ``False`` (default), fix β = 1.
+    period : int, str, or None, optional
+        Optional period selector passed to ``select_period``.
+    t_min, t_max : float or None, optional
+        Optional inclusive fit time bounds in μs.
+    exclude : tuple of (float, float) or None, optional
+        Optional excluded time interval ``(start_us, end_us)`` in μs.
+    frequency_mhz : float or None, optional
+        Optional precession-frequency seed in MHz (defaults to the Larmor
+        frequency from the recorded magnetic field).
+    parameters : tuple of CountFitParameter, optional
+        Optional per-parameter overrides (seed, bounds, fixed flag).
+    pulse_separation_us : float or None, optional
+        Optional double-pulse separation in μs for pulsed-source response.
+    minos : bool, optional
+        Whether to compute asymmetric MINOS uncertainties.
     """
 
     forward_group: int
@@ -103,14 +127,37 @@ class TFCalibrationRequest:
 
 @dataclass(frozen=True)
 class TFCalibrationResult:
-    """Complete fit and a separate calibration verdict; errors are conditional.
+    """Complete TF calibration fit and separate calibration verdict.
 
-    Successful minimisation can have unavailable/unreliable covariance. Free
-    beta also requires the existing resolved-precession/error safeguards; fixed
-    beta does not acquire those beta-identifiability gates or a fitted error.
-    HESSE standard errors and optional MINOS offsets are separate summaries,
+    Successful minimisation can have unavailable or unreliable covariance. Free
+    β also requires resolved-precession and finite-error safeguards; fixed β
+    does not acquire those β-identifiability gates or a fitted error. HESSE
+    standard errors and optional MINOS offsets are separate summaries,
     conditional on fixed response, timing, weights, and this envelope. Neither
     includes envelope-selection uncertainty or guarantees interval coverage.
+
+    Parameters
+    ----------
+    request : TFCalibrationRequest
+        Input calibration request.
+    fit : JointCountFit
+        Underlying joint forward/backward count-domain fit solution.
+    source_run_number : int
+        Run number of the calibrated single acquisition.
+    period_number : int or None
+        1-based period number if a period was selected, else ``None``.
+    source_file : str
+        Source file path of the calibrated run.
+    ok : bool
+        ``True`` only when the fit succeeded and passed all calibration gates.
+    message : str
+        Fit or rejection diagnostic message.
+    envelope : TFEnvelope
+        Fitted damping envelope family.
+    content_identity : ContentIdentity or None
+        Observed source-content digest, when available.
+    excluded_indices : tuple of int or None
+        0-based authored excluded detector indices.
     """
 
     request: TFCalibrationRequest
@@ -434,12 +481,33 @@ def fit_tf_calibration(
     envelope: TFEnvelope = TFEnvelope.EXPONENTIAL,
     cancel_callback: Callable[[], bool] | None = None,
 ) -> TFCalibrationResult:
-    """Fit one explicit envelope (exponential/common-phase by default).
+    """Fit one explicit TF calibration envelope (exponential/common-phase by default).
 
-    Applied deadtime uses retained-variance weighted counts; off/skipped correction
-    uses raw Poisson deviance. Input limitations raise FitInputError/ValueError;
-    numerical failures retain the fit with ok=False. Cancellation raises
-    FitCancelledError. This single-model operation does not select an envelope.
+    Applied deadtime uses retained-variance Gaussian weighted counts; off or
+    skipped deadtime uses raw Poisson deviance. Input limitations raise
+    ``FitInputError`` or ``ValueError``; numerical failures retain the fit
+    with ``ok=False``. Cancellation raises
+    :class:`~asymmetry.core.fitting.engine.FitCancelledError`. This
+    single-model operation does not select an envelope.
+
+    Parameters
+    ----------
+    dataset : MuonDataset
+        Dataset carrying a single-acquisition :class:`~asymmetry.core.data.dataset.Run`
+        with raw detector histograms (counts per bin).
+    request : TFCalibrationRequest
+        Grouping pair, fit window (μs), optional frequency seed (MHz), and
+        parameter overrides.
+    envelope : TFEnvelope, optional
+        Damping envelope family to fit (defaults to ``TFEnvelope.EXPONENTIAL``).
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    TFCalibrationResult
+        Joint count-domain calibration result containing dimensionless ``alpha``
+        and ``beta``, conditional 1σ errors, and calibration verdict ``ok``.
     """
     envelope = TFEnvelope(envelope)
     dataset, groups, objective = _prepare_tf_counts(dataset, request, cancel_callback)
@@ -449,16 +517,27 @@ def fit_tf_calibration(
 
 @dataclass(frozen=True)
 class TFCalibrationSelection:
-    """All four candidate fits and their separate calibration/covariance states.
+    """All four candidate TF envelope fits and their calibration states.
 
-    The recommendation uses minimum summed cost among usable candidates. Errors
-    are conditional on each envelope and exclude model-selection uncertainty.
+    :attr:`selected` picks the usable candidate with the minimum **unpenalised**
+    summed fit statistic (Poisson deviance or weighted χ², with no AIC/BIC
+    parameter-count penalty); exact ties follow :class:`TFEnvelope` declaration
+    order. Because the cost is unpenalised, a nested richer envelope with extra
+    damping parameters can match or lower the statistic purely from added
+    degrees of freedom. Uncertainties are conditional on each envelope and
+    exclude model-selection uncertainty.
+
+    Parameters
+    ----------
+    candidates : tuple of TFCalibrationResult
+        All four candidate results in :class:`TFEnvelope` order.
     """
 
     candidates: tuple[TFCalibrationResult, ...]
 
     @property
     def selected(self) -> TFCalibrationResult | None:
+        """Usable candidate with minimum unpenalised summed fit statistic, or ``None``."""
         return min(
             (
                 candidate
@@ -477,15 +556,40 @@ def select_tf_calibration(
     envelope_parameters: Mapping[TFEnvelope, tuple[CountFitParameter, ...]] | None = None,
     cancel_callback: Callable[[], bool] | None = None,
 ) -> TFCalibrationSelection:
-    """Compare four envelopes on one prepared F/B count pair.
+    """Compare all four TF envelopes on one prepared forward/backward count pair.
 
     Request overrides constrain common parameters in every candidate. Damping
-    overrides belong in ``envelope_parameters``: Lambda for exponential,
-    sigma for Gaussian, Lambda and stretch for stretched; none for undamped.
-    All constraints are validated before fitting. Exact ties follow TFEnvelope
-    order. A failed fit retains its result/message and does not remove other
-    candidates; no usable candidate gives ``selected=None``. Cancellation raises
-    FitCancelledError, including between candidates, and returns no partial set.
+    overrides belong in ``envelope_parameters``: ``Lambda`` (μs⁻¹) for
+    exponential, ``sigma`` (μs⁻¹) for Gaussian, ``Lambda`` (μs⁻¹) and
+    ``stretch`` (dimensionless) for stretched, and none for undamped. All
+    constraints are validated before fitting.
+
+    :attr:`TFCalibrationSelection.selected` chooses the usable candidate with the
+    lowest **unpenalised** summed fit cost (no AIC/BIC complexity penalty),
+    breaking exact ties by :class:`TFEnvelope` order. A failed fit retains its
+    result and message without removing other candidates; if none is usable,
+    ``selected`` is ``None``. Cancellation raises
+    :class:`~asymmetry.core.fitting.engine.FitCancelledError`
+    and returns no partial set.
+
+    Parameters
+    ----------
+    dataset : MuonDataset
+        Dataset carrying a single-acquisition :class:`~asymmetry.core.data.dataset.Run`
+        with raw detector histograms (counts per bin).
+    request : TFCalibrationRequest
+        Shared group pair, time window (μs), optional frequency seed (MHz), and
+        common parameter overrides.
+    envelope_parameters : Mapping of TFEnvelope to tuple of CountFitParameter, optional
+        Per-envelope damping parameter overrides.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+
+    Returns
+    -------
+    TFCalibrationSelection
+        All four candidate :class:`TFCalibrationResult` objects and the
+        unpenalised-cost winner via :attr:`~TFCalibrationSelection.selected`.
     """
     specific = envelope_parameters or {}
     if set(specific) - set(TFEnvelope):

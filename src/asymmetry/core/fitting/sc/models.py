@@ -2,9 +2,10 @@ r"""Superconducting sigma(T) models for TF-muSR penetration-depth analysis.
 
 This module provides two layers:
 
-- ``rho_*`` functions for normalized superfluid density :math:`\rho_s(T)`.
+- ``rho_*`` functions for normalised superfluid density :math:`\rho_s(T)`
+  (dimensionless, shape matching input temperature ``T`` in K).
 - ``sc_*`` functions that map :math:`\rho_s(T)` to measured Gaussian rate
-  :math:`\sigma(T)`.
+  :math:`\sigma(T)` in μs⁻¹.
 
 Conventions
 -----------
@@ -124,19 +125,20 @@ def rho_s_wave(
 
     Parameters
     ----------
-    T
-        Temperature in K.
-    Tc
+    T : array_like or float
+        Temperature in K (scalar or array of shape ``(N,)``).
+    Tc : float
         Critical temperature in K.
-    gap_ratio
+    gap_ratio : float, optional
         Dimensionless ratio :math:`\Delta_0/(k_B T_c)`.
-    gap_mev
+    gap_mev : float or None, optional
         Optional :math:`\Delta_0` in meV. Overrides ``gap_ratio`` when given.
 
     Returns
     -------
     numpy.ndarray
-        Normalized superfluid density :math:`\rho_s(T)`.
+        Dimensionless normalised superfluid density :math:`\rho_s(T)` with the
+        same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -158,8 +160,24 @@ def rho_d_wave(
 
     This model has line nodes and therefore stronger low-temperature variation
     than isotropic s-wave, typically close to linear-in-T in clean limits [1].
-    The reduced gap amplitude uses the generalized weak-coupling form with the
+    The reduced gap amplitude uses the generalised weak-coupling form with the
     d-wave shape factor :math:`a=4/3`.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)` (defaults to ``2.14``).
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -187,9 +205,29 @@ def rho_anisotropic_s_cos4(
 
     ``a_anis`` controls anisotropy. For ``abs(a_anis) < 1`` the gap remains
     nodeless; accidental nodes may appear when ``abs(a_anis) >= 1``.
-    If ``shape_factor_a > 0``, use the generalized weak-coupling reduced-gap
+    If ``shape_factor_a > 0``, use the generalised weak-coupling reduced-gap
     law with that value; otherwise fall back to the Carrington-Manzano
     interpolation.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)`.
+    a_anis : float, optional
+        Dimensionless gap-anisotropy amplitude ``a``.
+    shape_factor_a : float, optional
+        Dimensionless weak-coupling shape factor (``<= 0`` uses Carrington-Manzano).
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -223,6 +261,24 @@ def rho_nonmonotonic_d(
     :math:`\cos(2\phi)` d-wave is insufficient [1]. The temperature-dependent
     gap amplitude uses the same d-wave weak-coupling shape factor
     :math:`a=4/3` as :func:`rho_d_wave`.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)`.
+    beta_nm : float, optional
+        Dimensionless weight :math:`\beta` on :math:`\cos(2\phi)`.
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -248,9 +304,27 @@ def rho_p_wave_axial(
 ) -> ArrayLikeFloat:
     r"""Return :math:`\rho_s(T)` for 2D axial p-wave, :math:`g(\phi)=\cos\phi`.
 
-    If ``shape_factor_a > 0``, use the generalized weak-coupling reduced-gap
+    If ``shape_factor_a > 0``, use the generalised weak-coupling reduced-gap
     law with that value; otherwise fall back to the Carrington-Manzano
     interpolation.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)`.
+    shape_factor_a : float, optional
+        Dimensionless weak-coupling shape factor (``<= 0`` uses Carrington-Manzano).
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -277,9 +351,27 @@ def rho_extended_s(
 
     Set ``signed=True`` to preserve sign of :math:`\cos(2\phi)`. The default
     uses magnitude because the quasiparticle excitation energy depends on
-    :math:`|\Delta|`. The reduced gap amplitude uses the generalized
+    :math:`|\Delta|`. The reduced gap amplitude uses the generalised
     weak-coupling form with :math:`a=4/3`, consistent with the
     :math:`\cos(2\phi)` basis tabulated in Ref. [1].
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)`.
+    signed : bool, optional
+        If ``True``, retain the sign of :math:`\cos(2\phi)`.
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -306,9 +398,27 @@ def rho_p_wave_polar_3d(
     r"""Return :math:`\rho_s(T)` for the spherical sin(theta) gap example.
 
     Uses :math:`g(\theta)=\sin\theta` with spherical angular averaging.
-    If ``shape_factor_a > 0``, use the generalized weak-coupling reduced-gap
+    If ``shape_factor_a > 0``, use the generalised weak-coupling reduced-gap
     law with that value; otherwise fall back to the Carrington-Manzano
     interpolation.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)`.
+    shape_factor_a : float, optional
+        Dimensionless weak-coupling shape factor (``<= 0`` uses Carrington-Manzano).
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -337,19 +447,24 @@ def rho_s_plus_g(
        g(\theta,\phi)=\frac{1-\sin^4\theta\cos(4\phi)}{2}.
 
     The default ``gap_ratio=2.77`` follows the weak-coupling tabulation used
-    in Ref. [1]. The reduced gap amplitude uses the generalized weak-coupling
+    in Ref. [1]. The reduced gap amplitude uses the generalised weak-coupling
     form with the s+g shape factor :math:`a=2`.
 
     Parameters
     ----------
-    T
-        Temperature in K.
-    Tc
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    Tc : float
         Critical temperature in K.
-    gap_ratio
+    gap_ratio : float, optional
         Dimensionless ratio :math:`\Delta_0/(k_B T_c)`.
-    gap_mev
+    gap_mev : float or None, optional
         Optional :math:`\Delta_0` in meV. Overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised :math:`\rho_s(T)` with the same shape as ``T``.
     """
     ratio = resolve_gap_ratio(tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return superfluid_density(
@@ -377,6 +492,26 @@ def sc_s_wave(
     .. math::
 
        \sigma(T) = \sigma_0\,\rho_s(T) + \sigma_{bg}
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    sigma_0 : float
+        Zero-temperature superconducting depolarisation rate in μs⁻¹.
+    Tc : float
+        Critical temperature in K.
+    gap_ratio : float, optional
+        Dimensionless :math:`\Delta_0/(k_B T_c)`.
+    sigma_bg : float, optional
+        Temperature-independent background rate in μs⁻¹.
+    gap_mev : float or None, optional
+        Optional :math:`\Delta_0` in meV; overrides ``gap_ratio`` when given.
+
+    Returns
+    -------
+    numpy.ndarray
+        Gaussian depolarisation rate :math:`\sigma(T)` in μs⁻¹, matching ``T``.
     """
     rho = rho_s_wave(T, Tc=Tc, gap_ratio=gap_ratio, gap_mev=gap_mev)
     return _sigma_additive(rho, sigma_0=sigma_0, sigma_bg=sigma_bg)
@@ -612,6 +747,16 @@ def brandt_field_factor(b: NDArray[np.float64] | list[float] | float) -> ArrayLi
     :math:`g(0)=1`. For :math:`b \ge 1` (at or above :math:`B_{c2}` there is no
     vortex lattice) the factor is clamped to ``0``; negative ``b`` is clamped to
     ``0`` so the ``sqrt`` stays real.
+
+    Parameters
+    ----------
+    b : array_like or float
+        Dimensionless reduced field :math:`B_0 / B_{c2}` (scalar or shape ``(N,)``).
+
+    Returns
+    -------
+    numpy.ndarray
+        Dimensionless normalised field factor :math:`g(b)` matching ``b``.
     """
     bb = np.asarray(b, dtype=float)
     b_clipped = np.clip(bb, 0.0, 1.0)
@@ -653,28 +798,29 @@ def brandt_field_width_sigma(
 
     Parameters
     ----------
-    B0
-        Applied transverse field in **gauss** (the field-scope x convention).
-    lambda_ab
+    B0 : array_like or float
+        Applied transverse field in **G** (scalar or shape ``(N,)``).
+    lambda_ab : float
         Positive magnetic penetration depth in **nm**. For ``powder=True`` this
         is the ab-plane depth :math:`\lambda_{ab}`. Positive infinity gives
-        zero vortex-lattice width. Missing or nonpositive depths give NaN.
-    Bc2
-        Upper critical field :math:`B_{c2}` in **tesla**.
-    sigma_bg
+        zero vortex-lattice width; non-positive depths give ``NaN``.
+    Bc2 : float
+        Upper critical field :math:`B_{c2}` in **T**.
+    sigma_bg : float, optional
         Optional field-independent (e.g. nuclear) second-moment width in
-        :math:`\mu s^{-1}`, added in quadrature
-        :math:`\sigma=\sqrt{\sigma_{VL}^2+\sigma_{bg}^2}` (Pratt et al.,
-        PRB 79, 052508 (2009), Eq. (2)). Default ``0``.
-    powder
-        When ``True`` apply the polycrystalline ab-plane average, replacing
+        μs⁻¹, added in quadrature
+        :math:`\sigma=\sqrt{\sigma_{VL}^2+\sigma_{bg}^2}` (Pratt *et al.*,
+        Phys. Rev. B **79**, 052508 (2009), Eq. (2)). Defaults to ``0.0``.
+    powder : bool, optional
+        When ``True``, apply the polycrystalline ab-plane average, replacing
         :math:`\lambda_{ab}` by :math:`3^{1/4}\lambda_{ab}` so the line width is
         the single-crystal value divided by :math:`\sqrt{3}` (Pratt Eq. (3)).
 
     Returns
     -------
     numpy.ndarray
-        Second-moment :math:`\sigma(B_0)` in :math:`\mu s^{-1}`, for exp(-sigma^2*t^2/2).
+        Second-moment width :math:`\sigma(B_0)` in μs⁻¹ (for
+        ``exp(-sigma^2*t^2/2)``), matching the shape of ``B0``.
 
     References
     ----------
@@ -715,7 +861,21 @@ def rho_to_lambda_inv_sq(
     *,
     lambda_0_nm: float,
 ) -> ArrayLikeFloat:
-    r"""Convert normalized :math:`\rho_s(T)` to :math:`\lambda^{-2}(T)` in nm^-2."""
+    r"""Convert normalised :math:`\rho_s(T)` to :math:`\lambda^{-2}(T)` in nm⁻².
+
+    Parameters
+    ----------
+    rho : array_like or float
+        Dimensionless superfluid density :math:`\rho_s(T)` (scalar or shape ``(N,)``).
+    lambda_0_nm : float
+        Zero-temperature penetration depth :math:`\lambda(0)` in nm.
+
+    Returns
+    -------
+    numpy.ndarray
+        Inverse squared penetration depth :math:`\lambda^{-2}(T)` in nm⁻²,
+        matching the shape of ``rho``.
+    """
     lam0 = max(float(lambda_0_nm), 1e-12)
     return np.asarray(np.asarray(rho, dtype=float) / (lam0 * lam0), dtype=float)
 
@@ -725,7 +885,21 @@ def rho_to_lambda(
     *,
     lambda_0_nm: float,
 ) -> ArrayLikeFloat:
-    r"""Convert normalized :math:`\rho_s(T)` to :math:`\lambda(T)` in nm."""
+    r"""Convert normalised :math:`\rho_s(T)` to :math:`\lambda(T)` in nm.
+
+    Parameters
+    ----------
+    rho : array_like or float
+        Dimensionless superfluid density :math:`\rho_s(T)` (scalar or shape ``(N,)``).
+    lambda_0_nm : float
+        Zero-temperature penetration depth :math:`\lambda(0)` in nm.
+
+    Returns
+    -------
+    numpy.ndarray
+        Penetration depth :math:`\lambda(T)` in nm (``inf`` where
+        ``rho <= 0``), matching the shape of ``rho``.
+    """
     lam0 = max(float(lambda_0_nm), 1e-12)
     rho_arr = np.asarray(rho, dtype=float)
     out = np.full_like(rho_arr, np.inf, dtype=float)
@@ -741,7 +915,24 @@ def lambda_inv_sq_from_model(
     lambda_0_nm: float,
     **kwargs: float,
 ) -> ArrayLikeFloat:
-    r"""Evaluate :math:`\lambda^{-2}(T)` from any ``rho_function`` callable."""
+    r"""Evaluate :math:`\lambda^{-2}(T)` in nm⁻² from any ``rho_function`` callable.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    rho_function : callable
+        Model callable returning dimensionless :math:`\rho_s(T)`.
+    lambda_0_nm : float
+        Zero-temperature penetration depth :math:`\lambda(0)` in nm.
+    **kwargs : float
+        Additional keyword arguments forwarded to ``rho_function``.
+
+    Returns
+    -------
+    numpy.ndarray
+        :math:`\lambda^{-2}(T)` in nm⁻², matching the shape of ``T``.
+    """
     _ = _as_temperature_array(T)
     rho = np.asarray(rho_function(T, **kwargs), dtype=float)
     return rho_to_lambda_inv_sq(rho, lambda_0_nm=lambda_0_nm)
@@ -754,7 +945,24 @@ def lambda_from_model(
     lambda_0_nm: float,
     **kwargs: float,
 ) -> ArrayLikeFloat:
-    r"""Evaluate :math:`\lambda(T)` from any ``rho_function`` callable."""
+    r"""Evaluate :math:`\lambda(T)` in nm from any ``rho_function`` callable.
+
+    Parameters
+    ----------
+    T : array_like or float
+        Temperature in K (scalar or shape ``(N,)``).
+    rho_function : callable
+        Model callable returning dimensionless :math:`\rho_s(T)`.
+    lambda_0_nm : float
+        Zero-temperature penetration depth :math:`\lambda(0)` in nm.
+    **kwargs : float
+        Additional keyword arguments forwarded to ``rho_function``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Penetration depth :math:`\lambda(T)` in nm, matching the shape of ``T``.
+    """
     _ = _as_temperature_array(T)
     rho = np.asarray(rho_function(T, **kwargs), dtype=float)
     return rho_to_lambda(rho, lambda_0_nm=lambda_0_nm)

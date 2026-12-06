@@ -20,7 +20,7 @@ The spectral density is a one-sided cosine transform:
 
 Two evaluation strategies are available:
 
-* A **fast, vectorized Filon transform** (the default): S(t) is sampled once on
+* A **fast, vectorised Filon transform** (the default): S(t) is sampled once on
   a shared log-spaced grid up to a finite ``t_max`` chosen from the diffusion
   rates, and J(omega) is evaluated for the *whole* omega vector at once. Within
   each grid segment S(t) is treated as piecewise linear and the oscillatory
@@ -38,7 +38,7 @@ Two evaluation strategies are available:
   environment variable ``ASYMMETRY_DIFFUSION_QUAD`` is set to a truthy value.
 
 A finite upper limit ``t_max`` is chosen adaptively from the diffusion rates to
-provide stable and reproducible behavior suitable for GUI fitting workflows.
+provide stable and reproducible behaviour suitable for GUI fitting workflows.
 """
 
 from __future__ import annotations

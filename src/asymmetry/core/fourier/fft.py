@@ -76,7 +76,21 @@ def finite_bin_mean_weights(
     signal: NDArray[np.float64],
     error: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
-    """Return normalized finite-bin weights, using 1/error where available."""
+    """Return normalised finite-bin weights (``1 / error`` where available).
+
+    Parameters
+    ----------
+    signal : numpy.ndarray
+        1D signal array of shape ``(N,)``.
+    error : numpy.ndarray or None, optional
+        Optional 1D 1σ uncertainty array of shape ``(N,)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D float64 weights of shape ``(N,)`` summing to ``1.0`` (or zeros if
+        no finite samples exist).
+    """
     values = np.asarray(signal, dtype=np.float64)
     finite = np.isfinite(values)
     weights = np.zeros_like(values)
@@ -104,11 +118,7 @@ def _subtract_average_signal(
     signal: NDArray[np.float64],
     error: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
-    """Return ``signal`` with its WiMDA-style average removed.
-
-    WiMDA subtracts an error-weighted average before filtering and FFT (see
-    :func:`_weighted_average_signal`).
-    """
+    """Subtract the finite-bin error-weighted mean from ``signal``."""
     values = np.asarray(signal, dtype=np.float64).copy()
     finite_mask = np.isfinite(values)
     if not np.any(finite_mask):
@@ -117,10 +127,7 @@ def _subtract_average_signal(
     return values
 
 
-#: Highest polynomial order :func:`_detrend_baseline` will fit. A baseline
-#: removal is meant to take out a *trend* the oscillation rides on; past cubic a
-#: polynomial starts fitting the oscillation itself and quietly deletes the line
-#: the transform exists to find, so the cap is enforced rather than advised.
+# Cap polynomial detrending at cubic; higher orders absorb the oscillation itself.
 _MAX_DETREND_ORDER = 3
 
 
@@ -132,15 +139,7 @@ def _detrend_baseline(
     *,
     caller: str,
 ) -> NDArray[np.float64]:
-    """Return the baseline ``detrend`` asks to be subtracted from *signal*.
-
-    An ``int`` fits an error-weighted least-squares polynomial of that order
-    (weights ``1/σ``, so the fit minimises ``Σ (residual/σ)²`` — the standard
-    least-squares weighting, *not* the ``1/σ`` WiMDA average weighting of
-    :func:`_weighted_average_signal`) and returns it evaluated on *time*. A
-    callable is invoked as ``f(time)`` and its return used as-is, letting a
-    caller subtract a slow model they fitted elsewhere.
-    """
+    """Evaluate a polynomial (order ``0..3``, ``1/σ²`` weighted) or callable baseline."""
     times = np.asarray(time, dtype=np.float64)
     if callable(detrend):
         baseline = np.asarray(detrend(times), dtype=np.float64)
@@ -191,14 +190,7 @@ def _resolve_baseline_removal(
     *,
     caller: str,
 ) -> bool:
-    """Return whether the WiMDA average subtraction runs, rejecting ambiguity.
-
-    ``subtract_average_signal`` defaults to ``None`` meaning "the historical
-    ``True``, unless ``detrend`` takes over". A fitted baseline subsumes the
-    mean, so the two are alternatives, and asking for both explicitly is
-    ambiguous (a callable baseline need not be mean-free) — that combination
-    raises rather than being guessed at.
-    """
+    """Resolve whether average subtraction runs; reject ``detrend`` + ``subtract_average_signal=True``."""
     if detrend is None:
         return True if subtract_average_signal is None else bool(subtract_average_signal)
     if subtract_average_signal:
@@ -248,11 +240,7 @@ def _validated_fft_arrays(
     *,
     caller: str,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64] | None]:
-    """Coerce a raw triple to float64, retaining omitted errors as None.
-
-    Validate lengths, finite values and signal/error shapes. Time geometry is
-    checked by the shared preprocessing boundary after the selected crop.
-    """
+    """Coerce ``(time, asymmetry, error)`` to finite 1D float64 arrays of equal length."""
     coerced: dict[str, NDArray[np.float64]] = {}
     named: list[tuple[str, object]] = [("time", time), ("asymmetry", asymmetry)]
     if error is not None:
@@ -294,12 +282,7 @@ def _warn_on_early_signal_suppression(
     *,
     window: str,
 ) -> None:
-    """Warn when a taper deletes statistically resolved early-time signal.
-
-    Symmetric tapers vanish at t=0 and can erase a heavily damped oscillation.
-    The shared loss estimator compares power above the noise expectation,
-    including removal of a slow baseline; the warning leaves the spectrum intact.
-    """
+    """Emit :class:`ApodisationEarlySignalWarning` if a taper erases early signal."""
     loss = early_signal_apodisation_loss(time, signal, weights, error)
     if loss is None or not loss.triggered:
         return
@@ -568,11 +551,7 @@ def _prepare_fft_arrays(
     fractional: bool,
     detrend: int | Callable[[NDArray[np.float64]], NDArray[np.float64]] | None,
 ) -> PreparedFFTSignal:
-    """Validate, crop and preprocess a bare triple on behalf of *caller*.
-
-    Shared by every array front door so they report the same guard messages
-    under their own names.
-    """
+    """Validate, crop, and preprocess a bare triple under *caller*'s name."""
     time_arr, asym_arr, err_arr = _validated_fft_arrays(time, asymmetry, error, caller=caller)
     return _prepare_fft_core(
         time_arr,
@@ -610,74 +589,66 @@ def fft_complex_asymmetry(
 
     Parameters
     ----------
-    dataset
-        The time-domain data.
-    window
-        Apodization window name (``"none"``, ``"gaussian"``, ``"hann"``,
-        ``"cosine"``, ``"lorentzian"``). ``"gaussian"``/``"lorentzian"`` are the
-        WiMDA *filters* — weight-1 at ``t = 0``, decaying with
-        ``filter_time_constant_us`` — while ``"hann"``/``"cosine"`` are
-        **symmetric tapers**, zero at the record's ends. A taper is for
-        late-time / narrow-line work and DELETES early-time signal: a heavily
-        damped oscillation (lifetime ≪ record length) can vanish entirely under
-        Hann while being many-sigma with ``"none"`` and a crop, or with the
-        exponential filter at ``filter_time_constant_us ≈ 1/λ`` (the matched
-        apodisation for a Lorentzian line). This path warns when it detects
-        that case — see
-        :class:`~asymmetry.core.fourier.apodisation.ApodisationEarlySignalWarning`.
-    padding_factor
-        Zero-pad the signal to ``padding_factor × N``.
-    t_min, t_max
-        Restrict the time range before transforming.
-    phase_degrees
-        Manual phase correction in degrees. A positive value applies the usual
-        phase-correction rotation ``exp(-i * phi)`` to the complex spectrum.
-    t0_offset_us
-        Additional WiMDA-style time-zero offset in microseconds. This applies a
-        frequency-dependent phase term ``exp(-i * 2π f t0)`` after the FFT.
-    subtract_average_signal
-        When true, subtract the WiMDA-style pre-FFT average signal before any
-        window is applied. Defaults to ``None``, which means ``True`` unless
-        ``detrend`` takes the baseline removal over.
-    filter_start_us
-        WiMDA-style filter start time in microseconds for ``"gaussian"`` and
-        ``"lorentzian"`` FFT filtering.
-    filter_time_constant_us
-        WiMDA-style filter time constant in microseconds for ``"gaussian"`` and
-        ``"lorentzian"`` FFT filtering.
-    fractional
-        When true, put the signal on a fractional-asymmetry footing by dividing
-        it (and its error) by the error-weighted baseline before averaging and
-        the FFT (see :func:`prepare_fft_time_signal`).
-    amplitude_calibration
-        When true, multiply the complex spectrum by the coherent-gain / percent
-        factor ``100 · 2 / Σw`` (``Σw`` the apodisation coherent gain over the
-        unpadded samples). This targets ``100·A`` for a resolved isolated
-        undamped fractional cosine away from DC/Nyquist, with negligible
-        opposite-frequency leakage and a known level. Off-grid peaks, damping,
-        finite-window level estimates, and padding can change sampled maxima.
-    diagnostics
-        Optional mutable dict; when supplied it is populated with the
-        ``window_sum``, ``fractional_baseline``, ``fractional_applied`` and
-        ``amplitude_calibrated`` used, so callers can stamp provenance/guard
-        notes without a second pass.
-    detrend
-        Baseline removal for a signal that relaxes across the record:
-        ``None``, an integer polynomial order (``0``–``3``, fitted
-        error-weighted), or a callable ``f(time) -> baseline``. Applied
-        *instead of* ``subtract_average_signal`` — see "Baseline removal" in
-        :func:`prepare_fft_time_signal`.
+    dataset : MuonDataset
+        Time-domain dataset with ``time`` in μs and ``asymmetry``/``error`` in ``%``.
+    window : str, optional
+        Apodisation window name (``"none"``, ``"gaussian"``, ``"lorentzian"``,
+        ``"hann"``, ``"cosine"``). ``"gaussian"`` and ``"lorentzian"`` are
+        WiMDA filters (weight 1 at ``t = 0``, decaying with
+        ``filter_time_constant_us``); ``"hann"`` and ``"cosine"`` are symmetric
+        tapers (zero at both ends, emitting
+        :class:`~asymmetry.core.fourier.apodisation.ApodisationEarlySignalWarning`
+        when they erase a front-loaded signal).
+    padding_factor : int, optional
+        Zero-pad length multiplier (transform length
+        ``max(padding_factor, 1) * N``, where ``N`` is the number of retained
+        samples after cropping).
+    t_min, t_max : float or None, optional
+        Inclusive time crop bounds in μs before transforming.
+    phase_degrees : float, optional
+        Manual phase correction in degrees (``°``); applies ``exp(-i φ)``.
+    t0_offset_us : float, optional
+        Additional time-zero offset in μs; applies ``exp(-i 2π f t0)``.
+    subtract_average_signal : bool or None, optional
+        Subtract error-weighted mean before windowing. Defaults to ``None``
+        (``True`` unless ``detrend`` is supplied).
+    filter_start_us : float, optional
+        Filter start time in μs for ``"gaussian"`` and ``"lorentzian"`` modes.
+    filter_time_constant_us : float, optional
+        Filter time constant in μs for ``"gaussian"`` and ``"lorentzian"`` modes.
+    fractional : bool, optional
+        If ``True``, divide signal and error by the error-weighted mean before
+        averaging and FFT (see :func:`prepare_fft_time_signal`).
+    amplitude_calibration : bool, optional
+        If ``True``, multiply the complex spectrum by ``100 · 2 / Σw``
+        (``Σw`` the unpadded window sum). Targets a sampled peak height of
+        ``100·A`` (``%``) for a resolved, isolated undamped fractional line
+        away from DC and Nyquist, assuming the input is already fractional or
+        was normalised via ``fractional=True``; off-grid peaks, damping,
+        finite-window level estimates, and padding can alter sampled maxima.
+    diagnostics : dict or None, optional
+        Optional mutable dict populated with ``window_sum``,
+        ``fractional_baseline``, ``fractional_applied``, and
+        ``amplitude_calibrated``.
+    detrend : int, callable, or None, optional
+        Optional polynomial order (``0``–``3``) or ``f(time) -> baseline``
+        callable applied instead of ``subtract_average_signal``.
 
     Returns
     -------
-    frequencies, spectrum
-        Frequency axis (MHz) and the complex, optionally phase-rotated spectrum.
+    frequencies : numpy.ndarray
+        1D float64 frequency axis of shape ``(M,)`` in MHz, where
+        ``M = max(padding_factor, 1) * N // 2 + 1`` and ``N`` is the number of
+        retained samples after cropping.
+    spectrum : numpy.ndarray
+        1D complex128 phase-rotated spectrum of shape ``(M,)``.
 
     Raises
     ------
     ValueError
-        If the cropped time grid has fewer than two samples, is not finite
-        and increasing, or deviates from uniform sampling by more than 1e-6 intervals.
+        If the cropped time grid has fewer than two samples, is non-finite or
+        non-increasing, or deviates from uniform spacing by more than ``1e-6``
+        intervals.
     """
     prepared = prepare_fft_time_signal(
         dataset,
@@ -873,63 +844,52 @@ def fft_asymmetry(
     amplitude_calibration: bool = False,
     detrend: int | Callable[[NDArray[np.float64]], NDArray[np.float64]] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Compute the FFT of the asymmetry signal.
+    """Compute the real and magnitude FFT spectra of a time-domain dataset.
+
+    Applies the same preprocessing, apodisation, zero-padding, phase rotation
+    (``°``), and ``t0_offset_us`` (μs) shift as :func:`fft_complex_asymmetry`,
+    returning the real part and magnitude channels.
 
     Parameters
     ----------
-    dataset
-        The time-domain data.
-    window
-        Apodization window name (``"none"``, ``"gaussian"``, ``"hann"``,
-        ``"cosine"``, ``"lorentzian"``). ``"gaussian"``/``"lorentzian"`` are the
-        WiMDA *filters* — weight-1 at ``t = 0``, decaying with
-        ``filter_time_constant_us`` — while ``"hann"``/``"cosine"`` are
-        **symmetric tapers**, zero at the record's ends. A taper is for
-        late-time / narrow-line work and DELETES early-time signal: a heavily
-        damped oscillation (lifetime ≪ record length) can vanish entirely under
-        Hann while being many-sigma with ``"none"`` and a crop, or with the
-        exponential filter at ``filter_time_constant_us ≈ 1/λ`` (the matched
-        apodisation for a Lorentzian line). This path warns when it detects
-        that case — see
-        :class:`~asymmetry.core.fourier.apodisation.ApodisationEarlySignalWarning`.
-    padding_factor
-        Zero-pad the signal to ``padding_factor × N``.
-    t_min, t_max
-        Restrict the time range before transforming.
-    phase_degrees
-        Manual phase correction in degrees applied to the complex spectrum
-        before the real and magnitude outputs are derived.
-    t0_offset_us
-        Additional WiMDA-style time-zero offset in microseconds. This adds the
-        frequency-dependent phase term before the real and magnitude outputs are
-        derived.
-    subtract_average_signal
-        When true, subtract the WiMDA-style pre-FFT average signal before any
-        window is applied. Defaults to ``None``, which means ``True`` unless
-        ``detrend`` takes the baseline removal over.
-    filter_start_us
-        WiMDA-style filter start time in microseconds for ``"gaussian"`` and
-        ``"lorentzian"`` FFT filtering.
-    filter_time_constant_us
-        WiMDA-style filter time constant in microseconds for ``"gaussian"`` and
-        ``"lorentzian"`` FFT filtering.
-    detrend
-        Baseline removal for a signal that relaxes across the record:
-        ``None``, an integer polynomial order (``0``–``3``, fitted
-        error-weighted), or a callable ``f(time) -> baseline``. Applied
-        *instead of* ``subtract_average_signal`` — see "Baseline removal" in
-        :func:`prepare_fft_time_signal`.
+    dataset : MuonDataset
+        Time-domain dataset with ``time`` in μs and ``asymmetry``/``error`` in ``%``.
+    window : str, optional
+        Apodisation window name (see :func:`fft_complex_asymmetry`).
+    padding_factor : int, optional
+        Zero-pad length multiplier (transform length
+        ``max(padding_factor, 1) * N``, where ``N`` is the number of retained
+        samples after cropping).
+    t_min, t_max : float or None, optional
+        Inclusive time crop bounds in μs.
+    phase_degrees : float, optional
+        Manual phase correction in degrees (``°``).
+    t0_offset_us : float, optional
+        Time-zero phase offset in μs.
+    subtract_average_signal : bool or None, optional
+        Subtract error-weighted mean before windowing (``None`` → ``True``
+        unless ``detrend`` is given).
+    filter_start_us, filter_time_constant_us : float, optional
+        Filter start time and decay constant in μs for ``"gaussian"`` /
+        ``"lorentzian"`` modes.
+    fractional : bool, optional
+        Divide by error-weighted baseline before FFT.
+    amplitude_calibration : bool, optional
+        Apply ``100 · 2 / Σw`` coherent-gain scaling (see
+        :func:`fft_complex_asymmetry` for fractional-input and peak-height
+        assumptions).
+    detrend : int, callable, or None, optional
+        Polynomial order (``0``–``3``) or ``f(time) -> baseline`` callable.
 
     Returns
     -------
-    frequencies, real_part, magnitude
-        Frequency axis (MHz) and the real and magnitude spectra.
-
-    Raises
-    ------
-    ValueError
-        If the cropped time grid has fewer than two samples, is not finite
-        and increasing, or deviates from uniform sampling by more than 1e-6 intervals.
+    frequencies : numpy.ndarray
+        1D float64 frequency axis of shape ``(M,)`` in MHz
+        (``M = max(padding_factor, 1) * N // 2 + 1`` for ``N`` retained samples).
+    real_part : numpy.ndarray
+        1D float64 real spectral channel of shape ``(M,)``.
+    magnitude : numpy.ndarray
+        1D float64 magnitude spectral channel of shape ``(M,)``.
     """
     freqs, spectrum = fft_complex_asymmetry(
         dataset,
@@ -1031,21 +991,26 @@ def estimate_fft_phase(
     min_frequency: float = 0.0,
     max_frequency: float | None = None,
 ) -> float:
-    """Estimate the phase, in degrees, that best projects a spectrum onto the real axis.
+    """Estimate the phase, in degrees (``°``), that best projects a spectrum onto the real axis.
 
     Parameters
     ----------
-    freqs
-        Frequency axis in MHz.
-    spectrum
-        Complex FFT spectrum.
-    method
-        ``"peak"`` uses the dominant non-zero frequency bin. ``"average"`` uses a
-        power-weighted circular mean across the selected spectrum.
-    min_frequency
-        Ignore bins below this frequency threshold when estimating the phase.
-    max_frequency
-        Ignore bins above this frequency threshold when estimating the phase.
+    freqs : array_like
+        1D frequency axis of shape ``(M,)`` in MHz.
+    spectrum : array_like
+        1D complex FFT spectrum of shape ``(M,)``.
+    method : str, optional
+        ``"peak"`` (dominant bin above ``min_frequency``) or ``"average"``
+        (power-weighted circular mean).
+    min_frequency : float, optional
+        Exclusive lower frequency bound in MHz (defaults to ``0.0``).
+    max_frequency : float or None, optional
+        Optional inclusive upper frequency bound in MHz.
+
+    Returns
+    -------
+    float
+        Estimated phase angle in degrees wrapped to ``(-180, 180]``.
     """
     frequencies = np.asarray(freqs, dtype=float)
     values = np.asarray(spectrum, dtype=np.complex128)
@@ -1110,12 +1075,17 @@ def exclude_frequency_ranges(
 
     Parameters
     ----------
-    freqs
-        Frequency axis in MHz.
-    values
-        Real-valued Fourier display channel to be filtered.
-    exclusion_ranges
-        Iterable of ``(center_mhz, half_width_mhz)`` pairs.
+    freqs : array_like
+        1D frequency axis of shape ``(M,)`` in MHz.
+    values : array_like
+        1D real-valued Fourier display channel of shape ``(M,)``.
+    exclusion_ranges : sequence of tuple of (float, float)
+        Pairs ``(centre_mhz, half_width_mhz)`` in MHz.
+
+    Returns
+    -------
+    numpy.ndarray
+        1D float64 array of shape ``(M,)`` with excluded bins set to ``0.0``.
     """
     frequencies = np.asarray(freqs, dtype=float)
     filtered = np.asarray(values, dtype=float).copy()
@@ -1137,12 +1107,22 @@ def average_fourier_display_values(
     *,
     estimate_error: bool = False,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Average real-valued Fourier display channels across groups.
+    """Average real-valued Fourier display channels across detector groups.
 
-    When ``estimate_error`` is true, the returned error follows the same
-    WiMDA-style grouped-average estimate used for averaged FFT spectra,
-    computed from the per-bin second moment and mean across the selected
-    groups.
+    Parameters
+    ----------
+    display_channels : sequence of numpy.ndarray
+        Sequence of ``G`` 1D float64 display arrays, each of shape ``(M,)``.
+    estimate_error : bool, optional
+        If ``True``, estimate per-bin uncertainty from the across-group spread.
+
+    Returns
+    -------
+    averaged : numpy.ndarray
+        1D float64 mean spectrum of shape ``(M,)``.
+    error : numpy.ndarray
+        1D float64 uncertainty array of shape ``(M,)`` (zeros when
+        ``estimate_error=False`` or ``G <= 1``).
     """
     if not display_channels:
         return np.zeros(0, dtype=np.float64), np.zeros(0, dtype=np.float64)

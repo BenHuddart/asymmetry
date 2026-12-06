@@ -66,23 +66,27 @@ def compute_asymmetry(
 
     Parameters
     ----------
-    forward, backward
-        Counts in the forward and backward detector groups (same length).
-    alpha
-        Count-rate balance parameter (α).
-    beta
-        Intrinsic-asymmetry balance parameter (:math:`\beta = A_{0,B}/A_{0,F}`);
-        the default 1.0 is the standard formula.
+    forward, backward : array_like
+        1D arrays of shape ``(N,)`` with counts in the forward and backward
+        detector groups (counts per bin).
+    alpha : float, optional
+        Dimensionless count-rate balance parameter (α, defaults to ``1.0``).
+    beta : float, optional
+        Dimensionless intrinsic-asymmetry balance parameter
+        (:math:`\beta = A_{0,B}/A_{0,F}`, defaults to ``1.0``).
 
     Returns
     -------
-    tuple of numpy.ndarray
-        **As a fraction**, with the error on the same scale —
-        *not* percent. Arrays of the same length as the inputs. Scale by 100 (or
-        :func:`asymmetry.core.transform.units.to_percent`) before handing these to
-        anything percent-scale: a
-        :class:`~asymmetry.core.data.dataset.MuonDataset`, a fit model's ``A0``,
+    asymmetry : numpy.ndarray
+        1D float64 array of shape ``(N,)`` **as a dimensionless fraction**
+        (*not* percent). Scale by 100 (or
+        :func:`asymmetry.core.transform.units.to_percent`) before handing to a
+        percent-scale surface such as :class:`~asymmetry.core.data.dataset.MuonDataset`,
+        a fit model's ``A0``, or
         :meth:`~asymmetry.core.fitting.engine.FitEngine.fit_arrays`.
+    error : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving the 1σ uncertainty on the
+        same dimensionless fractional scale.
     """
     f, b = validated_count_arrays(forward, backward)
 
@@ -138,17 +142,21 @@ def compute_asymmetry_with_count_errors(
 
     Parameters
     ----------
-    forward, backward, forward_error, backward_error
-        Counts and their 1σ count uncertainties (count domain — no asymmetry
-        scale involved on the way in).
-    alpha, beta
-        As in :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry`.
+    forward, backward, forward_error, backward_error : array_like
+        1D arrays of shape ``(N,)`` giving grouped counts and their 1σ count
+        uncertainties (in counts per bin).
+    alpha, beta : float, optional
+        Dimensionless balance parameters as in
+        :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry`.
 
     Returns
     -------
-    tuple of numpy.ndarray
-        **As a fraction**, exactly as
-        :func:`~asymmetry.core.transform.asymmetry.compute_asymmetry` — *not* percent.
+    asymmetry : numpy.ndarray
+        1D float64 array of shape ``(N,)`` **as a dimensionless fraction**
+        (*not* percent).
+    error : numpy.ndarray
+        1D float64 array of shape ``(N,)`` giving the propagated 1σ uncertainty
+        on the same dimensionless fractional scale.
     """
     asymmetry, error, _ = ratio_with_count_errors(
         forward, backward, forward_error, backward_error, alpha, beta
@@ -194,8 +202,31 @@ def slice_to_good_window(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Slice reduced arrays to a validated inclusive aligned-bin window.
 
-    Bin k is stamped at its centre relative to exact t0, (k + 0.5)·w − t0.
-    The bin-centre default preserves the integer-bin axis exactly.
+    Bin ``k`` is stamped at its centre relative to exact ``t0``,
+    ``(k + 0.5)·w − t0``. The bin-centre default preserves the integer-bin axis
+    exactly.
+
+    Parameters
+    ----------
+    asymmetry, error : numpy.ndarray
+        1D float64 arrays of shape ``(N,)`` (fraction or percent; preserved).
+    window : BinWindow
+        Inclusive aligned-bin slice ``[first, last]``.
+    common_t0 : int
+        0-based aligned ``t0`` bin index.
+    bin_width : float
+        Time-bin width ``w`` in μs.
+    t0_time_us : float or None, optional
+        Optional sub-bin ``t0`` time in μs relative to the aligned start.
+
+    Returns
+    -------
+    time : numpy.ndarray
+        1D float64 array of shape ``(M,)`` with bin-centre times in μs.
+    asymmetry_out : numpy.ndarray
+        1D float64 array of shape ``(M,)`` sliced to ``window``.
+    error_out : numpy.ndarray
+        1D float64 array of shape ``(M,)`` sliced to ``window``.
     """
     width, t0 = count_timing(bin_width, common_t0, t0_time_us)
     residual = (common_t0 + 0.5) * width - t0
@@ -224,16 +255,17 @@ def estimate_alpha(
 
     Parameters
     ----------
-    forward, backward
-        Forward and backward grouped count arrays.
-    first_good_bin, last_good_bin
-        Optional inclusive bin range for integration. If omitted, the full
-        length of the arrays is used.
+    forward, backward : array_like
+        1D arrays of shape ``(N,)`` with forward and backward grouped counts
+        (counts per bin).
+    first_good_bin, last_good_bin : int or None, optional
+        Optional inclusive 0-based bin range for integration. If omitted, the
+        full length of the arrays is used.
 
     Returns
     -------
     float
-        Finite positive estimated alpha value.
+        Finite positive dimensionless detector-balance estimate α.
 
     Raises
     ------
@@ -272,14 +304,31 @@ _LN_ALPHA_BOUNDS = (float(np.log(0.01)), float(np.log(100.0)))
 
 @dataclass(frozen=True)
 class AlphaEstimate:
-    """Result of an alpha estimation.
+    """Result of an α detector-balance estimation.
 
-    ``alpha_error`` is absent for the quick diamagnetic and General estimates.
-    ``ratio`` reports a first-order standard error of the detector-group sums,
-    including represented shared counting terms. Estimate plus/minus this error
-    is not an exact confidence interval; polarisation and model bias are excluded.
-    ``objective_value`` is the minimised objective for the optimising methods
-    and ``None`` for the ``ratio`` method.
+    ``alpha_error`` is absent for the quick ``"diamagnetic"`` and ``"general"``
+    estimates. ``"ratio"`` reports a first-order standard error of the
+    detector-group sums, including represented shared counting terms; this is
+    not an exact confidence interval and excludes polarisation and model bias.
+    ``objective_value`` is the minimised objective for optimising methods and
+    ``None`` for ``"ratio"``.
+
+    Parameters
+    ----------
+    alpha : float
+        Dimensionless forward/backward count-rate balance estimate α.
+    alpha_error : float or None
+        1σ statistical uncertainty on α (dimensionless), or ``None``.
+    method : str
+        Estimation method name (``"diamagnetic"``, ``"general"``, or ``"ratio"``).
+    n_bins_used : int
+        Number of bins contributing to the estimate.
+    objective_value : float or None
+        Minimised weighted asymmetry power or flatness χ², or ``None``.
+    ok : bool
+        Whether the estimate passed all validity and flatness checks.
+    message : str
+        Diagnostic message when ``ok`` is ``False`` or a check was skipped.
     """
 
     alpha: float
@@ -614,7 +663,7 @@ def _positive_mask(
     b: NDArray[np.float64],
     t: NDArray[np.float64] | None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64] | None]:
-    """WiMDA parity: only bins with positive counts in both groups contribute."""
+    """Only bins with finite positive counts in both groups contribute."""
     mask = np.isfinite(f) & np.isfinite(b) & (f > 0.0) & (b > 0.0)
     if t is not None:
         mask &= np.isfinite(t)
@@ -702,6 +751,25 @@ def estimate_alpha_detailed(
     boundaries, before each Diamagnetic objective and General diagnostic
     sub-window, and before return. Its exception propagates unchanged; no
     partial estimate is returned. Individual NumPy calls run to completion.
+
+    Parameters
+    ----------
+    forward, backward : GroupCounts
+        Grouped forward and backward count arrays (counts per bin, shape ``(N,)``).
+    method : str, optional
+        Estimation method: ``"diamagnetic"``, ``"general"``, or ``"ratio"``.
+    time_us : numpy.ndarray or None, optional
+        1D float64 array of shape ``(N,)`` with bin-centre times in μs relative
+        to ``t0``; required when ``method="general"``.
+    first_good_bin, last_good_bin : int or None, optional
+        Optional inclusive 0-based bin range.
+    cancel_check : callable or None, optional
+        Optional zero-argument cooperative cancellation callback.
+
+    Returns
+    -------
+    AlphaEstimate
+        Dimensionless α estimate, optional 1σ error, objective, and status.
     """
     if cancel_check is not None:
         cancel_check()

@@ -1419,15 +1419,13 @@ class FitEngine:
         t_min, t_max : float, optional
             Restrict fit range.
         method : str
-            Minimization method (``"migrad"`` for gradient-based,
-            ``"simplex"`` for Nelder-Mead).
+            Minimisation method (``"migrad"`` or ``"simplex"``).
         cost_factory : CostFactory, optional
             Gaussian least squares by default. :data:`~asymmetry.core.fitting.engine.POISSON_COST` requires raw
             counts and an expected-count model; its reported statistic is Cash.
         migrad_kwargs : dict, optional
-            Forwarded to ``m.migrad``/``m.simplex`` via the shared
-            :func:`~asymmetry.core.fitting.engine.drive_minuit` seam (e.g. ``ncall`` to cap iterations for a
-            cheap screening fit). ``None`` keeps the historical unbounded drive.
+            Forwarded to ``m.migrad``/``m.simplex`` via
+            :func:`~asymmetry.core.fitting.engine.drive_minuit` (for example ``ncall``). ``None`` leaves bounds unset.
         frequency_offsets : dict[str, float], optional
             Rotating-reference-frame offsets ``{param: ν₀}`` resolved by
             :func:`asymmetry.core.fitting.rrf_offset.rrf_frequency_offsets`.
@@ -1495,7 +1493,7 @@ class FitEngine:
         error_oversampling: float = 1.0,
         run_number: int | str | None = None,
     ) -> FitResult:
-        """Fit Gaussian arrays using the same minimizer as :meth:`fit`.
+        """Fit Gaussian arrays using the same minimiser as :meth:`fit`.
 
         Time is in microseconds. Values and their stated standard deviations
         share the caller's scale; built-in μSR model seeds use percent (0–100).
@@ -1968,9 +1966,9 @@ class FitEngine:
         t_min, t_max
             Optional time range restriction applied to all datasets.
         method
-            Minimization method ("migrad" or "simplex").
+            Minimisation method (``"migrad"`` or ``"simplex"``).
         max_calls
-            Maximum function evaluations for minimization. Limits runtime for
+            Maximum function evaluations for minimisation. Limits runtime for
             large global fits.
         strategy
             Minimiser architecture for the shared-parameter problem.

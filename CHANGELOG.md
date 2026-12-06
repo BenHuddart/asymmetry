@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Complete NumPy-style parameter/return docstrings (types, shapes, units) across public
+  `asymmetry.core` APIs, standardise British prose, and block internal WiMDA identifiers in API HTML.
+
 - Curate the public API reference: unify autodoc/Napoleon policy, trim GUI docs to launch/shell
   entry points, add workflow/CLI/t0/Fourier/MaxEnt/instrument-profile pages and return dataclasses,
   deduplicate symbols, and fix docstring markup and built-HTML hygiene.

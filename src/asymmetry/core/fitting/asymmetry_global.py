@@ -189,7 +189,7 @@ def fit_global(
         Asymmetry datasets to fit simultaneously. A sequence is keyed positionally
         (``0..N-1``); a mapping keeps its keys. Results are keyed the same way.
     model_fn
-        Model ``f(t, **params) -> array`` returning the asymmetry/polarization for
+        Model ``f(t, **params) -> array`` returning the asymmetry/polarisation for
         the named parameters (e.g. ``CompositeModel.from_expression(expr)
         .to_model_definition().function``).
     global_params

@@ -10,7 +10,7 @@ This module also resolves gap magnitude conventions between
 ``gap_ratio = Delta0/(k_B Tc)`` and ``gap_mev`` inputs.
 
 The implementation provides both the Carrington-Manzano interpolation [2]
-used as the isotropic s-wave reference and the generalized Gross-style form
+used as the isotropic s-wave reference and the generalised Gross-style form
 [1] used when a symmetry-dependent weak-coupling shape factor is available.
 
 References
@@ -85,7 +85,7 @@ def delta_generalized(
     gap_ratio: float,
     shape_factor: float,
 ) -> ArrayLikeFloat:
-    r"""Return reduced gap from the generalized Gross-style expression.
+    r"""Return reduced gap from the generalised Gross-style expression.
 
     In reduced units with :math:`t = T/T_c` and
     :math:`r = \Delta_0(0)/(k_B T_c)`, the gap is

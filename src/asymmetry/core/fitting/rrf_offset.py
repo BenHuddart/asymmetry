@@ -9,33 +9,23 @@ parameters then read directly in the rotating frame — envelope-scale numbers
 for a high-TF line — while χ² and the uncertainties keep their exact
 per-bin Poisson statistics.
 
-WiMDA precedent: ``MusrFun`` shifts exactly its three rotation component
-types by ``rotfreq``, but fits raw data and
-guards the combination only by disabling the fit form while the RRF display
-is on; a fit run in that state would bias the fitted frequency by a full ν₀
-(study comparison ledger, item 4).  Here the offset owns the parameter
-semantics instead: fitted frequency ≡ δν, lab value = δν + ν₀ via
-:func:`apply_rrf_offsets`.  WiMDA additionally shifts every phase by −φ₀;
-that is a display-frame convention deliberately not replicated — fitted
-phases remain lab-frame (the wrapper never touches them).
+The offset owns the parameter semantics: fitted frequency ≡ δν, lab value =
+δν + ν₀ via :func:`apply_rrf_offsets`. Fitted phases remain in the lab frame
+(never shifted by −φ₀).
 
 Only components that are pure frame rotations may be shifted —
-``Oscillatory`` (frequency in MHz) and ``OscillatoryField`` (field in Gauss,
-offset by the Gauss equivalent of ν₀, exact because ν = γ_μB/2π is linear).
+``Oscillatory`` (frequency in MHz) and ``OscillatoryField`` (field in G,
+offset by the gauss equivalent of ν₀, exact because ν = γ_μ B / 2π is linear).
 Any other oscillating component in the composite (muonium — nonlinear
 Breit–Rabi frequencies; ``Bessel`` — a J₀ argument shift is not a frame
 rotation; the F-μ-F and dipolar families — multi-frequency) raises
-:class:`UnsupportedRRFComponentError`: a silently un-shifted line would
-reintroduce the WiMDA trap.  Envelope components pass through untouched.
+:class:`UnsupportedRRFComponentError` so an unshifted line cannot silently bias
+the fitted frequency by ν₀. Envelope components pass through untouched.
 
-Migrated (study, implementation-options §B, 2026-06-13): the engine-level
-``frequency_offsets`` argument is now live —
 :meth:`asymmetry.core.fitting.engine.FitEngine.fit` accepts the resolved
-``{param: ν₀}`` dict and applies the same :func:`~asymmetry.core.fitting.rrf_offset.offset_model_function`
-shift, so the GUI fit path resolves :func:`rrf_frequency_offsets` once and
-passes it straight to the engine rather than building a callable wrapper.
-The thin :func:`rrf_offset_model` wrapper is retained for standalone
-callers and pins the engine path's equivalence.
+``{param: ν₀}`` dict via ``frequency_offsets`` and applies
+:func:`~asymmetry.core.fitting.rrf_offset.offset_model_function`; the thin
+:func:`rrf_offset_model` wrapper is provided for standalone callers.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Detect oscillation-component crossings along an ordered scan (Phase 3b).
+"""Detect oscillation-component crossings along an ordered scan.
 
 When a single crystal is rotated through a transverse-field scan, a multi-component
 fit returns the components under stable parameter names (``frequency``,

@@ -764,7 +764,7 @@ def simulate_signal_run(
     The first-class entry point for a signal a_g(t) that does not come from
     the fit-model registry — PSI HAL-9500-style high-transverse-field data,
     for instance, where each ring group sees an independent, possibly
-    non-analytic polarization trace computed elsewhere (a forward model, a
+    non-analytic polarisation trace computed elsewhere (a forward model, a
     lookup table, a numerical simulation). ``signals`` maps a detector group
     id (a key of ``template.grouping["groups"]``) to a :data:`GroupSignal` —
     either a callable ``a(t_us) -> array`` in fractional units, or an array
@@ -772,10 +772,8 @@ def simulate_signal_run(
     Groups with no entry in ``signals`` receive the bare lifetime envelope
     (a(t) = 0).
 
-    This is a thin, validating front end over the same
-    :func:`expected_counts` / ``asymmetry.core.simulate._sample_and_build_run`` machinery as
-    :func:`simulate_run_from_group_signals` (which already accepts arbitrary
-    per-group signals for the fit-model entry points) — it adds the checks a
+    This is a validating front end over :func:`expected_counts` and
+    :func:`simulate_run_from_group_signals`: it adds the checks a
     hand-authored signal needs and the model-driven entry points do not:
     strict array-length validation against the template, a per-group
     background, and a hard failure (rather than a silent clip to zero) when a
@@ -1115,7 +1113,7 @@ def simulate_count_run(
     run_number: int | None = None,
     title: str | None = None,
 ) -> Run:
-    """Simulate per-group single-histogram count data (WiMDA evfactor path).
+    """Simulate per-group single-histogram count data.
 
     The count-domain counterpart of :func:`simulate_run`. Where ``simulate_run``
     imprints the antisymmetric ``±a(t)`` of a forward/backward asymmetry
@@ -1124,9 +1122,8 @@ def simulate_count_run(
 
         N_g(t) = N₀_g · exp(−t/τ_μ) · [1 + a(t)] + b        (t ≥ 0)
 
-    with no balancing backward detector — the non-FB convention WiMDA's
-    simulate-mode ``evfactor`` branch
-    produces. The event budget is divided equally over the detectors (no α
+    with no balancing backward detector (a single-histogram non-FB count
+    simulation). The event budget is divided equally over the detectors (no α
     split), so each group's ``N₀`` follows its detector count.
 
     The result is fittable by :func:`asymmetry.core.fitting.count_domain.fit_single_histogram`
@@ -1183,7 +1180,7 @@ def simulate_double_pulse_run(
 ) -> Run:
     """Simulate an ISIS double-pulse run (WiMDA double-pulse count model).
 
-    Two muon pulses separated by ``dpsep_us`` each carry the polarization,
+    Two muon pulses separated by ``dpsep_us`` each carry the polarisation,
     evaluated at ``t ± dpsep/2`` and weighted by ``exp(∓dpsep/2τ_μ)``; the
     envelope stays at ``t`` and the single-pulse limit is ``dpsep_us → 0``. Used
     to round-trip the double-pulse single-histogram fit (the generating model

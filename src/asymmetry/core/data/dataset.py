@@ -37,26 +37,28 @@ class Histogram:
 
     Parameters
     ----------
-    counts : NDArray
-        Positron counts per time bin.
+    counts : numpy.ndarray
+        1D array of shape ``(N,)`` giving positron counts per time bin.
     bin_width : float
-        Bin width in microseconds.
+        Time-bin width in μs.
     t0_bin : int
-        Bin index of *t* = 0 (muon implantation) — the 0-based index of the bin
-        that *contains* t0.
+        0-based bin index of *t* = 0 (muon implantation) — the bin that
+        *contains* t0.
     good_bin_start : int
-        First usable bin (absolute bin index, not an offset from *t*\ :sub:`0`).
+        First usable bin (0-based absolute bin index, not an offset from
+        *t*\ :sub:`0`).
     good_bin_end : int
-        Last usable bin (absolute bin index, inclusive).
+        Last usable bin (0-based absolute bin index, inclusive).
     t0_time_us : float or None
-        Exact time of t0 in microseconds from the start of acquisition, on the
-        *raw* axis where bin *k* spans ``[k·w, (k+1)·w)`` — ISIS ``time_zero``,
+        Exact time of t0 in μs from the start of acquisition, on the *raw*
+        axis where bin *k* spans ``[k·w, (k+1)·w)`` — ISIS ``time_zero``,
         MusrRoot ``(Time Zero Bin + 0.5)·w``. ``None`` when the file carries no
         sub-bin t0; see :attr:`t0_time_us_effective`.
-    count_variance : NDArray or None
-        Independent counting variance on the same acquisition bins. ``None``
-        denotes the raw Poisson assumption. NaN explicitly records unknown noise
-        on an acquisition bin; consumed unknown noise is an operation error.
+    count_variance : numpy.ndarray or None
+        1D array of shape ``(N,)`` giving independent counting variance (in
+        counts²) on the same acquisition bins. ``None`` denotes the raw
+        Poisson assumption. ``NaN`` explicitly records unknown noise on an
+        acquisition bin; consumed unknown noise is an operation error.
         Prepared copies retain noise rather than infer it from corrected counts.
     """
 
@@ -91,15 +93,21 @@ class Histogram:
 
     @property
     def n_bins(self) -> int:
+        """Number of time bins ``N`` in :attr:`counts` (``int``)."""
         return len(self.counts)
 
     @property
     def t0_time_us_effective(self) -> float:
-        r"""Exact t0 in µs, falling back to the centre of :attr:`t0_bin`.
+        r"""Exact t0 in μs, falling back to the centre of :attr:`t0_bin`.
 
         The fallback ``(t0_bin + 0.5)·w`` reproduces the integer-bin stamps
         ``(k − t0_bin)·w`` exactly, so a file without an exact t0 keeps today's
         time axis to the last bit.
+
+        Returns
+        -------
+        float
+            Effective time zero in μs from the start of acquisition.
         """
         if self.t0_time_us is None:
             return (float(self.t0_bin) + 0.5) * float(self.bin_width)
@@ -107,12 +115,17 @@ class Histogram:
 
     @property
     def time_axis(self) -> NDArray[np.float64]:
-        r"""Time axis in microseconds, centred on *t*\ :sub:`0`.
+        r"""Time axis in μs, centred on *t*\ :sub:`0`.
 
         Bin *k* is stamped at its centre, ``(k + 0.5)·w − t0``, using the exact
         :attr:`t0_time_us_effective`. Written as the integer-bin axis plus the
-        sub-bin residual so a histogram without an exact t0 keeps the old
+        sub-bin residual so a histogram without an exact t0 keeps the
         ``(k − t0_bin)·w`` values bit for bit.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D float64 array of shape ``(N,)`` with bin-centre times in μs.
         """
         bins = np.arange(self.n_bins)
         residual = (float(self.t0_bin) + 0.5) * float(self.bin_width) - self.t0_time_us_effective
@@ -123,7 +136,28 @@ class Histogram:
 class Run:
     """A single μSR measurement run.
 
-    Holds raw histograms, grouping definitions, and run metadata.
+    Holds raw per-detector histograms, grouping definitions, and run metadata.
+
+    Parameters
+    ----------
+    run_number : int, optional
+        Facility run number (defaults to ``0``).
+    histograms : list of Histogram, optional
+        Raw detector histograms in 0-based detector order.
+    metadata : dict of str to Any, optional
+        Run metadata dictionary (for example ``title``, ``temperature`` in K,
+        ``field`` in G, ``good_frames``, and facility-specific headers).
+    grouping : dict of str to Any, optional
+        Detector grouping and reduction parameters (for example ``groups``,
+        ``alpha``, ``deadtime_mode``, ``background_mode``).
+    source_file : str, optional
+        Path to the source data file, or empty string for synthetic runs.
+    source_binding : SourceBinding, optional
+        Acquisition provenance binding for the source run.
+    source_assessment : SourceAssessment or None, optional
+        Facility/source timing assessment (pulsed vs continuous), if resolved.
+    instrument_choice : RecordedInstrumentChoice or None, optional
+        Matched instrument profile and layout selection, if resolved.
     """
 
     run_number: int = 0
@@ -139,37 +173,70 @@ class Run:
 
     @property
     def title(self) -> str:
+        """Run title from ``metadata["title"]``, or ``""`` when absent (``str``)."""
         return self.metadata.get("title", "")
 
     @property
     def temperature(self) -> float:
-        """Sample setpoint or explicitly selected logged value, in kelvin.
+        """Sample setpoint or explicitly selected logged value, in K.
 
-        Explicit unknown values (None) are NaN.
+        A missing ``"temperature"`` key in :attr:`metadata` returns ``0.0``,
+        whereas an explicit ``None`` (unrecorded/unknown value) returns
+        ``float("nan")``. For trend workflows that distinguish absent metadata
+        from ``0.0`` K, see :attr:`MuonDataset.temperature`.
+
+        Returns
+        -------
+        float
+            Temperature in K, ``0.0`` when the key is absent, or ``NaN`` when
+            explicitly ``None``.
         """
         value = self.metadata.get("temperature", 0.0)
         return float(value) if value is not None else float("nan")
 
     @property
     def sample_temperature_logged(self) -> float | None:
-        """Representative *logged* sample temperature, if recorded.
+        """Representative *logged* sample temperature in K, if recorded.
 
         The explicit selection, or the loader's sample-thermometer reading
         (a ``Temp_Sample`` NXlog or PSI header sensor 1).
         ``metadata["sample_temperature_log_source"]`` names its source.
         Without an explicit selection, :attr:`temperature` is the setpoint.
-        ``None`` when the file holds no usable reading.
+
+        Returns
+        -------
+        float or None
+            Logged sample temperature in K, or ``None`` when the file holds no
+            usable reading.
         """
         value = self.metadata.get("sample_temperature_logged")
         return None if value is None else float(value)
 
     @property
     def field(self) -> float:
-        """Applied field in gauss; explicit unknown values (None) are NaN."""
+        """Applied magnetic field in G.
+
+        A missing ``"field"`` key in :attr:`metadata` returns ``0.0``, whereas
+        an explicit ``None`` (unrecorded/unknown value) returns ``float("nan")``.
+
+        Returns
+        -------
+        float
+            Applied field in G, ``0.0`` when the key is absent, or ``NaN`` when
+            explicitly ``None``.
+        """
         value = self.metadata.get("field", 0.0)
         return float(value) if value is not None else float("nan")
 
     def summary(self) -> str:
+        """Format a multi-line human-readable summary of the run.
+
+        Returns
+        -------
+        str
+            Formatted run header including number, title, temperature (K),
+            field (G), histogram count, and bin width (μs).
+        """
         lines = [
             f"Run #{self.run_number}  —  {self.title}",
             f"  File        : {self.source_file}",
@@ -212,6 +279,36 @@ class MuonDataset:
     (and :attr:`error_percent` / :attr:`error_fraction`) accessors so the two
     can never be silently confused — seeding a fit with fraction-scale
     amplitudes against this percent-scale data converges to the wrong minimum.
+
+    Parameters
+    ----------
+    time : numpy.ndarray
+        1D float64 array of shape ``(N,)`` with time-bin centres in μs (or
+        frequency axis values in MHz for frequency-domain datasets).
+    asymmetry : numpy.ndarray
+        1D float64 array of shape ``(N,)`` storing time-domain asymmetry on
+        the percent scale (``%``); for frequency-domain datasets, stores
+        spectral values in the selected channel's units (for example ``°`` for
+        phase, ``%²`` for power, or ``MHz⁻¹`` for unit-area density).
+    error : numpy.ndarray
+        1D float64 array of shape ``(N,)`` storing 1σ uncertainties on the
+        percent scale (``%``) for time-domain datasets, or in the selected
+        spectral channel's units for frequency-domain datasets.
+    metadata : dict of str to Any, optional
+        Run and reduction metadata (for example ``temperature`` in K,
+        ``field`` in G, ``run_number``, ``run_label``).
+    run : Run or None, optional
+        Underlying raw :class:`Run`, if available.
+    histogram_observation : HistogramObservation or None, optional
+        Prepared grouped-count observation backing the reduced curve.
+    ratio_validity : RatioValidity or None, optional
+        Per-bin validity metadata for ratio-derived asymmetry bins.
+    counting_noise : CountingNoise or None, optional
+        Propagated counting-noise covariance model, when tracked.
+    effective_recipe : EffectiveReductionRecipe or None, optional
+        Canonical reduction recipe recording how this curve was produced.
+    computation_revision : str or None, optional
+        Internal computation revision tag for cache provenance.
     """
 
     time: NDArray[np.float64]
@@ -242,6 +339,7 @@ class MuonDataset:
 
     @property
     def n_points(self) -> int:
+        """Number of points ``N`` in :attr:`time` (``int``)."""
         return len(self.time)
 
     # Scale accessors ---------------------------------------------------
@@ -253,55 +351,72 @@ class MuonDataset:
 
     @property
     def asymmetry_percent(self) -> NDArray[np.float64]:
-        """Asymmetry on the percent scale (the stored convention)."""
+        """Asymmetry on the percent scale (``%``, 1D float64 array of shape ``(N,)``)."""
         return np.asarray(self.asymmetry, dtype=np.float64)
 
     @property
     def asymmetry_fraction(self) -> NDArray[np.float64]:
-        r"""Asymmetry as the dimensionless fraction (percent / 100)."""
+        r"""Asymmetry as a dimensionless fraction (percent / 100; 1D float64 array of shape ``(N,)``)."""
         return np.asarray(self.asymmetry, dtype=np.float64) / 100.0
 
     @property
     def error_percent(self) -> NDArray[np.float64]:
-        """Asymmetry error on the percent scale (the stored convention)."""
+        """Asymmetry 1σ error on the percent scale (``%``, 1D float64 array of shape ``(N,)``)."""
         return np.asarray(self.error, dtype=np.float64)
 
     @property
     def error_fraction(self) -> NDArray[np.float64]:
-        """Asymmetry error on the fractional scale (percent / 100)."""
+        """Asymmetry 1σ error as a dimensionless fraction (percent / 100; 1D float64 array of shape ``(N,)``)."""
         return np.asarray(self.error, dtype=np.float64) / 100.0
 
     @property
     def run_number(self) -> int:
+        """Facility run number from :attr:`run` or ``metadata["run_number"]`` (``int``)."""
         return self.run.run_number if self.run else self.metadata.get("run_number", 0)
 
     @property
     def temperature(self) -> float | None:
-        """Sample setpoint or explicitly selected logged value, or ``None``.
+        """Sample setpoint or explicitly selected logged value in K, or ``None``.
 
-        Unlike :attr:`Run.temperature` (which floors a missing value to ``0.0``),
-        this returns ``None`` when no temperature was recorded so a trend point
-        with genuinely-missing metadata is marked off-axis rather than planted
-        at 0 K.
+        Unlike :attr:`Run.temperature` (which returns ``0.0`` when the key is
+        absent and ``NaN`` when explicitly ``None``), this returns ``None``
+        whenever no temperature was recorded so a trend point with genuinely
+        missing metadata is marked off-axis rather than planted at 0 K.
+
+        Returns
+        -------
+        float or None
+            Temperature in K, or ``None`` when absent.
         """
         value = self.metadata.get("temperature")
         return None if value is None else float(value)
 
     @property
     def field(self) -> float | None:
-        """Applied field in gauss (``metadata["field"]``), or ``None`` when absent."""
+        """Applied magnetic field in G (``metadata["field"]``), or ``None`` when absent.
+
+        Returns
+        -------
+        float or None
+            Applied field in G, or ``None`` when absent.
+        """
         value = self.metadata.get("field")
         return None if value is None else float(value)
 
     @property
     def sample_temperature_logged(self) -> float | None:
-        """Representative *logged* sample temperature, if recorded.
+        """Representative *logged* sample temperature in K, if recorded.
 
         The explicit selection, or the loader's sample-thermometer reading
         (a ``Temp_Sample`` NXlog or PSI header sensor 1).
         ``metadata["sample_temperature_log_source"]`` names its source.
         Without an explicit selection, :attr:`temperature` is the setpoint.
-        ``None`` when the file holds no usable reading.
+
+        Returns
+        -------
+        float or None
+            Logged sample temperature in K, or ``None`` when the file holds no
+            usable reading.
         """
         value = self.metadata.get("sample_temperature_logged")
         return None if value is None else float(value)
@@ -313,6 +428,11 @@ class MuonDataset:
         For co-added datasets this prefers ``metadata['run_label']`` (for
         example ``"3039 + 3040"``) so UI text does not display internal
         negative combined IDs.
+
+        Returns
+        -------
+        str
+            Display label for this run or combined dataset.
         """
         label = self.metadata.get("run_label")
         if label is not None:
@@ -342,6 +462,12 @@ class MuonDataset:
         Count-domain fitting, β/α calibration and grouped time-domain fitting
         *do* read ``run.histograms``; they must be handed the full record, not
         a fit record.
+
+        Returns
+        -------
+        MuonDataset
+            Lightweight copy retaining fitted arrays and scalar provenance,
+            with raw histograms and transient count observations stripped.
         """
 
         run = self.run
@@ -373,7 +499,19 @@ class MuonDataset:
         Unknown correlations cannot be recovered from marginal errors alone.
         Values and errors keep the input fraction or percent scale; timestamps
         are averaged. A factor of one copies the arrays, and a trailing partial
-        group is dropped. The factor must be an integer >= 1.
+        group is dropped.
+
+        Parameters
+        ----------
+        factor : int
+            Number of adjacent curve bins to merge per output bin (must be
+            ``>= 1``).
+
+        Returns
+        -------
+        MuonDataset
+            Rebinned dataset with 1D arrays of shape ``(N // factor,)`` on the
+            same time (μs) and asymmetry (``%``) scales.
         """
         from asymmetry.core.transform.rebin import merge_curve_bins
 
@@ -425,7 +563,29 @@ class MuonDataset:
         support_start: float | None = None,
         exact: bool = False,
     ) -> NDArray[np.bool_]:
-        """Select centres on this axis or reconstruct exact recorded support."""
+        """Select bin centres within ``[lower, upper]`` or reconstruct exact support.
+
+        Parameters
+        ----------
+        lower : float or None
+            Inclusive lower bound in the dataset axis unit (μs for time-domain
+            datasets, MHz for frequency-domain datasets), or ``None`` for no
+            lower bound.
+        upper : float or None
+            Inclusive upper bound in the dataset axis unit, or ``None`` for no
+            upper bound.
+        support_start : float or None, optional
+            Optional lower support origin in μs used to intersect recorded
+            time-window cuts.
+        exact : bool, optional
+            When ``True``, apply plain ``>= lower`` / ``<= upper`` comparisons
+            without recorded time-window intersection.
+
+        Returns
+        -------
+        numpy.ndarray
+            1D boolean mask of shape ``(N,)`` selecting points in the window.
+        """
         time = np.asarray(self.time)
         if not exact and self.metadata.get("plot_domain") != "frequency":
             mask = time_window_mask(time, lower, upper, support_start=support_start)
@@ -446,12 +606,26 @@ class MuonDataset:
         return mask
 
     def time_range(self, t_min: float | None = None, t_max: float | None = None) -> MuonDataset:
-        """Return a copy restricted to the inclusive range [t_min, t_max].
+        """Return a copy restricted to the inclusive range ``[t_min, t_max]``.
 
-        Like :meth:`merge_curve_bins`, the copy shares this dataset's :class:`~asymmetry.core.data.dataset.Run` and so
-        keeps its raw histograms: correct in-process, but it means a windowed
-        copy pickles no smaller than the record it came from. Use
-        :meth:`fit_record` for anything bound for a worker process.
+        Like :meth:`merge_curve_bins`, the copy shares this dataset's
+        :class:`~asymmetry.core.data.dataset.Run` and so keeps its raw
+        histograms: correct in-process, but a windowed copy pickles no smaller
+        than the record it came from. Use :meth:`fit_record` for anything bound
+        for a worker process.
+
+        Parameters
+        ----------
+        t_min : float or None, optional
+            Inclusive lower time bound in μs (or ``None`` for no lower bound).
+        t_max : float or None, optional
+            Inclusive upper time bound in μs (or ``None`` for no upper bound).
+
+        Returns
+        -------
+        MuonDataset
+            Windowed copy containing only bins within ``[t_min, t_max]`` on
+            the same time (μs) and asymmetry (``%``) scales.
         """
         from scipy.sparse import eye
 
@@ -489,6 +663,14 @@ class MuonDataset:
         )
 
     def summary(self) -> str:
+        """Format a multi-line human-readable summary of the dataset.
+
+        Returns
+        -------
+        str
+            Summary containing point count, embedded :meth:`Run.summary` (if
+            present), time span (μs), and asymmetry range (``%``).
+        """
         lines = [f"MuonDataset  ({self.n_points} points)"]
         if self.run:
             lines.append(self.run.summary())

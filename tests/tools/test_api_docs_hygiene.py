@@ -11,7 +11,11 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.docs_build import BROWSER_API_MATH_ANCHORS, api_html_defects
+from tools.docs_build import (
+    BROWSER_API_MATH_ANCHORS,
+    INTERNAL_WIMDA_IDENTIFIERS,
+    api_html_defects,
+)
 from tools.docs_policy import (
     _INSTANCE_ATTR_SENTINELS,
     _skip_private_and_qt_members,
@@ -135,6 +139,42 @@ def test_api_html_defects_checks_scoped_sections_constructors_and_leaks(tmp_path
     assert any("int.__doc__" in d for d in defects)
     assert any("empty __init__ entry (pkg.Thing.__init__)" in d for d in defects)
     assert any("'_secret'" in d for d in defects)
+
+
+def test_api_html_defects_rejects_internal_wimda_identifiers(tmp_path):
+    api = tmp_path / "api"
+    api.mkdir()
+    (api / "clean.html").write_text(
+        "<p>WiMDA's Set as BG workflow and SpecBG display mode.</p>"
+        "<p>Musr</p><p>Fun</p>"
+        "<script>var ignored = 'RatioButtonClick';</script>",
+        encoding="utf-8",
+    )
+    assert api_html_defects(tmp_path) == []
+
+    (api / "leaks.html").write_text(
+        "<p>Mirrors <code>fgFB</code>, <code>MusrFun</code>, <code>rotfreq</code>, and <code>Rgoodfit</code>.</p>"
+        "<p>Same as SetBgButtonClick and <code>Ratio<b>Button</b>Click</code>.</p>",
+        encoding="utf-8",
+    )
+    defects = api_html_defects(tmp_path)
+    for ident in (
+        "MusrFun",
+        "RatioButtonClick",
+        "Rgoodfit",
+        "SetBgButtonClick",
+        "fgFB",
+        "rotfreq",
+    ):
+        assert any(f"leaks internal WiMDA identifier {ident!r}" in d for d in defects)
+    assert set(INTERNAL_WIMDA_IDENTIFIERS) >= {
+        "RatioButtonClick",
+        "SetBgButtonClick",
+        "MusrFun",
+        "Rgoodfit",
+        "rotfreq",
+        "fgFB",
+    }
 
 
 def test_api_html_defects_enforces_browser_anchors_when_requested(tmp_path):

@@ -12,9 +12,8 @@ without independent verification. This feature is deliberately NOT exposed in th
 GUI fit builders. Promotion trigger for a GUI: real ISIS μ⁻ data AND a user.
 
 Capture-ratio report: relative capture probabilities from fitted amplitude
-ratios amp_i/amp_ref, with covariance-aware uncertainties. Same workflow as
-WiMDA's ``RatioButtonClick``, as a derived-quantities function —
-no new results framework.
+ratios ``amp_i / amp_ref``, with covariance-aware uncertainties, analogous to
+WiMDA's capture-ratio workflow as a derived-quantities function.
 """
 
 from __future__ import annotations

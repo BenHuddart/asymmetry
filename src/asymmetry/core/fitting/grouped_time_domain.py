@@ -71,6 +71,21 @@ def validate_grouped_model_contract(
     """Require unit physics amplitudes and zero physics backgrounds.
 
     Group nuisances own the count scale and constant background.
+
+    Parameters
+    ----------
+    model : CompositeModel
+        Composite polarisation model to check.
+    model_values : dict of str to float
+        Initial/fixed parameter values keyed by parameter name.
+    fixed_params : set, list, or tuple of str
+        Names of parameters held fixed during the fit.
+
+    Raises
+    ------
+    ValueError
+        If any physics background is not fixed at ``0.0`` or any physics
+        amplitude is not fixed at ``1.0``.
     """
     fixed = {str(name) for name in fixed_params}
 
@@ -107,7 +122,20 @@ def normalize_to_grouped_contract(
     model: CompositeModel,
     base_values: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    """Fix physics amplitudes to one and backgrounds to zero; group nuisances own them."""
+    """Return parameter values with physics amplitudes set to ``1.0`` and backgrounds to ``0.0``.
+
+    Parameters
+    ----------
+    model : CompositeModel
+        Composite polarisation model.
+    base_values : dict of str to float or None, optional
+        Optional starting dictionary to copy before applying overrides.
+
+    Returns
+    -------
+    dict of str to float
+        Parameter map conforming to the grouped count-model contract.
+    """
     values = dict(base_values or {})
     for name, kind in model.parameter_kinds().items():
         if kind is ParameterKind.AMPLITUDE:
@@ -212,8 +240,28 @@ def build_grouped_time_domain_groups(
 ) -> list[GroupedTimeDomainGroup]:
     """Build grouped count domains from all included groups of one dataset.
 
-    Pass ``lifetime_corrected=False`` for ``cost="poisson"`` (raw counts);
+    Pass ``lifetime_corrected=False`` for ``cost="poisson"`` (raw counts/bin);
     the default ``lifetime_corrected=True`` is for ``cost="gaussian"``.
+
+    Parameters
+    ----------
+    dataset : MuonDataset
+        Dataset with a :class:`~asymmetry.core.data.dataset.Run` containing raw
+        histograms.
+    t_min, t_max : float or None, optional
+        Optional inclusive time bounds in μs.
+    lifetime_corrected : bool, optional
+        If ``True``, multiply counts and errors by ``exp(t / τ_μ)``.
+    exclude : tuple of (float, float) or None, optional
+        Optional excluded time interval ``(start_us, end_us)`` in μs.
+    cancel_check : callable or None, optional
+        Zero-argument cooperative cancellation callback.
+
+    Returns
+    -------
+    list of GroupedTimeDomainGroup
+        One group per included detector group (each with 1D arrays of shape
+        ``(N,)`` in μs and counts/bin).
     """
     run, grouping, groups_raw, included_groups = _count_group_setup(dataset)
     specs = _resolve_group_indices(grouping, groups_raw, included_groups, len(run.histograms))
@@ -255,10 +303,27 @@ def build_count_group(
 ) -> GroupedTimeDomainGroup:
     """Build one named detector group's count-domain trace.
 
-    Unlike :func:`build_grouped_time_domain_groups` this does not require two
-    included groups: it serves single-histogram count fits, which select a
-    specific detector group regardless of the ``included_groups`` map.
-    ``exclude`` drops an interior time window of bins.
+    Unlike :func:`build_grouped_time_domain_groups`, does not require two
+    included groups (serves single-histogram count fits).
+
+    Parameters
+    ----------
+    dataset : MuonDataset
+        Dataset carrying a :class:`~asymmetry.core.data.dataset.Run` with raw
+        histograms.
+    group_id : int
+        Detector-group ID from ``dataset.run.grouping["groups"]``.
+    t_min, t_max : float or None, optional
+        Optional inclusive time bounds in μs.
+    lifetime_corrected : bool, optional
+        If ``True``, return lifetime-corrected counts; if ``False``, raw counts.
+    exclude : tuple of (float, float) or None, optional
+        Optional excluded time interval ``(start_us, end_us)`` in μs.
+
+    Returns
+    -------
+    GroupedTimeDomainGroup
+        Count-domain group with 1D arrays of shape ``(N,)`` in μs and counts/bin.
     """
     return build_count_groups(
         dataset,
@@ -271,13 +336,7 @@ def build_count_group(
 
 
 def _raw_count_model(model_fn):
-    """Wrap a lifetime-corrected count model to predict raw counts.
-
-    ``build_grouped_count_model`` returns the lifetime-corrected expectation
-    (background carries ``e^(t/τ_μ)``); multiplying the whole thing by
-    ``e^(−t/τ_μ)`` gives the raw-count expectation the Cash statistic compares
-    against. Same construction the count-domain driver uses.
-    """
+    """Wrap a lifetime-corrected count model with ``exp(-t / τ_μ)`` for raw counts."""
 
     def raw(t, **kwargs):
         time = np.asarray(t, dtype=float)
@@ -342,17 +401,40 @@ def fit_grouped_time_domain(
 
     Parameters
     ----------
-    groups
-        Included groups from one dataset, matching ``cost``.
-    polarization_model_fn
-        Callable returning the shared polarisation signal ``P(t)``.
-    global_params
+    groups : list of GroupedTimeDomainGroup
+        At least two detector groups from one dataset (1D arrays of shape
+        ``(N,)`` in μs and counts/bin), matching ``cost``.
+    polarization_model_fn : callable
+        Callable ``f(t, **params) -> numpy.ndarray`` taking 1D time ``t`` in μs
+        (shape ``(N,)``) and returning dimensionless polarisation ``P(t)``
+        (shape ``(N,)``).
+    global_params : list of str
         Shared free parameters across all groups (physics or nuisance).
-    local_params
-        Per-group free parameters from ``GROUP_NUISANCE_PARAMS``.
-    initial_params
+    local_params : list of str
+        Per-group free parameters from :data:`GROUP_NUISANCE_PARAMS`.
+    initial_params : dict of Hashable to ParameterSet
         Mapping ``group_id -> ParameterSet`` covering ``GROUP_NUISANCE_PARAMS``
-        (dimensionless ``amplitude``) and all parameters in ``global_params``.
+        (``N0`` and ``background`` in counts/bin, dimensionless fractional
+        ``amplitude``, ``relative_phase`` in rad) and all ``global_params``.
+    fit_engine : FitEngine or None, optional
+        Optional fit engine instance.
+    t_min, t_max : float or None, optional
+        Optional inclusive fit time bounds in μs.
+    method : str, optional
+        Minimisation method (``"migrad"`` or ``"simplex"``).
+    max_calls : int, optional
+        Maximum objective evaluations.
+    minos : bool, optional
+        Whether to run MINOS asymmetric error estimation.
+    cancel_callback : callable or None, optional
+        Zero-argument cooperative cancellation predicate returning ``bool``.
+    cost : str, optional
+        ``"poisson"`` (raw counts) or ``"gaussian"`` (lifetime-corrected counts).
+
+    Returns
+    -------
+    GroupedTimeDomainFitResult
+        Joint fit result with per-group ``group_results`` and shared parameters.
     """
     if len(groups) < 2:
         raise ValueError("Need at least two groups for grouped time-domain fitting")
@@ -481,6 +563,25 @@ def _group_dataset_run_number(source_run_number: int | None, group_index: int) -
 
 
 def build_grouped_count_model(polarization_model_fn):
+    """Wrap a polarisation model into a lifetime-corrected grouped count model.
+
+    Evaluates ``N0 * (1 + amplitude * P(t)) + background * exp(t / τ_μ)`` with
+    ``relative_phase`` (rad) added to any phase parameter of ``P(t)``.
+
+    Parameters
+    ----------
+    polarization_model_fn : callable
+        Callable ``f(t, **params) -> numpy.ndarray`` taking 1D time ``t`` in μs
+        (shape ``(N,)``) and returning dimensionless polarisation ``P(t)``.
+
+    Returns
+    -------
+    callable
+        Model ``grouped_count_model(t, **kwargs) -> numpy.ndarray`` consuming
+        ``N0`` and ``background`` (counts/bin), fractional ``amplitude``
+        (dimensionless), and ``relative_phase`` (rad), returning lifetime-corrected
+        counts of shape ``(N,)``.
+    """
     phase_supported = _supports_phase_parameter(polarization_model_fn)
 
     def grouped_count_model(t, **kwargs):
@@ -519,26 +620,13 @@ def build_grouped_count_model(polarization_model_fn):
 
 
 def build_fb_count_model(polarization_model_fn, *, with_beta=False):
-    """Forward/backward count model with the detector balance ``alpha`` free.
+    """Build a lifetime-corrected forward/backward count model with free α.
 
-    Mirrors WiMDA ``fgFB``: one shared ``N0`` is split as ``N0·√alpha`` for the
-    forward histogram and ``N0/√alpha`` for the backward one, the shared physics
-    polarization enters with a forward (``+``) / backward (``-``) sign, and each
-    side carries its own background. ``sign`` is supplied per dataset as a fixed
-    parameter (``+1`` forward, ``-1`` backward); ``alpha`` and ``N0`` are shared
-    (global) and the physics-model parameters are global too, so ``alpha`` and
-    its correlation with the amplitude fall straight out of the joint fit.
-
-    When ``with_beta`` is true the model consumes an extra shared ``beta``
-    parameter that scales the **backward** polarization amplitude only, so the
-    backward side becomes ``N0/√alpha · (1 − beta·A·P(t))`` while the forward side
-    is unchanged. This is the musrfit fit-type-2 asymmetry-balance β, measured on
-    a weak-TF calibration run. The default ``with_beta=False`` path is unchanged
-    (byte-identical to the pre-β model): ``beta`` is neither popped nor applied.
-
-    The returned signal is on the **lifetime-corrected** count scale (the
-    background carries ``exp(t / tau_mu)``); raw-count callers multiply the whole
-    model by ``exp(-t / tau_mu)``.
+    Splits shared ``N0`` (counts/bin) as ``N0·√α`` (forward, ``sign=+1``) and
+    ``N0/√α`` (backward, ``sign=-1``) with per-side flat ``background``
+    (counts/bin). When ``with_beta=True``, a shared dimensionless ``beta``
+    scales the backward polarisation amplitude (musrfit fit type 2). Raw-count
+    callers multiply the returned model by ``exp(-t / τ_μ)``.
     """
 
     def fb_count_model(t, **kwargs):
@@ -601,16 +689,13 @@ class GroupedSeriesFitResult:
     seeding_used: str = "as_provided"
     seeding_reason: str = ""
     #: Per-member advisory fit-quality (χ²ᵣ, σ, flags), keyed like
-    #: ``member_results``. This is where the grouped path stops discarding the χ²ᵣ /
-    #: errors the minimiser produced (F12). Diagnostic only — no auto-exclusion.
+    #: ``member_results``. Diagnostic only — no auto-exclusion.
     member_quality: dict[int, MemberQuality] = field(default_factory=dict)
 
 
-#: Concrete grouped-series seeding mechanisms. ``"as_provided"`` uses each member's
-#: caller-built seed (the per-run or averaged seeds the GUI prepares); ``"chain"``
-#: carries member N's fitted values into member N+1 (the WiMDA ``itPrevious``
-#: analogue). ``"auto"`` is resolved to one of these by
-#: :func:`recommend_grouped_series_seeding`.
+#: Concrete grouped-series seeding mechanisms: ``"as_provided"`` uses caller
+#: seeds, ``"chain"`` carries member N's fitted values into member N+1, and
+#: ``"auto"`` resolves between them via :func:`recommend_grouped_series_seeding`.
 GROUPED_SERIES_SEEDING: tuple[str, ...] = ("as_provided", "chain", "auto")
 
 #: Auto chooses chaining only for an ordered scan of at least this many members.
@@ -631,19 +716,10 @@ def recommend_grouped_series_seeding(
     *,
     min_members: int = _CHAIN_MIN_MEMBERS,
 ) -> SeedingRecommendation:
-    """Pick a seeding mode for an independent grouped series (the "Auto" policy).
+    """Pick a seeding mode (``"chain"`` or ``"as_provided"``) for an independent grouped series.
 
-    Chaining from the previous run wins on **ordered scans** — a temperature or
-    field sweep where each member's best seed is its neighbour, especially across a
-    transition. It is pointless or harmful on unordered/repeat collections (a
-    diverged member would poison the chain). So Auto chains only when a usable
-    numeric ``order_key`` (run → temperature/field) spans a real range over at least
-    ``min_members`` members; otherwise it leaves the caller's seeds in place. The
-    returned ``reason`` is meant to be surfaced to the user — Auto is never silent.
-
-    Delegates to the shared :func:`recommend_series_seeding` policy so the grouped and
-    F-B asymmetry batch paths agree on when to chain; the result is wrapped in the
-    grouped :class:`SeedingRecommendation` for backward compatibility.
+    Delegates to :func:`recommend_series_seeding`: chains only on ordered scans
+    with at least ``min_members`` runs spanning a non-zero ``order_key`` range.
     """
     shared = recommend_series_seeding(member_runs, order_key, min_members=min_members)
     return SeedingRecommendation(shared.mode, shared.reason)
@@ -653,14 +729,7 @@ def _chained_initial_from_member(
     prev_result: GroupedTimeDomainFitResult,
     provided: dict[Hashable, ParameterSet],
 ) -> dict[Hashable, ParameterSet]:
-    """Build the next member's seed from ``prev_result``'s fitted values.
-
-    Each group's seed keeps the provided structure (names, bounds, fixed, links) but
-    takes the previous fit's fitted values, except the group's own scale and
-    baseline, which restart at ``_CHAIN_NUISANCE_RESTART``. The model's amplitudes
-    and backgrounds are fixed by the grouped contract, so they carry unchanged. A
-    group whose previous fit is missing or unsuccessful falls back to its provided seed.
-    """
+    """Carry fitted values from ``prev_result`` into ``provided``, restarting group scale/background."""
     chained: dict[Hashable, ParameterSet] = {}
     for group_id, seed in provided.items():
         group_result = prev_result.group_results.get(group_id)
@@ -730,39 +799,46 @@ def fit_grouped_series(
 
     Parameters
     ----------
-    members
-        Mapping of run number → that run's included
-        :class:`~asymmetry.core.fitting.grouped_time_domain.GroupedTimeDomainGroup` list (group order is the trend order).
-    initial_params
-        Nested mapping ``run -> {group_id -> ParameterSet}``.  Every set must
-        include the nuisance block plus the model parameters referenced by
-        ``global_params`` / ``local_params``.
+    relationship : str
+        ``"individual"``, ``"batch"``, or ``"global"``.
+    members : dict of int to list of GroupedTimeDomainGroup
+        Mapping ``run_number -> groups`` (each group carries 1D arrays of shape
+        ``(N,)`` in μs and counts/bin).
+    polarization_model_fn : callable
+        Shared polarisation model ``f(t, **params) -> numpy.ndarray`` taking
+        time in μs and returning dimensionless ``P(t)``.
+    global_params : list of str
+        Physics parameters shared across groups (and across runs when
+        ``relationship="global"`` unless listed in ``cross_run_local_params``).
+    local_params : list of str
+        Per-``(run, group)`` free nuisances from :data:`GROUP_NUISANCE_PARAMS`.
+    initial_params : dict of int to dict of Hashable to ParameterSet
+        Nested mapping ``run -> {group_id -> ParameterSet}`` supplying
+        ``GROUP_NUISANCE_PARAMS`` (fractional ``amplitude``, counts/bin ``N0``
+        and ``background``, ``relative_phase`` in rad) and physics parameters.
+    t_min, t_max : float or None, optional
+        Optional inclusive fit time bounds in μs.
+    cost : str, optional
+        ``"poisson"`` (raw counts) or ``"gaussian"`` (lifetime-corrected counts).
+    seeding : str, optional
+        ``"as_provided"``, ``"chain"``, or ``"auto"``.
+    order_key : dict of int to float or None, optional
+        Physical scan coordinate per run used for ``"chain"`` / ``"auto"``.
+    cross_run_local_params : list of str or None, optional
+        Subset of ``global_params`` fitted per run in a mixed ``"global"`` fit.
+    max_workers : int or None, optional
+        Opt-in process-pool worker count for independent or block-separable fits.
+    block_separable : bool, optional
+        Enable alternating block minimisation for large mixed ``"global"`` fits.
+    profile_shared_errors : bool, optional
+        Request profiled marginal uncertainties on shared parameters in block
+        mode. Block-mode errors are conditional on fitted locals by default,
+        and the solver falls back to those conditional errors if profiling fails.
 
-    Notes
-    -----
-    A *mixed* fit (some physics shared across runs, others fitted per run) is
-    expressed by routing through ``"global"`` and listing the per-run physics in
-    ``cross_run_local_params``: those become engine local parameters grouped by
-    source run, while the rest stay shared across all runs.
-
-    ``max_workers`` opts into process-level parallelism of the independent
-    (``"as_provided"``) batch path, where each run's joint fit is fully
-    independent. ``None`` (the default) keeps the sequential, in-process path; a
-    positive count dispatches up to ``min(max_workers, n_runs)`` runs across a
-    spawn-based pool (the GUI passes ``os.cpu_count()``). For a ``"global"`` series
-    it instead parallelises the inner per-run fits of the block-separable solver
-    (see ``block_separable``); for chained seeding it has no effect (each run
-    depends on the previous, so the chain is inherently sequential).
-
-    ``block_separable`` permits the ``"global"`` path to solve large mixed fits by
-    *alternating block minimisation* instead of one monolithic Minuit problem: the
-    runs are independent except for the handful of cross-run-shared physics params,
-    so the solver alternates between fitting each run independently (the shared
-    params held — the same per-run work the batch path parallelises) and a small fit
-    of just the shared params. This scales linearly in run count where the monolithic
-    fit blows up superlinearly. It engages only above a free-parameter threshold
-    (small global fits keep the monolithic path and its exact joint covariance); the
-    shared-parameter uncertainties it reports are conditional on the fitted locals.
+    Returns
+    -------
+    GroupedSeriesFitResult
+        Per-member results, run/group mappings, shared parameters, and quality.
     """
     if relationship not in GROUPED_SERIES_RELATIONSHIPS:
         raise ValueError(
@@ -865,18 +941,7 @@ def _fit_grouped_series_independent(
     cost: str = "poisson",
     max_workers: int | None = None,
 ) -> GroupedSeriesFitResult:
-    """Run one independent grouped joint fit per member run (no cross-run sharing).
-
-    With ``seeding="chain"`` each member is seeded from the previous member's fitted
-    values (re-normalised to the grouped contract), iterating in ``order_key`` order
-    so the chain follows the physical scan; a failed member resets the next member to
-    its provided seed.
-
-    With ``seeding="as_provided"`` the per-run fits share no state, so a positive
-    ``max_workers`` dispatches them across a process pool (``None``/``1`` → the
-    in-process sequential path). Results are independent of worker count. Chained
-    seeding always runs sequentially.
-    """
+    """Fit each member run independently, optionally chaining or parallelising."""
     # Chaining follows the physical scan order; fall back to the caller's member order
     # when no order key is supplied.
     run_order = list(members)
@@ -906,11 +971,8 @@ def _fit_grouped_series_independent(
         and workers > 1
         and _grouped_series_payload_picklable(polarization_model_fn)
     ):
-        # Independent seeds → the members share no state, so each run's joint fit is
-        # a self-contained, deterministic problem. Dispatch them across processes
-        # (iminuit calls back into Python for every cost evaluation, so threads would
-        # serialise on the GIL; processes give real parallelism) once their measured
-        # cost repays a pool's start-up. Results are bit-identical to the sequential path.
+        # Independent members share no state; dispatch across processes (avoiding
+        # GIL contention on iminuit callbacks) once measured cost repays pool start-up.
         parallel_results = _fit_members_parallel(
             run_order,
             members,
@@ -983,26 +1045,14 @@ def _fit_grouped_series_independent(
 
 
 def _resolve_grouped_series_workers(max_workers: int | None, n_runs: int) -> int:
-    """Resolve the worker count for an independent batch (clamped to ``[1, n_runs]``).
-
-    Parallelism is opt-in: ``None`` (the default) keeps the sequential, in-process
-    path so programmatic callers and spies are unaffected. A positive count is
-    honoured but never exceeds the run count (extra workers would just sit idle).
-    The GUI passes ``os.cpu_count()`` to auto-size the pool to the host.
-    """
+    """Clamp opt-in worker count to ``[1, n_runs]`` (``None`` → sequential)."""
     if max_workers is None or n_runs <= 1:
         return 1
     return max(1, min(int(max_workers), n_runs))
 
 
 def _grouped_series_payload_picklable(model_fn) -> bool:
-    """Whether the per-run payload can cross a process boundary.
-
-    The group arrays and :class:`~asymmetry.core.fitting.parameters.ParameterSet` seeds are always picklable; the one
-    real risk is the polarization model function (e.g. a user-defined Python model
-    captured as a closure). If it cannot be pickled the caller falls back to the
-    in-process sequential path rather than crashing on dispatch.
-    """
+    """Return whether ``model_fn`` is picklable for process-pool dispatch."""
     import pickle
 
     try:
@@ -1013,12 +1063,7 @@ def _grouped_series_payload_picklable(model_fn) -> bool:
 
 
 def _grouped_member_worker(payload, cancel_callback=None):
-    """Fit one run's groups and return ``(run, result)``, in-process or in a pool worker.
-
-    Module-level (so it survives the ``spawn`` start method) and engine-free — each
-    call builds its own :class:`~asymmetry.core.fitting.engine.FitEngine`. Only an in-process call gets a cancel
-    callback; a pool worker's cancel is handled in the parent.
-    """
+    """Module-level worker fitting one run's groups and returning ``(run, result)``."""
     (
         run,
         groups,
@@ -1068,13 +1113,7 @@ def _fit_members_parallel(
     cancel_callback: Callable[[], bool] | None,
     workers: int,
 ) -> dict[int, GroupedTimeDomainFitResult]:
-    """Fit every independent member, on a process pool once it pays; ``{run: result}``.
-
-    :func:`map_when_a_pool_pays` fits members in-process until their measured cost
-    warrants a spawn pool for the rest. Results are bit-identical to the sequential
-    path wherever each member is fit; raises :class:`~asymmetry.core.fitting.engine.FitCancelledError` on a
-    cooperative cancel.
-    """
+    """Fit independent members via :func:`map_when_a_pool_pays`, returning ``{run: result}``."""
     payloads = [
         (
             int(raw_run),
@@ -1117,17 +1156,7 @@ def _fit_grouped_series_global(
     block_separable: bool = False,
     profile_shared_errors: bool = False,
 ) -> GroupedSeriesFitResult:
-    """Fit every ``(run, group)`` simultaneously.
-
-    Physics in ``global_params`` is shared across all runs and groups, except the
-    subset in ``cross_run_local_params``, which is shared across each run's groups
-    but fitted independently *per run* (the mixed Global/Local case). The
-    per-group nuisance block is always per ``(run, group)``.
-
-    With ``block_separable`` and a large free-parameter count the joint problem is
-    solved by alternating block minimisation (see :func:`_fit_grouped_series_global_blockwise`)
-    rather than one monolithic Minuit fit; otherwise the monolithic path runs.
-    """
+    """Fit every ``(run, group)`` simultaneously (monolithic or block-separable)."""
     cross_run_local = set(cross_run_local_params or [])
     objective = Objective(cost)
     use_poisson = objective is Objective.POISSON
@@ -1202,12 +1231,8 @@ def _fit_grouped_series_global(
     base_model_fn = build_grouped_count_model(polarization_model_fn)
     model_fn = _raw_count_model(base_model_fn) if use_poisson else base_model_fn
 
-    # The joint objective is a sum over (run, group) coupled across runs ONLY through
-    # the cross-run-shared physics (engine_global); for fixed shared values the runs
-    # are independent. A monolithic Minuit fit ignores that structure and scales
-    # superlinearly, so for a large free-parameter count solve it by alternating block
-    # minimisation instead (shared params held → independent per-run fits, then a small
-    # shared-only fit). Small fits keep the monolithic path and its exact joint errors.
+    # Runs couple only through engine_global; use alternating block minimisation
+    # above the free-parameter threshold, keeping monolithic joint errors below it.
     representative = temporary_initial[next(iter(temporary_initial))]
     free_global = [name for name in engine_global if not representative[name].fixed]
     if (
@@ -1301,13 +1326,7 @@ def _grouped_global_is_large(
     n_members: int,
     threshold: int = _BLOCK_SEPARABLE_MIN_FREE_PARAMS,
 ) -> bool:
-    """Whether the monolithic joint fit would carry enough free params to be worth
-    block minimisation.
-
-    Counts free shared params once, free per-run physics once per run, and free
-    nuisances once per ``(run, group)`` member — the same accounting the engine uses
-    to build the Minuit vector.
-    """
+    """Return whether total free parameters exceed ``threshold`` for block minimisation."""
     free_global = sum(1 for name in truly_global if not representative[name].fixed)
     free_phys = sum(1 for name in per_run_physics if not representative[name].fixed)
     free_nuis = sum(1 for name in nuisances if not representative[name].fixed)
@@ -1383,14 +1402,7 @@ def _blockwise_inner_fit_runs(
     cancel_callback: Callable[[], bool] | None,
     executor: ProcessPoolExecutor | None,
 ) -> dict[int, GroupedTimeDomainFitResult]:
-    """Fit every run independently for one block-minimisation round → ``{run: result}``.
-
-    With the shared params held (they are fixed inside ``run_seeds``) each run is a
-    self-contained grouped fit. When ``executor`` is supplied the per-run fits are
-    submitted to that persistent pool (created once for the whole solve, not per
-    round, so the spawn cost is paid only at start-up); otherwise they run in a
-    sequential loop. A broken pool raises :class:`BrokenExecutor` for the caller to handle.
-    """
+    """Fit every run independently for one block round (using ``executor`` if supplied)."""
     if executor is not None:
         futures = {
             executor.submit(
@@ -1459,13 +1471,7 @@ def _inner_round_with_fallback(
     cost: str,
     cancel_callback: Callable[[], bool] | None,
 ) -> tuple[dict[int, GroupedTimeDomainFitResult], ProcessPoolExecutor | None]:
-    """Run one inner block round; on a broken pool, retry sequentially.
-
-    Returns ``(results, executor)`` where the returned executor is ``None`` once the
-    pool has broken for an environmental reason, so callers stop dispatching to a dead
-    pool on later rounds. The single home for the pool-failure policy shared by the
-    alternating loop and the error-profiling probes.
-    """
+    """Run one inner block round, retrying sequentially and returning ``None`` executor if broken."""
     kwargs = dict(
         engine=engine,
         t_min=t_min,
@@ -1875,18 +1881,7 @@ def _profile_shared_covariance(
     cancel_callback: Callable[[], bool] | None,
     executor: ProcessPoolExecutor | None,
 ) -> dict[str, float] | None:
-    """Marginal (profiled) uncertainties for the free shared params, or ``None``.
-
-    A *conditional* error (the shared-only outer step) ignores that the per-run locals
-    would readjust as a shared param moves. This profiles the objective in the shared
-    subspace: each probe re-optimises every local (one block inner round, reusing the
-    pool), so the resulting reduced Hessian — finite-differenced over the shared params,
-    inverted as ``2·H⁻¹`` — is the numerical Schur complement, i.e. the same marginal
-    covariance a full joint HESSE would give for those params, at a fraction of the cost.
-
-    Returns a name→σ map for the free shared params whose profiled variance is finite and
-    positive; ``None`` if the curvature is unusable (caller keeps the conditional errors).
-    """
+    """Return profiled marginal uncertainties (numerical Schur complement ``2·H⁻¹``) for free shared params, or ``None``."""
     # Only free shared params have an error to profile (a fixed shared param is held).
     names = list(free_shared)
     n = len(names)
@@ -1928,10 +1923,8 @@ def _profile_shared_covariance(
         total = 0.0
         for run in run_order:
             grouped = results.get(int(run))
-            # A failed probe fit reports chi_squared=0.0 by default; summing it would
-            # understate this probe's objective and corrupt the finite-difference
-            # Hessian. Treat any non-converged probe as unusable → the caller keeps the
-            # conditional errors rather than profiling from a poisoned curvature.
+            # Failed probes report chi_squared=0.0; reject so finite-difference
+            # curvature is never poisoned (caller falls back to conditional errors).
             if grouped is None or not grouped.success:
                 return float("nan")
             for group_result in grouped.group_results.values():

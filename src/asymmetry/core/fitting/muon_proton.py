@@ -203,10 +203,9 @@ def rf_resonance_fields(
     """Resonance fields ``(B₁, B₂)`` (Gauss) where the two RF transitions = ``ν_RF``.
 
     ``B₁`` is the resonance of the ``E₇−E₅`` transition and ``B₂`` that of
-    ``E₈−E₆`` (WiMDA's ``FreqDiff1exact`` / ``FreqDiff2exact``); for the benzene
-    cyclohexadienyl radical (A_µ ≈ 514.78, A_p ≈ 124.6 MHz, ν_RF = 218.5 MHz)
-    these are ≈ 894 G and ≈ 797 G respectively. A field that cannot be bracketed
-    is returned as ``nan``.
+    ``E₈−E₆``; for the benzene cyclohexadienyl radical (A_µ ≈ 514.78,
+    A_p ≈ 124.6 MHz, ν_RF = 218.5 MHz) these are ≈ 894 G and ≈ 797 G
+    respectively. A field that cannot be bracketed is returned as ``nan``.
     """
     grid = np.linspace(float(field_min), float(field_max), int(scan_points))
     f1, f2 = rf_transition_freqs(grid, A_mu, A_p)
@@ -236,11 +235,10 @@ def rf_resonance_mup(
     wid2: float,
     BG: float,
 ) -> NDArray[np.float64]:
-    """Field-swept RF-µSR resonance curve for the mu+e+p radical (exact diag.).
+    """Field-swept RF-μSR resonance curve for the μ+e+p radical (exact diag.).
 
-    Follows WiMDA's ``RFresonanceMuPlusProtonExact``: two Lorentzian features at
-    the exact-diagonalisation resonance fields ``B₁(A_µ, A_p, ν_RF)`` and
-    ``B₂(...)`` on a flat background,
+    Two Lorentzian features at the exact-diagonalisation resonance fields
+    ``B₁(A_μ, A_p, ν_RF)`` and ``B₂(...)`` on a flat background,
 
         y(B) = BG + ampl1·wid1²/(wid1² + (B − B₁)²)
                   + ampl2·wid2²/(wid2² + (B − B₂)²).

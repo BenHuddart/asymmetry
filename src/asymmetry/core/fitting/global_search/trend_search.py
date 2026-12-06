@@ -149,7 +149,7 @@ def _rung_assessment(
 def _run_ladder_task(task: _LadderTask) -> _LadderResult:
     """Climb the ladder and return its rungs as candidates.
 
-    The budget (plan D8) is a stopwatch, not a forecast: a further parameter is
+    The budget is a stopwatch, not a forecast: a further parameter is
     tried only while a rung as long as the last one would still end before
     ``budget_ends``. The background and amplitude rungs are always climbed.
     """
@@ -277,7 +277,7 @@ def run_trend_search(
     a template that carries lines is left out where those have vanished
     (:func:`_lines_vanish`).
 
-    ``time_budget_seconds`` is the budget of plan D8: once it has run out, a
+    ``time_budget_seconds`` is the wall-clock search budget: once it has run out, a
     ladder climbs its background and amplitude rungs and no further, and the
     template is recorded under ``trend_restricted_templates`` (one entry per
     search, so per phase when the caller searches phase by phase). A template is

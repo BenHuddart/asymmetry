@@ -11,9 +11,9 @@ return shapes MAY CHANGE without notice. Do not rely on results for publication
 without independent verification. This feature is deliberately NOT exposed in the
 GUI fit builders. Promotion trigger for a GUI: real ISIS μ⁻ data AND a user.
 
-Multi-exponential μ⁻ capture count model:  N(t) = Σ_i amp_i·exp(−t/τ_i) + bg.
-A raw-count model, NOT an asymmetry model — see the study comparison.md §3 for
-why the single-envelope count model used for μ⁺ cannot express this.
+Multi-exponential μ⁻ capture count model: ``N(t) = Σ_i amp_i·exp(−t/τ_i) + bg``.
+A raw-count model, NOT an asymmetry model: each atomic species has its own
+nuclear-capture lifetime ``τ_i``, so a single μ⁺ decay envelope cannot express it.
 """
 
 from __future__ import annotations

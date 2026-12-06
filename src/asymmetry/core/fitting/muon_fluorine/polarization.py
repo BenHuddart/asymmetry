@@ -1,4 +1,4 @@
-"""Muon-fluorine polarization functions for entangled spin states."""
+"""Muon-fluorine polarisation functions for entangled spin states."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ _SPECTRUM_BIN_DECIMALS = 10
 
 
 def mu_f_polarization(t: NDArray[np.float64], r_muF: float) -> NDArray[np.float64]:
-    """Analytical mu-F longitudinal polarization, D_z(t), for one fluorine."""
+    """Analytical mu-F longitudinal polarisation, D_z(t), for one fluorine."""
     t_arr = np.asarray(t, dtype=float)
     omega_d = omega_d_mu_f_rad_per_us(r_muF)
     return (
@@ -41,7 +41,7 @@ def mu_f_polarization(t: NDArray[np.float64], r_muF: float) -> NDArray[np.float6
 
 
 def linear_fmuf_polarization(t: NDArray[np.float64], r_muF: float) -> NDArray[np.float64]:
-    """Analytical collinear F-mu-F polarization from the classic ionic-crystal model."""
+    """Analytical collinear F-mu-F polarisation from the classic ionic-crystal model."""
     t_arr = np.asarray(t, dtype=float)
     omega_d = omega_d_mu_f_rad_per_us(r_muF)
     sqrt3 = np.sqrt(3.0)
@@ -84,10 +84,10 @@ def _linear_fmuf_realisation(
 def dynamic_fmuf_polarization(
     t: NDArray[np.float64], r_muF: float, nu: float
 ) -> NDArray[np.float64]:
-    r"""Strong-collision dynamicized linear F-mu-F polarization (WiMDA ``dyn F-u-F``).
+    r"""Strong-collision dynamicised linear F-mu-F polarisation (WiMDA ``dyn F-u-F``).
 
-    The static collinear F-mu-F polarization ``G_s`` (eqn 4.81 of Blundell, De
-    Renzi, Lancaster & Pratt, *Muon Spectroscopy*, OUP 2022) dynamicized by the
+    The static collinear F-mu-F polarisation ``G_s`` (eqn 4.81 of Blundell, De
+    Renzi, Lancaster & Pratt, *Muon Spectroscopy*, OUP 2022) dynamicised by the
     strong-collision integral equation (eqn 5.30):
 
     .. math::
@@ -95,16 +95,15 @@ def dynamic_fmuf_polarization(
        G_d(t) = e^{-\nu t} G_s(t) + \nu \int_0^t G_d(t - t') \, e^{-\nu t'} G_s(t') \, dt'
 
     modelling muon hopping away from the F-mu-F site (or fluctuation of the
-    coupling) at rate ``nu`` (µs⁻¹).  Because ``G_s`` is a constant plus three
+    coupling) at rate ``nu`` (μs⁻¹). Because ``G_s`` is a constant plus three
     cosines, the equation has an **exact closed-form solution**: a sum of seven
-    exponentials whose rates and weights come from a 7x7 eigenproblem
-    (``asymmetry.core.fitting.models._strong_collision_modes``).  It is
-    evaluated directly at the requested times -- no integration grid, cache,
-    call-count-dependent accuracy or fast-fluctuation crossover -- and is valid
+    exponentials whose rates and weights come from a 7×7 eigenproblem. It is
+    evaluated directly at the requested times — no integration grid, cache,
+    call-count-dependent accuracy, or fast-fluctuation crossover — and is valid
     at every rate: ``nu = 0`` reduces exactly to the static
     :func:`linear_fmuf_polarization`, and for ``nu >> omega_d`` it tends to the
     motional-narrowing exponential ``exp(-2 omega_d^2 t / nu)`` (with the
-    Abragam-form quadratic onset at short times).  WiMDA instead integrates on
+    Abragam-form quadratic onset at short times). WiMDA instead integrates on
     a user-visible ``tmax`` grid and jumps to the bare narrowing exponential at
     a fixed rate, leaving a discontinuity in the model.
     """
@@ -260,9 +259,9 @@ def general_fmuf_polarization(
     r2: float,
     theta: float,
 ) -> NDArray[np.float64]:
-    """Numerical powder-averaged polarization for a general F-mu-F geometry.
+    """Numerical powder-averaged polarisation for a general F-mu-F geometry.
 
-    The geometry is parameterized by two mu-F distances (r1, r2) in Angstrom and
+    The geometry is parameterised by two mu-F distances (r1, r2) in Ångström and
     a bond angle theta in degrees. The eigenspectrum for each geometry is cached
     to keep fitting workloads feasible when the same geometry is re-evaluated.
     """
@@ -388,7 +387,7 @@ def fmuf_triangle_polarization(
     r3: float,
     phi3: float,
 ) -> NDArray[np.float64]:
-    """Powder-averaged polarization for F-mu-F plus a third fluorine (16-dim).
+    """Powder-averaged polarisation for F-mu-F plus a third fluorine (16-dim).
 
     A collinear F-mu-F pair (both fluorines at ``r_muF``, as in
     :func:`linear_fmuf_polarization`) plus a third fluorine at distance ``r3``
@@ -398,7 +397,7 @@ def fmuf_triangle_polarization(
 
     The powder average includes the full pairwise Hamiltonian rather than a
     single pair of crystal orientations. As ``r3 -> infinity`` the result
-    approaches the linear F-mu-F polarization.
+    approaches the linear F-mu-F polarisation.
     """
     t_arr = np.asarray(t, dtype=float)
 

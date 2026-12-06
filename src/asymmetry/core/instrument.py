@@ -459,7 +459,7 @@ def recommend_grouping_preset_for_run(
 
 
 def detect_instrument(n_histograms, *, metadata=None, source_file=None) -> str | None:
-    """Return the public recognized layout name; map compatibility is assessed separately."""
+    """Return the public recognised layout name; map compatibility is assessed separately."""
     selected = assess_instrument(n_histograms, metadata=metadata, source_file=source_file).selection
     if selected is None:
         return None
