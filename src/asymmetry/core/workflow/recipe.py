@@ -22,11 +22,11 @@ A recipe is portable across a scan
 
 Whichever way it was built, a recipe's **bounds are the model's static
 defaults** — what :func:`~asymmetry.core.fitting.seeding.seed_parameters`
-returns for a bare :class:`~asymmetry.core.fitting.seeding.SeedContext`, and so
+returns for a bare ``SeedContext``, and so
 exactly what a user gets typing the same expression into the desktop
 application. The fit wizard's own bounds are deliberately *not* carried: every
 one of them (``bounds_overrides`` in
-:mod:`~asymmetry.core.fitting.fit_wizard` — the window around a detected
+``asymmetry.core.fitting.fit_wizard`` — the window around a detected
 spectral line, 0.5–2× a seeded ``Delta``/``A_hf``/``r_muF``, the Nyquist and
 duration caps) describes *the one run the wizard screened*. Carrying a
 frequency window measured at 300 K into a fit at 380 K clamps the fit at a
@@ -104,7 +104,7 @@ class RecipeParameter:
         )
 
     def to_parameter(self) -> Parameter:
-        """The :class:`Parameter` a fit starts from."""
+        """The :class:`~asymmetry.core.fitting.parameters.Parameter` a fit starts from."""
         return Parameter(
             name=self.name,
             value=float(self.value),
@@ -119,7 +119,7 @@ class FitRecipe:
     """A model plus its starting parameters, window and provenance."""
 
     expression: str
-    #: :meth:`CompositeModel.to_dict` output — the model's serialised form, which
+    #: :meth:`~asymmetry.core.fitting.composite.CompositeModel.to_dict` output — the model's serialised form, which
     #: is what a hand-edited recipe carries, so it is the source of truth and
     #: :meth:`model` rebuilds from it.
     model_payload: dict[str, Any]
@@ -127,8 +127,8 @@ class FitRecipe:
     t_min: float | None = None
     t_max: float | None = None
     rebin: int = 1
-    #: Where this recipe came from: ``{"wizard_run": N, "template_key": "..."}``
-    #: for a screened one, ``{"user": True}`` for one built from an expression.
+    #: Provenance of this recipe (``{"wizard_run": N, "template_key": "..."}``
+    #: for a screened one, ``{"user": True}`` for one built from an expression).
     source: dict[str, Any] = dataclasses_field(default_factory=lambda: {"user": True})
     #: Applied field (G) of the run the values were seeded from, stored in the
     #: document under ``source["field"]``; ``None`` for a recipe built without a
@@ -199,7 +199,7 @@ class FitRecipe:
         return CompositeModel.from_dict(self.model_payload)
 
     def parameter_set(self) -> ParameterSet:
-        """A fresh :class:`ParameterSet` seeded from this recipe.
+        """A fresh :class:`~asymmetry.core.fitting.parameters.ParameterSet` seeded from this recipe.
 
         A new set every call: a fit mutates the parameters it is given, and a
         series fits one run per set.
@@ -273,7 +273,7 @@ class FitRecipe:
     def from_assessment(
         cls, assessment: Any, *, run_number: int, seed_field: float | None
     ) -> FitRecipe:
-        """Build a recipe from a fit-wizard :class:`CandidateAssessment`.
+        """Build a recipe from a fit-wizard :class:`~asymmetry.core.fitting.fit_wizard.CandidateAssessment`.
 
         The candidate's *fitted* values become the starting values and its
         fixed flags carry over, so a fit from this recipe restarts where the

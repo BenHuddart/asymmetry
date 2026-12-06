@@ -16,7 +16,7 @@ scan and appends its outcome to the standing load report so the "User
 functions…" dialog lists it alongside the startup-discovered files.
 
 Discovery is **explicit**: nothing is imported as a side effect of
-``import asymmetry``. The GUI calls :func:`load_user_functions` once at
+``import asymmetry``. The GUI calls :func:`asymmetry.load_user_functions` once at
 startup (before the main window is built); scripts call it themselves when
 they want plugins available.
 
@@ -38,7 +38,7 @@ import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 
-#: Default plugin directory, scanned by :func:`load_user_functions`.
+#: Default plugin directory, scanned by :func:`asymmetry.load_user_functions`.
 USER_FUNCTIONS_DIR = Path.home() / ".asymmetry" / "user_functions"
 
 #: Entry-point group for packaged plugins.
@@ -72,7 +72,7 @@ class UserFunctionSource:
 
 @dataclass
 class UserFunctionLoadReport:
-    """The outcome of one :func:`load_user_functions` call."""
+    """The outcome of one :func:`asymmetry.load_user_functions` call."""
 
     directory: str
     sources: list[UserFunctionSource] = field(default_factory=list)
@@ -103,7 +103,7 @@ _last_report: UserFunctionLoadReport | None = None
 
 
 def last_load_report() -> UserFunctionLoadReport | None:
-    """Return the report from the most recent :func:`load_user_functions`."""
+    """Return the report from the most recent :func:`asymmetry.load_user_functions`."""
     return _last_report
 
 
@@ -151,10 +151,10 @@ def _load_one(source: UserFunctionSource, action) -> None:
 def load_user_functions(directory: str | Path | None = None) -> UserFunctionLoadReport:
     """Discover and load user functions; return the structured load report.
 
-    Scans *directory* (default :data:`USER_FUNCTIONS_DIR`) for ``*.py`` files
-    and the :data:`ENTRY_POINT_GROUP` entry points. Never raises for plugin
+    Scans *directory* (default :data:`~asymmetry.core.plugins.USER_FUNCTIONS_DIR`) for ``*.py`` files
+    and the :data:`~asymmetry.core.plugins.ENTRY_POINT_GROUP` entry points. Never raises for plugin
     failures — inspect the returned report (also available afterwards via
-    :func:`last_load_report`).
+    :func:`~asymmetry.core.plugins.last_load_report`).
     """
     global _last_report
 
@@ -199,7 +199,7 @@ def load_user_functions(directory: str | Path | None = None) -> UserFunctionLoad
 def load_plugin_file(path: str | Path) -> UserFunctionSource:
     """Import one plugin *path* and record it in the standing load report.
 
-    Loads a single file exactly as :func:`load_user_functions` loads each file
+    Loads a single file exactly as :func:`asymmetry.load_user_functions` loads each file
     it scans (same synthetic-module import, same blanket error capture), and
     appends the resulting :class:`UserFunctionSource` to the most recent load
     report — creating a fresh report anchored on the file's parent directory if

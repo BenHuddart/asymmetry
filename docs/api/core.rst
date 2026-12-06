@@ -3,8 +3,6 @@ Core data structures
 
 .. py:module:: asymmetry.core
 
-.. py:module:: asymmetry.core.workflow
-
 
 .. currentmodule:: asymmetry.core.data
 
@@ -20,7 +18,8 @@ what :func:`asymmetry.core.io.load` returns for raw-histogram files.
 The :class:`~asymmetry.core.data.logbook.Logbook` collects multiple
 runs into a searchable, tag-filterable run table (see
 :doc:`/reference/logbook`). Instrument-geometry layouts and resolution
-helpers live in :doc:`instruments`, and synthetic-run simulation and pull
+helpers live in :doc:`instruments`, high-level scripted workflow helpers
+live in :doc:`workflow`, and synthetic-run simulation and pull
 diagnostics live in :doc:`simulate`.
 
 Dataset
@@ -28,32 +27,33 @@ Dataset
 
 .. autoclass:: asymmetry.core.data.dataset.MuonDataset
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.data.dataset.Run
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.data.dataset.Histogram
    :members:
-   :undoc-members:
    :show-inheritance:
 
 Effective reduction recipe
 --------------------------
 
-``MuonDataset.effective_recipe`` is independent of its transient
-``histogram_observation``. Historical or unsupported curves have no captured raw
-provenance. JSON conversion does not grant replay or covariance reconstruction.
-Source locators are retained in the view and excluded from numerical identity;
-``publishable()`` returns a detached numerical disclosure without nested local
-locators or diagnostic prose and preserves numerical identity. Workdir and scan
-codecs retain the local view. Project result metadata and fitted-input summaries
-retain captured history separately from recomputed curves. A fit-input digest
-records sampled values, errors, and support; recipe identity alone cannot verify
-those observations.
+``MuonDataset.effective_recipe`` records the reduction provenance independently
+of the transient ``histogram_observation`` count snapshot. Historical or
+unsupported curves carry no captured raw provenance, and serialising a recipe
+to JSON does not imply that raw histograms can be replayed or that covariances
+can be reconstructed from the JSON alone.
+
+The local recipe view retains source locators while excluding them from
+numerical identity; :meth:`~asymmetry.core.data.reduction_recipe.EffectiveReductionRecipe.publishable`
+returns a detached disclosure with nested local paths and diagnostic notes
+stripped while preserving the same numerical identity. Work-directory and scan
+codecs keep the local view, and project result metadata stores captured fit
+history separately from recomputed curves. Because a recipe identity describes
+how a curve was reduced rather than the exact array contents, a fit-input
+digest separately records the sampled values, errors, and support.
 
 .. autoclass:: asymmetry.core.data.reduction_recipe.EffectiveReductionRecipe
    :members: canonical_json, identity, to_dict, from_dict, publishable, scalar_units
@@ -63,39 +63,11 @@ Logbook
 
 .. autoclass:: asymmetry.core.data.logbook.LogbookEntry
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.data.logbook.Logbook
    :members:
-   :undoc-members:
    :show-inheritance:
-
-
-Scripted grouping preparation
------------------------------
-
-See :ref:`preset-scripting-example` for synthetic loading, preset application,
-calibration, and reduction, and :doc:`/reference/detector_grouping` for policy.
-
-.. autofunction:: asymmetry.core.workflow.apply_grouping_preset
-
-Scripted calibration packing
-----------------------------
-
-Use ``CalibrationOptions.count_packing`` to request fixed TF count packing
-independently of science reduction. See :ref:`calibration-count-packing` for
-the public-call example, inherited-source behaviour, and quick-method limits.
-
-The request and operation are documented in :doc:`fitting/calibration`.
-
-Scripted temperature selection
-------------------------------
-
-See :ref:`logged-temperature-selection` for channel, statistic, unit, and failure
-semantics and :ref:`temperature-selection-example` for a synthetic example.
-
-.. autofunction:: asymmetry.core.workflow.select_logged_temperature
 
 .. _physical-constants-api:
 
@@ -109,25 +81,27 @@ Physical constants
 Run arithmetic
 --------------
 
-``asymmetry.core.data.combine.combine_runs`` accepts finite signed ``scales``.
-The first coefficient equals ``scales[0]``; later coefficients equal
-``sign * scales[i]``. Counts combine linearly and independent variances use
-squared coefficients, retained in ``Histogram.count_variance``. NaN denotes
-explicitly unknown per-bin noise; only a consumed unknown bin blocks preparation.
-Zero terms are
-recorded but excluded from operation domains; nonfinite/all-zero requests and
-known direct reuse raise ``CombineError``. Corresponding period payloads use
-the same coefficients; mixed/mismatched payloads require explicit selection.
-``reduce_combined_run`` prepares each retained acquisition using its own correction
-facts and resolved clock, then weights and pools on common observed good support.
-The returned dataset records an immutable counts-first replay snapshot; the raw
-inspection sum alone does not authorise reconstruction. Shared group background
-is applied once. See :doc:`/reference/run_arithmetic` for exposure and likelihood
-eligibility. Ordinary GUI co-add remains unit weighted.
-Core weighted Runs are transient in-memory results; saved reduced results and recipes
-do not supply histogram reconstruction. A project/browser definition that cannot
-reproduce its saved coefficients or selected periods retains its observations or
-unavailable state and history, including after a later source rebuild.
+:func:`asymmetry.core.data.combine.combine_runs` combines runs with finite
+signed ``scales``: the first input uses ``scales[0]`` and each subsequent input
+uses ``sign * scales[i]``. Counts combine linearly while independent bin
+variances combine with squared coefficients and are stored on
+``Histogram.count_variance`` (``NaN`` marks an explicitly unknown bin variance,
+which blocks preparation only if that bin is consumed). Zero-weight terms stay
+in provenance but are omitted from the numerical domain; non-finite or all-zero
+requests and direct self-reuse raise :class:`~asymmetry.core.data.combine.CombineError`.
+Corresponding multi-period payloads receive the same coefficients, while mixed
+or mismatched period payloads require explicit period selection.
+
+``reduce_combined_run`` prepares each retained acquisition with its own
+correction settings and resolved clock, pools them on their common observed
+good support, applies shared group background once, and attaches an immutable
+counts-first replay snapshot (the raw inspection sum alone does not authorise
+reconstruction). Ordinary GUI co-adds remain unit-weighted, and weighted core
+:class:`~asymmetry.core.data.dataset.Run` objects are transient in-memory
+results. If a saved project definition cannot reproduce its original
+coefficients or period selections, it preserves its stored observations or
+unavailable status rather than fabricating counts. See
+:doc:`/reference/run_arithmetic` for exposure and likelihood eligibility.
 
 Calibration
 -----------
@@ -185,25 +159,3 @@ Fit series
    :module: asymmetry.core.representation.series
 
    Source acquisition for each member key in a detector-group series.
-
-Run surveys
------------
-
-.. autodata:: asymmetry.core.workflow.survey.LARMOR_FREQUENCY_TOLERANCE
-   :no-value:
-
-.. autodata:: asymmetry.core.workflow.survey.PRECESSION_SNR_FLOOR
-   :no-value:
-
-.. autoclass:: asymmetry.core.workflow.survey.ScanGroup
-   :no-members:
-   :no-special-members:
-
-Work directories
-----------------
-
-.. automethod:: asymmetry.core.workflow.workdir.WorkDir.bind
-
-.. autoclass:: asymmetry.core.workflow.workdir.WorkDirMismatchError
-   :no-members:
-   :no-special-members:

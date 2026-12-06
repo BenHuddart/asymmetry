@@ -832,6 +832,7 @@ class Parameter:
 
     @property
     def is_constrained(self) -> bool:
+        """Whether this parameter is fixed, driven by an expression, or tied."""
         return self.fixed or self.expr is not None or self.tie is not None
 
 

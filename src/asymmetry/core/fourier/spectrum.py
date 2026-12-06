@@ -121,7 +121,7 @@ class GroupSpectrumConfig:
     pulse_separation_us: float = 0.0
     pulse_n_pulses: int | float = 1
     pulse_max_gain: float = 25.0
-    #: Robust baseline offset mode: ``"none" | "sigma_clip" | "wimda"``.
+    #: Robust baseline offset mode (``"none" | "sigma_clip" | "wimda"``).
     baseline_mode: str = "none"
     baseline_kappa: float = 2.0
     #: Frequency-range exclusions as ``(centre_mhz, half_width_mhz)`` pairs.
@@ -135,7 +135,7 @@ class GroupSpectrumConfig:
     burg_order_max: int = 40
     #: Fit and subtract the diamagnetic line in the time domain before the FFT.
     remove_diamag: bool = False
-    #: Muoniated-radical correlation spectrum: transverse field (Gauss) used for
+    #: Transverse field (Gauss) for muoniated-radical correlation spectra, used for
     #: the Breit–Rabi pairing; ``None`` resolves from the run's applied field.
     correlation_reference_field_gauss: float | None = None
     #: ``CorrFn`` ratio-penalty order for the correlation spectrum.

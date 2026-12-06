@@ -23,39 +23,37 @@ Element lifetimes
 
 .. automodule:: asymmetry.core.negmu.lifetimes
    :members:
-   :undoc-members:
+   :exclude-members: ELEMENT_LIFETIMES
+
+.. autodata:: asymmetry.core.negmu.lifetimes.ELEMENT_LIFETIMES
+   :no-value:
 
 Multi-exponential count model
 -----------------------------
 
 .. automodule:: asymmetry.core.negmu.model
    :members:
-   :undoc-members:
 
 Fitting
 -------
 
 .. automodule:: asymmetry.core.negmu.fit
    :members:
-   :undoc-members:
 
 Capture-ratio report
 --------------------
 
 .. automodule:: asymmetry.core.negmu.ratio
    :members:
-   :undoc-members:
 
 Background subtraction
 ----------------------
 
 .. automodule:: asymmetry.core.negmu.background
    :members:
-   :undoc-members:
 
 Polarisation multipliers
 ------------------------
 
 .. automodule:: asymmetry.core.negmu.polarisation
    :members:
-   :undoc-members:

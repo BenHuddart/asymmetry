@@ -15,6 +15,7 @@ sys.path.insert(0, str(_DOCS_ROOT.parent))
 # Imported as a module (not `from asymmetry import __version__`) because
 # `linkcode_resolve` below also needs `asymmetry.__file__` to anchor source paths.
 import asymmetry
+from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION
 from asymmetry.core.utils.constants import (
     ELECTRON_GYROMAGNETIC_RATIO_RAD_PER_US_PER_G,
     FLUORINE_19_GYROMAGNETIC_RATIO_MHZ_PER_T,
@@ -54,6 +55,7 @@ rst_epilog = f"""
 .. |muon_lifetime_us| replace:: {MUON_LIFETIME_US}
 .. |muonium_vacuum_hyperfine_mhz| replace:: {MUONIUM_VACUUM_HYPERFINE_MHZ}
 .. |pion_lifetime_us| replace:: {PION_LIFETIME_US}
+.. |current_schema_version| replace:: {CURRENT_SCHEMA_VERSION}
 """
 
 # -- Project information -----------------------------------------------------
@@ -115,20 +117,18 @@ mathjax3_config = {
 
 # -- Extension configuration -------------------------------------------------
 
-# autodoc
+# autodoc (kept in lockstep with tools.docs_policy)
+autodoc_typehints = 'none'
 autodoc_default_options = {
-    'members': True,
     'member-order': 'bysource',
-    'special-members': '__init__',
-    'undoc-members': True,
-    'exclude-members': '__weakref__'
+    'exclude-members': '__weakref__, staticMetaObject',
 }
 
 # autosummary
 autosummary_generate = True
 
-# napoleon
-napoleon_google_docstring = True
+# napoleon (kept in lockstep with tools.docs_policy)
+napoleon_google_docstring = False
 napoleon_numpy_docstring = True
 napoleon_include_init_with_doc = True
 napoleon_include_private_with_doc = False
@@ -137,8 +137,8 @@ napoleon_use_admonition_for_examples = True
 napoleon_use_admonition_for_notes = True
 napoleon_use_admonition_for_references = True
 napoleon_use_ivar = False
-napoleon_use_param = True
-napoleon_use_rtype = True
+napoleon_use_param = False
+napoleon_use_rtype = False
 napoleon_preprocess_types = False
 napoleon_type_aliases = None
 napoleon_attr_annotations = True

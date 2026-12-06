@@ -16,7 +16,7 @@ The superconductivity API is organised around normalised superfluid density
 with measured :math:`\sigma(T)` provided in additive and quadrature forms.
 
 Kernel and gap helpers
-^^^^^^^^^^^^^^^^^^^^^^
+----------------------
 
 Thermal kernel and angular averaging:
 
@@ -50,7 +50,7 @@ Angular gap form factors:
 .. autofunction:: asymmetry.core.fitting.sc.gaps.s_plus_g
 
 Single-gap and anisotropic models
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+---------------------------------
 
 Isotropic and nodal baselines:
 
@@ -99,7 +99,7 @@ Additional unconventional examples:
    models fall back to the Carrington-Manzano interpolation.
 
 Two-gap and alpha models
-^^^^^^^^^^^^^^^^^^^^^^^^
+------------------------
 
 Weighted-sum two-gap models (including MgB2-style s+s decomposition):
 
@@ -112,7 +112,7 @@ Alpha-model scaling:
 .. autofunction:: asymmetry.core.fitting.sc.models.sc_alpha_model
 
 Quadrature sigma models
-^^^^^^^^^^^^^^^^^^^^^^^
+-----------------------
 
 These variants are intended for workflows where superconducting and
 non-superconducting linewidth channels are modelled as independent Gaussian
@@ -141,7 +141,7 @@ lambda and sigma conversion helpers:
 
 .. autofunction:: asymmetry.core.fitting.sc.models.lambda_from_model
 
-Models
-------
+Field-factor helper
+-------------------
 
 .. autofunction:: asymmetry.core.fitting.sc.models.brandt_field_factor

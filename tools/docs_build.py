@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -54,6 +55,37 @@ def oversized_docs_pages(
     ]
 
 
+_EMPTY_INIT_RE = re.compile(r'<dt[^>]*id="([^"]*\.__init__)"[^>]*>.*?</dt>\s*<dd>\s*</dd>', re.S)
+_DUPLICATE_SECTION_ID_RE = re.compile(r'<section[^>]*id="(id\d+)"')
+_PRIVATE_SIG_PARAM_RE = re.compile(
+    r'<em class="sig-param"><span class="n"><span class="pre">(_[^<]+)</span>'
+)
+
+
+def api_html_defects(html_dir: Path = DOCS_HTML_DIR) -> list[str]:
+    """Check built API reference HTML for autodoc noise and markup regressions."""
+    api_dir = html_dir / "api"
+    if not api_dir.is_dir():
+        return []
+    defects: list[str] = []
+    for page in sorted(api_dir.rglob("*.html")):
+        rel = page.relative_to(html_dir).as_posix()
+        text = page.read_text(encoding="utf-8")
+        if "QMetaObject" in text:
+            defects.append(f"{rel}: leaks Qt QMetaObject repr")
+        if "Built-in immutable sequence" in text:
+            defects.append(f"{rel}: leaks Python tuple.__doc__")
+        if "int(x=0)" in text or "Convert a number or string to an integer" in text:
+            defects.append(f"{rel}: leaks Python int.__doc__")
+        for anchor in _DUPLICATE_SECTION_ID_RE.findall(text):
+            defects.append(f"{rel}: duplicate section anchor #{anchor}")
+        for init_id in _EMPTY_INIT_RE.findall(text):
+            defects.append(f"{rel}: empty __init__ entry ({init_id})")
+        for param in _PRIVATE_SIG_PARAM_RE.findall(text):
+            defects.append(f"{rel}: private signature parameter {param!r}")
+    return defects
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("source", "publish", "pages"), required=True)
@@ -95,7 +127,10 @@ def main(argv: list[str] | None = None) -> int:
             f"[docs] page exceeds {DOCS_PAGE_SIZE_BUDGET_BYTES // 1000} KB: {entry}",
             file=sys.stderr,
         )
-    return int(bool(oversized))
+    defects = api_html_defects(args.output_dir)
+    for defect in defects:
+        print(f"[docs] API HTML defect: {defect}", file=sys.stderr)
+    return int(bool(oversized or defects))
 
 
 if __name__ == "__main__":

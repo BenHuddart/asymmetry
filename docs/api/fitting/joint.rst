@@ -3,8 +3,10 @@ Joint fitting
 
 
 .. autoclass:: asymmetry.core.fitting.joint.JointSeriesProblem
-   :no-members:
-   :no-special-members:
+   :members:
+
+.. autoclass:: asymmetry.core.fitting.joint.JointFitResult
+   :members:
 
 .. autoclass:: asymmetry.core.fitting.joint.SharedParameter
    :no-members:

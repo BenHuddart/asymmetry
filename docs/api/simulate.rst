@@ -9,7 +9,10 @@ and phase simulation, and the promoted screenshot-archetype builders.
 
 .. automodule:: asymmetry.core.simulate
    :members:
-   :undoc-members:
+   :exclude-members: BUILTIN_TEMPLATES
+
+.. autodata:: asymmetry.core.simulate.BUILTIN_TEMPLATES
+   :no-value:
 
 Archetype presets
 -----------------
@@ -19,7 +22,10 @@ that generate badged synthetic runs through the simulate pipeline.
 
 .. automodule:: asymmetry.core.simulate_presets
    :members:
-   :undoc-members:
+   :exclude-members: ARCHETYPE_PRESETS
+
+.. autodata:: asymmetry.core.simulate_presets.ARCHETYPE_PRESETS
+   :no-value:
 
 Pull-distribution diagnostic
 ----------------------------
@@ -29,10 +35,10 @@ outcomes, source/synthetic recipes, and descriptive usable-subset pulls.
 
 .. automodule:: asymmetry.core.pull_diagnostic
    :members:
-   :undoc-members:
+   :exclude-members: PullRequest, make_pull_request, pull_model_unavailable_reason
 
 .. automodule:: asymmetry.core.pull_request
-   :members: PullRequest, make_pull_request
+   :members: PullRequest, make_pull_request, pull_model_unavailable_reason
 
 .. automodule:: asymmetry.core.pull_refit
    :members: EngineRefit, PullFitInput

@@ -8,6 +8,9 @@ Grouped time-domain fitting
    :no-members:
    :no-special-members:
 
+.. autoclass:: asymmetry.core.fitting.grouped_time_domain.GroupedSeriesFitResult
+   :members:
+
 .. autofunction:: asymmetry.core.fitting.grouped_time_domain.build_count_group
 
 .. autofunction:: asymmetry.core.fitting.grouped_time_domain.build_grouped_count_model

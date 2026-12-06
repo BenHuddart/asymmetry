@@ -353,7 +353,7 @@ def run_pull_distribution(
 ) -> PullDistribution:
     """Validate/snapshot a request, then run the conditional experiment.
 
-    Call :func:`make_pull_request` before worker launch when caller-owned mutable
+    Call :func:`~asymmetry.core.pull_request.make_pull_request` before worker launch when caller-owned mutable
     inputs may change. Replay uses :func:`run_pull_request` with supplied code;
     JSON contains no executable functions or promise of cross-version identity.
     """

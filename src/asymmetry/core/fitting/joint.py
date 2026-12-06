@@ -87,7 +87,7 @@ class JointSeriesProblem:
     initial_params: dict[int, ParameterSet]
     t_min: float | None = None
     t_max: float | None = None
-    #: WiMDA-style equality link groups: ``{local name: {run: group key}}``.
+    #: WiMDA-style equality link groups (``{local name: {run: group key}}``).
     #: Runs sharing a key share one fitted value, exactly as in ``global_fit``.
     local_param_groups: dict[str, dict[int, Hashable]] | None = None
 

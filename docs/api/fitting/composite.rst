@@ -6,13 +6,10 @@ Composite models
 
 .. autoclass:: asymmetry.core.fitting.composite.ComponentDefinition
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.fitting.composite.CompositeModel
-   :exclude-members: __weakref__, missing_component_names
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. note::
@@ -22,18 +19,15 @@ Composite models
 
 .. automodule:: asymmetry.core.fitting.diffusion
    :members:
-   :undoc-members:
 
 Muon-fluorine models
 --------------------
 
 .. automodule:: asymmetry.core.fitting.muon_fluorine.dipolar
    :members:
-   :undoc-members:
 
 .. automodule:: asymmetry.core.fitting.muon_fluorine.polarization
    :members:
-   :undoc-members:
 
 
 Fixed time response
@@ -66,6 +60,9 @@ Expression tree
 User functions
 --------------
 
+See :doc:`/api/index` for the top-level plugin helpers
+:func:`asymmetry.register_component` and :func:`asymmetry.load_user_functions`.
+
 .. py:module:: asymmetry.core.fitting.user_functions
 
 .. autofunction:: asymmetry.core.fitting.user_functions.register_parameter_component
@@ -74,5 +71,18 @@ User functions
    :no-members:
    :no-special-members:
 
-.. py:attribute:: CompositeModel.missing_component_names
-   :module: asymmetry.core.fitting.composite
+.. autoclass:: asymmetry.core.fitting.component_tags.PhysicsClass
+   :members:
+
+.. autoclass:: asymmetry.core.fitting.component_tags.ParameterKind
+   :members:
+
+.. autodata:: asymmetry.core.plugins.USER_FUNCTIONS_DIR
+   :no-value:
+
+.. autodata:: asymmetry.core.plugins.ENTRY_POINT_GROUP
+
+.. autoclass:: asymmetry.core.plugins.UserFunctionLoadReport
+   :members:
+
+.. autofunction:: asymmetry.core.plugins.last_load_report

@@ -180,7 +180,7 @@ class _DeferredProjectOpen(QObject):
 
 
 class ProjectShell(QWidget):
-    """Hosts one :class:`MainWindow` per open project, switched by a tab bar."""
+    """Hosts one :class:`~asymmetry.gui.mainwindow.MainWindow` per open project, switched by a tab bar."""
 
     def __init__(self) -> None:
         super().__init__()

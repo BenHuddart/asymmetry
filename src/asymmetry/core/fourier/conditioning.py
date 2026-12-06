@@ -209,7 +209,7 @@ def unit_area_normalise(
 ) -> UnitAreaResult:
     """Present a magnitude spectrum as a field distribution ``p(ν)``.
 
-    A robust noise floor (:func:`_block_median_floor`) is fitted and subtracted;
+    A robust noise floor (``_block_median_floor``) is fitted and subtracted;
     the residual is integrated **unclipped** over the full one-sided range (so
     noise integrates to ~0 and the result is range-independent by construction),
     and the floor-subtracted spectrum and its error are divided by that area so

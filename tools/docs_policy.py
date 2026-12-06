@@ -1,11 +1,15 @@
 """Sphinx policy for source, preview, and Pages builds."""
 
+import enum
+import inspect
 import os
 from pathlib import Path
 
 from docutils import nodes
 from sphinx import version_info
 from sphinx.errors import ConfigError
+from sphinx.ext.autodoc import INSTANCEATTR
+from sphinx.ext.autodoc._sentinels import INSTANCE_ATTR
 from sphinx.util import logging
 
 from docs.screenshots.capture import (
@@ -48,6 +52,7 @@ def configure(app, config):
     config.nitpicky = True
     config.nitpick_ignore = list(OFFLINE_EXTERNAL_REFERENCES)
     config.autodoc_typehints = "none"
+    config.napoleon_google_docstring = False
     config.napoleon_use_param = False
     config.napoleon_use_rtype = False
     docs = Path(app.srcdir)
@@ -152,9 +157,51 @@ def rendered_markup(app, doctree):
                 )
 
 
+def _strip_private_signature_params(app, what, name, obj, options, signature, return_annotation):
+    """Hide leading-underscore internal parameters from public API signatures."""
+    if signature is None or what not in ("class", "exception", "function", "method"):
+        return None
+    if "_" not in signature:
+        return None
+    try:
+        parsed = inspect.signature(obj)
+    except (TypeError, ValueError):
+        return None
+    params = list(parsed.parameters.values())
+    if not any(param.name.startswith("_") for param in params):
+        return None
+    public_params = [
+        param.replace(annotation=inspect.Parameter.empty)
+        for param in params
+        if not param.name.startswith("_")
+    ]
+    if what == "method" and public_params and public_params[0].name in ("self", "cls"):
+        public_params = public_params[1:]
+    cleaned = inspect.Signature(public_params)
+    return (str(cleaned), return_annotation)
+
+
+def _skip_private_and_qt_members(app, what, name, obj, skip, options):
+    """Exclude Qt meta-object handles and private attrs; keep dataclass/Enum fields."""
+    if name == "staticMetaObject":
+        return True
+    if name.startswith("_") and not (name.startswith("__") and name.endswith("__")):
+        return True
+    if skip and what == "class" and not name.startswith("_"):
+        if (
+            obj in (INSTANCEATTR, INSTANCE_ATTR)
+            or isinstance(obj, enum.Enum)
+            or isinstance(obj, (int, float, str, bool, bytes, tuple, frozenset, type(None)))
+        ):
+            return False
+    return skip
+
+
 def setup(app):
     app.add_config_value("docs_build_mode", "source", "env", types=[str])
     app.connect("config-inited", configure, priority=100)
     app.connect("doctree-read", generated_images, priority=100)
     app.connect("doctree-read", rendered_markup)
+    app.connect("autodoc-process-signature", _strip_private_signature_params)
+    app.connect("autodoc-skip-member", _skip_private_and_qt_members)
     return {"parallel_read_safe": True, "parallel_write_safe": True}

@@ -9,8 +9,8 @@ Data transforms
 The transform layer is the sequence of operations applied to raw
 per-detector histograms before any model fit sees them: deadtime
 correction
-(:func:`~asymmetry.core.transform.deadtime`), background subtraction
-(:func:`~asymmetry.core.transform.background`), grouping into forward
+(:mod:`~asymmetry.core.transform.deadtime`), background subtraction
+(:mod:`~asymmetry.core.transform.background`), grouping into forward
 and backward detector sums
 (:func:`~asymmetry.core.transform.grouping.align_forward_backward`),
 asymmetry calculation with the chosen :math:`\alpha` calibration constant
@@ -67,41 +67,34 @@ aliases raise a contextual error. Released project spellings are interpreted by
 project persistence before reduction, without changing correction mathematics.
 
 Asymmetry calculation
-----------------------
+---------------------
 
 .. automodule:: asymmetry.core.transform.asymmetry
    :members:
-   :undoc-members:
-
-.. autofunction:: asymmetry.core.transform.asymmetry.compute_asymmetry
-   :noindex:
-
-.. autofunction:: asymmetry.core.transform.asymmetry.estimate_alpha
-   :noindex:
 
 Grouping
 --------
 
 .. automodule:: asymmetry.core.transform.grouping
    :members:
-   :undoc-members:
 
-.. autofunction:: asymmetry.core.transform.grouping.align_forward_backward
-   :noindex:
+t0 determination and timing
+---------------------------
+
+.. automodule:: asymmetry.core.transform.t0
+   :members: T0_TOLERANCE_BINS, EFFECTIVE_DETECTOR_T0_KEY, detector_t0_overrides, effective_detector_t0_bins, good_window_for_groups, run_t0_time_us, t0_reference_index, selected_t0_reference, common_t0_time_us, t0_stamp_residual_us, T0Estimate, RunT0Search, detector_t0_shifts, shift_statistics, source_is_pulsed, find_t0, find_t0_for_run, selected_t0_diagnostics, acquired_t0_sources, effective_t0_sources, require_selected_timing, resolve_selected_timing, tolerance_bins, T0Assessment, selected_pulse_peak, assess_t0, timing_requires_source
 
 Background
 ----------
 
 .. automodule:: asymmetry.core.transform.background
    :members:
-   :undoc-members:
 
 Deadtime
 --------
 
 .. automodule:: asymmetry.core.transform.deadtime
    :members:
-   :undoc-members:
 
 Rebinning
 ---------
@@ -148,10 +141,6 @@ period policies, including an implicit acquired-window policy when used.
 
 .. automodule:: asymmetry.core.transform.rebin
    :members:
-   :undoc-members:
-
-.. autofunction:: asymmetry.core.transform.rebin.merge_curve_bins
-   :noindex:
 
 Integrated observation status
 -----------------------------
@@ -199,6 +188,9 @@ scans: fit original observations, since adjacent differences share inputs.
 Corrections
 -----------
 
+.. autoclass:: asymmetry.core.transform.corrections.CorrectionOutcomes
+   :members:
+
 .. autoexception:: asymmetry.core.transform.corrections.CorrectionUnavailableError
    :no-members:
    :no-special-members:
@@ -236,6 +228,12 @@ Vector projections
 Count reduction
 ---------------
 
+.. autoclass:: asymmetry.core.transform.reduce.GroupedAsymmetryReduction
+   :members:
+
+.. autoclass:: asymmetry.core.transform.reduce.PeriodAsymmetryReduction
+   :members:
+
 .. autofunction:: asymmetry.core.transform.reduce.corrected_grouped_counts
 
 .. autofunction:: asymmetry.core.transform.reduce.reduce_grouped_asymmetry
@@ -259,18 +257,13 @@ Rotating reference frames
 -------------------------
 
 .. autoclass:: asymmetry.core.transform.rrf.RRFCurve
-   :no-members:
-   :no-special-members:
+   :members:
 
 .. autofunction:: asymmetry.core.transform.rrf.rrf_demodulate
 
 .. autofunction:: asymmetry.core.transform.rrf.rrf_demodulate_values
 
 .. autofunction:: asymmetry.core.transform.rrf.default_bandwidth_mhz
-
-.. autoattribute:: asymmetry.core.transform.rrf.RRFCurve.magnitude
-
-.. autoattribute:: asymmetry.core.transform.rrf.RRFCurve.magnitude_error
 
 Units
 -----

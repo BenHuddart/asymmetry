@@ -54,7 +54,7 @@ def build_integral_scan(
     observations. Curve-only datasets retain their explicit mean with default
     settings; they cannot reconstruct counts or apply count-setting overrides.
     Each run's counts are grouped and corrected under the settings' pair,
-    deadtime, t0 and good window. With :data:`GREEN_MINUS_RED` the datasets are
+    deadtime, t0 and good window. With :data:`~asymmetry.core.workflow.reduction.GREEN_MINUS_RED` the datasets are
     combined two-period runs and each point is the green period's integral
     asymmetry less the red one's — the RF-resonance and differential-ALC
     observable, retaining known reused reference counting responses.
@@ -119,7 +119,7 @@ def _decoded(scan: FieldScan, sources: Mapping[int, int]) -> FieldScan:
 
 
 def field_scan_payload(scan: FieldScan) -> dict[str, Any]:
-    """Serialize a :class:`FieldScan` to JSON-safe values."""
+    """Serialize a :class:`~asymmetry.core.transform.integral.FieldScan` to JSON-safe values."""
     return {
         "computation_revision": scan.computation_revision,
         "effective_recipe": scan.effective_recipe.to_dict()

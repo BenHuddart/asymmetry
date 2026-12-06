@@ -29,7 +29,9 @@ from asymmetry.core.project.profiles import (
     run_file_good_window,
 )
 from asymmetry.core.project.schema import (
-    CURRENT_SCHEMA_VERSION,
+    CURRENT_SCHEMA_VERSION as _CURRENT_SCHEMA_VERSION,
+)
+from asymmetry.core.project.schema import (
     UnsupportedSchemaVersion,
     load_project,
     save_project,
@@ -40,6 +42,12 @@ from asymmetry.core.project.sources import (
     apply_source_decisions,
     verify_project_sources,
 )
+
+#: Current ``.asymp`` project storage schema version.
+#:
+#: Wizard payload, workdir, effective-recipe, and scientific computation
+#: versions are tracked separately.
+CURRENT_SCHEMA_VERSION: int = _CURRENT_SCHEMA_VERSION
 
 __all__ = [
     "ProjectSourceApplication",

@@ -84,13 +84,15 @@ def _linear_fmuf_realisation(
 def dynamic_fmuf_polarization(
     t: NDArray[np.float64], r_muF: float, nu: float
 ) -> NDArray[np.float64]:
-    """Strong-collision dynamicized linear F-mu-F polarization (WiMDA ``dyn F-u-F``).
+    r"""Strong-collision dynamicized linear F-mu-F polarization (WiMDA ``dyn F-u-F``).
 
     The static collinear F-mu-F polarization ``G_s`` (eqn 4.81 of Blundell, De
     Renzi, Lancaster & Pratt, *Muon Spectroscopy*, OUP 2022) dynamicized by the
     strong-collision integral equation (eqn 5.30):
 
-        G_d(t) = e^{-nu t} G_s(t) + nu * integral_0^t G_d(t - t') e^{-nu t'} G_s(t') dt'
+    .. math::
+
+       G_d(t) = e^{-\nu t} G_s(t) + \nu \int_0^t G_d(t - t') \, e^{-\nu t'} G_s(t') \, dt'
 
     modelling muon hopping away from the F-mu-F site (or fluctuation of the
     coupling) at rate ``nu`` (µs⁻¹).  Because ``G_s`` is a constant plus three

@@ -24,16 +24,22 @@ def apply_window(signal: NDArray[np.float64], name: str) -> NDArray[np.float64]:
 
     .. warning::
 
-       ``"hann"`` and ``"cosine"`` are **symmetric tapers**: they are zero at
-       the first sample and rise as ``(t/T)²``, so they DELETE early-time
-       signal. They are for late-time / narrow-line work, where the record is
-       long compared with the signal's lifetime. A heavily damped oscillation
-       (lifetime ≪ record length) can vanish entirely under a Hann window while
-       being many-sigma without it. For that case use no window with a time
-       crop, or the exponential filter (:func:`apply_fft_filter` with
-       ``mode="lorentzian"`` and ``time_constant_us ≈ 1/λ``), which is weight-1
-       at ``t = 0`` and is the matched apodisation for a Lorentzian line. The
-       FFT prepare path warns about this automatically —
+       All four windows in :func:`apply_window` are **midpoint-symmetric**:
+       ``"hann"`` and ``"cosine"`` are zero at the first sample and rise as
+       ``(t/T)²``, while ``"gaussian"`` and ``"lorentzian"`` here are centred at
+       the record midpoint ``n / 2`` (attenuating ``t = 0`` to ≈0.011 and 0.25,
+       respectively) — unlike :func:`~asymmetry.core.fourier.fft.fft_asymmetry`
+       and :func:`apply_fft_filter`, whose ``"lorentzian"`` and ``"gaussian"``
+       filters are weight-1 at ``t = 0`` and decay monotonically. Midpoint
+       windows suppress or delete early-time signal and suit late-time /
+       narrow-line work where the record is long compared with the signal's
+       lifetime. A heavily damped oscillation (lifetime ≪ record length) can
+       vanish entirely under a symmetric taper while being many-sigma without
+       it. For that case use no window with a time crop, or the exponential
+       filter (:func:`apply_fft_filter` with ``mode="lorentzian"`` and
+       ``time_constant_us ≈ 1/λ``), which is weight-1 at ``t = 0`` and is the
+       matched apodisation for a Lorentzian line. The FFT prepare path warns
+       about this automatically —
        :class:`~asymmetry.core.fourier.apodisation.ApodisationEarlySignalWarning`.
     """
     fn = _WINDOWS.get(name.lower())

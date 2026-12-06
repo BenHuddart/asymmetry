@@ -2,41 +2,79 @@ Instrument geometry
 ===================
 
 Detector bank layouts, beam/view orientation geometry, numbering templates,
-and instrument recognition helpers for the supported spectrometers. See
-:doc:`/reference/detector_grouping` for grouping policies and
-:doc:`/reference/instruments/index` for the generated instrument definitions.
+sourced spectrometer profiles, and instrument recognition helpers for the
+supported spectrometers. See :doc:`/reference/detector_grouping` for grouping
+policies and :doc:`/reference/instruments/index` for the generated instrument
+definitions.
+
+Spectrometer profiles
+---------------------
+
+.. py:module:: asymmetry.core.instruments
+
+.. autoclass:: asymmetry.core.instruments.schema.InstrumentProfile
+   :members:
+
+.. autofunction:: asymmetry.core.instruments.resolve.layout_from_profile
+
+.. autodata:: asymmetry.core.instruments.EMU
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.HIFI
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.MUSR
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.GPS
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.FLAME
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.HAL9500
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.LTF
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.GPD
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.DOLLY
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.ALC
+   :no-value:
+
+.. autodata:: asymmetry.core.instruments.LEM
+   :no-value:
 
 Layouts and segments
 --------------------
 
 .. autoclass:: asymmetry.core.instrument.DetectorSegment
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.instrument.BankLayout
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.instrument.GroupDefinition
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.instrument.PresetGrouping
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.instrument.ReferenceArrow
    :members:
-   :undoc-members:
    :show-inheritance:
 
 .. autoclass:: asymmetry.core.instrument.InstrumentLayout
    :members:
-   :undoc-members:
    :show-inheritance:
 
 Beam projection and numbering

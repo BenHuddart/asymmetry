@@ -684,32 +684,12 @@ class MainWindow(QMainWindow):
 
     Orchestrates all panels (data browser, plot, fit, Fourier, log) and
     manages the central data flow between them.  Also owns project-file
-    save/load and the recent-projects list stored in :class:`PySide6.QtCore.QSettings`.
+    save/load (see :doc:`/api/project` and :doc:`/reference/project_files`)
+    and the recent-projects list stored in :class:`PySide6.QtCore.QSettings`.
 
-    Project files (``.asymp``)
-    --------------------------
-    The ``collect_project_state`` / ``restore_project_state`` pair serialises
-    and deserialises the full application state as a versioned JSON file.
-    Source data files are *referenced* rather than embedded, so each relevant
-    data file must remain accessible at its original path (or at the same
-    relative path from the ``.asymp`` file) for the project to reopen cleanly.
-    Missing files are skipped with a ``WARNING`` log entry; the rest of the session restores normally.
-
-    Saved state includes:
-
-    * List of loaded datasets with source-file paths and field overrides
-    * Co-added (combined) dataset group definitions
-    * Data browser sort column, active filters, and selected runs
-    * Plot panel axis limits and fit-curve overlay
-    * Single-fit and global-fit model selection and parameter table contents
-    * Fourier panel window, zero-pad factor, and display mode
-
-    Previously not saved (now persisted where available):
-
-    * Raw asymmetry / time / error arrays (reloaded from source files)
-    * Fit *result* statistics (χ², uncertainties) — only the fitted
-      parameter values that were written back to the parameter table
-    * Fourier transform output (cached spectra are now saved when computed)
+    :meth:`collect_project_state` and :meth:`restore_project_state` serialise
+    and restore the session as a versioned ``.asymp`` JSON payload that
+    references source data files rather than embedding raw count arrays.
     """
 
     #: Log messages produced off the GUI thread; auto-connection makes the

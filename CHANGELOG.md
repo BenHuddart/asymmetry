@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Curate the public API reference: unify autodoc/Napoleon policy, trim GUI docs to launch/shell
+  entry points, add workflow/CLI/t0/Fourier/MaxEnt/instrument-profile pages and return dataclasses,
+  deduplicate symbols, and fix docstring markup and built-HTML hygiene.
+
 - Improve onboarding signposts (μSR primer callouts, PSI continuous-beam guidance, hoisted
   loading/project usage, collapsible numerical/memory details) and sync reference/workflow
   documentation facts and verbatim GUI labels with the current application.

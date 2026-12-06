@@ -1,9 +1,8 @@
-"""Synthetic μSR run generation and statistics degradation.
+r"""Synthetic μSR run generation and statistics degradation.
 
 Detector *d* has Poisson counts with lifetime and asymmetry modulation:
 
-    N_d(t) = N0_d · exp(−t/τ_μ) · [1 + a_d(t)] + b_d        (t ≥ 0)
-    N_d(t) = b_d                                            (t < 0)
+.. math:: N_d(t) = N_{0,d} e^{-t/\tau_\mu}[1 + a_d(t)] + b_d \quad (t \ge 0), \qquad N_d(t) = b_d \quad (t < 0).
 
 Simulation draws Poisson expected counts; errors propagate through reduction.
 The α calibration enters as the relative efficiency
@@ -371,12 +370,11 @@ def build_run_from_detector_asymmetries(
     lifetime_us: float = MUON_LIFETIME_US,
     rng: np.random.Generator | None = None,
 ) -> tuple[Run, NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Synthesise a full :class:`~asymmetry.core.data.dataset.Run` from per-detector asymmetry signals.
+    r"""Synthesise a full :class:`~asymmetry.core.data.dataset.Run` from per-detector asymmetry signals.
 
     Each detector histogram is built as
 
-        N_d(t) = N_{0,d} · exp(-t/τ) · (1 + A_d(t))   for t > 0
-              = N_{0,d}                               for t ≤ 0
+    .. math:: N_d(t) = N_{0,d} e^{-t/\tau}\bigl(1 + A_d(t)\bigr) \quad (t > 0), \qquad N_d(t) = N_{0,d} \quad (t \le 0),
 
     with Poisson counting noise applied. The grouping payload puts one
     detector per group so the GUI's *Individual Groups* domain view shows a
@@ -1936,26 +1934,19 @@ def simulate_capture_run(
     run_number: int | None = None,
     title: str | None = None,
 ) -> Run:
-    """Synthesise a μ⁻ capture-lifetime run.
+    r"""Synthesise a μ⁻ capture-lifetime run.
 
-    Per detector in the signal group (or all detectors if ``group_id`` is
-    ``None``):
+    Per detector in ``group_id`` (or all detectors if ``None``):
 
-        N_d(t) = Σ_i N_{i,d}·exp(−(t−t0)/τ_i) + b      (t ≥ t0)
-        N_d(t) = b                                        (t < t0)
+    .. math:: N_d(t) = \sum_i N_{i,d} e^{-(t - t_0)/\tau_i} + b \quad (t \ge t_0), \qquad N_d(t) = b \quad (t < t_0),
 
-    with the component populations split by ``weights`` (relative, normalised
-    over the components) and the per-bin envelope using the same exact
-    telescoping normalisation as :func:`expected_counts`::
-
-        n0_i = N_{i,d}·(1−exp(−Δt/τ_i))
-
-    so the post-t0 window sum ≈ ``total_events``. Detectors in ``group_id``
-    (or all detectors if ``None``) carry the signal; ``background_per_bin`` is
-    added in addition to the event budget. Poisson-sampled with ``seed`` and
-    assembled (provenance, deadtime-zeroing) via ``asymmetry.core.simulate._sample_and_build_run``.
-    Provenance records ``capture_mode=True``, the components/τ and weights,
-    and the seed.
+    with component populations split by normalised ``weights`` and per-bin
+    envelope :math:`n_{0,i} = N_{i,d}(1 - e^{-\Delta t/\tau_i})` (matching
+    :func:`expected_counts`), so the post-t0 window sum approximates
+    ``total_events`` and ``background_per_bin`` adds on top. Poisson-sampled
+    with ``seed`` and assembled (provenance, deadtime-zeroing) via
+    ``_sample_and_build_run``, recording ``capture_mode=True``, components,
+    weights, and seed.
 
     Parameters
     ----------

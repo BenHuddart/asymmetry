@@ -17,15 +17,32 @@ for reading any supported raw-data format,
 :data:`~asymmetry.core.fitting.models.MODELS` registry or a
 :class:`~asymmetry.core.fitting.composite.CompositeModel` for
 time-domain fits, :func:`~asymmetry.core.fitting.parameter_models.fit_parameter_model`
-for parameter-trend fits, and
+for parameter-trend fits, :mod:`asymmetry.core.workflow` for end-to-end
+scripted sessions, and
 :func:`~asymmetry.core.project.load_project` /
 :func:`~asymmetry.core.project.save_project` for reading and writing
 ``.asymp`` session files.
+
+Top-level plugin helpers
+------------------------
+
+The package root lazily re-exports user-function registration and plugin
+loading so ``import asymmetry`` stays light until these helpers are called.
+See :doc:`/reference/user_functions` for authoring conventions and
+:doc:`fitting/composite` for
+:func:`~asymmetry.core.fitting.user_functions.register_parameter_component`
+and :class:`~asymmetry.core.fitting.user_functions.UserFunctionError`.
+
+.. autofunction:: asymmetry.register_component
+
+.. autofunction:: asymmetry.load_user_functions
 
 .. toctree::
    :maxdepth: 2
 
    core
+   workflow
+   cli
    instruments
    simulate
    project

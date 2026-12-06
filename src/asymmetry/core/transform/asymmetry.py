@@ -1,16 +1,19 @@
-"""Compute the μSR asymmetry from grouped histograms.
+r"""Compute the μSR asymmetry from grouped histograms.
 
 The corrected asymmetry is defined as
 
-    A(t) = [N_F(t) − α N_B(t)] / [β N_F(t) + α N_B(t)]
+.. math::
 
-where N_F and N_B are the forward and backward group counts, α is the
-count-rate balance (detector efficiencies × solid angles) and β is the
-intrinsic-asymmetry balance β = A_{0,B}/A_{0,F} (musrfit asymmetry fit
-type 2; β multiplies the *forward* counts in our α-on-backward convention,
-which is algebraically identical to musrfit's α-on-forward form with
-α_musrfit = 1/α). β = 1 recovers the
-standard formula A = (F − αB)/(F + αB).
+   A(t) = \frac{N_F(t) - \alpha N_B(t)}{\beta N_F(t) + \alpha N_B(t)}
+
+where :math:`N_F` and :math:`N_B` are the forward and backward group counts,
+:math:`\alpha` is the count-rate balance (detector efficiencies × solid angles),
+and :math:`\beta = A_{0,B}/A_{0,F}` is the intrinsic-asymmetry balance (musrfit
+asymmetry fit type 2; :math:`\beta` multiplies the *forward* counts in our
+:math:`\alpha`-on-backward convention, which is algebraically identical to
+musrfit's :math:`\alpha`-on-forward form with
+:math:`\alpha_{\mathrm{musrfit}} = 1/\alpha`). :math:`\beta = 1` recovers the
+standard formula :math:`A = (F - \alpha B)/(F + \alpha B)`.
 
 Scale: count-to-ratio outputs are dimensionless fractions, never percent.
 Signed corrected counts and general beta need not give values in [-1, 1]. See
@@ -44,7 +47,7 @@ def compute_asymmetry(
     alpha: float = 1.0,
     beta: float = 1.0,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Calculate fractional asymmetry and its first-order Poisson error.
+    r"""Calculate fractional asymmetry and its first-order Poisson error.
 
     Alpha/beta are fixed. Zero-denominator and degenerate raw-count bins use
     a fallback error of one fraction, which still has finite Gaussian weight.
@@ -68,8 +71,8 @@ def compute_asymmetry(
     alpha
         Count-rate balance parameter (α).
     beta
-        Intrinsic-asymmetry balance parameter (β = A_{0,B}/A_{0,F}); the
-        default 1.0 is the standard formula.
+        Intrinsic-asymmetry balance parameter (:math:`\beta = A_{0,B}/A_{0,F}`);
+        the default 1.0 is the standard formula.
 
     Returns
     -------
