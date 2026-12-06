@@ -637,7 +637,7 @@
     "src/asymmetry/core/io/nexus.py": 1234,
     "src/asymmetry/core/io/psi.py": 1469,
     "src/asymmetry/core/io/root.py": 1012,
-    "src/asymmetry/core/maxent/engine.py": 2284,
+    "src/asymmetry/core/maxent/engine.py": 2276,
     "src/asymmetry/core/project/profiles.py": 1772,
     "src/asymmetry/core/project/schema.py": 1687,
     "src/asymmetry/core/simulate.py": 2045,

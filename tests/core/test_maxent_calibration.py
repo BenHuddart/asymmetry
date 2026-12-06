@@ -19,26 +19,37 @@ from asymmetry.core.transform.deadtime import calibrate_deadtime_from_histograms
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
 
-def _kubo_toyabe_fb_run(*, delta: float = 0.3, alpha: float = 1.2) -> Run:
-    """Two F/B groups carrying a static Gaussian Kubo–Toyabe relaxation."""
-    rng = np.random.default_rng(4)
-    bin_width = 0.04
-    n = 300
-    time = np.arange(n, dtype=float) * bin_width
-    kubo_toyabe = 1.0 / 3.0 + (2.0 / 3.0) * (1.0 - delta**2 * time**2) * np.exp(
-        -0.5 * delta**2 * time**2
-    )
+def _fb_run_from_polarisation(
+    polarisation: np.ndarray | object,
+    *,
+    alpha: float = 1.2,
+    asymmetry: float = 0.25,
+    n0_total: float = 8000.0,
+    bin_width: float = 0.04,
+    noisy: bool = True,
+    seed: int = 4,
+    t0_bins: tuple[int, int] = (0, 0),
+    n_bins: int | None = None,
+) -> Run:
+    """Build a synthetic F/B run with ``s_F = α N_{0,B}(1 + A P)``, ``s_B = N_{0,B}(1 - A P)``."""
+    rng = np.random.default_rng(seed)
+    n = int(n_bins) if callable(polarisation) else int(np.asarray(polarisation).size)
+    n0_b = float(n0_total) / (1.0 + float(alpha))
+    n0_f = float(alpha) * n0_b
     histograms: list[Histogram] = []
-    for phase, efficiency in ((0.0, 1.0), (180.0, alpha)):
-        asym = 0.25 * kubo_toyabe * np.cos(np.deg2rad(phase))
-        counts = efficiency * 4000.0 * np.exp(-time / 2.1969811) * (1.0 + asym)
-        histograms.append(
-            Histogram(
-                counts=rng.poisson(np.clip(counts, 1.0, None)).astype(float),
-                bin_width=bin_width,
-                t0_bin=0,
-            )
+    for phase, n0_g, t0_bin in ((0.0, n0_f, t0_bins[0]), (180.0, n0_b, t0_bins[1])):
+        time = (np.arange(n, dtype=float) - float(t0_bin)) * bin_width
+        pol = np.asarray(
+            polarisation(time) if callable(polarisation) else polarisation, dtype=float
         )
+        decay = np.exp(-time / MUON_LIFETIME_US)
+        expected = n0_g * decay * (1.0 + asymmetry * pol * np.cos(np.deg2rad(phase)))
+        counts = (
+            rng.poisson(np.clip(expected, 1.0, None)).astype(float)
+            if noisy
+            else np.asarray(expected, dtype=float)
+        )
+        histograms.append(Histogram(counts=counts, bin_width=bin_width, t0_bin=t0_bin))
     return Run(
         run_number=1,
         histograms=histograms,
@@ -46,11 +57,40 @@ def _kubo_toyabe_fb_run(*, delta: float = 0.3, alpha: float = 1.2) -> Run:
         grouping={
             "groups": {1: [1], 2: [2]},
             "group_names": {1: "F", 2: "B"},
-            "alpha": alpha,
+            "alpha": float(alpha),
             "first_good_bin": 0,
             "last_good_bin": n - 1,
             "deadtime_correction": False,
         },
+    )
+
+
+def _kubo_toyabe_polarisation(time: np.ndarray, *, delta: float = 0.3) -> np.ndarray:
+    """Static Gaussian Kubo–Toyabe polarisation with 1/3 static tail."""
+    dt2 = (delta * time) ** 2
+    return (1.0 / 3.0) + (2.0 / 3.0) * (1.0 - dt2) * np.exp(-0.5 * dt2)
+
+
+def _kubo_toyabe_fb_run(
+    *,
+    delta: float = 0.3,
+    alpha: float = 1.2,
+    noisy: bool = True,
+    n0_total: float = 8000.0,
+    seed: int = 4,
+) -> Run:
+    """Two F/B groups carrying a static Gaussian Kubo–Toyabe relaxation."""
+    bin_width = 0.04
+    n = 300
+    time = np.arange(n, dtype=float) * bin_width
+    kubo_toyabe = _kubo_toyabe_polarisation(time, delta=delta)
+    return _fb_run_from_polarisation(
+        kubo_toyabe,
+        alpha=alpha,
+        n0_total=n0_total,
+        bin_width=bin_width,
+        noisy=noisy,
+        seed=seed,
     )
 
 
@@ -72,9 +112,12 @@ def test_zf_lf_mode_pins_phases_ties_amplitudes_and_peaks_near_zero() -> None:
     assert maxent_input.zf_lf_alpha == pytest.approx(alpha)
 
     result = run_cycles(maxent_input, config)
-    # Phases stay pinned; amplitudes obey the α tie F = α·B.
+    # Phases stay pinned; in fractional-residual space F and B share 1:1 amplitude/background.
     assert result.state.phases == {1: 0.0, 2: 180.0}
-    assert result.state.amplitudes[1] / result.state.amplitudes[2] == pytest.approx(alpha, rel=1e-6)
+    assert result.state.amplitudes[1] == pytest.approx(result.state.amplitudes[2], rel=1e-12)
+    assert result.state.backgrounds[1] == pytest.approx(result.state.backgrounds[2], rel=1e-12)
+    n_obs = sum(int(np.count_nonzero(g.mask)) for g in maxent_input.groups)
+    assert result.diagnostics.chi2[-1] / n_obs < 1.5
 
     # A Kubo–Toyabe field distribution is broad and centred near zero — most of
     # the spectral weight sits below the line, not in a sharp high-frequency peak.
@@ -146,9 +189,11 @@ def test_zf_lf_tie_respects_disabled_amplitude_fit() -> None:
         fit_constant_background=False,
     )
     result = run_cycles(build_maxent_input(run, config), config)
-    # With amplitude fitting off, the α tie must not rewrite the frozen defaults.
+    # With amplitude/background fitting off, frozen defaults are never rewritten.
     assert result.state.amplitudes[1] == pytest.approx(1.0)
     assert result.state.amplitudes[2] == pytest.approx(1.0)
+    assert result.state.backgrounds[1] == pytest.approx(0.0)
+    assert result.state.backgrounds[2] == pytest.approx(0.0)
 
 
 def test_mode_round_trips_and_change_forces_restart() -> None:

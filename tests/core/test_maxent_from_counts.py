@@ -175,6 +175,7 @@ def test_a_non_zero_t0_bin_reproduces_the_run_time_axis() -> None:
 
 def test_zf_lf_mode_ties_the_pair_in_the_order_given() -> None:
     run = _synthetic_run()
+    run.grouping["alpha"] = 1.35
     config = _config(mode="zf_lf", selected_group_ids=[1, 2])
 
     from_run = build_maxent_input(run, config)
@@ -182,10 +183,14 @@ def test_zf_lf_mode_ties_the_pair_in_the_order_given() -> None:
     from_counts = build_maxent_input_from_counts(counts, cfg, **kwargs)
 
     assert from_counts.mode == "zf_lf" == from_run.mode
+    assert from_counts.zf_lf_alpha == pytest.approx(1.35)
     assert from_counts.zf_lf_alpha == from_run.zf_lf_alpha
     assert [g.phase_degrees for g in from_counts.groups] == [
         g.phase_degrees for g in from_run.groups
     ]
+    for expected, actual in zip(from_run.groups, from_counts.groups, strict=True):
+        assert np.array_equal(actual.signal[actual.mask], expected.signal[expected.mask])
+        assert np.array_equal(actual.sigma[actual.mask], expected.sigma[expected.mask])
 
 
 # --- the count-domain boundary ----------------------------------------------

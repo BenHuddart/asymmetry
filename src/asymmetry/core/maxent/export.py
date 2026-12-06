@@ -49,7 +49,12 @@ def _header_lines(result: MaxEntResult, config: MaxEntConfig) -> list[str]:
     if field is not None:
         lines.append(f"# field: {_fmt(field, '.4g')} G")
     if alpha is not None:
-        lines.append(f"# calibration alpha: {_fmt(alpha, '.6g')}")
+        suffix = (
+            " (same-run count ratio; static tails absorbed)"
+            if meta.get("zf_lf_alpha_provenance") == "same_run_estimate"
+            else ""
+        )
+        lines.append(f"# calibration alpha: {_fmt(alpha, '.6g')}{suffix}")
 
     # Effective frequency window: the actual reconstructed grid, with the
     # equivalent field range and whether the window was chosen automatically.

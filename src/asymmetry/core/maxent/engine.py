@@ -41,11 +41,18 @@ from asymmetry.core.maxent.pulse import (
 )
 from asymmetry.core.maxent.specbg import apply_maxent_specbg
 from asymmetry.core.maxent.state_identity import state_signature
+from asymmetry.core.maxent.zf_lf import (
+    ZfLfContext,
+    fit_zf_lf_nuisance,
+    make_zf_lf_raw_fallback,
+    resolve_zf_lf_counts_pair,
+    resolve_zf_lf_pair,
+    zf_lf_baselines_for_prepared,
+)
 from asymmetry.core.transform.grouping import (
     effective_group_indices,
     group_names,
     group_reference_t0,
-    grouping_balances,
 )
 from asymmetry.core.transform.rebin import binning_spec, rebin_counts
 from asymmetry.core.transform.t0 import t0_stamp_residual_us
@@ -194,8 +201,8 @@ class MaxEntConfig:
     exclude_t_min_us: float | None = None
     exclude_t_max_us: float | None = None
     # Reconstruction mode: "general" (the joint multi-group fit) or "zf_lf"
-    # (zero/longitudinal field, exactly two forward/backward groups with phases
-    # pinned 0/180 and amplitudes tied through the run's α).
+    # (zero/longitudinal field, two forward/backward groups with α-coupled
+    # joint baseline normalisation, 0°/180° pinned phases, and tied nuisance).
     mode: str = "general"
     # Display-only SpecBG: subtract a zero-centred pseudo-Voigt model of the
     # static central peak from the displayed ZF/LF field-distribution spectrum.
@@ -354,8 +361,8 @@ class MaxEntInput:
     # ``R·cos(2πνt + φ − δ)``.  ``None`` means no pulse shaping (R = 1, δ = 0).
     pulse_amp: NDArray[np.float64] | None = None
     pulse_phase: NDArray[np.float64] | None = None
-    # ZF/LF mode: the reconstruction mode and the α used to tie the F/B group
-    # amplitudes/backgrounds.  ``mode == "general"`` leaves ``zf_lf_alpha`` None.
+    # ZF/LF mode: the reconstruction mode and the α used in the joint F/B
+    # baseline normalisation.  ``mode == "general"`` leaves ``zf_lf_alpha`` None.
     mode: str = "general"
     zf_lf_alpha: float | None = None
 
@@ -920,24 +927,21 @@ def build_maxent_input(
             selections,
             {"instrument_context": prepared.reference_identity},
         )
-    zf_lf_phase_map: dict[int, float] = {}
-    zf_lf_alpha: float | None = None
+    zf_lf: ZfLfContext | None = None
     if resolved_config.mode == "zf_lf":
-        if len(selected) != 2:
-            raise ValueError("ZF/LF mode requires exactly two selected groups (forward/backward).")
-        grouping = run.grouping if isinstance(run.grouping, dict) else {}
-        # Order the pair by the run's forward/backward designation (not the
-        # sorted group id) so the forward group is pinned to 0° and the α tie
-        # enforces F = α·B on the right detectors even when backward has the
-        # lower id.  Fall back to selection order if neither matches.
-        forward_group = grouping.get("forward_group")
-        backward_group = grouping.get("backward_group")
-        if backward_group in selected and forward_group not in selected:
-            selected = [gid for gid in selected if gid != backward_group] + [int(backward_group)]
-        elif forward_group in selected:
-            selected = [int(forward_group)] + [gid for gid in selected if gid != forward_group]
-        zf_lf_phase_map = {int(selected[0]): 0.0, int(selected[1]): 180.0}
-        zf_lf_alpha, _ = grouping_balances(grouping, pair=tuple(selected))
+        selected, phase_map, alpha, provenance = resolve_zf_lf_pair(
+            selected,
+            run.grouping if isinstance(run.grouping, dict) else {},
+            run_number=int(run.run_number),
+        )
+        zf_lf = ZfLfContext(
+            alpha=alpha,
+            alpha_provenance=provenance,
+            phase_map=phase_map,
+            raw_bunched_fallback=make_zf_lf_raw_fallback(
+                run, selected, names_by_group, resolved_config, reference_t0_bin
+            ),
+        )
     group_signals: list[GroupCountSignal] = []
     for group_id in selected:
         dataset = build_group_signal_dataset(
@@ -965,8 +969,7 @@ def build_maxent_input(
         resolved_config,
         run_number=int(run.run_number),
         field_value=_run_field_value(run),
-        zf_lf_alpha=zf_lf_alpha,
-        zf_lf_phase_map=zf_lf_phase_map,
+        zf_lf=zf_lf,
         steered_fields=steered_fields,
     )
     return replace(
@@ -1000,8 +1003,7 @@ def _maxent_input_from_group_signals(
     *,
     run_number: int,
     field_value: object,
-    zf_lf_alpha: float | None,
-    zf_lf_phase_map: dict[int, float],
+    zf_lf: ZfLfContext | None,
     steered_fields: dict[str, Any],
 ) -> MaxEntInput:
     """Share masking, weighted normalisation and pulse response on one observation clock."""
@@ -1009,40 +1011,60 @@ def _maxent_input_from_group_signals(
         raise PulseRequestError(
             "Choose Ignore, Single pulse or Double pulse for the MaxEnt response."
         )
-    groups: list[MaxEntGroupInput] = []
-    max_points = 0
+    prepared_signals: list[tuple[GroupCountSignal, NDArray[np.bool_]]] = []
     for group_signal in group_signals:
-        group_id = group_signal.group_id
         time = group_signal.time_us
         signal = group_signal.signal
         sigma = group_signal.sigma
         mask = np.isfinite(time) & np.isfinite(signal) & np.isfinite(sigma) & (sigma > 0.0)
         mask &= time_window_mask(time, resolved_config.t_min_us, resolved_config.t_max_us)
-        if not np.any(mask):
-            continue
-        # 1/σ²-weighted mean: the maximum-likelihood estimate of the constant
-        # count level.  A plain mean is poisoned on long windows — the
-        # lifetime-corrected signal multiplies late-time Poisson bins by
-        # e^{t/τ} (a 0/1-count bin at 30 µs becomes 0 or ~10⁶), inflating the
-        # baseline several-fold so the well-measured early-time data lands far
-        # from zero after normalisation and χ² diverges from cycle 1.  σ grows
-        # with the same e^{t/τ} factor, so weighting by 1/σ² keeps the
-        # baseline pinned to the high-statistics bins.
-        weights = 1.0 / np.square(np.maximum(sigma[mask], _MIN_POSITIVE))
-        weight_total = float(np.sum(weights))
-        if np.isfinite(weight_total) and weight_total > 0.0:
-            baseline = float(np.sum(signal[mask] * weights) / weight_total)
+        if np.any(mask):
+            prepared_signals.append((group_signal, mask))
+
+    if not prepared_signals:
+        raise ValueError("MaxEnt input contains no valid grouped signals.")
+    if resolved_config.mode == "zf_lf" and len(prepared_signals) != 2:
+        raise ValueError(
+            "ZF/LF mode needs two groups with usable data; one group has no "
+            "points in the selected time/exclusion window."
+        )
+
+    ex_lo = resolved_config.exclude_t_min_us
+    ex_hi = resolved_config.exclude_t_max_us
+    zf_lf_baselines = (
+        zf_lf_baselines_for_prepared(
+            prepared_signals,
+            resolved_config,
+            zf_lf=zf_lf,
+            min_positive=_MIN_POSITIVE,
+        )
+        if resolved_config.mode == "zf_lf"
+        else None
+    )
+    zf_lf_phase_map = zf_lf.phase_map if zf_lf is not None else {}
+
+    groups: list[MaxEntGroupInput] = []
+    max_points = 0
+    for idx, (group_signal, mask) in enumerate(prepared_signals):
+        group_id = group_signal.group_id
+        time = group_signal.time_us
+        signal = group_signal.signal
+        sigma = group_signal.sigma
+        if zf_lf_baselines is not None:
+            baseline = zf_lf_baselines[idx]
         else:
-            baseline = float(np.nanmean(signal[mask]))
-        if not np.isfinite(baseline) or abs(baseline) <= _MIN_POSITIVE:
-            baseline = 1.0
+            # 1/σ²-weighted mean pins the baseline to early high-statistics bins
+            # rather than late e^{t/τ}-amplified bins.
+            weights = 1.0 / np.square(np.maximum(sigma[mask], _MIN_POSITIVE))
+            weight_total = float(np.sum(weights))
+            if np.isfinite(weight_total) and weight_total > 0.0:
+                baseline = float(np.sum(signal[mask] * weights) / weight_total)
+            else:
+                baseline = float(np.nanmean(signal[mask]))
+            if not np.isfinite(baseline) or abs(baseline) <= _MIN_POSITIVE:
+                baseline = 1.0
         normalized = (signal / baseline) - 1.0
         normalized_sigma = np.maximum(sigma / abs(baseline), _MIN_POSITIVE)
-        # Interior exclusion: keep the points in place (grid length preserved)
-        # but inflate σ so they carry ~zero weight, mirroring WiMDA's σ=1e15
-        # sentinel for excluded channels rather than dropping them.
-        ex_lo = resolved_config.exclude_t_min_us
-        ex_hi = resolved_config.exclude_t_max_us
         if ex_lo is not None and ex_hi is not None and ex_hi > ex_lo:
             in_window = (time >= float(ex_lo)) & (time <= float(ex_hi))
             normalized_sigma = np.where(
@@ -1065,18 +1087,6 @@ def _maxent_input_from_group_signals(
                 background=0.0,
                 mask=mask,
             )
-        )
-
-    if not groups:
-        raise ValueError("MaxEnt input contains no valid grouped signals.")
-    if resolved_config.mode == "zf_lf" and len(groups) != 2:
-        # A group can be dropped above if its mask is entirely empty (e.g. an
-        # exclusion/time window that removes all its points).  The α tie needs
-        # both groups, so fail loudly rather than silently degrade to an untied
-        # single-group fit.
-        raise ValueError(
-            "ZF/LF mode needs two groups with usable data; one group has no "
-            "points in the selected time/exclusion window."
         )
 
     n_points = resolved_config.n_spectrum_points or default_n_spectrum_points(max_points)
@@ -1118,7 +1128,7 @@ def _maxent_input_from_group_signals(
         pulse_amp=pulse_amp,
         pulse_phase=pulse_phase,
         mode=str(resolved_config.mode),
-        zf_lf_alpha=zf_lf_alpha,
+        zf_lf_alpha=zf_lf.alpha if zf_lf is not None else None,
         metadata={
             "field": field_value,
             "group_ids": [group.group_id for group in groups],
@@ -1130,7 +1140,8 @@ def _maxent_input_from_group_signals(
                 n_pulses=n_pulses,
             ),
             "maxent_mode": str(resolved_config.mode),
-            "zf_lf_alpha": zf_lf_alpha,
+            "zf_lf_alpha": zf_lf.alpha if zf_lf is not None else None,
+            "zf_lf_alpha_provenance": zf_lf.alpha_provenance if zf_lf is not None else None,
             # Which workload knobs auto-steering filled (empty when none were):
             # surfaces the effective binning/end-time/spectrum-length choices.
             "auto_steer_applied": steered_fields,
@@ -1611,6 +1622,20 @@ def _fit_group_nuisance(
     predictions: dict[int, NDArray[np.float64]] | None = None,
     backend: ProjectionBackend | None = None,
 ) -> None:
+    if config.mode == "zf_lf":
+        fit_zf_lf_nuisance(
+            state,
+            maxent_input,
+            config,
+            predictions=predictions,
+            backend=backend,
+            cancel_check=partial(_check_cancel, cancel_callback),
+            amplitude_floor=_AMPLITUDE_FLOOR,
+            amplitude_cap=_AMPLITUDE_CAP,
+            min_positive=_MIN_POSITIVE,
+        )
+        return
+
     # Callers that just evaluated the forward model on this exact state (the
     # end-of-cycle diagnostics) pass their predictions in to avoid a
     # back-to-back duplicate projection.
@@ -1671,8 +1696,7 @@ def _fit_group_nuisance(
                     if config.fit_backgrounds or config.fit_constant_background:
                         state.backgrounds[group.group_id] = float(coeffs[idx])
 
-        # ZF/LF pins phases at 0/180; never refit them in that mode.
-        if config.fit_phases and config.mode != "zf_lf":
+        if config.fit_phases:
             current = float(state.phases.get(group.group_id, group.phase_degrees))
             candidates = current + np.linspace(-4.0, 4.0, 9)
             _check_cancel(cancel_callback)
@@ -1702,37 +1726,6 @@ def _fit_group_nuisance(
                     best_score = score
                     best_phase = float(candidate)
             state.phases[group.group_id] = best_phase
-
-    _apply_zf_lf_tie(state, maxent_input, config)
-
-
-def _apply_zf_lf_tie(
-    state: MaxEntState,
-    maxent_input: MaxEntInput,
-    config: MaxEntConfig,
-) -> None:
-    """Redistribute ZF/LF forward/backward amplitudes and backgrounds in ratio ``α:1``."""
-    if config.mode != "zf_lf":
-        return
-    alpha = maxent_input.zf_lf_alpha
-    if alpha is None or not np.isfinite(alpha) or alpha <= 0.0 or len(maxent_input.groups) != 2:
-        return
-    forward_id = int(maxent_input.groups[0].group_id)
-    backward_id = int(maxent_input.groups[1].group_id)
-    # Only redistribute the quantities the user is actually fitting — a disabled
-    # amplitude/background fit must stay frozen (mirrors WiMDA, which ties inside
-    # MODAMP/MODBAK, i.e. only when those values are being refit).
-    tied: list[tuple[dict[int, float], float, float]] = []
-    if config.fit_amplitudes:
-        tied.append((state.amplitudes, _AMPLITUDE_FLOOR, _AMPLITUDE_CAP))
-    if config.fit_backgrounds or config.fit_constant_background:
-        tied.append((state.backgrounds, -np.inf, np.inf))
-    for table, lo, hi in tied:
-        x_forward = float(table.get(forward_id, 0.0))
-        x_backward = float(table.get(backward_id, 0.0))
-        tied_backward = (x_forward + x_backward) / (1.0 + alpha)
-        table[backward_id] = float(np.clip(tied_backward, lo, hi))
-        table[forward_id] = float(np.clip(alpha * table[backward_id], lo, hi))
 
 
 def _entropy(spectrum: NDArray[np.float64], default_level: float) -> float:
@@ -2045,6 +2038,8 @@ def _counts_steering_axis(
 def _coerce_count_groups(
     counts: Mapping[int, Any] | Sequence[Any],
     group_names: Mapping[int, str] | None,
+    *,
+    sort_mapping: bool = True,
 ) -> list[tuple[int, str, NDArray[np.float64]]]:
     """Normalise the ``counts`` argument into ``(group_id, name, counts)`` rows."""
     if isinstance(counts, Mapping):
@@ -2089,7 +2084,11 @@ def _coerce_count_groups(
             "maxent_from_counts: every group must have the same number of count bins; "
             f"got {sorted(lengths)}."
         )
-    return sorted(rows, key=lambda row: row[0]) if isinstance(counts, Mapping) else rows
+    return (
+        sorted(rows, key=lambda row: row[0])
+        if (isinstance(counts, Mapping) and sort_mapping)
+        else rows
+    )
 
 
 def _count_group_signal(
@@ -2134,7 +2133,8 @@ def build_maxent_input_from_counts(
 
     See :func:`maxent_from_counts` for the full argument documentation.
     """
-    rows = _coerce_count_groups(counts, group_names)
+    pre_steer = config if isinstance(config, MaxEntConfig) else MaxEntConfig.from_dict(config)
+    rows = _coerce_count_groups(counts, group_names, sort_mapping=pre_steer.mode != "zf_lf")
     bin_width = float(bin_width_us)
     if not np.isfinite(bin_width) or bin_width <= 0.0:
         raise ValueError(
@@ -2142,7 +2142,6 @@ def build_maxent_input_from_counts(
             f"microseconds; got {bin_width_us!r}."
         )
 
-    pre_steer = config if isinstance(config, MaxEntConfig) else MaxEntConfig.from_dict(config)
     resolved_config = _resolve_auto_steering_core(
         _counts_steering_axis(rows[0][2].size, bin_width, t0_bin), field_gauss, pre_steer
     )
@@ -2158,17 +2157,11 @@ def build_maxent_input_from_counts(
         if not rows:
             raise ValueError("MaxEnt requires at least one selected group.")
 
-    zf_lf_phase_map: dict[int, float] = {}
-    zf_lf_alpha: float | None = None
-    if resolved_config.mode == "zf_lf":
-        if len(rows) != 2:
-            raise ValueError("ZF/LF mode requires exactly two selected groups (forward/backward).")
-        # No grouping metadata here, so the caller's own order designates the
-        # pair: the first group is forward (0°), the second backward (180°).
-        zf_lf_phase_map = {rows[0][0]: 0.0, rows[1][0]: 180.0}
-        zf_lf_alpha = _float_or_default(alpha, 1.0)
-        if not np.isfinite(zf_lf_alpha) or zf_lf_alpha <= 0.0:
-            zf_lf_alpha = 1.0
+    zf_lf = (
+        resolve_zf_lf_counts_pair([row[0] for row in rows], alpha)
+        if resolved_config.mode == "zf_lf"
+        else None
+    )
 
     binning_factor = _parse_bounded_int(resolved_config.time_binning_factor)
     group_signals = [
@@ -2187,8 +2180,7 @@ def build_maxent_input_from_counts(
         resolved_config,
         run_number=int(run_number),
         field_value=field_gauss,
-        zf_lf_alpha=zf_lf_alpha,
-        zf_lf_phase_map=zf_lf_phase_map,
+        zf_lf=zf_lf,
         steered_fields=steered_fields,
     )
 

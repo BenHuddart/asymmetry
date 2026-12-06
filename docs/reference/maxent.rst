@@ -55,8 +55,9 @@ when no explicit per-bin variance is carried, :math:`v_g(t_i)` is floored at
 :func:`~asymmetry.core.maxent.engine.maxent_from_counts`),
 :math:`v_g(t_i) = \max(N_g(t_i), 1)` and
 :math:`\sigma_{s,g}(t_i) = \sqrt{\max(N_g(t_i), 1)}\,e^{t_i/\tau_\mu}`
-(i.e. :math:`\sqrt{N_g(t_i)}\,e^{t_i/\tau_\mu}` for occupied bins). Asymmetry
-normalises each group by its inverse-variance weighted baseline,
+(i.e. :math:`\sqrt{N_g(t_i)}\,e^{t_i/\tau_\mu}` for occupied bins). In general
+mode, Asymmetry normalises each group independently by its inverse-variance
+weighted baseline,
 
 .. math::
 
@@ -69,6 +70,57 @@ normalises each group by its inverse-variance weighted baseline,
 
 inflating :math:`\sigma_g(t_i)` by :math:`10^8` inside an interior de-weight
 window so those bins remain on the time grid while carrying negligible weight.
+
+In ZF/LF mode (``mode="zf_lf"``), forward and backward detectors observe
+opposite signs of the same muon-spin polarisation with relative count
+efficiency :math:`\alpha = N_{0,F}/N_{0,B}` [9]_. Assuming equal forward and
+backward analysing powers (:math:`\beta = A_{0,B}/A_{0,F} = 1`), the
+expected counts follow
+:math:`N_F(t_i) = \alpha N_{0,B}\,e^{-t_i/\tau_\mu}[1 + A_0 P(t_i)]` and
+:math:`N_B(t_i) = N_{0,B}\,e^{-t_i/\tau_\mu}[1 - A_0 P(t_i)]`, so the
+lifetime-corrected traces satisfy
+:math:`s_F(t_i) = \alpha N_{0,B}[1 + A_0 P(t_i)]` and
+:math:`s_B(t_i) = N_{0,B}[1 - A_0 P(t_i)]`. Distinct from the general
+MULTIMAX multi-group formulation [2]_ [3]_ [4]_, Asymmetry maps this two-group
+ZF/LF count model onto the fractional-residual forward map below using a joint
+polarisation-cancelling baseline estimator on matched non-excluded physical
+time bins :math:`t_i`:
+
+.. math::
+
+   u_i = \frac{1}{2}\!\left(\frac{s_F(t_i)}{\alpha} + s_B(t_i)\right),
+   \qquad
+   w_i = \exp\!\left(-\frac{t_i - t_{\mathrm{ref}}}{\tau_\mu}\right),
+   \qquad
+   \hat{N}_{0,B} = \frac{\sum_i w_i u_i}{\sum_i w_i},
+
+where :math:`t_{\mathrm{ref}} = \min_i t_i` and the sum runs over valid
+forward/backward bin pairs whose physical times match (within :math:`10^{-9}`
+μs, one-to-one) outside any interior de-weight window. Weighting by the
+model-based muon-decay exposure :math:`w_i` equals
+:math:`\tfrac{1}{2}\sum_i (N_F(t_i)/\alpha + N_B(t_i)) / \sum_i e^{-t_i/\tau_\mu}`
+in raw count space, which avoids observed-count Neyman downward bias in sparse
+Poisson data while preserving non-zero static tails (:math:`\bar{P} \neq 0`,
+such as an isotropic static Kubo–Toyabe :math:`1/3` tail or longitudinal-field
+repolarisation). Setting :math:`\bar{s}_F = \alpha\hat{N}_{0,B}` and
+:math:`\bar{s}_B = \hat{N}_{0,B}` in the normalisation equations above maps
+ideal counts to :math:`y_F(t_i) = +A_0 P(t_i)` and
+:math:`y_B(t_i) = -A_0 P(t_i)` with
+:math:`\sigma_F(t_i) = \sigma_{s,F}(t_i)/(\alpha\hat{N}_{0,B})` and
+:math:`\sigma_B(t_i) = \sigma_{s,B}(t_i)/\hat{N}_{0,B}`. Preserving non-zero
+static tails requires an independently calibrated :math:`\alpha` (for example
+from a weak transverse-field calibration run); when :math:`\alpha` comes from
+a same-run count ratio (``per_run_estimate``), the ratio absorbs the static
+tail and exported headers note this provenance explicitly. Reconstructing the
+resulting :math:`\nu = 0` longitudinal line in the spectrum also requires a
+frequency window that includes :math:`0` MHz (automatic on zero-field and
+low-field runs with :math:`B \le` ``window_half_width_gauss``, or by turning
+off **Auto window from field** and setting **Min frequency (MHz)** to ``0`` at
+higher longitudinal fields). Pairs with mismatched time-bin widths, no
+overlapping non-excluded valid time bins, non-positive unpolarised baselines,
+or calibrated analysing-power imbalance (:math:`\beta \neq 1`) raise an error
+rather than falling back silently; use **General (multi-group)** mode when
+:math:`\beta \neq 1`.
 
 A single non-negative spectrum :math:`f_k \ge 10^{-15}` on the uniform
 frequency grid :math:`\{\nu_k\}_{k=1}^{M}` (MHz) predicts every group's
@@ -117,21 +169,29 @@ fractional asymmetry :math:`A_{\mathrm{osc}}` directly (motivating the
    Asymmetry's engine instead alternates per-cycle nuisance updates with a
    deterministic **multiplicative projected-gradient** inner loop. Each outer
    cycle first updates whichever nuisance parameters are enabled (all default
-   on): when **Fit amplitudes** (``fit_amplitudes``) is enabled, :math:`a_g`
-   (clipped to :math:`[10^{-6}, 100]`) is refitted by :math:`1/\sigma_g`-whitened
-   linear least squares (and in ZF/LF mode :math:`a_F, a_B` are redistributed
-   in ratio :math:`\alpha:1`); whenever **either** **Fit backgrounds**
-   (``fit_backgrounds``) **or** **Fit constant background**
-   (``fit_constant_background``) is enabled, :math:`b_g` is refitted in the
-   same regression (and redistributed in ratio :math:`\alpha:1` in ZF/LF mode)
-   — **both** controls must be turned off to freeze the background offset;
-   when **Fit phases** (``fit_phases``) is enabled in general mode, each group
-   phase is refined on a nine-point :math:`\pm 4^\circ` grid around the
-   current angle (ZF/LF pins phases to :math:`0^\circ`/180°). Any disabled
-   parameter (including a background offset with both background toggles off)
-   is held fixed. It then runs ``inner_iterations`` (default 12) multiplicative
-   steps using the exact transpose (``tropus``) negative-half-gradient of
-   :math:`\chi^2`,
+   on). In general mode, each group is refitted independently by
+   :math:`1/\sigma_g`-whitened linear least squares: **Fit amplitudes**
+   (``fit_amplitudes``) updates :math:`a_g` (clipped to :math:`[10^{-6}, 100]`),
+   and whenever **either** **Fit backgrounds** (``fit_backgrounds``) **or**
+   **Fit constant background** (``fit_constant_background``) is enabled,
+   :math:`b_g` is refitted in the same regression — **both** controls must be
+   turned off to freeze the background offset. In ZF/LF mode, because
+   :math:`\alpha` is already removed by the joint baseline normalisation, both
+   groups enter a single joint :math:`1/\sigma`-whitened linear least-squares
+   regression enforcing equal fractional amplitude :math:`a_F = a_B = a`
+   (clipped to :math:`[10^{-6}, 100]`) when **Fit amplitudes** is enabled
+   and/or equal fractional offset :math:`b_F = b_B = b` when either background
+   toggle is enabled. If the shared amplitude hits a bound while background
+   fitting is enabled, the shared offset is refitted at the clamped amplitude
+   so the constrained optimum :math:`\partial\chi^2/\partial b = 0` holds; a
+   singular or non-finite solve raises an error rather than retaining stale
+   nuisance parameters. When **Fit phases** (``fit_phases``) is enabled in
+   general mode, each group phase is refined on a nine-point :math:`\pm 4^\circ`
+   grid around the current angle (ZF/LF pins phases to :math:`0^\circ`/180°).
+   Any disabled parameter (including a background offset with both background
+   toggles off) is held fixed at each group's current value. It then runs
+   ``inner_iterations`` (default 12) multiplicative steps using the exact
+   transpose (``tropus``) negative-half-gradient of :math:`\chi^2`,
 
    .. math::
 
@@ -847,13 +907,30 @@ bins, and an invalid fit each produce a specific message.
 
 **ZF/LF mode.** In zero or longitudinal field the two detectors (forward and
 backward) measure the same relaxation with opposite phase. Select **ZF / LF
-(two-group)** as the mode: include exactly two groups, and MaxEnt pins their
-phases to 0° and 180° and ties their amplitudes through the run's α (the
-detector-efficiency balance). The resulting spectrum is the **field
-distribution** p(B) — for a static Gaussian Kubo–Toyabe relaxation it is broad
-and centred near zero field rather than a sharp line. (The MaxEnt method is
-tuned more for transverse-field rotation than for zero-field precession, so read
-ZF spectra as distributions, not as resolved frequencies.)
+(two-group)** as the mode: include exactly two groups (with equal analysing
+powers, :math:`\beta = 1`), and MaxEnt pins their phases to 0° and 180°,
+normalises both groups jointly through the run's α (the forward/backward
+detector-efficiency balance) so static tails such as the 1/3 Kubo–Toyabe
+baseline are preserved, and fits their shared fractional amplitude and constant
+offset jointly in a 1:1 tie. Preserving static tails requires an independently
+calibrated α (for example from a weak-TF calibration run) rather than a
+same-run integral count ratio (``per_run_estimate``), which absorbs any
+:math:`\bar{P} \neq 0` baseline; similarly, reconstructing the :math:`\nu = 0`
+longitudinal line requires a frequency window containing 0 MHz (automatic for
+zero-field and low-field runs with :math:`B \le` ``window_half_width_gauss``,
+or by disabling **Auto window from field** and setting **Min frequency (MHz)**
+to ``0`` at higher longitudinal fields). The resulting spectrum is the **cosine
+frequency spectrum of the measured polarisation**, not the internal-field
+distribution :math:`p(B)` directly: any non-precessing longitudinal component
+contributes a zero-frequency line at :math:`\nu = 0` (for example, the
+:math:`1/3` tail of an isotropic static Gaussian Kubo–Toyabe relaxation
+produces a strong :math:`\nu = 0` peak even though :math:`p(B) = 0` at
+:math:`B = 0`), alongside the precessing dipolar/internal-field weight at
+:math:`\nu > 0`. Distinguish that longitudinal :math:`\nu = 0` weight from
+:math:`p(B)` before interpreting the spectrum or subtracting the central peak
+with SpecBG. (The MaxEnt method is tuned more for transverse-field rotation
+than for zero-field precession, so read ZF spectra as distributions, not as
+resolved frequencies.)
 
 **Zero-frequency background (SpecBG).** A ZF field distribution is dominated by
 its strong central peak, which can bury weak satellite structure. Enable
