@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Update the macOS GUI to PySide6 6.12.1 to improve stability during native accessibility scans.
+
 - Fix MaxEnt ZF/LF mode (`mode="zf_lf"`) to estimate a joint `α`-coupled unpolarised baseline
   (preserving static tails) and fit tied 1:1 fractional amplitudes and backgrounds jointly.
 
