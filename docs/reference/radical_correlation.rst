@@ -58,7 +58,8 @@ How the correlation spectrum works
 Reading two lines by eye is easy for one clean radical and hard for a noisy
 spectrum or several overlapping radicals. The correlation spectrum automates it.
 For every candidate isotropic coupling :math:`A` (cyclic MHz) at transverse
-field :math:`B` (G), Asymmetry evaluates the exact Breit–Rabi energy levels
+field magnitude :math:`B = |\mathrm{field\_gauss}|` (G), Asymmetry evaluates
+the exact Breit–Rabi energy levels
 (:math:`x = (\gamma_e + \gamma_\mu) B / (2\pi A)` and
 :math:`d = (\gamma_e - \gamma_\mu) / (\gamma_e + \gamma_\mu)`),
 
@@ -74,11 +75,11 @@ giving the two positive transition frequencies
 linearly interpolates the transverse-field spectrum :math:`S(\nu)` at both
 positions (:math:`y_1 = S(\nu_{12})`, :math:`y_2 = S(\nu_{34})`, zero outside
 the sampled frequency grid) and combines them with the order-:math:`n`
-ratio-weighted ``CorrFn`` combiner (default ``order = 2``):
+ratio-weighted line-pair combiner (``corr_fn``, default ``order = 2``):
 
 .. math::
 
-   \mathrm{CorrFn}_n(y_1, y_2) =
+   C_n(y_1, y_2) =
    \begin{cases}
      |y_1 y_2|, & n \le 0, \\[6pt]
      \dfrac{2\,|y_1 y_2|}{r^n + r^{-n}}

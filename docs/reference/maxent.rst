@@ -101,7 +101,7 @@ f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule.
 
 .. dropdown:: Update rule and contrast with Skilling–Bryan
 
-   Classical μSR MaxEnt implementations [1]_ [2]_ [3]_ [4]_ optimise
+   Classical μSR MaxEnt implementations [1]_ [2]_ [4]_ [8]_ optimise
    :math:`\alpha S(f) - \tfrac{1}{2}\chi^2(f)` by a three- (or four-)
    dimensional Skilling–Bryan quadratic subspace Newton step, solving for the
    Lagrange multiplier :math:`\alpha` to hit :math:`\chi^2 = N_{\mathrm{obs}}`.
@@ -109,18 +109,20 @@ f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule.
    Asymmetry's engine instead alternates per-cycle nuisance updates with a
    deterministic **multiplicative projected-gradient** inner loop. Each outer
    cycle first updates whichever nuisance parameters are enabled (all default
-   on): when **Fit amplitudes** (``fit_amplitudes``) and/or **Fit backgrounds**
-   / **Fit constant background** (``fit_backgrounds`` or
-   ``fit_constant_background``) are enabled, :math:`a_g` (clipped to
-   :math:`[10^{-6}, 100]`) and/or :math:`b_g` are refitted by
-   :math:`1/\sigma_g`-whitened linear least squares, and in ZF/LF mode the
-   enabled amplitudes :math:`(a_F, a_B)` and/or backgrounds :math:`(b_F, b_B)`
-   are redistributed in ratio :math:`\alpha:1`; when **Fit phases**
-   (``fit_phases``) is enabled in general mode, each group phase is refined on
-   a nine-point :math:`\pm 4^\circ` grid around the current angle (ZF/LF pins
-   phases to :math:`0^\circ`/180°). Any disabled control holds its parameter
-   fixed. It then runs ``inner_iterations`` (default 12) multiplicative steps
-   using the exact transpose (``tropus``) negative-half-gradient of
+   on): when **Fit amplitudes** (``fit_amplitudes``) is enabled, :math:`a_g`
+   (clipped to :math:`[10^{-6}, 100]`) is refitted by :math:`1/\sigma_g`-whitened
+   linear least squares (and in ZF/LF mode :math:`a_F, a_B` are redistributed
+   in ratio :math:`\alpha:1`); whenever **either** **Fit backgrounds**
+   (``fit_backgrounds``) **or** **Fit constant background**
+   (``fit_constant_background``) is enabled, :math:`b_g` is refitted in the
+   same regression (and redistributed in ratio :math:`\alpha:1` in ZF/LF mode)
+   — **both** controls must be turned off to freeze the background offset;
+   when **Fit phases** (``fit_phases``) is enabled in general mode, each group
+   phase is refined on a nine-point :math:`\pm 4^\circ` grid around the
+   current angle (ZF/LF pins phases to :math:`0^\circ`/180°). Any disabled
+   parameter (including a background offset with both background toggles off)
+   is held fixed. It then runs ``inner_iterations`` (default 12) multiplicative
+   steps using the exact transpose (``tropus``) negative-half-gradient of
    :math:`\chi^2`,
 
    .. math::
@@ -854,8 +856,8 @@ where :math:`a_0` is the spectrum value at the frequency bin nearest
 :math:`\nu = 0`, :math:`w_G` and :math:`w_L` are the Gaussian and Lorentzian
 width parameters in MHz (floored at :math:`10^{-3}` MHz), :math:`\eta \in [0, 1]`
 is the Lorentzian fraction, and the factor :math:`1.201 \approx 1/\sqrt{\ln 2}`
-converts the Gaussian HWHM parameter :math:`w_G` to its :math:`1/e` half-width
-(matching WiMDA's ``SpecBG`` convention [3]_). Subtraction is skipped when the
+converts the Gaussian HWHM parameter :math:`w_G` to its :math:`1/e` half-width.
+Subtraction is skipped when the
 frequency window does not reach within :math:`\max(w_G, w_L, 10^{-3})` MHz of
 zero frequency; it is display-only and never alters the reconstructed spectrum.
 

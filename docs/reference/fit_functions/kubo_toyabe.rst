@@ -272,8 +272,10 @@ Name       Symbol           Unit   Description
    Both ``DynamicGaussianKT`` and ``DynamicLorentzianKT`` (and ``Abragam``,
    ``Keren``, ``DynamicFmuF``) define ``nu`` as an inverse correlation time
    :math:`\nu = 1/\tau_c` in μs⁻¹. The parameter-trending ``Redfield`` model
-   (:ref:`derived-redfield-convention`) instead stores cyclic frequency ``nu``
-   in MHz (:math:`1/\tau_c = 2\pi\nu`), a factor of :math:`2\pi` (see
+   (:ref:`derived-redfield-convention`) instead stores a cyclic frequency scale
+   ``nu`` in MHz for every exponent ``m``; for :math:`m = 2`, the
+   exponential-correlation relation is :math:`1/\tau_c = 2\pi\nu` (a factor of
+   :math:`2\pi`), whereas other ``m`` values are empirical (see
    :ref:`convention-traps`).
 
 For an explicitly chosen approximation in the fast/intermediate regime,

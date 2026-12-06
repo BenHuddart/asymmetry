@@ -512,11 +512,17 @@ parameter in **tesla**; ``lambda_ab`` is in **nm**.
 
 .. warning::
 
-   **Brandt Eq. (13) low-field breakdown (b < 0.25/κ^1.3) and mixed field
-   units (``B0`` in G, ``Bc2`` in T).**
+   **Brandt Eq. (13) low-field breakdown (b = ⟨B⟩/B_c2 < 0.25/κ^1.3) and mixed
+   field units (``B0`` in G, ``Bc2`` in T).**
    Brandt's approximation [5]_ (Eq. (13)) applies to an ideal triangular vortex
-   lattice with :math:`\kappa \ge 5` over the reduced-field interval
-   :math:`0.25/\kappa^{1.3} \lesssim b \le 1`. Below :math:`0.25/\kappa^{1.3}`
+   lattice with :math:`\kappa \ge 5` over the reduced **mean internal
+   induction** interval :math:`0.25/\kappa^{1.3} \lesssim b \le 1` where
+   :math:`b = \langle B \rangle / B_{c2}`. Asymmetry evaluates the formula
+   using the applied field :math:`B_0` (abscissa ``x``) as a proxy for
+   :math:`\langle B \rangle`: reasonable well above :math:`B_{c1}` where
+   :math:`\langle B \rangle \approx B_0`, but near first flux entry
+   :math:`\langle B \rangle` falls below :math:`B_0`, so checking the applied
+   field alone can overestimate :math:`b`. Below :math:`0.25/\kappa^{1.3}`
    (approaching :math:`B_{c1}`, where vortices become isolated), the true
    vortex-lattice second moment falls toward zero whereas ``SC_Brandt_*``
    approaches the finite London plateau :math:`\sigma_0(\lambda)`, biasing

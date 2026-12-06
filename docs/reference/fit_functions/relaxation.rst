@@ -246,9 +246,11 @@ Name       Symbol           Unit   Description
    Both ``Abragam`` and ``Keren`` (like the dynamic Kubo–Toyabe components)
    take ``nu`` as an inverse correlation time :math:`\nu = 1/\tau_c` in μs⁻¹.
    By contrast, the parameter-trending ``Redfield`` model
-   (:ref:`derived-redfield-convention`) uses cyclic frequency ``nu`` in MHz
-   (:math:`\tau_c = 1/(2\pi\nu)`) — a factor of :math:`2\pi` when comparing
-   rates (see :ref:`convention-traps`).
+   (:ref:`derived-redfield-convention`) stores a cyclic frequency scale ``nu``
+   in MHz for every exponent ``m``, with the exponential-correlation relation
+   :math:`1/\tau_c = 2\pi\nu` holding specifically for :math:`m = 2` (other
+   ``m`` values are empirical) — a factor of :math:`2\pi` when comparing rates
+   (see :ref:`convention-traps`).
 
 **References**
 

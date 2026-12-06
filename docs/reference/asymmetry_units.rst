@@ -50,10 +50,13 @@ Across all four Asymmetry interfaces:
   :func:`~asymmetry.core.fitting.grouped_time_domain.fit_grouped_time_domain`
   fits a fractional per-group ``amplitude`` directly in
   :math:`N_0[1 + \mathrm{amplitude}\,P(t)]` without rescaling or auto-fixing
-  the model; callers must supply fixed unit physics amplitudes (``1.0``) and
-  zero physics backgrounds (``0.0``), prepared directly or via
-  :func:`~asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract`
-  / :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`.
+  the model; the caller must fix physics amplitudes at ``1.0`` and physics
+  backgrounds at ``0.0`` in the parameter sets
+  (:func:`~asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract`
+  returns a value dictionary with those values without marking parameters fixed,
+  and
+  :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`
+  only checks a caller-supplied ``fixed_params`` set).
 * **The desktop GUI displays and saves in percent for asymmetry curves,
   single/global time-domain fits, single-group / free-α count fits, and
   Integral scan (ALC) curves and peak amplitudes.** The exceptions are the
@@ -227,12 +230,14 @@ scale it was given: it is safe on either, and never converts.
      - dimensionless (nuisance)
      - Per-group ``amplitude`` is a dimensionless scale factor on ``P(t)`` in
        :math:`N_0[1 + A\,P(t)]` (the initial asymmetry fraction when
-       :math:`P(0) = 1`). Callers (or
+       :math:`P(0) = 1`). As an input prerequisite, the caller must fix each
+       composite component amplitude to ``1.0`` and physics backgrounds to
+       ``0.0`` (fixing component scales rather than normalising additive sums);
        :func:`~asymmetry.core.fitting.grouped_time_domain.normalize_to_grouped_contract`
-       / :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`)
-       must fix each composite component amplitude to ``1.0`` and physics
-       backgrounds to ``0.0`` as an input prerequisite, fixing component scales
-       rather than normalising additive sums.
+       only returns the ``1.0``/``0.0`` value dictionary without marking
+       parameters fixed, and
+       :func:`~asymmetry.core.fitting.grouped_time_domain.validate_grouped_model_contract`
+       only validates a caller-supplied ``fixed_params`` set.
        Build groups with ``lifetime_corrected=False`` for ``cost="poisson"``
        (default) or ``lifetime_corrected=True`` for ``cost="gaussian"``.
    * - :func:`~asymmetry.core.fitting.mu_kinetics.fit_mu_relaxation_series`,

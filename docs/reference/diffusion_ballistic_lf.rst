@@ -76,9 +76,10 @@ electronic coupling (or nuclear-moment diffusion) also contributes at
    so divide by :math:`2\pi` to compare with cyclic MHz couplings in
    ``Muonium*``, ``MuRepolarisation``, ``RFResonanceMuP``, or the radical
    correlation spectrum. In combined fits with ``Redfield``, note also that
-   ``Redfield`` stores ``nu`` in cyclic MHz (:math:`1/\tau_c = 2\pi\nu`),
-   whereas time-domain ``nu`` is :math:`1/\tau_c` in μs⁻¹ (see
-   :ref:`convention-traps`).
+   ``Redfield`` stores ``nu`` as a cyclic MHz frequency scale for every
+   exponent ``m`` (:math:`1/\tau_c = 2\pi\nu` specifically for :math:`m = 2`;
+   other ``m`` values are empirical), whereas time-domain ``nu`` is
+   :math:`1/\tau_c` in μs⁻¹ (see :ref:`convention-traps`).
 
 Choosing between the two families is a physics question, not a fitting
 question: are you describing a random walk (diffusion) or coherent motion

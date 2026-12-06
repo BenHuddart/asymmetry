@@ -602,14 +602,20 @@ from a normal-state (above :math:`T_c`) measurement at the same field.
 .. warning::
 
    **Mixed field units (``field`` in G, ``Bc2`` in T) and Brandt's
-   low-field domain (b ≳ 0.25/κ^1.3).**
+   low-field domain (b = ⟨B⟩/B_c2 ≳ 0.25/κ^1.3).**
    ``field`` is entered in **gauss**, whereas ``Bc2`` is in **tesla**
    (:math:`1\;\mathrm{G} = 10^{-4}\;\mathrm{T}`). Because ``VortexLattice`` and
    ``VortexLatticePowder`` rescale their field distribution to Brandt's Eq. (13)
    second moment (Brandt, Phys. Rev. B **68**, 054506 (2003)), they inherit its
    :math:`\kappa \ge 5`, :math:`0.25/\kappa^{1.3} \lesssim b \le 1` physical
-   domain; below :math:`b \approx 0.25/\kappa^{1.3}` (near :math:`B_{c1}`), the
-   Brandt formula overestimates the vortex-lattice width (see
+   domain in the reduced **mean internal induction**
+   :math:`b = \langle B \rangle / B_{c2}`. Asymmetry evaluates the formula
+   using the applied ``field`` :math:`B` as a proxy for
+   :math:`\langle B \rangle` — accurate well above :math:`B_{c1}` where
+   :math:`\langle B \rangle \approx B`, but near first flux entry
+   :math:`\langle B \rangle < B` so checking :math:`B / B_{c2}` alone can
+   overestimate :math:`b` where the Brandt formula overestimates the
+   vortex-lattice width (see
    :ref:`Brandt domain and units <sc-brandt-domain-units-trap>` and
    :ref:`convention-traps`).
 

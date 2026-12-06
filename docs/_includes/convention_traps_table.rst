@@ -7,15 +7,18 @@
      - Common mismatch / factor
      - Owning warnings
    * - 1. ``%`` vs fraction
-     - Time-domain datasets, ``COMPONENTS``/``MODELS``, ``fit_single_histogram``
-       / ``fit_fb_alpha`` (internal ``/100``), time-domain CLI, and GUI
-       asymmetry curves, single/global time-domain fits, and **Integral scan
-       (ALC)** use **percent**; ``core.transform`` primitives, ``FieldScan`` /
+     - Time-domain datasets, ``reduce_grouped_asymmetry``,
+       ``COMPONENTS``/``MODELS``, ``fit_single_histogram`` / ``fit_fb_alpha``
+       (internal ``/100``), time-domain CLI, and GUI asymmetry curves,
+       single/global time-domain fits, and **Integral scan (ALC)** use
+       **percent**; count-to-fraction primitives (``compute_asymmetry``,
+       ``binned_fb_asymmetry``, ``integrate_asymmetry``), ``FieldScan`` /
        ``integral-scan`` CLI, and per-group nuisance ``amplitude`` in
        ``fit_grouped_time_domain``, **Multi-Group Fit** (*All groups*), and
-       **Generate Multi-Group Run** use **fraction**.
-     - Silent factor of :math:`100` when mixing ``core.transform`` or
-       ``FieldScan`` arrays with percent-seeded models.
+       **Generate Multi-Group Run** use **fraction** (``integrate_curve``
+       preserves input scale).
+     - Silent factor of :math:`100` when mixing those fraction-returning
+       primitives or ``FieldScan`` arrays with percent-seeded models.
      - :ref:`Asymmetry units <asymmetry-units-trap>`,
        :ref:`Count-domain units <count-domain-asymmetry-units>`
    * - 2. Gaussian :math:`\sigma` & Hayano's :math:`\sqrt{5}`
@@ -27,16 +30,20 @@
        Vleck ratio has Hayano's **"5 effect"** (non-secular :math:`5/2 \times`
        geometric :math:`2`): :math:`\Delta_{\mathrm{ZF}}/\sigma_G^{\mathrm{TF}} = \sqrt{5}`,
        :math:`\Delta_{\mathrm{ZF}}/\sigma_2^{\mathrm{TF}} = \sqrt{5/2}`
-       (vs isotropic classical :math:`\sqrt{2}`).
+       (vs untruncated isotropic classical
+       :math:`\Delta_{\mathrm{ZF}}/\sigma_G^{\mathrm{TF}} = \sqrt{2}` and
+       :math:`\Delta_{\mathrm{ZF}}/\sigma_2^{\mathrm{TF}} = 1`).
      - :ref:`Gaussian σ <gaussian-sigma-convention-trap>`,
        :ref:`ZF/TF KT ratio <kt-van-vleck-trap>`
    * - 3. Fluctuation ``nu`` & transport ``A`` (:math:`2\pi`)
      - Time-domain ``nu`` is :math:`1/\tau_c` in **μs⁻¹**; ``Redfield``
-       ``nu`` is **cyclic MHz** (:math:`1/\tau_c = 2\pi\nu`);
+       ``nu`` is a **cyclic MHz** frequency scale (for :math:`m = 2`,
+       :math:`1/\tau_c = 2\pi\nu`; other :math:`m` values are empirical);
        ``DiffusionLF_*`` / ``BallisticLF_*`` ``A`` is **angular**
        :math:`2\pi|A_{\mathrm{hf}}|` in **μs⁻¹**.
      - Factor of :math:`2\pi` between time-domain ``nu`` and ``Redfield``
-       ``nu``, and between transport ``A`` and cyclic MHz couplings
+       ``nu`` (for :math:`m = 2`, where :math:`1/\tau_c = 2\pi\nu`), and
+       between transport ``A`` and cyclic MHz couplings
        (``Muonium*``, ``MuRepolarisation``, ``RFResonanceMuP``).
      - :ref:`KT ν <kt-nu-units-trap>`,
        :ref:`Relaxation ν <relaxation-nu-units-trap>`,
@@ -54,11 +61,14 @@
        :ref:`Muonium kinetics <muonium-kinetics-isotope-trap>`
    * - 5. SC kernels, Brandt low-:math:`b`, & ``Bc2`` (T)
      - ``SC_*`` uses the **clean-limit** local London BCS kernel;
-       ``SC_Brandt_*`` and ``VortexLattice*`` take applied field in **G** and
-       ``Bc2`` in **T**.
+       ``SC_Brandt_*`` and ``VortexLattice*`` take applied field in **G**
+       (used as a proxy for Brandt's mean induction :math:`\langle B \rangle`)
+       and ``Bc2`` in **T**.
      - Dirty-limit s-wave BCS differs from clean-limit; Brandt Eq. (13) breaks
-       down below :math:`b \approx 0.25/\kappa^{1.3}` (near :math:`B_{c1}`);
-       entering ``Bc2`` in G is a :math:`10^4\times` error.
+       down below :math:`b = \langle B \rangle / B_{c2} \approx 0.25/\kappa^{1.3}`
+       (near :math:`B_{c1}`, where :math:`\langle B \rangle < B` so the applied
+       field overestimates :math:`b`); entering ``Bc2`` in G is a
+       :math:`10^4\times` error.
      - :ref:`Clean vs dirty BCS <sc-clean-vs-dirty-trap>`,
        :ref:`Brandt domain & units <sc-brandt-domain-units-trap>`,
        :ref:`VortexLattice units <vortex-lattice-brandt-units-trap>`
