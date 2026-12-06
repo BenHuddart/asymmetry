@@ -630,7 +630,7 @@ and CLI; percent in the GUI; see :doc:`asymmetry_units`).
 
    **Raw muon coupling** :math:`A_\mu` **versus isotope-reduced**
    :math:`A'_\mu`\ **.** ``RFResonanceMuP`` (and the ALC :math:`\Delta_1`
-   relation :math:`B_{\mathrm{res}} = \pi A_\mu(\gamma_\mu^{-1} - \gamma_e^{-1})`)
+   relation :math:`B_{\mathrm{res}} = \pi |A_\mu|(\gamma_\mu^{-1} - \gamma_e^{-1})`)
    work in the **raw** muon hyperfine coupling :math:`A_\mu` (cyclic MHz).
    Radical-chemistry papers frequently tabulate the **isotope-reduced**
    coupling :math:`A'_\mu = (\gamma_p/\gamma_\mu)\,A_\mu \approx`

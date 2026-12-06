@@ -27,6 +27,17 @@ The axial ZF and anisotropic high-field definitions are specified separately
 below. Model a central diamagnetic Mu⁺ line with :ref:`fit-oscillatory-field`
 and compose with a relaxation envelope for additional damping.
 
+.. _muonium-phase-units-trap:
+
+.. note::
+
+   **Muonium phase is in radians.** Every ``phase`` parameter across the
+   muonium components on this page is in **radians** — unlike the **degree**
+   convention in ``musrfit``, WiMDA, FFT, and MaxEnt (and **cycles** in
+   diamagnetic **Fit & subtract**; see
+   :ref:`oscillation phase units <oscillation-phase-units-trap>` and
+   :ref:`convention-traps`).
+
 .. _fit-muonium-tf:
 
 MuoniumTF

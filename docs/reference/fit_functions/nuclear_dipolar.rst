@@ -289,6 +289,7 @@ dipolar/quadrupolar context, while the equation above specifies this variant.
 
 **References**
 
+- P\. F. Meier, Hyperfine Interact. **18**, 427 (1984).
 - M\. Celio and P. F. Meier, Hyperfine Interact. **18**, 435 (1984).
 - O\. Hartmann, Phys. Rev. Lett. **39**, 832 (1977).
 

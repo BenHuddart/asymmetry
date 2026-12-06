@@ -8,8 +8,9 @@ the data, weighting each bin by its own error [1]_ [2]_. Compared with the FFT
 this can resolve sharper lines from short or noisy time windows, at the cost of
 an iterative refinement that you drive cycle by cycle and watch converge.
 
-Asymmetry follows the **MULTIMAX lineage** of grouped-count μSR MaxEnt [3]_
-[4]_: one non-negative frequency spectrum is reconstructed *jointly* from every
+Asymmetry follows the **MULTIMAX lineage** of grouped-count μSR MaxEnt [2]_
+[3]_ [4]_: one non-negative frequency spectrum is reconstructed *jointly* from
+every
 detector group's raw count signal, carrying per-group phases, amplitudes, and
 backgrounds through a forward model of the counts. The numerical kernel is a
 deterministic entropy-regularised projected-gradient **V1** engine that shares
@@ -97,14 +98,21 @@ level :math:`m` (``default_level``) [1]_ [8]_ is
    S(f) = -\sum_{k=1}^{M} f_k \ln\!\left(\frac{f_k}{m}\right),
 
 subject to unit-area normalisation :math:`\int_{\nu_{\min}}^{\nu_{\max}}
-f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule.
+f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule. Because ``opus``
+sums the unit-area density :math:`f_k` (:math:`\mathrm{MHz}^{-1}`) directly
+without multiplying by the grid spacing :math:`\Delta\nu`, a coherent line
+carries discrete sum :math:`\sim 1/\Delta\nu` and the fitted nuisance amplitude
+scales as :math:`a_g \approx A_{\mathrm{osc}}\,\Delta\nu` rather than the
+fractional asymmetry :math:`A_{\mathrm{osc}}` directly (motivating the
+:math:`10^{-6}` lower bound on :math:`a_g` below).
 
 .. dropdown:: Update rule and contrast with Skilling–Bryan
 
-   Classical μSR MaxEnt implementations [1]_ [2]_ [4]_ [8]_ optimise
-   :math:`\alpha S(f) - \tfrac{1}{2}\chi^2(f)` by a three- (or four-)
-   dimensional Skilling–Bryan quadratic subspace Newton step, solving for the
-   Lagrange multiplier :math:`\alpha` to hit :math:`\chi^2 = N_{\mathrm{obs}}`.
+   Classical μSR MaxEnt implementations [2]_ [4]_ optimise
+   :math:`\alpha S(f) - \tfrac{1}{2}\chi^2(f)` using the Skilling–Bryan [1]_
+   [8]_ three- (or four-) dimensional quadratic subspace Newton step, solving
+   for the Lagrange multiplier :math:`\alpha` to hit
+   :math:`\chi^2 = N_{\mathrm{obs}}`.
 
    Asymmetry's engine instead alternates per-cycle nuisance updates with a
    deterministic **multiplicative projected-gradient** inner loop. Each outer
@@ -151,9 +159,9 @@ f(\nu)\,\mathrm{d}\nu = 1` evaluated by the trapezoidal rule.
 
    Because the coupling :math:`0.02\,p`, step cap :math:`\pm 0.5`, and
    unit-area projection are fixed rather than driven by a Skilling–Bryan
-   curvature solve, convergence depends on cycle count and stops early once
-   :math:`\chi^2` changes by less than :math:`0.5\%` after six warm-up cycles
-   (or rises).
+   curvature solve, convergence depends on cycle count and stops early after
+   six warm-up cycles once :math:`\chi^2` changes by less than :math:`0.5\%` or
+   rises (a non-finite :math:`\chi^2` aborts immediately on any cycle).
 
 GUI workflow
 ------------

@@ -64,9 +64,10 @@
        ``SC_Brandt_*`` and ``VortexLattice*`` take applied field in **G**
        (used as a proxy for Brandt's mean induction :math:`\langle B \rangle`)
        and ``Bc2`` in **T**.
-     - Dirty-limit s-wave BCS differs from clean-limit; Brandt Eq. (13) breaks
-       down below :math:`b = \langle B \rangle / B_{c2} \approx 0.25/\kappa^{1.3}`
-       (near :math:`B_{c1}`, where :math:`\langle B \rangle < B` so the applied
+     - Dirty-limit s-wave BCS biases clean-limit ``gap_ratio`` upward; Brandt
+       Eq. (13) breaks down below
+       :math:`b = \langle B \rangle / B_{c2} \approx 0.25/\kappa^{1.3}` (near
+       :math:`B_{c1}`, where :math:`\langle B \rangle < B` so the applied
        field overestimates :math:`b`); entering ``Bc2`` in G is a
        :math:`10^4\times` error.
      - :ref:`Clean vs dirty BCS <sc-clean-vs-dirty-trap>`,
@@ -89,8 +90,9 @@
        :ref:`StretchedExponential <stretched-exp-uemura-trap>`,
        :ref:`F–μ–F r_μF <fmuf-half-bond-warning>`
    * - 7. Phase & angle units (``rad`` / ``°`` / cycles)
-     - Time-domain oscillation & muonium ``phase`` are **radians**; FFT/MaxEnt
-       phases and geometric/crystal angles (``FmuF_General`` ``theta``,
+     - Time-domain oscillation & muonium ``phase`` and grouped
+       ``relative_phase`` are **radians**; FFT/MaxEnt phases and
+       geometric/crystal angles (``FmuF_General`` ``theta``,
        ``FmuF_Triangle`` ``phi3``, ``HelicalCrystal`` ``theta_h``/``phi_h``,
        Knight-angle models) are **degrees**; ``Fit & subtract`` ``phase`` is
        **cycles** ``[-1, 1]``.
@@ -98,6 +100,7 @@
        radians, degrees (:math:`\pi/180`), and cycles (:math:`2\pi`) misphases
        oscillations and distorts bond geometries.
      - :ref:`Oscillation phase <oscillation-phase-units-trap>`,
+       :ref:`Muonium phase <muonium-phase-units-trap>`,
        :ref:`Fit & subtract <diamag-phase-cycles>`,
        :ref:`F–μ–F angles <nuclear-dipolar-angle-units>`,
        :ref:`FFT phase <fourier-phase-units>`,

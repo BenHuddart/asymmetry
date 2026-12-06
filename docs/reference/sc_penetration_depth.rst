@@ -730,9 +730,14 @@ strongly anisotropic, or very low-field datasets.
    [1]_. In the **dirty limit** (:math:`\ell \ll \xi_0`), an isotropic s-wave
    superconductor instead follows the Tinkham / Mattis–Bardeen form
    :math:`\rho_s^{\mathrm{dirty}}(T) = [\Delta(T)/\Delta(0)]\tanh[\Delta(T)/(2 k_B T)]`
-   [7]_, which is shallower at intermediate temperatures. Fitting a dirty-limit
-   material with the clean-limit ``SC_SWave`` kernel biases the fitted
-   ``gap_ratio`` (or can mimic multi-gap curvature; see :ref:`convention-traps`).
+   [7]_, which stays higher across intermediate temperatures and drops more
+   steeply near :math:`T_c`
+   (:math:`\mathrm{d}\rho_s/\mathrm{d}(T/T_c)|_{T_c} \approx -2.66` at weak
+   coupling versus :math:`-2` in the clean limit). Fitting a dirty-limit
+   s-wave material with the clean-limit ``SC_SWave`` kernel therefore biases
+   ``gap_ratio`` upward, mimicking enhanced strong-coupling behaviour (for
+   example :math:`\Delta(0)/(k_B T_c) \approx 1.764 \to 2.05`; see
+   :ref:`convention-traps`).
 
 Working with lambda(T) and lambda^{-2}(T)
 ------------------------------------------

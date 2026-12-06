@@ -79,9 +79,10 @@ A standalone damped-cosine ``Oscillatory`` model (with ``Lambda`` and
 
    **Phase is in radians here (unlike degrees in ``musrfit`` / WiMDA / FFT /
    MaxEnt, and cycles in ``Fit & subtract``).** Every time-domain oscillation
-   and muonium component on this page takes ``phase`` in **radians** (while
-   crystal-orientation angles such as ``HelicalCrystal`` ``theta_h``, ``phi_h``
-   are in **degrees**). FFT and MaxEnt phase controls use **degrees**
+   component on this page — along with the muonium components in :doc:`muonium`
+   and the per-group ``relative_phase`` parameter in grouped time-domain
+   fitting — takes its phase in **radians** (while crystal-orientation angles
+   such as ``HelicalCrystal`` ``theta_h``, ``phi_h`` are in **degrees**). FFT and MaxEnt phase controls use **degrees**
    (:ref:`FFT phase units <fourier-phase-units>`,
    :ref:`MaxEnt phase units <maxent-phase-units>`), and diamagnetic
    **Fit & subtract** stores ``phase`` in **cycles** ``[-1, 1]``

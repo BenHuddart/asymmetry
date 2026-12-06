@@ -119,8 +119,9 @@ MHz. Because the axis is a coupling and not :math:`\gamma_\mu B`, the MHz / Gaus
    |proton_over_muon_gamma_4dp| :math:`A_\mu` for direct comparison with EPR
    proton couplings :math:`A_p` [3]_. For cyclohexadienyl in benzene,
    :math:`A_\mu = 514.4` MHz corresponds to :math:`A'_\mu = 161.6` MHz (above
-   the protiated value :math:`A_p \approx 134` MHz because of the lighter muon's
-   zero-point motion). Confusing :math:`A_\mu` with :math:`A'_\mu` introduces a
+   the unsubstituted :math:`\mathrm{C_6H_7^\bullet}` EPR value
+   :math:`A_p \approx 134` MHz because of the lighter muon's zero-point
+   motion). Confusing :math:`A_\mu` with :math:`A'_\mu` introduces a
    factor of |muon_over_proton_gamma_4dp| (see :ref:`convention-traps`).
 
 *When to use this.* Reach for the correlation spectrum when you have transverse-
