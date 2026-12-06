@@ -220,17 +220,17 @@ class EffectiveReductionRecipe:
 def source_reference(metadata: dict | None) -> dict:
     """Retain available acquisition references without manufacturing content identity."""
     metadata = metadata or {}
+    reduced_period = metadata.get("reduced_period_number")
+    data_period = metadata.get("data_period_number")
+    if data_period is None and reduced_period is None:
+        data_period = metadata.get("period_number")
     return {
         "run_number": metadata.get("source_run_number", metadata.get("run_number")),
         "source_file": metadata.get("source_file", ""),
-        "data_period_number": metadata.get("data_period_number", metadata.get("period_number")),
+        "data_period_number": data_period,
         "dae_period_number": metadata.get("dae_period_number"),
         "content_identity": metadata.get("content_identity"),
-        **(
-            {"reduced_period_number": metadata["reduced_period_number"]}
-            if metadata.get("reduced_period_number") is not None
-            else {}
-        ),
+        **({"reduced_period_number": reduced_period} if reduced_period is not None else {}),
         **(
             {"source_assessment": metadata["source_assessment"].to_dict()}
             if "source_assessment" in metadata
@@ -468,16 +468,21 @@ def recipe_source_declarations(recipe: dict) -> tuple[SourceDeclaration, ...]:
             coefficient = value.get("coefficient", coefficient)
             input_number = value.get("input_number", input_number)
             if "source_file" in value:
+                reduced_period = value.get("reduced_period_number")
+                data_period = value.get("data_period_number")
+                if data_period is None and reduced_period is None:
+                    data_period = value.get("period_number")
                 sources.append(
                     SourceDeclaration(
                         role,
                         value["source_file"],
                         ContentIdentity.from_dict(value.get("content_identity")),
                         value.get("run_number", value.get("source_run_number")),
-                        value.get("data_period_number", value.get("period_number")),
+                        data_period,
                         coefficient,
                         input_number,
                         value.get("dae_period_number"),
+                        reduced_period_number=reduced_period,
                     )
                 )
             for key, child in value.items():

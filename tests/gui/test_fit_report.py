@@ -393,14 +393,9 @@ def test_two_period_fit_report_preserves_source_periods_across_project_reopen(
     qapp, tmp_path, monkeypatch
 ):
     from asymmetry.core.io import load
-    from tests.io.test_nexus_loader import _write_v2_file
+    from tests.io.test_reduction_recipe import write_two_period_dae_nexus
 
-    path = tmp_path / "two_period_dae.nxs"
-    _write_v2_file(path, multiperiod=True)
-    with h5py.File(path, "a") as handle:
-        beam = handle["raw_data_1/instrument"].create_group("beam")
-        beam.create_dataset("period_type", data=[2, 1, 2, 1])
-
+    path = write_two_period_dae_nexus(tmp_path / "two_period_dae.nxs")
     dataset = load(str(path))
     run_number = dataset.run_number
     window = MainWindow()
@@ -438,7 +433,8 @@ def test_two_period_fit_report_preserves_source_periods_across_project_reopen(
         assert "Status: historical" not in green_block
 
         project = tmp_path / "two_period.asymp"
-        save_project(window.collect_project_state(), project)
+        state = window.collect_project_state()
+        save_project(state, project)
         assert window._open_project_file(str(project))
         window._data_browser.select_runs([run_number])
         window._on_dataset_selected(run_number)
@@ -460,6 +456,40 @@ def test_two_period_fit_report_preserves_source_periods_across_project_reopen(
         assert "Data period: 1" not in after_green
         assert after_green == green_block
         assert after_red == red_block
+
+        # Pre-patch project whose saved Green fit carried stale Red container period numbers
+        # reopens cleanly, exports truthful constituent period 2 / DAE 4, and stays historical.
+        legacy_state = deepcopy(state)
+        rep_fits = legacy_state["datasets"][0]["representations"]["time_fb_asymmetry"][
+            "single_fits"
+        ][""]["fits"]
+        green_saved = next(
+            fit
+            for fit in rep_fits
+            if "green"
+            in (fit["result"]["input_attribution"]["effective_recipe"].get("periods") or {})
+        )
+        green_source = green_saved["result"]["input_attribution"]["effective_recipe"]["periods"][
+            "green"
+        ]["source"]
+        green_source["data_period_number"] = 1
+        green_source["dae_period_number"] = 2
+        legacy_project = tmp_path / "pre_patch_two_period.asymp"
+        save_project(legacy_state, legacy_project)
+        assert window._open_project_file(str(legacy_project))
+        window._data_browser.select_runs([run_number])
+        window._on_dataset_selected(run_number)
+
+        legacy_report = tmp_path / "legacy.txt"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(legacy_report), ""))
+        window._on_export_fit_report()
+        legacy_blocks = legacy_report.read_text(encoding="utf-8").split("\n\n=== ")
+        legacy_green = next(b for b in legacy_blocks[1:] if "Period green (coefficient 1):" in b)
+        assert "    Data period: 2\n    DAE period: 4\n" in legacy_green
+        assert "Data period: 1" not in legacy_green
+        assert "DAE period: 2" not in legacy_green
+        assert "Reduced period:" not in legacy_green
+        assert "Status: historical" in legacy_green
     finally:
         window._clear_dirty()
         window.close()

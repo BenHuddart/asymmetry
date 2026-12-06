@@ -136,19 +136,24 @@ def test_range_estimator_noise_is_not_declared_fixed():
     assert recipe["uncertainty"].get("correction_parameters") != "conditional"
 
 
-def _two_period_nexus_dataset(tmp_path):
+def write_two_period_dae_nexus(path):
+    """Write a synthetic two-period NeXus v2 file with data periods [1, 2] and DAE slots [2, 4]."""
     import h5py
 
-    from asymmetry.core.io import load
     from tests.io.test_nexus_loader import _write_v2_file
 
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    path = tmp_path / "two_period_dae.nxs"
+    path.parent.mkdir(parents=True, exist_ok=True)
     _write_v2_file(path, multiperiod=True)
     with h5py.File(path, "a") as handle:
         beam = handle["raw_data_1/instrument"].create_group("beam")
         beam.create_dataset("period_type", data=[2, 1, 2, 1])
-    return load(str(path))
+    return path
+
+
+def _two_period_nexus_dataset(tmp_path):
+    from asymmetry.core.io import load
+
+    return load(str(write_two_period_dae_nexus(tmp_path / "two_period_dae.nxs")))
 
 
 def test_period_recipes_record_original_data_and_dae_periods_across_modes_and_mappings(tmp_path):
@@ -238,6 +243,8 @@ def test_period_recipes_record_original_data_and_dae_periods_across_modes_and_ma
 
 def test_held_period_only_run_records_reduced_period_without_leaking_red_identity():
     from asymmetry.core.data.reduction_recipe import numerical_recipe, source_reference
+    from asymmetry.core.fitting.input_attribution import source_context_key
+    from asymmetry.core.io.periods import period_run
     from tests.core.test_workflow_reduction import _two_period_run
 
     run = _two_period_run()
@@ -247,7 +254,9 @@ def test_held_period_only_run_records_reduced_period_without_leaking_red_identit
     assert red_leaf["source"]["data_period_number"] is None
     assert red_leaf["source"]["dae_period_number"] is None
     assert red_leaf["source"]["reduced_period_number"] == 1
-    bare_source = source_reference({"run_number": 31, "reduced_period_number": 1})
+    bare_source = source_reference(
+        {"run_number": 31, "reduced_period_number": 1, "period_number": 1}
+    )
     assert numerical_recipe(bare_source) == {
         "run_number": 31,
         "data_period_number": None,
@@ -255,6 +264,16 @@ def test_held_period_only_run_records_reduced_period_without_leaking_red_identit
         "reduced_period_number": 1,
         "content_identity": None,
     }
+
+    # Extracting held-only periods preserves reduced_period_number without conflating period_number.
+    for index, expected_slot in ((0, 1), (1, 2)):
+        extracted = period_run(run, index)
+        extracted_leaf = prepare(extracted).effective_recipe.to_dict()["periods"][
+            ("red", "green")[index]
+        ]
+        assert extracted_leaf["source"]["data_period_number"] is None
+        assert extracted_leaf["source"]["dae_period_number"] is None
+        assert extracted_leaf["source"]["reduced_period_number"] == expected_slot
 
     # Even if container metadata carries Red's original period metadata, Green and G+R must not inherit it.
     run.metadata.update(data_period_number=1, dae_period_number=2, period_number=1)
@@ -265,6 +284,9 @@ def test_held_period_only_run_records_reduced_period_without_leaking_red_identit
     assert green_leaf["source"]["dae_period_number"] is None
     assert green_leaf["source"]["reduced_period_number"] == 2
     assert red_result.effective_recipe.identity != green_result.effective_recipe.identity
+    assert source_context_key(
+        {"effective_recipe": red_result.effective_recipe.to_dict()}
+    ) != source_context_key({"effective_recipe": green_result.effective_recipe.to_dict()})
 
     run.grouping["period_mode"] = "green_plus_red"
     summed = prepare(run).effective_recipe.to_dict()["periods"]["green_plus_red"]
@@ -275,8 +297,10 @@ def test_held_period_only_run_records_reduced_period_without_leaking_red_identit
     assert summed["constituents"][1]["source"]["dae_period_number"] is None
     assert summed["constituents"][1]["source"]["reduced_period_number"] == 2
 
-    from asymmetry.core.io.periods import period_run
-
     extracted_green = period_run(run, 1)
     assert "data_period_number" not in extracted_green.metadata
     assert "dae_period_number" not in extracted_green.metadata
+    assert extracted_green.metadata["reduced_period_number"] == 2
+    extracted_green_leaf = prepare(extracted_green).effective_recipe.to_dict()["periods"]["green"]
+    assert extracted_green_leaf["source"]["data_period_number"] is None
+    assert extracted_green_leaf["source"]["reduced_period_number"] == 2

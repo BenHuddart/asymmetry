@@ -91,6 +91,7 @@ class SourceDeclaration:
     input_number: int | None = None
     dae_period_number: int | None = None
     owner: SourceOwner | None = None
+    reduced_period_number: int | None = None
 
     def __post_init__(self):
         if self.source_file is None:

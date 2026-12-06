@@ -7,9 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Fix period-reduction recipes and exported fit reports to record each selected period's original
-  `Data period:` and `DAE period:` unambiguously, omit block-level period lines on pooled
-  multi-constituent reductions, and label reduced-data-only indices separately as `Reduced period:`.
+- Fix exported fit reports and period-reduction recipes to report each selected period's original
+  `Data period:` and `DAE period:`, and label reduced-data-only indices separately as `Reduced period:`.
 
 - Raise the Linux GUI PySide6 upper bound to `<6.13` so Ubuntu installations can resolve PySide6 6.12.1.
 

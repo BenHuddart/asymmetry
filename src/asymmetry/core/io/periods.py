@@ -284,14 +284,15 @@ def period_run(combined: Run, index: int) -> Run:
     metadata["period_count"] = count
     metadata["run_label"] = f"{source_run}/{index + 1}"
     owner = period_acquisition_owner(combined, index)
-    if "period_inputs" in grouping:
-        for key in ("data_period_number", "dae_period_number"):
+    for key in ("data_period_number", "dae_period_number"):
+        if "period_inputs" in grouping or index != 0:
             metadata.pop(key, None)
-            if owner is not combined and key in owner.metadata:
-                metadata[key] = owner.metadata[key]
-    elif index != 0:
-        metadata.pop("data_period_number", None)
-        metadata.pop("dae_period_number", None)
+        if "period_inputs" in grouping and owner is not combined and key in owner.metadata:
+            metadata[key] = owner.metadata[key]
+    if "period_inputs" in grouping or metadata.get("data_period_number") is not None:
+        metadata.pop("reduced_period_number", None)
+    else:
+        metadata["reduced_period_number"] = index + 1
     if count == 2:
         metadata["period_label"] = str((PeriodMode.RED, PeriodMode.GREEN)[index])
 

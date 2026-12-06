@@ -81,6 +81,19 @@ def _recorded(value: Any) -> str:
     return "not recorded" if value is None or value == "" else str(value)
 
 
+def _single_same_source_constituent(source: Mapping[str, Any], member: Mapping[str, Any]) -> bool:
+    if member.get("coefficient", 1.0) != 1.0:
+        return False
+    member_source = member.get("source") or {}
+    source_run = source.get("run_number")
+    member_run = member_source.get("run_number")
+    if source_run is not None and member_run is not None and source_run != member_run:
+        return False
+    source_name = basename(source.get("source_file") or "")
+    member_name = basename(member_source.get("source_file") or "")
+    return not (source_name and member_name and source_name != member_name)
+
+
 def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list[str]:
     """Describe the recorded reduction, naming its sources by basename only."""
     missing = "not recorded"
@@ -123,24 +136,23 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
         f"{indent}Source file: {_recorded(basename(source_file))}",
     ]
     constituents = recipe.get("constituents") or ()
-    if len(constituents) == 1:
-        member = constituents[0]
-        member_source = member.get("source") or {}
+    if len(constituents) > 1:
+        data_period = None
+        dae_period = None
+        reduced_period = None
+    elif len(constituents) == 1 and _single_same_source_constituent(source, constituents[0]):
+        member_source = constituents[0].get("source") or {}
         reduced_period = member_source.get("reduced_period_number")
         if reduced_period is None:
             reduced_period = source.get("reduced_period_number")
         data_period = member_source.get("data_period_number")
-        if data_period is None and reduced_period is None:
-            data_period = member.get("period_number")
         dae_period = member_source.get("dae_period_number")
-    elif len(constituents) > 1:
-        data_period = None
-        dae_period = None
-        reduced_period = None
     else:
-        data_period = source.get("data_period_number", source.get("period_number"))
-        dae_period = source.get("dae_period_number")
         reduced_period = source.get("reduced_period_number")
+        data_period = source.get("data_period_number")
+        if data_period is None and reduced_period is None:
+            data_period = source.get("period_number")
+        dae_period = source.get("dae_period_number")
     for name, number in (
         ("Data period", data_period),
         ("DAE period", dae_period),
@@ -171,14 +183,12 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
             f"run {_recorded(member_source.get('run_number'))}",
             _recorded(basename(member_source.get("source_file") or "")),
         ]
-        period = member_source.get("data_period_number")
         member_reduced = member_source.get("reduced_period_number")
+        period = member_source.get("data_period_number")
+        if period is None and member_reduced is None:
+            period = member_source.get("period_number")
         period_fact = (
-            ("period", period)
-            if period is not None
-            else ("reduced period", member_reduced)
-            if member_reduced is not None
-            else ("period", member.get("period_number"))
+            ("period", period) if period is not None else ("reduced period", member_reduced)
         )
         facts.extend(
             f"{label} {value}"
@@ -200,10 +210,15 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
             f"run {_recorded(term.run_number)}",
             _recorded(basename(term.source_file)),
         ]
+        period_fact = (
+            ("period", term.period_number)
+            if term.period_number is not None
+            else ("reduced period", term.reduced_period_number)
+        )
         facts.extend(
             f"{label} {value}"
             for label, value in (
-                ("period", term.period_number),
+                period_fact,
                 ("DAE period", term.dae_period_number),
                 ("input", term.input_number),
             )
