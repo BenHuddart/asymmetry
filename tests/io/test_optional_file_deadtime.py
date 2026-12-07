@@ -76,23 +76,7 @@ def test_acquired_psi_without_file_table_reduces_uncorrected(relative):
     path = corpus_path(relative)
     if path is None:
         pytest.skip("WiMDA corpus not configured")
-    run = load(path).run
-    if path.suffix == ".mdu":
-        from asymmetry.core.transform.deadtime import prepare_histograms_with_deadtime
-        from asymmetry.core.workflow.reduction import ReductionSettings, reduce_run
-
-        # The acquired default grouping requests an absent channel; this remains fatal.
-        with pytest.warns(UserWarning, match="File deadtime correction not applied"):
-            prepared, outcome = prepare_histograms_with_deadtime(run.histograms, run.grouping, True)
-        assert outcome.status == "skipped"
-        for original, actual in zip(run.histograms, prepared, strict=True):
-            np.testing.assert_array_equal(actual.counts, original.counts)
-            np.testing.assert_array_equal(actual.time_axis, original.time_axis)
-        with pytest.raises(ValueError, match="do not exist"):
-            reduce_run(run, ReductionSettings(deadtime="from_file"))
-        assert "correction_error" in run.metadata
-    else:
-        _assert_acquired_file_fallback(run)
+    _assert_acquired_file_fallback(load(path).run)
 
 
 @pytest.mark.parametrize("name", ["lem15_his_2994.root", "lem12_his_2466.root", "07770.root"])

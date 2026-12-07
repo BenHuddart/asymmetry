@@ -68,7 +68,9 @@ def test_acquired_grouped_counts_and_signal_use_original_observations(source):
     # Explicit-pair reduction replaces the unavailable default-group diagnostic.
     dataset.metadata.pop("correction_error", None)
     originals = [histogram.counts.copy() for histogram in run.histograms]
-    groups = build_count_groups(dataset, [1, 2], lifetime_corrected=False)
+    group_ids = [1, 2]
+    groups = build_count_groups(dataset, group_ids, lifetime_corrected=False)
+    prepared, reference_t0 = precompute_group_fourier_inputs(run, group_ids)
     for index, group in enumerate(groups):
         assert group.detector_indices == (index,)
         assert group.deadtime.status == "applied"
@@ -86,7 +88,12 @@ def test_acquired_grouped_counts_and_signal_use_original_observations(source):
             rtol=1e-13,
         )
         signal = build_group_signal_dataset(
-            run, index + 1, center_signal=False, apply_lifetime_correction=False
+            run,
+            group.group_id,
+            center_signal=False,
+            apply_lifetime_correction=False,
+            reference_t0_bin=reference_t0,
+            prepared=prepared,
         )
         np.testing.assert_allclose(signal.asymmetry, group.counts, rtol=1e-13)
         np.testing.assert_allclose(signal.time, group.time, atol=1e-13)
