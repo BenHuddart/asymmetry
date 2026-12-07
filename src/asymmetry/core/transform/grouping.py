@@ -165,6 +165,71 @@ def resolve_alignment(
     )
 
 
+def resolve_policy_good_window(
+    run: Run,
+    grouping: dict,
+    alignment: AlignmentCrop,
+) -> dict[str, int]:
+    """Resolve ``good_window_policy`` on *alignment*'s uncropped reference grid.
+
+    Runs without per-detector good-window tables carry scalar bounds in
+    ``grouping["t0_bin"]`` coordinates; translate present file bounds onto
+    *alignment*'s uncropped anchor ``common_t0_bin + first_bin`` and fill any
+    omitted scalar endpoint from *alignment*'s observed support before
+    evaluating the policy.
+    """
+    from asymmetry.core.project.good_window import (
+        GOOD_WINDOW_POLICY_MODES,
+        GoodWindowPolicy,
+        _has_good_window_tables,
+        resolve_run_good_window,
+    )
+
+    raw_policy = grouping["good_window_policy"]
+    if not isinstance(raw_policy, dict):
+        raise ValueError(
+            f"good_window_policy must be a mapping with a valid mode; got {raw_policy!r}."
+        )
+    raw_mode = raw_policy.get("mode")
+    if not isinstance(raw_mode, str) or raw_mode.strip().lower() not in GOOD_WINDOW_POLICY_MODES:
+        raise ValueError(f"Unknown good_window_policy mode {raw_mode!r}.")
+    policy = GoodWindowPolicy.from_dict(raw_policy)
+    policy_grouping = grouping
+    if not _has_good_window_tables(grouping, len(run.histograms)) and (
+        "first_good_bin" in grouping or "last_good_bin" in grouping
+    ):
+        declared = grouping.get("t0_bin")
+        offset = (
+            alignment.common_t0_bin + alignment.first_bin - int(declared)
+            if declared is not None
+            else 0
+        )
+        first_limit = alignment.first_bin
+        last_limit = alignment.first_bin + alignment.length - 1
+        updated = dict(grouping)
+        if "first_good_bin" not in updated:
+            updated["first_good_bin"] = first_limit
+        elif not isinstance(updated["first_good_bin"], bool) and isinstance(
+            updated["first_good_bin"], Integral
+        ):
+            shifted = int(updated["first_good_bin"]) + offset
+            if policy.mode == "manual" and policy.first_offset_bins is None:
+                shifted = max(first_limit, shifted)
+            updated["first_good_bin"] = shifted
+        if "last_good_bin" not in updated:
+            updated["last_good_bin"] = last_limit
+        elif not isinstance(updated["last_good_bin"], bool) and isinstance(
+            updated["last_good_bin"], Integral
+        ):
+            shifted = int(updated["last_good_bin"]) + offset
+            if policy.mode == "manual" and policy.last_offset_bins is None:
+                shifted = min(last_limit, shifted)
+            updated["last_good_bin"] = shifted
+        policy_grouping = updated
+    first, last = resolve_run_good_window(policy, run, policy_grouping, alignment=alignment)
+    return {"first_good_bin": first, "last_good_bin": last}
+
+
 def sum_aligned_counts(
     histograms: list[Histogram],
     group_indices: list[int],
