@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import warnings
 from dataclasses import dataclass, replace
+from numbers import Integral
 
 import numpy as np
 
@@ -101,6 +102,7 @@ def preparation_identity(
         else None,
         tuple((id(h.counts), id(h.count_variance)) for h in histograms),
         histogram_grid_identity(histograms),
+        tuple((h.good_bin_start, h.good_bin_end) for h in histograms),
         json.dumps(grouping, default=str),
         json.dumps(count_metadata_identity(run.metadata), default=str),
         run.source_file,
@@ -154,6 +156,7 @@ class GroupPreparation:
     time_range: tuple | None
     backgrounds: dict[int, BackgroundCorrectionResult]
     reference_identity: InstrumentContext | None = None
+    shared_good_window: bool = False
 
     def correction_metadata(self) -> dict:
         """Expose actual outcomes for every contributing group, including skips."""
@@ -164,7 +167,16 @@ class GroupPreparation:
             }
         }
 
-    def require_request(self, run, group_id, use_deadtime, reference_t0_bin, time_range):
+    def require_request(
+        self,
+        run,
+        group_id,
+        use_deadtime,
+        reference_t0_bin,
+        time_range,
+        *,
+        shared_good_window: bool | None = None,
+    ):
         """Reject stale products or a group outside the prepared cohort."""
         self.sample.require_source()
         if self.reference is not None:
@@ -180,12 +192,82 @@ class GroupPreparation:
             )
             or group_id not in self.layouts
             or self.use_deadtime != use_deadtime
-            or reference_t0_bin is not None
-            and self.reference_t0_bin != reference_t0_bin
+            or (reference_t0_bin is not None and self.reference_t0_bin != reference_t0_bin)
+            or (
+                shared_good_window is not None
+                and self.shared_good_window != bool(shared_good_window)
+                and len(self.layouts) > 1
+                and any("good_window_policy" in layout.grouping for layout in self.layouts.values())
+            )
         ):
             raise ValueError(
                 "Prepared grouped counts do not match the requested source, scope or correction settings"
             )
+
+
+def _resolve_policy_good_window(
+    run: Run,
+    grouping: dict,
+    alignment: AlignmentCrop,
+) -> dict[str, int]:
+    """Resolve ``good_window_policy`` on *alignment*'s uncropped reference grid.
+
+    Runs without per-detector good-window tables carry scalar bounds in
+    ``grouping["t0_bin"]`` coordinates; translate present file bounds onto
+    *alignment*'s uncropped anchor ``common_t0_bin + first_bin`` and fill any
+    omitted scalar endpoint from *alignment*'s observed support before
+    evaluating the policy.
+    """
+    from asymmetry.core.project.profiles import (
+        GOOD_WINDOW_POLICY_MODES,
+        GoodWindowPolicy,
+        _has_good_window_tables,
+        resolve_run_good_window,
+    )
+
+    raw_policy = grouping["good_window_policy"]
+    if not isinstance(raw_policy, dict):
+        raise ValueError(
+            f"good_window_policy must be a mapping with a valid mode; got {raw_policy!r}."
+        )
+    raw_mode = raw_policy.get("mode")
+    if not isinstance(raw_mode, str) or raw_mode.strip().lower() not in GOOD_WINDOW_POLICY_MODES:
+        raise ValueError(f"Unknown good_window_policy mode {raw_mode!r}.")
+    policy = GoodWindowPolicy.from_dict(raw_policy)
+    policy_grouping = grouping
+    if not _has_good_window_tables(grouping, len(run.histograms)) and (
+        "first_good_bin" in grouping or "last_good_bin" in grouping
+    ):
+        declared = grouping.get("t0_bin")
+        offset = (
+            alignment.common_t0_bin + alignment.first_bin - int(declared)
+            if declared is not None
+            else 0
+        )
+        first_limit = alignment.first_bin
+        last_limit = alignment.first_bin + alignment.length - 1
+        updated = dict(grouping)
+        if "first_good_bin" not in updated:
+            updated["first_good_bin"] = first_limit
+        elif not isinstance(updated["first_good_bin"], bool) and isinstance(
+            updated["first_good_bin"], Integral
+        ):
+            shifted = int(updated["first_good_bin"]) + offset
+            if policy.mode == "manual" and policy.first_offset_bins is None:
+                shifted = max(first_limit, shifted)
+            updated["first_good_bin"] = shifted
+        if "last_good_bin" not in updated:
+            updated["last_good_bin"] = last_limit
+        elif not isinstance(updated["last_good_bin"], bool) and isinstance(
+            updated["last_good_bin"], Integral
+        ):
+            shifted = int(updated["last_good_bin"]) + offset
+            if policy.mode == "manual" and policy.last_offset_bins is None:
+                shifted = min(last_limit, shifted)
+            updated["last_good_bin"] = shifted
+        policy_grouping = updated
+    first, last = resolve_run_good_window(policy, run, policy_grouping, alignment=alignment)
+    return {"first_good_bin": first, "last_good_bin": last}
 
 
 def prepare_group_counts(
@@ -196,6 +278,7 @@ def prepare_group_counts(
     reference_t0_bin=None,
     cache=None,
     time_range=None,
+    shared_good_window: bool = False,
     cancel_check=None,
 ):
     """Resolve all selected and active estimator observations before any inverse."""
@@ -285,25 +368,30 @@ def prepare_group_counts(
             reference.histograms, [selected], cancel_check=cancel_check
         )
     layouts, sample_parts, reference_parts = {}, [], []
-    for group_id in group_ids:
-        indices = effective_group_indices(grouping, group_id, n_histograms=len(histograms))
+    cohort_indices = [
+        effective_group_indices(grouping, gid, n_histograms=len(histograms)) for gid in group_ids
+    ]
+    for indices in cohort_indices:
         require_selected_timing(grouping, indices, len(histograms))
+    cohort_window = None
+    if shared_good_window and cohort_indices and "good_window_policy" in grouping:
+        # Resolve the shared good window once on the cohort's aligned support
+        # at ``common`` so every averaged group keeps the same elapsed-time grid.
+        cohort_alignment = resolve_alignment(
+            histograms, *cohort_indices, common_t0_bin=common, detector_t0_bins=detector_t0
+        )
+        cohort_window = _resolve_policy_good_window(run, grouping, cohort_alignment)
+    for group_id, indices in zip(group_ids, cohort_indices, strict=True):
         alignment = resolve_alignment(
             histograms, indices, common_t0_bin=common, detector_t0_bins=detector_t0
         )
         t0 = alignment.common_t0_bin
         declared = grouping.get("t0_bin")
         declared = t0 if declared is None else int(declared)
-        if observation is not None and "good_window_policy" in grouping:
-            from asymmetry.core.project.profiles import GoodWindowPolicy, resolve_run_good_window
-
-            first, last = resolve_run_good_window(
-                GoodWindowPolicy.from_dict(grouping["good_window_policy"]),
-                run,
-                grouping,
-                alignment=alignment,
-            )
-            window = alignment.window(dict(first_good_bin=first, last_good_bin=last))
+        if cohort_window is not None:
+            window = alignment.window(cohort_window)
+        elif "good_window_policy" in grouping:
+            window = alignment.window(_resolve_policy_good_window(run, grouping, alignment))
         else:
             window = alignment.window(grouping, offset_bins=t0 + alignment.first_bin - declared)
         if reference is not None:
@@ -471,4 +559,5 @@ def prepare_group_counts(
         time_range,
         backgrounds,
         reference_identity=reference.instrument_context if reference is not None else None,
+        shared_good_window=bool(shared_good_window),
     )

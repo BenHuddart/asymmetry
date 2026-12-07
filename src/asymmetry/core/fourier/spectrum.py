@@ -28,7 +28,10 @@ from asymmetry.core.fourier.group_preparation import (
     GroupPreparation,
     prepare_group_counts,
 )
-from asymmetry.core.fourier.grouped import build_group_signal_dataset
+from asymmetry.core.fourier.grouped import (
+    build_group_signal_dataset,
+    summarize_grouped_good_windows,
+)
 from asymmetry.core.fourier.grouping_identity import fourier_grouping_digest
 from asymmetry.core.fourier.phase_fit import (
     PHASE_FIT_METHOD,
@@ -39,6 +42,7 @@ from asymmetry.core.fourier.phase_fit import (
     PhaseRejection,
     fit_fft_phase,
 )
+from asymmetry.core.fourier.sampling import require_compatible_frequency_grid
 from asymmetry.core.fourier.units import gauss_to_mhz
 from asymmetry.core.instruments.readouts import require_independent_readouts, require_run_readouts
 from asymmetry.core.maxent.pulse import pulse_input_float, pulse_provenance
@@ -439,7 +443,9 @@ def precompute_group_fourier_inputs(
     if run is None or not run.histograms or not run.grouping.get("groups"):
         return None, None
     selected = sorted(group_names(run)) if selected_group_ids is None else selected_group_ids
-    prepared = prepare_group_counts(run, selected, cancel_check=cancel_check)
+    prepared = prepare_group_counts(
+        run, selected, shared_good_window=True, cancel_check=cancel_check
+    )
     return prepared, prepared.reference_t0_bin
 
 
@@ -599,6 +605,7 @@ def compute_average_group_spectrum(
                     center_signal=False,
                     reference_t0_bin=reference_t0_bin,
                     prepared=prepared,
+                    shared_good_window=True,
                 ),
             )
             for group_id in selected
@@ -647,8 +654,7 @@ def compute_average_group_spectrum(
                 dt,
                 order_range=(config.burg_order_min, config.burg_order_max),
             )
-            if average_freqs is None:
-                average_freqs = burg_freqs
+            average_freqs = require_compatible_frequency_grid(average_freqs, burg_freqs)
             averaged_values.append(spec)
             burg_orders.append(best_order)
             burg_hit_boundary = burg_hit_boundary or hit_boundary
@@ -762,8 +768,7 @@ def compute_average_group_spectrum(
             )
         elif calibrate and not prepared.fractional_applied:
             fractional_guard_hits += 1
-        if average_freqs is None:
-            average_freqs = freqs
+        average_freqs = require_compatible_frequency_grid(average_freqs, freqs)
         if is_real_imag:
             averaged_values.append(fourier_display_values(spectrum, display="Cos"))
             imag_values.append(fourier_display_values(spectrum, display="Sin"))
@@ -876,6 +881,8 @@ def compute_average_group_spectrum(
 
     source_metadata = dict(first_group_dataset.metadata) if first_group_dataset else {}
     metadata = dict(source_metadata)
+    if not is_fb_asymmetry:
+        metadata.update(summarize_grouped_good_windows(signal_inputs))
     metadata.update(
         {
             "run_number": run.run_number,

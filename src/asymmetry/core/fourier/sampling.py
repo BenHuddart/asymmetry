@@ -52,3 +52,20 @@ def _uniform_sample_interval(
             "uniform grid; use Fixed binning, or resample explicitly before transforming."
         )
     return dt
+
+
+def require_compatible_frequency_grid(
+    reference: NDArray[np.float64] | None,
+    candidate: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Require identical FFT frequency grids across averaged detector groups."""
+    if reference is None:
+        return candidate
+    if candidate.shape != reference.shape or not np.allclose(
+        candidate, reference, rtol=1e-12, atol=1e-12
+    ):
+        raise ValueError(
+            "Selected detector groups produce incompatible FFT frequency grids; "
+            "adjust the time window or compute groups separately."
+        )
+    return reference

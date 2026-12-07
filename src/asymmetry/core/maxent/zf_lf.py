@@ -27,8 +27,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from asymmetry.core.data.time_window import time_window_mask
-from asymmetry.core.fourier.grouped import build_group_signal_dataset
 from asymmetry.core.instrument import AsymmetryProjection, derive_projection_pairs
+from asymmetry.core.maxent.group_signals import GroupCountSignal, build_maxent_group_signals
 from asymmetry.core.transform.grouping import grouping_balances
 from asymmetry.core.transform.rebin import binning_spec
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
@@ -37,7 +37,6 @@ if TYPE_CHECKING:
     from asymmetry.core.data.dataset import Run
     from asymmetry.core.maxent.backend import ProjectionBackend
     from asymmetry.core.maxent.engine import (
-        GroupCountSignal,
         MaxEntConfig,
         MaxEntInput,
         MaxEntState,
@@ -513,8 +512,6 @@ def make_zf_lf_raw_fallback(
     total_bunch = binning_spec(run.grouping).factor
     if config.mode != "zf_lf" or total_bunch <= 1:
         return None
-    from asymmetry.core.maxent.engine import GroupCountSignal
-
     use_deadtime = config.use_deadtime_correction and bool(
         run.grouping.get("deadtime_correction", False)
     )
@@ -522,27 +519,15 @@ def make_zf_lf_raw_fallback(
 
     def _raw_fallback() -> tuple[GroupCountSignal, GroupCountSignal, int]:
         unbunched = replace(run, grouping={**run.grouping, "bunching_factor": 1})
-        raw_signals: list[GroupCountSignal] = []
-        for group_id in selected:
-            dataset = build_group_signal_dataset(
-                unbunched,
-                group_id,
-                center_signal=False,
-                apply_lifetime_correction=True,
-                use_deadtime=use_deadtime,
-                reference_t0_bin=reference_t0_bin,
-                prepared=None,
-                time_range=time_range,
-            )
-            raw_signals.append(
-                GroupCountSignal(
-                    group_id=int(group_id),
-                    group_name=str(names_by_group.get(group_id, f"Group {group_id}")),
-                    time_us=np.asarray(dataset.time, dtype=np.float64),
-                    signal=np.asarray(dataset.asymmetry, dtype=np.float64),
-                    sigma=np.asarray(dataset.error, dtype=np.float64),
-                )
-            )
+        raw_signals = build_maxent_group_signals(
+            unbunched,
+            selected,
+            names_by_group,
+            use_deadtime=use_deadtime,
+            reference_t0_bin=reference_t0_bin,
+            prepared=None,
+            time_range=time_range,
+        )
         return raw_signals[0], raw_signals[1], total_bunch
 
     return _raw_fallback

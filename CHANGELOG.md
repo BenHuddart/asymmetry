@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix automatic FFT computation and project replay after changing detector pairs on runs with
+  per-detector time-zero offsets so valid detector timing is used consistently.
+
 - Fix exported fit reports and period-reduction recipes to report each selected period's original
   `Data period:` and `DAE period:`, and label reduced-data-only indices separately as `Reduced period:`.
 

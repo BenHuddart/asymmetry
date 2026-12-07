@@ -21,7 +21,7 @@ from asymmetry.core.transform.deadtime import file_deadtime_table
 from asymmetry.core.transform.grouping import grouping_balances
 from asymmetry.core.transform.period_reduction import period_statistic_policy
 from asymmetry.core.transform.rebin import BINNING_POLICY, binning_spec
-from asymmetry.core.transform.t0 import detector_t0_overrides, timing_requires_source
+from asymmetry.core.transform.t0 import EFFECTIVE_DETECTOR_T0_KEY, timing_requires_source
 
 
 def _digest_groups(groups: object) -> dict[int, list[int]] | None:
@@ -156,6 +156,16 @@ def fourier_grouping_digest(run: Run | None, signal_source: str = "grouped_avera
     t0_source = grouping.get("t0_source")
     if t0_source is not None:
         payload["t0_source"] = str(t0_source)
+    if "good_window_policy" in grouping:
+        payload["good_window_policy"] = grouping["good_window_policy"]
+        for key in ("detector_t0_bins", "detector_first_good_bins", "detector_last_good_bins"):
+            if key in grouping:
+                payload[key] = grouping[key]
+        payload["histogram_good_windows"] = tuple(
+            (h.good_bin_start, h.good_bin_end) for h in run.histograms
+        )
+    if EFFECTIVE_DETECTOR_T0_KEY in grouping:
+        payload[EFFECTIVE_DETECTOR_T0_KEY] = grouping[EFFECTIVE_DETECTOR_T0_KEY]
 
     if "period_inputs" in grouping:
         payload["constituents"] = constituent_metadata(grouping)
@@ -170,9 +180,6 @@ def fourier_grouping_digest(run: Run | None, signal_source: str = "grouped_avera
         payload["fb_alpha"] = alpha
         if beta != 1.0:
             payload["fb_beta"] = beta
-        overrides = detector_t0_overrides(grouping, len(run.histograms))
-        if overrides is not None:
-            payload["fb_detector_t0_bins"] = overrides
         binning = binning_spec(grouping)
         payload["fb_binning_mode"] = binning.mode
         if binning.mode != "fixed":

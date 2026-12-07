@@ -332,7 +332,7 @@ class TestWiredCallSites:
 
         rebunch_current_operation(mainwindow, dataset, 2)
         run.grouping[EFFECTIVE_DETECTOR_T0_KEY] = [1, 1]
-        assert fourier_grouping_digest(run) == digest_before  # overrides not digested
+        assert fourier_grouping_digest(run) != digest_before
         rebunch_current_operation(mainwindow, dataset, 2)
         assert calls["n"] == 2
 

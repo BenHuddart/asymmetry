@@ -95,6 +95,108 @@ def test_digest_changes_with_t0_source():
     assert fourier_grouping_digest(_run(base)) != fourier_grouping_digest(_run(detected))
 
 
+def test_digest_changes_with_good_window_policy_for_both_sources():
+    base = _base_grouping()
+    base["good_window_policy"] = {"mode": "from_file"}
+    manual = _base_grouping()
+    manual["good_window_policy"] = {"mode": "manual", "first_offset_bins": 10}
+    for source in ("grouped_average", "fb_asymmetry"):
+        assert fourier_grouping_digest(_run(base), signal_source=source) != fourier_grouping_digest(
+            _run(manual), signal_source=source
+        )
+
+
+def test_digest_changes_with_effective_detector_t0_overrides_for_grouped_average():
+    import numpy as np
+
+    from asymmetry.core.data.dataset import Histogram
+    from asymmetry.core.transform.t0 import EFFECTIVE_DETECTOR_T0_KEY
+
+    histograms = [
+        Histogram(counts=np.ones(16), bin_width=0.01, t0_bin=2),
+        Histogram(counts=np.ones(16), bin_width=0.01, t0_bin=2),
+    ]
+    base = dict(_base_grouping(), groups={1: [1], 2: [2]}, **{EFFECTIVE_DETECTOR_T0_KEY: [2, 2]})
+    shifted = dict(_base_grouping(), groups={1: [1], 2: [2]}, **{EFFECTIVE_DETECTOR_T0_KEY: [2, 4]})
+    run_base = Run(run_number=1, histograms=histograms, grouping=base)
+    run_shifted = Run(run_number=1, histograms=histograms, grouping=shifted)
+    assert fourier_grouping_digest(run_base) != fourier_grouping_digest(run_shifted)
+
+
+def test_digest_and_preparation_identity_track_auxiliary_detector_good_bin_bounds():
+    import numpy as np
+
+    from asymmetry.core.data.dataset import Histogram
+    from asymmetry.core.fourier.group_preparation import prepare_group_counts
+
+    histograms = [
+        Histogram(
+            counts=np.full(64, 50.0), bin_width=0.01, t0_bin=4, good_bin_start=6, good_bin_end=63
+        ),
+        Histogram(
+            counts=np.full(64, 50.0), bin_width=0.01, t0_bin=4, good_bin_start=6, good_bin_end=63
+        ),
+        Histogram(
+            counts=np.full(64, 50.0), bin_width=0.01, t0_bin=4, good_bin_start=6, good_bin_end=63
+        ),
+    ]
+    grouping = {
+        "groups": {1: [1], 2: [2], 3: [3]},
+        "group_names": {1: "Fwd", 2: "Bwd", 3: "Aux"},
+        "forward_group": 1,
+        "backward_group": 2,
+        "t0_bin": 4,
+        "first_good_bin": 6,
+        "last_good_bin": 63,
+        "detector_t0_bins": [4, 4, 4],
+        "detector_first_good_bins": [6, 6, 6],
+        "detector_last_good_bins": [63, 63, 63],
+        "good_window_policy": {"mode": "from_file"},
+    }
+    run = Run(run_number=1, histograms=histograms, grouping=grouping)
+    before = fourier_grouping_digest(run)
+    prepared = prepare_group_counts(run, [1, 2, 3], shared_good_window=True)
+
+    changed_table = replace(run, grouping=dict(grouping, detector_last_good_bins=[63, 63, 40]))
+    assert fourier_grouping_digest(changed_table) != before
+    with pytest.raises(ValueError, match="do not match"):
+        prepared.require_request(changed_table, 1, False, None, None, shared_good_window=True)
+
+    changed_hist = replace(
+        run,
+        histograms=[histograms[0], histograms[1], replace(histograms[2], good_bin_end=40)],
+    )
+    assert fourier_grouping_digest(changed_hist) != before
+    with pytest.raises(ValueError, match="do not match"):
+        prepared.require_request(changed_hist, 1, False, None, None, shared_good_window=True)
+
+
+@pytest.mark.parametrize("bad_overrides", [[1], ["bad", 2], [-1, 2]])
+def test_digest_handles_malformed_effective_detector_t0_overrides_without_raising(bad_overrides):
+    import numpy as np
+
+    from asymmetry.core.data.dataset import Histogram
+    from asymmetry.core.fourier.spectrum import compute_average_group_spectrum
+    from asymmetry.core.transform.t0 import EFFECTIVE_DETECTOR_T0_KEY
+
+    histograms = [
+        Histogram(counts=np.full(32, 100.0), bin_width=0.01, t0_bin=2),
+        Histogram(counts=np.full(32, 100.0), bin_width=0.01, t0_bin=2),
+    ]
+    base_grouping = dict(_base_grouping(), groups={1: [1], 2: [2]}, last_good_bin=31)
+    bad_grouping = dict(base_grouping, **{EFFECTIVE_DETECTOR_T0_KEY: bad_overrides})
+    run_base = Run(run_number=1, histograms=histograms, grouping=base_grouping)
+    run_bad = Run(run_number=1, histograms=histograms, grouping=bad_grouping)
+
+    for source in ("grouped_average", "fb_asymmetry"):
+        digest = fourier_grouping_digest(run_bad, signal_source=source)
+        assert isinstance(digest, str) and len(digest) == 16
+        assert digest != fourier_grouping_digest(run_base, signal_source=source)
+
+    with pytest.raises(ValueError, match="Effective detector t0 overrides"):
+        compute_average_group_spectrum(run_bad, GroupSpectrumConfig())
+
+
 def test_digest_changes_with_dead_time_us_when_correction_enabled():
     base = _base_grouping()
     base["deadtime_correction"] = True
