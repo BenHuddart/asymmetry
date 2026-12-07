@@ -79,6 +79,12 @@ Documentation = "https://benhuddart.github.io/asymmetry/"
 Repository = "https://github.com/BenHuddart/asymmetry"
 Issues = "https://github.com/BenHuddart/asymmetry/issues"
 
+[tool.uv]
+constraint-dependencies = [
+    "pyhdf<0.11.7; sys_platform == 'darwin'",  # Match the shared macOS compatibility cap.
+    "pyhdf>=0.11.7; sys_platform == 'win32' and platform_machine == 'AMD64'",  # Bundled HDF4 DLLs.
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

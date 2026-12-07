@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Allow constrained Windows x64 source installs to use pyhdf wheels that bundle the HDF4 runtime.
+
 - Allow Windows Python installations of the GUI to use PySide6 6.11 and 6.12.
 
 - Fix single-period grouped count fits and tail-background checks so changing the active

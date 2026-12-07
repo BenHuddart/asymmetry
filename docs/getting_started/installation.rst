@@ -151,12 +151,13 @@ architecture. If pip needs to build pyhdf from source, its HDF4 libraries and
 build dependencies must be installed; see the
 `pyhdf installation guide <https://fhs.github.io/pyhdf/install.html>`__.
 
-On Windows, the pyhdf wheel also needs the HDF4 runtime (``hdf.dll`` and
-``mfhdf.dll``). For example, install conda-forge's ``hdf4`` package and point
-``ASYMMETRY_HDF4_DLL_DIR`` at the directory holding those DLLs. The desktop
-installers bundle this runtime. See :doc:`/reference/loading_data` for supported
-containers and the missing-reader diagnostic. If you only need HDF5 and ROOT,
-``asymmetry[gui,hdf5,root]`` avoids installing the legacy HDF4 reader.
+The pyhdf 0.11.7 wheels for Windows x64 bundle the HDF4 runtime. If your
+Windows build of pyhdf needs external DLLs, install conda-forge's ``hdf4``
+package and point ``ASYMMETRY_HDF4_DLL_DIR`` at the directory containing
+``hdf.dll`` and ``mfhdf.dll``. The desktop installers bundle this runtime.
+See :doc:`/reference/loading_data` for supported containers and the
+missing-reader diagnostic. If you only need HDF5 and ROOT,
+``asymmetry[gui,hdf5,root]`` installs those readers.
 
 GLE
 ~~~

@@ -98,6 +98,21 @@ def test_gui_requirements_agree_with_install_constraints(platform: str, specifie
         assert active == [SpecifierSet(specifier)]
 
 
+def test_pyhdf_constraints_preserve_platform_wheel_compatibility() -> None:
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    macos_cap = Requirement("pyhdf<0.11.7; sys_platform == 'darwin'")
+    windows_floor = Requirement(
+        "pyhdf>=0.11.7; sys_platform == 'win32' and platform_machine == 'AMD64'"
+    )
+    shared = (ROOT / "constraints.txt").read_text(encoding="utf-8").splitlines()
+    locked = config["tool"]["uv"]["constraint-dependencies"]
+    assert {Requirement(entry) for entry in shared if entry.startswith("pyhdf")} == {macos_cap}
+    assert {Requirement(entry) for entry in locked if entry.startswith("pyhdf")} == {
+        macos_cap,
+        windows_floor,
+    }
+
+
 @pytest.fixture
 def artifact(tmp_path: Path) -> tuple[Path, Path, Path]:
     """An independently authored tiny distribution with the actual resource layout."""
