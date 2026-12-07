@@ -48,10 +48,11 @@ checks that the tag agrees with the package version.
    and citation use the date Cut release creates the tag. Leave the DOI field
    absent until Zenodo assigns a version DOI.
 2. After Zenodo archives the published GitHub release, resolve the version DOI
-   and verify the record's title, author and version. Add the copyable citation
-   with the author, title, version, release year, Zenodo and version DOI to the
-   **Citing Asymmetry** section of the README on `main` and to the GitHub release
-   notes. Keep the archived tag intact. Follow the
+   and verify the record's title, author, version and AI-use disclosure in the
+   description. Add the copyable citation with the author, title, version,
+   release year, Zenodo and version DOI to the **Citing Asymmetry** section of
+   the README on `main` and to the GitHub release notes. Keep the archived tag
+   intact. Follow the
    [Zenodo citation file guide](https://help.zenodo.org/docs/github/describe-software/citation-file/).
 
 ## Non-publishing rehearsals and retries

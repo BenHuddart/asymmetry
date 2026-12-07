@@ -7,8 +7,13 @@ authors:
     orcid: https://orcid.org/0000-0001-8584-105X
     affiliation: Department of Physics, University of Oxford
 abstract: >-
-  A Python library for reducing, fitting, and visualising muon-spin spectroscopy
-  (μSR) data, with desktop and command-line interfaces.
+  <p>A Python library for reducing, fitting, and visualising muon-spin spectroscopy
+  (μSR) data, with desktop and command-line interfaces.</p>
+
+  <p>Claude Code, Codex and Gemini were used to write parts of Asymmetry’s source code and
+  documentation. Benjamin M. Huddart is responsible for the release. Asymmetry’s numerical behaviour
+  is checked using automated tests, independent mathematical references and comparisons with
+  established μSR software.</p>
 license: MIT
 repository-code: https://github.com/BenHuddart/asymmetry
 message: If you use Asymmetry in your research, please cite the version used for your analysis.

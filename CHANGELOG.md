@@ -216,7 +216,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Put desktop downloads and supported data formats near the top of the README
   and show how to fit arrays in the API cookbook.
 
-- Add machine-readable citation metadata for researchers citing Asymmetry.
+- Add machine-readable citation metadata for researchers citing Asymmetry, with an AI-use
+  disclosure in the Zenodo description.
 
 - Download fewer assets on the documentation site and wrap long API signatures
   on narrow screens.
