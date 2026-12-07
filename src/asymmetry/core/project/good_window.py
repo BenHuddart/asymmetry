@@ -89,11 +89,34 @@ def _is_detector_table(raw: object, n_hist: int) -> bool:
 
 
 def _has_good_window_tables(grouping: dict[str, Any], n_hist: int) -> bool:
-    """Detector tables cover every acquired histogram; absent tables retain scalar limits."""
+    """Detector tables cover every acquired histogram; absent tables retain scalar limits.
+
+    Malformed or half-present per-detector tables raise ``ValueError`` instead of
+    silently falling back to scalar bounds.
+    """
+    present: dict[str, bool] = {}
+    for key in ("detector_t0_bins", "detector_first_good_bins", "detector_last_good_bins"):
+        value = grouping.get(key)
+        if value is not None:
+            if not _is_detector_table(value, n_hist):
+                got = len(value) if isinstance(value, (list, tuple)) else type(value).__name__
+                raise ValueError(
+                    f"{key} must be a sequence of {n_hist} entries (one per histogram); got {got}."
+                )
+            present[key] = True
+        else:
+            present[key] = False
+    if present["detector_first_good_bins"] != present["detector_last_good_bins"]:
+        missing = (
+            "detector_last_good_bins"
+            if present["detector_first_good_bins"]
+            else "detector_first_good_bins"
+        )
+        raise ValueError(f"Incomplete per-detector good-window tables: missing {missing}.")
     return (
-        _is_detector_table(grouping.get("detector_t0_bins"), n_hist)
-        and _is_detector_table(grouping.get("detector_first_good_bins"), n_hist)
-        and _is_detector_table(grouping.get("detector_last_good_bins"), n_hist)
+        present["detector_t0_bins"]
+        and present["detector_first_good_bins"]
+        and present["detector_last_good_bins"]
     )
 
 
@@ -103,6 +126,7 @@ def run_file_good_window(
     *,
     common_t0_bin: int,
     alignment: AlignmentCrop | None = None,
+    allow_empty: bool = False,
 ) -> tuple[int, int]:
     """Map acquired file bounds through raw-bin offsets, retaining scalar legacy coordinates."""
     if not _has_good_window_tables(grouping, len(run.histograms)) and (
@@ -135,6 +159,7 @@ def run_file_good_window(
         ),
         common_t0_bin=common_t0_bin,
         n_bins=alignment.first_bin + alignment.length,
+        allow_empty=allow_empty,
     )
     return max(alignment.first_bin, first), last
 
@@ -209,8 +234,15 @@ def resolve_run_good_window(
             alignment.first_bin + alignment.length - 1,
         )
     else:
+        one_sided_manual = policy.mode == "manual" and (
+            policy.first_offset_bins is not None or policy.last_offset_bins is not None
+        )
         file_first_good, file_last_good = run_file_good_window(
-            run, grouping, common_t0_bin=t0_bin, alignment=alignment
+            run,
+            grouping,
+            common_t0_bin=t0_bin,
+            alignment=alignment,
+            allow_empty=one_sided_manual,
         )
     return resolve_good_window(
         policy,

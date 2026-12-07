@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix single-period grouped count fits and tail-background checks so changing the active
+  detector pair no longer shifts the selected groups' good-bin window on runs with
+  per-detector time-zero offsets.
+
 - Fix automatic FFT computation and project replay after changing detector pairs on runs with
   per-detector time-zero offsets so valid detector timing is used consistently.
 

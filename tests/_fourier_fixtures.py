@@ -42,6 +42,7 @@ def synthetic_staggered_gps_run(
     forward_group: int = 3,
     backward_group: int = 4,
     good_window_policy: dict | None = None,
+    t0_policy: T0Policy | None = None,
     bunching_factor: int = 10,
     n_bins: int = 8192,
 ) -> Run:
@@ -87,7 +88,7 @@ def synthetic_staggered_gps_run(
         group_names={1: "Forw", 2: "Back", 3: "Up", 4: "Down"},
         forward_group=forward_group,
         backward_group=backward_group,
-        t0_policy=T0Policy(mode="from_file"),
+        t0_policy=t0_policy or T0Policy(mode="from_file"),
         good_window_policy=GoodWindowPolicy.from_dict(good_window_policy),
         binning=BinningSpec(mode="fixed", factor=bunching_factor),
     )

@@ -20,6 +20,7 @@ from asymmetry.core.transform.fb_counts import (
     BinWindow,
     ForwardBackwardCounts,
     GroupCounts,
+    _bin_index,
     count_timing,
 )
 from asymmetry.core.transform.t0 import (
@@ -165,6 +166,14 @@ def resolve_alignment(
     )
 
 
+def _declared_t0_offset(grouping: dict, alignment: AlignmentCrop) -> int:
+    """Whole-bin shift from scalar ``grouping["t0_bin"]`` onto *alignment*'s anchor."""
+    declared = grouping.get("t0_bin")
+    if declared is None:
+        return 0
+    return alignment.common_t0_bin + alignment.first_bin - _bin_index(declared, "Declared t0_bin")
+
+
 def resolve_policy_good_window(
     run: Run,
     grouping: dict,
@@ -198,12 +207,7 @@ def resolve_policy_good_window(
     if not _has_good_window_tables(grouping, len(run.histograms)) and (
         "first_good_bin" in grouping or "last_good_bin" in grouping
     ):
-        declared = grouping.get("t0_bin")
-        offset = (
-            alignment.common_t0_bin + alignment.first_bin - int(declared)
-            if declared is not None
-            else 0
-        )
+        offset = _declared_t0_offset(grouping, alignment)
         first_limit = alignment.first_bin
         last_limit = alignment.first_bin + alignment.length - 1
         updated = dict(grouping)
@@ -228,6 +232,31 @@ def resolve_policy_good_window(
         policy_grouping = updated
     first, last = resolve_run_good_window(policy, run, policy_grouping, alignment=alignment)
     return {"first_good_bin": first, "last_good_bin": last}
+
+
+def resolve_aligned_good_window(
+    histograms: list[Histogram],
+    grouping: dict,
+    alignment: AlignmentCrop,
+) -> BinWindow:
+    """Resolve *grouping*'s good-bin window onto *alignment*'s cropped local grid.
+
+    With ``good_window_policy``, evaluates the policy on *alignment*'s uncropped
+    support. Without a policy, translates explicit scalar bounds from
+    ``grouping["t0_bin"]`` (when present) onto ``alignment.common_t0_bin +
+    alignment.first_bin`` so elapsed-time offsets are preserved and out-of-support
+    bounds fail strictly.
+    """
+    if "good_window_policy" in grouping:
+        resolved = resolve_policy_good_window(
+            Run(histograms=histograms, grouping=grouping), grouping, alignment
+        )
+        return alignment.window(resolved)
+    return alignment.window(
+        grouping,
+        offset_bins=_declared_t0_offset(grouping, alignment),
+        allow_leading_clip=False,
+    )
 
 
 def sum_aligned_counts(
