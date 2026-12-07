@@ -31,6 +31,7 @@ def build_group_signal_dataset(
     prepared: GroupPreparation | None = None,
     background_reference_cache: dict | None = None,
     time_range: tuple[float | None, float | None] | None = None,
+    shared_good_window: bool | None = None,
 ) -> MuonDataset:
     """Build a time-domain grouped detector signal for Fourier analysis.
 
@@ -67,8 +68,16 @@ def build_group_signal_dataset(
             reference_t0_bin=reference_t0_bin,
             cache=background_reference_cache,
             time_range=time_range,
+            shared_good_window=bool(shared_good_window),
         )
-    prepared.require_request(run, int(group_id), apply_deadtime, reference_t0_bin, time_range)
+    prepared.require_request(
+        run,
+        int(group_id),
+        apply_deadtime,
+        reference_t0_bin,
+        time_range,
+        shared_good_window=shared_good_window,
+    )
     layout = prepared.layouts[int(group_id)]
     alignment, window = layout.alignment, layout.window
     grouping = layout.grouping
@@ -111,6 +120,13 @@ def build_group_signal_dataset(
     if group_name is None:
         group_name = f"Group {group_id}"
 
+    reference_windows = {
+        (
+            int(item.alignment.first_bin + item.window.first),
+            int(item.alignment.first_bin + item.window.last),
+        )
+        for item in prepared.layouts.values()
+    }
     metadata = dict(run.metadata)
     metadata.update(
         {
@@ -123,6 +139,16 @@ def build_group_signal_dataset(
             ),
             "reference_file_identity": prepared.identity[0],
             "grouped_alignment": alignment.to_dict(),
+            "grouped_good_window": {
+                "first_good_bin": int(window.first),
+                "last_good_bin": int(window.last),
+                "common_t0_bin": int(alignment.common_t0_bin),
+                "first_bin": int(alignment.first_bin),
+                "reference_t0_bin": int(prepared.reference_t0_bin),
+                "reference_first_good_bin": int(alignment.first_bin + window.first),
+                "reference_last_good_bin": int(alignment.first_bin + window.last),
+                "shared_good_window": len(reference_windows) == 1,
+            },
             "fourier_lifetime_corrected": bool(apply_lifetime_correction),
             **prepared.correction_metadata(),
             "fourier_background_corrected": correction.outcome.status == "applied",
@@ -142,3 +168,25 @@ def build_group_signal_dataset(
         run=run,
         computation_revision=computation.COMPUTATION_REVISION,
     )
+
+
+def summarize_grouped_good_windows(
+    signal_inputs: list[tuple[int | None, MuonDataset]],
+) -> dict[str, object]:
+    """Record one shared good window or every contributor's interval when they differ."""
+    group_windows = {
+        str(gid): dict(ds.metadata["grouped_good_window"])
+        for gid, ds in signal_inputs
+        if gid is not None and "grouped_good_window" in ds.metadata
+    }
+    if not group_windows:
+        return {}
+    intervals = {
+        (w["reference_t0_bin"], w["reference_first_good_bin"], w["reference_last_good_bin"])
+        for w in group_windows.values()
+    }
+    shared = len(intervals) == 1
+    first_window = dict(next(iter(group_windows.values())), shared_good_window=shared)
+    if shared:
+        return {"grouped_good_window": first_window}
+    return {"grouped_good_window": first_window, "grouped_good_windows": group_windows}

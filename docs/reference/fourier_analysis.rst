@@ -1039,22 +1039,33 @@ The scripted grouped-spectrum API uses the same settings and checks:
    report = spectrum.metadata["fourier_phase_fit"]
 
 The run supplies the current grouping, timing, and background assumptions.
-All FFT display modes preserve the same resolved good-time interval. The
-inclusive good-bin bounds are indices on the aligned counts at the run's
-declared t0. Grouped FFTs align all named groups to one reference; if that
-reference differs, the bounds and exact t0 move together by the reference
-offset. The selected detector samples and their physical times are preserved,
-including with a manual timing override. **Auto Phase** uses this shared
-preparation, so changing the display mode preserves its input window.
-The report retains the actual populated sample count, first sample time,
-sample interval, component and observation bands, and each accepted estimate.
-All named groups must have valid acquired-channel membership, including
-auxiliary groups; see :doc:`detector_grouping` for the shared reference contract.
+All FFT display modes preserve the same resolved good-time interval. Grouped
+FFTs align all named groups to one common time-zero reference. When the run
+carries a good-window policy (file bounds or manual offsets from time zero),
+preparation resolves that policy once on the selected group cohort's shared
+aligned support and maps the resulting aligned integer good-bin bounds onto
+each group; every averaged group therefore shares the same aligned integer
+good-bin window regardless of which forward/backward pair is active for
+time-domain asymmetry, while a subset of groups retains that subset's aligned
+support. Groups with distinct sub-bin ``t0_time_us`` residuals retain their
+measured fractional timestamps; if a time-window crop leaves selected groups
+with incompatible FFT frequency grids, computation raises an error rather than
+averaging mismatched bins. Without a good-window policy, the inclusive scalar
+good-bin bounds are indices on the aligned counts at the run's declared t0; if
+the common reference differs, the bounds and exact t0 move together by the
+reference offset. The selected detector samples and their physical times are
+preserved, including with a manual timing override. **Auto Phase** uses this
+shared preparation, so changing the display mode preserves its input window.
+The report retains the actual populated sample count, first sample time, sample
+interval, component and observation bands, and each accepted estimate. All
+named groups must have valid acquired-channel membership, including auxiliary
+groups; see :doc:`detector_grouping` for the shared reference contract.
 
-An empty, reversed, or unsupported requested interval raises an error; the FFT does not
-replace it with the full signal. Missing or null declared t0 uses the resolved
-selected anchor. Explicit bounds are translated once onto the cropped observed
-grid, and absent endpoints select the corresponding observed limit.
+An empty, reversed, or unsupported requested interval raises an error; the FFT
+does not replace it with the full signal. Missing or null declared t0 uses the
+resolved selected anchor. Without a good-window policy, explicit scalar bounds
+are translated once onto the cropped observed grid, and absent endpoints select
+the corresponding observed limit.
 
 Signal significance is the total fitted positive amplitude divided by its
 conditional standard error, including covariance with the estimated phase.

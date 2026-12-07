@@ -24,7 +24,6 @@ from asymmetry.core.fitting.spectral import (
     seed_peak_parameters_from_dataset,
 )
 from asymmetry.core.fourier.group_preparation import GroupPreparation, prepare_group_counts
-from asymmetry.core.fourier.grouped import build_group_signal_dataset
 from asymmetry.core.fourier.units import gauss_to_mhz
 from asymmetry.core.instruments.readouts import require_independent_readouts, require_run_readouts
 from asymmetry.core.maxent.backend import (
@@ -33,6 +32,7 @@ from asymmetry.core.maxent.backend import (
     resolve_backend,
 )
 from asymmetry.core.maxent.diagnostics import MaxEntDiagnostics
+from asymmetry.core.maxent.group_signals import GroupCountSignal, build_maxent_group_signals
 from asymmetry.core.maxent.pulse import (
     PulseRequestError,
     pulse_amplitude_phase,
@@ -908,14 +908,17 @@ def build_maxent_input(
         for gid in selected
     )
     require_run_readouts(run, selections)
+    use_deadtime = resolved_config.use_deadtime_correction and bool(
+        run.grouping.get("deadtime_correction", False)
+    )
+    time_range = (resolved_config.t_min_us, resolved_config.t_max_us)
     if prepared is None:
         prepared = prepare_group_counts(
             run,
             selected,
-            use_deadtime=resolved_config.use_deadtime_correction
-            and bool(run.grouping.get("deadtime_correction", False)),
+            use_deadtime=use_deadtime,
             reference_t0_bin=reference_t0_bin,
-            time_range=(resolved_config.t_min_us, resolved_config.t_max_us),
+            time_range=time_range,
             cancel_check=partial(_check_cancel, cancel_callback),
         )
     elif set(prepared.layouts) != set(selected):
@@ -942,28 +945,15 @@ def build_maxent_input(
                 run, selected, names_by_group, resolved_config, reference_t0_bin
             ),
         )
-    group_signals: list[GroupCountSignal] = []
-    for group_id in selected:
-        dataset = build_group_signal_dataset(
-            run,
-            group_id,
-            center_signal=False,
-            apply_lifetime_correction=True,
-            use_deadtime=resolved_config.use_deadtime_correction
-            and bool(run.grouping.get("deadtime_correction", False)),
-            reference_t0_bin=reference_t0_bin,
-            prepared=prepared,
-            time_range=(resolved_config.t_min_us, resolved_config.t_max_us),
-        )
-        group_signals.append(
-            GroupCountSignal(
-                group_id=int(group_id),
-                group_name=str(names_by_group.get(group_id, f"Group {group_id}")),
-                time_us=np.asarray(dataset.time, dtype=np.float64),
-                signal=np.asarray(dataset.asymmetry, dtype=np.float64),
-                sigma=np.asarray(dataset.error, dtype=np.float64),
-            )
-        )
+    group_signals = build_maxent_group_signals(
+        run,
+        selected,
+        names_by_group,
+        use_deadtime=use_deadtime,
+        reference_t0_bin=reference_t0_bin,
+        prepared=prepared,
+        time_range=time_range,
+    )
     result = _maxent_input_from_group_signals(
         group_signals,
         resolved_config,
@@ -984,17 +974,6 @@ def build_maxent_input(
             "reference_file_identity": prepared.identity[0],
         },
     )
-
-
-@dataclass(frozen=True)
-class GroupCountSignal:
-    """One acquired group's lifetime-corrected count signal before normalisation."""
-
-    group_id: int
-    group_name: str
-    time_us: NDArray[np.float64]
-    signal: NDArray[np.float64]
-    sigma: NDArray[np.float64]
 
 
 def _maxent_input_from_group_signals(
