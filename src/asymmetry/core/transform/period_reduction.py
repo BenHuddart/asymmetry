@@ -36,6 +36,61 @@ def period_statistic_policy(grouping):
     )
 
 
+def _period_selection_metadata(metadata, label, grouping, observation=None):
+    """Scope period identity to the selected slot without leaking another period's headers."""
+    from asymmetry.core.data.reduction_recipe import (
+        held_period_metadata,
+        is_same_source_unit_constituent,
+        recorded_data_period,
+        source_reference,
+    )
+    from asymmetry.core.utils.constants import PeriodMode
+
+    if grouping.get("period_histograms") is None:
+        return metadata
+    if "period_inputs" not in grouping:
+        if label == PeriodMode.GREEN_PLUS_RED:
+            selected = dict(metadata or {})
+            for key in (
+                "period_number",
+                "data_period_number",
+                "dae_period_number",
+                "reduced_period_number",
+            ):
+                selected.pop(key, None)
+            return selected
+        return held_period_metadata(metadata, int(label == PeriodMode.GREEN))
+    selected = dict(metadata or {})
+    for key in (
+        "period_number",
+        "data_period_number",
+        "dae_period_number",
+        "reduced_period_number",
+    ):
+        selected.pop(key, None)
+    if (
+        "constituent_coefficients" in grouping
+        or observation is None
+        or len(observation.members) != 1
+    ):
+        return selected
+    member = observation.members[0]
+    member_metadata = member.metadata or {}
+    if not is_same_source_unit_constituent(
+        source_reference(selected),
+        {"coefficient": member.coefficient, "source": source_reference(member_metadata)},
+    ):
+        return selected
+    data_period = recorded_data_period(member_metadata)
+    if data_period is not None:
+        selected["data_period_number"] = data_period
+    if "dae_period_number" in member_metadata:
+        selected["dae_period_number"] = member_metadata["dae_period_number"]
+    if label != PeriodMode.GREEN_PLUS_RED and data_period is None:
+        selected["reduced_period_number"] = int(label == PeriodMode.GREEN) + 1
+    return selected
+
+
 def prepare_period_observations(
     histograms,
     grouping,
@@ -108,9 +163,7 @@ def prepare_period_observations(
             selected,
             effective,
             pair,
-            dict(metadata or {}, period_number=int(label == PeriodMode.GREEN) + 1)
-            if periods is not None
-            else metadata,
+            _period_selection_metadata(metadata, label, effective),
             cancel_check=cancel_check,
             timing_search=constituent_timing_search,
         )
@@ -194,7 +247,6 @@ def corrected_period_counts(
     from asymmetry.core.utils.constants import PeriodMode
 
     combined = period_mode in {PeriodMode.GREEN_MINUS_RED, PeriodMode.GREEN_PLUS_RED}
-    periods = grouping.get("period_histograms")
     selections, observations, layouts = prepare_period_observations(
         histograms,
         grouping,
@@ -216,10 +268,8 @@ def corrected_period_counts(
                 layout.t0_time_us,
             )
             output_windows[label] = native_time_window(time, layout.window, native_time_range)
-        selected_metadata = (
-            dict(metadata or {}, period_number=int(label == PeriodMode.GREEN) + 1)
-            if periods is not None
-            else metadata
+        selected_metadata = _period_selection_metadata(
+            metadata, label, effective, observations[label]
         )
         plans[label] = grouped_correction_plan(
             selected,
@@ -258,9 +308,7 @@ def corrected_period_counts(
             use_background=use_background,
             output_time_range=output_time_range,
             facility=facility,
-            metadata=dict(metadata or {}, period_number=int(label == PeriodMode.GREEN) + 1)
-            if periods is not None
-            else metadata,
+            metadata=_period_selection_metadata(metadata, label, effective, observations[label]),
             reference_resolver=reference_resolver,
             cancel_check=cancel_check,
             allow_incomplete=allow_incomplete,

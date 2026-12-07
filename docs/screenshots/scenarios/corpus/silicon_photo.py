@@ -106,6 +106,27 @@ class SiLambdaFitScenario(CorpusScenario):
         ):
             raise RuntimeError("Run 103277 Red Single fit did not retain the Green amplitude")
 
+        from asymmetry.core.fitting.fit_log import FitLog
+
+        blocks = [
+            FitLog().format_record(record, title=title)
+            for title, record, _ in window._collect_latest_fit_records()
+        ]
+        green_blocks = [b for b in blocks if "Period green (coefficient 1):" in b]
+        red_blocks = [b for b in blocks if "Period red (coefficient 1):" in b]
+        if (
+            len(green_blocks) != 1
+            or "    Data period: 2\n    DAE period: 2\n" not in green_blocks[0]
+            or "Data period: 1" in green_blocks[0]
+        ):
+            raise RuntimeError("Run 103277 Green fit report did not identify Data/DAE period 2")
+        if (
+            len(red_blocks) != 1
+            or "    Data period: 1\n    DAE period: 1\n" not in red_blocks[0]
+            or "Data period: 2" in red_blocks[0]
+        ):
+            raise RuntimeError("Run 103277 Red fit report did not identify Data/DAE period 1")
+
         window._plot_panel.set_view_limits(0.0, 2.5, -2.0, 18.0)
         _process_events_for(milliseconds=80)
         return window

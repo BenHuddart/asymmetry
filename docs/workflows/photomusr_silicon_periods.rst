@@ -289,9 +289,10 @@ checks.
 
 To use rates fitted manually, choose **Analysis → Export fit report…** with
 the Red fit saved for each run. The report can contain both Green and Red
-fits for the same run. Find the Red fit by its fixed amplitude, shown as
-``A_1 = ... +/- 0``, and take the two numbers on its
-``Lambda = ... +/- ...`` line. Save a tab-separated
+fits for the same run, with ``Data period: 1`` (Red) and ``Data period: 2``
+(Green) identifying each original acquisition period. Confirm the Red fit by its
+period block and fixed amplitude, shown as ``A_1 = ... +/- 0``, and take the two
+numbers on its ``Lambda = ... +/- ...`` line. Save a tab-separated
 ``school-rates.tsv`` with the following header and one row per run.
 
 .. code-block:: text

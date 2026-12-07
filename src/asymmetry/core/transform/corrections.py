@@ -314,8 +314,12 @@ def independent_observations(
         bool(source and other_source) and Path(source).resolve() == Path(other_source).resolve()
     )
     same_period = metadata.get(
-        "data_period_number", metadata.get("period_number", 1)
-    ) == other_metadata.get("data_period_number", other_metadata.get("period_number", 1))
+        "data_period_number",
+        metadata.get("reduced_period_number", metadata.get("period_number", 1)),
+    ) == other_metadata.get(
+        "data_period_number",
+        other_metadata.get("reduced_period_number", other_metadata.get("period_number", 1)),
+    )
     selected = range(len(histograms)) if indices is None else indices
     other_selected = range(len(other_histograms)) if indices is None else indices
     shared = any(

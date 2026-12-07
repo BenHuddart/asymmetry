@@ -187,7 +187,14 @@ Spectral records also give the effective weighting.
 
 The ``Data:`` block describes the reduction recorded with the fit. ``Run:``
 and ``Source file:`` identify the run and give the file name. ``Data period:``
-and ``DAE period:`` appear when those selectors were recorded. ``Pair:`` lists
+and ``DAE period:`` record the original acquisition data period and DAE period
+slot for single-constituent reductions, even when period mapping reorders or
+selects a later period into the reduced data. Multi-constituent pooled
+reductions (such as ``Green + Red``, mapped multi-period sums, or run
+arithmetic) omit block-level period lines and identify each constituent's own
+acquisition period on its ``Source term:`` line. When only a reduced-data slot
+index is available without an evidenced original acquisition period, the block
+prints ``Reduced period:`` separately instead of ``Data period:``. ``Pair:`` lists
 the forward and backward detector indices. ``t0:``, ``First good bin:``, and
 ``Last good bin:`` give zero-based aligned bin indices. ``t0:`` also gives the
 time in microseconds when recorded. ``α:``, ``Deadtime:``, and ``Background:``

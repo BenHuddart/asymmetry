@@ -179,6 +179,7 @@ def _source_signature(sources):
             s.coefficient,
             s.input_number,
             s.dae_period_number,
+            s.reduced_period_number,
         )
         for s in sources
     )

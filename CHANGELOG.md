@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix exported fit reports and period-reduction recipes to report each selected period's original
+  `Data period:` and `DAE period:`, and label reduced-data-only indices separately as `Reduced period:`.
+
 - Raise the Linux GUI PySide6 upper bound to `<6.13` so Ubuntu installations can resolve PySide6 6.12.1.
 
 - Update the macOS GUI to PySide6 6.12.1 to improve stability during native accessibility scans.
