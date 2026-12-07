@@ -304,3 +304,99 @@ def test_held_period_only_run_records_reduced_period_without_leaking_red_identit
     extracted_green_leaf = prepare(extracted_green).effective_recipe.to_dict()["periods"]["green"]
     assert extracted_green_leaf["source"]["data_period_number"] is None
     assert extracted_green_leaf["source"]["reduced_period_number"] == 2
+
+
+def test_singleton_arithmetic_and_held_only_combine_and_headerless_mapping_preserve_period_roles(
+    tmp_path,
+):
+    from copy import deepcopy
+
+    from asymmetry.core.data.dataset import MuonDataset
+    from asymmetry.core.data.reduction_recipe import (
+        recipe_source_declarations,
+        source_reference,
+    )
+    from tests.core.test_workflow_reduction import _two_period_run
+
+    # 1. Singleton scaled arithmetic keeps run B's period selectors off synthetic container run 999.
+    first = _two_period_nexus_dataset(tmp_path / "a")
+    second = _two_period_nexus_dataset(tmp_path / "b")
+    singleton = combine_runs([first.run, second.run], scales=[0.0, 2.0], run_number=999)
+    singleton.grouping["period_mode"] = "green"
+    singleton_leaf = reduce_combined_run(singleton).effective_recipe.to_dict()["periods"]["green"]
+    assert singleton_leaf["source"]["run_number"] == 999
+    assert singleton_leaf["source"]["data_period_number"] is None
+    assert singleton_leaf["source"]["dae_period_number"] is None
+    assert "reduced_period_number" not in singleton_leaf["source"]
+    assert len(singleton_leaf["constituents"]) == 1
+    assert singleton_leaf["constituents"][0]["coefficient"] == 2.0
+    assert (
+        singleton_leaf["constituents"][0]["source"]["data_period_number"],
+        singleton_leaf["constituents"][0]["source"]["dae_period_number"],
+    ) == (2, 4)
+
+    # 2. Combining two held-only runs keeps Green as reduced_period_number=2 without leaking Red DAE.
+    held_a = _two_period_run()
+    held_b = deepcopy(held_a)
+    held_a.run_number = 6101
+    held_b.run_number = 6102
+    held_a.metadata.update(run_number=6101, data_period_number=1, dae_period_number=3)
+    held_b.metadata.update(run_number=6102)
+    combined_held = combine_runs([held_a, held_b], sign=1, run_number=6199)
+    combined_held.grouping["period_mode"] = "green"
+    held_green = reduce_combined_run(combined_held).effective_recipe.to_dict()["periods"]["green"]
+    assert held_green["source"]["data_period_number"] is None
+    assert held_green["source"]["dae_period_number"] is None
+    assert "reduced_period_number" not in held_green["source"]
+    assert [
+        (
+            m["source"]["data_period_number"],
+            m["source"]["dae_period_number"],
+            m["source"].get("reduced_period_number"),
+        )
+        for m in held_green["constituents"]
+    ] == [(None, None, 2), (None, None, 2)]
+
+    # 3. Explicit data_period_number=None must not fall back to legacy period_number.
+    explicit_none = {
+        "run_number": 55,
+        "source_file": "x.nxs",
+        "data_period_number": None,
+        "period_number": 2,
+    }
+    assert source_reference(explicit_none)["data_period_number"] is None
+    (decl,) = recipe_source_declarations({"source": explicit_none})
+    assert decl.period_number is None
+    assert decl.reduced_period_number is None
+
+    # 4. Headerless mapped inputs record reduced_period_number on single-constituent Red/Green,
+    #    and omit it on pooled {1: "red", 2: "red"} and green_plus_red.
+    raw_a = _run([90, 80, 70, 60], [60, 50, 40, 30])
+    raw_b = _run([85, 75, 65, 55], [55, 45, 35, 25])
+    for raw in (raw_a, raw_b):
+        raw.run_number = 8100
+        raw.metadata = {"run_number": 8100}
+    headerless_ds = [
+        MuonDataset(np.zeros(1), np.zeros(1), np.ones(1), run=r, metadata=r.metadata)
+        for r in (raw_a, raw_b)
+    ]
+    mapped = combine_mapped_periods(headerless_ds, {1: "red", 2: "green"})
+    quick_source = mapped.effective_recipe.to_dict()["source"]
+    assert quick_source["data_period_number"] is None
+    assert quick_source["reduced_period_number"] == 1
+    for mode, slot in (("red", 1), ("green", 2)):
+        mapped.run.grouping["period_mode"] = mode
+        leaf = prepare(mapped.run).effective_recipe.to_dict()["periods"][mode]
+        assert leaf["source"]["data_period_number"] is None
+        assert leaf["source"]["reduced_period_number"] == slot
+    mapped.run.grouping["period_mode"] = "green_plus_red"
+    summed = prepare(mapped.run).effective_recipe.to_dict()["periods"]["green_plus_red"]
+    assert summed["source"]["data_period_number"] is None
+    assert "reduced_period_number" not in summed["source"]
+    pooled = combine_mapped_periods(headerless_ds, {1: "red", 2: "red"})
+    for leaf in (
+        pooled.effective_recipe.to_dict(),
+        prepare(pooled.run).effective_recipe.to_dict()["periods"]["red"],
+    ):
+        assert leaf["source"]["data_period_number"] is None
+        assert "reduced_period_number" not in leaf["source"]

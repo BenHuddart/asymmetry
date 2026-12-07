@@ -11,6 +11,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from hashlib import sha256
+from ntpath import basename
 from typing import TYPE_CHECKING, Any
 
 from asymmetry.core import computation
@@ -217,17 +218,50 @@ class EffectiveReductionRecipe:
         return tuple(reversed(windows))
 
 
+def recorded_data_period(source: Mapping[str, Any]) -> Any:
+    """Read an evidenced data period without overriding explicit None or reduced-only slots."""
+    if "data_period_number" in source:
+        return source["data_period_number"]
+    if source.get("reduced_period_number") is not None:
+        return None
+    return source.get("period_number")
+
+
+def held_period_metadata(metadata: Mapping[str, Any] | None, index: int) -> dict[str, Any]:
+    """Scope held-period slot metadata without fabricating acquisition period headers."""
+    selected = dict(metadata or {})
+    selected.pop("period_number", None)
+    selected.pop("reduced_period_number", None)
+    if index != 0:
+        selected.pop("data_period_number", None)
+        selected.pop("dae_period_number", None)
+    if selected.get("data_period_number") is None:
+        selected["reduced_period_number"] = index + 1
+    return selected
+
+
+def is_same_source_unit_constituent(source: Mapping[str, Any], member: Mapping[str, Any]) -> bool:
+    """Whether a single constituent shares source identity with container ``source`` at unit weight."""
+    if member.get("coefficient", 1.0) != 1.0:
+        return False
+    member_source = member.get("source") or {}
+    source_run = source.get("run_number")
+    member_run = member_source.get("run_number")
+    if source_run is not None and member_run is not None and source_run != member_run:
+        return False
+    source_name = basename(source.get("source_file") or "")
+    member_name = basename(member_source.get("source_file") or "")
+    return not (source_name and member_name and source_name != member_name)
+
+
 def source_reference(metadata: dict | None) -> dict:
     """Retain available acquisition references without manufacturing content identity."""
     metadata = metadata or {}
     reduced_period = metadata.get("reduced_period_number")
-    data_period = metadata.get("data_period_number")
-    if data_period is None and reduced_period is None:
-        data_period = metadata.get("period_number")
     return {
         "run_number": metadata.get("source_run_number", metadata.get("run_number")),
         "source_file": metadata.get("source_file", ""),
-        "data_period_number": data_period,
+        "data_period_number": recorded_data_period(metadata),
         "dae_period_number": metadata.get("dae_period_number"),
         "content_identity": metadata.get("content_identity"),
         **({"reduced_period_number": reduced_period} if reduced_period is not None else {}),
@@ -303,7 +337,13 @@ def preparation_recipe(
         )
         offset += size
     source = source_reference(metadata)
-    if len(members) > 1:
+    if len(members) > 1 or (
+        "period_inputs" in grouping
+        and (
+            "constituent_coefficients" in grouping
+            or not (len(members) == 1 and is_same_source_unit_constituent(source, members[0]))
+        )
+    ):
         source["data_period_number"] = None
         source["dae_period_number"] = None
         source.pop("reduced_period_number", None)
@@ -311,7 +351,10 @@ def preparation_recipe(
         member_source = members[0]["source"]
         source["data_period_number"] = member_source["data_period_number"]
         source["dae_period_number"] = member_source["dae_period_number"]
-        source.pop("reduced_period_number", None)
+        if source["data_period_number"] is not None:
+            source.pop("reduced_period_number", None)
+        elif grouping.get("period_mode", "red") in {"red", "green"}:
+            source["reduced_period_number"] = 2 if grouping.get("period_mode") == "green" else 1
     calibration = calibration_attribution(grouping)
     return EffectiveReductionRecipe.from_dict(
         {
@@ -468,21 +511,17 @@ def recipe_source_declarations(recipe: dict) -> tuple[SourceDeclaration, ...]:
             coefficient = value.get("coefficient", coefficient)
             input_number = value.get("input_number", input_number)
             if "source_file" in value:
-                reduced_period = value.get("reduced_period_number")
-                data_period = value.get("data_period_number")
-                if data_period is None and reduced_period is None:
-                    data_period = value.get("period_number")
                 sources.append(
                     SourceDeclaration(
                         role,
                         value["source_file"],
                         ContentIdentity.from_dict(value.get("content_identity")),
                         value.get("run_number", value.get("source_run_number")),
-                        data_period,
+                        recorded_data_period(value),
                         coefficient,
                         input_number,
                         value.get("dae_period_number"),
-                        reduced_period_number=reduced_period,
+                        reduced_period_number=value.get("reduced_period_number"),
                     )
                 )
             for key, child in value.items():

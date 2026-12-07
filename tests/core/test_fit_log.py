@@ -475,3 +475,134 @@ def test_format_record_labels_reduced_only_period_and_repairs_historical_contain
     assert "  Data period: 2\n  DAE period: 4\n" in both_text
     assert "Reduced period:" not in both_text
     assert "Source term: reference, run 24681, synthetic_ref.nxs, reduced period 2" in both_text
+
+
+def test_format_record_guards_singleton_arithmetic_explicit_none_and_headerless_mapping(tmp_path):
+    from copy import deepcopy
+
+    import numpy as np
+
+    from asymmetry.core.data.combine import combine_runs, reduce_combined_run
+    from asymmetry.core.data.dataset import MuonDataset
+    from asymmetry.core.io import load
+    from asymmetry.core.io.periods import combine_mapped_periods
+    from asymmetry.core.transform.preparation import prepare_histogram_asymmetry
+    from tests.core.test_binning_entry_points import _run
+    from tests.core.test_workflow_reduction import _two_period_run
+    from tests.io.test_reduction_recipe import write_two_period_dae_nexus
+
+    # 1. Singleton scaled arithmetic keeps run B's selectors strictly on its Source term:.
+    first = load(str(write_two_period_dae_nexus(tmp_path / "a" / "a.nxs")))
+    second = load(str(write_two_period_dae_nexus(tmp_path / "b" / "b.nxs")))
+    singleton = combine_runs([first.run, second.run], scales=[0.0, 2.0], run_number=999)
+    singleton.grouping["period_mode"] = "green"
+    singleton_text = FitLog().format_record(
+        {
+            "input_attribution": {
+                "effective_recipe": reduce_combined_run(singleton).effective_recipe.to_dict()
+            }
+        }
+    )
+    assert "    Run: 999\n" in singleton_text
+    assert "Data period:" not in singleton_text
+    assert "DAE period:" not in singleton_text
+    assert "Reduced period:" not in singleton_text
+    assert "b.nxs, period 2, DAE period 4, input 2, coefficient 2.0" in singleton_text
+
+    # 2. Combined held-only Green terms say reduced period 2 with no leaked Red DAE slot.
+    held_a = _two_period_run()
+    held_b = deepcopy(held_a)
+    held_a.run_number = 6201
+    held_b.run_number = 6202
+    held_a.metadata.update(run_number=6201, data_period_number=1, dae_period_number=3)
+    held_b.metadata.update(run_number=6202)
+    combined_held = combine_runs([held_a, held_b], sign=1, run_number=6299)
+    combined_held.grouping["period_mode"] = "green"
+    held_text = FitLog().format_record(
+        {
+            "input_attribution": {
+                "effective_recipe": reduce_combined_run(combined_held).effective_recipe.to_dict()
+            }
+        }
+    )
+    assert "Data period:" not in held_text
+    assert "DAE period" not in held_text
+    assert "Reduced period:" not in held_text
+    assert held_text.count("reduced period 2,") == 2
+
+    # 3. Explicit data_period_number=None must not fall back to legacy period_number.
+    explicit_none_recipe = {
+        "version": 1,
+        "operation": "fb_asymmetry",
+        "source": {
+            "run_number": 24680,
+            "source_file": "synthetic.nxs",
+            "data_period_number": None,
+            "period_number": 2,
+        },
+        "constituents": [
+            {
+                "source": {
+                    "run_number": 24681,
+                    "source_file": "other.nxs",
+                    "data_period_number": None,
+                    "period_number": 2,
+                },
+                "coefficient": 2.0,
+            }
+        ],
+    }
+    explicit_none_text = FitLog().format_record(
+        {"input_attribution": {"effective_recipe": explicit_none_recipe}}
+    )
+    assert "Data period:" not in explicit_none_text
+    assert ", period 2" not in explicit_none_text
+
+    # 4. Headerless mapped inputs print Reduced period: 1 / 2 and omit block period when pooled.
+    raw_a = _run([90, 80, 70, 60], [60, 50, 40, 30])
+    raw_b = _run([85, 75, 65, 55], [55, 45, 35, 25])
+    for raw in (raw_a, raw_b):
+        raw.run_number = 8200
+        raw.metadata = {"run_number": 8200}
+    headerless = [
+        MuonDataset(np.zeros(1), np.zeros(1), np.ones(1), run=r, metadata=r.metadata)
+        for r in (raw_a, raw_b)
+    ]
+    mapped = combine_mapped_periods(headerless, {1: "red", 2: "green"})
+    for mode, slot in (("red", 1), ("green", 2)):
+        mapped.run.grouping["period_mode"] = mode
+        text = FitLog().format_record(
+            {
+                "input_attribution": {
+                    "effective_recipe": prepare_histogram_asymmetry(
+                        mapped.run, merge=1, facility=None, reference=None
+                    ).effective_recipe.to_dict()
+                }
+            }
+        )
+        assert f"    Reduced period: {slot}\n" in text
+        assert "Data period:" not in text
+    mapped.run.grouping["period_mode"] = "green_plus_red"
+    sum_text = FitLog().format_record(
+        {
+            "input_attribution": {
+                "effective_recipe": prepare_histogram_asymmetry(
+                    mapped.run, merge=1, facility=None, reference=None
+                ).effective_recipe.to_dict()
+            }
+        }
+    )
+    assert "Data period:" not in sum_text
+    assert "Reduced period:" not in sum_text
+    pooled = combine_mapped_periods(headerless, {1: "red", 2: "red"})
+    pooled_text = FitLog().format_record(
+        {
+            "input_attribution": {
+                "effective_recipe": prepare_histogram_asymmetry(
+                    pooled.run, merge=1, facility=None, reference=None
+                ).effective_recipe.to_dict()
+            }
+        }
+    )
+    assert "Data period:" not in pooled_text
+    assert "Reduced period:" not in pooled_text

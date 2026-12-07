@@ -705,7 +705,7 @@ def combine_mapped_periods(
     metadata["period_number"] = 1
     metadata["period_count"] = len(sets)
     metadata["period_mapping"] = {str(k): v for k, v in sorted(normalised.items())}
-    for key in ("data_period_number", "dae_period_number"):
+    for key in ("data_period_number", "dae_period_number", "reduced_period_number"):
         if len(red_periods) != 1:
             metadata.pop(key, None)
 

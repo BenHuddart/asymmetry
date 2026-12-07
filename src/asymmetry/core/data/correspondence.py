@@ -34,9 +34,11 @@ def combination_members(run):
         ]
     periods = run.grouping.get("period_histograms")
     if periods:
+        from asymmetry.core.data.reduction_recipe import held_period_metadata
+
         return [
-            replace(run, histograms=histograms, metadata=dict(run.metadata, data_period_number=i))
-            for i, histograms in enumerate(periods, 1)
+            replace(run, histograms=histograms, metadata=held_period_metadata(run.metadata, i))
+            for i, histograms in enumerate(periods)
         ]
     return [run]
 

@@ -210,7 +210,8 @@ def test_counterpart_periods_keep_file_identity_and_own_clocks():
     result = prepare(green)
     inputs = green.grouping["period_inputs"]
     assert {r.source_file for r in inputs} == {r.source_file for r in runs}
-    assert [r.metadata["data_period_number"] for r in inputs] == [1, 2, 1, 2]
+    assert [r.metadata["reduced_period_number"] for r in inputs] == [1, 2, 1, 2]
+    assert all("data_period_number" not in r.metadata for r in inputs)
     np.testing.assert_allclose(result.time, np.arange(9) * 0.1, atol=1e-14)
     values = sum(
         c

@@ -240,7 +240,10 @@ def capture_counting_observations(
         return (
             source.source_file or id(source),
             metadata.get("source_run_number", source.run_number),
-            metadata.get("data_period_number") or metadata.get("period_number") or period,
+            metadata.get("data_period_number")
+            or metadata.get("reduced_period_number")
+            or metadata.get("period_number")
+            or period,
         )
 
     grouping = dict(run.grouping)

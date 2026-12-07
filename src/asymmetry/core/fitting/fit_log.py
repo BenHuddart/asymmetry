@@ -26,7 +26,11 @@ from collections.abc import Iterable, Mapping
 from ntpath import basename
 from typing import Any
 
-from asymmetry.core.data.reduction_recipe import recipe_source_declarations
+from asymmetry.core.data.reduction_recipe import (
+    is_same_source_unit_constituent,
+    recipe_source_declarations,
+    recorded_data_period,
+)
 from asymmetry.core.fitting.fit_quality import format_fit_confidence
 from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.core.fitting.result_summary import fit_statistic_labels
@@ -81,19 +85,6 @@ def _recorded(value: Any) -> str:
     return "not recorded" if value is None or value == "" else str(value)
 
 
-def _single_same_source_constituent(source: Mapping[str, Any], member: Mapping[str, Any]) -> bool:
-    if member.get("coefficient", 1.0) != 1.0:
-        return False
-    member_source = member.get("source") or {}
-    source_run = source.get("run_number")
-    member_run = member_source.get("run_number")
-    if source_run is not None and member_run is not None and source_run != member_run:
-        return False
-    source_name = basename(source.get("source_file") or "")
-    member_name = basename(member_source.get("source_file") or "")
-    return not (source_name and member_name and source_name != member_name)
-
-
 def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list[str]:
     """Describe the recorded reduction, naming its sources by basename only."""
     missing = "not recorded"
@@ -140,18 +131,16 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
         data_period = None
         dae_period = None
         reduced_period = None
-    elif len(constituents) == 1 and _single_same_source_constituent(source, constituents[0]):
+    elif len(constituents) == 1 and is_same_source_unit_constituent(source, constituents[0]):
         member_source = constituents[0].get("source") or {}
-        reduced_period = member_source.get("reduced_period_number")
-        if reduced_period is None:
-            reduced_period = source.get("reduced_period_number")
         data_period = member_source.get("data_period_number")
         dae_period = member_source.get("dae_period_number")
+        reduced_period = source.get("reduced_period_number")
+        if reduced_period is None:
+            reduced_period = member_source.get("reduced_period_number")
     else:
         reduced_period = source.get("reduced_period_number")
-        data_period = source.get("data_period_number")
-        if data_period is None and reduced_period is None:
-            data_period = source.get("period_number")
+        data_period = recorded_data_period(source)
         dae_period = source.get("dae_period_number")
     for name, number in (
         ("Data period", data_period),
@@ -184,9 +173,7 @@ def _reduction_data_lines(recipe: Mapping[str, Any], indent: str = "  ") -> list
             _recorded(basename(member_source.get("source_file") or "")),
         ]
         member_reduced = member_source.get("reduced_period_number")
-        period = member_source.get("data_period_number")
-        if period is None and member_reduced is None:
-            period = member_source.get("period_number")
+        period = recorded_data_period(member_source)
         period_fact = (
             ("period", period) if period is not None else ("reduced period", member_reduced)
         )

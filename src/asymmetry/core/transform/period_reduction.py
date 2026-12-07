@@ -38,24 +38,55 @@ def period_statistic_policy(grouping):
 
 def _period_selection_metadata(metadata, label, grouping, observation=None):
     """Scope period identity to the selected slot without leaking another period's headers."""
+    from asymmetry.core.data.reduction_recipe import (
+        held_period_metadata,
+        is_same_source_unit_constituent,
+        recorded_data_period,
+        source_reference,
+    )
     from asymmetry.core.utils.constants import PeriodMode
 
     if grouping.get("period_histograms") is None:
         return metadata
+    if "period_inputs" not in grouping:
+        if label == PeriodMode.GREEN_PLUS_RED:
+            selected = dict(metadata or {})
+            for key in (
+                "period_number",
+                "data_period_number",
+                "dae_period_number",
+                "reduced_period_number",
+            ):
+                selected.pop(key, None)
+            return selected
+        return held_period_metadata(metadata, int(label == PeriodMode.GREEN))
     selected = dict(metadata or {})
-    selected.pop("period_number", None)
-    selected.pop("reduced_period_number", None)
-    if "period_inputs" in grouping or label != PeriodMode.RED:
-        selected.pop("data_period_number", None)
-        selected.pop("dae_period_number", None)
-    if "period_inputs" in grouping:
-        if observation is not None and len(observation.members) == 1:
-            member_metadata = observation.members[0].metadata or {}
-            for key in ("data_period_number", "dae_period_number"):
-                if key in member_metadata:
-                    selected[key] = member_metadata[key]
+    for key in (
+        "period_number",
+        "data_period_number",
+        "dae_period_number",
+        "reduced_period_number",
+    ):
+        selected.pop(key, None)
+    if (
+        "constituent_coefficients" in grouping
+        or observation is None
+        or len(observation.members) != 1
+    ):
         return selected
-    if label != PeriodMode.GREEN_PLUS_RED and selected.get("data_period_number") is None:
+    member = observation.members[0]
+    member_metadata = member.metadata or {}
+    if not is_same_source_unit_constituent(
+        source_reference(selected),
+        {"coefficient": member.coefficient, "source": source_reference(member_metadata)},
+    ):
+        return selected
+    data_period = recorded_data_period(member_metadata)
+    if data_period is not None:
+        selected["data_period_number"] = data_period
+    if "dae_period_number" in member_metadata:
+        selected["dae_period_number"] = member_metadata["dae_period_number"]
+    if label != PeriodMode.GREEN_PLUS_RED and data_period is None:
         selected["reduced_period_number"] = int(label == PeriodMode.GREEN) + 1
     return selected
 

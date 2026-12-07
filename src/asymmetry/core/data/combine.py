@@ -233,6 +233,8 @@ def _retain_acquisitions(grouping, runs, coefficients, *, cancel_check=None):
                     str(number), run.grouping["period_mapping"].get(number)
                 )
         elif run.grouping.get("period_histograms"):
+            from asymmetry.core.data.reduction_recipe import held_period_metadata
+
             for index in range(len(run.grouping["period_histograms"])):
                 histograms = run.grouping["period_histograms"][index]
                 facts = histogram_grouping_facts(
@@ -245,7 +247,7 @@ def _retain_acquisitions(grouping, runs, coefficients, *, cancel_check=None):
                         run,
                         histograms=histograms,
                         grouping=facts,
-                        metadata=dict(run.metadata, data_period_number=index + 1),
+                        metadata=held_period_metadata(run.metadata, index),
                     )
                 )
                 implicit.append(len(originals))
