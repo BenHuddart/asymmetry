@@ -15,10 +15,9 @@ This module closes that gap with two pieces:
   ``get`` / ``.attrs`` / array coercion), so the existing v1 reader runs over
   an HDF4 file unchanged.
 
-``pyhdf`` is an optional dependency (``asymmetry[hdf4]``). On Linux/macOS its
-wheels bundle the HDF4 C library; on Windows the wheel needs an external HDF4
-runtime (``hdf.dll`` / ``mfhdf.dll``) — see :func:`_register_hdf4_runtime` and
-``packaging/windows/fetch_hdf4_dlls.py``.
+``pyhdf`` is an optional dependency (``asymmetry[hdf4]``). Its Windows x64
+wheels at version 0.11.7 bundle HDF4. Windows builds that need external
+``hdf.dll`` and ``mfhdf.dll`` use :func:`_register_hdf4_runtime`.
 
 The reader logic is re-implemented from the MIT-compatible WiMDA-muon-school
 ``nxs4to5`` tooling; it carries no Mantid (GPL) lineage.
@@ -68,10 +67,8 @@ def is_hdf4(path: str) -> bool:
 def _register_hdf4_runtime() -> None:
     """Make the external HDF4 C runtime discoverable before importing pyhdf.
 
-    Only relevant on Windows, where pyhdf's wheel does not bundle
-    ``hdf.dll`` / ``mfhdf.dll``. Searches, in order, the frozen-app bundle
-    directory (PyInstaller) and ``ASYMMETRY_HDF4_DLL_DIR``. A no-op on
-    Linux/macOS (no ``os.add_dll_directory``) and when nothing is found.
+    On Windows, search the frozen-app bundle and then
+    ``ASYMMETRY_HDF4_DLL_DIR`` for DLLs that pyhdf needs from outside its wheel.
     """
     global _dll_runtime_registered
     if _dll_runtime_registered or not hasattr(os, "add_dll_directory"):
@@ -106,10 +103,10 @@ def _require_pyhdf():
     except ImportError as exc:  # pragma: no cover - exercised via monkeypatch
         raise ImportError(
             "Reading HDF4 NeXus (.nxs) files requires pyhdf. Install it with "
-            "'pip install asymmetry[hdf4]' (or 'pip install pyhdf'). On Windows "
-            "pyhdf also needs the HDF4 C runtime (hdf.dll/mfhdf.dll): install "
-            "conda-forge 'hdf4', or run packaging/windows/fetch_hdf4_dlls.py and "
-            "point ASYMMETRY_HDF4_DLL_DIR at the result."
+            "'pip install asymmetry[hdf4]' (or 'pip install pyhdf'). If your Windows "
+            "build of pyhdf needs external HDF4 DLLs, install conda-forge 'hdf4' "
+            "and point ASYMMETRY_HDF4_DLL_DIR at the directory containing "
+            "hdf.dll and mfhdf.dll."
         ) from exc
     return HDF, HC, SD, SDC
 

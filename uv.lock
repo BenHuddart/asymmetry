@@ -4,12 +4,20 @@ requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
     "python_full_version >= '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
     "python_full_version < '3.12' and sys_platform == 'darwin'",
     "python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
+]
+
+[manifest]
+constraints = [
+    { name = "pyhdf", marker = "sys_platform == 'darwin'", specifier = "<0.11.7" },
+    { name = "pyhdf", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", specifier = ">=0.11.7" },
 ]
 
 [[package]]
@@ -40,7 +48,8 @@ all = [
     { name = "gleplot" },
     { name = "h5py" },
     { name = "matplotlib" },
-    { name = "pyhdf" },
+    { name = "pyhdf", version = "0.11.6", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
+    { name = "pyhdf", version = "0.11.7", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin'" },
     { name = "pyside6", version = "6.10.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'" },
     { name = "pyside6", version = "6.12.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "uproot" },
@@ -71,7 +80,8 @@ gui = [
     { name = "pyside6", version = "6.12.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
 hdf4 = [
-    { name = "pyhdf" },
+    { name = "pyhdf", version = "0.11.6", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
+    { name = "pyhdf", version = "0.11.7", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin'" },
 ]
 hdf5 = [
     { name = "h5py" },
@@ -1521,20 +1531,49 @@ wheels = [
 name = "pyhdf"
 version = "0.11.6"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.12' and sys_platform == 'darwin'",
+    "python_full_version < '3.12' and sys_platform == 'darwin'",
+]
 dependencies = [
     { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b8/7b/ce37450155a25fe6edebb6aa7a4e3d928833ae88db73de4e47071973e836/pyhdf-0.11.6.tar.gz", hash = "sha256:9f6de3dd0a9651581e11e9a20f33ba16f4c79fb316c76082060ab33aeef98c5a", size = 150021, upload-time = "2025-01-05T04:02:36.913Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c5/98/5292994d56d09ebf2b539abf172bbe874f145af1c4a95597ec3e0a492a2b/pyhdf-0.11.6-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:293d3fd3a4db332b756370cfb1fe6d2a10f07a6fd75bcb389ae56ff3ceec8fdb", size = 535106, upload-time = "2025-01-05T04:03:50.322Z" },
-    { url = "https://files.pythonhosted.org/packages/82/ad/c187ba2204f016a1f26a39533662520539d160b32c4214a724e20ff57769/pyhdf-0.11.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4f6f622343c5a91d6cebf560c96d1d8ba4a0d89f52aa08251af38e868db2e583", size = 780327, upload-time = "2025-01-05T04:03:52.761Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/53/dbce3370aca05d1d17b14c9bc3b6311ccb434b2e2695f5f7bc04cbf7c5b2/pyhdf-0.11.6-cp311-cp311-win_amd64.whl", hash = "sha256:d88e2988ca63164bec7690b437795d1e8e49b1816289859202c4edd9cd721ba6", size = 188140, upload-time = "2025-01-05T04:03:55.091Z" },
     { url = "https://files.pythonhosted.org/packages/2e/ac/6dec1412b0fe5b441c242e9d1216adfec331f4b56bf46c095979b5dc4c4b/pyhdf-0.11.6-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:053142ed95142cf946d66281e8c864d2197a32ef0d15927098dd42a7c578fafa", size = 533888, upload-time = "2025-01-05T04:03:57.337Z" },
-    { url = "https://files.pythonhosted.org/packages/98/c7/2f4622b8b24585eab712aaa8d515e81673164ce5ffc2e99772fbc50d42dc/pyhdf-0.11.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4ae014b96a5cab50226a8ee69f06275a37e9f0b3641694e34737196f593254c6", size = 780339, upload-time = "2025-01-05T04:04:00.116Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/c4/69f0d35e789be4b0bc18ccfcaa3c59de9cf2ac3713cadb76bc93caf2f9b9/pyhdf-0.11.6-cp312-cp312-win_amd64.whl", hash = "sha256:39265924b78d43bef273ab512139a8ff5459991b8f7729563177e45b51b64a28", size = 188656, upload-time = "2025-01-05T04:04:02.457Z" },
     { url = "https://files.pythonhosted.org/packages/51/fe/96a539be4a88cd4fbab3c30c8f0a89c0af69c4348ab3183bc586da498ee3/pyhdf-0.11.6-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:5f681a6c50ce8d452d7cca0d41f24f7706ced85e0651a12d71051ebd2261af16", size = 533896, upload-time = "2025-01-05T04:04:06.556Z" },
-    { url = "https://files.pythonhosted.org/packages/09/de/7a274c2dcbfc7a1c8d65f0d1e5bda2829fdaf509f39e97463348661bab93/pyhdf-0.11.6-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:b068905a11a095444cea19b128c23cbb0e5935a4a3bde764a2288b59ec0eb4a5", size = 780316, upload-time = "2025-01-05T04:04:07.914Z" },
-    { url = "https://files.pythonhosted.org/packages/4b/ac/0849725e532eb4cc3578afce74685d0f0c8b8fe65cf18b688c7240cec54e/pyhdf-0.11.6-cp313-cp313-win_amd64.whl", hash = "sha256:2cce1f316ecc22472661a73470b4a7c92ce19ad17dbf58eed0615eecf6c8827d", size = 188666, upload-time = "2025-01-05T04:04:09.201Z" },
+]
+
+[[package]]
+name = "pyhdf"
+version = "0.11.7"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.12' and sys_platform == 'linux'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'linux'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2d/cf/5717eee8aed4afd493aecf111c1a459ee7569f27671df6aacf40c39599f3/pyhdf-0.11.7.tar.gz", hash = "sha256:5c015589e0d01c191f70855a016ccd8c19106aba7390c9204f3e2a1b7080d335", size = 156049, upload-time = "2026-07-11T20:04:22.993Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/57/04/55084753eef78021fc65c9d8ecc3909adefe6613856c24233b5ab2bdd658/pyhdf-0.11.7-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:857ea47bf40a5a6e7277212fdd2b9413e7cf5c5418a964d85e80cab1d332f601", size = 3329457, upload-time = "2026-07-11T20:05:01.674Z" },
+    { url = "https://files.pythonhosted.org/packages/90/88/9370ce6019c15189c41e0c1fc2ed8e0128ce8975ff032003c66e4dc60e20/pyhdf-0.11.7-cp311-cp311-win_amd64.whl", hash = "sha256:34f054a60b3520ee820febe8ae46c7ac86d4bdb24b61ab90bf22a745c150c6fc", size = 760265, upload-time = "2026-07-11T20:05:02.796Z" },
+    { url = "https://files.pythonhosted.org/packages/72/0f/a02b210a3b474cf725645707d785bc3193cf5c3dd393e6437967b07562ef/pyhdf-0.11.7-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:610fd02cd7e5535d932dcd301f2bdf51292a78494691cb4156bfbbc0354f5ed2", size = 3331578, upload-time = "2026-07-11T20:05:05.16Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/53/6b3521f5e4d705c6c3941b1e8c14f417831c4a815351792c14363f0a5015/pyhdf-0.11.7-cp312-cp312-win_amd64.whl", hash = "sha256:a5cb1b5242a6a8a59acb04e098015f232ee7f54094120e9473b72c6d9eadf147", size = 760061, upload-time = "2026-07-11T20:05:06.393Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/0a/cd9c0de1b2cfb06d1fb47c3523d67dc9c6b2f70c5780ff6578f72fc4ecb7/pyhdf-0.11.7-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:c321cd957ae2e35a0edb9301d8c32ca34d516ff8bcf3b492a15271761ca96ca2", size = 3329559, upload-time = "2026-07-11T20:05:09.074Z" },
+    { url = "https://files.pythonhosted.org/packages/91/52/8fff7a66d0fc8dc438cc0be48897cba6a12b0db1493a49824bfba1aa7775/pyhdf-0.11.7-cp313-cp313-win_amd64.whl", hash = "sha256:2f8fcb62c40948082952f51dbb54fcbe40fd6c54eb9f358aef33dcadc11746a1", size = 759868, upload-time = "2026-07-11T20:05:10.304Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/a3/a8c12dbfb7513ddb4114e341babb0b8ae653b4d123b770c1b71e448a7629/pyhdf-0.11.7-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:49dae23f5ce479335e002d0b72b015b2a94ddc20b6ffafb27205d3f559228dcb", size = 3328789, upload-time = "2026-07-11T20:05:12.57Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/48/4857dc344bdac277b396a2022642cb2304fd982d9d5b60083ddc5c7333dc/pyhdf-0.11.7-cp314-cp314-win_amd64.whl", hash = "sha256:7ec6ff9ce50db2c1a8d32d59c380f75b5616fc269b25e91312ef0fcddb3230d9", size = 779074, upload-time = "2026-07-11T20:05:13.896Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/e5/e819b205d40dae7941a39f7fc76ea13b79f35dc224593176c3240c91d248/pyhdf-0.11.7-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a8809dd2dca0e837ce0ba356a460a798819257c88a2a81816d49999740c88991", size = 3328265, upload-time = "2026-07-11T20:05:16.067Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/4d/daa8a48af8fd7133d0e63e6c90d53f2f9fb726bea6910ca4c240b34b04d2/pyhdf-0.11.7-cp314-cp314t-win_amd64.whl", hash = "sha256:287de486edd523d13b5c0a65ebac70436b83dfba4de3de1386ebe0b907438ece", size = 780809, upload-time = "2026-07-11T20:05:17.236Z" },
 ]
 
 [[package]]
@@ -1567,10 +1606,12 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
     "python_full_version >= '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform == 'darwin'",
     "python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "pyside6-addons", version = "6.12.1", source = { registry = "https://pypi.org/simple" } },
@@ -1606,10 +1647,12 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
     "python_full_version >= '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform == 'darwin'",
     "python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "pyside6-essentials", version = "6.12.1", source = { registry = "https://pypi.org/simple" } },
@@ -1641,10 +1684,12 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
     "python_full_version >= '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform == 'darwin'",
     "python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
 ]
 dependencies = [
     { name = "shiboken6", version = "6.12.1", source = { registry = "https://pypi.org/simple" } },
@@ -1982,10 +2027,12 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
     "python_full_version >= '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform == 'darwin'",
     "python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d2/b6/f9ae48ca4831a5c22527453da80348537ef86b418dd6febac4e29d0a317d/shiboken6-6.12.1-cp310-abi3-macosx_14_0_universal2.whl", hash = "sha256:65674daaf4722d392c7d01859bf26a38e878a7a7d9d49ae2a8eba49ff70df084", size = 498476, upload-time = "2026-12-01T07:45:07.508Z" },
@@ -2020,7 +2067,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version < '3.12' and sys_platform == 'darwin'",
     "python_full_version < '3.12' and sys_platform == 'linux'",
-    "python_full_version < '3.12' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -2054,7 +2102,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
     "python_full_version >= '3.12' and sys_platform == 'linux'",
-    "python_full_version >= '3.12' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and platform_machine != 'AMD64' and sys_platform == 'win32'",
     "python_full_version >= '3.12' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [

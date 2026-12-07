@@ -728,15 +728,13 @@ described in :doc:`/getting_started/installation`::
 
     python -m pip install "asymmetry[hdf4]"
 
-Wheel availability and source-build prerequisites depend on the Python version,
-operating system, and architecture; see :ref:`external-programs-and-runtimes`.
-On Windows, ``pyhdf`` also needs the HDF4 runtime (``hdf.dll`` / ``mfhdf.dll``)
-and ``ASYMMETRY_HDF4_DLL_DIR`` can select its directory. The pre-built Windows
-and Apple Silicon macOS desktop releases bundle HDF4. Windows build archives are
-SHA256-verified before extraction, with runtime DLL identities retained in the
-download's component record. When ``pyhdf`` (or the
-Windows runtime) is absent, opening an HDF4 ``.nxs`` raises a clear error
-naming the ``hdf4`` extra; HDF5 ``.nxs`` loading is unaffected.
+Wheel availability, external runtime requirements, and source-build prerequisites
+depend on the Python version, operating system, and architecture. See
+:ref:`external-programs-and-runtimes` for setup instructions. The pre-built
+Windows and Apple Silicon macOS desktop releases bundle HDF4. Windows build
+archives are SHA256-verified before extraction, with runtime DLL identities
+retained in the download's component record. If the reader cannot load
+``pyhdf``, the error names the ``hdf4`` extra.
 
 PSI BIN/MDU (.bin, .mdu)
 ~~~~~~~~~~~~~~~~~~~~~~~~
