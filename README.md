@@ -3,6 +3,7 @@
 Asymmetry is a Python library for reducing, fitting, and visualising muon-spin spectroscopy (μSR) data. You can use it through the desktop application, from the command line, or directly in Python.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/BenHuddart/asymmetry/blob/main/LICENSE)
+[![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24955955.svg)](https://doi.org/10.5281/zenodo.24955955)
 
 **[Download the desktop application](https://github.com/BenHuddart/asymmetry/releases/latest)** for
 **Windows x64** or **macOS on Apple Silicon**.
@@ -128,6 +129,13 @@ describe tested cases, agreement, and known limitations.
 
 Check scientific claims and model definitions against primary literature and other trusted
 sources, and validate results for your analysis before relying on them for publication.
+
+## Citing Asymmetry
+
+Cite the version of Asymmetry used for your analysis.
+
+Huddart, B. M. (2026). *Asymmetry* (v0.30.0) [Computer software]. Zenodo.
+[10.5281/zenodo.24955956](https://doi.org/10.5281/zenodo.24955956)
 
 ## Documentation and support
 
