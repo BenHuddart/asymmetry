@@ -271,11 +271,19 @@ class AlignmentCrop:
         """Export the resolved mapping and derived fractional spread in μs."""
         return {**asdict(self), "timing_spread_us": self.timing_spread_us}
 
-    def window(self, grouping: dict, *, offset_bins: int = 0) -> BinWindow:
-        """Translate explicit bounds to this grid, then intersect leading support.
+    def window(
+        self,
+        grouping: dict,
+        *,
+        offset_bins: int = 0,
+        allow_leading_clip: bool = True,
+    ) -> BinWindow:
+        """Translate explicit bounds to this grid, optionally clipping leading support.
 
         ``offset_bins`` maps the request's aligned coordinate to the uncropped
         grid. Absent endpoints select observed support without translation.
+        When ``allow_leading_clip`` is false, an explicit translated start
+        before ``self.first_bin`` raises ``ValueError`` instead of clipping.
         """
         offset_bins = _bin_index(offset_bins, "good-bin window coordinate offset", signed=True)
         first = (
@@ -283,6 +291,11 @@ class AlignmentCrop:
             if "first_good_bin" in grouping
             else self.first_bin
         )
+        if not allow_leading_clip and "first_good_bin" in grouping and first < self.first_bin:
+            raise ValueError(
+                f"good-bin window start {first} is outside observed support "
+                f"[{self.first_bin}, {self.first_bin + self.length - 1}]."
+            )
         last = (
             _bin_index(grouping["last_good_bin"], "good-bin window last") + offset_bins
             if "last_good_bin" in grouping

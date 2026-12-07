@@ -20,6 +20,7 @@ from asymmetry.core.transform.fb_counts import (
     BinWindow,
     ForwardBackwardCounts,
     GroupCounts,
+    _bin_index,
     count_timing,
 )
 from asymmetry.core.transform.t0 import (
@@ -162,6 +163,99 @@ def resolve_alignment(
         length,
         lower,
         residuals,
+    )
+
+
+def _declared_t0_offset(grouping: dict, alignment: AlignmentCrop) -> int:
+    """Whole-bin shift from scalar ``grouping["t0_bin"]`` onto *alignment*'s anchor."""
+    declared = grouping.get("t0_bin")
+    if declared is None:
+        return 0
+    return alignment.common_t0_bin + alignment.first_bin - _bin_index(declared, "Declared t0_bin")
+
+
+def resolve_policy_good_window(
+    run: Run,
+    grouping: dict,
+    alignment: AlignmentCrop,
+) -> dict[str, int]:
+    """Resolve ``good_window_policy`` on *alignment*'s uncropped reference grid.
+
+    Runs without per-detector good-window tables carry scalar bounds in
+    ``grouping["t0_bin"]`` coordinates; translate present file bounds onto
+    *alignment*'s uncropped anchor ``common_t0_bin + first_bin`` and fill any
+    omitted scalar endpoint from *alignment*'s observed support before
+    evaluating the policy.
+    """
+    from asymmetry.core.project.good_window import (
+        GOOD_WINDOW_POLICY_MODES,
+        GoodWindowPolicy,
+        _has_good_window_tables,
+        resolve_run_good_window,
+    )
+
+    raw_policy = grouping["good_window_policy"]
+    if not isinstance(raw_policy, dict):
+        raise ValueError(
+            f"good_window_policy must be a mapping with a valid mode; got {raw_policy!r}."
+        )
+    raw_mode = raw_policy.get("mode")
+    if not isinstance(raw_mode, str) or raw_mode.strip().lower() not in GOOD_WINDOW_POLICY_MODES:
+        raise ValueError(f"Unknown good_window_policy mode {raw_mode!r}.")
+    policy = GoodWindowPolicy.from_dict(raw_policy)
+    policy_grouping = grouping
+    if not _has_good_window_tables(grouping, len(run.histograms)) and (
+        "first_good_bin" in grouping or "last_good_bin" in grouping
+    ):
+        offset = _declared_t0_offset(grouping, alignment)
+        first_limit = alignment.first_bin
+        last_limit = alignment.first_bin + alignment.length - 1
+        updated = dict(grouping)
+        if "first_good_bin" not in updated:
+            updated["first_good_bin"] = first_limit
+        elif not isinstance(updated["first_good_bin"], bool) and isinstance(
+            updated["first_good_bin"], Integral
+        ):
+            shifted = int(updated["first_good_bin"]) + offset
+            if policy.mode == "manual" and policy.first_offset_bins is None:
+                shifted = max(first_limit, shifted)
+            updated["first_good_bin"] = shifted
+        if "last_good_bin" not in updated:
+            updated["last_good_bin"] = last_limit
+        elif not isinstance(updated["last_good_bin"], bool) and isinstance(
+            updated["last_good_bin"], Integral
+        ):
+            shifted = int(updated["last_good_bin"]) + offset
+            if policy.mode == "manual" and policy.last_offset_bins is None:
+                shifted = min(last_limit, shifted)
+            updated["last_good_bin"] = shifted
+        policy_grouping = updated
+    first, last = resolve_run_good_window(policy, run, policy_grouping, alignment=alignment)
+    return {"first_good_bin": first, "last_good_bin": last}
+
+
+def resolve_aligned_good_window(
+    histograms: list[Histogram],
+    grouping: dict,
+    alignment: AlignmentCrop,
+) -> BinWindow:
+    """Resolve *grouping*'s good-bin window onto *alignment*'s cropped local grid.
+
+    With ``good_window_policy``, evaluates the policy on *alignment*'s uncropped
+    support. Without a policy, translates explicit scalar bounds from
+    ``grouping["t0_bin"]`` (when present) onto ``alignment.common_t0_bin +
+    alignment.first_bin`` so elapsed-time offsets are preserved and out-of-support
+    bounds fail strictly.
+    """
+    if "good_window_policy" in grouping:
+        resolved = resolve_policy_good_window(
+            Run(histograms=histograms, grouping=grouping), grouping, alignment
+        )
+        return alignment.window(resolved)
+    return alignment.window(
+        grouping,
+        offset_bins=_declared_t0_offset(grouping, alignment),
+        allow_leading_clip=False,
     )
 
 

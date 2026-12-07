@@ -155,7 +155,17 @@ upstream.
    :doc:`asymmetry_units` and :ref:`convention-traps`).
 
 Raw-count preparation uses the requested groups, good-bin limits, bunching,
-and fit masks. Every native bin contributing to a retained merged bin is
+and fit masks. The selected groups are aligned onto a common time-zero
+support over their detector union, resolving any carried time-zero policy
+across every requested detector. When the grouping carries a good-window
+policy (file bounds or manual offsets from time zero), preparation resolves
+that policy on the selected cohort's aligned support—and uses the same
+resolved cohort window for ``tail_fit`` background preflight—regardless of
+which forward/backward pair is active for time-domain asymmetry. Without a
+good-window policy, explicit scalar good-bin bounds are translated from the
+declared ``t0_bin`` (when present) onto the cohort's aligned anchor so
+elapsed-time offsets are preserved, and out-of-support bounds raise an error.
+Every native bin contributing to a retained merged bin is
 corrected before summation; incomplete terminal bunches and unconsumed excluded
 bins add no dependency. Active background checks retain their estimator samples.
 Fixed packing keeps the authored grouping factor, including when it exceeds

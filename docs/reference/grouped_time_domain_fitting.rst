@@ -180,8 +180,10 @@ the existing fit path where practical:
 * grouping definitions come from the active dataset's **Grouping** payload
 * detector deadtime correction is applied to the requested cohort before summation
   when the grouping payload has it enabled
-* grouped detector traces honour the grouping good-bin limits and authored fixed
-  bunching factor
+* grouped detector traces resolve the grouping's timing and good-window
+  policies (or translate explicit scalar good-bin limits from the declared
+  time-zero bin) on the selected cohort's aligned support, and apply the
+  authored fixed bunching factor
 * the active fit range still decides which part of the active dataset is sent to the grouped fitter
 
 The toolbar stays available while **Individual groups** prepares a large run.

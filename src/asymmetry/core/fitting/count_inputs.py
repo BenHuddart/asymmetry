@@ -22,14 +22,29 @@ from asymmetry.core.transform.constituent_counts import (
     resolve_group_observation,
     single_acquisition_model_source,
 )
-from asymmetry.core.transform.corrections import CorrectionOutcome
+from asymmetry.core.transform.corrections import (
+    CorrectionOutcome,
+    reference_observation_metadata,
+)
 from asymmetry.core.transform.deadtime import _deadtime_number, deadtime_operation_inputs
 from asymmetry.core.transform.fb_counts import AlignmentCrop, BinWindow
-from asymmetry.core.transform.grouping import effective_group_indices, resolve_alignment
+from asymmetry.core.transform.grouping import (
+    effective_group_indices,
+    resolve_aligned_good_window,
+    resolve_alignment,
+)
 from asymmetry.core.transform.rebin import binning_spec, rebin_counts
 from asymmetry.core.transform.reduce import correction_flags_from_grouping
 from asymmetry.core.transform.scoped_counts import ScopedCounts, observation_domain
-from asymmetry.core.transform.t0 import common_t0_time_us, effective_detector_t0_bins
+from asymmetry.core.transform.t0 import (
+    EFFECTIVE_DETECTOR_T0_KEY,
+    acquired_t0_sources,
+    common_t0_time_us,
+    effective_detector_t0_bins,
+    effective_t0_sources,
+    require_selected_timing,
+    resolve_selected_timing,
+)
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
 if TYPE_CHECKING:
@@ -119,6 +134,60 @@ def grouped_time_domain_available(dataset: MuonDataset | None) -> bool:
     return len(grouped_count_group_specs(dataset)) >= 2
 
 
+_COHORT_TIMING_KEYS = (
+    EFFECTIVE_DETECTOR_T0_KEY,
+    "effective_t0_sources",
+    "t0_search_strategy",
+    "t0_search_spread_bins",
+)
+
+
+def _resolve_cohort_timing(
+    run: Any,
+    grouping: dict,
+    prepared_histograms: list,
+    selected: list[int],
+    *,
+    cancel_check: Callable[[], None] | None = None,
+) -> dict:
+    """Resolve ``t0_policy`` across the requested detector union while keeping ``t0_bin``."""
+    n_hist = len(prepared_histograms)
+    policy = grouping.get("t0_policy")
+    if isinstance(policy, dict):
+        mode = str(policy.get("mode", "")).strip().lower()
+        sources = effective_t0_sources(grouping, n_hist)
+        needs_resolve = False
+        if mode == "manual":
+            needs_resolve = not all(sources[i] == "manual" for i in selected)
+        elif mode == "auto_detect":
+            needs_resolve = not all(sources[i] == "estimated" for i in selected)
+        elif mode == "from_file":
+            file_sources = acquired_t0_sources(grouping, n_hist)
+            needs_resolve = any(
+                sources[i] != ("estimated" if file_sources[i] == "missing" else "file")
+                for i in selected
+            )
+        if needs_resolve:
+            timing_grouping = dict(grouping)
+            resolve_selected_timing(
+                prepared_histograms,
+                timing_grouping,
+                reference_observation_metadata(run),
+                mode=mode,
+                offset_bins=policy.get("offset_bins") or 0,
+                selected_indices=selected,
+                cancel_check=cancel_check,
+            )
+            grouping = dict(grouping)
+            for key in _COHORT_TIMING_KEYS:
+                if key in timing_grouping:
+                    grouping[key] = timing_grouping[key]
+                else:
+                    grouping.pop(key, None)
+    require_selected_timing(grouping, selected, n_hist)
+    return grouping
+
+
 def _count_group_context(
     grouping: dict,
     run: Any,
@@ -144,6 +213,11 @@ def _count_group_context(
         group_specs[:] = expanded
         grouping = run.grouping
     prepared_histograms = list(run.histograms)
+    selected = sorted({i for _, indices in group_specs for i in indices})
+    if observation is None:
+        grouping = _resolve_cohort_timing(
+            run, grouping, prepared_histograms, selected, cancel_check=cancel_check
+        )
     detector_t0_bins = effective_detector_t0_bins(prepared_histograms, grouping)
     alignment = resolve_alignment(
         prepared_histograms,
@@ -152,20 +226,9 @@ def _count_group_context(
     )
     if observation is not None:
         alignment = observation.acquired_alignment(alignment)
-    if observation is not None and "good_window_policy" in grouping:
-        from asymmetry.core.project.profiles import GoodWindowPolicy, resolve_run_good_window
-
-        first, last = resolve_run_good_window(
-            GoodWindowPolicy.from_dict(grouping["good_window_policy"]),
-            run,
-            grouping,
-            alignment=alignment,
-        )
-        grouping = dict(grouping, first_good_bin=first, last_good_bin=last)
-    window = alignment.window(grouping)
+    window = resolve_aligned_good_window(prepared_histograms, grouping, alignment)
     first_good, last_good = window.first, window.last
     bunch_factor = binning_spec(grouping).factor
-    selected = sorted({i for _, indices in group_specs for i in indices})
     bin_width = float(prepared_histograms[selected[0]].bin_width)
     axis_start = first_good - alignment.common_t0_bin
     t0_residual_us = (alignment.common_t0_bin + 0.5) * bin_width - common_t0_time_us(

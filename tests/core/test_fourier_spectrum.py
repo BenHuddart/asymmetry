@@ -20,6 +20,7 @@ from asymmetry.core.fourier.spectrum import (
     precompute_group_fourier_inputs,
 )
 from asymmetry.core.transform.reference_scale import ReferenceScaleRequest
+from tests._fourier_fixtures import synthetic_staggered_gps_run as _staggered_gps_run
 
 
 def _run() -> Run:
@@ -541,74 +542,6 @@ def test_compensated_single_group_power_matches_magnitude_squared():
     power = compute_average_group_spectrum(run, replace(config, display="Power"))
     assert magnitude is not None and power is not None
     np.testing.assert_allclose(power.asymmetry, magnitude.asymmetry**2, rtol=1e-12)
-
-
-def _staggered_gps_run(
-    *,
-    forward_group: int = 3,
-    backward_group: int = 4,
-    good_window_policy: dict | None = None,
-    bunching_factor: int = 10,
-    n_bins: int = 8192,
-) -> Run:
-    """Synthetic four-detector GPS-like run with unequal file t0 anchors at the bin boundary."""
-    from asymmetry.core.project.profiles import (
-        GoodWindowPolicy,
-        GroupingProfile,
-        ProfileFingerprint,
-        T0Policy,
-        resolve_effective_grouping,
-    )
-    from asymmetry.core.transform.rebin import BinningSpec
-    from tests._fourier_fixtures import synthetic_staggered_gps_observations
-
-    bin_width, t0s, first_goods, count_rows = synthetic_staggered_gps_observations(n_bins=n_bins)
-    last_goods = [n_bins - 1] * 4
-    histograms = [
-        Histogram(
-            counts=counts,
-            bin_width=bin_width,
-            t0_bin=t0,
-            good_bin_start=first_good,
-            good_bin_end=last_good,
-        )
-        for t0, first_good, last_good, counts in zip(
-            t0s, first_goods, last_goods, count_rows, strict=True
-        )
-    ]
-    base_grouping = {
-        "groups": {1: [1], 2: [2], 3: [3], 4: [4]},
-        "group_names": {1: "Forw", 2: "Back", 3: "Up", 4: "Down"},
-        "forward_group": 1,
-        "backward_group": 2,
-        "t0_bin": 130,
-        "first_good_bin": 136,
-        "last_good_bin": n_bins - 1,
-        "detector_t0_bins": list(t0s),
-        "detector_first_good_bins": list(first_goods),
-        "detector_last_good_bins": list(last_goods),
-        "deadtime_correction": False,
-        "background_correction": False,
-    }
-    base_run = Run(
-        run_number=9101,
-        histograms=histograms,
-        grouping=base_grouping,
-        metadata={"field": 400.0, "instrument": "GPS", "facility": "PSI"},
-    )
-    profile = GroupingProfile(
-        name="GPS Pair",
-        fingerprint=ProfileFingerprint("psi.gps", 4),
-        groups={1: [1], 2: [2], 3: [3], 4: [4]},
-        group_names={1: "Forw", 2: "Back", 3: "Up", 4: "Down"},
-        forward_group=forward_group,
-        backward_group=backward_group,
-        t0_policy=T0Policy(mode="from_file"),
-        good_window_policy=GoodWindowPolicy.from_dict(good_window_policy),
-        binning=BinningSpec(mode="fixed", factor=bunching_factor),
-    )
-    resolved = resolve_effective_grouping(profile, base_run)
-    return replace(base_run, grouping=resolved)
 
 
 def test_staggered_gps_grouped_average_fft_matches_across_active_pair():

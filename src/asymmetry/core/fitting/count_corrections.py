@@ -13,7 +13,7 @@ from asymmetry.core.transform.corrections import (
     result_tail_skip,
 )
 from asymmetry.core.transform.fb_counts import BinWindow
-from asymmetry.core.transform.grouping import resolve_alignment
+from asymmetry.core.transform.grouping import resolve_aligned_good_window, resolve_alignment
 from asymmetry.core.transform.t0 import effective_detector_t0_bins
 
 
@@ -40,11 +40,12 @@ def count_background_domain(histograms, grouping, group_specs, metadata):
         )
         windows = [[window] for window in ranges]
     elif mode == "tail_fit":
+        window = resolve_aligned_good_window(histograms, grouping, crop)
         first, last = tail_background_window(
             crop.length,
             crop.common_t0_bin,
-            crop.window(grouping).last,
-            first_good_bin=crop.window(grouping).first,
+            window.last,
+            first_good_bin=window.first,
         )
         if first <= last:
             windows = [[BinWindow(first, last)] for _ in groups]
@@ -53,7 +54,8 @@ def count_background_domain(histograms, grouping, group_specs, metadata):
 
 def require_count_background(prepared, grouping, group_specs, metadata, *, cancel_check=None):
     """Check availability on corrected count groups without inventing a ratio."""
-    if resolve_background_mode(grouping) == "reference_run":
+    mode = resolve_background_mode(grouping)
+    if mode == "reference_run":
         CorrectionOutcomes(
             background=CorrectionOutcome(
                 "background",
@@ -67,14 +69,15 @@ def require_count_background(prepared, grouping, group_specs, metadata, *, cance
     histograms = prepared.histograms
     groups = (
         [indices for _, indices in group_specs]
-        if resolve_background_mode(grouping) == "tail_fit"
+        if mode == "tail_fit"
         else [group_specs[0][1], group_specs[-1][1]]
     )
     crop = resolve_alignment(
         histograms, *groups, detector_t0_bins=effective_detector_t0_bins(histograms, grouping)
     )
+    window = resolve_aligned_good_window(histograms, grouping, crop) if mode == "tail_fit" else None
     pairs = [("pair", groups[0], groups[-1])]
-    if resolve_background_mode(grouping) == "tail_fit":
+    if mode == "tail_fit":
         pairs = [(str(gid), indices, indices) for gid, indices in group_specs]
     outcomes = {}
     for label, forward, backward in pairs:
@@ -87,8 +90,8 @@ def require_count_background(prepared, grouping, group_specs, metadata, *, cance
             t0_bin=crop.common_t0_bin,
             acquisition_start_bin=crop.first_bin,
             bin_width_us=histograms[groups[0][0]].bin_width,
-            first_good_bin=crop.window(grouping).first,
-            last_good_bin=crop.window(grouping).last,
+            first_good_bin=None if window is None else window.first,
+            last_good_bin=None if window is None else window.last,
             metadata=metadata,
         )
         CorrectionOutcomes(background=background.outcome).require_complete()
