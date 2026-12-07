@@ -78,7 +78,7 @@ def test_supported_minimum_matches_required_enum_api() -> None:
     [
         ("darwin", "==6.12.1"),
         ("linux", ">=6.5,<6.13"),
-        ("win32", ">=6.5,<6.11"),
+        ("win32", ">=6.5,<6.13"),
         ("freebsd14", ">=6.5,<6.11"),
     ],
 )

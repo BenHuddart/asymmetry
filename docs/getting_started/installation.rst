@@ -81,13 +81,14 @@ That walkthrough needs the ``gui`` and ``hdf5`` extras, both included in ``all``
 Optional dependencies
 ~~~~~~~~~~~~~~~~~~~~~
 
-Extras can be combined inside the quoted brackets. ``gui`` installs the interface
-only; choose the readers that your acquisitions need. On macOS, the GUI extra
-requires macOS 14 or later. On Linux, the GUI extra selects PySide6 >= 6.5, < 6.13;
-resolving 6.12.1 depends on compatible manylinux wheels (PySide6 6.10+ Linux binary
-wheels require glibc 2.34+ on ``x86_64``, such as Ubuntu 22.04+, and glibc 2.39+ on
-``aarch64``, while older compatible ``x86_64`` systems resolve an earlier wheel in
-the range).
+Extras can be combined inside the quoted brackets. Choose the file readers
+that your acquisitions need alongside the ``gui`` extra. On macOS, the GUI extra
+requires macOS 14 or later. On Windows and Linux, it selects PySide6 >= 6.5
+and < 6.13. Qt 6.12 supports Windows 10 version 1809 or later and Windows 11
+on x64 (`Qt platform support <https://doc.qt.io/qt-6.12/windows.html>`_).
+On Linux, PySide6 6.10 and later binary wheels require glibc 2.34 or later
+on ``x86_64``, such as Ubuntu 22.04, and glibc 2.39 or later on ``aarch64``.
+Older compatible ``x86_64`` systems resolve an earlier wheel in the range.
 
 .. list-table:: Installation extras
    :class: installation-extras
@@ -102,7 +103,8 @@ the range).
      - GUI, readers, headless plots, and GLE support
    * - ``gui``
      - Desktop interface
-     - PySide6 (6.12.1 on macOS; >= 6.5, < 6.13 on Linux) and Matplotlib
+     - PySide6 (6.12.1 on macOS, >= 6.5 and < 6.13 on Windows and Linux)
+       and Matplotlib
    * - ``agent``
      - Headless plots and HDF5 loading
      - Matplotlib and h5py
