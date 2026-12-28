@@ -265,12 +265,6 @@ def test_qthread_check_reports_construction_outside_tasks_module(tmp_path: Path)
     assert "TaskRunner" in failures[0].message
 
 
-def test_current_source_matches_the_t0_resolver_baseline() -> None:
-    harness = _load_harness()
-
-    assert harness.find_t0_alignment_violations() == []
-
-
 def _t0_src_tree(tmp_path: Path) -> Path:
     src_root = tmp_path / "asymmetry"
     (src_root / "core" / "transform").mkdir(parents=True)

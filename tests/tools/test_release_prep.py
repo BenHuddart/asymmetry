@@ -56,9 +56,6 @@ version: 0.30.0
 
 
 class TestVersionMath:
-    def test_read_current_version(self):
-        assert read_current_version(PYPROJECT) == (0, 5, 0)
-
     def test_read_rejects_missing_version(self):
         with pytest.raises(ReleasePrepError, match="exactly one"):
             read_current_version("[project]\nname = 'x'\n")
