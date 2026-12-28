@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Speed up the fast test tier by reserving 21 expensive regressions for standard, full and focused runs.
+
 - Keep the Bunch control visible at the default window width and group toolbar captions with their controls.
 
 - Keep the locked Asymmetry version in sync with each release so `uv sync --locked` accepts the tagged checkout.

@@ -846,6 +846,7 @@ def test_maxent_auto_phase_seed_recovers_quadrature_geometry() -> None:
     assert all(group.phase_degrees == 0.0 for group in off.groups)
 
 
+@pytest.mark.skip_fast
 def test_maxent_long_window_quadrature_converges_to_line() -> None:
     """End-to-end regression for the real-data divergence: an out-of-the-box
     config on a long-window quadrature run converges to the true line with
