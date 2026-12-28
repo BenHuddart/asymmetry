@@ -550,9 +550,13 @@ scale differs, including when the project records only the density factor.
 Saved views
 ~~~~~~~~~~~
 
-In **F-B asymmetry**, the main toolbar's **Saved views:** buttons **1**,
+At the right of the main toolbar, **SAVED VIEWS** and **BUNCH** sit above
+their controls. If the window is too narrow, use the overflow button at
+the right edge to reveal the hidden controls.
+
+In **F-B asymmetry**, the **SAVED VIEWS** buttons **1**,
 **2**, and **3** switch between three views in the current project. The
-first visit to a slot starts with the current view. Changes to **Bunch:**,
+first visit to a slot starts with the current view. Changes to **BUNCH**,
 axis limits, **Auto X**, and **Auto Y** are kept in the selected slot as
 you work. Axis limits retain their subplot when several projections are
 displayed.
@@ -562,7 +566,7 @@ the new data. Saving the project keeps all three slots and the current
 selection. The fit window and the run's recorded grouping are independent
 of the saved view.
 
-The numbered buttons are disabled in other representations. **Bunch:**
+The numbered buttons are disabled in other representations. **BUNCH**
 is also available in **Individual groups** and **Raw counts**.
 
 Connecting data points

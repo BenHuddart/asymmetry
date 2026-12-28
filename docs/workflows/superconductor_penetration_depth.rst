@@ -335,7 +335,7 @@ from 0.050625 to 5.988125 μs for each fit and spectrum.
 Select runs 3366–3373 and open **Grouping**. Set **Forward Group** to
 ``3: Up`` and **Backward Group** to ``4: Down``. Keep **From file** for
 **t0 Bin** and **t_good Offset**. Under **Binning**, choose **Fixed** and
-enter 10. Leave the toolbar **Bunch:** at 1 so the counts are merged once.
+enter 10. Leave the toolbar **BUNCH** at 1 so the counts are merged once.
 Set **Deadtime** to **Off** and **Background** to **None**, keep
 :math:`\alpha=\beta=1`, and click **Apply**. In **F-B asymmetry**, set the
 **Fit range** to 0.05–6 μs for each fit below.

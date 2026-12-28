@@ -23,6 +23,15 @@ QToolBar {
     padding-bottom: 4px;
 }
 
+QToolBar#mainToolbar {
+    spacing: 2px;
+    padding-left: 3px;
+}
+
+QToolBar#mainToolbar QToolButton {
+    padding: 4px;
+}
+
 /* Toolbar action buttons (Open, Save Project, Grouping, …). The custom
    segmented domain/view controls carry their own per-widget stylesheet and are
    QPushButtons added via addWidget, so they are unaffected by these rules. */

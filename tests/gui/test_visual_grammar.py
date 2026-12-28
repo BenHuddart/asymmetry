@@ -224,6 +224,30 @@ def test_toolbar_cluster_captions_are_uppercase(win: MainWindow) -> None:
     assert "FREQUENCY DOMAIN" in texts
 
 
+def test_toolbar_captions_stay_with_controls_on_overflow(
+    win: MainWindow, qapp: QApplication
+) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    toolbar = win._main_toolbar
+    labels = {label.text(): label for label in toolbar.findChildren(QLabel)}
+    for width in (1400, 1000):
+        win.resize(width, 900)
+        qapp.processEvents()
+        for title, controls in (
+            ("SAVED VIEWS", win._view_mode_buttons),
+            ("BUNCH", [win._view_bunch_spin]),
+        ):
+            heading = labels[title]
+            for control in controls:
+                assert heading.isVisible() == control.isVisible()
+                if control.isVisible():
+                    assert (
+                        heading.mapTo(toolbar, heading.rect().bottomLeft()).y()
+                        < control.mapTo(toolbar, control.rect().topLeft()).y()
+                    )
+
+
 def test_browser_headers_match_handoff(win: MainWindow) -> None:
     """Plain upright units, no resting sort arrow, slimmer numeric columns."""
     browser = win._data_browser
@@ -233,3 +257,17 @@ def test_browser_headers_match_handoff(win: MainWindow) -> None:
     assert header.sectionSize(0) <= 100
     assert header.sectionSize(2) <= 60
     assert header.sectionSize(3) <= 60
+
+
+@pytest.mark.parametrize("font_pixels", [None, 14])
+def test_bunch_fits_default_toolbar(
+    win: MainWindow, qapp: QApplication, font_pixels: int | None
+) -> None:
+    toolbar = win._main_toolbar
+    if font_pixels:
+        toolbar.setStyleSheet(f"QToolButton, QPushButton {{ font-size: {font_pixels}px; }}")
+    win.resize(1400, 900)
+    qapp.processEvents()
+    spin = win._view_bunch_spin
+    assert spin.isVisible(), toolbar.sizeHint()
+    assert spin.visibleRegion().boundingRect() == spin.rect()

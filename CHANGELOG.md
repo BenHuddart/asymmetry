@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the Bunch control visible at the default window width and group toolbar captions with their controls.
+
 - Keep the locked Asymmetry version in sync with each release so `uv sync --locked` accepts the tagged checkout.
 
 ## [0.30.0] - 2026-12-07

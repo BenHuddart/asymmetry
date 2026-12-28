@@ -68,7 +68,6 @@ from PySide6.QtWidgets import (
     QTabBar,
     QTabWidget,
     QToolBar,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -315,7 +314,7 @@ from asymmetry.gui.recent_projects import recent_projects_broadcast
 from asymmetry.gui.scan.construction import ScanController
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import metrics, tokens
-from asymmetry.gui.styles.typography import header_font, status_font
+from asymmetry.gui.styles.typography import status_font
 from asymmetry.gui.styles.widgets import (
     build_segmented_button_qss,
     build_segmented_cell_qss,
@@ -380,6 +379,7 @@ from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.plot_display_menu import PlotDisplayControl
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
 from asymmetry.gui.widgets.rotating_frame_review import FrameReviewDialog
+from asymmetry.gui.widgets.toolbar_cluster import toolbar_cluster
 from asymmetry.gui.windows.gle_preview import close_gle_previews
 from asymmetry.gui.windows.global_fit_compare_dialog import GlobalFitCompareDialog
 from asymmetry.gui.windows.global_parameter_fit_window import (
@@ -1243,16 +1243,11 @@ class MainWindow(QMainWindow):
     def _create_toolbars(self) -> None:
         """Create the primary toolbar."""
         self._main_toolbar = QToolBar("Main")
+        self._main_toolbar.setObjectName("mainToolbar")
         self._main_toolbar.setMovable(False)
         icon_side = max(12, round(self._main_toolbar.fontMetrics().height() * 0.9))
         self._main_toolbar.setIconSize(QSize(icon_side, icon_side))
         self.addToolBar(self._main_toolbar)
-
-        # A little air before the first action so Open doesn't sit flush
-        # against the window's left edge.
-        _left_pad = QWidget()
-        _left_pad.setFixedWidth(6)
-        self._main_toolbar.addWidget(_left_pad)
 
         self._main_toolbar.addAction("Open", self._on_open)
         self._main_toolbar.addAction("Export logbook", self._on_export_logbook)
@@ -1285,22 +1280,6 @@ class MainWindow(QMainWindow):
         self._domain_buttons_by_token: dict[str, QPushButton] = {}
 
         def _domain_cluster(header: str, specs: list[tuple[str, str]]) -> QWidget:
-            # Deliberate deviation from the design handoff (Ben's call): a
-            # small uppercase caption ABOVE each cluster names the domain more
-            # clearly than an inline label. The control itself keeps the
-            # handoff's JOINED segmented grammar — one shared border, 1px
-            # internal dividers, outer corners only.
-            container = QWidget()
-            column = QVBoxLayout(container)
-            # Horizontal padding gives the Time/Frequency-domain header and its
-            # segmented toggle breathing room from neighbouring toolbar items;
-            # the bottom margin keeps the cluster off the toolbar's edge.
-            column.setContentsMargins(8, 0, 8, 3)
-            column.setSpacing(2)
-            heading = QLabel(header.upper())
-            heading.setFont(header_font())
-            heading.setStyleSheet(f"color: {tokens.TEXT_MUTED};")
-            column.addWidget(heading)
             frame = QFrame()
             frame.setStyleSheet(build_segmented_container_qss())
             cells = QHBoxLayout(frame)
@@ -1310,7 +1289,9 @@ class MainWindow(QMainWindow):
                 btn = QPushButton(label)
                 btn.setCheckable(True)
                 btn.setStyleSheet(
-                    build_segmented_cell_qss(first=index == 0, last=index == len(specs) - 1)
+                    build_segmented_cell_qss(
+                        first=index == 0, last=index == len(specs) - 1, padding_h=6
+                    )
                 )
                 btn.clicked.connect(
                     lambda _checked=False, v=token: self._on_domain_button_clicked(v)
@@ -1319,8 +1300,7 @@ class MainWindow(QMainWindow):
                 self._domain_buttons.append(btn)
                 self._domain_buttons_by_token[token] = btn
                 cells.addWidget(btn)
-            column.addWidget(frame)
-            return container
+            return toolbar_cluster(header, frame)
 
         # The raw-counts view is a diagnostic, deliberately NOT a toolbar
         # representation — it lives under View → Diagnostics.
@@ -1356,16 +1336,10 @@ class MainWindow(QMainWindow):
         _stretch.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self._main_toolbar.addWidget(_stretch)
 
-        _view_label = QLabel("Saved views:")
-        _view_label.setToolTip(
-            "Project presets for F-B asymmetry. Each remembers axis limits, "
-            "Auto X, Auto Y and the Bunch factor."
-        )
-        self._main_toolbar.addWidget(_view_label)
         self._view_mode_button_group = QButtonGroup(self)
         self._view_mode_button_group.setExclusive(True)
         self._view_mode_buttons: list[QPushButton] = []
-        _view_qss = build_segmented_button_qss(min_width=28, padding_h=6)
+        _view_qss = build_segmented_button_qss(min_width=22, padding_h=4)
         for index in range(VIEW_MODE_COUNT):
             button = QPushButton(str(index + 1))
             button.setCheckable(True)
@@ -1373,17 +1347,21 @@ class MainWindow(QMainWindow):
             button.setToolTip(f"Saved view {index + 1} — edits are kept in the selected view.")
             self._view_mode_button_group.addButton(button, index)
             self._view_mode_buttons.append(button)
-            self._main_toolbar.addWidget(button)
+        views = toolbar_cluster("Saved views", *self._view_mode_buttons)
+        views.setToolTip(
+            "Project presets for F-B asymmetry. Each remembers axis limits, "
+            "Auto X, Auto Y and the Bunch factor."
+        )
+        self._main_toolbar.addWidget(views)
         self._view_mode_button_group.idClicked.connect(self._on_view_mode_button_clicked)
 
         self._main_toolbar.addSeparator()
-        self._main_toolbar.addWidget(QLabel("Bunch:"))
         self._view_bunch_spin = QSpinBox()
         self._view_bunch_spin.setRange(1, 1000)
         self._view_bunch_spin.setToolTip("Merge this many recorded output bins.")
         self._view_bunch_spin.setMaximumWidth(metrics.spin_width_for(4, self._view_bunch_spin))
         self._view_bunch_spin.valueChanged.connect(self._on_main_bunch_factor_changed)
-        self._main_toolbar.addWidget(self._view_bunch_spin)
+        self._main_toolbar.addWidget(toolbar_cluster("Bunch", self._view_bunch_spin))
 
         self._sync_saved_view_toolbar("fb_asymmetry")
 
