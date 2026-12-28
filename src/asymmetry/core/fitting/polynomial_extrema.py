@@ -9,7 +9,6 @@ from typing import Literal
 import numpy as np
 from numpy.polynomial import Polynomial
 from numpy.typing import NDArray
-from scipy.optimize import brentq
 
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel, windows_mask
 from asymmetry.core.fitting.trend_result import (
@@ -31,6 +30,12 @@ class PolynomialExtremum:
     kind: Literal["minimum", "maximum"]
     x: float
     x_err: float | None
+
+
+def prepare_polynomial_extrema(model: ParameterCompositeModel) -> None:
+    """Resolve the root solver in the fit worker before publishing a displayable fit."""
+    if _supports_extrema(model):
+        from scipy.optimize import brentq  # noqa: F401
 
 
 def fitted_polynomial_extrema(
@@ -158,6 +163,8 @@ class _InteriorRoot:
 
 def _interior_roots(poly: Polynomial, lo: float, hi: float) -> list[_InteriorRoot]:
     """Bracket real roots between stationary points, resolving repeats in place."""
+    from scipy.optimize import brentq
+
     if poly.degree() == 0:
         return []
     # The derivative has a constant sign between its roots. For p′ and its

@@ -563,7 +563,7 @@ def test_startup_recovery_runs_once_after_first_paint(qapp, monkeypatch, smoke):
         assert observed.index("paint") < observed.index("recovery")
 
 
-def _run_startup_script(tmp_path, script):
+def _run_startup_script(tmp_path, script, *, timeout=30):
     isolated_app_data = """
 import sys
 from pathlib import Path
@@ -576,7 +576,7 @@ app_data.app_data_dir = lambda: data_dir
         [sys.executable, "-c", isolated_app_data + script, str(tmp_path)],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=timeout,
     )
 
 
@@ -689,6 +689,60 @@ app.main()
     assert result.returncode == 0, result.stderr
     assert "Splash handled input during loading" in result.stdout
     assert "Initial project created" in result.stdout
+
+
+def test_empty_project_paints_before_solver_import(tmp_path):
+    script = """
+from threading import current_thread, main_thread
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+from asymmetry.gui import app
+from asymmetry.gui.scientific_acceptance import establish_state
+
+establish_state(data_dir)
+from asymmetry.core import plugins
+
+plugins.importlib.metadata.entry_points = lambda **kwargs: ()
+qapp = QApplication([])
+splash = app._create_splash_screen(qapp)
+prepare = app._prepare_startup
+deferred = {"scipy.optimize", "scipy.fft", "scipy.linalg"}
+observed = []
+threads = {}
+
+class ImportObserver:
+    def find_spec(self, fullname, path, target=None):
+        if fullname in deferred:
+            threads[fullname] = current_thread()
+
+sys.meta_path.insert(0, ImportObserver())
+
+def watch(worker):
+    shell, style = prepare(worker)
+
+    class Window(shell):
+        def paintEvent(self, event):
+            super().paintEvent(event)
+            if not observed:
+                observed.append(deferred & sys.modules.keys())
+                QTimer.singleShot(0, self, self.close_after_import)
+
+        def close_after_import(self):
+            if "scipy.fft" in threads:
+                self.close()
+            else:
+                QTimer.singleShot(10, self, self.close_after_import)
+
+    return Window, style
+
+app._prepare_startup = watch
+assert app._start_project_window(qapp, splash, smoke_test=False) == 0
+assert observed == [set()], observed
+assert "scipy.optimize" in threads
+assert all(thread is not main_thread() for thread in threads.values())
+"""
+    result = _run_startup_script(tmp_path, script, timeout=90)
+    assert result.returncode == 0, result.stderr
 
 
 def test_startup_dependency_failure_exits_without_a_project(tmp_path):

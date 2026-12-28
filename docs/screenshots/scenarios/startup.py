@@ -7,7 +7,7 @@ from ._base import Scenario, register
 
 class StartupScenario(Scenario):
     name = "startup"
-    description = "The startup splash while Asymmetry prepares the project window."
+    description = "The splash until the first project window paints."
     size = (420, 300)
 
     def build(self) -> QWidget:

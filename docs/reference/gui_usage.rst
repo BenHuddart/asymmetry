@@ -47,8 +47,9 @@ paths are opened once in order; use ``--`` before a filename that starts with
 status ``1`` before starting the window.
 
 The splash screen displays **Loading analysis tools...** while Asymmetry
-loads the analysis tools in the background. Click the splash to dismiss it
-while loading continues. It also closes when the first project window opens.
+prepares the project window. Click the splash to dismiss it while loading
+continues. It also closes when the first project window opens. You can use
+the window while Asymmetry loads the fitting solvers in the background.
 
 Launching Asymmetry again brings the existing window forward and restores it
 if minimised. With no project paths, the open project tabs and selected tab

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Open the first project sooner by loading fitting solvers in the background after the window appears.
+
 ## [0.30.0] - 2026-12-07
 
 - Allow constrained Windows x64 source installs to use pyhdf wheels that bundle the HDF4 runtime.

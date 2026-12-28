@@ -199,6 +199,16 @@ Startup imports widget definitions and prepares the plot fonts in a
 registration, and user plugin execution on the GUI thread. Startup imports
 must avoid creating widgets, figures, and other thread-affine Qt objects.
 
+Keep SciPy optimisation, FFT and linear algebra imports out of the first
+project paint. Prepare the solvers in the background afterwards. A polynomial fit
+must also resolve its root solver in the fit worker before a result label
+can need it. Run
+`python tools/benchmark_startup.py --baseline ../baseline --pairs 5` with a
+separate baseline checkout and the same dependencies. Each JSON record gives
+milliseconds from launch to splash, project paint and a handled menu action,
+the splash duration and the longest gap between Qt timer events. Compare
+paired results on an idle desktop and trace imports in a separate run.
+
 **Know the cost model.** Everything wrapped in `perf_timer`
 (`core/utils/perf.py`) — loading, `resolve_effective_grouping`,
 `apply_grouping_aligned`, deadtime preparation, `reduce_grouped_asymmetry`,

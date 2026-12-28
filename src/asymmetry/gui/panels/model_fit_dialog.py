@@ -67,7 +67,10 @@ from asymmetry.core.fitting.parameters import (
     get_param_info,
     split_parameter_name,
 )
-from asymmetry.core.fitting.polynomial_extrema import fitted_polynomial_extrema
+from asymmetry.core.fitting.polynomial_extrema import (
+    fitted_polynomial_extrema,
+    prepare_polynomial_extrema,
+)
 from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConventionError
 from asymmetry.core.fitting.seeding import seed_trend_parameters
@@ -2061,7 +2064,11 @@ class ModelFitDialog(QDialog):
                     self._model_memory,
                 )
 
-        self._start_fit_task(fit, _on_done)
+        def fit_with_extrema():
+            prepare_polynomial_extrema(model_snapshot)
+            return fit()
+
+        self._start_fit_task(fit_with_extrema, _on_done)
 
     # -- "Suggest next point" section (BED, Phase 2 — §5.4) -------------------
     #

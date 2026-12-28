@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from threading import current_thread, main_thread
 
 import numpy as np
 import pytest
@@ -30,13 +31,64 @@ from tests.gui.test_model_fit_dialog import _wait_for_fit
 pytestmark = pytest.mark.gui
 
 
-def test_polynomial_extremum_in_the_fit_result_card(qapp):
+@pytest.fixture
+def cubic_trend(qapp):
     x = np.linspace(-0.3, 0.3, 13)
     y = 1.0 + 2.0 * (x + 0.06) ** 2 + (x + 0.06) ** 3
     model = ParameterCompositeModel(["Cubic"])
     seeds = seed_trend_parameters(model, x, y)
     parameters = ParameterSet([Parameter(name, seed.value) for name, seed in seeds.items()])
     fit_range = ModelFitRange(None, None, model, parameters)
+
+    return x, y, fit_range
+
+
+def test_polynomial_solver_import_failure_restores_controls(cubic_trend, monkeypatch):
+    import sys
+
+    from asymmetry.gui.panels import model_fit_dialog
+
+    x, y, fit_range = cubic_trend
+    dialog = ModelFitDialog(
+        "A",
+        "custom:current",
+        x,
+        y,
+        np.full_like(x, 0.002),
+        existing_fit=ParameterModelFit("A", "custom:current", ranges=[fit_range]),
+    )
+    errors = []
+    imports = []
+
+    class BrokenSolver:
+        def find_spec(self, fullname, path, target=None):
+            if fullname == "scipy.optimize":
+                imports.append(current_thread())
+                raise ImportError("missing test solver")
+
+    def report(parent, title, text):
+        errors.append((title, text))
+
+    monkeypatch.setattr(model_fit_dialog, "_show_warning", report)
+    with monkeypatch.context() as blocked:
+        blocked.delitem(sys.modules, "scipy.optimize", raising=False)
+        blocked.setattr(sys, "meta_path", [BrokenSolver(), *sys.meta_path])
+        dialog._run_fit(0)
+        _wait_for_fit(dialog)
+
+    assert imports and all(thread is not main_thread() for thread in imports)
+    assert len(errors) == 1 and errors[0][0] == "Fit failed"
+    assert "missing test solver" in errors[0][1]
+    assert dialog._param_table.isEnabled()
+    assert fit_range.result is None
+    dialog._run_fit(0)
+    _wait_for_fit(dialog)
+    assert fit_range.result.success
+    dialog.close()
+
+
+def test_polynomial_extremum_in_the_fit_result_card(cubic_trend):
+    x, y, fit_range = cubic_trend
 
     def open_dialog(x_values=x, existing_range=fit_range):
         return ModelFitDialog(

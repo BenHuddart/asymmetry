@@ -428,7 +428,8 @@ def _start_project_window(
     """Keep the event loop running while startup dependencies load."""
     from PySide6.QtCore import Qt, QTimer
 
-    from asymmetry.gui.tasks import TaskCancelledError, TaskRunner
+    from asymmetry.gui.crash_log import session_log
+    from asymmetry.gui.tasks import TaskCancelledError, TaskRunner, check_task_cancelled
 
     startup = TaskRunner(app)
     shell = None
@@ -446,6 +447,13 @@ def _start_project_window(
             raise
         except BaseException as error:
             return error
+
+    def prepare_solvers(worker):
+        check_task_cancelled(worker)
+        import scipy.optimize  # noqa: F401
+
+        check_task_cancelled(worker)
+        import scipy.fft  # noqa: F401
 
     def show_project(prepared) -> None:
         nonlocal shell
@@ -468,16 +476,18 @@ def _start_project_window(
             # Applying the stylesheet after building the first page avoids
             # polishing each subtree as it is attached to the window.
             app.setStyleSheet(stylesheet)
-            if not smoke_test and (project_paths or instance is not None):
+            open_projects = not smoke_test and (bool(project_paths) or instance is not None)
+            if open_projects:
                 shell.defer_project_opens(project_paths)
 
-                def after_paint() -> None:
+            def after_paint() -> None:
+                # Trend result labels can request roots synchronously on the GUI thread.
+                startup.start(prepare_solvers, on_error=session_log.warning)
+                if open_projects:
                     shell.start_project_opens()
-                    shell.recover_untitled_autosaves()
+                shell.recover_untitled_autosaves()
 
-            else:
-                after_paint = None if smoke_test else shell.recover_untitled_autosaves
-            splash.finish_when_painted(shell, after_paint)
+            splash.finish_when_painted(shell, None if smoke_test else after_paint)
             shell.show()
             if instance is not None:
                 shell.destroyed.connect(instance.stop_accepting)
