@@ -4,6 +4,8 @@ Run with the candidate's interpreter and a clean baseline checkout using the
 same dependencies. For example, python tools/benchmark_startup.py --baseline
 ../baseline --pairs 5. Leave the desktop idle. The first launch per tree warms
 the caches and is discarded. Set PYTHONPROFILEIMPORTTIME=1 only for tracing.
+The parent and child processes compare time.perf_counter() values, so the
+platform needs a system-wide monotonic clock, as on Linux, macOS and Windows.
 """
 
 from __future__ import annotations
@@ -92,9 +94,9 @@ def measure(root: Path, cache: Path, start: float) -> None:
             raise
     if not start < marks["splash"] < marks["project"] < marks["ready"]:
         raise RuntimeError("Expected a splash, a painted project and a handled menu action")
-    ticks = [t for t in ticks if t < marks["ready"]] + [marks["ready"]]
+    action_ticks = [t for t in ticks if t < marks["ready"]] + [marks["ready"]]
     result = {name: round((t - start) * 1000) for name, t in marks.items()}
-    result["max_gap"] = round(max(b - a for a, b in zip(ticks, ticks[1:])) * 1000)
+    result["max_gap"] = round(max(b - a for a, b in zip(action_ticks, action_ticks[1:])) * 1000)
     result["splash_duration"] = result["project"] - result["splash"]
     print(json.dumps(result), flush=True)
 

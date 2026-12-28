@@ -745,6 +745,60 @@ assert all(thread is not main_thread() for thread in threads.values())
     assert result.returncode == 0, result.stderr
 
 
+def test_closing_during_solver_import_shuts_startup_down(tmp_path):
+    script = """
+from threading import Event
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+from asymmetry.gui import app
+from asymmetry.gui.scientific_acceptance import establish_state
+
+establish_state(data_dir)
+from asymmetry.core import plugins
+
+plugins.importlib.metadata.entry_points = lambda **kwargs: ()
+qapp = QApplication([])
+splash = app._create_splash_screen(qapp)
+prepare = app._prepare_startup
+importing = Event()
+release = Event()
+
+class HoldImport:
+    def find_spec(self, fullname, path, target=None):
+        if fullname == "scipy.optimize":
+            importing.set()
+            assert release.wait(30), "The window never closed"
+
+sys.meta_path.insert(0, HoldImport())
+
+def watch(worker):
+    shell, style = prepare(worker)
+
+    class Window(shell):
+        def paintEvent(self, event):
+            super().paintEvent(event)
+            QTimer.singleShot(0, self, self.close_while_importing)
+
+        def close_while_importing(self):
+            if importing.is_set() and not release.is_set():
+                assert "scipy.optimize" not in sys.modules
+                self.close()
+                release.set()
+            elif not release.is_set():
+                QTimer.singleShot(10, self, self.close_while_importing)
+
+    return Window, style
+
+app._prepare_startup = watch
+assert app._start_project_window(qapp, splash, smoke_test=False) == 0
+assert release.is_set()
+print("Startup shut down")
+"""
+    result = _run_startup_script(tmp_path, script, timeout=90)
+    assert result.returncode == 0, result.stderr
+    assert "Startup shut down" in result.stdout
+
+
 def test_startup_dependency_failure_exits_without_a_project(tmp_path):
     script = """
 import sys

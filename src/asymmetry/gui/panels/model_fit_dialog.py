@@ -2009,6 +2009,7 @@ class ModelFitDialog(QDialog):
                 for p in fit_range.parameters
             ]
         )
+        # Four extra multi-start fits guard against local minima; seed=0 makes runs reproducible.
         fit = partial(
             fit_parameter_model,
             x=np.asarray(self._x, dtype=float).copy(),
