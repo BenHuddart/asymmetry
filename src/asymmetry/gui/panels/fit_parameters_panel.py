@@ -104,6 +104,7 @@ from asymmetry.core.fitting.parameters import (
     split_parameter_name,
     unregister_derived_param_info,
 )
+from asymmetry.core.fitting.polynomial_extrema import prepare_polynomial_extrema
 from asymmetry.core.fitting.result_summary import (
     fit_result_covariance_map,
     fit_result_fixed_parameters,
@@ -4861,6 +4862,7 @@ class FitParametersPanel(QWidget):
                         continue
                     mode, value = weighting
                     try:
+                        prepare_polynomial_extrema(rng.model)
                         result = fit_parameter_model(
                             x=x_vals,
                             y=y_vals,

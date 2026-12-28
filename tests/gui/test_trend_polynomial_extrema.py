@@ -27,6 +27,7 @@ from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFitWindow
 from tests.gui.test_model_fit_dialog import _wait_for_fit
+from tests.gui.test_trend_quality_gating_gui import _wait_for_refit
 
 pytestmark = pytest.mark.gui
 
@@ -43,9 +44,33 @@ def cubic_trend(qapp):
     return x, y, fit_range
 
 
-def test_polynomial_solver_import_failure_restores_controls(cubic_trend, monkeypatch):
+@pytest.fixture
+def missing_solver(monkeypatch):
     import sys
+    from contextlib import contextmanager
 
+    imports = []
+
+    class BrokenSolver:
+        def find_spec(self, fullname, path, target=None):
+            if fullname == "scipy.optimize":
+                imports.append(current_thread())
+                raise ImportError("missing test solver")
+
+    @contextmanager
+    def block():
+        with monkeypatch.context() as blocked:
+            blocked.delitem(sys.modules, "scipy.optimize", raising=False)
+            blocked.setattr(sys, "meta_path", [BrokenSolver(), *sys.meta_path])
+            yield
+        assert imports and all(thread is not main_thread() for thread in imports)
+
+    return block
+
+
+def test_polynomial_solver_import_failure_restores_controls(
+    cubic_trend, monkeypatch, missing_solver
+):
     from asymmetry.gui.panels import model_fit_dialog
 
     x, y, fit_range = cubic_trend
@@ -58,25 +83,15 @@ def test_polynomial_solver_import_failure_restores_controls(cubic_trend, monkeyp
         existing_fit=ParameterModelFit("A", "custom:current", ranges=[fit_range]),
     )
     errors = []
-    imports = []
-
-    class BrokenSolver:
-        def find_spec(self, fullname, path, target=None):
-            if fullname == "scipy.optimize":
-                imports.append(current_thread())
-                raise ImportError("missing test solver")
 
     def report(parent, title, text):
         errors.append((title, text))
 
     monkeypatch.setattr(model_fit_dialog, "_show_warning", report)
-    with monkeypatch.context() as blocked:
-        blocked.delitem(sys.modules, "scipy.optimize", raising=False)
-        blocked.setattr(sys, "meta_path", [BrokenSolver(), *sys.meta_path])
+    with missing_solver():
         dialog._run_fit(0)
         _wait_for_fit(dialog)
 
-    assert imports and all(thread is not main_thread() for thread in imports)
     assert len(errors) == 1 and errors[0][0] == "Fit failed"
     assert "missing test solver" in errors[0][1]
     assert dialog._param_table.isEnabled()
@@ -279,7 +294,8 @@ def test_study_group_extremum_uses_authored_axis_label(qapp, monkeypatch, label,
     assert " K" not in line
 
 
-def test_fit_parameters_run_axis_preserves_coefficient_and_extremum_units(qapp, monkeypatch):
+@pytest.fixture
+def run_trend(qapp):
     panel = FitParametersPanel()
     rows = [
         {
@@ -305,6 +321,34 @@ def test_fit_parameters_run_axis_preserves_coefficient_and_extremum_units(qapp, 
     panel._model_fits["A0"] = ParameterModelFit(
         "A0", "run", ranges=[ModelFitRange(None, None, model, parameters)]
     )
+    return panel
+
+
+def test_refit_solver_failure_keeps_the_attached_model_reopenable(
+    run_trend, missing_solver, monkeypatch
+):
+    panel = run_trend
+    opened = []
+
+    def inspect(dialog):
+        opened.append(dialog._param_table.isEnabled())
+        dialog.close()
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(ModelFitDialog, "exec", inspect)
+    with missing_solver():
+        panel.refit_active_model_fits()
+        _wait_for_refit(panel)
+        assert panel._model_fits["A0"].ranges[0].result is None
+        panel._open_model_fit_dialog("A0")
+    assert opened == [True]
+    panel.refit_active_model_fits()
+    _wait_for_refit(panel)
+    assert panel._model_fits["A0"].ranges[0].result.success
+
+
+def test_fit_parameters_run_axis_preserves_coefficient_and_extremum_units(run_trend, monkeypatch):
+    panel = run_trend
     readouts = []
 
     def fit_and_inspect(dialog):
