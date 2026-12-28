@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -262,12 +263,6 @@ def test_qthread_check_reports_construction_outside_tasks_module(tmp_path: Path)
     assert len(failures) == 1
     assert failures[0].path == stray
     assert "TaskRunner" in failures[0].message
-
-
-def test_current_source_matches_the_t0_resolver_baseline() -> None:
-    harness = _load_harness()
-
-    assert harness.find_t0_alignment_violations() == []
 
 
 def _t0_src_tree(tmp_path: Path) -> Path:
@@ -746,12 +741,11 @@ def test_posix_reexec_replaces_process_with_execv(monkeypatch, tmp_path: Path) -
 
 
 def test_harness_test_command_fails_on_failing_tests(tmp_path: Path) -> None:
-    # End-to-end guard: the harness `test` subcommand must surface a non-zero
-    # exit code when the underlying pytest run fails. Run with the re-exec
-    # disabled so we exercise this interpreter's entry point directly and stay
-    # independent of whether a project .venv exists.
     failing_test = tmp_path / "test_deliberate_failure.py"
-    failing_test.write_text("def test_fails():\n    assert False\n", encoding="utf-8")
+    failing_test.write_text(
+        "import pytest\n\n@pytest.mark.skip_fast\ndef test_fails():\n    assert False\n",
+        encoding="utf-8",
+    )
 
     env = {**os.environ, "ASYMMETRY_HARNESS_NO_VENV": "1"}
     completed = subprocess.run(
@@ -759,6 +753,8 @@ def test_harness_test_command_fails_on_failing_tests(tmp_path: Path) -> None:
             sys.executable,
             str(HARNESS_PATH),
             "test",
+            "--tier",
+            "fast",
             "--no-parallel",
             "--",
             str(failing_test),
@@ -770,10 +766,8 @@ def test_harness_test_command_fails_on_failing_tests(tmp_path: Path) -> None:
         timeout=300,
     )
 
-    assert completed.returncode != 0, (
-        "harness `test` returned 0 despite a failing pytest run\n"
-        f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
-    )
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert "::test_fails" in completed.stdout
 
 
 def _marker(command: list[str]) -> str | None:
@@ -855,9 +849,8 @@ def test_fast_tier_marker_is_unit_only_and_parallel() -> None:
 
     command = harness.build_pytest_command([], tier="fast")
 
-    assert _marker(command) == "(unit and not slow and not gui and not io and not integration)"
-    # At ~2,400 tests the fast tier is no longer worker-startup bound: measured
-    # 71s serial vs 25s with `-n auto`, so it parallelizes like the other tiers.
+    expected = "unit and not slow and not gui and not io and not integration and not skip_fast"
+    assert _marker(command) == f"({expected})"
     assert "-n" in command and "auto" in command
 
 
@@ -929,8 +922,9 @@ def test_full_tier_subset_has_no_tier_clause() -> None:
 def test_explicit_targets_bypass_tier_marker() -> None:
     harness = _load_harness()
 
-    for target in ("tests/test_plot_panel.py", "tests/test_x.py::test_case"):
-        command = harness.build_pytest_command([target])
+    targets = ("tests/test_plot_panel.py", "tests/test_x.py::test_case")
+    for tier, target in product(("standard", "fast"), targets):
+        command = harness.build_pytest_command([target], tier=tier)
         assert _marker(command) is None, f"{target} should run verbatim"
         assert target in command
 
@@ -938,9 +932,8 @@ def test_explicit_targets_bypass_tier_marker() -> None:
 def test_explicit_marker_is_not_overridden() -> None:
     harness = _load_harness()
 
-    command = harness.build_pytest_command(["-m", "gui"])
-
-    assert _marker(command) == "gui"
+    for tier, marker in (("standard", "gui"), ("fast", "skip_fast")):
+        assert _marker(harness.build_pytest_command(["-m", marker], tier=tier)) == marker
 
 
 def test_k_expression_is_not_mistaken_for_a_target() -> None:

@@ -1055,7 +1055,7 @@ def cmd_lint_all(_args: argparse.Namespace) -> int:
 
 
 _TIER_MARKER: dict[str, str | None] = {
-    "fast": "unit and not slow and not gui and not io and not integration",
+    "fast": "unit and not slow and not gui and not io and not integration and not skip_fast",
     "standard": "not slow and not integration",
     "full": None,
 }
@@ -1108,14 +1108,10 @@ def build_pytest_command(
 
     Composes the tier and subset markers into a single ``-m`` expression, unless
     the caller already passed ``-m`` or named explicit targets (in which case
-    those run verbatim). xdist parallelism is added for every tier unless
-    ``--no-parallel`` is given (the fast tier measured 71s serial vs 25s with
-    ``-n auto``, so worker startup is worth it even there).
+    those run verbatim). xdist parallelism defaults on for every tier.
 
-    ``--subset`` only shards the gui/non-gui split of the standard/full tiers; the
-    ``fast`` tier is non-GUI by definition, so combining it with a subset is
-    rejected rather than silently composing a contradictory marker (``fast`` +
-    ``gui`` would select zero tests and still exit 0 — a false green).
+    ``--subset`` partitions the standard and full tiers by GUI marker. Fast
+    already excludes GUI tests, so both subset filters are invalid for fast.
 
     ``shard`` (``"K/N"``) is forwarded to pytest's ``--shard`` (a conftest option)
     to run a stable 1-of-N slice of the selection — used to split the standard
@@ -1241,7 +1237,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--tier",
         choices=["fast", "standard", "full"],
         default="standard",
-        help="Test tier: fast (<30s unit-only), standard (default, excludes slow/integration), full (everything)",
+        help="Test tier: fast (quick unit checks), standard (default, excludes slow/integration), full (everything)",
     )
     test_parser.add_argument(
         "--subset",

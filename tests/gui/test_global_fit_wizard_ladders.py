@@ -53,10 +53,14 @@ _GKT = "Dynamic GKT + Constant"
 _EXPONENTIAL = "Exponential + Constant"
 
 
+def _hopping_with_amplitude_outliers() -> SimulatedSeries:
+    """Runs 3 and 8 carry 10 % more asymmetry."""
+    return hopping_series(runs=12, amplitude_scale={3: 1.1, 8: 1.1})
+
+
 @pytest.fixture(scope="module")
 def hopping() -> tuple[SimulatedSeries, GlobalFitWizardRecommendation]:
-    """Runs 3 and 8 carry 10 % more asymmetry; the exponential fits far worse than the GKT."""
-    series = hopping_series(runs=12, amplitude_scale={3: 1.1, 8: 1.1})
+    series = _hopping_with_amplitude_outliers()
     return series, build_global_fit_wizard_recommendation(
         series.datasets, selected_template_keys=("dynamic_gkt_constant", "exp_constant")
     )
@@ -392,8 +396,8 @@ def test_the_apply_step_says_which_runs_are_left_out_and_why(qapp, hopping) -> N
     assert rationale[2].startswith("Runs 3, 8 keep their own amplitude")
 
 
-def test_the_statistical_objective_keeps_the_role_tables(qapp, hopping) -> None:
-    series, _recommendation = hopping
+def test_the_statistical_objective_keeps_the_role_tables(qapp) -> None:
+    series = _hopping_with_amplitude_outliers()
     statistical = build_global_fit_wizard_recommendation(
         series.datasets,
         selected_template_keys=("dynamic_gkt_constant",),

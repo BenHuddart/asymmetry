@@ -241,6 +241,7 @@ def test_trend_recommendation_survives_a_project_round_trip(hopping) -> None:
     assert reranked.summary == recommendation.summary
 
 
+@pytest.mark.skip_fast
 def test_changing_the_objective_replaces_the_optimised_candidates(hopping) -> None:
     series, recommendation = hopping
     statistical = _recommend(
@@ -307,6 +308,7 @@ def test_fits_restored_from_a_project_are_not_what_a_ladder_starts_from(hopping)
     assert _prescreen_fits_for_ladder(series.datasets, restored, resolution_matches=True) is None
 
 
+@pytest.mark.skip_fast
 def test_isolated_anomalous_runs_are_exempt_and_counted() -> None:
     series = hopping_series(runs=12, amplitude_scale={3: 1.1, 8: 1.1})
     recommendation = _recommend(series, "dynamic_gkt_constant")
@@ -341,6 +343,7 @@ def test_end_block_the_amplitude_cannot_be_shared_through_is_reported() -> None:
     )
 
 
+@pytest.mark.skip_fast
 def test_a_rung_is_summarised_with_its_cost_trend_and_findings() -> None:
     series = hopping_series(runs=12, amplitude_scale={3: 1.1, 8: 1.1})
     recommendation = _recommend(series, "dynamic_gkt_constant", "exp_constant")

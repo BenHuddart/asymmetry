@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Open the first project sooner by loading fitting solvers in the background after the window appears.
+- Speed up the fast test tier by reserving 21 expensive regressions for standard, full and focused runs.
 
 - Keep the Bunch control visible at the default window width and group toolbar captions with their controls.
 

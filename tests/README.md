@@ -78,6 +78,14 @@ recursively, so no CI or `pyproject.toml` pytest-config changes were needed
 for this reorganization (only the Ruff `per-file-ignores` keys, which are
 literal per-file paths, needed re-pathing).
 
+Use `@pytest.mark.skip_fast` on an expensive regression only when measured
+runtime warrants omitting it from the fast tier. Apply it at the narrowest
+scope and keep smaller checks of the same behaviour in fast. Each opt-out
+reduces coverage in the inner development loop. Standard and full validation
+include these tests. During related feature work, run affected tests directly
+with `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py`
+or add `::test_name` to target one check.
+
 ## Optional external comparisons
 
 Set `ASYMMETRY_MUSRFIT_DATA` to musrfit example data to enable PSI file checks.
