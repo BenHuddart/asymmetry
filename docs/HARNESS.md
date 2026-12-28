@@ -32,8 +32,8 @@ boundary, touches shared behavior, or changes user-visible workflows.
 | `python tools/harness.py structural` | Fast repository-shape checks, including the core/GUI dependency boundary. |
 | `python tools/harness.py lint` | Ruff format check and lint check across `src`, `tests`, and `tools`. |
 | `python tools/harness.py lint-all` | Alias for the full Ruff baseline. |
-| `python tools/harness.py test -- tests/<layer>/test_name.py` | Focused pytest run while iterating on a specific behavior. |
-| `python tools/harness.py test --tier fast` | Inner-loop suite: non-GUI tests only (~25s). |
+| `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py` | Focused serial pytest run. |
+| `python tools/harness.py test --tier fast` | Inner-loop suite of unit checks. |
 | `python tools/harness.py test` | Standard tier (default): everything except `slow`/`integration` (~2 min locally). |
 | `python tools/harness.py gui-smoke` | Headless GUI startup check using the app's `--smoke-test` path. |
 | `python3 tools/harness.py docs --mode source` | Fresh offline source documentation gate. |
@@ -239,9 +239,11 @@ removing a duplicate requires lowering its count or removing its entry.
 
 `test` and `validate` accept `--tier {fast,standard,full}`:
 
-- **`fast`** — pure-Python tests only (no Qt, no file I/O, nothing `slow`).
-  Over half the suite; runs in ~25s with xdist. Use this for the **inner dev
-  loop**.
+- **`fast`** — selects `unit` tests and excludes `gui`, `io`, `slow`,
+  `integration` and `skip_fast`. Use this for the inner development loop.
+  In one local trial with four xdist workers and `--dist worksteal`, this
+  selection took about 94 s. Including the `skip_fast` cases in the same
+  setup took 145.6 s.
 - **`standard`** (default) — everything except `slow` and `integration`. This is
   the pre-push gate and what CI runs. The GUI tests it adds each construct
   widgets (often a full `MainWindow`), so it takes ~2 min locally — run it once
@@ -303,10 +305,18 @@ it does not identify the victim process. Even an observed SIGKILL alongside a
 counter increase cannot attribute that OOM kill to the worker. An unchanged
 counter leaves other causes of worker termination unresolved.
 
-Tests inherit a type marker automatically: anything not explicitly marked `gui`
-or `io` is treated as `unit` (see `tests/conftest.py`). Naming explicit targets
-(`-- tests/<layer>/test_x.py` or a `::node-id`) runs exactly those, bypassing
-the tier filter.
+Tests inherit the `unit` marker unless they carry `gui` or `io` (see
+`tests/conftest.py`). The `test` and `validate` commands exclude `skip_fast`
+tests only when they apply the fast tier filter. Standard and full validation
+include these regressions.
+An explicit file or node ID bypasses the automatic tier filter, and a
+user-supplied `-m` expression replaces that filter.
+
+Run an affected module serially while developing a change that touches it.
+
+```bash
+python tools/harness.py test --no-parallel -- tests/core/test_sharing_ladder.py
+```
 
 `tests/` mirrors the `src/asymmetry/` layer boundaries — `tests/core/`,
 `tests/gui/`, `tests/io/`, `tests/project/`, `tests/tools/`, plus

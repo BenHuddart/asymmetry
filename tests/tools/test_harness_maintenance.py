@@ -459,6 +459,7 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
     assert "snapshot only" in result.stdout
 
 
+@pytest.mark.skip_fast
 def test_current_repository_debt_matches_reviewed_baseline_without_mutation() -> None:
     root = Path(__file__).resolve().parents[2]
     original = (root / BASELINE).read_bytes()
