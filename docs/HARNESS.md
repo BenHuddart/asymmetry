@@ -34,7 +34,7 @@ boundary, touches shared behavior, or changes user-visible workflows.
 | `python tools/harness.py lint-all` | Alias for the full Ruff baseline. |
 | `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py` | Focused serial pytest run. |
 | `python tools/harness.py test --tier fast` | Inner-loop suite of unit checks. |
-| `python tools/harness.py test` | Standard tier (default): everything except `slow`/`integration` (~2 min locally). |
+| `python tools/harness.py test` | Standard tier (default), excluding `slow` and `integration`. |
 | `python tools/harness.py gui-smoke` | Headless GUI startup check using the app's `--smoke-test` path. |
 | `python3 tools/harness.py docs --mode source` | Fresh offline source documentation gate. |
 | `python3 tools/harness.py docs --mode publish` | Local preview with complete ordinary screenshots and optional corpus placeholders. |
@@ -246,8 +246,8 @@ removing a duplicate requires lowering its count or removing its entry.
   setup took 145.6 s.
 - **`standard`** (default) — everything except `slow` and `integration`. This is
   the pre-push gate and what CI runs. The GUI tests it adds each construct
-  widgets (often a full `MainWindow`), so it takes ~2 min locally — run it once
-  per task, not per iteration.
+  widgets (often a full `MainWindow`). Run standard validation once the
+  candidate is stable.
 - **`full`** — every test, including `slow`/`integration`. The reusable `Full test
   suite` workflow runs inside the release workflow on the exact tagged commit
   and requires all six `--shard K/6` jobs to pass before publication. Manual
@@ -312,10 +312,10 @@ include these regressions.
 An explicit file or node ID bypasses the automatic tier filter, and a
 user-supplied `-m` expression replaces that filter.
 
-Run an affected module serially while developing a change that touches it.
+Use a focused serial run while iterating on a small test module.
 
 ```bash
-python tools/harness.py test --no-parallel -- tests/core/test_sharing_ladder.py
+python tools/harness.py test --no-parallel -- tests/core/test_instrument_profiles.py
 ```
 
 `tests/` mirrors the `src/asymmetry/` layer boundaries — `tests/core/`,

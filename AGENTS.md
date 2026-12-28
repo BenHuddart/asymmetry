@@ -144,7 +144,7 @@ python tools/harness.py structural --base <base-sha>     # repository-shape & ma
 python tools/harness.py lint                             # ruff format --check and ruff check
 python tools/harness.py test --no-parallel -- tests/core/test_x.py  # focused iteration
 python tools/harness.py test --tier fast -- -n 4 --dist worksteal    # after a core change, ~94 s
-python tools/harness.py validate --base <base-sha>       # standard tier, ~2 min: once per task
+python tools/harness.py validate --base <base-sha>       # standard validation once per task
 python tools/harness.py gui-smoke                        # GUI startup or packaging work
 python tools/harness.py docs --mode source               # offline documentation gate
 ```
