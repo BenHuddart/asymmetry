@@ -29,3 +29,24 @@ assert "asymmetry.core.fitting.global_fit_wizard" not in sys.modules
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_polynomial_solver_loads_only_for_extrema():
+    script = """
+import sys
+from asymmetry.core.fitting.polynomial_extrema import polynomial_extrema
+from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.trend_result import ParameterModelFitResult
+
+model = ParameterCompositeModel.from_expression("Quadratic")
+result = ParameterModelFitResult(
+    parameters=ParameterSet([Parameter(name, c) for name, c in zip(model.param_names, [1, -1, 1])]),
+    success=True,
+)
+assert "scipy.optimize" not in sys.modules
+(point,) = polynomial_extrema(model, result, [(0, 1)])
+assert point.kind == "minimum" and abs(point.x - 0.5) < 1e-12
+assert "scipy.optimize" in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=30)

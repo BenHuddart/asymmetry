@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.linalg import solve_triangular, toeplitz
 
 if TYPE_CHECKING:
     from scipy.interpolate import CubicSpline
@@ -30,6 +29,8 @@ def _renewal_toeplitz(diagonal: float, kernel: NDArray, forcing: NDArray) -> NDA
     interval split separating j and i. Leaves solve the same triangular block;
     the recursive schedule avoids repeatedly transforming the entire history.
     """
+    from scipy.linalg import solve_triangular, toeplitz
+
     result = np.empty_like(forcing)
     rhs = forcing.copy()
 

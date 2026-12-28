@@ -6,6 +6,7 @@ import os
 import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from functools import partial
 from html import escape
 
 import numpy as np
@@ -66,7 +67,10 @@ from asymmetry.core.fitting.parameters import (
     get_param_info,
     split_parameter_name,
 )
-from asymmetry.core.fitting.polynomial_extrema import fitted_polynomial_extrema
+from asymmetry.core.fitting.polynomial_extrema import (
+    fitted_polynomial_extrema,
+    prepare_polynomial_extrema,
+)
 from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext, WidthConventionError
 from asymmetry.core.fitting.seeding import seed_trend_parameters
@@ -2005,42 +2009,29 @@ class ModelFitDialog(QDialog):
                 for p in fit_range.parameters
             ]
         )
-        x_vals = np.asarray(self._x, dtype=float).copy()
-        y_vals = np.asarray(self._y, dtype=float).copy()
-        y_errs = self._yerr
-        width_context = self._width_context
-        x_min = fit_range.x_min
-        x_max = fit_range.x_max
-        windows = list(fit_range.windows) if fit_range.windows else None
-        error_mode = self._error_mode()
-        error_value = self._error_value()
-        x_errs = (
-            np.asarray(self._xerr, dtype=float).copy()
-            if self._use_x_errors() and self._xerr is not None
-            else None
+        # Four extra multi-start fits guard against local minima; seed=0 makes runs reproducible.
+        fit = partial(
+            fit_parameter_model,
+            x=np.asarray(self._x, dtype=float).copy(),
+            y=np.asarray(self._y, dtype=float).copy(),
+            yerr=self._yerr,
+            width_context=self._width_context,
+            model=model_snapshot,
+            parameters=params_snapshot,
+            x_min=fit_range.x_min,
+            x_max=fit_range.x_max,
+            error_mode=self._error_mode(),
+            error_value=self._error_value(),
+            windows=list(fit_range.windows) if fit_range.windows else None,
+            xerr=(
+                np.asarray(self._xerr, dtype=float).copy()
+                if self._use_x_errors() and self._xerr is not None
+                else None
+            ),
+            extra_starts=4,
+            seed=0,
         )
-
         self._fit_progress_label.setText(f"Fit in progress for Range {idx + 1}...")
-
-        def _task():
-            return fit_parameter_model(
-                x=x_vals,
-                y=y_vals,
-                yerr=y_errs,
-                width_context=width_context,
-                model=model_snapshot,
-                parameters=params_snapshot,
-                x_min=x_min,
-                x_max=x_max,
-                error_mode=error_mode,
-                error_value=error_value,
-                windows=windows,
-                xerr=x_errs,
-                # Multi-start robustness (item 3.4): 4 extra deterministic starts
-                # plus the user's own start; seed fixed so the run is reproducible.
-                extra_starts=4,
-                seed=0,
-            )
 
         def _on_done(result: object) -> None:
             fit_result = result
@@ -2074,7 +2065,11 @@ class ModelFitDialog(QDialog):
                     self._model_memory,
                 )
 
-        self._start_fit_task(_task, _on_done)
+        def fit_with_extrema():
+            prepare_polynomial_extrema(model_snapshot)
+            return fit()
+
+        self._start_fit_task(fit_with_extrema, _on_done)
 
     # -- "Suggest next point" section (BED, Phase 2 — §5.4) -------------------
     #

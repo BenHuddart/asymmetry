@@ -13,7 +13,24 @@ from asymmetry.core.fitting.parameter_models import (
     fit_parameter_model,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
-from asymmetry.core.fitting.trend_result import ColumnErrorSource
+from asymmetry.core.fitting.trend_result import ColumnErrorSource, refit_weighting
+
+
+@pytest.mark.parametrize(
+    "mode, value, shared, expected",
+    [
+        (ErrorMode.COLUMN, None, True, None),
+        (ErrorMode.PERCENT, None, False, None),
+        (ErrorMode.ABSOLUTE, None, False, None),
+        (ErrorMode.PERCENT, 2.0, False, (ErrorMode.PERCENT, 2.0)),
+        (ErrorMode.SCATTER, None, False, (ErrorMode.SCATTER, None)),
+    ],
+)
+def test_refit_requires_reproducible_independent_weights(mode, value, shared, expected):
+    previous = ParameterModelFitResult(
+        success=True, error_mode=mode.value, error_value=value, shares_joint_parameters=shared
+    )
+    assert refit_weighting(previous) == expected
 
 
 @pytest.mark.parametrize("scale", [1.0, 100.0])

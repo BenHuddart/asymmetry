@@ -85,7 +85,6 @@ from asymmetry.core.fitting.knight_shift import (
 )
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
-    ErrorMode,
     ModelFitRange,
     ParameterCompositeModel,
     ParameterGroupData,
@@ -105,6 +104,7 @@ from asymmetry.core.fitting.parameters import (
     split_parameter_name,
     unregister_derived_param_info,
 )
+from asymmetry.core.fitting.polynomial_extrema import prepare_polynomial_extrema
 from asymmetry.core.fitting.result_summary import (
     fit_result_covariance_map,
     fit_result_fixed_parameters,
@@ -116,6 +116,7 @@ from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     derived_width_source,
 )
+from asymmetry.core.fitting.trend_result import refit_weighting
 from asymmetry.core.representation import compact_run_range
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
@@ -4855,17 +4856,13 @@ class FitParametersPanel(QWidget):
             for name, (x_vals, y_vals, y_err, x_err, fit, width_context) in jobs.items():
                 new_ranges: list[ModelFitRange] = []
                 for rng in fit.ranges:
-                    previous = rng.result
-                    mode = (
-                        ErrorMode(previous.error_mode) if previous is not None else ErrorMode.COLUMN
-                    )
-                    value = previous.error_value if previous is not None else None
-                    if (previous is not None and previous.shares_joint_parameters) or (
-                        mode in (ErrorMode.PERCENT, ErrorMode.ABSOLUTE) and value is None
-                    ):
+                    weighting = refit_weighting(rng.result)
+                    if weighting is None:
                         new_ranges.append(rng)
                         continue
+                    mode, value = weighting
                     try:
+                        prepare_polynomial_extrema(rng.model)
                         result = fit_parameter_model(
                             x=x_vals,
                             y=y_vals,

@@ -35,7 +35,6 @@ from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.fft import dct
 from scipy.special import j0, j1, struve
 
 #: Target absolute accuracy of the transform (in units of the line amplitude).
@@ -84,6 +83,8 @@ def _series_coefficients(
     The coefficient tail falls below the tolerance within ``(1 + 0.3 r)`` times
     the geometric bound ``ln(1/ε)/ln ρ`` (calibrated for 1e-5 ≤ r ≤ 0.95).
     """
+    from scipy.fft import dct
+
     bound = np.log(1.0 / _EPS) / _log_rho(ratio, weighted=weighted)
     terms = int(np.ceil((1.0 + 0.3 * ratio) * bound)) + 4
     k = 4 * terms + 32

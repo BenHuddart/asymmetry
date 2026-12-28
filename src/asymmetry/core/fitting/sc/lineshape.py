@@ -27,7 +27,6 @@ from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.fft import irfft2
 
 from asymmetry.core.fitting.sc.models import (
     _POWDER_LAMBDA_FACTOR,
@@ -98,6 +97,8 @@ def _centered_field_offsets(
     The midpoint phase shifts the inverse FFT to ``r=((j+1/2)a1+(k+1/2)a2)/N``.
     Conjugate reciprocal coefficients permit a real inverse transform.
     """
+    from scipy.fft import irfft2
+
     geometry = _lattice_geometry(n_g, n_grid)
     cutoff = 2 * np.pi * B0_tesla / (np.sqrt(3) * Bc2_tesla)
     screening = (
