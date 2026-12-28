@@ -18,10 +18,14 @@ authorises the release and approves the protected PyPI deployment.
 
 3. The workflow refuses to run unless the `CI success` check is green on
    `main` HEAD. This pre-flight check is an early refusal; publication is gated
-   separately on the exact tagged commit. It then runs `tools/release_prep.py`, which bumps
+   separately on the exact tagged commit. Before changing the version, the workflow
+   runs `uv lock --check` to catch unrelated dependency drift. Resolve any mismatch
+   in a reviewed change before retrying. It then runs `tools/release_prep.py`, which bumps
    `pyproject.toml`, promotes `[Unreleased]` in `CHANGELOG.md` to
    `## [X.Y.Z] - <date>`, writes the same version and date to `CITATION.cff`,
-   and prints the promoted section in the run summary. It commits `release: X.Y.Z`
+   and prints the promoted section in the run summary. The workflow runs `uv lock`
+   and `uv lock --check` to record and verify the new version in `uv.lock`.
+   It includes the lockfile in the `release: X.Y.Z` commit
    to `main` and pushes the `vX.Y.Z` tag atomically.
 4. The tag push triggers `release.yml`, which builds and checks the Python
    distributions, macOS DMG, and Windows installer.

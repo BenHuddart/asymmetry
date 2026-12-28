@@ -1,7 +1,7 @@
 name: Cut release
 
 # One-command releases (see RELEASING.md). Manually dispatched with a bump
-# kind (or an explicit version); this workflow bumps pyproject.toml, rolls
+# kind (or an explicit version); this workflow updates pyproject.toml and uv.lock, rolls
 # CHANGELOG.md, stamps CITATION.cff, commits `release: X.Y.Z` to main, and pushes the
 # vX.Y.Z tag. The tag push then fires the existing "Build and Release
 # Executables" and docs-pages workflows exactly as a manual tag would.
@@ -69,10 +69,14 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
+          activate-environment: true
+
+      - name: Check the lockfile before changing release metadata
+        run: uv lock --check
 
       - name: Update version, changelog and citation
         id: prep
@@ -86,13 +90,18 @@ jobs:
           fi
           python tools/release_prep.py "${ARGS[@]}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
+      - name: Lock the release version
+        run: |
+          uv lock
+          uv lock --check
+
       - name: Commit, tag, and push
         run: |
           VERSION="${{ steps.prep.outputs.version }}"
           TAG="${{ steps.prep.outputs.tag }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pyproject.toml CHANGELOG.md CITATION.cff
+          git add pyproject.toml CHANGELOG.md CITATION.cff uv.lock
           git commit -m "release: ${VERSION}"
           git tag -a "${TAG}" -m "Release ${VERSION}"
           # Atomic: either the release commit and its tag both land, or neither
