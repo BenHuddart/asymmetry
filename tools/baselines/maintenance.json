@@ -642,7 +642,7 @@
     "src/asymmetry/core/project/schema.py": 1687,
     "src/asymmetry/core/simulate.py": 2045,
     "src/asymmetry/core/workflow/survey.py": 1618,
-    "src/asymmetry/gui/mainwindow.py": 15261,
+    "src/asymmetry/gui/mainwindow.py": 15239,
     "src/asymmetry/gui/panels/alc_panel.py": 1490,
     "src/asymmetry/gui/panels/data_browser.py": 5382,
     "src/asymmetry/gui/panels/fit/global_tab.py": 6101,

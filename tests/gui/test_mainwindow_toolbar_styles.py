@@ -128,19 +128,11 @@ class TestDomainButtonsOnMainWindow:
             assert "font-weight: 600" in ss
             assert "padding:" in ss
 
-    def test_view_mode_buttons_have_compact_padding(self, mainwindow) -> None:
-        """View-mode buttons must use 6px horizontal padding (not 10px)."""
-        buttons = mainwindow._view_mode_buttons
-        assert buttons, "No view-mode buttons found"
-        for btn in buttons:
-            ss = btn.styleSheet()
-            assert "padding: 2px 6px" in ss, (
-                f"View-mode button '{btn.text()}' missing compact padding"
-            )
-
-    def test_view_mode_buttons_have_min_width(self, mainwindow) -> None:
-        for btn in mainwindow._view_mode_buttons:
-            assert "min-width: 28px" in btn.styleSheet()
+    def test_saved_view_buttons_use_compact_style(self, mainwindow) -> None:
+        expected = build_segmented_button_qss(min_width=22, padding_h=4)
+        assert len(mainwindow._view_mode_buttons) == 3
+        for button in mainwindow._view_mode_buttons:
+            assert button.styleSheet() == expected
 
     def test_domain_buttons_checked_state_uses_accent(self, mainwindow) -> None:
         for btn in mainwindow._domain_buttons:

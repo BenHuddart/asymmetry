@@ -74,7 +74,7 @@ Walkthrough
    **Form Data Group**. Name it ``Two-site angle scan``.
 
 #. **Fit the two frequencies at each orientation.** Keep **F-B asymmetry**
-   with **Bunch:** set to 1. Right-click the group and choose **Fit this
+   with **BUNCH** set to 1. Right-click the group and choose **Fit this
    group…**. In **Batch**, click **Edit…**, then **Edit as text**. Replace
    the expression with ``Oscillatory * Exponential + Oscillatory * Exponential``
    and click **OK**. Set **Fit range** to 0–9 μs and **Seeding** to

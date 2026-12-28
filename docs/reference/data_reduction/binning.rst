@@ -69,7 +69,7 @@ centres, never the midpoint of a nominal requested interval.
 
 The selected good-bin window is inclusive. Base nonuniform binning retains all
 its observations, including a partial final bin. **Fixed** drops an incomplete
-raw group and retains every complete group. An additional **Bunch:** merge
+raw group and retains every complete group. An additional **BUNCH** merge
 also drops its incomplete final group, even when its base mode is nonuniform.
 
 .. image:: /_generated/screenshots/nonuniform_binning.png
@@ -87,14 +87,14 @@ Omission inherits the source's fixed bunching factor; an explicit positive
 integer replaces it, without composition. See :ref:`calibration-count-packing`
 for the count-sum, trailing-bin, and time-window semantics and a scripting example.
 
-The main toolbar's **Bunch:** control merges that many recorded output bins.
+The main toolbar's **BUNCH** control merges that many recorded output bins.
 Its tooltip is ``Merge this many recorded output bins.`` The grouping dialog
 sets the base binning; the toolbar composes with it. Fixed factor 4 and
-**Bunch:** 2 therefore combine eight acquisition bins per displayed point.
+**BUNCH** 2 therefore combine eight acquisition bins per displayed point.
 In **F-B asymmetry**, each of the three :ref:`Saved views <gui-usage-saved-views>`
 keeps its own display factor. Selecting an unused slot copies the current
 factor and axis settings. The numbered buttons are available in **F-B
-asymmetry**, and **Bunch:** also works in **Raw counts** and **Individual
+asymmetry**, and **BUNCH** also works in **Raw counts** and **Individual
 groups**.
 
 For histogram-backed F–B asymmetry, **Fixed**, **Variable** and **Constant error**
@@ -110,7 +110,7 @@ than the record leaves no complete output point.
 Curves without a resolved histogram observation and rotated projections use the
 curve-bin mean described below.
 
-**Bunch:** also sets the observations available to the next time-domain F–B
+**BUNCH** also sets the observations available to the next time-domain F–B
 fit. The x-axis limits frame the plot, and the fit window selects the bin
 centres used for fitting. If a run has too few recorded bins to complete a
 merge, **Fit** is disabled and the status bar reports, for example,

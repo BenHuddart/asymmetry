@@ -184,7 +184,7 @@ while the static width stayed fixed at :math:`\approx 0.39` μs⁻¹.
 The dynamic Kubo–Toyabe fit and the hop rate
 --------------------------------------------
 
-Set **Bunch:** in the main toolbar back to 1 before fitting. GUI fits use
+Set **BUNCH** in the main toolbar back to 1 before fitting. GUI fits use
 the plot's current bunch factor (:doc:`/reference/fitting`).
 
 Between the static 40 K limit and the fast-hopping high-temperature limit, the
