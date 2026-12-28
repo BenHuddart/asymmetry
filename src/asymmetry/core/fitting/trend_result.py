@@ -367,6 +367,20 @@ class ParameterModelFitResult:
         return quality if quality.verdict is not None else None
 
 
+def refit_weighting(
+    previous: ParameterModelFitResult | None,
+) -> tuple[ErrorMode, float | None] | None:
+    """Recover the requested weighting if the range can be refitted independently."""
+    if previous is None:
+        return ErrorMode.COLUMN, None
+    mode = ErrorMode(previous.error_mode)
+    if previous.shares_joint_parameters or (
+        mode in (ErrorMode.PERCENT, ErrorMode.ABSOLUTE) and previous.error_value is None
+    ):
+        return None
+    return mode, previous.error_value
+
+
 def trend_weighting_reason(
     error_mode: str,
     column_sources: tuple[ColumnErrorSource, ...],
