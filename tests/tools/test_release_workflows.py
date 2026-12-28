@@ -5,6 +5,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -154,15 +155,35 @@ def test_workflow_edits_run_standard_ci() -> None:
     assert {".github/workflows/**", ".github/actions/**", "packaging/**"} <= set(filters["code"])
 
 
+def test_locked_project_matches_release_version() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    editable = [p for p in lock["package"] if p["source"] == {"editable": "."}]
+    assert [(p["name"], p["version"]) for p in editable] == [
+        (project["name"].lower(), project["version"])
+    ]
+
+
 def test_cut_release_tag_push_triggers_release() -> None:
     workflow = _workflow("cut-release.yml")
     steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
     checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
     assert checkout["with"]["token"] == "${{ secrets.RELEASE_TOKEN }}"
-    assert any(
-        "git add pyproject.toml CHANGELOG.md CITATION.cff" in step.get("run", "") for step in steps
+    setup = next(
+        i for i, step in enumerate(steps) if step.get("uses", "").startswith("astral-sh/setup-uv@")
     )
-    assert any("git push --atomic" in step.get("run", "") for step in steps)
+    commands = [
+        line.strip() for step in steps[setup + 1 :] for line in step.get("run", "").splitlines()
+    ]
+    prep = next(
+        i for i, line in enumerate(commands) if line.startswith("python tools/release_prep.py")
+    )
+    assert commands.index("uv lock --check") < prep < commands.index("uv lock")
+    check = commands.index("uv lock --check", prep + 1)
+    stage = commands.index("git add pyproject.toml CHANGELOG.md CITATION.cff uv.lock")
+    commit = next(i for i, line in enumerate(commands) if line.startswith("git commit "))
+    push = next(i for i, line in enumerate(commands) if line.startswith("git push --atomic "))
+    assert commands.index("uv lock") < check < stage < commit < push
 
 
 @pytest.mark.parametrize(
