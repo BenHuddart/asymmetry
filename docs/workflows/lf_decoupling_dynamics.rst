@@ -156,13 +156,13 @@ Step 2 — Fit each run with a single exponential
    The ``Exponential + Constant`` fit on the 1.0 T run (9044) gives an
    exponential amplitude :math:`A_1 = 8.66\,\%`, a relaxation rate
    :math:`\lambda = 1.33\;\mu\mathrm{s}^{-1}`, and a background
-   :math:`A_{bg} = 7.23\,\%`. The toolbar shows **Bunch:** 1, the setting used
+   :math:`A_{bg} = 7.23\,\%`. The toolbar shows **BUNCH** 1, the setting used
    to fit 0–16 μs. For the screenshot, the plot combines five bins per point
    and shows 0–10 μs. Changing the plot bunching after the fit marks the saved
    result **Historical fit**.
 
 Load run 9044 and select it in the **Data Browser**. Keep the default
-forward/backward grouping for this longitudinal-field fit and set **Bunch:**
+forward/backward grouping for this longitudinal-field fit and set **BUNCH**
 to 1. Open **Analysis → Fit** and use **Single**. Set **Fit range** to
 0–16 μs and fit ``Exponential + Constant``,
 :math:`A(t) = A_1\,\exp(-\lambda t) + A_{bg}`, consistent with the single-exponential limit
@@ -350,7 +350,7 @@ for the series, with the applied field fixed separately for each run.
    :math:`\Delta = 0.39\;\mu\mathrm{s}^{-1}`.
 #. Select all four runs in the **Data Browser**, right-click the selection,
    and choose **Form Data Group**. Enter ``Static LF decoupling`` in
-   **Group name:** and click **OK**. Use **F-B asymmetry** with **Bunch:** set
+   **Group name:** and click **OK**. Use **F-B asymmetry** with **BUNCH** set
    to 1.
 #. Right-click the **Static LF decoupling** group header and choose **Fit this
    group…**. Select **Batch** and check that all four runs are included under

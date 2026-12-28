@@ -197,14 +197,14 @@ values. Use **Reset to Estimates** in the per-group parameter section to
 estimate them again.
 
 **Raw counts** plots counts for each detector group, and **Individual groups**
-plots lifetime-corrected counts. **Bunch:** combines the grouping's fixed bins
+plots lifetime-corrected counts. **BUNCH** combines the grouping's fixed bins
 once for the display. The plotted points and export tables use the same bin
 centres, summed counts and propagated errors. **Individual groups** scales
 both the sums and errors by :math:`e^{t/\tau_\mu}` at each bin centre.
 Fit previews and completed fit overlays follow the displayed binning. When
 the display combines fitted bins, the overlay linearly interpolates the drawn
 fit curve at their centres, sums the values on the raw count scale, and
-applies the lifetime correction at the displayed centre. The **Bunch:**
+applies the lifetime correction at the displayed centre. The **BUNCH**
 control changes the plotted and exported overlay independently of the grouped
 fit's input bins. A fit overlay covers a merged bin when the curve covers all
 contributing fitted-bin centres.
