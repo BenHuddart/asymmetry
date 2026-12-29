@@ -323,15 +323,18 @@ python tools/harness.py test --no-parallel -- tests/core/test_instrument_profile
 `tests/integration/` for genuinely cross-cutting end-to-end tests, and the
 already-organized `tests/negmu/`, `tests/docs/`, `tests/porting/`. See
 `tests/README.md` for the placement rules. Tiering and sharding are driven by
-pytest markers and node-id hashes, not by directory, so this layout is
+pytest markers and recorded file durations, not by directory, so this layout is
 transparent to `--tier`/`--subset`/`--shard` and to CI's path filters (which
 match `tests/**` recursively).
 
-Both CI workflows use `--shard K/N` to assign each selected test to exactly one
-runner by hashing its node ID. The assignment is independent of collection
-order and mixes GUI and non-GUI tests in each shard. Standard CI uses six
-runners with `-n auto --dist worksteal`. Each shard repeats the checkout,
-dependency installation, and test collection. `--subset gui` and
+Both CI workflows use `--shard K/N` to assign each test file to exactly one
+runner. `tests/shard_weights.json` records seconds per file for the standard and
+full tiers. The longest files go first onto the lightest shard, and a file with no
+record counts as average. Runners skip other shards' files before importing them, so
+a module that fails to import fails one shard. Standard CI uses six runners with
+`-n auto --dist worksteal` and keeps a JUnit report from each. When the shards drift
+out of balance, download the six reports of one run and refresh the durations with
+`python tools/shard_weights.py standard <reports>`. `--subset gui` and
 `--subset non-gui` select by marker for local runs.
 
 The harness sets `QT_QPA_PLATFORM=offscreen` by default for command runs so GUI

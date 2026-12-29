@@ -70,8 +70,8 @@ test touches more than one module.
 
 ## Tiering and CI are unaffected by this layout
 
-`--tier`/`--subset`/`--shard` select tests by pytest marker and by a hash of
-each test's node id (see `tests/conftest.py`), not by directory, so this
+`--tier`/`--subset` select tests by pytest marker and `--shard` by recorded file
+duration (see `tests/_sharding.py`), not by directory, so this
 subpackage layout is transparent to the harness. CI's `tests/**` path filters
 and `testpaths = ["tests"]` in `pyproject.toml` already match subdirectories
 recursively, so no CI or `pyproject.toml` pytest-config changes were needed
