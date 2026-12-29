@@ -107,7 +107,7 @@ def missing(label):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         FigureCanvasAgg(figure).draw()
-    return any("missing from font" in str(entry.message) for entry in caught)
+    return any("missing from" in str(entry.message) for entry in caught)
 
 assert not missing("Asymmetry (%) λσΔχνγωΩµμ⁻¹²³⁰₀₁₂ÅÅ°±×·≤≥→∞√")
 assert not missing("Température Größe Время Việt שלום سلام $\\\\chi^2$")

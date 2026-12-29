@@ -57,7 +57,7 @@ lists the available plot fonts. Later launches reuse that list.
 Plot titles and axis labels use a bundled font. It covers Latin, Greek and
 Cyrillic letters, basic Hebrew and Arabic, units, superscripts and mathematical
 text. Characters outside it, such as Chinese, Japanese and Korean, appear as
-empty boxes.
+empty boxes. Legends use a different bundled font that also lacks Hebrew.
 
 Launching Asymmetry again brings the existing window forward and restores it
 if minimised. With no project paths, the open project tabs and selected tab
