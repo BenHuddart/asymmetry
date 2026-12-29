@@ -242,3 +242,48 @@ def helical_crystal_line(
     return float(non_precessing), _line(
         t, f_max, r, float(phase), 1.0 - along_min, along_min - along_max
     )
+
+
+def overhauser_powder(
+    t: NDArray, A: float, frequency: float, lambda_T: float, lambda_L: float
+) -> NDArray[np.float64]:
+    """Powder polarisation of an Overhauser field distribution centred on zero."""
+    return A * (
+        np.exp(-lambda_L * t) / 3.0
+        + 2.0 / 3.0 * j0(2.0 * np.pi * frequency * t) * np.exp(-lambda_T * t)
+    )
+
+
+def overhauser_powder_centre(
+    t: NDArray,
+    A: float,
+    frequency: float,
+    delta_frequency: float,
+    phase: float,
+    lambda_T: float,
+    lambda_L: float,
+) -> NDArray[np.float64]:
+    """Powder polarisation of an Overhauser distribution given its centre and half-width."""
+    precessing = j0(2.0 * np.pi * delta_frequency * t) * np.cos(2.0 * np.pi * frequency * t + phase)
+    return A * (np.exp(-lambda_L * t) / 3.0 + 2.0 / 3.0 * precessing * np.exp(-lambda_T * t))
+
+
+def overhauser_powder_cutoff(
+    t: NDArray,
+    A: float,
+    frequency: float,
+    ratio: float,
+    phase: float,
+    lambda_T: float,
+    lambda_L: float,
+) -> NDArray[np.float64]:
+    """Powder polarisation of an Overhauser distribution given its cut-off frequencies."""
+    return overhauser_powder_centre(
+        t,
+        A,
+        frequency * (1.0 + ratio) / 2.0,
+        frequency * (1.0 - ratio) / 2.0,
+        phase,
+        lambda_T,
+        lambda_L,
+    )

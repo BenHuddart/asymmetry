@@ -15,7 +15,6 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import j0
 
 from asymmetry.core.fitting.component_tags import (
     ALL_GEOMETRIES,
@@ -50,7 +49,13 @@ from asymmetry.core.fitting.expression_tree import (
 from asymmetry.core.fitting.expression_tree import (
     leaf_indices as leaf_indices,
 )
-from asymmetry.core.fitting.helical import helical_crystal_line, helical_line
+from asymmetry.core.fitting.helical import (
+    helical_crystal_line,
+    helical_line,
+    overhauser_powder,
+    overhauser_powder_centre,
+    overhauser_powder_cutoff,
+)
 from asymmetry.core.fitting.latex_preview import (
     LatexTerm,
     fallback_function_latex,
@@ -410,48 +415,6 @@ def _helical_crystal_component(
     return A * (non_precessing * np.exp(-lambda_L * t) + precessing * np.exp(-lambda_T * t))
 
 
-def _overhauser_powder_component(
-    t: NDArray, A: float, frequency: float, lambda_T: float, lambda_L: float
-) -> NDArray[np.float64]:
-    return A * (
-        np.exp(-lambda_L * t) / 3.0
-        + 2.0 / 3.0 * j0(2.0 * np.pi * frequency * t) * np.exp(-lambda_T * t)
-    )
-
-
-def _overhauser_powder_centre_component(
-    t: NDArray,
-    A: float,
-    frequency: float,
-    delta_frequency: float,
-    phase: float,
-    lambda_T: float,
-    lambda_L: float,
-) -> NDArray[np.float64]:
-    precessing = j0(2.0 * np.pi * delta_frequency * t) * np.cos(2.0 * np.pi * frequency * t + phase)
-    return A * (np.exp(-lambda_L * t) / 3.0 + 2.0 / 3.0 * precessing * np.exp(-lambda_T * t))
-
-
-def _overhauser_powder_cutoff_component(
-    t: NDArray,
-    A: float,
-    frequency: float,
-    ratio: float,
-    phase: float,
-    lambda_T: float,
-    lambda_L: float,
-) -> NDArray[np.float64]:
-    return _overhauser_powder_centre_component(
-        t,
-        A,
-        frequency * (1.0 + ratio) / 2.0,
-        frequency * (1.0 - ratio) / 2.0,
-        phase,
-        lambda_T,
-        lambda_L,
-    )
-
-
 def _gaussian_broadened_kt_component(
     t: NDArray, A: float, Delta: float, B_L: float, w_rel: float
 ) -> NDArray[np.float64]:
@@ -748,7 +711,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         ),
         label="Overhauser powder",
         use_when="Incommensurate sine-wave magnet, powder",
-        function=_overhauser_powder_component,
+        function=overhauser_powder,
         param_names=["A", "frequency", "lambda_T", "lambda_L"],
         param_defaults={"A": 25.0, "frequency": 1.0, "lambda_T": 0.5, "lambda_L": 0.1},
         param_info={
@@ -784,7 +747,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         ),
         label="Two-cut-off line",
         use_when="Modulated field between two cut-offs",
-        function=_overhauser_powder_cutoff_component,
+        function=overhauser_powder_cutoff,
         param_names=["A", "frequency", "ratio", "phase", "lambda_T", "lambda_L"],
         param_defaults={
             "A": 25.0,
@@ -832,7 +795,7 @@ COMPONENTS: dict[str, ComponentDefinition] = {
         ),
         label="Two-cut-off line (centre, width)",
         use_when="Same line, centre/width parameters",
-        function=_overhauser_powder_centre_component,
+        function=overhauser_powder_centre,
         param_names=["A", "frequency", "delta_frequency", "phase", "lambda_T", "lambda_L"],
         param_defaults={
             "A": 25.0,
