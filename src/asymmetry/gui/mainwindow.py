@@ -169,7 +169,6 @@ from asymmetry.core.project.calibration import (
 from asymmetry.core.project.grouping_application import (
     PER_RUN_NORMALISER_KEYS,
     apply_grouping_to_dataset,
-    resolve_vector_alpha_values,
 )
 from asymmetry.core.project.grouping_request import (
     instrument_state_for_run,
@@ -2034,8 +2033,6 @@ class MainWindow(QMainWindow):
             return None
         axis_key = self._normalize_vector_axis(grouping.get("vector_axis"))
         return None if axis_key == "ALL" else axis_key
-
-    _resolve_vector_alpha_values = staticmethod(resolve_vector_alpha_values)
 
     def _vector_axis_state_for_dataset(
         self, dataset
