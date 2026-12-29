@@ -1,7 +1,7 @@
 # Asymmetry agent guide
 
-This is the one binding guide for every coding agent and contributor (`CLAUDE.md` imports it;
-`.github/copilot-instructions.md` points to it; configure or load `AGENTS.md` in other agents).
+This is the one binding guide for every coding agent and contributor (configure
+or load it in agents that do not read `AGENTS.md` themselves). Do not add a vendor-specific copy.
 `tools/harness.py structural` caps it at 150 lines.
 
 Every added or touched line meets these rules; old patterns never justify extending them.

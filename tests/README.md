@@ -24,9 +24,8 @@ easy to find without a repo-wide grep.
 - `tests/integration/` — genuinely cross-cutting end-to-end tests that do not
   belong to one layer. Used sparingly; prefer `core` when a test could go
   either way.
-- `tests/negmu/`, `tests/docs/`, `tests/porting/` — already-organized
-  subpackages (negative-muon analysis, documentation checks, feature-porting
-  studies). Follow their existing internal conventions.
+- `tests/negmu/`, `tests/docs/` — already-organized subpackages
+  (negative-muon analysis, documentation checks). Follow their existing internal conventions.
 
 ## Placement rule
 

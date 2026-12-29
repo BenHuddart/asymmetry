@@ -12,9 +12,8 @@ and improve the harness whenever it gets stuck.
 
 Harness code is any repo-local artifact that improves agent reliability:
 
-- `AGENTS.md`, the one binding guide for every agent (`CLAUDE.md` imports it and
-  `.github/copilot-instructions.md` points to it, so no rule lives in a
-  vendor-specific file; the harness caps its length and checks the import)
+- `AGENTS.md`, the one binding guide for every agent (no rule lives in a
+  vendor-specific file; the harness caps its length)
 - architecture docs that describe boundaries and intended dependencies
 - executable checks in `tools/harness.py`
 - CI jobs that run the same commands agents run locally
@@ -334,7 +333,7 @@ python tools/harness.py test --no-parallel -- tests/core/test_instrument_profile
 `tests/` mirrors the `src/asymmetry/` layer boundaries — `tests/core/`,
 `tests/gui/`, `tests/io/`, `tests/project/`, `tests/tools/`, plus
 `tests/integration/` for genuinely cross-cutting end-to-end tests, and the
-already-organized `tests/negmu/`, `tests/docs/`, `tests/porting/`. See
+already-organized `tests/negmu/` and `tests/docs/`. See
 `tests/README.md` for the placement rules. Tiering and sharding are driven by
 pytest markers and recorded file durations, not by directory, so this layout is
 transparent to `--tier`/`--subset`/`--shard` and to CI's path filters (which
