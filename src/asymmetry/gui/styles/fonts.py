@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import sys
-from contextlib import nullcontext
 from pathlib import Path
 
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from asymmetry.gui.styles.tokens import SIZE_NUMERIC
-from asymmetry.gui.utils.macos_fonts import core_text_font_report
 
 _FONTS_DIR = Path(__file__).parent.parent.parent / "resources" / "fonts"
 _FAMILY = "IBM Plex Mono"
@@ -97,8 +95,12 @@ def register_matplotlib_fonts() -> None:
     global _MPL_FONTS_REGISTERED
     if _MPL_FONTS_REGISTERED:
         return
+    if sys.platform == "darwin":
+        from asymmetry.gui.utils.macos_fonts import core_text_font_report as font_report
+    else:
+        from contextlib import nullcontext as font_report
     try:
-        with core_text_font_report() if sys.platform == "darwin" else nullcontext():
+        with font_report():
             from matplotlib import font_manager
     except ImportError:
         return
