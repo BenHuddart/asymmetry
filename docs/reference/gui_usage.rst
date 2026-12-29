@@ -51,8 +51,11 @@ prepares the project window. Click the splash to dismiss it while loading
 continues. It also closes when the first project window opens. You can use
 the window while Asymmetry loads the fitting solvers in the background.
 
-The first launch after installation takes longer because Asymmetry lists the
-available plot fonts. Later launches reuse that list.
+The first launch after installation takes slightly longer because Asymmetry
+lists the available plot fonts. Later launches reuse that list. Plot labels use
+bundled fonts for Latin, Greek and Cyrillic letters, units, superscripts and
+mathematical text. Some other characters appear only if a font on the computer
+supplies them.
 
 Launching Asymmetry again brings the existing window forward and restores it
 if minimised. With no project paths, the open project tabs and selected tab

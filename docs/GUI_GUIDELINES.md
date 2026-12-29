@@ -203,6 +203,11 @@ PyInstaller gives Matplotlib a new configuration directory at each start. The
 launcher replaces it with `matplotlib` in the local application-data folder so
 frozen builds reuse the font list. Set it before anything imports Matplotlib.
 
+On macOS, Matplotlib builds its first font list from `system_profiler`, which can
+take over ten seconds. `register_matplotlib_fonts()` answers that query from
+CoreText while Matplotlib's font manager is first imported. Call it before any
+other import of `matplotlib.font_manager`.
+
 PySide reads the source of every module imported after it, to decide which
 modules keep their own `__feature__` naming. `gui/utils/pyside_features.py`
 answers for Asymmetry, Matplotlib's backends and libraries that never name
