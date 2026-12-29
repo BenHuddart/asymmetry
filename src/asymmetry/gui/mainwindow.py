@@ -14314,10 +14314,8 @@ class MainWindow(QMainWindow):
     def _schedule_memory_settle(self) -> None:
         """Coalesce a :func:`settle_memory` onto the next event-loop turn.
 
-        Called after every bulk data arrival or departure (file loads, project
-        open, clear-all). Deferred so it runs once the caller has finished
-        adding datasets, and coalesced so a load that fans out into several
-        hooks settles once.
+        Deferred so it runs once the caller has finished adding or removing
+        data, and coalesced so a load that fans out into several hooks settles once.
         """
         if getattr(self, "_memory_settle_pending", False):
             return

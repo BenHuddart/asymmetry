@@ -356,8 +356,8 @@ generation-2 collection re-scans all of them (35–110 ms) and the per-switch
 allocations trigger one every couple of switches. `gui/utils/memory.py::
 settle_memory` collects once and `gc.freeze()`s the survivors;
 `MainWindow._schedule_memory_settle` coalesces it onto the event-loop turn
-after every bulk load, project open and clear-all (each settle unfreezes
-first, so earlier survivors that have died are reclaimed).
+after every bulk load, project open, clear-all and tab close (each settle
+unfreezes first, so earlier survivors that have died are reclaimed).
 `ASYMMETRY_GC_FREEZE=0` disables it. Reference counting is untouched.
 
 **Async results must be awaited by everyone who needs them.** A faster GUI

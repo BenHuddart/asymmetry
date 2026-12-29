@@ -583,6 +583,9 @@ class ProjectShell(QWidget):
         page.deleteLater()
         if self._pages.count() == 0:
             self.add_project()
+        # Earlier settles froze the closed page out of the collector's reach. The page that
+        # stays open schedules the next one, because a deleted page's timer never fires.
+        self.current_page()._schedule_memory_settle()
 
     def _refresh_tab(self, page: MainWindow) -> None:
         index = self._pages.indexOf(page)

@@ -11,7 +11,7 @@ selection change and read by the user as a stutter.
 everything still alive, moving it to the permanent generation the collector
 never scans again; subsequent full collections cost ~0 ms. It is called
 after every bulk data arrival or departure (project open, file loads,
-clear-all) via ``MainWindow._schedule_memory_settle``; each call first
+clear-all, tab close) via ``MainWindow._schedule_memory_settle``; each call first
 unfreezes, so objects frozen in an earlier settle that have since died are
 reclaimed rather than leaking. Reference counting is unaffected — frozen
 objects are still freed the moment their last reference goes — only the
