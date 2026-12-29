@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import weakref
 
 import pytest
 
@@ -11,7 +12,10 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import asymmetry.gui.mainwindow as mw_module  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
+from asymmetry.gui.shell import ProjectShell  # noqa: E402
 from asymmetry.gui.utils import memory  # noqa: E402
+from tests._qt_helpers import flush_deferred_deletes  # noqa: E402
+from tests.grouping_datasets import long_run_dataset  # noqa: E402
 
 pytestmark = [pytest.mark.gui]
 
@@ -53,3 +57,27 @@ def test_schedule_memory_settle_coalesces_onto_one_event_loop_turn(
     finally:
         window.close()
         window.deleteLater()
+
+
+@pytest.mark.parametrize("other_tab_open", [True, False])
+def test_closing_a_tab_releases_its_frozen_runs(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch, other_tab_open: bool
+) -> None:
+    monkeypatch.delenv("ASYMMETRY_GC_FREEZE", raising=False)
+    shell = ProjectShell()
+    if other_tab_open:
+        shell.add_project()
+    page = shell.add_project()
+    dataset = long_run_dataset(100)
+    page._data_browser.add_dataset(dataset)
+    run = weakref.ref(dataset.run)
+    del dataset
+    qapp.processEvents()  # drain the settles the constructors scheduled
+    try:
+        memory.settle_memory()
+        shell.close_page(page)
+        del page
+        flush_deferred_deletes(qapp)
+        assert run() is None
+    finally:
+        gc.unfreeze()
