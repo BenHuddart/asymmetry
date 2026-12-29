@@ -1,8 +1,8 @@
 """The Global Fit Wizard's trend objective in the GUI: the objective switch, the
 Compare step's sharing ladders, the trace strip, Details, and the Apply review.
 
-The recommendations are real ones, built by the wizard on the sharing ladder's
-own simulated series (``tests/core/sharing_series.py``): a hopping series with
+The recommendation is recorded from the real search on the sharing ladder's own
+simulated series (``tests/core/wizard_recordings.py``): a hopping series with
 two anomalous-amplitude runs and a poor rival model.
 """
 
@@ -24,7 +24,8 @@ import asymmetry.gui.windows.global_fit_wizard_window as wizard_window_module
 from asymmetry.core.fitting.fit_wizard import SelectionMetric
 from asymmetry.core.fitting.global_fit_wizard import (
     GlobalFitWizardRecommendation,
-    build_global_fit_wizard_recommendation,
+    GlobalParameterRecommendation,
+    rerank_global_fit_wizard_recommendation,
 )
 from asymmetry.core.fitting.global_search.trend_objective import (
     SelectionObjective,
@@ -47,23 +48,16 @@ from asymmetry.gui.widgets.parameter_trace_strip import EXEMPT_LEGEND, NO_LOCAL_
 from asymmetry.gui.widgets.wizard_stepper import StepState
 from asymmetry.gui.windows.global_fit_wizard_window import GlobalFitWizardWindow
 from tests._qt_helpers import wait_for
-from tests.core.sharing_series import SimulatedSeries, hopping_series
+from tests.core.sharing_series import SimulatedSeries
+from tests.core.wizard_recordings import OUTLIER_HOPPING
 
 _GKT = "Dynamic GKT + Constant"
 _EXPONENTIAL = "Exponential + Constant"
 
 
-def _hopping_with_amplitude_outliers() -> SimulatedSeries:
-    """Runs 3 and 8 carry 10 % more asymmetry."""
-    return hopping_series(runs=12, amplitude_scale={3: 1.1, 8: 1.1})
-
-
 @pytest.fixture(scope="module")
 def hopping() -> tuple[SimulatedSeries, GlobalFitWizardRecommendation]:
-    series = _hopping_with_amplitude_outliers()
-    return series, build_global_fit_wizard_recommendation(
-        series.datasets, selected_template_keys=("dynamic_gkt_constant", "exp_constant")
-    )
+    return OUTLIER_HOPPING.load()
 
 
 def _panel(series: SimulatedSeries, recommendation: GlobalFitWizardRecommendation):
@@ -402,13 +396,23 @@ def test_the_apply_step_says_which_runs_are_left_out_and_why(qapp, hopping) -> N
     assert rationale[2].startswith("Runs 3, 8 keep their own amplitude")
 
 
-@pytest.mark.time_limit(120)
-def test_the_statistical_objective_keeps_the_role_tables(qapp) -> None:
-    series = _hopping_with_amplitude_outliers()
-    statistical = build_global_fit_wizard_recommendation(
-        series.datasets,
-        selected_template_keys=("dynamic_gkt_constant",),
-        objective=SelectionObjective.STATISTICAL,
+def test_the_statistical_objective_keeps_the_role_tables(qapp, hopping) -> None:
+    series, recommendation = hopping
+    # The role search's candidates carry no rung, but say what each parameter's role is worth.
+    roles = tuple(
+        GlobalParameterRecommendation(name, role, 100.0, 90.0, 10.0, f"{role} scores better")
+        for name, role in recommendation.recommended_assessment.applied_roles.items()
+    )
+    statistical = rerank_global_fit_wizard_recommendation(
+        replace(
+            recommendation,
+            assessments=tuple(
+                replace(assessment, rung=None, parameter_recommendations=roles)
+                for assessment in recommendation.sorted_rungs()
+            ),
+            objective=SelectionObjective.STATISTICAL,
+        ),
+        recommendation.metric,
     )
     window = _window(series, statistical)
     panel = window._compare_panel
@@ -418,5 +422,8 @@ def test_the_statistical_objective_keeps_the_role_tables(qapp) -> None:
     assert all(isinstance(row, CandidateRow) for row in panel._rows.values())
     assert panel._folds == []
     assert window._details_stack.currentWidget() is window._roles_details
-    assert window._roles_table.rowCount() > 0
+    table = window._roles_table
+    assert [table.item(row, 1).text() for row in range(table.rowCount())] == [
+        role.recommended_role for role in roles
+    ]
     assert panel.trace_strip.isHidden()

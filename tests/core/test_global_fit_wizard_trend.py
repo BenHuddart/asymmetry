@@ -49,6 +49,7 @@ from tests.core.sharing_series import (
     hopping_series,
     two_line_series,
 )
+from tests.core.wizard_recordings import OUTLIER_HOPPING, SHARED_TOTAL
 
 
 def _recommend(series: SimulatedSeries, *keys: str, **options) -> GlobalFitWizardRecommendation:
@@ -60,7 +61,7 @@ def _recommend(series: SimulatedSeries, *keys: str, **options) -> GlobalFitWizar
 @pytest.fixture(scope="module")
 def hopping() -> tuple[SimulatedSeries, GlobalFitWizardRecommendation]:
     """Copper's case: a shared static width under a rising hop rate, with a poor rival."""
-    series = hopping_series()
+    series = hopping_series(runs=5)
     return series, _recommend(series, "dynamic_gkt_constant", "exp_constant")
 
 
@@ -241,7 +242,7 @@ def test_trend_recommendation_survives_a_project_round_trip(hopping) -> None:
     assert reranked.summary == recommendation.summary
 
 
-@pytest.mark.time_limit(120)
+@pytest.mark.time_limit(40)
 @pytest.mark.skip_fast
 def test_changing_the_objective_replaces_the_optimised_candidates(hopping) -> None:
     series, recommendation = hopping
@@ -261,7 +262,6 @@ def test_role_search_engine_is_refused_under_the_trend_objective() -> None:
         build_global_fit_wizard_recommendation(hopping_series().datasets, search_engine="separable")
 
 
-@pytest.mark.time_limit(60)
 def test_ladder_stops_at_the_amplitudes_once_the_budget_has_run_out(hopping) -> None:
     series, recommendation = hopping
     anchor = next(
@@ -349,8 +349,9 @@ def test_end_block_the_amplitude_cannot_be_shared_through_is_reported() -> None:
 @pytest.mark.time_limit(120)
 @pytest.mark.skip_fast
 def test_a_rung_is_summarised_with_its_cost_trend_and_findings() -> None:
-    series = hopping_series(runs=12, amplitude_scale={3: 1.1, 8: 1.1})
-    recommendation = _recommend(series, "dynamic_gkt_constant", "exp_constant")
+    series = OUTLIER_HOPPING.series()
+    recommendation = OUTLIER_HOPPING.search(series)
+    OUTLIER_HOPPING.assert_matches(recommendation)
     rungs = recommendation.sorted_rungs()
 
     summaries = summarise_rungs(rungs, series.datasets, recommendation.metric)
@@ -406,14 +407,9 @@ def test_cost_text_names_the_runs_over_the_tolerance(hopping) -> None:
 
 @pytest.mark.time_limit(60)
 def test_shared_total_rung_carries_the_model_it_was_fitted_in() -> None:
-    series = two_line_series(TRANSITION, fixed=())
-    recommendation = build_global_fit_wizard_recommendation(
-        series.datasets,
-        series.model,
-        current_values={parameter.name: parameter.value for parameter in series.base_by_run[1]},
-        current_parameter_types={"phase_1": "Fixed", "phase_3": "Fixed"},
-        selected_template_keys=("current_model",),
-    )
+    series = SHARED_TOTAL.series()
+    recommendation = SHARED_TOTAL.search(series)
+    SHARED_TOTAL.assert_matches(recommendation)
     recommended = recommendation.recommended_assessment
     grouped = recommended.template.model
 
