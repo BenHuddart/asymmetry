@@ -81,6 +81,7 @@ def test_an_unresolved_survey_does_not_revive_the_files_tf_stamp() -> None:
     assert resolve_geometry(dataset, "LF", SurveyGeometry(None)) == ("LF", "user")
 
 
+@pytest.mark.time_limit(120)
 def test_unresolved_survey_clears_both_metadata_geometry_tokens(reduced_workdir: WorkDir) -> None:
     from dataclasses import replace
 
@@ -139,6 +140,7 @@ def test_an_unknown_component_is_rejected_naming_the_vocabulary(
 # -- screening --------------------------------------------------------------
 
 
+@pytest.mark.time_limit(60)
 def test_screen_run_recommends_a_relaxation_model_and_writes_a_usable_recipe(
     reduced_workdir: WorkDir,
 ) -> None:
@@ -197,6 +199,7 @@ def test_screen_run_recommends_a_relaxation_model_and_writes_a_usable_recipe(
     assert FitRecipe.from_dict(data["runner_up"]) == result.runner_up
 
 
+@pytest.mark.time_limit(60)
 def test_a_geometry_override_changes_the_geometry_source_and_the_resolved_scope(
     reduced_workdir: WorkDir,
 ) -> None:

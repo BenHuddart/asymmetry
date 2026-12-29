@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-pytest_plugins = ["tests._sharding", "tests._worker_diagnostics"]
+pytest_plugins = ["tests._sharding", "tests._time_limit", "tests._worker_diagnostics"]
 
 
 @pytest.fixture(scope="session")

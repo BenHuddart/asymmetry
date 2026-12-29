@@ -442,6 +442,7 @@ def test_short_or_degenerate_records_return_an_empty_analysis() -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize(
     "curve",
     [_flat, _exponential, _stretched_exponential, _static_gaussian_kubo_toyabe],

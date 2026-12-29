@@ -335,6 +335,7 @@ def test_reduce_without_plot_writes_no_plots_key_pngs(
 # -- wizard -------------------------------------------------------------
 
 
+@pytest.mark.time_limit(60)
 def test_wizard_plot_writes_data_and_the_recommended_curve(
     workflow_folder: Path, reduced_workdir: WorkDir, capsys
 ) -> None:

@@ -301,6 +301,7 @@ def test_batch_publication_remembers_launch_when_another_saved_series_opens(qapp
     assert published.shared_parameters()["Lambda"]["value"] == pytest.approx(0.6, rel=0.01)
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize(
     ("last_setpoint", "diagnostic"),
     [

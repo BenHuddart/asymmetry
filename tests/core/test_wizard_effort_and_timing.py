@@ -183,6 +183,7 @@ def test_pattern_matched_templates_are_never_pruned() -> None:
     assert expensive.key not in {template.key for template in skipped}
 
 
+@pytest.mark.time_limit(60)
 def test_effort_tier_trims_the_series_alphabet(monkeypatch: pytest.MonkeyPatch) -> None:
     """The tier now narrows the *alphabet* phase 1 produced, not a guessed portfolio.
 
@@ -410,6 +411,7 @@ def test_mixture_ladder_explores_rate_separation_not_just_overall_scale() -> Non
     assert max(ratios) / min(ratios) > 100.0
 
 
+@pytest.mark.time_limit(60)
 def test_refinement_records_convergence_quality_on_the_top_candidates() -> None:
     """Every refined candidate carries a measured verdict on its own convergence."""
     time = np.linspace(0.0, 8.0, 400)

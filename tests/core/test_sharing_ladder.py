@@ -92,6 +92,7 @@ def test_amplitude_lost_in_an_end_block_is_reported_and_only_the_background_is_s
     assert ladder.preselected is background
 
 
+@pytest.mark.time_limit(60)
 def test_shared_static_width_leaves_a_smooth_local_hop_rate() -> None:
     ladder = hopping_series().climb()
     width, hop_rate = ladder.rungs[-2:]
@@ -110,6 +111,7 @@ def test_shared_static_width_leaves_a_smooth_local_hop_rate() -> None:
     assert not hop_rate.trend.is_trend
 
 
+@pytest.mark.time_limit(60)
 def test_two_isolated_anomalous_runs_are_exempt_from_the_shared_amplitude() -> None:
     ladder = hopping_series(runs=14, sigma=0.09, amplitude_scale={4: 1.025, 10: 1.025}).climb()
     amplitude, width, hop_rate = ladder.rungs[2:]
@@ -146,6 +148,7 @@ def test_exemptions_always_leave_two_runs_to_share_the_amplitude(runs: int) -> N
     assert not amplitude.adequate
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.skip_fast
 @pytest.mark.parametrize("excess", [0.025, 0.04, 0.10, 0.30])
 def test_isolated_anomalous_runs_are_exempt_however_strong_the_anomaly(excess: float) -> None:
@@ -161,6 +164,7 @@ def test_isolated_anomalous_runs_are_exempt_however_strong_the_anomaly(excess: f
     assert amplitude.results_by_run[1].parameters["A_1"].value == pytest.approx(18.0, abs=0.1)
 
 
+@pytest.mark.time_limit(120)
 @pytest.mark.skip_fast
 def test_three_isolated_anomalous_runs_of_a_long_series_are_exempt() -> None:
     series = hopping_series(runs=38, sigma=0.09, amplitude_scale={5: 1.02, 17: 1.02, 30: 1.02})
@@ -189,6 +193,7 @@ def test_anomalous_runs_the_rung_below_cannot_place_are_found_by_their_cost() ->
     assert amplitude.adequate
 
 
+@pytest.mark.time_limit(120)
 @pytest.mark.skip_fast
 @pytest.mark.parametrize("reduction", [0.03, 0.35])
 @pytest.mark.parametrize("block", [(1, 2, 3, 4), (12, 13, 14)])
@@ -205,6 +210,7 @@ def test_end_block_with_less_amplitude_is_named_exactly(
     assert not amplitude.adequate
 
 
+@pytest.mark.time_limit(120)
 @pytest.mark.skip_fast
 @pytest.mark.parametrize("excess", [0.025, 0.10])
 def test_three_contiguous_interior_anomalous_runs_are_not_exempted(excess: float) -> None:
@@ -222,6 +228,7 @@ def test_three_contiguous_interior_anomalous_runs_are_not_exempted(excess: float
     assert ladder.preselected is width
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize(
     "amplitude_scale",
     [
@@ -413,6 +420,7 @@ def test_passes_that_disagree_are_named_on_the_rungs_that_keep_the_rate_local() 
     assert ladder.rungs[3].pass_disagreements == {}
 
 
+@pytest.mark.time_limit(60)
 def test_budget_ends_the_climb_before_a_further_parameter() -> None:
     series = hopping_series()
 
@@ -424,6 +432,7 @@ def test_budget_ends_the_climb_before_a_further_parameter() -> None:
     assert series.climb(further=1).rungs[-1].shared == ("A_bg", "A_1", "Delta")
 
 
+@pytest.mark.time_limit(60)
 def test_rung_that_does_not_converge_is_reported_and_the_ladder_goes_on_without_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

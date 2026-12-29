@@ -413,6 +413,7 @@ def test_unidentifiable_amplitude_functional_has_no_pseudoinverse_precision():
     assert np.isinf(_conditional_amplitude_standard_error(solution, acquisition, 1.0))
 
 
+@pytest.mark.time_limit(60)
 def test_strong_identifiable_phase_is_not_rejected_by_empty_guard_noise_energy():
     from asymmetry.core.fourier.phase_fit import _noise_power
 

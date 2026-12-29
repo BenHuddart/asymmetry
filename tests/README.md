@@ -77,6 +77,13 @@ the whole window to be tested, consider extracting the panel or controller first
 focused run. Above 5 s, first try fewer points, runs, seeds or windows that still fail
 on the defect. If the cost is real, say in the pull request what it buys.
 
+Pull-request CI fails a test whose body takes over 20 s, even if it passes. Hosted times for
+the same test often double between runs, so keep a new test well below that. If a
+cheaper version would miss the defect, add `@pytest.mark.time_limit(seconds)` at about
+twice the slowest hosted time. Lower or remove the marker when the test gets faster.
+Time spent in fixtures is not counted. Local and full-suite runs do not apply the limit;
+to try it, add `--time-limit=20` after `--`.
+
 | Marker | Use it when | Runs in |
 |---|---|---|
 | none | By default | fast (non-GUI, non-I/O), standard, full |

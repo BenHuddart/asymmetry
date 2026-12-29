@@ -375,6 +375,7 @@ def test_parser_and_validate_propagate_base(monkeypatch) -> None:
     assert observed == [{"base": "immutable", "ci": False, "snapshot": False}] * 2
 
 
+@pytest.mark.time_limit(60)
 def test_structural_orchestrator_runs_maintenance(monkeypatch) -> None:
     h = _load_harness()
     for name in vars(h):
@@ -460,6 +461,7 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
     assert "snapshot only" in result.stdout
 
 
+@pytest.mark.time_limit(120)
 @pytest.mark.skip_fast
 def test_current_repository_debt_matches_reviewed_baseline_without_mutation() -> None:
     root = Path(__file__).resolve().parents[2]

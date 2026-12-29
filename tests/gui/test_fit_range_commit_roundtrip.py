@@ -162,6 +162,7 @@ def test_range_guides_follow_the_visible_tab(win: MainWindow, qapp: QApplication
     assert win._plot_panel._fit_guide_window() == pytest.approx((0.10, 5.00))
 
 
+@pytest.mark.time_limit(60)
 def test_project_open_binds_single_to_the_saved_plot_range(qapp, tmp_path, monkeypatch):
     _, window, dataset = _load_unprofiled_run(tmp_path)
     run = dataset.run_number

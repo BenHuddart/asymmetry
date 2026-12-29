@@ -89,6 +89,7 @@ def forbid_optimizers(monkeypatch):
 
 
 # The revision is stored independently of the fit kind, so each value pairs with one kind.
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize(
     ("kind", "revision"),
     [("baseline", None), ("peaks", "pre-current"), ("rf", computation.COMPUTATION_REVISION)],
@@ -146,6 +147,7 @@ def test_reopen_does_not_refit_history(revision, kind, tmp_path, qapp, monkeypat
         reopened.close()
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize("kind", ["baseline", "peaks", "rf"])
 def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch):
     original = MainWindow()
@@ -198,6 +200,7 @@ def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch)
     restored.close()
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize("kind", ["baseline", "peaks", "rf"])
 def test_explicit_refit_appends_execution(kind, tmp_path, qapp, monkeypatch):
     original = MainWindow()
@@ -298,6 +301,7 @@ def test_detached_history_stays_detached_on_reopen(kind, tmp_path, qapp, monkeyp
     reopened.close()
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize(
     "choice", ["missing", "Open History Only", "Accept Replacement", "relocate"]
 )
