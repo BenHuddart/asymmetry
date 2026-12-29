@@ -10,7 +10,7 @@ from asymmetry.gui.panels.fit_panel import GlobalFitTab, SingleFitTab
 from asymmetry.gui.styles.metrics import char_width
 from asymmetry.gui.styles.typography import SIZE_NUMERIC
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def settle():

@@ -27,7 +27,7 @@ from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFit
 from tests._qt_helpers import wait_for
 
 glp = pytest.importorskip("gleplot")
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize("error", [0.0, 0.01])

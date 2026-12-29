@@ -41,11 +41,9 @@ def qapp() -> object:
 
     from asymmetry.gui.styles.fonts import register_bundled_fonts
     from asymmetry.gui.styles.palette import apply_bench_style
-    from asymmetry.gui.styles.stylesheet import render_bench_stylesheet
 
     apply_bench_style(app)
     register_bundled_fonts()
-    app.setStyleSheet(render_bench_stylesheet())
     return app
 
 
@@ -89,8 +87,22 @@ def _gui_state_gate(request: pytest.FixtureRequest) -> None:
     """Only gui-marked tests load Qt fixtures and window cleanup."""
     if request.node.get_closest_marker("gui") is not None:
         request.getfixturevalue("_isolated_gui_state")
+        if request.node.get_closest_marker("styled") is not None:
+            request.getfixturevalue("_bench_stylesheet")
         request.getfixturevalue("_bypass_unsaved_changes_prompt")
         request.getfixturevalue("_cleanup_qt_widgets")
+
+
+@pytest.fixture
+def _bench_stylesheet(qapp) -> None:
+    """Apply the application stylesheet; ``dispose_qt_widgets`` clears it afterwards.
+
+    Qt restyles a subtree each time it gains a parent, which triples the cost of
+    building a ``MainWindow``, so only ``styled`` tests pay for it.
+    """
+    from asymmetry.gui.styles.stylesheet import render_bench_stylesheet
+
+    qapp.setStyleSheet(render_bench_stylesheet())
 
 
 @pytest.fixture
@@ -101,7 +113,6 @@ def _isolated_gui_state(qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     from asymmetry.gui.utils import app_data, fit_times
 
     application_font = qapp.font()
-    application_stylesheet = qapp.styleSheet()
     QCoreApplication.setOrganizationName("Asymmetry")
     QCoreApplication.setApplicationName("Asymmetry")
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
@@ -112,7 +123,6 @@ def _isolated_gui_state(qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     yield
     fit_times.shared_fit_time_store.cache_clear()
     qapp.setFont(application_font)
-    qapp.setStyleSheet(application_stylesheet)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

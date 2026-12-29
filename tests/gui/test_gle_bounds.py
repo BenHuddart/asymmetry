@@ -24,7 +24,7 @@ from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFit
 from tests.gui._trend_panel import select_params
 
 glp = pytest.importorskip("gleplot")
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def _limits(script, axis):

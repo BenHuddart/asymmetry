@@ -421,7 +421,10 @@ external links and prohibition/test fixtures are not active local references.
 ## Test user-state isolation
 
 The root `qapp` fixture owns QApplication construction; structural checks reject
-local `qapp` fixtures and direct application construction elsewhere in tests.
+local `qapp` fixtures and direct application construction elsewhere in tests. GUI tests
+run without the application stylesheet unless marked `styled`. Structural checks
+reject an unmarked GUI test that reads layout or style, as described in
+`tests/README.md`.
 The root fixtures load Qt and run window cleanup only for tests marked `gui`.
 A core-only run imports no Qt through fixtures and can run without PySide6.
 GUI settings (including system fallbacks), app data, and cached fit times use

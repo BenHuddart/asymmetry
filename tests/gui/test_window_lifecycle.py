@@ -43,6 +43,7 @@ def test_window_lifecycle_survives_in_subprocess(mode: str) -> None:
     assert "Error calling Python override" not in output
 
 
+@pytest.mark.styled
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["main", "synthetic"])
 def test_lifecycle_probe(qapp, mode: str) -> None:

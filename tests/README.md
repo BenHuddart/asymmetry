@@ -86,6 +86,16 @@ include these tests. During related feature work, run affected tests directly
 with `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py`
 or add `::test_name` to target one check.
 
+## Stylesheet in GUI tests
+
+GUI tests use the application's palette and fonts but not its stylesheet, which
+triples the cost of building a `MainWindow`. Mark a test `styled` when it reads
+geometry, size hints, scroll positions, rendered pixels or stylesheets. The marker
+works on a test, a class or a module's `pytestmark`. `structural` rejects an unmarked
+test that makes such a call itself or through a helper in its own module. It cannot
+see helpers imported from other modules, so mark those tests yourself. Prefer
+per-test marks in files with many `MainWindow` tests.
+
 ## Optional external comparisons
 
 Set `ASYMMETRY_MUSRFIT_DATA` to musrfit example data to enable PSI file checks.

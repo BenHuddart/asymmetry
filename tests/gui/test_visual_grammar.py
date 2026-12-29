@@ -100,6 +100,7 @@ def test_segmented_container_owns_the_outer_border() -> None:
     assert "border-radius: 4px" in qss
 
 
+@pytest.mark.styled
 def test_domain_buttons_live_in_joined_cells(win: MainWindow) -> None:
     for btn in win._domain_buttons:
         ss = btn.styleSheet()
@@ -117,6 +118,7 @@ def test_primary_button_qss_is_accent_tinted() -> None:
     assert "QPushButton:disabled" in qss
 
 
+@pytest.mark.styled
 def test_panel_primary_actions_carry_the_treatment(win: MainWindow) -> None:
     assert tokens.ACCENT in win._fourier_panel._fft_btn.styleSheet()
     assert tokens.ACCENT in win._alc_fit_panel._build_btn.styleSheet()
@@ -224,6 +226,7 @@ def test_toolbar_cluster_captions_are_uppercase(win: MainWindow) -> None:
     assert "FREQUENCY DOMAIN" in texts
 
 
+@pytest.mark.styled
 def test_toolbar_captions_stay_with_controls_on_overflow(
     win: MainWindow, qapp: QApplication
 ) -> None:
@@ -248,6 +251,7 @@ def test_toolbar_captions_stay_with_controls_on_overflow(
                     )
 
 
+@pytest.mark.styled
 def test_browser_headers_match_handoff(win: MainWindow) -> None:
     """Plain upright units, no resting sort arrow, slimmer numeric columns."""
     browser = win._data_browser
@@ -259,6 +263,7 @@ def test_browser_headers_match_handoff(win: MainWindow) -> None:
     assert header.sectionSize(3) <= 60
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize("font_pixels", [None, 14])
 def test_bunch_fits_default_toolbar(
     win: MainWindow, qapp: QApplication, font_pixels: int | None

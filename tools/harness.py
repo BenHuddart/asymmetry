@@ -238,6 +238,8 @@ def _load_rule_module(name: str):
 _numeric_checks = _load_rule_module("harness_checks")
 _owned_probes = _load_rule_module("owned_probes")
 find_retired_doc_violations = _load_rule_module("harness_retired_docs").find_retired_doc_violations
+_test_markers = _load_rule_module("harness_test_markers")
+find_missing_gui_marker_violations = _test_markers.find_missing_gui_marker_violations
 _maintenance = _load_rule_module("harness_maintenance")
 find_maintenance_violations = _maintenance.find_maintenance_violations
 HarnessFailure = _numeric_checks.HarnessFailure
@@ -653,36 +655,6 @@ def find_test_placement_violations(tests_root: Path = TESTS_ROOT) -> list[Harnes
     return failures
 
 
-def find_missing_gui_marker_violations(tests_root: Path = TESTS_ROOT) -> list[HarnessFailure]:
-    """Require a GUI marker wherever a test requests the qapp fixture."""
-
-    failures: list[HarnessFailure] = []
-    func_pattern = re.compile(r"^def (test_\w+)\s*\(([^)]*)\)", re.MULTILINE)
-    module_qapp_fixture = re.compile(r'pytestmark\s*=.*usefixtures\(\s*["\']qapp["\']')
-    for path in sorted(tests_root.rglob("test_*.py")):
-        if not path.is_file() or "__pycache__" in path.parts:
-            continue
-        text = path.read_text(encoding="utf-8")
-        if re.search(r"pytest\.mark\.gui\b", text):
-            continue
-
-        offenders = [
-            match.group(1)
-            for match in func_pattern.finditer(text)
-            if re.search(r"(?:^|,)\s*qapp\b", match.group(2))
-        ]
-        if not offenders and module_qapp_fixture.search(text):
-            offenders = ["<module-level pytestmark>"]
-        if offenders:
-            message = (
-                f"{len(offenders)} test(s) request `qapp` (e.g. `{offenders[0]}`) without "
-                "`pytest.mark.gui`. Add a module marker or mark each Qt test with "
-                "`@pytest.mark.gui` so it runs with GUI isolation."
-            )
-            failures.append(HarnessFailure(path, 0, message))
-    return failures
-
-
 def _requirement_name(requirement: str) -> str:
     head = re.split(r"[<>=!~;@ \[]", requirement, maxsplit=1)[0]
     return head.strip().lower().replace("_", "-")
@@ -939,6 +911,7 @@ def run_structural_checks(
         *find_literal_pixel_geometry_violations(),
         *find_test_placement_violations(),
         *find_missing_gui_marker_violations(),
+        *_test_markers.find_unstyled_geometry_violations(),
         *find_user_location_violations(),
         *find_screenshot_reference_violations(),
     ]

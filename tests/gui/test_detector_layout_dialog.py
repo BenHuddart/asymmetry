@@ -78,6 +78,7 @@ class TestConstruction:
         dlg = DetectorLayoutDialog(layout, groups={})
         assert len(dlg._group_name_edits) == _MAX_GROUPS
 
+    @pytest.mark.styled
     @pytest.mark.parametrize("family", [None, "DejaVu Sans", "IBM Plex Mono"])
     @pytest.mark.parametrize("body_size", [None, 16])
     def test_group_controls_fit_the_styled_text(self, qapp, family, body_size):
@@ -703,6 +704,7 @@ class TestGroupButtonSizing:
     get a per-button ``setMinimumWidth`` derived from their own text.
     """
 
+    @pytest.mark.styled
     def test_flame_longitudinal_buttons_fit_their_text(self, qapp):
         from PySide6.QtGui import QFontMetrics
 
@@ -752,6 +754,7 @@ class TestGroupButtonSizing:
         for gid, btn in dlg._group_buttons.items():
             assert btn.toolTip() == btn.text()
 
+    @pytest.mark.styled
     def test_button_grows_to_fit_after_typing_a_long_name(self, qapp):
         layout = get_instrument_layout("FLAME")
         dlg = DetectorLayoutDialog(layout, groups={1: [1]})

@@ -20,7 +20,7 @@ from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import SECTION_HEADER_OBJECT_NAME
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 _STEERING_POINTS = [
     (1001 + idx, current, 6.0 + 3.0 * (current + 0.1) ** 2, 0.15)

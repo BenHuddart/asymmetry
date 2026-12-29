@@ -24,7 +24,7 @@ from asymmetry.gui.widgets.trend_legend_strip import (
     resolve_legend_color,
 )
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def _settle(app: QApplication, steps: int = 5) -> None:

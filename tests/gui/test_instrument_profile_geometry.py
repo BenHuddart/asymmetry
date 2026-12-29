@@ -9,7 +9,7 @@ from asymmetry.core.instruments.resolve import layout_from_profile
 from asymmetry.gui.widgets.detector_schematic import DetectorSchematicWidget
 from tests._instrument_profiles import synthetic_profile, synthetic_profiles
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize(

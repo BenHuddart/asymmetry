@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from asymmetry.gui.panels.fit.panel import _CurrentPageTabWidget
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def test_current_page_minimum_width_changes_reach_the_enclosing_layout(qapp) -> None:

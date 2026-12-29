@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import build_nav_button_qss, build_segmented_button_qss
@@ -154,6 +154,18 @@ class TestDomainButtonsOnMainWindow:
         checked_body = qss.split("QAbstractItemView::indicator:checked {")[1].split("}")[0]
         assert tokens.ACCENT in checked_body
         assert "checkmark.svg" in checked_body
+
+    def test_global_stylesheet_sizes_spinbox_arrow_controls(self, qapp) -> None:
+        """Global stylesheet should reserve larger, legible spinbox arrow controls."""
+        stylesheet = qapp.styleSheet()
+
+        assert "QAbstractSpinBox::up-button" in stylesheet
+        assert "QAbstractSpinBox::down-button" in stylesheet
+        assert "QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow" in stylesheet
+        assert "spin_up_arrow.svg" in stylesheet
+        assert "spin_down_arrow.svg" in stylesheet
+        assert "width: 16px;" in stylesheet
+        assert "height: 9px;" in stylesheet
 
 
 class TestSegmentedButtonDisabledState:

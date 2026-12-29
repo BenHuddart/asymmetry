@@ -3015,6 +3015,7 @@ class TestApodisationSuggestion:
 
         assert "No clear line to match" in mainwindow.statusBar().currentMessage()
 
+    @pytest.mark.styled
     def test_set_apodisation_suggestion_colors_field_and_clears_on_user_edit(
         self, mainwindow: MainWindow
     ) -> None:
@@ -3029,6 +3030,7 @@ class TestApodisationSuggestion:
 
 
 class TestMainWindowBasic:
+    @pytest.mark.styled
     def test_initialization(self, mainwindow: MainWindow) -> None:
         """Test mainwindow initializes correctly."""
         from asymmetry.gui.mainwindow import _INSPECTOR_DOCK_MIN_CHARS
@@ -3143,6 +3145,7 @@ class TestMainWindowBasic:
         assert "Reset layout" in labels
         assert "Plot display" in labels
 
+    @pytest.mark.styled
     def test_window_size(self, mainwindow: MainWindow) -> None:
         """Test window has reasonable size."""
         size = mainwindow.size()
@@ -3463,18 +3466,6 @@ class TestMainWindowBasic:
         assert not mainwindow.compact_mode
         assert not mainwindow._dock_fit.isHidden()
         assert mainwindow._fit_stack.currentWidget() is mainwindow._fit_panel
-
-    def test_global_stylesheet_sizes_spinbox_arrow_controls(self, qapp: QApplication) -> None:
-        """Global stylesheet should reserve larger, legible spinbox arrow controls."""
-        stylesheet = qapp.styleSheet()
-
-        assert "QAbstractSpinBox::up-button" in stylesheet
-        assert "QAbstractSpinBox::down-button" in stylesheet
-        assert "QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow" in stylesheet
-        assert "spin_up_arrow.svg" in stylesheet
-        assert "spin_down_arrow.svg" in stylesheet
-        assert "width: 16px;" in stylesheet
-        assert "height: 9px;" in stylesheet
 
     def test_on_fourier_shows_fourier_dock(self, mainwindow: MainWindow) -> None:
         """Fourier action should unhide the Fourier dock if it starts hidden."""

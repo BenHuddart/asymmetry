@@ -32,7 +32,7 @@ from asymmetry.gui.panels.model_fit_planning import (
 )
 from tests._qt_helpers import wait_for
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def _order_parameter_series() -> tuple[np.ndarray, np.ndarray, np.ndarray]:

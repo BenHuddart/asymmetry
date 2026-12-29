@@ -32,7 +32,7 @@ from asymmetry.gui.panels.data_browser import (
 )
 from asymmetry.gui.utils.phase_colors import EXCLUDED_PHASE_HATCH_COLOR, phase_color
 
-pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp")]
+pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp"), pytest.mark.styled]
 
 #: The six runs of the synthetic scan: three cold, two warm, one stub at the
 #: top end that the partition leaves out of every phase.

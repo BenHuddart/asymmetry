@@ -94,6 +94,7 @@ def _window(series: SimulatedSeries, recommendation) -> GlobalFitWizardWindow:
 # ── The Compare panel's ladders ─────────────────────────────────────────────
 
 
+@pytest.mark.styled
 def test_each_model_leads_with_one_rung_and_folds_the_rest(qapp, hopping) -> None:
     series, recommendation = hopping
     panel, rungs = _panel(series, recommendation)
@@ -115,6 +116,7 @@ def test_each_model_leads_with_one_rung_and_folds_the_rest(qapp, hopping) -> Non
     assert len(_shown(panel)) == 6
 
 
+@pytest.mark.styled
 def test_a_rung_row_shows_its_mark_cost_trend_and_findings(qapp, hopping) -> None:
     series, recommendation = hopping
     panel, rungs = _panel(series, recommendation)
@@ -141,6 +143,7 @@ def test_a_rung_row_shows_its_mark_cost_trend_and_findings(qapp, hopping) -> Non
     )
 
 
+@pytest.mark.styled
 def test_a_model_outside_the_band_is_listed_with_its_findings(qapp, hopping) -> None:
     series, recommendation = hopping
     panel, rungs = _panel(series, recommendation)
@@ -158,6 +161,7 @@ def test_a_model_outside_the_band_is_listed_with_its_findings(qapp, hopping) -> 
     )
 
 
+@pytest.mark.styled
 def test_a_rung_that_costs_too_much_says_so_and_can_still_be_picked(qapp, hopping) -> None:
     series, recommendation = hopping
     panel, rungs = _panel(series, recommendation)
@@ -185,6 +189,7 @@ def test_a_rung_that_costs_too_much_says_so_and_can_still_be_picked(qapp, hoppin
     assert panel.trace_strip.figure.axes[0].texts[0].get_text() == NO_LOCAL_PARAMETER
 
 
+@pytest.mark.styled
 def test_the_strip_traces_every_local_parameter_of_a_and_b(qapp, hopping) -> None:
     series, recommendation = hopping
     panel, rungs = _panel(series, recommendation)
@@ -224,6 +229,7 @@ def test_the_strip_traces_every_local_parameter_of_a_and_b(qapp, hopping) -> Non
     assert panel._trend is None
 
 
+@pytest.mark.styled
 def test_candidates_after_ladders_bring_the_ranked_view_back(qapp, hopping) -> None:
     series, recommendation = hopping
     panel, _rungs = _panel(series, recommendation)

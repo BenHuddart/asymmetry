@@ -412,6 +412,7 @@ def test_harness_production_entry_and_invalid_mode_before_capture(site):
         "owned_probes.py",
         "harness_maintenance.py",
         "harness_retired_docs.py",
+        "harness_test_markers.py",
         "docs_build.py",
     ):
         shutil.copyfile(ROOT / "tools" / name, tools / name)

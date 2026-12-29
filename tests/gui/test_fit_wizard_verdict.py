@@ -20,7 +20,7 @@ from asymmetry.gui.windows.fit_wizard_window import FitWizardWindow
 from tests._qt_helpers import wait_for
 from tests.gui.test_fit_wizard_window import _analysis_complete, _fake_recommendation
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize("reopened", [False, True], ids=["analysed", "reopened"])

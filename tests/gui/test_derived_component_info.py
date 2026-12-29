@@ -13,7 +13,7 @@ from asymmetry.gui.widgets.component_info_dialog import (
     show_component_info_dialog,
 )
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize("name,lines", [("RFResonanceMuP", 2), ("Arrhenius", 1)])
