@@ -30,11 +30,13 @@ sys.addaudithook(lambda event, args: event == "subprocess.Popen" and commands.ap
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows rejects this file name")
 def test_matplotlib_receives_the_fonts_macos_reports(tmp_path):
-    """Fonts outside the standard folders stay available, on any test platform."""
+    """Fonts outside the standard folders stay available, whatever their names."""
+    pytest.importorskip("matplotlib", minversion="3.9")  # Older releases never ask macOS.
     from asymmetry.gui.styles import fonts
 
-    extra = tmp_path / "Activated.ttf"
+    extra = tmp_path / "Activated \x01 é.ttf"
     extra.write_bytes(next(fonts._FONTS_DIR.glob("*.ttf")).read_bytes())
     _list_fonts(
         tmp_path,
@@ -84,12 +86,31 @@ assert "system_profiler" not in commands, commands
     )
 
 
-def test_bundled_fonts_cover_scientific_and_common_labels():
-    """Only rarer scripts depend on the fonts installed on the computer."""
-    from matplotlib import font_manager
-    from matplotlib.ft2font import FT2Font
+def test_plot_labels_use_only_the_bundled_font(tmp_path):
+    """Labels cover scientific text; scripts the bundled font lacks show as boxes."""
+    _list_fonts(
+        tmp_path,
+        """
+import warnings
+from asymmetry.gui.styles import fonts
 
-    path = font_manager.findfont("DejaVu Sans", fallback_to_default=False)
-    covered = FT2Font(path).get_charmap()
-    labels = "Asymmetry (%) λσΔχνγωΩµμ⁻¹²³⁰₀₁₂ÅÅ°±×·≤≥→∞√ Température Größe Время Việt שלום سلام"
-    assert not [char for char in labels if ord(char) not in covered]
+fonts.configure_plot_fonts()
+from matplotlib import font_manager
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
+
+assert font_manager.findfont(font_manager.FontProperties()).endswith("DejaVuSans.ttf")
+
+def missing(label):
+    figure = Figure()
+    figure.suptitle(label)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        FigureCanvasAgg(figure).draw()
+    return any("missing from font" in str(entry.message) for entry in caught)
+
+assert not missing("Asymmetry (%) λσΔχνγωΩµμ⁻¹²³⁰₀₁₂ÅÅ°±×·≤≥→∞√")
+assert not missing("Température Größe Время Việt שלום سلام $\\\\chi^2$")
+assert missing("日本")
+""",
+    )

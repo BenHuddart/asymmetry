@@ -52,10 +52,12 @@ continues. It also closes when the first project window opens. You can use
 the window while Asymmetry loads the fitting solvers in the background.
 
 The first launch after installation takes slightly longer because Asymmetry
-lists the available plot fonts. Later launches reuse that list. Plot labels use
-bundled fonts for Latin, Greek and Cyrillic letters, units, superscripts and
-mathematical text. Some other characters appear only if a font on the computer
-supplies them.
+lists the available plot fonts. Later launches reuse that list.
+
+Plot titles and axis labels use a bundled font. It covers Latin, Greek and
+Cyrillic letters, basic Hebrew and Arabic, units, superscripts and mathematical
+text. Characters outside it, such as Chinese, Japanese and Korean, appear as
+empty boxes.
 
 Launching Asymmetry again brings the existing window forward and restores it
 if minimised. With no project paths, the open project tabs and selected tab

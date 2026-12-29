@@ -59,7 +59,9 @@ def core_text_font_report() -> Iterator[None]:
     def answer(*args, **kwargs):
         if args != (_FONT_QUERY,):
             return run(*args, **kwargs)
-        return plistlib.dumps([{"_items": [{"path": path} for path in available_font_files()]}])
+        # A binary property list also holds file names that XML cannot.
+        report = [{"_items": [{"path": path} for path in available_font_files()]}]
+        return plistlib.dumps(report, fmt=plistlib.FMT_BINARY)
 
     subprocess.check_output = answer
     try:
