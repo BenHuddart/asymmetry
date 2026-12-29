@@ -1,0 +1,105 @@
+name: Nightly full suite
+
+# Runs the full tier on main each night until the latest commit has passed here.
+# One open issue records failures and later passes. A person closes it, because a pass
+# does not show that an intermittent failure is fixed.
+
+on:
+  schedule:
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-full-suite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Look for a commit that has not passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      pending: ${{ steps.compare.outputs.pending }}
+    steps:
+      - name: Compare with earlier nightly runs
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A commit is settled while its latest run on main passed. A run can also fail before
+          # its tests start or while reporting, and a failed lookup costs a run, not a check.
+          latest=""
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&head_sha=$GITHUB_SHA&status=completed" \
+              --jq '.workflow_runs | max_by(.updated_at) | .conclusion // empty') || latest=""
+          fi
+          if [ "$latest" = success ]; then pending=false; else pending=true; fi
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+
+  full-suite:
+    name: Full tier
+    needs: changes
+    if: needs.changes.outputs.pending == 'true'
+    uses: ./.github/workflows/full-suite.yml
+
+  report:
+    name: Record the result
+    needs: full-suite
+    # always(): GitHub ends a job that exceeds its time limit as cancelled.
+    if: ${{ always() && needs.full-suite.result != 'skipped' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.full-suite.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "main has moved on to $head, which the next nightly run tests."
+            exit 0
+          fi
+          title="Nightly full test suite fails on main"
+          issue=$(gh issue list --state open --author app/github-actions --limit 100 \
+            --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ "$RESULT" = success ]; then
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "The full suite passes on $GITHUB_SHA: $RUN_URL"
+            fi
+            exit 0
+          fi
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("Full tier")) | select(.conclusion != "success") | .id' || true)
+          tests=$(for job in $jobs; do gh api "repos/$GH_REPO/actions/jobs/$job/logs" || true; done \
+            | grep -aoE '(FAILED|ERROR) tests/.*' | sed 's/ - .*//; s/ *$//' | sort -u | head -50 || true)
+          {
+            echo "The full tier did not pass on $GITHUB_SHA: $RUN_URL"
+            echo
+            if [ -n "$tests" ]; then
+              echo "Failing tests (at most 50):"
+              echo
+              echo '```'
+              echo "$tests"
+              echo '```'
+            else
+              echo "No failing test was named in the logs. Look for a crash or a job that ran out of time."
+            fi
+          } > "$RUNNER_TEMP/report.md"
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --title "$title" --label bug --body-file "$RUNNER_TEMP/report.md"
+          fi
