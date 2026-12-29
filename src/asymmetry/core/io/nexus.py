@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -30,11 +31,6 @@ from asymmetry.core.io.physical_units import nexus_physical_unit, nexus_quantity
 from asymmetry.core.io.quick_asymmetry import quick_asymmetry
 from asymmetry.core.io.run_preparation import ReplayState, prepare_loaded_run
 from asymmetry.core.transform.corrections import reference_observation_metadata
-
-try:  # optional dependency
-    import h5py  # type: ignore[import-untyped]
-except ImportError:  # pragma: no cover - exercised when h5py is not installed
-    h5py = None
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +201,7 @@ class NexusLoader(BaseLoader):
             handle = open_hdf4(str(path))  # raises ImportError if pyhdf absent
             result = self._reduce_handle(handle, str(path), replay=replay)
         else:
-            self._require_h5py()
+            h5py = self._require_h5py()
             with h5py.File(path, "r") as handle:
                 result = self._reduce_handle(handle, str(path), replay=replay)
 
@@ -226,13 +222,16 @@ class NexusLoader(BaseLoader):
             return self._load_v1(handle, entry, source_file, replay=replay)
         return self._load_v2(handle, entry, source_file, replay=replay)
 
-    def _require_h5py(self) -> None:
-        """Ensure ``h5py`` is available before trying to read HDF5 content."""
-        if h5py is None:
+    def _require_h5py(self) -> ModuleType:
+        """Import the optional ``h5py`` when an HDF5 file is first read."""
+        try:
+            import h5py  # type: ignore[import-untyped]
+        except ImportError:
             raise ImportError(
                 "h5py is required for NeXus support. Install with "
                 "'pip install h5py' or 'pip install asymmetry[hdf5]'."
-            )
+            ) from None
+        return h5py
 
     def _detect_layout(self, handle: Any) -> tuple[str, str]:
         """Detect whether a file is V1 or V2 and return the selected entry name."""

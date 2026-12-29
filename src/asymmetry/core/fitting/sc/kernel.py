@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import expit, roots_legendre
 
 if TYPE_CHECKING:
     from scipy.interpolate import CubicHermiteSpline
@@ -57,6 +56,8 @@ def thermal_integral(
     The fixed trapezoid is exponentially convergent; I(0) = -1/2 follows without
     a zero-gap branch. Scalar, empty, and N-dimensional shapes are preserved.
     """
+    from scipy.special import expit
+
     d = np.asarray(gap_over_temperature, dtype=float)
     occupation = expit(-np.hypot(d[..., None], _THERMAL_NODES))
     integrand = occupation * (1.0 - occupation)
@@ -71,6 +72,7 @@ def thermal_integral(
 def _thermal_spline() -> CubicHermiteSpline:
     """Hermite table of I(d), with the derivative integrated analytically."""
     from scipy.interpolate import CubicHermiteSpline
+    from scipy.special import expit
 
     d = np.linspace(0, 80, 16001)
     energy = np.hypot(d[:, None], _THERMAL_NODES)
@@ -98,6 +100,8 @@ _MIN_REDUCED_TEMPERATURE = 0.005
 @lru_cache(maxsize=32)
 def _polar_grid(n: int, mirror: bool) -> tuple[ArrayLikeFloat, ArrayLikeFloat]:
     """Normalised cos(theta) quadrature, reduced to one hemisphere when symmetric."""
+    from scipy.special import roots_legendre
+
     u, weights = roots_legendre(n)
     if mirror:
         u = (u + 1) / 2

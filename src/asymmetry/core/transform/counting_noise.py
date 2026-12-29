@@ -10,9 +10,10 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.sparse import csr_matrix, diags
 
 if TYPE_CHECKING:
+    from scipy.sparse import csr_matrix
+
     from asymmetry.core.data.dataset import Histogram, Run
     from asymmetry.core.transform.corrections import BackgroundReference
 
@@ -60,6 +61,8 @@ class CountingNoise:
         )
 
     def scale(self, coefficients) -> CountingNoise:
+        from scipy.sparse import diags
+
         return self.transform(diags(coefficients, format="csr"))
 
     def subtract_estimate(self, influence: np.ndarray) -> CountingNoise:
@@ -80,6 +83,8 @@ class CountingNoise:
     def covariance(self, other: CountingNoise) -> np.ndarray:
         """Same-output-bin covariance from retained source responses."""
         if self.terms[0].direct.shape[0] == other.terms[0].direct.shape[0] == 1:
+            from scipy.sparse import csr_matrix
+
             common = {t.observation for t in self.terms} & {t.observation for t in other.terms}
             left = self._scalar_responses(common)
             right = left if other is self else other._scalar_responses(common)
@@ -184,6 +189,8 @@ def _sum_influences(influences):
 
 def bin_matrix(edges, length, *, mean=False):
     """Linear sum/mean of complete selected intervals; no time-by-time matrix."""
+    from scipy.sparse import csr_matrix
+
     lengths = np.diff(edges)
     rows = np.repeat(np.arange(len(lengths)), lengths)
     columns = np.arange(edges[0], edges[-1])

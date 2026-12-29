@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import expit
 
 
 def fermi_step(x: NDArray, A1: float, A2: float, Tc: float, dT: float) -> NDArray[np.float64]:
@@ -21,6 +20,8 @@ def fermi_step(x: NDArray, A1: float, A2: float, Tc: float, dT: float) -> NDArra
     ``exp``. ``dT`` is kept strictly positive by its parameter floor (see
     ``PARAM_INFO_REGISTRY["dT"]``).
     """
+    from scipy.special import expit
+
     tt = np.asarray(x, dtype=float)
     return A2 + (A1 - A2) * expit((Tc - tt) / dT)
 

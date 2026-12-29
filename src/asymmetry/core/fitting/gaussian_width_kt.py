@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import spherical_jn
 
 from asymmetry.core.fitting.strong_collision import EvaluationWorkLimitError
 
@@ -22,6 +21,8 @@ def _gaussian_width_intervals(
     M2 and M4 average X²exp(-X²s²/2) and X⁴exp(-X²s²/2). The entire factors
     j1(x)/x and sinc(x) avoid inverse-field cancellation in the Hayano derivative.
     """
+    from scipy.special import spherical_jn
+
     coordinate = lower[:, None] + np.asarray(length)[..., None] * (_GAUSS_NODES + 1) / 2
     s = width_scale * coordinate
     phase = phase_scale * coordinate

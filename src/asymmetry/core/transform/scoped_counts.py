@@ -7,7 +7,6 @@ import warnings
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import csr_matrix
 
 from asymmetry.core.data.dataset import Histogram
 from asymmetry.core.transform.corrections import (
@@ -195,6 +194,8 @@ class ScopedCounts:
         for index in indices:
             hist = self.histograms[index]
             if hist.counting_observation is not None:
+                from scipy.sparse import csr_matrix
+
                 start = -offsets[index]
                 local = np.arange(alignment.length)
                 raw = local + start

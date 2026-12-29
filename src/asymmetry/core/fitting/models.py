@@ -28,7 +28,6 @@ from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import erfcx, j0, sici
 
 from asymmetry.core.fitting.gaussian_width_kt import gaussian_width_polarisation
 from asymmetry.core.fitting.lorentzian_kt import lorentzian_zf_polarisation
@@ -567,6 +566,8 @@ def _lorentzian_lf_lineshape_reference(
         f1_lo, f3_lo = _f1_f3(wlo)
         i1 = f1_hi - f1_lo
         i3 = f3_hi - f3_lo
+        from scipy.special import sici
+
         _, ci_hi = sici(whi * tp)
         _, ci_lo = sici(np.clip(wlo * tp, 1e-300, None))
         c_term = np.where(near[:, None], 0.0, (c[:, None] ** 2 / (4.0 * w0**2)) * (ci_hi - ci_lo))
@@ -665,6 +666,8 @@ def risch_kehr(t: NDArray, Gamma: float) -> NDArray:
     ----------
     R\. Risch and K. W. Kehr, Phys. Rev. B 46, 5246 (1992).
     """
+    from scipy.special import erfcx
+
     gt = np.abs(float(Gamma)) * np.abs(np.asarray(t, dtype=float))
     return np.asarray(erfcx(np.sqrt(gt)), dtype=float)
 
@@ -680,6 +683,8 @@ def bessel_oscillation(t: NDArray, frequency: float, phase: float = 0.0) -> NDAr
     field-distribution edge is parameterised as a frequency
     ``f = gamma_mu B_1 / 2 pi`` in MHz.
     """
+    from scipy.special import j0
+
     t = np.asarray(t, dtype=float)
     return np.asarray(j0(2.0 * np.pi * float(frequency) * t + float(phase)), dtype=float)
 

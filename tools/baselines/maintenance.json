@@ -633,7 +633,7 @@
     "src/asymmetry/core/fitting/parameter_models.py": 4326,
     "src/asymmetry/core/fitting/peak_detection.py": 1931,
     "src/asymmetry/core/fourier/fft.py": 1138,
-    "src/asymmetry/core/io/nexus.py": 1223,
+    "src/asymmetry/core/io/nexus.py": 1222,
     "src/asymmetry/core/io/psi.py": 1464,
     "src/asymmetry/core/io/root.py": 1012,
     "src/asymmetry/core/maxent/engine.py": 2255,
