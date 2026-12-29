@@ -85,24 +85,9 @@ class WizardStageProgress:
 
 @dataclass
 class StageTimings:
-    """Accumulating wall-clock/CPU record for one wizard run."""
+    """Accumulating per-stage timing records for one wizard run."""
 
-    started_wall: float = field(default_factory=time.monotonic)
-    started_cpu: float = 0.0
     stages: list[dict[str, object]] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        self.started_cpu = _cpu_seconds()
-
-    def as_block(self) -> dict[str, object]:
-        elapsed = max(time.monotonic() - self.started_wall, 0.0)
-        cpu = max(_cpu_seconds() - self.started_cpu, 0.0)
-        return {
-            "elapsed_seconds": elapsed,
-            "cpu_seconds": cpu,
-            "cpu_cores": (cpu / elapsed) if elapsed > 0.0 else 0.0,
-            "stages": list(self.stages),
-        }
 
 
 def _cpu_seconds() -> float:

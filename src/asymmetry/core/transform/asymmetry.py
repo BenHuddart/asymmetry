@@ -31,9 +31,7 @@ from numpy.typing import NDArray
 
 from asymmetry.core.transform.corrections import CorrectionUnavailableError
 from asymmetry.core.transform.fb_counts import (
-    BinWindow,
     GroupCounts,
-    count_timing,
     good_window,
     linear_combination_variance,
     validated_count_arrays,
@@ -189,50 +187,6 @@ def ratio_with_count_errors(forward, backward, forward_error, backward_error, al
     validity = RatioValidity.from_ratio(safe & np.isfinite(asym), err)
     err[~safe | (err == 0.0)] = 1.0
     return asym, err, validity
-
-
-def slice_to_good_window(
-    asymmetry: NDArray[np.float64],
-    error: NDArray[np.float64],
-    window: BinWindow,
-    *,
-    common_t0: int,
-    bin_width: float,
-    t0_time_us: float | None = None,
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Slice reduced arrays to a validated inclusive aligned-bin window.
-
-    Bin ``k`` is stamped at its centre relative to exact ``t0``,
-    ``(k + 0.5)·w − t0``. The bin-centre default preserves the integer-bin axis
-    exactly.
-
-    Parameters
-    ----------
-    asymmetry, error : numpy.ndarray
-        1D float64 arrays of shape ``(N,)`` (fraction or percent; preserved).
-    window : BinWindow
-        Inclusive aligned-bin slice ``[first, last]``.
-    common_t0 : int
-        0-based aligned ``t0`` bin index.
-    bin_width : float
-        Time-bin width ``w`` in μs.
-    t0_time_us : float or None, optional
-        Optional sub-bin ``t0`` time in μs relative to the aligned start.
-
-    Returns
-    -------
-    time : numpy.ndarray
-        1D float64 array of shape ``(M,)`` with bin-centre times in μs.
-    asymmetry_out : numpy.ndarray
-        1D float64 array of shape ``(M,)`` sliced to ``window``.
-    error_out : numpy.ndarray
-        1D float64 array of shape ``(M,)`` sliced to ``window``.
-    """
-    width, t0 = count_timing(bin_width, common_t0, t0_time_us)
-    residual = (common_t0 + 0.5) * width - t0
-    selected = asymmetry[window.slice]
-    time = (np.arange(selected.size, dtype=float) + window.first - common_t0) * width + residual
-    return time, selected, error[window.slice]
 
 
 def estimate_alpha(

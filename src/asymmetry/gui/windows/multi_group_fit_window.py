@@ -460,8 +460,7 @@ class MultiGroupFitWindow(QWidget):
     def prune_grouped_single_state(self, run_numbers) -> None:
         """Forget stored grouped Single forms for *run_numbers* (removed / refit).
 
-        Mirrors ``FitPanel.clear_fits_for_runs`` so a removed or re-loaded run
-        does not resurrect a stale function.
+        A removed or re-loaded run must not resurrect a stale function.
         """
         for raw in run_numbers:
             try:

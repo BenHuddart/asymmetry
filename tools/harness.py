@@ -195,12 +195,10 @@ SANCTIONED_TEST_SUBPACKAGES = frozenset(
         "integration",
         "negmu",
         "docs",
-        "porting",
     }
 )
 REQUIRED_KNOWLEDGE_FILES = (
     "AGENTS.md",
-    "CLAUDE.md",
     "README.md",
     "CONTRIBUTING.md",
     "RELEASING.md",
@@ -215,7 +213,6 @@ REQUIRED_KNOWLEDGE_FILES = (
     ".github/PULL_REQUEST_TEMPLATE.md",
     ".github/ISSUE_TEMPLATE/implementation.yml",
     ".github/ISSUE_TEMPLATE/instrument-review.yml",
-    ".github/copilot-instructions.md",
 )
 # AGENTS.md costs context in every session of every agent, so it stays a short map:
 # a rule that does not fit replaces another, or becomes a check here.
@@ -791,7 +788,7 @@ def find_knowledge_base_violations(root: Path = ROOT) -> list[HarnessFailure]:
 def find_agent_guide_violations(
     root: Path = ROOT, max_lines: int = AGENTS_MD_MAX_LINES
 ) -> list[HarnessFailure]:
-    """Return failures when AGENTS.md outgrows its cap or CLAUDE.md stops importing it."""
+    """Return failures when AGENTS.md outgrows its cap."""
 
     failures: list[HarnessFailure] = []
     agents_md = root / "AGENTS.md"
@@ -806,17 +803,6 @@ def find_agent_guide_violations(
                     "tools/harness.py). Merge or replace a rule, move detail to the linked "
                     "docs, or turn the rule into a check here."
                 ),
-            )
-        )
-    claude_md = root / "CLAUDE.md"
-    unfenced = re.sub(r"^```.*?^```", "", claude_md.read_text(encoding="utf-8"), flags=re.M | re.S)
-    if not re.search(r"^@AGENTS\.md\s*$", unfenced, flags=re.M):
-        failures.append(
-            HarnessFailure(
-                claude_md,
-                0,
-                "CLAUDE.md must import AGENTS.md (`@AGENTS.md` alone on a line, outside a code "
-                "block), or Claude Code loses the guide.",
             )
         )
     return failures

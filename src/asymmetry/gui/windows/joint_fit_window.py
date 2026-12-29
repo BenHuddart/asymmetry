@@ -440,19 +440,6 @@ class JointFitWindow(QMainWindow):
         """The id of the joint fit on show, or ``None`` for an unrecorded one."""
         return self._joint_id
 
-    def note_recorded(self, joint_id: str) -> None:
-        """Adopt the record this run created or updated (the host mints the id).
-
-        The window launches a run knowing only whether it is *re-running* a
-        record (``joint_id`` on the launch) — a first run has no id until the
-        host allocates one. Taking it back here is what makes the next run an
-        update rather than a second record, and what lets the submenu tick the
-        entry that is on show.
-        """
-        self._joint_id = str(joint_id)
-        self.set_stale(False)
-        self._update_delete_enabled()
-
     def forget_joint_fit(self) -> None:
         """Detach from a record that no longer exists; the table stays editable.
 

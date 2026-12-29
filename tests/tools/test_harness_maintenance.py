@@ -439,7 +439,6 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
     )
     baseline(tmp_path)
     write(tmp_path, "AGENTS.md", "")
-    write(tmp_path, "CLAUDE.md", "@AGENTS.md\n")
     write(tmp_path, "src/asymmetry/resources/skills/asymmetry-analysis/SKILL.md", "")
     write(tmp_path, "src/oversized.py", "# line\n" * 1000)
     write(tmp_path, "src/owned.py", PROBE)

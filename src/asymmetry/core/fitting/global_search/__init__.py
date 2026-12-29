@@ -5,7 +5,6 @@ from asymmetry.core.fitting.global_search.adapters import (
     compile_legacy_structure,
     compile_structure_to_legacy_roles,
 )
-from asymmetry.core.fitting.global_search.exact import ExactCandidateFit, ExactStructureFitter
 from asymmetry.core.fitting.global_search.homogeneity import (
     ParameterHomogeneity,
     chi2_sf,
@@ -58,8 +57,6 @@ __all__ = [
     "CollapseResult",
     "ComponentSpec",
     "DiscreteCandidate",
-    "ExactCandidateFit",
-    "ExactStructureFitter",
     "GlobalSearchConfig",
     "GlobalSearchOrchestrator",
     "ModelScore",

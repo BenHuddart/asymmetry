@@ -120,7 +120,6 @@ from asymmetry.core.fourier import (
     config_differences,
     estimate_fft_phase,
     fft_complex_asymmetry,
-    fourier_display_ylabel,
     fourier_grouping_digest,
     fourier_mode_uses_phase_correction,
     suggest_matched_apodisation,
@@ -609,17 +608,6 @@ def _mapped_instrument_identity(run: Run | None) -> tuple[str, str] | None:
     if selection is None or layout_key_for_selection(selection, len(run.histograms)) is None:
         return None
     return selection.identity
-
-
-def _period_histograms_key(period_histograms: object) -> tuple:
-    """Summarise held periods without materialising their count arrays.
-
-    Period remapping replaces the Run, whose identity also keys this summary.
-    """
-    if not isinstance(period_histograms, (list, tuple)):
-        return ()
-    shape = tuple(len(p) if isinstance(p, (list, tuple)) else -1 for p in period_histograms)
-    return (len(period_histograms),) + shape
 
 
 def _run_number_gap_ranges(run_numbers: Iterable[int]) -> list[tuple[int, int]]:
@@ -1364,10 +1352,6 @@ class MainWindow(QMainWindow):
 
         self._sync_saved_view_toolbar("fb_asymmetry")
 
-    def _setup_toolbar(self) -> None:
-        """Backward-compatible wrapper for older tests/tools."""
-        self._create_toolbars()
-
     def _sync_saved_view_toolbar(self, view: str) -> None:
         self._view_mode_buttons[self._active_view_mode_index].setChecked(True)
         for button in self._view_mode_buttons:
@@ -1999,10 +1983,6 @@ class MainWindow(QMainWindow):
         self._refresh_time_view_selector()
         self._refresh_vector_axis_selector()
         self._update_fit_block_state()
-
-    def _setup_panels(self) -> None:
-        """Backward-compatible wrapper for older tests/tools."""
-        self._create_docks()
 
     def _show_panel(self, panel_key: str) -> None:
         """Show a panel in the standard dock layout.
@@ -5553,48 +5533,6 @@ class MainWindow(QMainWindow):
         if cancel_check is not None:
             cancel_check()
         return phases
-
-    def _fourier_display_ylabel(self, display: str) -> str:
-        """Return a display-specific y-axis label for FFT plots.
-
-        Delegates to the single core label map so the GUI and the recipe-computed
-        spectrum metadata never drift (covers Real+Imag and Burg too).
-        """
-        return fourier_display_ylabel(display)
-
-    def _build_fourier_value_dataset(
-        self,
-        source_dataset: MuonDataset,
-        freqs: np.ndarray,
-        values: np.ndarray,
-        *,
-        display: str,
-        run_label: str,
-        error: np.ndarray | None = None,
-    ) -> MuonDataset:
-        """Convert one real-valued Fourier display channel into a plottable dataset."""
-        metadata = dict(source_dataset.metadata)
-        metadata.update(
-            {
-                "run_number": source_dataset.run_number,
-                "run_label": str(run_label),
-                "plot_domain": "frequency",
-                "x_label": "Frequency (MHz)",
-                "y_label": self._fourier_display_ylabel(display),
-                "fourier_display": str(display),
-            }
-        )
-        return MuonDataset(
-            time=np.asarray(freqs, dtype=float),
-            asymmetry=np.asarray(values, dtype=float),
-            error=(
-                np.asarray(error, dtype=float)
-                if error is not None
-                else np.zeros_like(values, dtype=float)
-            ),
-            metadata=metadata,
-            run=None,
-        )
 
     def _store_frequency_spectra_for_run(
         self,
@@ -11329,18 +11267,6 @@ class MainWindow(QMainWindow):
             return []
         fitted = {int(r) for r in (fitted_runs or [])}
         return sorted(int(r) for r in group.member_run_numbers if int(r) not in fitted)
-
-    def _data_group_name_for_runs(self, runs) -> str | None:
-        """Data-group name shared by every run, or ``None``.
-
-        Returns the name when all ``runs`` belong to one data group, so the
-        series can be named after the group (e.g. "T = 150 K") rather than the
-        model formula + run span.
-        """
-        group_id = self._common_group_id_for_runs(runs)
-        if group_id is None:
-            return None
-        return self._data_group_name(group_id)
 
     def _is_auto_group(self, group_id: str | None) -> bool:
         """Return ``True`` when *group_id* names a machine-minted auto-group (D3)."""

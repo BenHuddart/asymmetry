@@ -403,10 +403,6 @@ class ScopePanel(QWidget):
             self._tint_item(item, run_number)
             return
 
-    def override_dirty_run_numbers(self) -> set[int]:
-        """Run numbers whose override draft has uncommitted edits this session."""
-        return {rn for rn in self._override_dirty if self._released.get(rn, False)}
-
     def released_run_numbers(self) -> set[int]:
         """Run numbers currently marked as released (per-run override)."""
         return {rn for rn, released in self._released.items() if released}

@@ -3197,10 +3197,6 @@ class DataBrowserPanel(QWidget):
         """Return run numbers currently belonging to *group_id*."""
         return self._group_members(group_id)
 
-    def get_all_group_ids(self) -> list[str]:
-        """Return every current group id, from the canonical registry (D6)."""
-        return list(self._project_model.data_groups)
-
     def get_dataset(self, run_number: int) -> MuonDataset | None:
         return self._datasets.get(run_number)
 

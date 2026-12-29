@@ -73,14 +73,6 @@ def autosave_interval_minutes(settings: QSettings | None = None) -> int:
     return max(value, 0)
 
 
-def set_autosave_interval_minutes(value: int, settings: QSettings | None = None) -> int:
-    """Persist *value* (clamped to >= 0) and return the stored figure."""
-    settings = settings or QSettings()
-    clamped = max(int(value), 0)
-    settings.setValue(AUTOSAVE_INTERVAL_SETTINGS_KEY, clamped)
-    return clamped
-
-
 def _clamp_confidence(value: float) -> float:
     """Clamp to [0.5, 0.999]; non-finite input (NaN/inf, e.g. a corrupt stored
     string like ``"nan"``) falls back to the default rather than propagating —

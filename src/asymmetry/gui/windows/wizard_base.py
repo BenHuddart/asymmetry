@@ -208,9 +208,6 @@ class WizardWindowBase(QMainWindow):
     def _on_progress(self, current: int, total: int, message: str) -> None:
         self._progress_label.setText(message)
 
-    def _should_serve_cache(self) -> bool:
-        return False
-
     def _update_action_enablement(self, busy: bool) -> None:
         pass
 
@@ -334,9 +331,6 @@ class WizardWindowBase(QMainWindow):
 
     def current_log_text(self) -> str:
         return self._cached_log_text
-
-    def _store_cached_signature(self, signature: object) -> None:
-        self._cached_signature = copy.deepcopy(signature) if isinstance(signature, dict) else None
 
     def _cancel_current_analysis(self) -> None:
         if self._current_worker is not None:
