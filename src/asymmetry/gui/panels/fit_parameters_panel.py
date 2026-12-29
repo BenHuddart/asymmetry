@@ -2386,10 +2386,6 @@ class FitParametersPanel(QWidget):
 
         return sorted(found.items(), key=_order)
 
-    def _oscillation_component_names(self, rows: list[_FitRow]) -> list[str]:
-        """Just the component parameter names (see :meth:`_oscillation_components`)."""
-        return [name for name, _kind in self._oscillation_components(rows)]
-
     def _knight_shift_subscript(self, component_name: str) -> str:
         """1-based component ordinal for a component name (for the K symbol)."""
         _, index = split_parameter_name(component_name)
@@ -3768,10 +3764,6 @@ class FitParametersPanel(QWidget):
     def knight_shift_config(self) -> KnightShiftConfig:
         """Return a copy of the active Knight-shift configuration."""
         return KnightShiftConfig.from_dict(self._knight_shift_config.to_dict())
-
-    def available_oscillation_components(self) -> list[str]:
-        """Frequency parameter names available to convert, in component order."""
-        return self._oscillation_component_names(self._rows)
 
     def knight_shift_crossings(self) -> list[object]:
         """Crossing events flagged on the active series (for annotation/reporting)."""

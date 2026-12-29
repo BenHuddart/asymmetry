@@ -3769,20 +3769,6 @@ def deserialize_fit_wizard_recommendation(
     return recommendation
 
 
-def candidate_template_keys(
-    templates: tuple[CandidateTemplate, ...] | list[CandidateTemplate],
-) -> tuple[str, ...]:
-    """Return the ordered template-key sequence for one candidate portfolio."""
-    return tuple(template.key for template in templates)
-
-
-def recommendation_template_keys(
-    recommendation: FitWizardRecommendation,
-) -> tuple[str, ...]:
-    """Return the ordered template-key sequence embedded in one recommendation."""
-    return candidate_template_keys(recommendation.templates)
-
-
 def single_fit_build_signature(
     scope: WizardScope | None,
     user_frequencies_mhz: Sequence[float] | None = None,

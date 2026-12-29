@@ -1221,14 +1221,3 @@ class NexusLoader(BaseLoader):
             return float(value)
         except (TypeError, ValueError):
             return default
-
-    def _safe_attr_int(self, dataset: Any, attr_name: str, default: int) -> int:
-        """Read an integer attribute from a dataset with robust conversion."""
-        if dataset is None:
-            return int(default)
-        attrs = getattr(dataset, "attrs", {})
-        raw = attrs.get(attr_name)
-        converted = self._safe_int(raw)
-        if converted is None:
-            return int(default)
-        return int(converted)

@@ -19,7 +19,7 @@ def test_repository_uses_the_count_boundary() -> None:
         ("n = min(len(hist.counts) + offset for hist, offset in selected)", False),
         ("n = min(window.last, f.size - 1)", False),
         ('window = grouping.get("first_good_bin"); binned_fb_asymmetry(counts)', True),
-        ('window = grouping.get("last_good_bin"); slice_to_good_window(a, e, window)', True),
+        ('window = grouping.get("last_good_bin"); binned_fb_asymmetry(counts)', True),
         ('window = grouping.get("first_good_bin")', False),
         ("binned_fb_asymmetry(counts, binning=spec, alpha=alpha)", False),
         ("effective_group_indices(grouping, 1)", True),

@@ -301,15 +301,6 @@ def make_formula_box() -> tuple[FormulaBox, QLabel]:
 # ── Table header font ─────────────────────────────────────────────────────────
 
 
-def apply_param_table_header_font(table: QTableWidget) -> None:
-    """Apply the BENCH column-header font to a table's horizontal header.
-
-    Separated from apply_param_table_style so callers that handle row colours
-    themselves can still pick up the canonical header font.
-    """
-    table.horizontalHeader().setFont(header_font())
-
-
 def widest_button_width(button: QPushButton, *labels: str) -> int:
     """Return the widest ``sizeHint().width()`` ``button`` would need for ``labels``.
 

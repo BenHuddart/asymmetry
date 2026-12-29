@@ -212,7 +212,7 @@ is used as the CI base. The gate itself does no network operations.
 
 Structural checks reject `min` calls that truncate multiple array lengths in
 `core/transform`. Detector alignment computes its terminal crop explicitly.
-Functions consuming `binned_fb_asymmetry` or `slice_to_good_window` read the
+Functions consuming `binned_fb_asymmetry` read the
 validated `BinWindow` rather than parsing window keys from grouping again.
 Effective membership calls also supply the acquired histogram count so unknown
 exclusions cannot bypass validation. All three violation counts are zero;

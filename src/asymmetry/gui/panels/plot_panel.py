@@ -1310,15 +1310,6 @@ class PlotPanel(QWidget):
         """Return the active dataset's resolved reference in MHz (0 when unset)."""
         return float(self._frequency_reference_mhz or 0.0)
 
-    def _display_frequency_reference(self, *, unit: str | None = None) -> float:
-        """Return the active-dataset frequency reference in the requested unit."""
-        reference_mhz = self._frequency_reference_mhz
-        if reference_mhz is None:
-            return 0.0
-        resolved_unit = self._current_frequency_x_unit if unit is None else str(unit)
-        field_unit = _FREQUENCY_X_UNIT_FIELD.get(resolved_unit, "mhz")
-        return float(convert_field_unit(reference_mhz, "mhz", field_unit))
-
     def _display_x_label(self) -> str:
         """Return the x-axis label for the current display mode/unit."""
         if not self._is_frequency_plot_panel():
@@ -1793,11 +1784,6 @@ class PlotPanel(QWidget):
         else:
             self._apply_axis_labels(*self._default_axis_labels())
             self._reapply_held_limits()
-
-    def _current_axis_labels(self) -> tuple[str, str]:
-        """Return the axis labels for the currently plotted datasets."""
-        dataset = self._current_datasets[0] if self._current_datasets else self._current_dataset
-        return self._axis_labels_for_dataset(dataset, self._current_polarization_axis)
 
     def _apply_axis_labels(self, x_label: str, y_label: str) -> None:
         """Apply axis labels and keep the limit-unit helpers in sync."""
@@ -7349,58 +7335,6 @@ class PlotPanel(QWidget):
         self._update_export_enabled()
         self._refresh_fits_button()
         self._redraw_current_view()
-
-    def clear_fits_for_runs(self, run_numbers: list[int]) -> int:
-        """Clear stored fit overlays for the provided run numbers."""
-        if not self._has_mpl:
-            return 0
-
-        normalized_runs: set[int] = set()
-        for run_number in run_numbers:
-            try:
-                normalized_runs.add(int(run_number))
-            except (TypeError, ValueError):
-                continue
-
-        if not normalized_runs:
-            return 0
-
-        removed = 0
-        for run_number in normalized_runs:
-            if self._fit_curves.pop(run_number, None) is not None:
-                removed += 1
-            self._fit_components_by_run.pop(run_number, None)
-            self._fit_metadata.pop(run_number, None)
-
-        removed_curve_keys = [key for key in self._fit_curves_by_key if key[0] in normalized_runs]
-        removed_component_keys = [
-            key for key in self._fit_components_by_key if key[0] in normalized_runs
-        ]
-        removed_metadata_keys = [
-            key for key in self._fit_metadata_by_key if key[0] in normalized_runs
-        ]
-
-        for key in removed_curve_keys:
-            self._fit_curves_by_key.pop(key, None)
-        for key in removed_component_keys:
-            self._fit_components_by_key.pop(key, None)
-        for key in removed_metadata_keys:
-            self._fit_metadata_by_key.pop(key, None)
-        for run_number in normalized_runs:
-            self._shown_fits_by_run.pop(run_number, None)
-
-        if self._fit_curve_run_number in normalized_runs:
-            self._fit_curve = None
-            self._fit_curve_run_number = None
-            self._fit_components = None
-            removed += 1
-
-        if removed > 0:
-            self._update_export_enabled()
-            self._refresh_fits_button()
-            self._redraw_current_view()
-
-        return removed
 
     def _store_fit_metadata(
         self,

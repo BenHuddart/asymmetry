@@ -656,11 +656,6 @@ class PsiLoader(BaseLoader):
             unique.setdefault(key, path)
         return sorted(unique.values(), key=lambda candidate: str(candidate).lower())
 
-    def _find_temperature_log_file(self, path: Path, run_number: int) -> Path | None:
-        """Find the first PSI ``.mon`` file whose name contains the BIN run number."""
-        files = self._find_temperature_log_files(path, run_number)
-        return files[0] if files else None
-
     def _temperature_log_epoch_mismatch(
         self,
         log: _PsiTemperatureLogs,

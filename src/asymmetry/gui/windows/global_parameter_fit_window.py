@@ -2481,18 +2481,6 @@ class GlobalParameterFitWindow(QMainWindow):
             _suppressed_group_label_tags=frozenset(self._suppressed_group_label_tags),
         )
 
-    def _fit_curve_cache_is_cold(self) -> bool:
-        """Return ``True`` when any shown group lacks a cached total fit curve.
-
-        A warm cache (the normal post-display state) lets the GLE export reuse
-        the off-thread curves; a cold cache means the export will evaluate the
-        800-pt curve inline, so the caller shows a busy cursor.
-        """
-        for group in self._groups:
-            if self._cached_group_total_curve(group.group_id) is None:
-                return True
-        return False
-
     def _export_fit_subplot_gle(self) -> None:
         self._export_plot_gle(
             title="Export Fit Subplots to GLE",

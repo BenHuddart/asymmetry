@@ -280,16 +280,6 @@ def vortex_lattice_relaxation(
     return _characteristic_function(centre, delta, moments, t)
 
 
-def vortex_lattice_powder_relaxation(
-    t_us: ArrayLikeFloat | list[float] | float,
-    lambda_ab_nm: float,
-    B0_gauss: float,
-    Bc2_tesla: float,
-) -> NDArray[np.complex128]:
-    """Scalar effective-lambda powder variant of :func:`vortex_lattice_relaxation`."""
-    return vortex_lattice_relaxation(t_us, lambda_ab_nm, B0_gauss, Bc2_tesla, powder=True)
-
-
 def _vortex_lattice_signal(
     t_us: ArrayLikeFloat,
     A: float,

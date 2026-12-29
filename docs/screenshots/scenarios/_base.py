@@ -336,9 +336,3 @@ def _grab_at_dpr(widget: QWidget, dpr: float) -> QPixmap:
     pixmap.fill(Qt.GlobalColor.transparent)
     widget.render(pixmap)
     return pixmap
-
-
-def call_with_event_loop(callable_: Callable[[], None], *, timeout_ms: int = 500) -> None:
-    """Run ``callable_`` after the event loop has pumped a short interval."""
-    QTimer.singleShot(0, callable_)
-    _process_events_for(timeout_ms)

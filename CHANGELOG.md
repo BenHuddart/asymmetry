@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Keep the Bunch control visible at the default window width and group toolbar captions with their controls.
 
+- Remove unused Python functions with no callers: `slice_to_good_window`, `vortex_lattice_powder_relaxation`
+  (use `vortex_lattice_relaxation(..., powder=True)`), `ExactStructureFitter`, `ExactCandidateFit`,
+  `candidate_template_keys` and `recommendation_template_keys`.
+
 - Keep the locked Asymmetry version in sync with each release so `uv sync --locked` accepts the tagged checkout.
 
 ## [0.30.0] - 2026-12-07

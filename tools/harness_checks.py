@@ -171,7 +171,6 @@ def find_count_boundary_violations(root: Path = ROOT) -> list[HarnessFailure]:
             name in source
             for name in (
                 "binned_fb_asymmetry",
-                "slice_to_good_window",
                 "effective_group_indices",
                 "corrected_grouped_counts",
                 "corrected_period_counts",
@@ -185,8 +184,7 @@ def find_count_boundary_violations(root: Path = ROOT) -> list[HarnessFailure]:
                 continue
             calls = [node for node in ast.walk(function) if isinstance(node, ast.Call)]
             reduction = any(
-                isinstance(call.func, ast.Name)
-                and call.func.id in {"binned_fb_asymmetry", "slice_to_good_window"}
+                isinstance(call.func, ast.Name) and call.func.id == "binned_fb_asymmetry"
                 for call in calls
             )
             for call in calls:
