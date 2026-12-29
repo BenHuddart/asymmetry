@@ -203,6 +203,14 @@ PyInstaller gives Matplotlib a new configuration directory at each start. The
 launcher replaces it with `matplotlib` in the local application-data folder so
 frozen builds reuse the font list. Set it before anything imports Matplotlib.
 
+PySide reads the source of every module imported after it, to decide which
+modules keep their own `__feature__` naming. `gui/utils/pyside_features.py`
+answers for Asymmetry, Matplotlib's backends and libraries that never name
+PySide6. Packaged builds have no source, so without this a plugin's choice
+would reach the application. Plugins and other modules still get PySide's own
+check. Add a library there only when none of its Python files name PySide6, and
+keep the launcher's call ahead of its other imports.
+
 Keep SciPy optimisation, FFT and linear algebra imports out of the first
 project paint. Prepare the solvers in the background afterwards. A polynomial fit
 must also resolve its root solver in the fit worker before a result label
