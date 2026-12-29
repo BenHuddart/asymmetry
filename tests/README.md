@@ -70,10 +70,8 @@ a test, look for one that covers the behaviour and extend or parametrize it.
   for each branch in the GUI code itself.
 - Assert what a user or caller can observe, not private attributes or call order.
 
-**`MainWindow` tests do not grow in number.** A pull request that adds one also moves
-one to a smaller widget or to `core`, or merges overlapping ones. If the feature has
-no smaller seam, extracting the panel or controller is usually the better fix. When
-growth is unavoidable, say why in the pull request and let the maintainer decide.
+There is no limit on the number of tests, or of `MainWindow` tests. If a feature needs
+the whole window to be tested, consider extracting the panel or controller first.
 
 **Time budget.** Aim for under 1 s per case, measured with `--durations=15` on a
 focused run. Above 5 s, first try fewer points, runs, seeds or windows that still fail
@@ -83,14 +81,14 @@ on the defect. If the cost is real, say in the pull request what it buys.
 |---|---|---|
 | none | By default | fast (non-GUI, non-I/O), standard, full |
 | `skip_fast` | Measured time is too long for the inner loop and a smaller check of the behaviour stays in fast | standard, full |
-| `slow`, `integration` | The maintainer agrees that checking only before a release is enough | full |
+| `slow`, `integration` | The maintainer agrees that pull requests need not run it | full, before each release |
 
-Runtime alone is not a reason to mark a scientific regression `slow`, because pull
-requests would then stop checking it. Put markers on the narrowest scope. During
-related work, run `skip_fast` tests by naming their file or `::test_name`.
+Every scientific model keeps at least one quick check in the standard tier. Put
+markers on the narrowest scope. During related work, run `skip_fast` tests by naming
+their file or `::test_name`.
 
-**Removing a test.** Remove or merge one only when another named test fails for the
-same defect. Show this by breaking the code and watching the remaining test fail, and
+**Removing a test.** Remove or merge one only when another test fails for the same
+defect. Show this by breaking the code and watching the remaining test fail, and
 name both tests in the pull request. Tests against an analytic result, a published
 value or another program stay unless an equal or stronger check replaces them. A test
 for deleted behaviour goes with that behaviour.
