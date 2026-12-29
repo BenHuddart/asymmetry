@@ -83,6 +83,9 @@ on the defect. If the cost is real, say in the pull request what it buys.
 | `skip_fast` | Measured time is too long for the inner loop and a smaller check of the behaviour stays in fast | standard, full |
 | `slow`, `integration` | The maintainer agrees that pull requests need not run it | full, before each release |
 
+The release run has no reference programs and no corpus, so tests that need them skip
+there whatever their marker. Run those by hand when related code changes.
+
 Every scientific model keeps at least one quick check in the standard tier. Put
 markers on the narrowest scope. During related work, run `skip_fast` tests by naming
 their file or `::test_name`.
