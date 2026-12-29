@@ -666,6 +666,7 @@ def test_set_results_clears_curve_cache(qapp: QApplication) -> None:
 # ── WP-BD: right-pane splitter + header resize policies ─────────────────────
 
 
+@pytest.mark.styled
 def test_params_table_header_resize_modes(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     header = window._params_table.horizontalHeader()
@@ -724,6 +725,7 @@ def test_y_selector_header_modes_survive_populate(qapp: QApplication) -> None:
     assert header.sectionResizeMode(2) == QHeaderView.ResizeMode.ResizeToContents
 
 
+@pytest.mark.styled
 def test_right_pane_is_vertical_splitter_with_min_heights(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     splitter = window._right_splitter
@@ -750,6 +752,7 @@ def test_left_grid_lives_in_scroll_area_no_hscroll(qapp: QApplication) -> None:
     assert scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
 
 
+@pytest.mark.styled
 def test_grid_canvas_min_height_grows_with_rows(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     # Two groups → one row (2 columns) → shorter canvas.
@@ -772,6 +775,7 @@ def test_grid_canvas_min_height_grows_with_rows(qapp: QApplication) -> None:
     assert two_row_h > 0
 
 
+@pytest.mark.styled
 def test_grid_canvas_min_height_updates_on_column_change(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     groups = _make_groups(8)
@@ -835,6 +839,7 @@ def _set_components(window: GlobalParameterFitWindow, groups, batch_id: str) -> 
     _wait_fit_curves(window)
 
 
+@pytest.mark.styled
 def test_legend_does_not_overlap_first_row_titles_single_row(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     window.resize(900, 700)
@@ -849,6 +854,7 @@ def test_legend_does_not_overlap_first_row_titles_single_row(qapp: QApplication)
         )
 
 
+@pytest.mark.styled
 def test_legend_does_not_overlap_first_row_titles_three_rows(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     window.resize(900, 900)

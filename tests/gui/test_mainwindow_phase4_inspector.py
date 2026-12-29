@@ -51,6 +51,7 @@ def test_inspector_deck_visible_on_fresh_window(win: MainWindow) -> None:
     assert win._dock_fit_parameters.isVisible()
 
 
+@pytest.mark.styled
 def test_fb_domain_raises_fit_dock(win: MainWindow) -> None:
     # Raise fourier first so we can confirm it gets overridden.
     win._dock_fourier.raise_()

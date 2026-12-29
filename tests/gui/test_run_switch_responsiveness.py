@@ -94,6 +94,7 @@ def _worker_sized_dataset(run_number: int) -> MuonDataset:
     return dataset
 
 
+@pytest.mark.styled
 def test_queued_view_switch_keeps_the_last_plot(
     mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -135,6 +136,7 @@ def test_queued_view_switch_keeps_the_last_plot(
     assert returned == list(views)
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize("view", ["groups", "fb_asymmetry"])
 def test_visible_switch_prepares_only_the_requested_grouped_counts(
     mainwindow: MainWindow,
@@ -176,6 +178,7 @@ def test_visible_switch_prepares_only_the_requested_grouped_counts(
         assert calls == []
 
 
+@pytest.mark.styled
 def test_groups_view_returns_while_worker_waits_and_switch_back_cancels_it(
     mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -217,6 +220,7 @@ def test_groups_view_returns_while_worker_waits_and_switch_back_cancels_it(
     assert not mainwindow._plot_panel._grouped_time_subplot_datasets
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize("objective", ["poisson", "gaussian"])
 def test_grouped_fit_preview_prepares_and_reuses_the_cropped_observation(
     mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch, objective: str
@@ -444,6 +448,7 @@ def test_old_grouped_fit_preparation_leaves_new_request_and_display_intact(
     assert loader.isHidden()
 
 
+@pytest.mark.styled
 def test_reference_rebunch_does_not_replace_a_new_raw_counts_view(
     mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -495,6 +500,7 @@ def test_reference_rebunch_does_not_replace_a_new_raw_counts_view(
     assert mainwindow._status_sel_label.text().endswith("raw counts view")
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize("rotating", [False, True], ids=["lab", "rotating"])
 def test_vector_preparation_does_not_publish_after_raw_counts_click(
     mainwindow: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch, rotating: bool
@@ -567,6 +573,7 @@ def _hold_task_outcomes(tasks, monkeypatch: pytest.MonkeyPatch):
     return jobs
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize(
     ("change", "late_outcome"),
     [
@@ -644,6 +651,7 @@ def test_grouped_plot_rejects_late_results_after_input_changes(
     )
 
 
+@pytest.mark.styled
 def test_grouped_plot_snapshots_acquired_counts_and_invalidates_the_cache(
     mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -9,7 +9,7 @@ from PySide6.QtTest import QSignalSpy
 from asymmetry.core.instrument import get_instrument_layout
 from asymmetry.gui.widgets.detector_schematic import DetectorSchematicWidget
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize("name,angle", [("HiFi", 270.0), ("MuSR", 230.625)])

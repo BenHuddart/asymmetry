@@ -31,7 +31,7 @@ from asymmetry.gui.widgets.rotating_frame_review import FrameReviewDialog
 from tests._qt_helpers import wait_for
 from tests.core.vector_synthetic import synthetic_vector_run
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 #: Invented drive: ν_RF (MHz), nutation rate (rad/µs) and RF phase at t0 (°).
 NU, W1, PHI = 1.355, 2.0 * math.pi * 0.12, 35.0

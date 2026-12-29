@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt  # noqa: E402

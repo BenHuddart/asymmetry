@@ -39,7 +39,7 @@ from tests.gui.test_rotating_frame_projection import (
     _vector,
 )
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 _FB = RepresentationType.TIME_FB_ASYMMETRY
 #: A nutation on a constant: what P′_y of the synthetic runs shows.

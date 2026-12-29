@@ -29,7 +29,7 @@ from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFit
 from tests._qt_helpers import wait_for
 from tests.gui.gle_helpers import write_compile_outputs
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.fixture

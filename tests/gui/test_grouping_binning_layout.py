@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
 from asymmetry.gui.windows.grouping.dialog import GroupingDialog
 from tests.gui.test_grouping_dialog import _dataset_with_histograms
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize("mode", ["variable", "constant_error"])

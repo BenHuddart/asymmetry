@@ -26,7 +26,7 @@ from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
 from tests._qt_helpers import wait_for
 from tests.gui._trend_panel import axes_for, card, select_params
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 _TC_TRUE = 69.0
 _PARAM = "frequency"

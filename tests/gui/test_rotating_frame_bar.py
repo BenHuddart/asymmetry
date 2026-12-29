@@ -24,7 +24,7 @@ from asymmetry.gui.widgets.rotating_frame_bar import (
 )
 from asymmetry.gui.widgets.rotating_frame_review import FOOTER_NOTE, FrameReviewDialog
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 #: Invented two-period frames: one fresh from ν, one with estimates, one with typed values.
 TYPED_NU = RotatingFrame.typed_frequency(1.5, 2)

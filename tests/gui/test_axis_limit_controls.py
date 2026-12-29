@@ -16,7 +16,7 @@ import os
 
 import pytest
 
-pytestmark = [pytest.mark.gui]
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 

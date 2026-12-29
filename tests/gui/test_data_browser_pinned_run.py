@@ -13,7 +13,7 @@ from asymmetry.core.representation.group import DataGroup
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
 
-pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp")]
+pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp"), pytest.mark.styled]
 
 
 def _dataset(

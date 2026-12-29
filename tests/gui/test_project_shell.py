@@ -83,6 +83,7 @@ def _ds(run_number: int = 11) -> MuonDataset:
 # ── per-tab isolation ────────────────────────────────────────────────────
 
 
+@pytest.mark.styled
 def test_hosted_page_is_a_child_widget_with_no_window_of_its_own(
     shell: ProjectShell, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -717,6 +718,7 @@ def test_recent_projects_broadcast_survives_menu_action_lookup(
         assert not empty_action.isEnabled()
 
 
+@pytest.mark.styled
 def test_distinct_six_digit_run_ids_fit_in_both_tabs(
     shell: ProjectShell, qapp: QApplication
 ) -> None:

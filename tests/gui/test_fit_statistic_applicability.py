@@ -39,6 +39,7 @@ from tests.gui.test_model_fit_dialog import _make_dialog, _wait_for_fit
 pytestmark = pytest.mark.gui
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize("surface", ["dialog", "card"])
 @pytest.mark.parametrize(
     ("reduced", "dof", "error_mode", "verdict", "marginal", "colour"),

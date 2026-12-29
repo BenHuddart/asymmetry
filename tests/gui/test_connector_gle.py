@@ -12,7 +12,7 @@ from asymmetry.gui.utils.export import compile_gle
 from asymmetry.gui.utils.plot_gle import PlotGleSnapshot
 
 glp = pytest.importorskip("gleplot")
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def connector_snapshot(*, stacked=False, offset=False):

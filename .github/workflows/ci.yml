@@ -89,13 +89,11 @@ jobs:
       - name: Lint
         run: python tools/harness.py lint
 
-  # Standard-tier suite, split across six parallel runners by a stable hash of
-  # each test's node id (the harness `--shard K/N`), so the shards are disjoint
-  # and together cover exactly the standard tier. Each shard mixes GUI and
-  # non-GUI tests and runs `-n auto --dist worksteal` within its runner. Every
-  # shard pays a fixed ~1.5 min of setup and collection, so more shards trade
-  # (free, public-repo) runner time for wall-clock; keep the matrix and the
-  # `/6` in step. See docs/HARNESS.md#test-tiers.
+  # Standard-tier suite, split across six parallel runners by whole test file
+  # (the harness `--shard K/N`), so the shards are disjoint and together cover
+  # exactly the standard tier. tests/shard_weights.json balances them, and each
+  # runner imports only its own files. Keep the matrix and the `/6` in step.
+  # See docs/HARNESS.md#test-tiers.
   test:
     name: Tests (shard ${{ matrix.shard }}/6)
     needs: changes
@@ -127,7 +125,7 @@ jobs:
           # gle: gleplot (PyPI-pinned) so the GLE export orchestrator and the
           # vector-preview generation run for real in CI instead of
           # skipping via their importorskip guards.
-          uv pip install -c constraints.txt -e ".[gui,gle,hdf5,root,dev]"
+          uv pip install --compile-bytecode -c constraints.txt -e ".[gui,gle,hdf5,root,dev]"
           wait "$apt_pid"
       - name: Run test suite
         env:
@@ -138,7 +136,7 @@ jobs:
           mkdir -p "$ASYMMETRY_PYTEST_DIAGNOSTICS"
           python tools/ci_memory.py before "$ASYMMETRY_PYTEST_DIAGNOSTICS"
           trap 'python tools/ci_memory.py after "$ASYMMETRY_PYTEST_DIAGNOSTICS"' EXIT
-          python tools/harness.py test --tier standard --shard ${{ matrix.shard }}/6 -- --durations=15 -o faulthandler_timeout=90 2>&1 | tee "$ASYMMETRY_PYTEST_DIAGNOSTICS/runner.log"
+          python tools/harness.py test --tier standard --shard ${{ matrix.shard }}/6 -- --durations=15 --junitxml="$ASYMMETRY_PYTEST_DIAGNOSTICS/junit.xml" -o faulthandler_timeout=360 2>&1 | tee "$ASYMMETRY_PYTEST_DIAGNOSTICS/runner.log"
       - name: Retain test diagnostics
         if: always()
         uses: actions/upload-artifact@v4

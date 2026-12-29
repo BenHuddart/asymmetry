@@ -260,8 +260,12 @@ removing a duplicate requires lowering its count or removing its entry.
   shards continue to completion. All tiers pin the numeric backends to one
   thread each (`*_NUM_THREADS=1`) to bound per-process BLAS work.
 
-Standard CI configures pytest's native stack watchdog at 90 seconds; the full
-suite uses 600 seconds. Pytest resets this timer for each test and owns its
+Standard CI configures pytest's native stack watchdog at 360 seconds; the full
+suite uses 600 seconds. The watchdog reads Python frames while the test is still
+running, which can crash the worker, so it must outlast the longest deadline of a
+healthy test. The standard tier's longest is 300 seconds. pytest-timeout reports
+ordinary stalls at each test's own deadline, and the watchdog covers native code
+that never releases the interpreter lock. Pytest resets this timer for each test and owns its
 diagnostic file descriptor through capture and teardown. These stack dumps do
 not change the test's failure deadline or establish why a worker terminates.
 
@@ -323,15 +327,18 @@ python tools/harness.py test --no-parallel -- tests/core/test_instrument_profile
 `tests/integration/` for genuinely cross-cutting end-to-end tests, and the
 already-organized `tests/negmu/`, `tests/docs/`, `tests/porting/`. See
 `tests/README.md` for the placement rules. Tiering and sharding are driven by
-pytest markers and node-id hashes, not by directory, so this layout is
+pytest markers and recorded file durations, not by directory, so this layout is
 transparent to `--tier`/`--subset`/`--shard` and to CI's path filters (which
 match `tests/**` recursively).
 
-Both CI workflows use `--shard K/N` to assign each selected test to exactly one
-runner by hashing its node ID. The assignment is independent of collection
-order and mixes GUI and non-GUI tests in each shard. Standard CI uses six
-runners with `-n auto --dist worksteal`. Each shard repeats the checkout,
-dependency installation, and test collection. `--subset gui` and
+Both CI workflows use `--shard K/N` to assign each test file to exactly one
+runner. `tests/shard_weights.json` records seconds per file for the standard and
+full tiers. The longest files go first onto the lightest shard, and a file with no
+record counts as average. Runners skip other shards' files before importing them, so
+a module that fails to import fails one shard. Standard CI uses six runners with
+`-n auto --dist worksteal` and keeps a JUnit report from each. When the shards drift
+out of balance, download the six reports of one run and refresh the durations with
+`python tools/shard_weights.py standard <reports>`. `--subset gui` and
 `--subset non-gui` select by marker for local runs.
 
 The harness sets `QT_QPA_PLATFORM=offscreen` by default for command runs so GUI
@@ -421,7 +428,10 @@ external links and prohibition/test fixtures are not active local references.
 ## Test user-state isolation
 
 The root `qapp` fixture owns QApplication construction; structural checks reject
-local `qapp` fixtures and direct application construction elsewhere in tests.
+local `qapp` fixtures and direct application construction elsewhere in tests. GUI tests
+run without the application stylesheet unless marked `styled`. Structural checks
+reject an unmarked GUI test that reads layout or style, as described in
+`tests/README.md`.
 The root fixtures load Qt and run window cleanup only for tests marked `gui`.
 A core-only run imports no Qt through fixtures and can run without PySide6.
 GUI settings (including system fallbacks), app data, and cached fit times use

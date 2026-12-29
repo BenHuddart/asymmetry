@@ -107,6 +107,7 @@ addopts = "--tb=short --strict-markers --timeout=120 --timeout-method=thread"
 markers = [
     "unit: pure-python, no Qt, no file I/O",
     "gui: requires PySide6 / Qt widgets",
+    "styled: gui test that reads layout or style, so it runs under the application stylesheet",
     "io: exercises a file-format loader",
     "slow: individual runtime > ~1s (full tier only)",
     "skip_fast: expensive regression omitted from the fast tier",

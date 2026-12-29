@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from asymmetry.gui.panels.log_panel import LogPanel
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 def test_log_panel_appends_message(qapp: QApplication) -> None:

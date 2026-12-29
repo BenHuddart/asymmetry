@@ -10,7 +10,7 @@ from asymmetry.gui.utils.detector_drawing import draw_beam
 from asymmetry.gui.widgets.detector_schematic import DetectorSchematicWidget
 from asymmetry.gui.windows.detector_layout_dialog import DetectorLayoutDialog
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 
 @pytest.mark.parametrize("name,ordinal", (("GPS-RD", 11), ("GPS-RD15", 15), ("HAL", 1)))

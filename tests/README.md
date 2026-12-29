@@ -70,8 +70,8 @@ test touches more than one module.
 
 ## Tiering and CI are unaffected by this layout
 
-`--tier`/`--subset`/`--shard` select tests by pytest marker and by a hash of
-each test's node id (see `tests/conftest.py`), not by directory, so this
+`--tier`/`--subset` select tests by pytest marker and `--shard` by recorded file
+duration (see `tests/_sharding.py`), not by directory, so this
 subpackage layout is transparent to the harness. CI's `tests/**` path filters
 and `testpaths = ["tests"]` in `pyproject.toml` already match subdirectories
 recursively, so no CI or `pyproject.toml` pytest-config changes were needed
@@ -85,6 +85,16 @@ reduces coverage in the inner development loop. Standard and full validation
 include these tests. During related feature work, run affected tests directly
 with `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py`
 or add `::test_name` to target one check.
+
+## Stylesheet in GUI tests
+
+GUI tests use the application's palette and fonts but not its stylesheet, which
+triples the cost of building a `MainWindow`. Mark a test `styled` when it reads
+geometry, size hints, scroll positions, rendered pixels or stylesheets. The marker
+works on a test, a class or a module's `pytestmark`. `structural` rejects an unmarked
+test that makes such a call itself or through a helper in its own module. It cannot
+see helpers imported from other modules, so mark those tests yourself. Prefer
+per-test marks in files with many `MainWindow` tests.
 
 ## Optional external comparisons
 

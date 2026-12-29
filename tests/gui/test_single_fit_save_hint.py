@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QCheckBox
 from tests.gui.test_saved_single_fits import _EXP, _fit, _fit_set, _hint, _tab
 from tests.gui.test_saved_single_fits import mw as mw
 
-pytestmark = pytest.mark.gui
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
 _EVENT_DRAIN_LIMIT_MS = 1000
 

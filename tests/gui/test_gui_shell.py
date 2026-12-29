@@ -472,6 +472,7 @@ def test_mainwindow_smoke_paths(
     assert "Traceback (most recent call last):" not in capsys.readouterr().err
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize("platform", ["win32", "darwin"])
 def test_app_icon_uses_packaged_small_renditions(monkeypatch, qapp, platform):
     from PySide6.QtCore import QSize
@@ -495,6 +496,7 @@ def test_missing_icon_rendition_names_the_broken_resource(monkeypatch, qapp):
         app_module._load_app_icon()
 
 
+@pytest.mark.styled
 def test_startup_artwork_is_sharp_at_double_density(qapp):
     splash = app_module._create_splash_screen(qapp, app_module._load_resource_pixmap("logo.png"))
     assert not isinstance(splash, QSplashScreen)

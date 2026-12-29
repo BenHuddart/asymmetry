@@ -616,6 +616,7 @@ def test_editing_strip_follows_profile_switch(qapp: QApplication) -> None:
     assert "'Sample A'" not in dialog._editing_strip.text()
 
 
+@pytest.mark.styled
 def test_scope_rows_wear_profile_identity_colors(qapp: QApplication) -> None:
     """Rows are coloured by their profile; the edited one is emphasised."""
     from PySide6.QtCore import Qt
@@ -666,6 +667,7 @@ def test_created_profile_gets_a_fresh_identity_color(
     assert created["Sample C"].color == tokens.PROFILE_COLORS[1]
 
 
+@pytest.mark.styled
 @pytest.mark.parametrize(
     "operation",
     [
