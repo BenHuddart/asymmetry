@@ -694,6 +694,7 @@ app.main()
 
 
 def test_empty_project_paints_before_numerical_imports(tmp_path):
+    pytest.importorskip("h5py")
     script = """
 from threading import current_thread, main_thread
 from PySide6.QtCore import QTimer
