@@ -81,8 +81,17 @@ Pull-request CI fails a test whose body takes over 20 s, even if it passes. Host
 the same test often double between runs, so keep a new test well below that. If a
 cheaper version would miss the defect, add `@pytest.mark.time_limit(seconds)` at about
 twice the slowest hosted time. Lower or remove the marker when the test gets faster.
-Time spent in fixtures is not counted. Local and full-suite runs do not apply the limit;
-to try it, add `--time-limit=20` after `--`.
+Local and full-suite runs do not apply the limit; to try it, add `--time-limit=20` after `--`.
+
+**Fixture time** is not counted, because a shared fixture is charged to whichever test
+runs first. It is still paid more than once: idle workers take queued cases, and each
+worker builds a module's fixtures again. Aim for module fixtures under 5 s as well.
+
+GUI tests that only show or apply a Global Fit Wizard recommendation load a recorded one
+from `tests/core/wizard_recordings.py`. Tests in `core` run the search itself, and
+`test_global_fit_wizard_trend.py` checks that it still gives the recorded answers. When
+the answer changes on purpose, run `python -m tests.core.wizard_recordings` and commit
+the files it writes to `tests/fixtures/wizard_recordings/`.
 
 | Marker | Use it when | Runs in |
 |---|---|---|

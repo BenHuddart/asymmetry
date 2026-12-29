@@ -3,7 +3,8 @@
 A rung is applied faithfully: its model (the grouped one for a shared total),
 shared → Global and local → Local, the first coupled run's values as seeds, and
 its exempt runs left out of the coupled series while staying in the data group.
-The recommendations are real ones on the ladder's own simulated series.
+The recommendations are recorded from the real search on the ladder's own simulated
+series (``tests/core/wizard_recordings.py``).
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from PySide6.QtWidgets import QComboBox
 from asymmetry.core.fitting.global_fit_wizard import (
     GlobalCandidateAssessment,
     GlobalFitWizardRecommendation,
-    build_global_fit_wizard_recommendation,
 )
 from asymmetry.core.fitting.global_search.partition import (
     PartitionPath,
@@ -32,7 +32,8 @@ from asymmetry.core.fitting.global_search.partition import (
     Segment,
 )
 from asymmetry.gui.panels.fit.global_tab import GlobalFitTab
-from tests.core.sharing_series import TRANSITION, SimulatedSeries, hopping_series, two_line_series
+from tests.core.sharing_series import SimulatedSeries
+from tests.core.wizard_recordings import OUTLIER_HOPPING, SHARED_TOTAL
 
 _EXEMPT = (3, 8)
 _RUNS = tuple(range(1, 13))
@@ -42,23 +43,13 @@ _COUPLED = tuple(run for run in _RUNS if run not in _EXEMPT)
 @pytest.fixture(scope="module")
 def hopping() -> tuple[SimulatedSeries, GlobalFitWizardRecommendation]:
     """Amplitude, background and Δ shared; runs 3 and 8 keep their own amplitude."""
-    series = hopping_series(runs=12, amplitude_scale=dict.fromkeys(_EXEMPT, 1.1))
-    return series, build_global_fit_wizard_recommendation(
-        series.datasets, selected_template_keys=("dynamic_gkt_constant",)
-    )
+    return OUTLIER_HOPPING.load()
 
 
 @pytest.fixture(scope="module")
 def two_line() -> tuple[SimulatedSeries, GlobalFitWizardRecommendation]:
     """Two lines whose fraction changes through a transition: the total is shared."""
-    series = two_line_series(TRANSITION, fixed=())
-    return series, build_global_fit_wizard_recommendation(
-        series.datasets,
-        series.model,
-        current_values={parameter.name: parameter.value for parameter in series.base_by_run[1]},
-        current_parameter_types={"phase_1": "Fixed", "phase_3": "Fixed"},
-        selected_template_keys=("current_model",),
-    )
+    return SHARED_TOTAL.load()
 
 
 def _applied(series: SimulatedSeries, recommendation: GlobalFitWizardRecommendation):
