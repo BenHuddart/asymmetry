@@ -22,6 +22,27 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def _marked_limit(item: pytest.Item) -> float | None:
+    """Return the limit a test sets for itself, or ``None`` when it has no marker."""
+    marker = item.get_closest_marker("time_limit")
+    if marker is None:
+        return None
+    values = [*marker.args, *marker.kwargs.values()]
+    if (
+        len(values) != 1
+        or not set(marker.kwargs) <= {"seconds"}
+        or not isinstance(values[0], (int, float))
+    ):
+        raise pytest.UsageError(f"{item.nodeid}: write the marker as time_limit(seconds)")
+    return values[0]
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Reject a malformed marker in every run, not only where the limit applies."""
+    for item in items:
+        _marked_limit(item)
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
@@ -30,9 +51,9 @@ def pytest_runtest_makereport(
     limit = item.config.getoption("--time-limit")
     if limit is None or report.when != "call" or not report.passed:
         return report
-    marker = item.get_closest_marker("time_limit")
-    if marker is not None:
-        (limit,) = marker.args
+    marked = _marked_limit(item)
+    if marked is not None:
+        limit = marked
     if call.duration > limit:
         report.outcome = "failed"
         report.longrepr = (
