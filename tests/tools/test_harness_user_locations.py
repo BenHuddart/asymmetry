@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HARNESS = runpy.run_path(str(ROOT / "tools" / "harness.py"))
 
 
+@pytest.mark.time_limit(120)
 @pytest.mark.skip_fast
 def test_user_locations_have_one_owner() -> None:
     assert HARNESS["find_user_location_violations"](ROOT) == []

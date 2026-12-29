@@ -86,6 +86,7 @@ print("application-returned", flush=True)
     assert "screen_guard:" not in result.stderr
 
 
+@pytest.mark.time_limit(60)
 def test_startup_uses_display_scaling_with_legacy_settings(tmp_path):
     script = """
 import json

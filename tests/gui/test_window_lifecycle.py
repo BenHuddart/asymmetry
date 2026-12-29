@@ -15,6 +15,7 @@ pytestmark = pytest.mark.gui
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.time_limit(120)
 @pytest.mark.parametrize("mode", ["main", "synthetic", "unlink"])
 def test_window_lifecycle_survives_in_subprocess(mode: str) -> None:
     node = (

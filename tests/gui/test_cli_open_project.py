@@ -311,6 +311,7 @@ app.main()
     assert "Traceback (most recent call last):" not in result.stderr
 
 
+@pytest.mark.time_limit(60)
 def test_cold_start_opens_single_and_multiple_projects_without_stray_untitled(tmp_path):
     first = tmp_path / "alpha.asymp"
     second = tmp_path / "beta.asymp"

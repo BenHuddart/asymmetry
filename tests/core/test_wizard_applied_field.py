@@ -356,6 +356,7 @@ def test_kt_amplitude_seed_follows_the_recorded_longitudinal_field(
 # --- end to end -------------------------------------------------------------
 
 
+@pytest.mark.time_limit(120)
 def test_wizard_recovers_dynamic_lorentzian_kt_on_a_zero_field_record() -> None:
     """The whole point: a genuine ZF dynamic-LKT record keeps its own model.
 
@@ -388,6 +389,7 @@ def test_wizard_recovers_dynamic_lorentzian_kt_on_a_zero_field_record() -> None:
 
 
 # Two full seed ladder fits share one CI test deadline.
+@pytest.mark.time_limit(240)
 @pytest.mark.skip_fast
 @pytest.mark.timeout(240)
 def test_a_longitudinal_answer_lets_the_wizard_pin_b_l_at_the_recorded_field() -> None:

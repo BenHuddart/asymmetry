@@ -263,6 +263,7 @@ def test_requires_a_time_axis() -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.time_limit(60)
 def test_wizard_disqualifies_an_over_parameterised_candidate(time_axis: np.ndarray) -> None:
     """A candidate whose extra branch is undetermined must not win the table.
 

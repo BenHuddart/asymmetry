@@ -402,6 +402,7 @@ def test_the_apply_step_says_which_runs_are_left_out_and_why(qapp, hopping) -> N
     assert rationale[2].startswith("Runs 3, 8 keep their own amplitude")
 
 
+@pytest.mark.time_limit(120)
 def test_the_statistical_objective_keeps_the_role_tables(qapp) -> None:
     series = _hopping_with_amplitude_outliers()
     statistical = build_global_fit_wizard_recommendation(

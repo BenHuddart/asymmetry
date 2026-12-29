@@ -351,7 +351,8 @@ of the ambient Python environment, which matters for fitting: the project pins
 numpy 2.2.x and a working iminuit, and numpy ≥ 2.3 breaks fitting.
 
 A per-test timeout (`--timeout=120`) makes a hung test fail rather than stall
-the run.
+the run. Standard CI also passes `--time-limit=20`, which lets a slow test finish and
+then fails it. `tests/README.md` describes the limit and its marker.
 
 ### Workflow geometry regression
 

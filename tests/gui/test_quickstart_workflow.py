@@ -124,6 +124,7 @@ def test_public_first_analysis(
     shell.close()
 
 
+@pytest.mark.time_limit(60)
 @pytest.mark.parametrize("source", [None], indirect=True)
 def test_report_preserves_each_producing_version_across_reopen(qapp, tmp_path, source, monkeypatch):
     project = tmp_path / "versions.asymp"
