@@ -554,6 +554,11 @@ def main() -> None:
 
     from PySide6.QtWidgets import QApplication
 
+    from asymmetry.gui.utils.pyside_features import skip_known_source_scans
+
+    # Every module imported after this point would otherwise have its source read.
+    skip_known_source_scans()
+
     from asymmetry.gui.crash_log import CrashLog
     from asymmetry.gui.single_instance import UnsupportedInstanceProtocolError, claim_primary
     from asymmetry.gui.utils.app_data import app_data_dir
