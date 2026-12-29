@@ -497,6 +497,9 @@ unprompted.
   one-line rationale drawn from `[Unreleased]`, then ask for confirmation.
   For example: "`[Unreleased]` now carries the grouping-editor rebuild and
   three fixes — suggest releasing **0.6.0** (minor). Cut it?"
+  Also report the size of the test suite: the passed cases and running time summed
+  over the six test shards of the latest green `main` run, against the run for the
+  previous release. Runner speed varies, so check a large change in time on a second run.
 - **Bump rules** (pre-1.0 semver):
   - `minor` — any new user-visible feature, model, panel, or behaviour
     change, and any breaking change to the `.asymp` schema or core API
