@@ -60,9 +60,9 @@ def test_a_new_project_forgets_the_previous_projects_rotating_frames(mainwindow)
 
 def test_applied_exact_timing_uses_selected_reference_after_spectator_and_manual_edits(mainwindow):
     from asymmetry.core.data.dataset import Histogram
-    from tests.gui.test_mainwindow_additional import _make_dataset
+    from tests.grouping_datasets import make_dataset
 
-    dataset = _make_dataset(7398, with_grouping=False)
+    dataset = make_dataset(7398, with_grouping=False)
     dataset.run.histograms = [
         Histogram(np.ones(4) * level, 0.1, 1, t0_time_us=exact)
         for level, exact in ((10.0, 0.12), (20.0, 0.14))

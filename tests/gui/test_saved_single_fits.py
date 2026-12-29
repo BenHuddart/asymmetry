@@ -40,8 +40,8 @@ from asymmetry.gui.fit_settings import set_fit_quality_confidence  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
 from tests._qt_helpers import wait_for  # noqa: E402
+from tests.grouping_datasets import make_two_period_vector_dataset  # noqa: E402
 from tests.gui.bunch_helpers import histogram_run_dataset  # noqa: E402
-from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset  # noqa: E402
 from tests.io.test_nexus_grouping_declarations import grouping_file  # noqa: E402
 
 _RUN = 500
@@ -299,7 +299,7 @@ def test_saved_single_overlay_includes_only_verified_centres_beyond_rounded_boun
 
 
 def test_saved_alternate_overlay_refreshes_when_its_projection_is_bound(mw, _isolated_gui_state):
-    dataset = _make_two_period_vector_dataset(7454)
+    dataset = make_two_period_vector_dataset(7454)
     browser, panel = mw._data_browser, mw._plot_panel
     browser.add_dataset(dataset)
     browser.select_runs({dataset.run_number})
@@ -482,8 +482,8 @@ def test_compare_ranks_the_runs_fits_and_opens_a(mw) -> None:
 def test_failed_projection_clears_single_catalogue_and_compare_without_deleting_fits(
     mw, monkeypatch
 ):
-    good = _make_two_period_vector_dataset(7454)
-    invalid = _make_two_period_vector_dataset(7455)
+    good = make_two_period_vector_dataset(7454)
+    invalid = make_two_period_vector_dataset(7455)
     invalid.run.grouping["groups"][5] = [7]
     invalid.time, invalid.asymmetry, invalid.error = (np.empty(0) for _ in range(3))
 

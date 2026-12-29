@@ -34,13 +34,23 @@ from asymmetry.core.project import load_project, save_project
 from asymmetry.core.project.profiles import profile_fingerprint_for_run
 from asymmetry.core.representation import FitSeries, FitSlot, RepresentationType
 from asymmetry.core.representation.project_model import ProjectModel
-from asymmetry.core.transform.asymmetry import compute_asymmetry
 from asymmetry.core.transform.corrections import CorrectionOutcomes
 from asymmetry.core.transform.reference_scale import ReferenceExposure
 from asymmetry.core.utils.constants import MUON_LIFETIME_US, PeriodMode
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.styles import tokens
 from tests._qt_helpers import wait_for
+from tests.grouping_datasets import (
+    background_payload,
+    detector_t0_dataset,
+    forward_ring_hal_dataset,
+    good_window_dataset,
+    long_run_dataset,
+    longitudinal_grouping,
+    make_dataset,
+    make_two_period_vector_dataset,
+    octant_grouping,
+)
 
 
 def _compute_fourier_sync(window: MainWindow, timeout_s: float = 15.0) -> None:
@@ -70,42 +80,8 @@ def mainwindow(qapp: QApplication) -> MainWindow:
     return MainWindow()
 
 
-def _make_dataset(run_number: int, *, with_grouping: bool) -> MuonDataset:
-    counts = np.array([100.0, 95.0, 90.0, 85.0], dtype=float)
-    run = Run(
-        run_number=run_number,
-        histograms=[
-            Histogram(counts=counts, bin_width=0.01),
-            Histogram(counts=counts * 0.8, bin_width=0.01),
-        ],
-        metadata={"run_number": run_number, "field": 100.0},
-        grouping=(
-            {
-                "groups": {1: [1], 2: [2]},
-                "forward_group": 1,
-                "backward_group": 2,
-                "alpha": 1.0,
-                "first_good_bin": 0,
-                "last_good_bin": 3,
-                "bunching_factor": 1,
-                "deadtime_correction": False,
-            }
-            if with_grouping
-            else {}
-        ),
-    )
-    t = np.array([0.0, 0.01, 0.02, 0.03])
-    return MuonDataset(
-        time=t,
-        asymmetry=np.zeros_like(t),
-        error=np.full_like(t, 0.01),
-        metadata={"run_number": run_number, "field": 100.0},
-        run=run,
-    )
-
-
 def _make_musr_dataset(run_number: int, *, with_grouping: bool) -> MuonDataset:
-    dataset = _make_dataset(run_number, with_grouping=with_grouping)
+    dataset = make_dataset(run_number, with_grouping=with_grouping)
     dataset.run.metadata.update(instrument="MuSR", facility="ISIS")
     dataset.run.histograms *= 32
     return dataset
@@ -113,7 +89,7 @@ def _make_musr_dataset(run_number: int, *, with_grouping: bool) -> MuonDataset:
 
 def _make_vector_dataset(run_number: int) -> MuonDataset:
     """A two-detector run on a P_x/P_y/P_z grouping (each pair reuses both detectors)."""
-    dataset = _make_dataset(run_number, with_grouping=True)
+    dataset = make_dataset(run_number, with_grouping=True)
     assert dataset.run is not None
     dataset.run.grouping.update(
         {
@@ -127,107 +103,6 @@ def _make_vector_dataset(run_number: int) -> MuonDataset:
         }
     )
     return dataset
-
-
-def _good_window_dataset(
-    run_number: int,
-    *,
-    detector_t0: tuple[int, int] = (6, 8),
-    n_bins: int = 40,
-) -> MuonDataset:
-    """A PSI run with staggered per-detector t0 + good-bin tables.
-
-    The tables put each detector's window 3 bins after its own t0 and 24 bins
-    before its own end, so the run's file window over the analysis pair is
-    ``[t0 + 3, t0 + 24]`` whatever the stagger.
-    """
-    histograms = [
-        Histogram(counts=np.full(n_bins, 100.0), bin_width=0.016, t0_bin=t0_bin)
-        for t0_bin in detector_t0
-    ]
-    common_t0 = max(detector_t0)
-    run = Run(
-        run_number=run_number,
-        histograms=histograms,
-        metadata={"run_number": run_number, "facility": "PSI"},
-        grouping={
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": common_t0,
-            "first_good_bin": common_t0,
-            "last_good_bin": n_bins - 1,
-            "detector_t0_bins": list(detector_t0),
-            "detector_first_good_bins": [t0 + 3 for t0 in detector_t0],
-            "detector_last_good_bins": [t0 + 24 for t0 in detector_t0],
-        },
-    )
-    t = np.arange(n_bins, dtype=float) * 0.016
-    return MuonDataset(
-        time=t,
-        asymmetry=np.zeros_like(t),
-        error=np.full_like(t, 0.01),
-        metadata={"run_number": run_number, "facility": "PSI"},
-        run=run,
-    )
-
-
-def _gps_wep_dataset(run_number: int = 6001) -> MuonDataset:
-    """A GPS run with four flat histograms (F, B, U, D) for WEP reduction.
-
-    Constant counts make the reduced asymmetry constant and easy to predict:
-    with A = (F - alpha B) / (F + alpha B),
-      FB (F=100, B=80): alpha 0.75 -> 0.25 (25%);  alpha 1.0 -> 0.111 (11.1%)
-      UD (U=120, D=60): alpha 1.0  -> 0.333 (33.3%)
-    """
-    n = 4
-    f = np.full(n, 100.0)
-    b = np.full(n, 80.0)
-    u = np.full(n, 120.0)
-    d = np.full(n, 60.0)
-    run = Run(
-        run_number=run_number,
-        histograms=[
-            Histogram(counts=f, bin_width=0.01, t0_bin=0),
-            Histogram(counts=b, bin_width=0.01, t0_bin=0),
-            Histogram(counts=u, bin_width=0.01, t0_bin=0),
-            Histogram(counts=d, bin_width=0.01, t0_bin=0),
-        ],
-        metadata={"run_number": run_number, "facility": "PSI"},
-        grouping={},
-    )
-    t = np.arange(n, dtype=float) * 0.01
-    return MuonDataset(
-        time=t,
-        asymmetry=np.zeros_like(t),
-        error=np.full_like(t, 0.01),
-        metadata={"run_number": run_number, "facility": "PSI"},
-        run=run,
-    )
-
-
-def _gps_wep_payload(vector_axis: str = "FB") -> dict:
-    """Grouping payload mirroring the GPS ``WEP`` preset (FB alpha 0.75, UD 1.0)."""
-    forward_group, backward_group = (1, 2) if vector_axis == "FB" else (3, 4)
-    return {
-        "groups": {1: [1], 2: [2], 3: [3], 4: [4]},
-        "group_names": {1: "F", 2: "B", 3: "U", 4: "D"},
-        "projections": [
-            {"label": "FB", "forward_group": 1, "backward_group": 2, "alpha": 0.75},
-            {"label": "UD", "forward_group": 3, "backward_group": 4, "alpha": 1.0},
-        ],
-        "forward_group": forward_group,
-        "backward_group": backward_group,
-        "vector_axis": vector_axis,
-        "instrument": "GPS",
-        "alpha": 1.0,
-        "t0_bin": 0,
-        "first_good_bin": 0,
-        "last_good_bin": 3,
-        "bunching_factor": 1,
-        "deadtime_correction": False,
-    }
 
 
 def _make_fourier_ready_dataset(run_number: int, *, with_grouping: bool) -> MuonDataset:
@@ -265,120 +140,6 @@ def _make_fourier_ready_dataset(run_number: int, *, with_grouping: bool) -> Muon
         time=time,
         asymmetry=asymmetry,
         error=np.full_like(time, 0.01),
-        metadata={"run_number": run_number, "field": 100.0},
-        run=run,
-    )
-
-
-def _make_two_period_vector_dataset(run_number: int) -> MuonDataset:
-    time = np.arange(4, dtype=float) * 0.01
-
-    def _hist(values: list[float]) -> Histogram:
-        return Histogram(counts=np.asarray(values, dtype=float), bin_width=0.01, t0_bin=0)
-
-    red_histograms = [
-        _hist([100.0, 100.0, 100.0, 100.0]),
-        _hist([50.0, 50.0, 50.0, 50.0]),
-        _hist([80.0, 80.0, 80.0, 80.0]),
-        _hist([20.0, 20.0, 20.0, 20.0]),
-        _hist([70.0, 70.0, 70.0, 70.0]),
-        _hist([30.0, 30.0, 30.0, 30.0]),
-    ]
-    green_histograms = [
-        _hist([60.0, 60.0, 60.0, 60.0]),
-        _hist([90.0, 90.0, 90.0, 90.0]),
-        _hist([40.0, 40.0, 40.0, 40.0]),
-        _hist([80.0, 80.0, 80.0, 80.0]),
-        _hist([20.0, 20.0, 20.0, 20.0]),
-        _hist([100.0, 100.0, 100.0, 100.0]),
-    ]
-
-    run = Run(
-        run_number=run_number,
-        histograms=[
-            Histogram(
-                counts=np.asarray(hist.counts, dtype=float).copy(),
-                bin_width=float(hist.bin_width),
-                t0_bin=int(hist.t0_bin),
-                good_bin_start=int(hist.good_bin_start),
-                good_bin_end=int(hist.good_bin_end),
-            )
-            for hist in red_histograms
-        ],
-        metadata={"run_number": run_number, "field": 100.0},
-        grouping={
-            "groups": {1: [1], 2: [2], 3: [3], 4: [4], 5: [5], 6: [6]},
-            "group_names": {
-                1: "Pz Forward",
-                2: "Pz Backward",
-                3: "Py Top",
-                4: "Py Bottom",
-                5: "Px Left",
-                6: "Px Right",
-            },
-            "forward_group": 1,
-            "backward_group": 2,
-            "vector_axis": "P_z",
-            "alpha": 1.0,
-            "alpha_x": 1.0,
-            "alpha_y": 1.0,
-            "alpha_z": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "period_histograms": [red_histograms, green_histograms],
-            "period_mode": str(PeriodMode.RED),
-            "period_good_frames": [1.0, 1.0],
-            "period_dead_time_us": [[], []],
-        },
-    )
-    return MuonDataset(
-        time=time,
-        asymmetry=np.zeros_like(time),
-        error=np.ones_like(time),
-        metadata={"run_number": run_number, "field": 100.0},
-        run=run,
-    )
-
-
-def _make_deadtime_dataset(run_number: int, *, good_frames: float) -> MuonDataset:
-    """Two-detector dataset wired for File-mode deadtime correction.
-
-    Counts and deadtime are chosen so the correction stays a tiny (<1%) bump
-    when normalised by the *correct* ``good_frames`` but makes the
-    ``1 - N*tau/(dt*good_frames)`` denominator clip — and the asymmetry saturate
-    at +-100% — if ``good_frames`` is replaced by a much smaller value or lost.
-    """
-    counts_f = np.full(8, 20000.0)
-    counts_b = np.full(8, 5000.0)
-    run = Run(
-        run_number=run_number,
-        histograms=[
-            Histogram(counts=counts_f, bin_width=0.01, t0_bin=0),
-            Histogram(counts=counts_b, bin_width=0.01, t0_bin=0),
-        ],
-        metadata={"run_number": run_number, "field": 100.0},
-        grouping={
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 7,
-            "bunching_factor": 1,
-            "deadtime_correction": True,
-            "deadtime_method": "file",
-            "deadtime_mode": "file",
-            "dead_time_us": [0.01, 0.01],
-            "good_frames": float(good_frames),
-        },
-    )
-    t = np.arange(8, dtype=float) * 0.01
-    return MuonDataset(
-        time=t,
-        asymmetry=np.zeros_like(t),
-        error=np.full_like(t, 0.01),
         metadata={"run_number": run_number, "field": 100.0},
         run=run,
     )
@@ -433,7 +194,7 @@ class TestMainWindowFourier:
     ) -> None:
         # The same re-evaluation must turn the button OFF when the active dataset
         # cannot produce MaxEnt spectra (no raw grouped histograms).
-        dataset = _make_dataset(8811, with_grouping=False)
+        dataset = make_dataset(8811, with_grouping=False)
         assert mainwindow._dataset_supports_maxent(dataset) is False
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._on_dataset_selected(8811)
@@ -1289,21 +1050,6 @@ class TestMainWindowFourier:
         # settings and re-renders the still-active overlay.
         _compute_fourier_sync(mainwindow)
         assert mainwindow._fourier_panel.is_overlay_mismatched() is False
-
-    def test_superseded_fourier_buttons_and_handlers_are_gone(self, mainwindow: MainWindow) -> None:
-        """One consolidated Compute FFT; the superseded actions are gone.
-
-        Both the original "Apply to selection" and the interim "Compute for
-        selection" are removed — Compute FFT is the single, selection-scoped
-        action. MaxEnt's "Apply to selection" is deliberately untouched.
-        """
-        assert not hasattr(mainwindow, "_on_apply_fourier_to_selection")
-        assert not hasattr(mainwindow, "_on_compute_fourier_for_selection")
-        assert not hasattr(mainwindow._fourier_panel, "_apply_to_selection_btn")
-        assert not hasattr(mainwindow._fourier_panel, "_compute_for_selection_btn")
-        assert mainwindow._fourier_panel._fft_btn.text() == "Compute FFT"
-        # MaxEnt keeps its own, semantically different, Apply to selection.
-        assert mainwindow._maxent_panel._apply_to_selection_btn.text() == "Apply to selection"
 
     def test_compute_scope_label_tracks_selection(
         self, mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
@@ -3066,7 +2812,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(8831, with_grouping=True)
+        dataset = make_dataset(8831, with_grouping=True)
         monkeypatch.setenv("ASYMMETRY_PERF_LOGGING", "1")
         monkeypatch.setattr(mainwindow, "_load_file", sample_decoder(lambda _path: dataset))
 
@@ -3076,25 +2822,6 @@ class TestMainWindowBasic:
         log_text = mainwindow._log_panel.to_plain_text()
         assert "PERF load_files_batch:" in log_text
         assert "files=1" in log_text
-
-    def test_has_menu_bar(self, mainwindow: MainWindow) -> None:
-        """Test menubar exists."""
-        assert mainwindow.menuBar() is not None
-
-    def test_options_menu_has_temperature_log_toggle(self, mainwindow: MainWindow) -> None:
-        """Options menu should expose the sample-log temperature toggle."""
-        options_menu = None
-        for action in mainwindow.menuBar().actions():
-            if action.text().replace("&", "") == "Options":
-                options_menu = action.menu()
-                break
-
-        assert options_menu is not None
-        assert any(action.text() == "Use temperature from log" for action in options_menu.actions())
-        assert any(
-            action.text() == "Enable performance logging" for action in options_menu.actions()
-        )
-        assert any(action.text() == "Enable plot decimation" for action in options_menu.actions())
 
     def test_perf_logging_option_persists_and_updates_action(
         self,
@@ -3129,42 +2856,6 @@ class TestMainWindowBasic:
         assert mainwindow._plot_panel.decimation_enabled() is False
         assert mainwindow._frequency_plot_panel.decimation_enabled() is False
         assert "Plot decimation disabled." in mainwindow._log_panel.to_plain_text()
-
-    def test_has_central_widget(self, mainwindow: MainWindow) -> None:
-        """Test central widget exists."""
-        assert mainwindow.centralWidget() is not None
-
-    def test_view_menu_uses_display_settings_and_retains_layout_controls(
-        self, mainwindow: MainWindow
-    ) -> None:
-        view_menu = next(
-            action.menu() for action in mainwindow.menuBar().actions() if action.text() == "&View"
-        )
-        labels = [action.text() for action in view_menu.actions()]
-        assert "UI Scale" not in labels
-        assert "Reset layout" in labels
-        assert "Plot display" in labels
-
-    @pytest.mark.styled
-    def test_window_size(self, mainwindow: MainWindow) -> None:
-        """Test window has reasonable size."""
-        size = mainwindow.size()
-        assert size.width() > 0
-        assert size.height() > 0
-
-    def test_plot_workspace_uses_fb_groups_and_frequency_tabs(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """The toolbar Domain buttons should expose the 3+2 Time/Frequency views."""
-        labels = [btn.text() for btn in mainwindow._domain_buttons]
-        assert labels == [
-            "F-B asymmetry",
-            "Individual groups",
-            "Integral scan",
-            "FFT",
-            "MaxEnt",
-        ]
 
     def test_on_fit_reshows_closed_fit_dock(self, mainwindow: MainWindow) -> None:
         """The fit dock is visible by default; Fit re-shows it after a close."""
@@ -3208,7 +2899,7 @@ class TestMainWindowBasic:
             def grouped_fit_formula_string(self) -> str:
                 return "A(t)"
 
-        dataset = _make_dataset(4201, with_grouping=True)
+        dataset = make_dataset(4201, with_grouping=True)
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._current_dataset = dataset
         monkeypatch.setattr(mw_module, "MultiGroupFitWindow", _StubMultiGroupFitWindow)
@@ -3263,7 +2954,7 @@ class TestMainWindowBasic:
             1: (np.array([0.0, 1.0]), np.array([10.0, 11.0])),
             2: (np.array([0.0, 1.0]), np.array([20.0, 21.0])),
         }
-        mainwindow._current_dataset = source = _make_dataset(4301, with_grouping=True)
+        mainwindow._current_dataset = source = make_dataset(4301, with_grouping=True)
         mainwindow._on_count_fit_completed(source, {"result": None, "overlays": overlays})
 
         (payload,) = overlays_written
@@ -3302,7 +2993,7 @@ class TestMainWindowBasic:
         )
 
         # Group 7 is not among the displayed groups → no payload, no redraw.
-        mainwindow._current_dataset = source = _make_dataset(4302, with_grouping=True)
+        mainwindow._current_dataset = source = make_dataset(4302, with_grouping=True)
         mainwindow._on_count_fit_completed(
             source, {"result": None, "overlays": {7: (np.array([0.0]), np.array([1.0]))}}
         )
@@ -3315,7 +3006,7 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Switching between FB asymmetry and grouped view should swap the visible fit dock."""
-        dataset = _make_dataset(4202, with_grouping=True)
+        dataset = make_dataset(4202, with_grouping=True)
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._current_dataset = dataset
         monkeypatch.setattr(
@@ -3339,7 +3030,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(4203, with_grouping=True)
+        dataset = make_dataset(4203, with_grouping=True)
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._current_dataset = dataset
         monkeypatch.setattr(
@@ -3363,7 +3054,7 @@ class TestMainWindowBasic:
         self,
         mainwindow: MainWindow,
     ) -> None:
-        dataset = _make_dataset(4206, with_grouping=False)
+        dataset = make_dataset(4206, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(
             {
@@ -3410,7 +3101,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(4207, with_grouping=False)
+        dataset = make_dataset(4207, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(
             {
@@ -3590,26 +3281,9 @@ class TestMainWindowBasic:
 
         assert captured["default_path"].endswith("My_Project_logbook.tsv")
 
-    def test_toolbar_places_export_logbook_after_open(self, mainwindow: MainWindow) -> None:
-        """Toolbar should place Export logbook immediately after Open."""
-        toolbar = mainwindow.findChild(QToolBar)
-        assert toolbar is not None
-        texts = [action.text() for action in toolbar.actions()]
-        assert "Open" in texts
-        assert "Export logbook" in texts
-        assert texts.index("Export logbook") == texts.index("Open") + 1
-
-    def test_toolbar_exposes_three_view_modes_and_main_bunch_control(
-        self, mainwindow: MainWindow
-    ) -> None:
-        """Main toolbar should expose three saved view buttons and a bunch control."""
-        assert [button.text() for button in mainwindow._view_mode_buttons] == ["1", "2", "3"]
-        assert mainwindow._view_mode_buttons[0].isChecked()
-        assert mainwindow._view_bunch_spin.value() == 1
-
     def test_toolbar_bunch_merges_recorded_bins(self, mainwindow: MainWindow) -> None:
         """Toolbar bunching composes with the recorded grouping factor."""
-        dataset = _make_dataset(4101, with_grouping=True)
+        dataset = make_dataset(4101, with_grouping=True)
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._on_dataset_selected(int(dataset.run_number))
 
@@ -3618,21 +3292,35 @@ class TestMainWindowBasic:
         assert dataset.run.grouping["bunching_factor"] == 1
         assert mainwindow._plot_panel.get_bunch_factor() == 4
 
-    def test_toolbar_omits_inspector_panel_actions(self, mainwindow: MainWindow) -> None:
-        """Fit/FFT/Params live in the right-hand inspector deck, not the toolbar."""
+    def test_menus_hold_display_and_option_entries(self, mainwindow: MainWindow) -> None:
+        """View holds the layout controls; Options holds the toggles."""
+        menus = {
+            action.text(): [entry.text() for entry in action.menu().actions()]
+            for action in mainwindow.menuBar().actions()
+        }
+        assert "UI Scale" not in menus["&View"]
+        assert {"Reset layout", "Plot display"} <= set(menus["&View"])
+        assert {
+            "Use temperature from log",
+            "Enable performance logging",
+            "Enable plot decimation",
+        } <= set(menus["&Options"])
+
+    def test_toolbar_holds_file_and_view_controls_only(self, mainwindow: MainWindow) -> None:
+        """Export logbook follows Open; Fit, FFT and Params live in the inspector deck."""
         toolbar = mainwindow.findChild(QToolBar)
         assert toolbar is not None
         texts = [action.text() for action in toolbar.actions()]
+        assert texts.index("Export logbook") == texts.index("Open") + 1
         assert "Grouping" in texts
-        assert "Fit" not in texts
-        assert "FFT" not in texts
-        assert "Params" not in texts
-        # Global Parameter Fit is an advanced feature, menu-bar only.
-        assert "Global Fit" not in texts
+        # Global Fit is an advanced feature, in the menu bar only.
+        assert not {"Fit", "FFT", "Params", "Global Fit"} & set(texts)
+        assert [button.text() for button in mainwindow._view_mode_buttons] == ["1", "2", "3"]
+        assert mainwindow._view_mode_buttons[0].isChecked()
+        assert mainwindow._view_bunch_spin.value() == 1
 
     def test_toolbar_has_domain_segmented_control(self, mainwindow: MainWindow) -> None:
         """Toolbar should expose five Domain buttons (Time 3 + Frequency 2)."""
-        assert hasattr(mainwindow, "_domain_buttons")
         assert [btn.text() for btn in mainwindow._domain_buttons] == [
             "F-B asymmetry",
             "Individual groups",
@@ -3673,375 +3361,6 @@ class TestMainWindowBasic:
         assert buttons["fb_asymmetry"].isChecked()
         assert not buttons["frequency"].isChecked()
 
-    def test_background_correction_subtracts_grouped_mean_before_asymmetry(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Background correction follows musrfit's grouped-histogram ordering."""
-        dataset = _make_dataset(7398, with_grouping=False)
-        dataset.metadata["facility"] = "PSI"
-        dataset.run.metadata["facility"] = "PSI"
-        dataset.run.histograms = [
-            Histogram(np.array([10.0, 10.0, 100.0, 100.0]), bin_width=0.01, t0_bin=2),
-            Histogram(np.array([20.0, 20.0, 80.0, 80.0]), bin_width=0.01, t0_bin=2),
-        ]
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": 2,
-            "first_good_bin": 2,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "background_correction": True,
-            "background_range": [0, 1],
-        }
-
-        applied, dt_applied = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert all(item.deadtime.status == "off" for item in dt_applied.values())
-        assert dataset.run.grouping["background_method"] == "estimated"
-        assert dataset.run.grouping["background_values"] == pytest.approx([10.0, 20.0])
-        assert dataset.run.grouping["background_range"] == [0, 1]
-        assert "background_ranges" not in dataset.run.grouping
-        np.testing.assert_allclose(dataset.asymmetry, [20.0, 20.0])
-        expected_error = (
-            2.0
-            * np.sqrt((60.0 * np.sqrt(105.0)) ** 2 + (90.0 * np.sqrt(90.0)) ** 2)
-            / (150.0**2)
-            * 100.0
-        )
-        np.testing.assert_allclose(dataset.error, [expected_error, expected_error])
-
-    def test_explicit_background_for_non_psi_data_is_applied(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """An explicit supported interval is available independently of facility."""
-        dataset = _make_dataset(7397, with_grouping=False)
-        dataset.run.metadata["facility"] = "ISIS"
-        dataset.metadata["facility"] = "ISIS"
-        dataset.run.histograms = [
-            Histogram(np.array([10.0, 10.0, 100.0, 100.0]), bin_width=0.01, t0_bin=2),
-            Histogram(np.array([20.0, 20.0, 80.0, 80.0]), bin_width=0.01, t0_bin=2),
-        ]
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": 2,
-            "first_good_bin": 2,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "background_correction": True,
-            "background_range": [0, 1],
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run.grouping["background_correction"] is True
-        assert dataset.run.grouping["background_method"] == "estimated"
-        np.testing.assert_allclose(dataset.asymmetry, [20.0, 20.0])
-
-    def test_background_off_preserves_raw_isis_grouping_behavior(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Leaving background off keeps the previous raw grouping calculation."""
-        dataset = _make_dataset(7399, with_grouping=False)
-        dataset.run.metadata["instrument"] = "HIFI"
-        dataset.metadata["instrument"] = "HIFI"
-        dataset.run.histograms = [
-            Histogram(np.array([10.0, 10.0, 100.0, 100.0]), bin_width=0.01, t0_bin=2),
-            Histogram(np.array([20.0, 20.0, 80.0, 80.0]), bin_width=0.01, t0_bin=2),
-        ]
-        dataset.run.grouping["background_range"] = [0, 1]
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": 2,
-            "first_good_bin": 2,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "background_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run.grouping["background_correction"] is False
-        assert "background_method" not in dataset.run.grouping
-        np.testing.assert_allclose(dataset.asymmetry, [100.0 / 9.0, 100.0 / 9.0])
-
-    def test_apply_grouping_does_not_auto_estimate_alpha_from_bunching_change(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Grouping apply should not recalculate alpha when bunching factor is changed."""
-        dataset = _make_dataset(7401, with_grouping=False)
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 0.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 3,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        assert dataset.run.grouping["alpha"] == pytest.approx(1.0)
-
-    def test_apply_grouping_updates_t0_and_t_good_offset(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Applying grouping should persist and apply edited t0/offset controls.
-
-        A manual t0 edit is now NON-DESTRUCTIVE: the run's histograms keep their
-        file-derived ``t0_bin`` and the shift is published as per-detector
-        effective-t0 overrides that reduction aligns on instead.
-        """
-        dataset = _make_dataset(7406, with_grouping=False)
-        assert dataset.run is not None
-        dataset.run.grouping["bin_index_base"] = 1
-        # File common t0 is 0 (default histograms); a t0 of 1 is a +1 shift.
-        original_hist_t0 = [int(h.t0_bin) for h in dataset.run.histograms]
-
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": 1,
-            "t_good_offset": 2,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run.grouping["t0_bin"] == 1
-        assert dataset.run.grouping["t_good_offset"] == 2
-        assert dataset.run.grouping["first_good_bin"] == 3
-        assert dataset.run.grouping["bin_index_base"] == 1
-        # Histograms are UNCHANGED; the +1 shift lives in the effective override.
-        assert [int(h.t0_bin) for h in dataset.run.histograms] == original_hist_t0
-        assert dataset.run.grouping["effective_detector_t0_bins"] == [
-            t0 + 1 for t0 in original_hist_t0
-        ]
-
-    def test_apply_grouping_derives_the_good_window_per_run_from_the_policy(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """One manual policy, two file t0s: equal offsets, different absolute bins (D6).
-
-        The payload deliberately carries no ``t0_bin``: the flat Apply payload's
-        absolute t0 is the preview run's and is broadcast as-is to every
-        follower (recorded as a follow-up in D9), so each run keeps its own
-        stored t0 here and the window is measured from that.
-        """
-        ds_a = _good_window_dataset(7420, detector_t0=(6, 8))
-        ds_b = _good_window_dataset(7421, detector_t0=(11, 13))
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            # The preview run's absolute window, as the dialog emits it.
-            "t_good_offset": 7,
-            "first_good_bin": 15,
-            "last_good_bin": 30,
-            "good_window_policy": {
-                "mode": "manual",
-                "first_offset_bins": 7,
-                "last_offset_bins": 22,
-            },
-        }
-
-        for dataset in (ds_a, ds_b):
-            applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, dict(payload))
-            assert applied is True
-
-        assert ds_a.run is not None and ds_b.run is not None
-        assert (ds_a.run.grouping["first_good_bin"], ds_a.run.grouping["last_good_bin"]) == (15, 30)
-        assert (ds_b.run.grouping["first_good_bin"], ds_b.run.grouping["last_good_bin"]) == (20, 35)
-        assert ds_a.run.grouping["t_good_offset"] == ds_b.run.grouping["t_good_offset"] == 7
-
-    def test_apply_grouping_from_file_policy_restores_each_runs_file_window(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """A ``from_file`` policy ignores the broadcast absolutes and re-derives."""
-        dataset = _good_window_dataset(7422, detector_t0=(6, 8))
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "t_good_offset": 7,
-            "first_good_bin": 15,
-            "last_good_bin": 30,
-            "good_window_policy": {"mode": "from_file"},
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        # File window over the analysis pair: first = 8 + 3, last = 8 + 24.
-        assert dataset.run.grouping["first_good_bin"] == 11
-        assert dataset.run.grouping["last_good_bin"] == 32
-        assert dataset.run.grouping["t_good_offset"] == 3
-
-    def test_apply_grouping_without_a_policy_keeps_the_absolute_window(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Override edits and legacy callers still get the payload's own values."""
-        dataset = _good_window_dataset(7423, detector_t0=(6, 8))
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "t_good_offset": 7,
-            "first_good_bin": 15,
-            "last_good_bin": 30,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        assert dataset.run.grouping["first_good_bin"] == 15
-        assert dataset.run.grouping["last_good_bin"] == 30
-        assert dataset.run.grouping["t_good_offset"] == 7
-
-    def test_apply_grouping_without_histograms_updates_bunching(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Datasets without raw histograms should still allow bunch-factor changes."""
-        dataset = _make_dataset(7405, with_grouping=False)
-        assert dataset.run is not None
-        dataset.run.source_file = "/tmp/run_7405.nxs"
-        dataset.run.histograms = []
-        original_points = len(dataset.time)
-
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 4,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert len(dataset.time) < original_points
-        assert dataset.run.grouping["bunching_factor"] == 4
-
-    def test_apply_grouping_without_histograms_restores_source_when_bunching_reduced(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Reducing bunching should rebuild from the original source arrays."""
-        dataset = _make_dataset(7406, with_grouping=False)
-        assert dataset.run is not None
-        dataset.run.source_file = "/tmp/run_7406.nxs"
-        dataset.run.histograms = []
-        original_time = dataset.time.copy()
-        original_asymmetry = dataset.asymmetry.copy()
-        original_error = dataset.error.copy()
-
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(
-            dataset,
-            {**payload, "bunching_factor": 4},
-        )
-
-        assert applied is True
-        assert len(dataset.time) < len(original_time)
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(
-            dataset,
-            {**payload, "bunching_factor": 1},
-        )
-
-        assert applied is True
-        np.testing.assert_array_equal(dataset.time, original_time)
-        np.testing.assert_array_equal(dataset.asymmetry, original_asymmetry)
-        np.testing.assert_array_equal(dataset.error, original_error)
-        assert dataset.run.grouping["bunching_factor"] == 1
-
-    def test_apply_grouping_without_histograms_applies_first_good_bin(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Datasets without raw histograms should apply the requested good-bin window."""
-        dataset = _make_dataset(7407, with_grouping=False)
-        assert dataset.run is not None
-        dataset.run.source_file = "/tmp/run_7407.nxs"
-        dataset.run.histograms = []
-        original_time = dataset.time.copy()
-        original_asymmetry = dataset.asymmetry.copy()
-        original_error = dataset.error.copy()
-
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 2,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        np.testing.assert_array_equal(dataset.time, original_time[2:4])
-        np.testing.assert_array_equal(dataset.asymmetry, original_asymmetry[2:4])
-        np.testing.assert_array_equal(dataset.error, original_error[2:4])
-        assert dataset.run.grouping["first_good_bin"] == 2
-
     def test_vector_axis_pairs_detected_from_group_names(self) -> None:
         from asymmetry.core.instrument import active_projection_pairs
 
@@ -4066,61 +3385,13 @@ class TestMainWindowBasic:
 
         assert pairs == {"P_x": (5, 6), "P_y": (3, 4), "P_z": (1, 2)}
 
-    def test_apply_grouping_vector_axis_overrides_forward_backward(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7450, with_grouping=False)
-        payload = {
-            "groups": {
-                1: [1],
-                2: [2],
-                3: [1],
-                4: [2],
-                5: [1],
-                6: [2],
-            },
-            "group_names": {
-                1: "Pz Forward",
-                2: "Pz Backward",
-                3: "Py Top",
-                4: "Py Bottom",
-                5: "Px Left",
-                6: "Px Right",
-            },
-            "forward_group": 1,
-            "backward_group": 2,
-            "vector_axis": "P_x",
-            "instrument": "EMU",
-            "alpha": 1.0,
-            "alpha_x": 1.7,
-            "alpha_y": 1.3,
-            "alpha_z": 1.1,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-        assert applied is True
-        assert dataset.run is not None
-        assert dataset.run.grouping["forward_group"] == 5
-        assert dataset.run.grouping["backward_group"] == 6
-        assert dataset.run.grouping["vector_axis"] == "P_x"
-        assert "instrument" not in dataset.run.grouping
-        assert dataset.run.grouping["alpha"] == pytest.approx(1.0)
-        assert dataset.run.grouping["alpha_x"] == pytest.approx(1.7)
-        assert dataset.run.grouping["alpha_y"] == pytest.approx(1.3)
-        assert dataset.run.grouping["alpha_z"] == pytest.approx(1.1)
-        np.testing.assert_allclose(dataset.asymmetry, 100 * (1 - 1.7 * 0.8) / (1 + 1.7 * 0.8))
-
     def test_fit_target_change_reduces_dataset_to_that_projection(
         self,
         mainwindow: MainWindow,
     ) -> None:
         """A subplot fit-target change must re-reduce the live dataset to that
         projection's pair, so the fit runs on the selected projection's curve."""
-        dataset = _make_dataset(7461, with_grouping=False)
+        dataset = make_dataset(7461, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(
             {
@@ -4162,7 +3433,7 @@ class TestMainWindowBasic:
     ) -> None:
         """Selecting a run in the stacked (ALL) view re-reduces it to the carried
         fit-target projection, so a fit binds to that projection's curve."""
-        dataset = _make_dataset(7462, with_grouping=False)
+        dataset = make_dataset(7462, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(
             {
@@ -4223,20 +3494,6 @@ class TestMainWindowBasic:
             "deadtime_correction": False,
         }
 
-    def test_normalize_vector_axis_passes_through_tf_label(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Non-canonical projection labels survive normalization; ALL/None kept."""
-        assert mainwindow._normalize_vector_axis("Top-Bottom") == "Top-Bottom"
-        assert mainwindow._normalize_vector_axis("Fwd-Back") == "Fwd-Back"
-        assert mainwindow._normalize_vector_axis("  Left-Right ") == "Left-Right"
-        assert mainwindow._normalize_vector_axis("All") == "ALL"
-        assert mainwindow._normalize_vector_axis(None) is None
-        assert mainwindow._normalize_vector_axis("") is None
-        # Canonical aliases still fold to the canonical form.
-        assert mainwindow._normalize_vector_axis("px") == "P_x"
-
     def test_fit_target_change_reduces_dataset_to_tf_projection(
         self,
         mainwindow: MainWindow,
@@ -4244,7 +3501,7 @@ class TestMainWindowBasic:
         """Clicking a transverse-field subplot must re-reduce the dataset to that
         projection's pair — the non-canonical path that previously skipped the
         re-reduce (reopening the fit-on-wrong-curve bug for TF labels)."""
-        dataset = _make_dataset(7471, with_grouping=False)
+        dataset = make_dataset(7471, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(self._tf_grouping())
         mainwindow._current_dataset = dataset
@@ -4268,7 +3525,7 @@ class TestMainWindowBasic:
     ) -> None:
         """Selecting a run in the stacked view re-reduces it to the carried TF
         fit-target projection (the run-selection sync path, non-canonical label)."""
-        dataset = _make_dataset(7472, with_grouping=False)
+        dataset = make_dataset(7472, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(self._tf_grouping())
         mainwindow._current_dataset = dataset
@@ -4290,7 +3547,7 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A fit taken on a TF subplot is keyed under that projection's slot."""
-        dataset = _make_dataset(7473, with_grouping=True)
+        dataset = make_dataset(7473, with_grouping=True)
         assert dataset.run is not None
         dataset.run.grouping.update(self._tf_grouping())
         mainwindow._current_dataset = dataset
@@ -4313,222 +3570,11 @@ class TestMainWindowBasic:
         # Top-Bottom remains unfit — projections never inherit each other.
         assert rep.fit_for("Top-Bottom").is_empty()
 
-    def test_extract_grouping_overrides_includes_vector_axis(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7451, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.grouping["vector_axis"] = "P_y"
-        dataset.run.grouping["instrument"] = "MuSR"
-        dataset.run.grouping["alpha_x"] = 1.05
-        dataset.run.grouping["alpha_y"] = 1.15
-        dataset.run.grouping["alpha_z"] = 1.25
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["vector_axis"] == "P_y"
-        assert "instrument" not in payload
-        assert payload["alpha_x"] == pytest.approx(1.05)
-        assert payload["alpha_y"] == pytest.approx(1.15)
-        assert payload["alpha_z"] == pytest.approx(1.25)
-
-    def test_declared_projections_drive_axis_without_canonical_names(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Explicit projections resolve even when group names are non-canonical."""
-        dataset = _make_dataset(7452, with_grouping=False)
-        payload = {
-            "groups": {1: [1], 2: [2], 3: [1], 4: [2], 5: [1], 6: [2]},
-            "group_names": {1: "G1", 2: "G2", 3: "G3", 4: "G4", 5: "G5", 6: "G6"},
-            "projections": [
-                {"label": "P_x", "forward_group": 5, "backward_group": 6},
-                {"label": "P_y", "forward_group": 3, "backward_group": 4},
-                {"label": "P_z", "forward_group": 1, "backward_group": 2},
-            ],
-            "forward_group": 1,
-            "backward_group": 2,
-            "vector_axis": "P_x",
-            "instrument": "EMU",
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        # The declared P_x pair (5/6) overrides forward/backward despite the
-        # generic group names that the legacy name-matching could never resolve.
-        assert dataset.run.grouping["forward_group"] == 5
-        assert dataset.run.grouping["backward_group"] == 6
-        stored = dataset.run.grouping["projections"]
-        assert [p["label"] for p in stored] == ["P_x", "P_y", "P_z"]
-        # Projections survive extraction for project save.
-        payload_out = mainwindow._extract_grouping_overrides(dataset)
-        assert payload_out is not None
-        assert [p["label"] for p in payload_out["projections"]] == ["P_x", "P_y", "P_z"]
-
-    def test_partial_projection_set_applies_without_keyerror(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """A projection set with no canonical P_z must not crash the apply path."""
-        dataset = _make_dataset(7454, with_grouping=False)
-        payload = {
-            "groups": {1: [1], 2: [2], 3: [1], 4: [2]},
-            "group_names": {1: "TB Fwd", 2: "TB Bwd", 3: "FB Fwd", 4: "FB Bwd"},
-            "projections": [
-                {"label": "Top-Bottom", "forward_group": 1, "backward_group": 2},
-                {"label": "Fwd-Back", "forward_group": 3, "backward_group": 4},
-            ],
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        # With no P_z, the first declared projection's pair is selected.
-        assert dataset.run.grouping["forward_group"] == 1
-        assert dataset.run.grouping["backward_group"] == 2
-
-    def test_switching_off_vector_preset_clears_stale_projections(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """An explicit empty projections list must not inherit the old ones."""
-        dataset = _make_dataset(7455, with_grouping=False)
-        vector_payload = {
-            "groups": {1: [1], 2: [2], 3: [1], 4: [2], 5: [1], 6: [2]},
-            "projections": [
-                {"label": "P_x", "forward_group": 5, "backward_group": 6},
-                {"label": "P_y", "forward_group": 3, "backward_group": 4},
-                {"label": "P_z", "forward_group": 1, "backward_group": 2},
-            ],
-            "forward_group": 1,
-            "backward_group": 2,
-            "vector_axis": "P_z",
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-        mainwindow._apply_grouping_settings_to_dataset(dataset, vector_payload)
-        assert "projections" in dataset.run.grouping
-
-        # Re-apply a single-pair grouping that explicitly carries no projections
-        # (the dialog now always emits an empty list).
-        longitudinal_payload = {
-            "groups": {1: [1], 2: [2]},
-            "group_names": {1: "Forward", 2: "Backward"},
-            "projections": [],
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-        mainwindow._apply_grouping_settings_to_dataset(dataset, longitudinal_payload)
-
-        assert "projections" not in dataset.run.grouping
-        pairs, _axis = mainwindow._vector_axis_state_for_dataset(dataset)
-        assert pairs == {}
-
-    def test_extract_grouping_overrides_includes_period_mode(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_two_period_vector_dataset(7452)
-        dataset.run.grouping["period_mode"] = str(PeriodMode.GREEN)
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["period_mode"] == str(PeriodMode.GREEN)
-
-    def test_extract_grouping_overrides_includes_t0_and_t_good_offset(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7453, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.grouping["t0_bin"] = 2
-        dataset.run.grouping["t_good_offset"] = 3
-        dataset.run.grouping["first_good_bin"] = 5
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["t0_bin"] == 2
-        assert payload["t_good_offset"] == 3
-        assert payload["first_good_bin"] == 5
-
-    def test_apply_grouping_period_mode_uses_selected_period_histograms(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_two_period_vector_dataset(7454)
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        payload["period_mode"] = str(PeriodMode.GREEN)
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        np.testing.assert_allclose(dataset.asymmetry, np.full(4, -20.0))
-        assert dataset.run is not None
-        assert dataset.run.grouping["period_mode"] == str(PeriodMode.GREEN)
-
-    def test_apply_grouping_green_minus_red_combines_asymmetry_space(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_two_period_vector_dataset(7455)
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        payload["period_mode"] = str(PeriodMode.GREEN_MINUS_RED)
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        red_asym, red_err = compute_asymmetry(
-            np.full(4, 100.0),
-            np.full(4, 50.0),
-            alpha=1.0,
-        )
-        green_asym, green_err = compute_asymmetry(
-            np.full(4, 60.0),
-            np.full(4, 90.0),
-            alpha=1.0,
-        )
-        np.testing.assert_allclose(dataset.asymmetry, (green_asym - red_asym) * 100.0)
-        np.testing.assert_allclose(
-            dataset.error,
-            np.sqrt(np.square(green_err * 100.0) + np.square(red_err * 100.0)),
-        )
-
     def test_build_vector_axis_datasets_preserves_selected_period_mode(
         self,
         mainwindow: MainWindow,
     ) -> None:
-        dataset = _make_two_period_vector_dataset(7456)
+        dataset = make_two_period_vector_dataset(7456)
         assert dataset.run is not None
         dataset.run.grouping["period_mode"] = str(PeriodMode.GREEN)
 
@@ -4549,312 +3595,6 @@ class TestMainWindowBasic:
             assert clone.run is not None
             assert clone.run.grouping["period_mode"] == str(PeriodMode.GREEN)
             assert clone.run.grouping["vector_axis"] == axis
-
-    def test_extract_grouping_overrides_includes_group_include_flags(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7455, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.grouping["included_groups"] = {1: True, 2: False}
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["included_groups"] == {1: True, 2: False}
-
-    def test_extract_grouping_overrides_preserves_hist_t0_pairs(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7454, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.source_file = "/tmp/run_7454.nxs"
-        dataset.run.histograms = []
-        dataset.run.grouping["groups"] = {
-            1: [(1, 100), (2, 100)],
-            2: [(3, 100), (4, 100)],
-        }
-        dataset.run.grouping["bunching_factor"] = 4
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["groups"] == {
-            1: [(1, 100), (2, 100)],
-            2: [(3, 100), (4, 100)],
-        }
-        assert payload["bunching_factor"] == 4
-
-    def test_extract_file_deadtime_overrides(self, mainwindow: MainWindow) -> None:
-        dataset = _make_dataset(7455, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.grouping["deadtime_correction"] = True
-        dataset.run.grouping["deadtime_mode"] = "file"
-        dataset.run.grouping["deadtime_method"] = "file"
-        dataset.run.grouping["dead_time_us"] = [0.01, 0.02]
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["deadtime_mode"] == "from_file"
-        assert payload["deadtime_method"] == "file"
-        assert "dead_time_us" not in payload
-
-    def test_extract_grouping_overrides_preserves_manual_deadtime_values(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7456, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.grouping.update(
-            {
-                "deadtime_correction": True,
-                "deadtime_mode": "manual",
-                "deadtime_method": "manual",
-                "deadtime_manual_us": 0.025,
-                "dead_time_us": [0.025, 0.025],
-            }
-        )
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["deadtime_mode"] == "manual"
-        assert payload["deadtime_method"] == "manual"
-        assert payload["deadtime_manual_us"] == pytest.approx(0.025)
-        assert payload["dead_time_us"] == pytest.approx([0.025, 0.025])
-
-    def test_extract_grouping_overrides_preserves_calibrated_deadtime_values(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7458, with_grouping=True)
-        assert dataset.run is not None
-        dataset.run.grouping.update(
-            {
-                "deadtime_correction": True,
-                "deadtime_mode": "manual",
-                "deadtime_method": "calibrate",
-                "dead_time_us": [0.011, 0.022],
-                "deadtime_reference_run": 7458,
-            }
-        )
-
-        payload = mainwindow._extract_grouping_overrides(dataset)
-
-        assert payload is not None
-        assert payload["deadtime_mode"] == "manual"
-        assert payload["deadtime_method"] == "calibrate"
-        assert payload["dead_time_us"] == pytest.approx([0.011, 0.022])
-        assert payload["deadtime_reference_run"] == 7458
-
-    def test_apply_grouping_settings_uses_manual_deadtime_payload(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7457, with_grouping=False)
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "deadtime_correction": True,
-            "deadtime_mode": "manual",
-            "deadtime_method": "manual",
-            "deadtime_manual_us": 0.01,
-            "dead_time_us": [0.01, 0.01],
-            "good_frames": 1000.0,
-        }
-
-        applied, deadtime_applied = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert all(item.deadtime.status == "applied" for item in deadtime_applied.values())
-        assert dataset.run is not None
-        assert dataset.run.grouping["deadtime_correction"] is True
-        assert dataset.run.grouping["deadtime_mode"] == "manual"
-        assert dataset.run.grouping["deadtime_method"] == "manual"
-        assert dataset.run.grouping["dead_time_us"] == pytest.approx([0.01, 0.01])
-
-    def test_apply_grouping_vector_axis_falls_back_to_scalar_alpha_when_axis_keys_missing(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        dataset = _make_dataset(7452, with_grouping=False)
-        payload = {
-            "groups": {
-                1: [1],
-                2: [2],
-                3: [1],
-                4: [2],
-                5: [1],
-                6: [2],
-            },
-            "group_names": {
-                1: "Pz Forward",
-                2: "Pz Backward",
-                3: "Py Top",
-                4: "Py Bottom",
-                5: "Px Left",
-                6: "Px Right",
-            },
-            "forward_group": 1,
-            "backward_group": 2,
-            "vector_axis": "P_y",
-            "alpha": 1.4,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        assert dataset.run.grouping["alpha"] == pytest.approx(1.4)
-        assert dataset.run.grouping["alpha_x"] == pytest.approx(1.4)
-        assert dataset.run.grouping["alpha_y"] == pytest.approx(1.4)
-        assert dataset.run.grouping["alpha_z"] == pytest.approx(1.4)
-
-    def test_resolve_vector_alpha_values_consumes_declared_projection_alpha(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Each declared projection contributes its own alpha keyed by label."""
-        grouping = _gps_wep_payload()
-        resolved = mainwindow._resolve_vector_alpha_values(grouping, None)
-        assert resolved["FB"] == pytest.approx(0.75)
-        assert resolved["UD"] == pytest.approx(1.0)
-
-    def test_resolve_vector_alpha_values_projection_without_alpha_uses_base(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """A projection dict with no explicit alpha falls back to the base alpha
-        (legacy groupings whose projections predate per-projection alpha)."""
-        grouping = {
-            "alpha": 1.3,
-            "projections": [{"label": "Top-Bottom", "forward_group": 1, "backward_group": 2}],
-        }
-        resolved = mainwindow._resolve_vector_alpha_values(grouping, None)
-        assert resolved["Top-Bottom"] == pytest.approx(1.3)
-
-    def test_resolve_vector_alpha_values_canonical_keys_win_over_declared(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """EMU is one case: the alpha_x/y/z keys override the declared projection
-        alpha, so the canonical vector behaviour is unchanged."""
-        grouping = {
-            "alpha": 1.0,
-            "alpha_x": 1.7,
-            "projections": [
-                {"label": "P_x", "forward_group": 5, "backward_group": 6, "alpha": 1.0},
-                {"label": "P_y", "forward_group": 3, "backward_group": 4, "alpha": 1.0},
-                {"label": "P_z", "forward_group": 1, "backward_group": 2, "alpha": 1.0},
-            ],
-        }
-        resolved = mainwindow._resolve_vector_alpha_values(grouping, None)
-        assert resolved["P_x"] == pytest.approx(1.7)
-        # P_y/P_z have no override key -> base alpha, not the declared 1.0 path.
-        assert resolved["P_y"] == pytest.approx(1.0)
-        assert resolved["P_z"] == pytest.approx(1.0)
-
-    def test_apply_grouping_wep_reduces_fb_with_declared_alpha(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """The GPS WEP FB projection reduces with its declared alpha (0.75),
-        not the base alpha (which would give 11.1%)."""
-        dataset = _gps_wep_dataset()
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, _gps_wep_payload("FB"))
-        assert applied is True
-        assert dataset.run is not None
-        assert dataset.run.grouping["forward_group"] == 1
-        assert dataset.run.grouping["backward_group"] == 2
-        assert dataset.run.grouping["alpha"] == pytest.approx(1.0)
-        # A = (100 - 0.75*80) / (100 + 0.75*80) = 40/160 = 0.25 -> 25%.
-        np.testing.assert_allclose(dataset.asymmetry, 25.0)
-
-    def test_apply_grouping_wep_reduces_ud_with_declared_alpha(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """The GPS WEP UD projection reduces with its declared alpha (1.0)."""
-        dataset = _gps_wep_dataset()
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, _gps_wep_payload("UD"))
-        assert applied is True
-        assert dataset.run is not None
-        assert dataset.run.grouping["forward_group"] == 3
-        assert dataset.run.grouping["backward_group"] == 4
-        assert dataset.run.grouping["alpha"] == pytest.approx(1.0)
-        # A = (120 - 60) / (120 + 60) = 60/180 = 0.333 -> 33.3%.
-        np.testing.assert_allclose(dataset.asymmetry, 100.0 / 3.0)
-
-    def test_per_projection_alpha_round_trips_through_grouping_overrides(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """Per-projection alpha survives extract -> re-apply (project save/load),
-        so the FB pair still reduces with 0.75 on the reloaded dataset."""
-        source = _gps_wep_dataset(6002)
-        mainwindow._apply_grouping_settings_to_dataset(source, _gps_wep_payload("FB"))
-
-        overrides = mainwindow._extract_grouping_overrides(source)
-        assert overrides is not None
-        by_label = {p["label"]: p for p in overrides["projections"]}
-        assert by_label["FB"]["alpha"] == pytest.approx(0.75)
-        assert by_label["UD"]["alpha"] == pytest.approx(1.0)
-
-        reloaded = _gps_wep_dataset(6003)
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(reloaded, overrides)
-        assert applied is True
-        assert reloaded.run.grouping["alpha"] == pytest.approx(1.0)
-        np.testing.assert_allclose(reloaded.asymmetry, 25.0)
-
-    def test_apply_grouping_tf_projection_uses_declared_alpha_over_base(
-        self,
-        mainwindow: MainWindow,
-    ) -> None:
-        """A MuSR/HiFi transverse-field projection reduces with its own declared
-        alpha, not the differing base alpha shared by the grouping."""
-        dataset = _gps_wep_dataset(6010)  # four flat histograms: F/B/U/D counts
-        payload = {
-            "groups": {1: [1], 2: [2], 3: [3], 4: [4]},
-            "group_names": {
-                1: "Top-Bottom Top",
-                2: "Top-Bottom Bottom",
-                3: "Fwd-Back Forward",
-                4: "Fwd-Back Backward",
-            },
-            "projections": [
-                {"label": "Top-Bottom", "forward_group": 1, "backward_group": 2, "alpha": 1.0},
-                {"label": "Fwd-Back", "forward_group": 3, "backward_group": 4, "alpha": 1.0},
-            ],
-            "forward_group": 1,
-            "backward_group": 2,
-            "vector_axis": "Top-Bottom",
-            "instrument": "MuSR",
-            "alpha": 1.5,  # authored fallback remains separate from the active pair
-            "t0_bin": 0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        }
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-        assert applied is True
-        assert dataset.run.grouping["alpha"] == pytest.approx(1.5)
-        # A = (100 - 1.0*80) / (100 + 1.0*80) = 20/180 = 0.111 -> 11.1%
-        # (base alpha 1.5 would give (100-120)/(100+120) = -9.1%).
-        np.testing.assert_allclose(dataset.asymmetry, 100.0 / 9.0)
-
-    def test_normalize_vector_axis_supports_all(self, mainwindow: MainWindow) -> None:
-        assert mainwindow._normalize_vector_axis("All") == "ALL"
 
     def test_all_axis_selection_does_not_reapply_grouping(
         self,
@@ -4925,7 +3665,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(8802, with_grouping=True)
+        dataset = make_dataset(8802, with_grouping=True)
         mainwindow._current_dataset = dataset
         monkeypatch.setattr(mainwindow._plot_panel, "get_current_polarization_axis", lambda: "ALL")
         state = {"composite_model": {"component_names": ["Gaussian"]}, "result_html": "all"}
@@ -4946,7 +3686,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(8803, with_grouping=True)
+        dataset = make_dataset(8803, with_grouping=True)
         rep = mainwindow._project_model.ensure_dataset(8803).ensure(
             RepresentationType.TIME_FB_ASYMMETRY
         )
@@ -4974,7 +3714,7 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A run with no projection fits defers to the panel's run-keyed blob."""
-        dataset = _make_dataset(8807, with_grouping=True)
+        dataset = make_dataset(8807, with_grouping=True)
         mainwindow._project_model.ensure_dataset(8807).ensure(RepresentationType.TIME_FB_ASYMMETRY)
         monkeypatch.setattr(mainwindow._plot_panel, "get_current_polarization_axis", lambda: "ALL")
         # No default ui_state and no projection fits → defer (legacy / plain run).
@@ -5023,8 +3763,8 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(7601, with_grouping=False)
-        ds2 = _make_dataset(7602, with_grouping=False)
+        ds1 = make_dataset(7601, with_grouping=False)
+        ds2 = make_dataset(7602, with_grouping=False)
 
         for dataset in (ds1, ds2):
             assert dataset.run is not None
@@ -5074,8 +3814,8 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(7651, with_grouping=False)
-        ds2 = _make_dataset(7652, with_grouping=False)
+        ds1 = make_dataset(7651, with_grouping=False)
+        ds2 = make_dataset(7652, with_grouping=False)
 
         mainwindow._data_browser.get_selected_datasets = lambda: [ds1, ds2]
         if hasattr(mainwindow._data_browser, "get_selected_group_ids"):
@@ -5109,9 +3849,9 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(7661, with_grouping=False)
-        ds2 = _make_dataset(7662, with_grouping=False)
-        ds3 = _make_dataset(7663, with_grouping=False)
+        ds1 = make_dataset(7661, with_grouping=False)
+        ds2 = make_dataset(7662, with_grouping=False)
+        ds3 = make_dataset(7663, with_grouping=False)
 
         mainwindow._data_browser.get_selected_datasets = lambda: [ds1, ds2]
         if hasattr(mainwindow._data_browser, "get_selected_group_ids"):
@@ -5150,7 +3890,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(7701, with_grouping=False)
+        dataset = make_dataset(7701, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(
             {
@@ -5198,7 +3938,7 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        dataset = _make_dataset(7702, with_grouping=False)
+        dataset = make_dataset(7702, with_grouping=False)
         assert dataset.run is not None
         dataset.run.grouping.update(
             {
@@ -5308,7 +4048,7 @@ class TestMainWindowBasic:
         self, mainwindow: MainWindow
     ) -> None:
         """Options toggle should switch fixed temperature column to log mean and back."""
-        dataset = _make_dataset(6101, with_grouping=True)
+        dataset = make_dataset(6101, with_grouping=True)
         dataset.metadata.update(
             {
                 "title": "temperature scan",
@@ -5357,7 +4097,7 @@ class TestMainWindowBasic:
         self, mainwindow: MainWindow
     ) -> None:
         """A run-specific Get Info change should not alter the global option."""
-        ds1 = _make_dataset(6111, with_grouping=True)
+        ds1 = make_dataset(6111, with_grouping=True)
         ds1.metadata.update(
             {
                 "title": "run one",
@@ -5376,7 +4116,7 @@ class TestMainWindowBasic:
                 },
             }
         )
-        ds2 = _make_dataset(6112, with_grouping=True)
+        ds2 = make_dataset(6112, with_grouping=True)
         ds2.metadata.update(
             {
                 "title": "run two",
@@ -5556,7 +4296,7 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """No grouping should be auto-applied when project has no grouping template."""
-        incoming = _make_dataset(7101, with_grouping=False)
+        incoming = make_dataset(7101, with_grouping=False)
 
         monkeypatch.setattr(mainwindow, "_load_file", sample_decoder(lambda _path: incoming))
         monkeypatch.setattr(mainwindow, "_maybe_apply_comment_field", lambda *a, **k: "none")
@@ -5580,8 +4320,8 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Adding a new run should not clear fits stored for existing runs."""
-        existing = _make_dataset(7201, with_grouping=False)
-        incoming = _make_dataset(7202, with_grouping=False)
+        existing = make_dataset(7201, with_grouping=False)
+        incoming = make_dataset(7202, with_grouping=False)
 
         mainwindow._data_browser.add_dataset(existing)
         mainwindow._plot_panel.plot_dataset(existing)
@@ -5610,9 +4350,9 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Choosing No on duplicate-path prompt should skip reloading that file."""
-        existing = _make_dataset(7301, with_grouping=False)
+        existing = make_dataset(7301, with_grouping=False)
         existing.run.source_file = "/tmp/duplicate_no.nxs"
-        incoming = _make_dataset(7301, with_grouping=False)
+        incoming = make_dataset(7301, with_grouping=False)
         incoming.run.source_file = "/tmp/duplicate_no.nxs"
         incoming.metadata["comment"] = "NEW"
 
@@ -5637,9 +4377,9 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Choosing Yes on duplicate-path prompt should replace matching datasets."""
-        existing = _make_dataset(7302, with_grouping=False)
+        existing = make_dataset(7302, with_grouping=False)
         existing.run.source_file = "/tmp/duplicate_yes.nxs"
-        incoming = _make_dataset(7302, with_grouping=False)
+        incoming = make_dataset(7302, with_grouping=False)
         incoming.run.source_file = "/tmp/duplicate_yes.nxs"
         incoming.metadata["comment"] = "NEW"
 
@@ -5664,17 +4404,17 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Yes to All should prompt once and overwrite all duplicate files in batch."""
-        first_existing = _make_dataset(7303, with_grouping=False)
+        first_existing = make_dataset(7303, with_grouping=False)
         first_existing.run.source_file = "/tmp/duplicate_all_1.nxs"
-        second_existing = _make_dataset(7304, with_grouping=False)
+        second_existing = make_dataset(7304, with_grouping=False)
         second_existing.run.source_file = "/tmp/duplicate_all_2.nxs"
         mainwindow._data_browser.add_dataset(first_existing)
         mainwindow._data_browser.add_dataset(second_existing)
 
-        first_incoming = _make_dataset(7303, with_grouping=False)
+        first_incoming = make_dataset(7303, with_grouping=False)
         first_incoming.run.source_file = "/tmp/duplicate_all_1.nxs"
         first_incoming.metadata["comment"] = "NEW1"
-        second_incoming = _make_dataset(7304, with_grouping=False)
+        second_incoming = make_dataset(7304, with_grouping=False)
         second_incoming.run.source_file = "/tmp/duplicate_all_2.nxs"
         second_incoming.metadata["comment"] = "NEW2"
 
@@ -5716,9 +4456,9 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Duplicate-file prompt should show the already-loaded run number."""
-        existing = _make_dataset(7305, with_grouping=False)
+        existing = make_dataset(7305, with_grouping=False)
         existing.run.source_file = "/tmp/duplicate_message.nxs"
-        incoming = _make_dataset(7305, with_grouping=False)
+        incoming = make_dataset(7305, with_grouping=False)
         incoming.run.source_file = "/tmp/duplicate_message.nxs"
 
         captured = {"text": ""}
@@ -5742,8 +4482,8 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Applying grouping with multiple selected datasets should keep multi-plot view."""
-        ds1 = _make_dataset(8101, with_grouping=False)
-        ds2 = _make_dataset(8102, with_grouping=False)
+        ds1 = make_dataset(8101, with_grouping=False)
+        ds2 = make_dataset(8102, with_grouping=False)
         mainwindow._data_browser.add_dataset(ds1)
         mainwindow._data_browser.add_dataset(ds2)
         mainwindow._current_dataset = ds1
@@ -5813,8 +4553,8 @@ class TestMainWindowBasic:
         broadcasting the profile payload would clobber the per-run overrides it
         was told to respect (Copilot review, PR #178).
         """
-        ds1 = _make_dataset(8121, with_grouping=True)
-        ds2 = _make_dataset(8122, with_grouping=True)
+        ds1 = make_dataset(8121, with_grouping=True)
+        ds2 = make_dataset(8122, with_grouping=True)
         mainwindow._data_browser.add_dataset(ds1)
         mainwindow._data_browser.add_dataset(ds2)
         mainwindow._current_dataset = ds1
@@ -5881,9 +4621,9 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Vector alpha_x/y/z values should be applied to all selected target runs."""
-        ds1 = _make_dataset(8111, with_grouping=False)
-        ds2 = _make_dataset(8112, with_grouping=False)
-        ds3 = _make_dataset(8113, with_grouping=False)
+        ds1 = make_dataset(8111, with_grouping=False)
+        ds2 = make_dataset(8112, with_grouping=False)
+        ds3 = make_dataset(8113, with_grouping=False)
         mainwindow._data_browser.add_dataset(ds1)
         mainwindow._data_browser.add_dataset(ds2)
         mainwindow._data_browser.add_dataset(ds3)
@@ -5958,8 +4698,8 @@ class TestMainWindowBasic:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Grouping launch should preselect currently highlighted datasets."""
-        ds1 = _make_dataset(8201, with_grouping=False)
-        ds2 = _make_dataset(8202, with_grouping=False)
+        ds1 = make_dataset(8201, with_grouping=False)
+        ds2 = make_dataset(8202, with_grouping=False)
 
         mainwindow._current_dataset = ds1
         monkeypatch.setattr(mainwindow._data_browser, "get_all_datasets", lambda: [ds1, ds2])
@@ -5988,8 +4728,8 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(8401, with_grouping=True)
-        ds2 = _make_dataset(8402, with_grouping=True)
+        ds1 = make_dataset(8401, with_grouping=True)
+        ds2 = make_dataset(8402, with_grouping=True)
         assert ds1.run is not None and ds2.run is not None
         ds1.run.source_file = "/tmp/run_8401.nxs"
         ds2.run.source_file = "/tmp/run_8402.nxs"
@@ -6038,8 +4778,8 @@ class TestMainWindowBasic:
         mainwindow: MainWindow,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        ds1 = _make_dataset(8411, with_grouping=True)
-        ds2 = _make_dataset(8412, with_grouping=True)
+        ds1 = make_dataset(8411, with_grouping=True)
+        ds2 = make_dataset(8412, with_grouping=True)
         assert ds1.run is not None and ds2.run is not None
         ds1.run.source_file = "/tmp/run_8411.nxs"
         ds2.run.source_file = "/tmp/run_8412.nxs"
@@ -6117,7 +4857,7 @@ class TestMainWindowBasic:
         source_2 = tmp_path / "run_8422.nxs"
         source_1.write_bytes(b"")
         source_2.write_bytes(b"")
-        ds1, ds2 = [_make_dataset(number, with_grouping=True) for number in (8421, 8422)]
+        ds1, ds2 = [make_dataset(number, with_grouping=True) for number in (8421, 8422)]
         for dataset, source, frames in ((ds1, source_1, 1000), (ds2, source_2, 2000)):
             assert dataset.run is not None
             dataset.run.source_file = dataset.metadata["source_file"] = str(source)
@@ -6144,7 +4884,7 @@ class TestMainWindowBasic:
 
         def _fake_load_file(path: str) -> MuonDataset:
             rn = 8421 if "8421" in path else 8422
-            loaded = _make_dataset(rn, with_grouping=True)
+            loaded = make_dataset(rn, with_grouping=True)
             assert loaded.run is not None
             loaded.run.source_file = loaded.metadata["source_file"] = path
             frames = 1000.0 if rn == 8421 else 2000.0
@@ -6181,7 +4921,7 @@ class TestMainWindowBasic:
         for rn in runs:
             source = tmp_path / f"run_{rn}.nxs"
             source.write_bytes(b"")
-            dataset = _make_dataset(rn, with_grouping=True)
+            dataset = make_dataset(rn, with_grouping=True)
             assert dataset.run is not None
             dataset.run.source_file = str(source)
             dataset.metadata["source_file"] = str(source)
@@ -6222,7 +4962,7 @@ class TestMainWindowBasic:
 
         def _fake_load_file(path: str) -> MuonDataset:
             rn = next(rn for rn in runs if str(rn) in path)
-            loaded = _make_dataset(rn, with_grouping=True)
+            loaded = make_dataset(rn, with_grouping=True)
             assert loaded.run is not None
             loaded.run.source_file = path
             loaded.metadata["source_file"] = path
@@ -6247,107 +4987,6 @@ class TestMainWindowBasic:
         assert restored._maxent_panel_state_by_run[-2] == json.loads(json.dumps(maxent_state))
         assert restored._data_browser.get_dataset(-3).n_points == 0
         assert restored._data_browser._next_combined_id == -4
-
-
-class TestPerRunGoodFramesNormaliser:
-    """``good_frames`` is the per-run dead-time normaliser and must never be
-    dropped on regroup nor inherited from another run's grouping template.
-
-    Regression coverage for the HIGH-severity bug where enabling dead-time
-    correction made the time-domain asymmetry diverge and saturate at +-100%
-    because a run lost (or inherited the wrong) ``good_frames``.
-    """
-
-    def test_file_deadtime_stays_bounded_when_good_frames_preserved(
-        self, mainwindow: MainWindow
-    ) -> None:
-        # Run B carries its own large good_frames; a template from another run
-        # supplies a much smaller value that would clip the correction.
-        dataset = _make_deadtime_dataset(34998, good_frames=1_395_561.0)
-        template_from_other_run = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 7,
-            "bunching_factor": 1,
-            "deadtime_correction": True,
-            "deadtime_mode": "file",
-            "good_frames": 11_299.0,  # a different run's normaliser
-        }
-
-        applied, deadtime_applied = mainwindow._apply_grouping_settings_to_dataset(
-            dataset, template_from_other_run
-        )
-
-        assert applied is True
-        assert all(item.deadtime.status == "applied" for item in deadtime_applied.values())
-        assert dataset.run is not None
-        # The run keeps its own normaliser, not the template's.
-        assert dataset.run.grouping["good_frames"] == pytest.approx(1_395_561.0)
-        # Asymmetry is the physical 60% (20000 vs 5000), not a +-100% saturation.
-        max_abs = float(np.max(np.abs(dataset.asymmetry)))
-        assert max_abs < 90.0
-        assert max_abs == pytest.approx(60.0, abs=1.0)
-
-    def test_apply_grouping_does_not_overwrite_own_good_frames(
-        self, mainwindow: MainWindow
-    ) -> None:
-        # Loading run B after run A: A's template must not clobber B's value.
-        run_a = _make_deadtime_dataset(34997, good_frames=11_299.0)
-        run_b = _make_deadtime_dataset(34998, good_frames=1_395_561.0)
-
-        template = mainwindow._extract_grouping_overrides(run_a)
-        assert template["good_frames"] == pytest.approx(11_299.0)
-
-        mainwindow._apply_grouping_settings_to_dataset(run_b, template)
-
-        assert run_b.run is not None
-        assert run_b.run.grouping["good_frames"] == pytest.approx(1_395_561.0)
-
-    def test_auto_grouping_template_strips_per_run_normalisers(
-        self, mainwindow: MainWindow
-    ) -> None:
-        # The cross-run auto-grouping payload must not carry per-run scalars.
-        template = mainwindow._extract_grouping_overrides(
-            _make_deadtime_dataset(34997, good_frames=11_299.0)
-        )
-        payload = dict(template)
-        for key in mainwindow._PER_RUN_NORMALISER_KEYS:
-            payload.pop(key, None)
-
-        assert "good_frames" not in payload
-        # Group definitions and deadtime mode remain shareable template fields.
-        assert payload["groups"] == {1: [1], 2: [2]}
-        assert payload["deadtime_mode"] == "from_file"
-
-    def test_period_run_keeps_per_period_good_frames_through_regroup(
-        self, mainwindow: MainWindow
-    ) -> None:
-        dataset = _make_two_period_vector_dataset(103277)
-        dataset.run.grouping["period_good_frames"] = [28108.0, 27950.0]
-        dataset.run.grouping["good_frames"] = 28108.0
-
-        regroup_payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "period_mode": str(PeriodMode.RED),
-        }
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, regroup_payload)
-
-        assert applied is True
-        assert dataset.run is not None
-        # Per-period normalisers survive the grouping round-trip.
-        assert dataset.run.grouping["period_good_frames"] == pytest.approx([28108.0, 27950.0])
-        assert dataset.run.grouping["good_frames"] == pytest.approx(28108.0)
 
 
 class TestPlotWorkspaceDomainPhase7:
@@ -6487,7 +5126,7 @@ class TestPlotWorkspaceDomainPhase7:
         """
         mw = mainwindow
         monkeypatch.setattr(mw, "_grouped_time_domain_available", lambda dataset=None: True)
-        ds = _make_dataset(8821, with_grouping=True)
+        ds = make_dataset(8821, with_grouping=True)
         mw._data_browser.add_dataset(ds)
         mw._current_dataset = ds
         # Simulate the stale state: workspace knows nothing beyond the base views.
@@ -6599,67 +5238,8 @@ class TestPlotWorkspaceDomainPhase7:
 class TestBackgroundModesReduction:
     """data-reduction-parity Phase 2: tail-fit and reference-run modes."""
 
-    @staticmethod
-    def _long_run_dataset(run_number: int, *, scale: float = 1.0) -> MuonDataset:
-        rng = np.random.default_rng(run_number)
-        n, t0, width = 600, 5, 0.016
-        t = (np.arange(n) - t0) * width
-        intensity = 4000.0 * np.exp(-np.clip(t, 0.0, None) / 2.1969811) * (t >= 0) + 2.0
-        counts_f = rng.poisson(np.clip(intensity * width * scale, 0.0, None)).astype(float)
-        counts_b = rng.poisson(np.clip(intensity * width * scale * 0.8, 0.0, None)).astype(float)
-        run = Run(
-            run_number=run_number,
-            histograms=[
-                Histogram(counts=counts_f, bin_width=width, t0_bin=t0),
-                Histogram(counts=counts_b, bin_width=width, t0_bin=t0),
-            ],
-            metadata={"run_number": run_number, "facility": "ISIS"},
-            grouping={"good_frames": 1000.0 * scale},
-        )
-        time = (np.arange(n) - t0) * width
-        return MuonDataset(
-            time=time,
-            asymmetry=np.zeros(n),
-            error=np.full(n, 0.01),
-            metadata={"run_number": run_number, "facility": "ISIS"},
-            run=run,
-        )
-
-    def _payload(self, **extra) -> dict:
-        payload = {
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": 5,
-            "first_good_bin": 8,
-            "last_good_bin": 599,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "background_correction": True,
-        }
-        payload.update(extra)
-        return payload
-
-    def test_tail_fit_mode_applies_on_pulsed_data(self, mainwindow: MainWindow) -> None:
-        dataset = self._long_run_dataset(8101)
-        payload = self._payload(background_mode="tail_fit")
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        assert dataset.run.grouping["background_correction"] is True
-        assert dataset.run.grouping["background_mode"] == "tail_fit"
-        assert dataset.run.grouping["background_method"] == "tail_fit"
-        details = dataset.run.grouping["background_details"]
-        # True flat rate is 2.0 counts/us in each group's source intensity.
-        assert details["forward_rate_per_us"] == pytest.approx(
-            2.0, abs=4 * (details["forward_rate_error_per_us"] or 1.0)
-        )
-        assert np.all(np.isfinite(dataset.asymmetry))
-
     def test_reference_run_mode_subtracts_loaded_dataset(self, mainwindow: MainWindow) -> None:
-        sample = self._long_run_dataset(8102)
+        sample = long_run_dataset(8102)
         reference = MuonDataset(
             time=sample.time.copy(),
             asymmetry=np.zeros_like(sample.time),
@@ -6676,7 +5256,7 @@ class TestBackgroundModesReduction:
             ),
         )
         mainwindow._data_browser.add_dataset(reference)
-        payload = self._payload(
+        payload = background_payload(
             background_mode="reference_run",
             background_run={"run_number": 8103, "source_file": ""},
         )
@@ -6695,81 +5275,14 @@ class TestBackgroundModesReduction:
     def test_reference_run_mode_without_resolvable_reference_refuses_apply(
         self, mainwindow: MainWindow
     ) -> None:
-        dataset = self._long_run_dataset(8104)
-        payload = self._payload(
+        dataset = long_run_dataset(8104)
+        payload = background_payload(
             background_mode="reference_run",
             background_run={"run_number": 999999, "source_file": ""},
         )
 
         with pytest.raises(ValueError, match="reference is not loaded"):
             mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-
-class TestReductionSettingsPersistence:
-    """Reduction requests survive non-dialog apply and project extraction."""
-
-    NEW_KEYS = {
-        "background_mode": "tail_fit",
-        "excluded_detectors": [2],
-        "binning_mode": "variable",
-        "bin0_us": 0.1,
-        "bin10_us": 0.5,
-        "alpha_method": "diamagnetic",
-        "alpha_error": 0.01,
-        "alpha_reference_run": 9001,
-    }
-
-    def _configured_dataset(self) -> MuonDataset:
-        dataset = _make_dataset(9001, with_grouping=True)
-        counts = dataset.run.histograms[0].counts
-        dataset.run.histograms = [Histogram(counts=counts.copy(), bin_width=0.01) for _ in range(4)]
-        dataset.run.grouping["groups"] = {1: [1, 2], 2: [3, 4]}
-        dataset.run.grouping.update(self.NEW_KEYS)
-        dataset.run.grouping["background_correction"] = False
-        dataset.run.grouping["background_run"] = {"run_number": 9002, "source_file": "/x.nxs"}
-        dataset.run.grouping["period_mapping"] = {"1": "red", "2": "green"}
-        return dataset
-
-    def test_extractor_emits_the_new_keys(self, mainwindow: MainWindow) -> None:
-        dataset = self._configured_dataset()
-        payload = mainwindow._extract_grouping_overrides(dataset)
-        for key, value in self.NEW_KEYS.items():
-            assert payload[key] == value, key
-        assert payload["background_run"]["run_number"] == 9002
-        assert payload["period_mapping"] == {"1": "red", "2": "green"}
-
-    def test_extracted_payload_reapplies_without_erasing_settings(
-        self, mainwindow: MainWindow
-    ) -> None:
-        """The toolbar/vector/project flows apply extracted payloads; the
-        settings must survive the round trip."""
-        dataset = self._configured_dataset()
-        payload = mainwindow._extract_grouping_overrides(dataset)
-        payload["bunching_factor"] = 7  # what the toolbar flow changes
-
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert applied is True
-        grouping = dataset.run.grouping
-        assert grouping["excluded_detectors"] == [2]
-        assert grouping["binning_mode"] == "variable"
-        assert grouping["bin0_us"] == pytest.approx(0.1)
-        assert grouping["background_mode"] == "tail_fit"
-        assert grouping["background_run"]["run_number"] == 9002
-        assert grouping["alpha_method"] == "diamagnetic"
-        assert grouping["bunching_factor"] == 7
-
-    def test_dialog_payload_without_keys_still_clears_them(self, mainwindow: MainWindow) -> None:
-        """The pop-when-absent contract stays for dialog payloads, which
-        always carry the keys they own — absence means 'cleared'."""
-        dataset = self._configured_dataset()
-        payload = mainwindow._extract_grouping_overrides(dataset)
-        for key in ("binning_mode", "bin0_us", "bin10_us"):
-            payload.pop(key)
-
-        mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-        assert "binning_mode" not in dataset.run.grouping
 
 
 class TestRefitCoadded:
@@ -6896,7 +5409,7 @@ class TestRefitCoadded:
 
         monkeypatch.setattr("asymmetry.core.fitting.engine.FitEngine", _FakeEngine)
         for rn in (501, 502):
-            mainwindow._data_browser.add_dataset(_make_dataset(rn, with_grouping=True))
+            mainwindow._data_browser.add_dataset(make_dataset(rn, with_grouping=True))
         # A view that maps to a real representation type.
         monkeypatch.setattr(
             mainwindow, "_active_representation_type", lambda: RepresentationType.TIME_FB_ASYMMETRY
@@ -6949,7 +5462,7 @@ class TestMaxEntBatchReconstructSend:
     def _setup(mainwindow, monkeypatch, run_numbers):
         from asymmetry.core.maxent import MaxEntConfig
 
-        datasets = [_make_dataset(rn, with_grouping=True) for rn in run_numbers]
+        datasets = [make_dataset(rn, with_grouping=True) for rn in run_numbers]
         for ds in datasets:
             mainwindow._data_browser.add_dataset(ds)
         monkeypatch.setattr(
@@ -7051,46 +5564,54 @@ class TestMaxEntBatchReconstructSend:
     def test_maxent_moments_widget_exposes_batch_button(self, mainwindow: MainWindow) -> None:
         widget = mainwindow._maxent_panel.moments_widget
         assert widget._batch_btn.isVisibleTo(widget)
+        assert mainwindow._maxent_panel._apply_to_selection_btn.text() == "Apply to selection"
         fourier = mainwindow._fourier_panel.moments_widget
         assert not fourier._batch_btn.isVisibleTo(fourier)
 
     def test_cancel_with_live_worker_aborts_batch_so_late_finish_sends_nothing(
         self, mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Cancel aborts immediately; a racing normal completion records no send.
+        """A run that completes after Cancel is stored but sends no moments.
 
-        MaxEnt cancel is cooperative, so the in-flight run can still emit
-        `finished` after Cancel. Aborting the batch in `_on_cancel_maxent` (not
-        only in the cancelled callback) makes the terminal handler's
-        `if self._maxent_batch_active` guard False, so no moments send fires.
+        MaxEnt cancel is cooperative, so the worker in flight can still deliver
+        its result once the batch has been cancelled.
         """
-        sends: list[object] = []
-        monkeypatch.setattr(mainwindow, "_on_moments_send_to_trend", lambda w: sends.append(w))
-        cancelled = {"flag": False}
-        mainwindow._maxent_worker = SimpleNamespace(
-            cancel=lambda: cancelled.__setitem__("flag", True)
+        from asymmetry.core.maxent import MaxEntConfig, maxent
+
+        dataset = _make_fourier_ready_dataset(801, with_grouping=True)
+        mainwindow._data_browser.add_dataset(dataset)
+        config = MaxEntConfig(
+            n_spectrum_points=128,
+            f_min_mhz=0.2,
+            f_max_mhz=3.0,
+            auto_window=False,
+            inner_iterations=4,
+            fit_phases=False,
         )
+        sends: list[object] = []
+        monkeypatch.setattr(mainwindow, "_on_moments_send_to_trend", sends.append)
+        cancelled: list[bool] = []
+        mainwindow._maxent_worker = SimpleNamespace(cancel=lambda: cancelled.append(True))
+        mainwindow._maxent_active_run_number = 801
+        mainwindow._maxent_active_run = dataset.run
+        mainwindow._maxent_active_config = config
         mainwindow._maxent_batch_active = True
         mainwindow._maxent_batch_queue = [802]
         mainwindow._maxent_batch_widget = mainwindow._maxent_panel.moments_widget
 
         mainwindow._on_cancel_maxent()
+        assert cancelled == [True]
+        mainwindow._on_maxent_worker_finished(maxent(dataset.run, config, cycles=2))
 
-        assert cancelled["flag"] is True  # the live worker was asked to stop
-        assert mainwindow._maxent_batch_active is False  # batch aborted up front
-
-        # Simulate the in-flight run finishing normally despite the cancel: the
-        # finished-callback tail must NOT advance/send because the batch is gone.
-        mainwindow._maxent_batch_done += 1 if mainwindow._maxent_batch_active else 0
-        if mainwindow._maxent_batch_active:
-            mainwindow._advance_maxent_batch()
+        assert 801 in mainwindow._maxent_result_by_run
+        assert mainwindow._maxent_batch_done == 0
         assert sends == []
 
     def test_batch_run_config_prefers_per_run_stored_state(
         self, mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A run with its own stored MaxEnt settings reconstructs with those."""
-        dataset = _make_dataset(901, with_grouping=True)
+        dataset = make_dataset(901, with_grouping=True)
         stored = {"selected_group_ids": [1, 2], "spectrum_points": 64}
         mainwindow._maxent_panel_state_by_run[901] = stored
 
@@ -7305,7 +5826,7 @@ def test_store_grouping_profile_keeps_one_default_per_fingerprint(
     mainwindow: MainWindow,
 ) -> None:
     """Storing preserves the existing default; an explicit choice moves it."""
-    ds = _make_dataset(7101, with_grouping=True)
+    ds = make_dataset(7101, with_grouping=True)
     profile_a = _grouping_profile_from(ds, "A", alpha=1.1)
     profile_b = _grouping_profile_from(ds, "B", alpha=1.2)
 
@@ -7334,7 +5855,7 @@ def test_store_grouping_profile_backfills_identity_color(
     """Non-default profiles get palette colours; the ★ default stays plain."""
     from asymmetry.gui.styles import tokens
 
-    ds = _make_dataset(7108, with_grouping=True)
+    ds = make_dataset(7108, with_grouping=True)
     profile_a = _grouping_profile_from(ds, "A", alpha=1.1)
     mainwindow._store_grouping_profile(profile_a)
     # The first profile becomes the fingerprint default: no identity colour.
@@ -7349,7 +5870,7 @@ def test_store_grouping_profile_rename_rewrites_assignments(
     mainwindow: MainWindow,
 ) -> None:
     """A first-class rename replaces the stored profile and moves run refs."""
-    ds = _make_dataset(7102, with_grouping=True)
+    ds = make_dataset(7102, with_grouping=True)
     mainwindow._data_browser.add_dataset(ds)
     mainwindow._store_grouping_profile(_grouping_profile_from(ds, "Old name", alpha=1.1))
     mainwindow._assign_dataset_profile(ds, "Old name")
@@ -7368,7 +5889,7 @@ def test_store_grouping_profile_rename_rewrites_assignments(
 def test_delete_grouping_profiles_removes_and_promotes_default(
     mainwindow: MainWindow,
 ) -> None:
-    ds = _make_dataset(7103, with_grouping=True)
+    ds = make_dataset(7103, with_grouping=True)
     mainwindow._store_grouping_profile(_grouping_profile_from(ds, "A", alpha=1.1))
     mainwindow._store_grouping_profile(_grouping_profile_from(ds, "B", alpha=1.2))
     fingerprint = profile_fingerprint_for_run(ds.run)
@@ -7381,7 +5902,7 @@ def test_delete_grouping_profiles_removes_and_promotes_default(
 
 
 def test_apply_profile_assignments_reresolves_moved_runs(mainwindow: MainWindow) -> None:
-    ds_a, ds_b = (_make_dataset(number, with_grouping=True) for number in (7104, 7105))
+    ds_a, ds_b = (make_dataset(number, with_grouping=True) for number in (7104, 7105))
     profile_a = _grouping_profile_from(ds_a, "Sample A", alpha=1.1)
     profile_b = _grouping_profile_from(
         ds_a, "Sample B", alpha=3.3, forward_group=2, backward_group=1
@@ -7412,8 +5933,8 @@ def test_assign_profile_from_browser_reresolves_following_runs(
     mainwindow: MainWindow,
 ) -> None:
     """The Data Browser assign action stamps + re-resolves non-released runs."""
-    ds_a = _make_dataset(7106, with_grouping=True)
-    ds_b = _make_dataset(7107, with_grouping=True)
+    ds_a = make_dataset(7106, with_grouping=True)
+    ds_b = make_dataset(7107, with_grouping=True)
     ds_b.metadata["grouping_overrides"] = True  # released: payload must survive
     mainwindow._data_browser.add_dataset(ds_a)
     mainwindow._data_browser.add_dataset(ds_b)
@@ -7435,11 +5956,11 @@ def test_new_run_inherits_active_profile_grouping(mainwindow: MainWindow) -> Non
     """effective_grouping_for_loaded_run applies the active profile to a fresh run."""
     from asymmetry.core.project.profiles import effective_grouping_for_loaded_run
 
-    template = _make_dataset(7201, with_grouping=True)
+    template = make_dataset(7201, with_grouping=True)
     profile = _grouping_profile_from(template, "Shared", alpha=1.7)
     mainwindow._grouping_profiles = [profile]
 
-    fresh = _make_dataset(7202, with_grouping=True)
+    fresh = make_dataset(7202, with_grouping=True)
     resolved = effective_grouping_for_loaded_run(mainwindow._grouping_profiles, fresh.run)
     assert resolved["alpha"] == pytest.approx(1.7)
 
@@ -7448,7 +5969,7 @@ def test_grouping_profiles_round_trip_through_project(
     mainwindow: MainWindow, tmp_path: Path
 ) -> None:
     """Profiles + per-dataset profile refs persist and re-resolve on reload."""
-    ds = _make_dataset(7301, with_grouping=True)
+    ds = make_dataset(7301, with_grouping=True)
     mainwindow._data_browser.add_dataset(ds)
     profile = _grouping_profile_from(ds, "Persisted", alpha=1.55)
     mainwindow._store_grouping_profile(profile)
@@ -7459,7 +5980,7 @@ def test_grouping_profiles_round_trip_through_project(
     # The inheriting dataset stores a profile reference, not a full override.
     entry = next(e for e in state["datasets"] if int(e["run_number"]) == 7301)
     assert entry.get("profile") == "Persisted"
-    assert entry.get("grouping_overrides") in (None, {}) or "profile" in entry
+    assert not entry.get("grouping_overrides")
 
     path = tmp_path / "profiles.asymp"
     save_project(state, str(path))
@@ -7470,7 +5991,7 @@ def test_grouping_profiles_round_trip_through_project(
 
 def test_released_run_persists_grouping_overrides(mainwindow: MainWindow, tmp_path: Path) -> None:
     """A released run persists its override payload plus its base profile (v17)."""
-    ds = _make_dataset(7401, with_grouping=True)
+    ds = make_dataset(7401, with_grouping=True)
     ds.metadata["grouping_overrides"] = True
     mainwindow._data_browser.add_dataset(ds)
     profile = _grouping_profile_from(ds, "P", alpha=1.3)
@@ -7486,7 +6007,7 @@ def test_released_run_persists_grouping_overrides(mainwindow: MainWindow, tmp_pa
 
 def test_assignment_to_non_default_profile_persists(mainwindow: MainWindow) -> None:
     """A run assigned to a non-default profile writes that profile's name."""
-    ds = _make_dataset(7411, with_grouping=True)
+    ds = make_dataset(7411, with_grouping=True)
     mainwindow._data_browser.add_dataset(ds)
     mainwindow._store_grouping_profile(_grouping_profile_from(ds, "Sample B", alpha=1.2))
     # "Sample A" is made the fingerprint default; "Sample B" stays available
@@ -7503,7 +6024,7 @@ def test_assignment_to_non_default_profile_persists(mainwindow: MainWindow) -> N
 
 
 def test_unavailable_assignment_stays_pending(mainwindow: MainWindow) -> None:
-    ds = _make_dataset(7412, with_grouping=True)
+    ds = make_dataset(7412, with_grouping=True)
     mainwindow._data_browser.add_dataset(ds)
     mainwindow._store_grouping_profile(_grouping_profile_from(ds, "Sample A", alpha=1.1))
     mainwindow._assign_dataset_profile(ds, "Deleted sample")
@@ -7514,8 +6035,8 @@ def test_unavailable_assignment_stays_pending(mainwindow: MainWindow) -> None:
 
 
 def test_reconcile_grouping_overrides_flags_metadata(mainwindow: MainWindow) -> None:
-    ds_a = _make_dataset(7501, with_grouping=True)
-    ds_b = _make_dataset(7502, with_grouping=True)
+    ds_a = make_dataset(7501, with_grouping=True)
+    ds_b = make_dataset(7502, with_grouping=True)
     profile = _grouping_profile_from(ds_a, "P")
     profile_result = {
         "profile": profile,
@@ -7531,8 +6052,8 @@ def test_reconcile_grouping_overrides_flags_metadata(mainwindow: MainWindow) -> 
 
 def test_apply_grouping_override_edits_writes_only_that_run(mainwindow: MainWindow) -> None:
     """An override edit applies to its run alone and keeps it marked overridden."""
-    ds_a = _make_dataset(7601, with_grouping=True)
-    ds_b = _make_dataset(7602, with_grouping=True)
+    ds_a = make_dataset(7601, with_grouping=True)
+    ds_b = make_dataset(7602, with_grouping=True)
     ds_b.metadata["grouping_overrides"] = True
 
     # Edit run 7602's own grouping (a new alpha) via override_edits.
@@ -7552,8 +6073,8 @@ def test_apply_grouping_override_edits_writes_only_that_run(mainwindow: MainWind
 
 def test_apply_grouping_override_edits_writes_multiple_runs(mainwindow: MainWindow) -> None:
     """All dirty overrides in override_edits are applied in one pass."""
-    ds_a = _make_dataset(7621, with_grouping=True)
-    ds_b = _make_dataset(7622, with_grouping=True)
+    ds_a = make_dataset(7621, with_grouping=True)
+    ds_b = make_dataset(7622, with_grouping=True)
     ds_a.metadata["grouping_overrides"] = True
     ds_b.metadata["grouping_overrides"] = True
     payload_a = dict(ds_a.run.grouping)
@@ -7571,7 +6092,7 @@ def test_apply_grouping_override_edits_writes_multiple_runs(mainwindow: MainWind
 
 def test_apply_grouping_override_edits_noop_without_edits(mainwindow: MainWindow) -> None:
     """No override_edits key returns an empty list and changes nothing."""
-    ds_a = _make_dataset(7611, with_grouping=True)
+    ds_a = make_dataset(7611, with_grouping=True)
     result = mainwindow._apply_grouping_override_edits([ds_a], {"newly_released": set()})
     assert result == []
 
@@ -7785,88 +6306,8 @@ def test_project_restore_unavailable_profile_name_stays_pending(
     assert dataset.metadata.get("grouping_profile") == "Ghost"
 
 
-def _forward_ring_hal_dataset(run_number: int = 3687) -> MuonDataset:
-    """Nine acquired channels; full-bank presets must remain unavailable."""
-    counts = np.array([100.0, 95.0, 90.0, 85.0], dtype=float)
-    labels = ["MV", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8"]
-    run = Run(
-        run_number=run_number,
-        histograms=[Histogram(counts=counts, bin_width=0.01) for _ in labels],
-        metadata={"run_number": run_number, "instrument": "HIFI"},
-        grouping={
-            "groups": {i + 1: [i + 1] for i in range(len(labels))},
-            "group_names": {i + 1: labels[i] for i in range(len(labels))},
-            "histogram_labels": labels,
-            "forward_group": 2,
-            "backward_group": 6,
-            "alpha": 1.0,
-            "first_good_bin": 0,
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-        },
-    )
-    t = np.array([0.0, 0.01, 0.02, 0.03])
-    return MuonDataset(
-        time=t,
-        asymmetry=np.zeros_like(t),
-        error=np.full_like(t, 0.01),
-        metadata={"run_number": run_number, "instrument": "HIFI"},
-        run=run,
-    )
-
-
 class TestGroupingSkipDiagnostic:
     """GUI application uses strict required-channel membership."""
-
-    def _octant_result(self) -> dict:
-        # Per-octant preset: octant k pairs forward det (2+k-1) with backward
-        # det (10+k-1); the backward ring is absent from a nine-histogram file.
-        return {
-            "groups": {k + 1: [2 + k, 10 + k] for k in range(8)},
-            "group_names": {k + 1: f"Octant {k + 1}" for k in range(8)},
-            "forward_group": 1,
-            "backward_group": 5,
-            "alpha": 1.0,
-        }
-
-    def _longitudinal_result(self) -> dict:
-        # Longitudinal preset: analysis-forward = the (absent) backward ring.
-        return {
-            "groups": {1: list(range(2, 10)), 2: list(range(10, 18))},
-            "group_names": {1: "Forward", 2: "Backward"},
-            "forward_group": 2,
-            "backward_group": 1,
-            "alpha": 1.0,
-        }
-
-    def _transverse_result(self) -> dict:
-        # Transverse (opposed pairs): every group is one present forward detector.
-        return {
-            "groups": {k + 1: [2 + k] for k in range(8)},
-            "group_names": {k + 1: f"F{k + 1}" for k in range(8)},
-            "forward_group": 1,
-            "backward_group": 5,
-            "alpha": 1.0,
-        }
-
-    @pytest.mark.parametrize("preset", ["_octant_result", "_longitudinal_result"])
-    def test_incomplete_preset_is_rejected(self, mainwindow, preset):
-        dataset = _forward_ring_hal_dataset()
-        original = dict(dataset.run.grouping)
-        payload = (
-            self._octant_result() if preset == "_octant_result" else self._longitudinal_result()
-        )
-        with pytest.raises(ValueError, match="do not exist"):
-            mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-        assert dataset.run.grouping == original
-
-    def test_explicit_transverse_grouping_remains_available(self, mainwindow):
-        dataset = _forward_ring_hal_dataset()
-        applied, _ = mainwindow._apply_grouping_settings_to_dataset(
-            dataset, self._transverse_result()
-        )
-        assert applied
 
     def _install_fake_dialog(self, monkeypatch: pytest.MonkeyPatch, result: dict) -> None:
         from PySide6.QtWidgets import QDialog
@@ -7893,10 +6334,10 @@ class TestGroupingSkipDiagnostic:
     def test_apply_handler_reports_per_octant_mismatch(
         self, mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        dataset = _forward_ring_hal_dataset()
+        dataset = forward_ring_hal_dataset()
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._on_dataset_selected(dataset.run_number)
-        self._install_fake_dialog(monkeypatch, self._octant_result())
+        self._install_fake_dialog(monkeypatch, octant_grouping())
 
         mainwindow._open_shared_grouping_dialog(selected_run_number=dataset.run_number)
 
@@ -7907,10 +6348,10 @@ class TestGroupingSkipDiagnostic:
     def test_apply_handler_logs_specific_skip_reason(
         self, mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        dataset = _forward_ring_hal_dataset()
+        dataset = forward_ring_hal_dataset()
         mainwindow._data_browser.add_dataset(dataset)
         mainwindow._on_dataset_selected(dataset.run_number)
-        self._install_fake_dialog(monkeypatch, self._longitudinal_result())
+        self._install_fake_dialog(monkeypatch, longitudinal_grouping())
 
         mainwindow._open_shared_grouping_dialog(selected_run_number=dataset.run_number)
 
@@ -7920,47 +6361,8 @@ class TestGroupingSkipDiagnostic:
 
 
 # ---------------------------------------------------------------------------
-# Time-zero policy repair on project open, and the per-run override's exact t0
-# (plan phase 5; decisions D2/D3/D4)
+# Time-zero policy and good-window repair when a project is opened
 # ---------------------------------------------------------------------------
-
-
-def _detector_t0_dataset_for_project(
-    run_number: int, *, detector_t0: tuple[int, int] = (2, 3)
-) -> MuonDataset:
-    """A two-detector run whose file common t0 is ``max(detector_t0)``."""
-    counts = np.array([100.0, 95.0, 90.0, 85.0], dtype=float)
-    run = Run(
-        run_number=run_number,
-        histograms=[
-            Histogram(counts=counts, bin_width=0.01, t0_bin=detector_t0[0], t0_time_us=0.021),
-            Histogram(counts=counts * 0.8, bin_width=0.01, t0_bin=detector_t0[1], t0_time_us=0.033),
-        ],
-        metadata={"run_number": run_number, "instrument": "EMU"},
-        grouping={
-            "groups": {1: [1], 2: [2]},
-            "forward_group": 1,
-            "backward_group": 2,
-            "alpha": 1.0,
-            "t0_bin": max(detector_t0),
-            "first_good_bin": max(detector_t0),
-            "last_good_bin": 3,
-            "bunching_factor": 1,
-            "deadtime_correction": False,
-            "detector_t0_bins": list(detector_t0),
-            "detector_first_good_bins": list(detector_t0),
-            "instrument": "EMU",
-            "t0_time_us": 0.033,
-        },
-    )
-    t = np.array([0.0, 0.01, 0.02, 0.03])
-    return MuonDataset(
-        time=t,
-        asymmetry=np.zeros_like(t),
-        error=np.full_like(t, 0.01),
-        metadata={"run_number": run_number, "instrument": "EMU"},
-        run=run,
-    )
 
 
 def _project_state_with_t0_policy(
@@ -8001,7 +6403,7 @@ def _restore_with_dataset(
     restored = MainWindow()
 
     def _fake_load_file(_path: str) -> MuonDataset:
-        loaded = _detector_t0_dataset_for_project(run_number)
+        loaded = detector_t0_dataset(run_number)
         assert loaded.run is not None
         loaded.run.source_file = loaded.metadata["source_file"] = str(source_file)
         return loaded
@@ -8091,7 +6493,7 @@ def test_manual_good_window_survives_a_project_save_and_reopen(
     source_file.write_text("placeholder", encoding="utf-8")
 
     def _dataset() -> MuonDataset:
-        ds = _good_window_dataset(9110)
+        ds = good_window_dataset(9110)
         assert ds.run is not None
         ds.run.source_file = str(source_file)
         ds.metadata["source_file"] = str(source_file)
@@ -8136,35 +6538,3 @@ def test_manual_good_window_survives_a_project_save_and_reopen(
     assert reopened_dialog._current_good_window_mode() == "manual"
     assert reopened_dialog._t_good_offset_spin.value() == 7
     assert reopened_dialog._last_good_spin.value() == 30
-
-
-def test_per_run_t0_override_shifts_the_exact_t0(
-    mainwindow: MainWindow, qapp: QApplication
-) -> None:
-    """D4: a released run's absolute t0 override moves ``t0_time_us`` with it."""
-    dataset = _detector_t0_dataset_for_project(9103)
-    assert dataset.run is not None
-    payload = dict(dataset.run.grouping)
-    payload["t0_bin"] = 1  # file common t0 is 3 → delta = −2
-
-    applied, _ = mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-    assert applied
-    # The file exact t0 is detector 2's 0.033 µs (the one sitting on bin 3);
-    # a −2 bin shift at 0.01 µs per bin lands on 0.013 µs.
-    assert dataset.run.grouping["t0_time_us"] == pytest.approx(0.013)
-
-
-def test_repeated_per_run_t0_override_does_not_compound_the_exact_t0(
-    mainwindow: MainWindow, qapp: QApplication
-) -> None:
-    """Re-applying the same override is idempotent — the shift is re-derived."""
-    dataset = _detector_t0_dataset_for_project(9104)
-    assert dataset.run is not None
-    payload = dict(dataset.run.grouping)
-    payload["t0_bin"] = 1
-
-    mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-    mainwindow._apply_grouping_settings_to_dataset(dataset, payload)
-
-    assert dataset.run.grouping["t0_time_us"] == pytest.approx(0.013)
