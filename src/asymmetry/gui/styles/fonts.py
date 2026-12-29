@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtGui import QFont, QFontDatabase
@@ -94,8 +95,13 @@ def register_matplotlib_fonts() -> None:
     global _MPL_FONTS_REGISTERED
     if _MPL_FONTS_REGISTERED:
         return
+    if sys.platform == "darwin":
+        from asymmetry.gui.utils.macos_fonts import core_text_font_report as font_report
+    else:
+        from contextlib import nullcontext as font_report
     try:
-        from matplotlib import font_manager
+        with font_report():
+            from matplotlib import font_manager
     except ImportError:
         return
     for ttf in sorted(_FONTS_DIR.glob("IBMPlexMono-*.ttf")):

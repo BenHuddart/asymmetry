@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Open the desktop application over ten seconds sooner on the first macOS launch by listing plot fonts directly.
 - Open the desktop application sooner from Python installations by skipping PySide's source checks.
 - Keep the installed application working when a user plugin selects PySide's `snake_case` names.
 - Open the installed desktop application faster by keeping the plot font list between launches.
