@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 pytestmark = [pytest.mark.gui]
@@ -57,6 +61,53 @@ class TestBenchStylesheetLoading:
         css = app._load_bench_stylesheet()
         assert css
         assert "QScrollBar::add-line" in css
+
+
+@pytest.mark.parametrize(
+    ("frozen", "blocked", "expected"),
+    [(True, False, "local-data/matplotlib"), (True, True, None), (False, False, "inherited")],
+)
+def test_frozen_startup_keeps_the_matplotlib_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frozen: bool, blocked: bool, expected
+) -> None:
+    """PyInstaller's hook hands each frozen launch an empty Matplotlib directory."""
+    local_data = tmp_path / "local-data"
+    local_data.mkdir()
+    if blocked:
+        (local_data / "matplotlib").write_text("not a directory")
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "inherited"))
+    script = """
+import sys
+from pathlib import Path
+from asymmetry.gui import app
+from asymmetry.gui.utils import app_data
+
+data_dir = Path(sys.argv[1])
+app_data.app_data_dir = lambda *, local=False: data_dir / ("local-data" if local else "data")
+sys.frozen = sys.argv[2] == "True"
+
+def report_cache(*args, **kwargs):
+    assert "matplotlib" not in sys.modules
+    import matplotlib
+    print("cache", matplotlib.get_cachedir())
+    return 0
+
+app._start_project_window = report_cache
+sys.argv = ["asymmetry-gui", "--smoke-test"]
+app.main()
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path), str(frozen)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    cache = Path(result.stdout.split("cache ", 1)[1].strip())
+    if expected is None:
+        assert not cache.is_relative_to(tmp_path.resolve())
+    else:
+        assert cache == (tmp_path / expected).resolve()
 
 
 class TestModuleStructure:
