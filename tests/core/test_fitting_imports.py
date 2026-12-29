@@ -74,7 +74,9 @@ assert not loaded & {"h5py", "iminuit", "scipy"}, loaded & {"h5py", "iminuit", "
 assert bessel_oscillation([0.0], 1.0)[0] == 1.0
 assert "scipy.special" in sys.modules
 """
-    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=30
+    )
     assert result.returncode == 0, result.stderr
 
 

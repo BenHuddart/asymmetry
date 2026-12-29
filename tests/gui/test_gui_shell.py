@@ -730,7 +730,7 @@ def watch(worker):
                 QTimer.singleShot(0, self, self.close_after_import)
 
         def close_after_import(self):
-            if "scipy.fft" in threads:
+            if deferred <= sys.modules.keys():
                 self.close()
             else:
                 QTimer.singleShot(10, self, self.close_after_import)
@@ -768,6 +768,8 @@ release = Event()
 
 class HoldImport:
     def find_spec(self, fullname, path, target=None):
+        if fullname == "h5py":
+            raise ImportError("A broken h5py must not stop the other imports")
         if fullname == "scipy.optimize":
             importing.set()
             assert release.wait(30), "The window never closed"

@@ -376,7 +376,6 @@ def lambda_total(
 def is_scipy_available() -> bool:
     """Return whether SciPy is available.
 
-    With eager imports, SciPy is now a hard requirement loaded at module import.
-    This function always returns True; it exists for backward compatibility.
+    SciPy is a required dependency, so this always returns True.
     """
     return True

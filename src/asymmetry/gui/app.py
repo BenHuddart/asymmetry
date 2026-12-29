@@ -16,7 +16,6 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import import_module
-from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,9 +25,8 @@ if TYPE_CHECKING:
 _SMOKE_QT_PREVIOUS_HANDLER = None
 _SMOKE_QT_MESSAGE_HANDLER = None
 
-#: Loaded in this order once the first project has painted.
+#: Loaded in this order, after h5py, once the first project has painted.
 NUMERICAL_MODULES = (
-    "h5py",
     "scipy.special",
     "iminuit",
     "scipy.sparse",
@@ -461,11 +459,15 @@ def _start_project_window(
             return error
 
     def prepare_numerics(worker):
-        # Opening and fitting a run need the first three, so the solvers come last.
+        # Opening and fitting a run need h5py and the first modules listed.
+        check_task_cancelled(worker)
+        try:
+            import h5py  # noqa: F401
+        except ImportError:
+            pass  # An optional extra: opening a file that needs it reports this.
         for name in NUMERICAL_MODULES:
             check_task_cancelled(worker)
-            if find_spec(name):  # h5py is an optional extra
-                import_module(name)
+            import_module(name)
 
     def show_project(prepared) -> None:
         nonlocal shell
