@@ -14,9 +14,9 @@ from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.data_browser import _BADGE_ROLE
 from asymmetry.gui.windows.grouping.dialog import GroupingDialog
 from tests._qt_helpers import wait_for
+from tests.grouping_datasets import make_two_period_vector_dataset
 from tests.gui.source_replay import sample_decoder
 from tests.gui.test_grouping_preview_pane import _facts, _histogram_dataset
-from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset
 
 pytestmark = pytest.mark.gui
 
@@ -141,7 +141,7 @@ def test_missing_reference_restore_keeps_request_and_badge(qapp, tmp_path, monke
 
 
 def test_period_outcomes_keep_distinct_background_levels(qapp):
-    dataset = _make_two_period_vector_dataset(42)
+    dataset = make_two_period_vector_dataset(42)
     dataset.metadata["facility"] = "PSI"
     dataset.run.metadata["facility"] = "PSI"
     window = MainWindow()
@@ -161,7 +161,7 @@ def test_period_outcomes_keep_distinct_background_levels(qapp):
 
 
 def test_selected_green_period_plots_with_missing_red_t0(qapp):
-    dataset = _make_two_period_vector_dataset(42)
+    dataset = make_two_period_vector_dataset(42)
     grouping = dataset.run.grouping
     grouping.update(t0_source="missing", period_t0_sources=["missing", "file"])
     window = MainWindow()
@@ -182,8 +182,8 @@ def test_selected_green_period_plots_with_missing_red_t0(qapp):
 
 @pytest.mark.parametrize("stored_error", [False, True])
 def test_selecting_run_with_invalid_projection_replaces_old_curve(qapp, monkeypatch, stored_error):
-    usable = _make_two_period_vector_dataset(7454)
-    invalid = _make_two_period_vector_dataset(7455)
+    usable = make_two_period_vector_dataset(7454)
+    invalid = make_two_period_vector_dataset(7455)
     window = MainWindow()
     applied, _ = window._apply_grouping_settings_to_dataset(invalid, dict(invalid.run.grouping))
     assert applied
@@ -237,7 +237,7 @@ def test_selecting_run_with_invalid_projection_replaces_old_curve(qapp, monkeypa
 
 
 def test_one_incomplete_period_refuses_apply_without_mutation(qapp):
-    dataset = _make_two_period_vector_dataset(42)
+    dataset = make_two_period_vector_dataset(42)
     dataset.run.grouping.update(
         period_good_frames=[1000, None], period_dead_time_us=[[0.0001] * 6, [0.0001] * 6]
     )
@@ -406,7 +406,7 @@ def test_released_project_zero_override_cannot_supply_absent_file_table(
 
 
 def test_green_apply_uses_green_file_table_and_retains_both_acquisitions(qapp):
-    dataset = _make_two_period_vector_dataset(42)
+    dataset = make_two_period_vector_dataset(42)
     red, green = [0.0001] * 6, [-0.0002] * 6
     dataset.run.grouping.update(
         period_good_frames=[1000.0, 2000.0],

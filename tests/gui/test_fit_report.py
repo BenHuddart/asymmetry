@@ -28,7 +28,7 @@ from asymmetry.gui.utils import fit_inputs, project_sources, reduction_cache  # 
 from asymmetry.gui.utils.reduction_cache import histogram_array_fingerprints  # noqa: E402
 from asymmetry.gui.utils.scientific_input import ScientificInputDialog  # noqa: E402
 from tests.core.test_reference_timing import timing_runs  # noqa: E402
-from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset  # noqa: E402
+from tests.grouping_datasets import make_two_period_vector_dataset  # noqa: E402
 from tests.gui.test_reduction_cache import mainwindow as mainwindow  # noqa: E402
 from tests.gui.test_reduction_cache import rebunch_current_operation  # noqa: E402
 from tests.gui.test_saved_single_fits import _EXP, _RUN, _fit, _tab  # noqa: E402
@@ -203,7 +203,7 @@ def test_cancelling_fit_report_verification_keeps_the_existing_file(mw, monkeypa
 
 def _show_lab_fit_targets(mw, bunch):
     panel = mw._plot_panel
-    dataset = _make_two_period_vector_dataset(7455)
+    dataset = make_two_period_vector_dataset(7455)
     mw._data_browser.add_dataset(dataset)
     mw._data_browser.select_runs({dataset.run_number})
     panel.set_bunch_factor(bunch)

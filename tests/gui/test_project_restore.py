@@ -408,14 +408,14 @@ def test_curve_only_legacy_row_does_not_discard_other_acquisitions(monkeypatch, 
 def saved_vector_project(monkeypatch, tmp_path, *, projection, bunch_factor, with_histograms=True):
     """Write a workspace with a saved projection differing from acquired P_z."""
     import asymmetry.gui.mainwindow as mainwindow
-    from tests.gui.test_mainwindow_additional import _make_two_period_vector_dataset
+    from tests.grouping_datasets import make_two_period_vector_dataset
 
     source = tmp_path / "vector.nxs"
     source.write_bytes(b"synthetic vector acquisition")
     number = 7454
 
     def make_run(_path):
-        dataset = _make_two_period_vector_dataset(number)
+        dataset = make_two_period_vector_dataset(number)
         dataset.run.source_file = str(source)
         if not with_histograms:
             dataset.run.histograms = []
