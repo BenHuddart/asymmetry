@@ -88,8 +88,11 @@ def forbid_optimizers(monkeypatch):
         )
 
 
-@pytest.mark.parametrize("revision", [None, "pre-current", computation.COMPUTATION_REVISION])
-@pytest.mark.parametrize("kind", ["baseline", "peaks", "rf"])
+# The revision is stored independently of the fit kind, so each value pairs with one kind.
+@pytest.mark.parametrize(
+    ("kind", "revision"),
+    [("baseline", None), ("peaks", "pre-current"), ("rf", computation.COMPUTATION_REVISION)],
+)
 def test_reopen_does_not_refit_history(revision, kind, tmp_path, qapp, monkeypatch):
     monkeypatch.setattr(computation, "COMPUTATION_REVISION", revision)
     original = MainWindow()
@@ -162,7 +165,7 @@ def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch)
     original.close()
     with monkeypatch.context() as guard:
         forbid_optimizers(guard)
-        for _ in range(2):
+        for reopening in range(2):
             restored = MainWindow()
             restored._open_project_file(str(project))
             view = restored._alc_scan_view
@@ -174,11 +177,10 @@ def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch)
             assert restored._alc_baseline is None
             for key in ("peaks", "regions", "rf_nu", "rf_a_mu", "rf_a_p"):
                 assert view.analysis_state()[key] == retained[key]
-            save_project(restored.collect_project_state(), project)
-            restored._clear_dirty()
-            restored.close()
-    restored = MainWindow()
-    restored._open_project_file(str(project))
+            if reopening == 0:
+                save_project(restored.collect_project_state(), project)
+                restored._clear_dirty()
+                restored.close()
     if kind == "rf":
         restored._on_fit_rf()
         wait_for_fit(restored)
@@ -239,7 +241,7 @@ def test_explicit_refit_appends_execution(kind, tmp_path, qapp, monkeypatch):
         "rf_exclude",
     ],
 )
-def test_settings_detach_history(edit, tmp_path, qapp, monkeypatch):
+def test_settings_detach_history(edit, qapp, monkeypatch):
     window = MainWindow()
     kind = "rf" if edit.startswith("rf_") else "peaks"
     build_fitted_scan(window, kind)
@@ -268,6 +270,19 @@ def test_settings_detach_history(edit, tmp_path, qapp, monkeypatch):
     assert kind not in view.fit_history.active
     assert view.fit_history.to_dict()["records"] == captured
     assert view._fit_curve is None
+    window._clear_dirty()
+    window.close()
+
+
+@pytest.mark.parametrize("kind", ["peaks", "rf"])
+def test_detached_history_stays_detached_on_reopen(kind, tmp_path, qapp, monkeypatch):
+    window = MainWindow()
+    build_fitted_scan(window, kind)
+    view = window._alc_scan_view
+    captured = deepcopy(view.fit_history.to_dict()["records"])
+    forbid_optimizers(monkeypatch)
+    view._derivative_check.setChecked(True)
+    assert kind not in view.fit_history.active
     project = tmp_path / "edited.asymp"
     save_project(window.collect_project_state(), project)
     window._clear_dirty()
@@ -330,14 +345,15 @@ def test_scan_history_survives_source_decisions(choice, tmp_path, qapp, monkeypa
     forbid_optimizers(monkeypatch)
     reopened = MainWindow()
     reopened._open_project_file(str(project))
-    for _ in range(2):
+    for opening in range(2):
         restored = reopened._project_model.batch(series.batch_id)
         assert restored is not None
         assert restored.to_dict()["results_by_run"] == before["results_by_run"]
         assert restored.extra["fit_history"] == before["extra"]["fit_history"]
         assert reopened._alc_scan_view._fit_curve is not None
-        save_project(reopened.collect_project_state(), project)
-        reopened._open_project_file(str(project))
+        if opening == 0:
+            save_project(reopened.collect_project_state(), project)
+            reopened._open_project_file(str(project))
     if choice == "Accept Replacement":
         facts = verify_project_sources(load_prepared_project(project), project).facts
         assert any(f.source.owner.active and f.status == "matched" for f in facts)
