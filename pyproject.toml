@@ -109,7 +109,7 @@ markers = [
     "gui: requires PySide6 / Qt widgets",
     "styled: gui test that reads layout or style, so it runs under the application stylesheet",
     "io: exercises a file-format loader",
-    "slow: checked only before a release (full tier only); see tests/README.md",
+    "slow: checked nightly and before a release (full tier only); see tests/README.md",
     "skip_fast: expensive regression omitted from the fast tier",
     "time_limit(seconds): longest this test may run when --time-limit is on; see tests/README.md",
     "integration: multi-component end-to-end flow (full tier only)",

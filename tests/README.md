@@ -88,10 +88,10 @@ to try it, add `--time-limit=20` after `--`.
 |---|---|---|
 | none | By default | fast (non-GUI, non-I/O), standard, full |
 | `skip_fast` | Measured time is too long for the inner loop and a smaller check of the behaviour stays in fast | standard, full |
-| `slow`, `integration` | The maintainer agrees that pull requests need not run it | full, before each release |
+| `slow`, `integration` | The maintainer agrees that pull requests need not run it | full, nightly and before each release |
 
-The release run has no reference programs and no corpus, so tests that need them skip
-there whatever their marker. Run those by hand when related code changes.
+The nightly and release runs have no reference programs and no corpus, so tests that
+need them skip there whatever their marker. Run those by hand when related code changes.
 
 Every scientific model keeps at least one quick check in the standard tier. Put
 markers on the narrowest scope. During related work, run `skip_fast` tests by naming

@@ -260,6 +260,15 @@ removing a duplicate requires lowering its count or removing its entry.
   shards continue to completion. All tiers pin the numeric backends to one
   thread each (`*_NUM_THREADS=1`) to bound per-process BLAS work.
 
+The `Nightly full suite` workflow runs the full tier on `main` at 02:37 UTC when
+the latest commit has not yet passed there, so a failing commit is tried again the
+next night. A failure opens the issue "Nightly full test suite fails on main", or
+adds a comment if that issue is open. A later pass is noted there too, but a
+person closes the issue, because a pass does not show that an intermittent failure
+is fixed. Results for a commit that is no longer the latest are not recorded. A
+manual dispatch always runs, and one on another branch leaves the issue alone. A
+release still runs the full tier on its own commit.
+
 Standard CI configures pytest's native stack watchdog at 360 seconds; the full
 suite uses 600 seconds. The watchdog reads Python frames while the test is still
 running, which can crash the worker, so it must outlast the longest deadline of a
