@@ -627,9 +627,12 @@ class MuonDataset:
             Windowed copy containing only bins within ``[t_min, t_max]`` on
             the same time (μs) and asymmetry (``%``) scales.
         """
-        from scipy.sparse import eye
-
         mask = self.window_mask(t_min, t_max)
+        noise = None
+        if self.counting_noise is not None:
+            from scipy.sparse import eye
+
+            noise = self.counting_noise.transform(eye(self.n_points, format="csr")[mask])
         return MuonDataset(
             computation_revision=self.computation_revision,
             _curve_time_windows=(*self._curve_time_windows, (t_min, t_max))
@@ -644,9 +647,7 @@ class MuonDataset:
             )
             if self.effective_recipe is not None
             else None,
-            counting_noise=self.counting_noise.transform(eye(self.n_points, format="csr")[mask])
-            if self.counting_noise is not None
-            else None,
+            counting_noise=noise,
             time=self.time[mask].copy(),
             asymmetry=self.asymmetry[mask].copy(),
             error=self.error[mask].copy(),

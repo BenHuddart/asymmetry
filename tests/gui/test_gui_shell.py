@@ -740,7 +740,7 @@ def watch(worker):
 app._prepare_startup = watch
 assert app._start_project_window(qapp, splash, smoke_test=False) == 0
 assert observed == [set()], observed
-assert list(threads)[:2] == ["h5py", "scipy.sparse"], "Opening a file needs these first"
+assert list(threads)[0] == "h5py", "Opening a file needs h5py first"
 assert threads.keys() == deferred
 assert all(thread is not main_thread() for thread in threads.values())
 """

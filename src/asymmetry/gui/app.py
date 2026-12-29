@@ -29,9 +29,9 @@ _SMOKE_QT_MESSAGE_HANDLER = None
 #: Loaded in this order once the first project has painted.
 NUMERICAL_MODULES = (
     "h5py",
-    "scipy.sparse",
     "scipy.special",
     "iminuit",
+    "scipy.sparse",
     "scipy.optimize",
     "scipy.fft",
 )
@@ -461,7 +461,7 @@ def _start_project_window(
             return error
 
     def prepare_numerics(worker):
-        # Opening a file needs h5py and sparse matrices, so the solvers come last.
+        # Opening and fitting a run need the first three, so the solvers come last.
         for name in NUMERICAL_MODULES:
             check_task_cancelled(worker)
             if find_spec(name):  # h5py is an optional extra

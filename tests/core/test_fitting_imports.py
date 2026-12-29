@@ -57,14 +57,18 @@ assert "scipy.optimize" in sys.modules
 def test_models_transforms_and_readers_import_without_numerical_libraries():
     script = """
 import sys
+import numpy as np
 import asymmetry.core.fitting.parameter_models
 import asymmetry.core.fitting.sc.kernel
 import asymmetry.core.io.nexus_writer
 import asymmetry.core.transform.scalar_observation
 import asymmetry.core.transform.scoped_counts
+from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.models import bessel_oscillation
 from asymmetry.core.io.nexus import NexusLoader
 
+curve = MuonDataset(np.arange(3.0), np.arange(3.0), np.ones(3), metadata={})
+assert curve.time_range(0.5, None).n_points == 2
 loaded = {name.partition(".")[0] for name in sys.modules}
 assert not loaded & {"h5py", "iminuit", "scipy"}, loaded & {"h5py", "iminuit", "scipy"}
 assert bessel_oscillation([0.0], 1.0)[0] == 1.0

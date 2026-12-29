@@ -211,10 +211,12 @@ would reach the application. Plugins and other modules still get PySide's own
 check. Add a library there only when none of its Python files name PySide6, and
 keep the launcher's call ahead of its other imports.
 
-Keep SciPy optimisation, FFT and linear algebra imports out of the first
-project paint. Prepare the solvers in the background afterwards. A polynomial fit
-must also resolve its root solver in the fit worker before a result label
-can need it.
+Keep SciPy, h5py and iminuit out of the first project paint: import them in the
+function that uses them. The launcher then loads `NUMERICAL_MODULES` in the
+background, with the libraries for opening and fitting a run first. Import one
+only on the path that needs it, because a GUI-thread caller waits for a library
+that is still loading. A polynomial fit must also resolve its root solver in the
+fit worker before a result label can need it.
 
 Measure startup changes with `tools/benchmark_startup.py`, a separate baseline
 checkout and an environment outside both checkouts. Leave out Asymmetry and its
