@@ -577,6 +577,11 @@ def main() -> None:
     if instance is not None:
         app.aboutToQuit.connect(instance.stop_accepting)
 
+    if getattr(sys, "frozen", False):
+        # PyInstaller's Matplotlib hook assigns an empty directory at every start,
+        # which would rebuild the font list on each launch.
+        os.environ["MPLCONFIGDIR"] = str(app_data_dir(local=True) / "matplotlib")
+
     try:
         CrashLog(app)
 

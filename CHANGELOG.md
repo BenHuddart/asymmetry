@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Open the installed desktop application faster by keeping the plot font list between launches.
 - Open the first project sooner by loading fitting solvers in the background after the window appears.
 - Free a project's memory when its tab closes instead of at the next load in another tab.
 - Speed up the fast test tier by reserving 21 expensive regressions for standard, full and focused runs.

@@ -199,6 +199,10 @@ Startup imports widget definitions and prepares the plot fonts in a
 registration, and user plugin execution on the GUI thread. Startup imports
 must avoid creating widgets, figures, and other thread-affine Qt objects.
 
+PyInstaller gives Matplotlib a new configuration directory at each start. The
+launcher replaces it with `matplotlib` in the local application-data folder so
+frozen builds reuse the font list. Set it before anything imports Matplotlib.
+
 Keep SciPy optimisation, FFT and linear algebra imports out of the first
 project paint. Prepare the solvers in the background afterwards. A polynomial fit
 must also resolve its root solver in the fit worker before a result label
