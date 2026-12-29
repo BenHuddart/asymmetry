@@ -49,6 +49,54 @@ When adding a new test file, place it beside the layer it exercises using this
 same priority order — don't default to `tests/integration/` just because a
 test touches more than one module.
 
+## Which tests to write
+
+Cost comes from what a test builds, not from how many tests there are. Most cases
+take milliseconds. Those that build a `MainWindow` are about a tenth of the
+standard tier and half of its running time.
+
+**One behaviour, one owning test, at the lowest layer that shows it.** Before adding
+a test, look for one that covers the behaviour and extend or parametrize it.
+
+| What changed | Where its test goes |
+|---|---|
+| A number, model, parser or decision | `core`, `io` or `project`, without Qt |
+| What one panel or dialog shows or emits | That widget on its own |
+| Wiring between panels, menus, project state and the window | One `MainWindow` test per connection |
+
+- A bug fix adds one regression at the layer that held the bug. Add a second at
+  another layer only if that layer was also wrong.
+- Parameter grids belong in `core`. A GUI test uses one representative case, plus one
+  for each branch in the GUI code itself.
+- Assert what a user or caller can observe, not private attributes or call order.
+
+**`MainWindow` tests do not grow in number.** A pull request that adds one also moves
+one to a smaller widget or to `core`, or merges overlapping ones. If the feature has
+no smaller seam, extracting the panel or controller is usually the better fix. When
+growth is unavoidable, say why in the pull request and let the maintainer decide.
+
+**Time budget.** Aim for under 1 s per case, measured with `--durations=15` on a
+focused run. Above 5 s, first try fewer points, runs, seeds or windows that still fail
+on the defect. If the cost is real, say in the pull request what it buys.
+
+| Marker | Use it when | Runs in |
+|---|---|---|
+| none | By default | fast (non-GUI, non-I/O), standard, full |
+| `skip_fast` | Measured time is too long for the inner loop and a smaller check of the behaviour stays in fast | standard, full |
+| `slow`, `integration` | The maintainer agrees that checking only before a release is enough | full |
+
+Runtime alone is not a reason to mark a scientific regression `slow`, because pull
+requests would then stop checking it. Put markers on the narrowest scope. During
+related work, run `skip_fast` tests by naming their file or `::test_name`.
+
+**Removing a test.** Remove or merge one only when another named test fails for the
+same defect. Show this by breaking the code and watching the remaining test fail, and
+name both tests in the pull request. Tests against an analytic result, a published
+value or another program stay unless an equal or stronger check replaces them. A test
+for deleted behaviour goes with that behaviour.
+
+Look for savings in the slowest cases first. Removing fast tests saves almost nothing.
+
 ## Conventions
 
 - Name files `test_*.py`; mirror the feature name from the module under test
@@ -77,14 +125,6 @@ and `testpaths = ["tests"]` in `pyproject.toml` already match subdirectories
 recursively, so no CI or `pyproject.toml` pytest-config changes were needed
 for this reorganization (only the Ruff `per-file-ignores` keys, which are
 literal per-file paths, needed re-pathing).
-
-Use `@pytest.mark.skip_fast` on an expensive regression only when measured
-runtime warrants omitting it from the fast tier. Apply it at the narrowest
-scope and keep smaller checks of the same behaviour in fast. Each opt-out
-reduces coverage in the inner development loop. Standard and full validation
-include these tests. During related feature work, run affected tests directly
-with `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py`
-or add `::test_name` to target one check.
 
 ## Stylesheet in GUI tests
 
