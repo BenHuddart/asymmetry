@@ -260,8 +260,12 @@ removing a duplicate requires lowering its count or removing its entry.
   shards continue to completion. All tiers pin the numeric backends to one
   thread each (`*_NUM_THREADS=1`) to bound per-process BLAS work.
 
-Standard CI configures pytest's native stack watchdog at 90 seconds; the full
-suite uses 600 seconds. Pytest resets this timer for each test and owns its
+Standard CI configures pytest's native stack watchdog at 360 seconds; the full
+suite uses 600 seconds. The watchdog reads Python frames while the test is still
+running, which can crash the worker, so it must outlast the longest deadline of a
+healthy test. The standard tier's longest is 300 seconds. pytest-timeout reports
+ordinary stalls at each test's own deadline, and the watchdog covers native code
+that never releases the interpreter lock. Pytest resets this timer for each test and owns its
 diagnostic file descriptor through capture and teardown. These stack dumps do
 not change the test's failure deadline or establish why a worker terminates.
 
