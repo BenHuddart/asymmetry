@@ -206,12 +206,25 @@ frozen builds reuse the font list. Set it before anything imports Matplotlib.
 Keep SciPy optimisation, FFT and linear algebra imports out of the first
 project paint. Prepare the solvers in the background afterwards. A polynomial fit
 must also resolve its root solver in the fit worker before a result label
-can need it. Run
-`python tools/benchmark_startup.py --baseline ../baseline --pairs 5` with a
-separate baseline checkout and the same dependencies. Each JSON record gives
-milliseconds from launch to splash, project paint and a handled menu action,
-the splash duration and the longest gap between Qt timer events. Compare
-paired results on an idle desktop and trace imports in a separate run.
+can need it.
+
+Measure startup changes with `tools/benchmark_startup.py`, a separate baseline
+checkout and an environment outside both checkouts. Leave out Asymmetry and its
+development extras, which add imports that users do not have:
+
+```bash
+UV_PROJECT_ENVIRONMENT=../bench uv sync --frozen --no-install-project --extra all
+../bench/bin/python tools/benchmark_startup.py --baseline ../baseline
+```
+
+Every round also launches the baseline a second time. Accept a saving only when
+it exceeds the `largest` identical-code difference and most pairs are faster.
+The repeat measures variation between launches, not between checkouts. Use six
+pairs or a multiple of six to balance the launch order. Each record gives the
+wall and CPU time of every startup stage. `--mode` selects a warm or empty font
+cache, a run opened and fitted as soon as the project paints, or two packaged
+executables. `--help` describes each mode. Keep the desktop idle, and trace
+imports in a separate run.
 
 **Know the cost model.** Everything wrapped in `perf_timer`
 (`core/utils/perf.py`) — loading, `resolve_effective_grouping`,
