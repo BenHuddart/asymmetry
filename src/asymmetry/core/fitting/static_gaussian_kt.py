@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import erfcx
 
 
 def static_gaussian_polarisation(u: NDArray, ratio: float) -> NDArray:
@@ -36,6 +35,8 @@ def static_gaussian_polarisation(u: NDArray, ratio: float) -> NDArray:
             coefficient *= -(ratio**2) / (2 * k * (2 * k + 3))
             result -= coefficient * (moment + power)
         return result
+    from scipy.special import erfcx
+
     envelope = np.exp(-0.5 * u**2)
     phase = ratio * u
     integral = np.sqrt(np.pi / 2.0) * np.imag(

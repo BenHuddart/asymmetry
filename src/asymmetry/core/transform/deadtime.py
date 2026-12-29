@@ -14,7 +14,6 @@ from dataclasses import dataclass, replace
 from numbers import Real
 
 import numpy as np
-from iminuit import Minuit
 
 from asymmetry.core.data.dataset import Histogram
 from asymmetry.core.transform.corrections import (
@@ -562,6 +561,8 @@ def diagnose_deadtime_calibration(
 
 def _fit_deadtime_tau(times_us, observed, sigma, frame_scale, *, cancel_callback=None):
     """Fit the rational mean without a sign bound; invalid trial means cost infinity."""
+    from iminuit import Minuit
+
     decay = np.exp(-times_us / MUON_LIFETIME_US)
     slope, amplitude = np.polyfit(observed, observed / decay, 1)
     coefficient = -slope * frame_scale / amplitude if amplitude > 0 else 0.0

@@ -13,10 +13,10 @@ import numpy as np
 import pytest
 
 from asymmetry.core.fitting.component_docs import get_component_applicability
+from asymmetry.core.fitting.fermi_step import fermi_step
 from asymmetry.core.fitting.parameter_models import (
     PARAMETER_MODEL_COMPONENTS,
     ParameterCompositeModel,
-    _fermi_step,
     component_names_for_x,
     fit_parameter_model,
     suggest_model_seeds,
@@ -27,12 +27,12 @@ from asymmetry.core.fitting.parameters import Parameter, ParameterSet, get_param
 
 def test_fermi_step_plateaus_midpoint_and_width() -> None:
     a1, a2, tc, dt = 0.11, 0.22, 50.0, 0.5
-    assert _fermi_step(np.array([0.0]), a1, a2, tc, dt)[0] == pytest.approx(a1)
-    assert _fermi_step(np.array([200.0]), a1, a2, tc, dt)[0] == pytest.approx(a2)
-    assert _fermi_step(np.array([tc]), a1, a2, tc, dt)[0] == pytest.approx((a1 + a2) / 2)
+    assert fermi_step(np.array([0.0]), a1, a2, tc, dt)[0] == pytest.approx(a1)
+    assert fermi_step(np.array([200.0]), a1, a2, tc, dt)[0] == pytest.approx(a2)
+    assert fermi_step(np.array([tc]), a1, a2, tc, dt)[0] == pytest.approx((a1 + a2) / 2)
     # The 10 % and 90 % levels sit 2 ln 9 · dT apart.
     half_span = np.log(9.0) * dt
-    lo, hi = _fermi_step(np.array([tc - half_span, tc + half_span]), 0.0, 1.0, tc, dt)
+    lo, hi = fermi_step(np.array([tc - half_span, tc + half_span]), 0.0, 1.0, tc, dt)
     assert lo == pytest.approx(0.1)
     assert hi == pytest.approx(0.9)
 
@@ -41,7 +41,7 @@ def test_fermi_step_matches_logistic_plateau_identity() -> None:
     a1, a2, midpoint, growth_rate = 3.0, -1.5, 120.0, 7.0
     x = np.linspace(60.0, 180.0, 41)
     expected = a2 + (a1 - a2) / (np.exp((x - midpoint) / growth_rate) + 1)
-    np.testing.assert_allclose(_fermi_step(x, a1, a2, midpoint, growth_rate), expected, rtol=1e-12)
+    np.testing.assert_allclose(fermi_step(x, a1, a2, midpoint, growth_rate), expected, rtol=1e-12)
 
 
 def test_fermi_step_matches_khasanov_wtf_form() -> None:
@@ -49,7 +49,7 @@ def test_fermi_step_matches_khasanov_wtf_form() -> None:
     temperature = np.linspace(45.0, 55.0, 51)
     khasanov = a_s / (1.0 + np.exp((t_n - temperature) / dt_n)) + a_bg
     np.testing.assert_allclose(
-        _fermi_step(temperature, a_bg, a_s + a_bg, t_n, dt_n), khasanov, rtol=1e-12
+        fermi_step(temperature, a_bg, a_s + a_bg, t_n, dt_n), khasanov, rtol=1e-12
     )
 
 
@@ -58,7 +58,7 @@ def test_fermi_step_matches_tanh_form() -> None:
     temperature = np.linspace(200.0, 350.0, 61)
     tanh_form = amplitude * np.tanh(k * (temperature - t0)) + offset
     np.testing.assert_allclose(
-        _fermi_step(temperature, offset - amplitude, offset + amplitude, t0, 1.0 / (2.0 * k)),
+        fermi_step(temperature, offset - amplitude, offset + amplitude, t0, 1.0 / (2.0 * k)),
         tanh_form,
         rtol=1e-12,
     )
@@ -68,7 +68,7 @@ def test_fermi_step_narrow_width_stays_finite_without_overflow() -> None:
     temperature = np.linspace(0.0, 100.0, 201)  # includes T == Tc exactly
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        values = _fermi_step(temperature, 1.0, 0.0, 50.0, get_param_info("dT").default_min)
+        values = fermi_step(temperature, 1.0, 0.0, 50.0, get_param_info("dT").default_min)
     assert np.all(np.isfinite(values))
     assert values[0] == 1.0 and values[-1] == 0.0
 
@@ -103,7 +103,7 @@ def test_fermi_step_applicability_text() -> None:
 def _synthetic_wtf_step() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     temperature = np.arange(40.0, 61.0, 1.0)
     rng = np.random.default_rng(7)
-    values = _fermi_step(temperature, 0.112, 0.223, 50.3, 0.8)
+    values = fermi_step(temperature, 0.112, 0.223, 50.3, 0.8)
     values = values + rng.normal(0.0, 0.002, temperature.size)
     return temperature, values, np.full_like(values, 0.002)
 
@@ -119,7 +119,7 @@ def test_suggest_trend_seeds_fermi_step_rising_step() -> None:
 
 def test_suggest_trend_seeds_fermi_step_falling_unsorted_with_nan() -> None:
     temperature = np.array([9.0, 2.0, np.nan, 6.0, 4.0, 7.0, 5.0, 3.0, 8.0, 1.0])
-    values = _fermi_step(temperature, 12.0, 4.0, 5.5, 0.4)
+    values = fermi_step(temperature, 12.0, 4.0, 5.5, 0.4)
     seeds = suggest_trend_seeds(ParameterCompositeModel(["FermiStep"]), temperature, values)
     assert seeds["A1"] > seeds["A2"]
     assert seeds["Tc"] == pytest.approx(5.5, abs=0.5)

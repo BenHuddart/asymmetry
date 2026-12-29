@@ -72,7 +72,7 @@ def test_calibration_reports_invalid_optimizer_output(monkeypatch, valid, coeffi
         def hesse(self):
             pass
 
-    monkeypatch.setattr(deadtime, "Minuit", Optimizer)
+    monkeypatch.setattr("iminuit.Minuit", Optimizer)
     histograms = [Histogram(np.arange(10, 0, -1), bin_width=0.02)]
 
     result = deadtime.diagnose_deadtime_calibration(histograms, num_good_frames=1e6)

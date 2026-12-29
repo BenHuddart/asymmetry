@@ -15,6 +15,7 @@ import stat
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,15 @@ if TYPE_CHECKING:
 
 _SMOKE_QT_PREVIOUS_HANDLER = None
 _SMOKE_QT_MESSAGE_HANDLER = None
+
+#: Loaded in this order, after h5py, once the first project has painted.
+NUMERICAL_MODULES = (
+    "scipy.special",
+    "iminuit",
+    "scipy.sparse",
+    "scipy.optimize",
+    "scipy.fft",
+)
 
 # Qt options that consume the following argv token as their value when written
 # without an inline ``=value``. Unknown flag-like tokens stay in ``qt_argv`` so
@@ -448,12 +458,16 @@ def _start_project_window(
         except BaseException as error:
             return error
 
-    def prepare_solvers(worker):
+    def prepare_numerics(worker):
+        # Opening and fitting a run need h5py and the first modules listed.
         check_task_cancelled(worker)
-        import scipy.optimize  # noqa: F401
-
-        check_task_cancelled(worker)
-        import scipy.fft  # noqa: F401
+        try:
+            import h5py  # noqa: F401
+        except ImportError:
+            pass  # An optional extra: opening a file that needs it reports this.
+        for name in NUMERICAL_MODULES:
+            check_task_cancelled(worker)
+            import_module(name)
 
     def show_project(prepared) -> None:
         nonlocal shell
@@ -482,7 +496,7 @@ def _start_project_window(
 
             def after_paint() -> None:
                 # Trend result labels can request roots synchronously on the GUI thread.
-                startup.start(prepare_solvers, on_error=session_log.warning)
+                startup.start(prepare_numerics, on_error=session_log.warning)
                 if open_projects:
                     shell.start_project_opens()
                 shell.recover_untitled_autosaves()

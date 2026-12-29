@@ -35,7 +35,6 @@ from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import j0, j1, struve
 
 #: Target absolute accuracy of the transform (in units of the line amplitude).
 _EPS = 1e-12
@@ -121,6 +120,8 @@ def _series(
     coeffs: NDArray[np.float64],
 ) -> NDArray[np.float64]:
     """Σ c_n J_n(Δω t) cos(ω_av t + φ + nπ/2), with J_n by upward recurrence."""
+    from scipy.special import j0, j1
+
     z = 0.5 * omega_max * (1.0 - ratio) * t
     two_over_z = 2.0 / z
     j_prev = j0(z)
@@ -161,6 +162,8 @@ def _line(
         # Every muon sees B_max.
         return weight * np.cos(omega_max * times + phase)
     if ratio < _RATIO_ZERO:
+        from scipy.special import j0, struve
+
         # The shape is the Overhauser density's on [0, B_max].
         arg = omega_max * times
         return weight * (np.cos(phase) * j0(arg) - np.sin(phase) * struve(0, arg))
@@ -241,4 +244,53 @@ def helical_crystal_line(
     non_precessing = (along_max + along_min * r) / (1.0 + r)
     return float(non_precessing), _line(
         t, f_max, r, float(phase), 1.0 - along_min, along_min - along_max
+    )
+
+
+def overhauser_powder(
+    t: NDArray, A: float, frequency: float, lambda_T: float, lambda_L: float
+) -> NDArray[np.float64]:
+    """Powder polarisation of an Overhauser field distribution centred on zero."""
+    from scipy.special import j0
+
+    return A * (
+        np.exp(-lambda_L * t) / 3.0
+        + 2.0 / 3.0 * j0(2.0 * np.pi * frequency * t) * np.exp(-lambda_T * t)
+    )
+
+
+def overhauser_powder_centre(
+    t: NDArray,
+    A: float,
+    frequency: float,
+    delta_frequency: float,
+    phase: float,
+    lambda_T: float,
+    lambda_L: float,
+) -> NDArray[np.float64]:
+    """Powder polarisation of an Overhauser distribution given its centre and half-width."""
+    from scipy.special import j0
+
+    precessing = j0(2.0 * np.pi * delta_frequency * t) * np.cos(2.0 * np.pi * frequency * t + phase)
+    return A * (np.exp(-lambda_L * t) / 3.0 + 2.0 / 3.0 * precessing * np.exp(-lambda_T * t))
+
+
+def overhauser_powder_cutoff(
+    t: NDArray,
+    A: float,
+    frequency: float,
+    ratio: float,
+    phase: float,
+    lambda_T: float,
+    lambda_L: float,
+) -> NDArray[np.float64]:
+    """Powder polarisation of an Overhauser distribution given its cut-off frequencies."""
+    return overhauser_powder_centre(
+        t,
+        A,
+        frequency * (1.0 + ratio) / 2.0,
+        frequency * (1.0 - ratio) / 2.0,
+        phase,
+        lambda_T,
+        lambda_L,
     )

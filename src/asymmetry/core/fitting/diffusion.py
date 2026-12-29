@@ -49,7 +49,6 @@ from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import i0e
 
 from asymmetry.core.utils.constants import ELECTRON_GYROMAGNETIC_RATIO_RAD_PER_US_PER_G
 
@@ -127,6 +126,8 @@ def autocorrelation_nD(
     tt = np.asarray(t, dtype=float)
     if np.any(tt < 0.0):
         raise ValueError("t must be >= 0")
+
+    from scipy.special import i0e
 
     in_plane = np.power(i0e(2.0 * D_nD * tt), n)
     if n == 3:
@@ -375,7 +376,6 @@ def lambda_total(
 def is_scipy_available() -> bool:
     """Return whether SciPy is available.
 
-    With eager imports, SciPy is now a hard requirement loaded at module import.
-    This function always returns True; it exists for backward compatibility.
+    SciPy is a required dependency, so this always returns True.
     """
     return True

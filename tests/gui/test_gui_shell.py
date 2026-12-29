@@ -693,7 +693,8 @@ app.main()
     assert "Initial project created" in result.stdout
 
 
-def test_empty_project_paints_before_solver_import(tmp_path):
+def test_empty_project_paints_before_numerical_imports(tmp_path):
+    pytest.importorskip("h5py")
     script = """
 from threading import current_thread, main_thread
 from PySide6.QtCore import QTimer
@@ -708,7 +709,7 @@ plugins.importlib.metadata.entry_points = lambda **kwargs: ()
 qapp = QApplication([])
 splash = app._create_splash_screen(qapp)
 prepare = app._prepare_startup
-deferred = {"scipy.optimize", "scipy.fft", "scipy.linalg"}
+deferred = {"h5py", "iminuit", "scipy.fft", "scipy.optimize", "scipy.sparse", "scipy.special"}
 observed = []
 threads = {}
 
@@ -730,7 +731,7 @@ def watch(worker):
                 QTimer.singleShot(0, self, self.close_after_import)
 
         def close_after_import(self):
-            if "scipy.fft" in threads:
+            if deferred <= sys.modules.keys():
                 self.close()
             else:
                 QTimer.singleShot(10, self, self.close_after_import)
@@ -740,7 +741,8 @@ def watch(worker):
 app._prepare_startup = watch
 assert app._start_project_window(qapp, splash, smoke_test=False) == 0
 assert observed == [set()], observed
-assert "scipy.optimize" in threads
+assert list(threads)[0] == "h5py", "Opening a file needs h5py first"
+assert threads.keys() == deferred
 assert all(thread is not main_thread() for thread in threads.values())
 """
     result = _run_startup_script(tmp_path, script, timeout=90)
@@ -767,6 +769,8 @@ release = Event()
 
 class HoldImport:
     def find_spec(self, fullname, path, target=None):
+        if fullname == "h5py":
+            raise ImportError("A broken h5py must not stop the other imports")
         if fullname == "scipy.optimize":
             importing.set()
             assert release.wait(30), "The window never closed"

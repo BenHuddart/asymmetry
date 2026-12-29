@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import csr_matrix
 
 from asymmetry.core.data.ratio_validity import ObservationReport, RatioReason, RatioValidity
 from asymmetry.core.transform.asymmetry import ratio_with_count_errors
@@ -87,6 +86,8 @@ class RatioObservations:
         )
 
     def mean(self, selected):
+        from scipy.sparse import csr_matrix
+
         if not np.any(selected):
             raise ValueError("Integration window selects no bins.")
         validity = self.validity.select(selected)
@@ -146,6 +147,8 @@ def count_ratio_observations(forward, backward, alpha, beta, selected=None):
         f, b = forward.counts, backward.counts
         vf, vb = [linear_combination_variance(g, edges) for g in (forward, backward)]
     else:
+        from scipy.sparse import csr_matrix
+
         edges = np.array([0, n])
         matrix = csr_matrix(selected.astype(float)[None, :])
         f, b = [np.array([np.sum(g.counts[selected])]) for g in (forward, backward)]
@@ -183,6 +186,8 @@ def retained_ratio_errors(noise):
         return np.array([noise.scalar_error])
     error = noise.error
     if any(term.estimators for term in noise.terms):
+        from scipy.sparse import csr_matrix
+
         for index in np.flatnonzero(error == 0):
             row = csr_matrix(([1.0], ([0], [index])), shape=(1, size))
             error[index] = noise.transform(row).scalar_error

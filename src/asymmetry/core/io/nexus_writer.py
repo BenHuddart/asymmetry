@@ -41,11 +41,6 @@ from asymmetry.core.transform.grouping import resolve_group_indices
 from asymmetry.core.transform.reference_scale import ReferenceExposure
 from asymmetry.core.transform.t0 import effective_detector_t0_bins
 
-try:
-    import h5py  # type: ignore[import-untyped]
-except ImportError:  # pragma: no cover - exercised only without the hdf5 extra
-    h5py = None
-
 
 def _write_str(group: Any, name: str, value: str) -> None:
     # UTF-8 bytes: titles/labels may carry non-ASCII (e.g. the ×factor badge).
@@ -123,11 +118,13 @@ def write_nexus_v1(run: Run, path: str | Path, *, effective: bool = False) -> No
     grouping's policy-resolved t0 instead of the file's, so the written run is
     the analysed one. The two sets are never mixed.
     """
-    if h5py is None:
+    try:
+        import h5py  # type: ignore[import-untyped]
+    except ImportError:
         raise ImportError(
             "h5py is required to write NeXus files. Install with "
             "'pip install h5py' or 'pip install asymmetry[hdf5]'."
-        )
+        ) from None
     if not run.histograms:
         raise ValueError("Cannot write a NeXus file for a run without histograms.")
 
