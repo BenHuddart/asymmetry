@@ -60,7 +60,9 @@ from asymmetry.core.instruments.resolution import (
     resolve_instrument,
 )
 from asymmetry.core.io import resolve_background_reference
+from asymmetry.core.io.period_entries import bound_period_mode
 from asymmetry.core.io.periods import (
+    held_period_count,
     held_period_histograms,
     reference_mapping_requires_replay,
     select_period_grouping,
@@ -4425,6 +4427,7 @@ class GroupingDialog(TimingControls, QDialog):
             ds
             for ds in self._datasets
             if ds.run is not None
+            and bound_period_mode(ds.run) is None
             and (ds.metadata or {}).get("source_run_number") == source
             and (ds.metadata or {}).get("period_number") is not None
         ]
@@ -4880,16 +4883,7 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _reference_has_two_period_data(self) -> bool:
         """Return True when the reference run contains two-period histograms."""
-        if self._run is None:
-            return False
-        grouping = self._run.grouping if isinstance(self._run.grouping, dict) else {}
-        period_histograms = grouping.get("period_histograms")
-        if isinstance(period_histograms, list) and len(period_histograms) == 2:
-            return True
-        try:
-            return int(self._run.metadata.get("period_count", 1)) == 2
-        except (TypeError, ValueError):
-            return False
+        return self._run is not None and held_period_count(self._run) == 2
 
     def _update_period_mode_visibility(self) -> None:
         """Show RG controls only for two-period reference datasets."""

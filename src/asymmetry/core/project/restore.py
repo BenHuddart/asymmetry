@@ -20,6 +20,7 @@ from asymmetry.core.fitting.wizard_scope import restore_user_field_direction
 from asymmetry.core.instruments.resolution import resolve_instrument
 from asymmetry.core.io import load_background_run, resolve_background_reference
 from asymmetry.core.io.acquisition import restore_source_binding
+from asymmetry.core.io.period_entries import PeriodSelection
 from asymmetry.core.io.periods import combine_mapped_periods
 from asymmetry.core.project.calibration import PreparedGrouping
 from asymmetry.core.project.grouping_application import apply_grouping_to_dataset
@@ -292,12 +293,20 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
         if isinstance(result, list)
         else [result]
     )
-    dataset = next((candidate for candidate in candidates if candidate.run_number == number), None)
+    dataset = None
     notices = ()
-    if dataset is None:
+    if "period" in entry:
+        try:
+            dataset = PeriodSelection.from_dict(entry["period"]).restore(
+                candidates, number, source_file=request[1], cancel_check=checkpoint
+            )
+        except ValueError as exc:
+            notices = (RestoreNotice(f"WARNING: Run {number} period not restored: {exc}"),)
+    else:
+        dataset = next((item for item in candidates if item.run_number == number), None)
         overrides = entry.get("grouping_overrides") or {}
         mapping = overrides.get("period_mapping")
-        if mapping and len(candidates) >= 2:
+        if dataset is None and mapping and len(candidates) >= 2:
             try:
                 dataset = combine_mapped_periods(
                     candidates,

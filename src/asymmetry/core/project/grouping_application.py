@@ -9,6 +9,7 @@ from asymmetry.core.instrument import CANONICAL_VECTOR_AXES
 from asymmetry.core.instruments.resolution import InstrumentConflictError, resolve_instrument
 from asymmetry.core.instruments.source import resolve_facility
 from asymmetry.core.io import background_reference_for_grouping
+from asymmetry.core.io.period_entries import bound_period_mode
 from asymmetry.core.project.calibration import (
     CALIBRATION_PAYLOAD_KEYS,
     PreparedGrouping,
@@ -284,7 +285,7 @@ def apply_grouping_to_dataset(
         except (TypeError, ValueError):
             alpha = 1.0
     bunch_factor = binning_spec(existing_grouping | grouping_result).factor
-    period_mode = str(
+    period_mode = bound_period_mode(run) or str(
         grouping_result.get(
             "period_mode",
             existing_grouping.get("period_mode", PeriodMode.RED),

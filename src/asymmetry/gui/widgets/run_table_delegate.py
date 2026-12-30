@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPalette, QPolygon
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPalette, QPolygon
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget
 
 from asymmetry.gui.styles import tokens
@@ -36,6 +36,12 @@ BADGE_ROLE = Qt.ItemDataRole.UserRole + 7
 #: top-level group header, 1 for a phase sub-header. The chevron hit-test reads
 #: it so a click on a phase header's chevron lands where the chevron is drawn.
 INDENT_LEVEL_ROLE = Qt.ItemDataRole.UserRole + 8
+#: Item-data role on the col-0 item of a run whose periods can be shown as child
+#: rows: ``True`` while they are shown. Absent on every other row.
+PERIODS_SHOWN_ROLE = Qt.ItemDataRole.UserRole + 9
+#: Item-data role naming the one period ("red"/"green") a row is bound to, drawn
+#: as a lettered chip so that the period never rests on colour alone.
+PERIOD_CHIP_ROLE = Qt.ItemDataRole.UserRole + 10
 #: Column index of the two-line Title cell.
 TITLE_COLUMN = 1
 #: Width of the phase stripe drawn at the left edge of a member row's Run cell.
@@ -69,6 +75,7 @@ class RowHighlightDelegate(QStyledItemDelegate):
     _MEMBER_SEL_BG = QColor(tokens.BROWSER_SELECTED_BG)
     _ACCENT = QColor(tokens.ACCENT)
     _WHITE = QColor(tokens.WHITE)
+    _CHIP_COLORS = {"red": QColor(tokens.PERIOD_RED), "green": QColor(tokens.PERIOD_GREEN)}
     _COMMENT_COLOR = QColor(tokens.TEXT_MUTED)
     _CLEAR_FLAGS = QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus
     TWO_LINE_PAD = 3
@@ -76,6 +83,47 @@ class RowHighlightDelegate(QStyledItemDelegate):
     def __init__(self, table: QTableWidget):
         super().__init__(table)
         self._metrics_cache: dict[str, tuple[QFont, QFontMetrics, QFontMetrics]] = {}
+        #: Reserve the chevron column on every run row, so that run numbers align.
+        self.show_chevrons = False
+
+    def chevron_left(self, label: str, fm: QFontMetrics) -> int:
+        """Offset of a run row's chevron: past the marker gutter and the label's indent."""
+        return fm.height() + fm.horizontalAdvance(label[: len(label) - len(label.lstrip())])
+
+    def _decoration_width(self, index, fm: QFontMetrics) -> int:
+        """Width that the chevron column and period chip take ahead of a run label."""
+        chip = index.data(PERIOD_CHIP_ROLE) is not None
+        return fm.height() * (int(self.show_chevrons) + int(chip))
+
+    def _draw_period_decorations(self, painter, option, index, fm: QFontMetrics) -> None:
+        """Draw the chevron of a run with period rows, or the chip of a period row."""
+        shown, chip = index.data(PERIODS_SHOWN_ROLE), index.data(PERIOD_CHIP_ROLE)
+        side = fm.height()
+        left = option.rect.left() + self.chevron_left(index.data(), fm)
+        top = option.rect.center().y() - side // 2
+        painter.save()
+        if shown is not None:
+            painter.setFont(option.font)
+            painter.setPen(option.palette.color(QPalette.ColorRole.Text))
+            painter.drawText(
+                QRect(left, top, side, side),
+                Qt.AlignmentFlag.AlignCenter,
+                "▾" if shown else "▸",
+            )
+        if chip is not None:
+            box = QRect(left + side * int(self.show_chevrons), top, side, side).adjusted(
+                1, 1, -1, -1
+            )
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(self._CHIP_COLORS[chip])
+            painter.drawRoundedRect(box, 3, 3)
+            font = self.comment_font(option.font)
+            font.setBold(True)
+            painter.setFont(font)
+            painter.setPen(self._WHITE)
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, chip[0].upper())
+        painter.restore()
 
     @staticmethod
     def _cell_comment(index) -> str:
@@ -192,7 +240,8 @@ class RowHighlightDelegate(QStyledItemDelegate):
         self.initStyleOption(opt, index)
         key = index.data(Qt.ItemDataRole.UserRole)
         if index.column() == 0 and not (isinstance(key, str) and key.startswith(self._SENTINEL)):
-            hint.setWidth(hint.width() + opt.fontMetrics.height())
+            fm = opt.fontMetrics
+            hint.setWidth(hint.width() + fm.height() + self._decoration_width(index, fm))
         if self._cell_second_line(index):
             _, title_fm, comment_fm = self._line_metrics(opt.font)
             hint.setHeight(title_fm.height() + comment_fm.height() + 2 * self.TWO_LINE_PAD)
@@ -212,7 +261,8 @@ class RowHighlightDelegate(QStyledItemDelegate):
         self.initStyleOption(opt, index)
         run_gutter = not is_header and index.column() == 0
         if run_gutter:
-            opt.rect.adjust(opt.fontMetrics.height(), 0, 0, 0)
+            fm = opt.fontMetrics
+            opt.rect.adjust(fm.height() + self._decoration_width(index, fm), 0, 0, 0)
 
         if is_selected:
             is_focused = index.row() == table.currentRow()
@@ -280,3 +330,5 @@ class RowHighlightDelegate(QStyledItemDelegate):
 
         if not is_selected and index.column() == 0:
             self._draw_phase_stripe(painter, option, index)
+        if run_gutter:
+            self._draw_period_decorations(painter, option, index, opt.fontMetrics)
