@@ -14,6 +14,10 @@ from asymmetry.core.fitting.global_fit_wizard import (
     deserialize_global_fit_wizard_recommendation,
     serialize_global_fit_wizard_recommendation,
 )
+from asymmetry.core.project.analysis_migration import (
+    WIZARD_PAYLOAD_VERSION,
+    migrate_wizard_payload,
+)
 from tests.core.test_fit_wizard import _minimal_fingerprint_payload
 
 
@@ -90,7 +94,7 @@ def test_recommendation_codec_round_trip_preserves_constraint_archive(global_fit
         assert row.analysis_history["original"] == original["assessments"][0]
         assert not row.is_successful
     stored = writer(recommendation)
-    assert stored["analysis_payload_version"] == 1
+    assert stored["analysis_payload_version"] == WIZARD_PAYLOAD_VERSION
     assert writer(reader(stored)) == stored
     assert reader(stored).computation_revision == "older"
 
@@ -117,6 +121,27 @@ def test_recommendation_missing_model_resolves_after_real_codec_round_trip(globa
     result = row.fit_results_by_run[7] if global_fit else row.fit_result
     assert result.parameters["A_1"].value == 6.0
     assert result.computation_revision is None
+
+
+def test_a_rung_with_a_missing_component_loads_and_is_counted_once_it_is_back(monkeypatch):
+    """The placeholder cannot say which shared parameters its exempt runs keep."""
+    payload = wizard_payload(True, missing=True)
+    row = payload["assessments"][0]
+    row["template"]["model"] |= {
+        "operators": ["+"],
+        "open_parentheses": [0, 0],
+        "close_parentheses": [0, 0],
+    }
+    row["fit_results_by_run"]["8"] = deepcopy(row["fit_results_by_run"]["7"])
+    row["rung"] = {"exempt_runs": [7]}
+    pending = migrate_wizard_payload(payload)
+    assert pending["assessments"][0]["parameter_count"] is None
+
+    monkeypatch.setitem(COMPONENTS, "AbsentScale", COMPONENTS["Gaussian"])
+    restored = migrate_wizard_payload(pending)["assessments"][0]
+    # Two shared amplitudes, each kept by the exempt run too, and two local names on two runs.
+    assert restored["global_param_names"] == ["A_1", "A_2"]
+    assert restored["parameter_count"] == 2 + 2 + 2 * 2
 
 
 def test_deserialize_global_candidate_assessment_migrates_legacy_fraction_params() -> None:
@@ -160,8 +185,6 @@ def test_deserialize_global_candidate_assessment_migrates_legacy_fraction_params
         "selected_score": 1.0,
         "rung": None,
     }
-
-    from asymmetry.core.project.analysis_migration import migrate_wizard_payload
 
     canonical = migrate_wizard_payload({"assessments": [payload]})
     assessment = _deserialize_global_candidate_assessment(canonical["assessments"][0])

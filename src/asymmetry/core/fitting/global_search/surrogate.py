@@ -55,6 +55,10 @@ from numpy.typing import NDArray
 
 from asymmetry.core.fitting.engine import FitResult
 from asymmetry.core.fitting.fit_wizard import SelectionMetric
+from asymmetry.core.fitting.global_search.parameter_count import (
+    fitted_columns,
+    free_names_by_run,
+)
 from asymmetry.core.fitting.information_criteria import InformationCriteria, partition_bic
 
 __all__ = [
@@ -99,6 +103,10 @@ class RunEstimate:
     parameter is never *proposed* for globalisation by :func:`rank_assignments`
     — its curvature is not the curvature of an interior minimum — though
     :func:`collapse_cost` will still collapse it if a caller asks.
+
+    ``held`` names parameters this run did not fit: an applied field taken from
+    its metadata, say. They are not columns of the fit, so no criterion charges
+    this run for them.
     """
 
     run_number: int
@@ -109,6 +117,7 @@ class RunEstimate:
     at_bound: frozenset[str]
     chi_squared: float
     n_points: int
+    held: frozenset[str] = frozenset()
 
 
 def _reordered_covariance(result: FitResult, names: Sequence[str]) -> NDArray[np.float64] | None:
@@ -163,6 +172,7 @@ def run_estimate_from_fit_result(
         at_bound=frozenset(at_bound),
         chi_squared=float(result.chi_squared),
         n_points=int(n_points),
+        held=frozenset(names) - free_names_by_run({run_number: result.parameters})[run_number],
     )
 
 
@@ -415,17 +425,21 @@ def surrogate_ic(
 ) -> float:
     """Predicted IC of globalising ``subset`` across ``estimates``.
 
-    ``Σ_r χ²_r + Δχ²(S) + penalty(k, n)`` with ``k = |S| + (P − |S|)·G`` and
-    ``n = Σ_r n_points`` — the same ``k`` the exact path's ``parameter_count``
-    carries for that assignment.
+    ``Σ_r χ²_r + Δχ²(S) + penalty(k, n)`` with ``n = Σ_r n_points`` and the same
+    ``k`` the exact path's ``parameter_count`` carries for that assignment:
+    ``|S| + (P − |S|)·G``, less the columns of parameters a run holds fixed.
     """
 
     runs = list(estimates)
     canonical = tuple(dict.fromkeys(subset))
     chi_squared = math.fsum(float(estimate.chi_squared) for estimate in runs)
     sample_count = sum(int(estimate.n_points) for estimate in runs)
-    free_count = len(runs[0].names)
-    parameter_count = len(canonical) + (free_count - len(canonical)) * len(runs)
+    parameter_count = fitted_columns(
+        {estimate.run_number: set(estimate.names) - estimate.held for estimate in runs},
+        canonical,
+        [name for name in runs[0].names if name not in canonical],
+        exemptions={},
+    ).total
     return (
         chi_squared
         + _delta_chi2(runs, canonical)
@@ -541,7 +555,9 @@ class OrderedCollapse:
         self._present = np.zeros(count + 1, dtype=int)
         self._chi_squared = np.zeros(count + 1, dtype=float)
         self._sample_count = np.zeros(count + 1, dtype=int)
-        self._log_points = np.zeros(count + 1, dtype=float)
+        # Per parameter: the runs that fit it, and Σ ln(n_r) over those runs.
+        self._free_runs = np.zeros((count + 1, len(self._names)), dtype=int)
+        self._free_log_points = np.zeros((count + 1, len(self._names)), dtype=float)
         for index, estimate in enumerate(self._estimates):
             present = estimate is not None
             self._present[index + 1] = self._present[index] + int(present)
@@ -551,9 +567,13 @@ class OrderedCollapse:
             self._sample_count[index + 1] = self._sample_count[index] + (
                 int(estimate.n_points) if estimate is not None else 0
             )
-            self._log_points[index + 1] = self._log_points[index] + (
-                math.log(max(int(estimate.n_points), 1)) if estimate is not None else 0.0
+            free = np.array(
+                [estimate is not None and name not in estimate.held for name in self._names],
+                dtype=int,
             )
+            log_points = 0.0 if estimate is None else math.log(max(int(estimate.n_points), 1))
+            self._free_runs[index + 1] = self._free_runs[index] + free
+            self._free_log_points[index + 1] = self._free_log_points[index] + free * log_points
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -578,6 +598,9 @@ class OrderedCollapse:
 
         wanted = set(subset)
         return tuple(name for name in self._names if name in wanted)
+
+    def _is_shared(self, canonical: tuple[str, ...]) -> NDArray[np.bool_]:
+        return np.array([name in canonical for name in self._names], dtype=bool)
 
     def _subset_prefix(self, canonical: tuple[str, ...]) -> _SubsetPrefix:
         cached = self._prefix.get(canonical)
@@ -629,8 +652,9 @@ class OrderedCollapse:
         """
 
         canonical = self._canonical(subset)
-        run_count = stop - start
-        parameter_count = len(canonical) + (len(self._names) - len(canonical)) * run_count
+        free_runs = self._free_runs[stop] - self._free_runs[start]
+        shared = self._is_shared(canonical)
+        parameter_count = int(np.count_nonzero(free_runs[shared]) + free_runs[~shared].sum())
         return (
             float(self._chi_squared[stop] - self._chi_squared[start])
             + self.delta_chi2(start, stop, canonical)
@@ -645,14 +669,15 @@ class OrderedCollapse:
         """The cheapest IC *any* assignment of this template could reach here.
 
         ``Δχ²(S) ≥ 0`` and the parameter count is smallest when every free
-        parameter is shared, so ``Σ_r χ²_r + penalty(P, n)`` is a floor. A template
+        parameter is shared, so ``Σ_r χ²_r + penalty(P, n)`` is a floor, with ``P``
+        the parameters any run of the window fits. A template
         whose floor already loses to another template's scored value cannot win the
         window, and its walk is skipped — the same incumbent bound the role search
         uses across templates, and exact for the same reason.
         """
 
         return float(self._chi_squared[stop] - self._chi_squared[start]) + _ranking_penalty(
-            len(self._names),
+            int(np.count_nonzero(self._free_runs[stop] - self._free_runs[start])),
             sample_count=int(self._sample_count[stop] - self._sample_count[start]),
             metric=metric,
         )
@@ -691,7 +716,8 @@ class OrderedCollapse:
     def partition_ic(self, start: int, stop: int, subset: Sequence[str]) -> float:
         """The window's BIC under the partition convention.
 
-        ``Σ_r χ²_r + Δχ²(S) + |S|·ln N_window + (P − |S|)·Σ_r ln n_r``. A local
+        ``Σ_r χ²_r + Δχ²(S) + |S|·ln N_window + (P − |S|)·Σ_r ln n_r``, leaving
+        out the columns of parameters a run holds fixed. A local
         parameter is informed by its own run's ``n_r`` points and a shared one
         by the whole window's, so with nothing shared the window costs exactly
         the sum of its runs' own BICs — a segment does not get cheaper, or
@@ -704,8 +730,9 @@ class OrderedCollapse:
         """
 
         canonical = self._canonical(subset)
-        shared = len(canonical)
-        local = len(self._names) - shared
+        shared = self._is_shared(canonical)
+        free_runs = self._free_runs[stop] - self._free_runs[start]
+        free_log_points = self._free_log_points[stop] - self._free_log_points[start]
         sample_count = int(self._sample_count[stop] - self._sample_count[start])
         statistic = float(self._chi_squared[stop] - self._chi_squared[start]) + self.delta_chi2(
             start, stop, canonical
@@ -714,27 +741,27 @@ class OrderedCollapse:
             return math.inf
         return partition_bic(
             statistic,
-            shared,
-            local,
+            int(np.count_nonzero(free_runs[shared])),
             sample_count=sample_count,
-            local_log_sample_count=float(self._log_points[stop] - self._log_points[start]),
+            local_penalty=float(free_log_points[~shared].sum()),
         )
 
     def lower_bound_partition_ic(self, start: int, stop: int) -> float:
         """The cheapest partition-convention BIC any assignment could reach here.
 
-        ``Δχ²(S) ≥ 0`` and sharing everything is the smallest penalty
-        (``Π_r n_r ≥ Σ_r n_r`` for records of two or more points), so
-        ``Σ_r χ²_r + P·ln N_window`` is a floor.
+        ``Δχ²(S) ≥ 0``, and each parameter costs at least the smaller of its
+        shared price ``ln N_window`` and its local one. Sharing is the cheaper
+        when two or more runs fit the parameter (``Π_r n_r ≥ Σ_r n_r`` for
+        records of two or more points); one fitted by a single run is cheaper local.
         """
 
         sample_count = int(self._sample_count[stop] - self._sample_count[start])
+        free_log_points = self._free_log_points[stop] - self._free_log_points[start]
         return partition_bic(
             float(self._chi_squared[stop] - self._chi_squared[start]),
-            len(self._names),
             0,
             sample_count=sample_count,
-            local_log_sample_count=0.0,
+            local_penalty=float(np.minimum(free_log_points, math.log(sample_count)).sum()),
         )
 
     def greedy_partition(

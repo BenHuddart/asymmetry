@@ -680,7 +680,7 @@ def _gated_assessment(
     from asymmetry.core.fitting.fit_wizard import CandidateTemplate
     from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 
-    parameters = ParameterSet([Parameter("A_1", value=0.2, min=0.0, max=1.0)])
+    parameters = ParameterSet([Parameter(f"A_{i}", 0.2, min=0.0, max=1.0) for i in range(1, 5)])
     diagnostic = global_fit_wizard_module.RunResidualDiagnostic(
         run_number=1,
         run_label="1",
@@ -739,12 +739,10 @@ def test_a_phase_prefers_the_gate_clean_model_only_within_the_margin():
 
 
 def test_a_phase_with_no_converged_fit_has_no_answer():
-    from dataclasses import replace as dc_replace
-
     from asymmetry.core.fitting.engine import FitResult
 
     failed = _gated_assessment(key="damped", aicc=100.0, gate_passed=True)
-    failed = dc_replace(
+    failed = replace(
         failed,
         fit_results_by_run={
             1: FitResult(
@@ -758,17 +756,15 @@ def test_a_phase_with_no_converged_fit_has_no_answer():
 def test_a_phase_is_ranked_by_the_partition_score_not_the_search_metric():
     # A richer template can lead on AICc while the partition's per-run BIC —
     # the convention the path is totalled with — prefers the leaner one.
-    from dataclasses import replace as dc_replace
-
     lean = _gated_assessment(key="one_line", aicc=100.0, gate_passed=True)
     rich = _gated_assessment(key="two_line", aicc=90.0, gate_passed=True)
-    rich = dc_replace(
+    rich = replace(
         rich,
-        template=dc_replace(rich.template, model=CompositeModel(["Exponential"] * 4)),
+        template=replace(rich.template, model=CompositeModel(["Exponential"] * 4)),
         local_param_names=("A_1", "A_2", "A_3", "A_4"),
         global_param_names=(),
     )
-    lean = dc_replace(lean, local_param_names=("A_1",), global_param_names=())
+    lean = replace(lean, local_param_names=("A_1",), global_param_names=())
     points = {1: 20000}
     assert global_fit_wizard_module._partition_bic(rich, points) > (
         global_fit_wizard_module._partition_bic(lean, points)
@@ -1086,14 +1082,12 @@ def test_a_relaxation_phase_is_never_touched_by_the_rule():
 def test_the_rescored_elbow_never_passes_the_verified_window():
     # Rows 2 and 3 were measured exactly; row 4 keeps its surrogate total,
     # which is optimistic beside an exact one, so its gain is not evidence.
-    from dataclasses import replace as dc_replace
-
     rows = tuple(
-        dc_replace(_solution(tuple((10.0 * (i + 1), 0.5) for i in range(k))), total_ic=total)
+        replace(_solution(tuple((10.0 * (i + 1), 0.5) for i in range(k))), total_ic=total)
         for k, total in enumerate((1000.0, 900.0, 800.0, 700.0, 300.0))
     )
     path = PartitionPath(solutions=rows, selected_k=3, beta_floor=16.0)
-    rescored = {2: dc_replace(rows[2], total_ic=820.0), 3: dc_replace(rows[3], total_ic=790.0)}
+    rescored = {2: replace(rows[2], total_ic=820.0), 3: replace(rows[3], total_ic=790.0)}
     updated = global_fit_wizard_module._rescored_partition_path(path, rescored)
     assert [round(s.gain, 1) for s in updated.solutions] == [0.0, 100.0, 80.0, 30.0, 490.0]
     assert updated.solutions[4].admissible

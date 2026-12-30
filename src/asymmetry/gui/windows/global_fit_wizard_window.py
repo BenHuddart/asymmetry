@@ -58,6 +58,7 @@ from asymmetry.core.fitting.global_fit_wizard import (
     rerank_global_fit_wizard_recommendation,
     transitions_summary,
 )
+from asymmetry.core.fitting.global_search.form_roles import file_role_warnings, form_roles
 from asymmetry.core.fitting.global_search.partition import PartitionPath
 from asymmetry.core.fitting.global_search.sharing_ladder import ADEQUACY_SIGMA
 from asymmetry.core.fitting.global_search.trend_objective import (
@@ -1956,17 +1957,13 @@ class GlobalFitWizardWindow(WizardWindowBase):
                 assessment = recommendation.assessment_for_key(key)
                 self._apply_title.setText(assessment.template.title)
                 self._apply_roles_section.set_title("Parameter roles")
-                roles = assessment.applied_roles
+                symbols = {"Global": [], "Local": [], "Fixed": []}
+                for name, role in form_roles(assessment, self._datasets).items():
+                    symbols.setdefault(role, []).append(_symbol(name))
                 self._apply_roles.set_rows(
                     [
-                        (
-                            role,
-                            html.escape(
-                                ", ".join(_symbol(n) for n, r in roles.items() if r == role)
-                                or "none"
-                            ),
-                        )
-                        for role in ("Global", "Local", "Fixed")
+                        (role, html.escape(", ".join(names) or "none"))
+                        for role, names in symbols.items()
                     ]
                 )
                 if assessment.exempt_runs:
@@ -1994,10 +1991,10 @@ class GlobalFitWizardWindow(WizardWindowBase):
                         row, 1, QTableWidgetItem(f"{parameter.value:.6g}")
                     )
                 _fit_height_to_rows(self._apply_values_table)
-                self._apply_warnings.setText(
-                    "\n".join(f"• {warning}" for warning in assessment.series_warnings)
-                )
-                self._apply_warnings.setVisible(bool(assessment.series_warnings))
+                file_warnings = file_role_warnings(assessment, self._datasets)
+                warnings = [*assessment.series_warnings, *file_warnings]
+                self._apply_warnings.setText("\n".join(f"• {warning}" for warning in warnings))
+                self._apply_warnings.setVisible(bool(warnings))
                 self._apply_rationale.setText(
                     _rung_rationale(self._rung_summaries[key], self._run_labels())
                     if recommendation.objective is SelectionObjective.TREND
