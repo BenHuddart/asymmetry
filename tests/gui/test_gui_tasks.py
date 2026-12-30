@@ -8,6 +8,9 @@ a shutdown that never leaves live threads behind.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import threading
 import time
 
@@ -539,3 +542,41 @@ def test_completion_cleanup_stress():
         timer.stop()
         guard.stop()
         runner.shutdown()
+
+
+_LAST_REFERENCE_SCRIPT = """
+import gc
+from PySide6.QtCore import QEventLoop
+from PySide6.QtWidgets import QApplication, QWidget
+from asymmetry.gui.tasks import TaskRunner
+
+class Window(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.tasks = TaskRunner(self)
+
+    def on_finished(self, _result):
+        windows.clear()  # From here only the task's callback holds this window.
+
+app = QApplication([])
+gc.disable()  # Only reference counting may free the window.
+for _ in range(20):
+    windows = [Window()]
+    loop = QEventLoop()
+    windows[0].destroyed.connect(loop.quit)
+    windows[0].tasks.start(lambda _worker: None, on_finished=windows[0].on_finished)
+    loop.exec()
+print("released")
+"""
+
+
+def test_finished_task_can_release_the_last_reference_to_its_window() -> None:
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-c", _LAST_REFERENCE_SCRIPT],
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "released"

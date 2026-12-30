@@ -167,7 +167,9 @@ queued connections. Callers may emit progress and poll cancellation, but must no
 access widgets or mutate QObject state from the task callable. Never move worker
 affinity: concurrent affinity changes and GUI QObject destruction can invert the
 GIL/Qt connection-mutex lock order. Thread completion schedules worker deletion on
-the GUI event loop, including after bounded shutdown or reaper adoption. Keep
+the GUI event loop, including after bounded shutdown or reaper adoption. A relay
+leaves its runner before it is deleted, because the callback it releases can hold
+the last reference to the window that owns the runner. Keep
 queued delivery and lifetime ownership together (`gui/tasks.py`); see
 `tests/gui/test_gui_tasks.py` for affinity and destruction regressions.
 
