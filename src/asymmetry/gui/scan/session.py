@@ -66,7 +66,7 @@ class ScanSession(QObject):
         return [batch for batch in batches if batch.extra.get("kind") == "alc_scan"]
 
     def next_number(self) -> int:
-        """One more than the highest scan number in the project, so no id is reused."""
+        """One more than the highest scan number in the project, so it collides with none."""
         taken = (re.fullmatch(r"scan-(\d+)", key) for key in self.window._project_model.batches)
         return max((int(match[1]) for match in taken if match), default=0) + 1
 
@@ -334,7 +334,7 @@ class ScanSession(QObject):
         self.window._integral_scan_panel.show_scans(self.scans(), self.series_id)
 
     def activate(self, series_id: str) -> None:
-        """Switch to a retained scan with the run selection and window that built it."""
+        """Switch to a retained scan, restoring its build inputs in the Integral scan view."""
         window = self.window
         if series_id == self.series_id:
             self.refresh_chips()  # the click toggled the chip's own checked state
@@ -343,16 +343,28 @@ class ScanSession(QObject):
         window._scan_fits.reset()
         self.save_to_series()
         window._project_model.active_scan = series_id
-        extra = self.series.extra
-        dropped = {run for run, _reason in extra.get("build_excluded", [])}
-        window._data_browser.select_runs({*self.series.member_run_numbers, *dropped})
-        bounds = extra["time_window_us"]
-        if bounds is not None and None not in bounds:
-            window._plot_panel.set_fit_range(*bounds)
+        if window._alc_mode:
+            self._restore_build_inputs()
         for _ in self._present_phases():
             pass
-        window._alc_fit_panel._rf_difference_check.setChecked(self.rf_mode)
         window._mark_dirty()
+
+    def _restore_build_inputs(self) -> None:
+        """Select the active scan's runs and window, so Build Scan repeats it."""
+        window, series = self.window, self.series
+        dropped = {run for run, _reason in series.extra.get("build_excluded", [])}
+        runs = {*series.member_run_numbers, *dropped}
+        window._data_browser.select_runs(runs)
+        selected = len(window._data_browser.get_selected_datasets())
+        if selected < len(runs):
+            window._log_panel.log(
+                f"{series.display_name(series.batch_id)}: selected {selected} of its {len(runs)} "
+                "runs. The others are not loaded, or are hidden by a filter or collapsed group. "
+                "Select them before pressing Build Scan."
+            )
+        bounds = series.extra["time_window_us"]
+        if bounds is not None and None not in bounds:
+            window._plot_panel.set_fit_range(*bounds)
 
     def after_removal(self) -> None:
         """Follow the project model after one of its series was deleted."""
@@ -446,6 +458,7 @@ class ScanSession(QObject):
         window, series = self.window, self.series
         self.refresh_chips()
         self.rf_mode = bool(series.extra.get("rf_mode", False))
+        window._alc_fit_panel._rf_difference_check.setChecked(self.rf_mode)
         self.excluded_runs = set()
         for item in series.extra.get("excluded_runs", []) or []:
             try:

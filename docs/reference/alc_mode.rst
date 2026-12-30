@@ -233,7 +233,8 @@ A project keeps any number of integral scans, for example one field scan at
 each temperature. Select the runs of the next scan in the **Data Browser**, set
 the integration window, and press **New Scan**. The new scan starts with the
 active scan's x-axis, baseline model and regions, peaks and their names, so you
-only need to refit. It starts with no excluded points and no fits.
+only need to refit. It starts with no excluded points and no fits. If the
+derivative view is on, regions and peaks are not copied.
 
 .. image:: /_generated/screenshots/alc_retained_scans.png
    :alt: Two retained integral scans as chips above the plot, with the second active and fitted
@@ -246,7 +247,8 @@ exclusions act on.
 * **Click** a chip to make that scan active. Its points, exclusions, baseline,
   peaks and fits return exactly as you left them, without refitting. Its runs
   are selected again and its integration window restored, so **Build Scan**
-  repeats the scan until you change either.
+  repeats the scan until you change either. Runs that are not loaded, or that a
+  filter or collapsed group hides, cannot be selected; the log says how many were.
 * **Right-click** a chip for **Rename…** and **Delete scan…**. Deleting the
   active scan activates the most recent one left.
 

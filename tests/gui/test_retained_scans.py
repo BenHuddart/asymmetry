@@ -10,6 +10,7 @@ from asymmetry.gui.scan import session as session_module
 from asymmetry.gui.scan.peak_table import NAME_COLUMN
 from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
 from tests.gui.test_integral_scan_gui import _ds, _enter_alc, _set_regions
+from tests.gui.test_rf_scan_panel_gui import _rf_datasets
 
 pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
@@ -65,6 +66,8 @@ def _shown(window):
         "points": scan.points,
         "excluded": set(scan.excluded_runs),
         "provenance": view._provenance_label.text(),
+        "status": view._fit_history_status.text(),
+        "rf": (scan.rf_mode, window._alc_fit_panel.rf_difference_enabled()),
         "window": window._plot_panel.get_fit_range(),
         "runs": {d.run_number for d in window._data_browser.get_selected_datasets()},
     }
@@ -127,6 +130,58 @@ def test_switching_restores_each_scan_and_its_inputs(two_scans):
     chips.buttons()["scan-2"].click()  # the active chip stays filled
     assert _shown(window) == warm
     assert chips._active_id == "scan-2"
+
+
+@pytest.mark.parametrize("rf_first", [True, False])
+def test_each_scan_keeps_its_own_rf_mode(qapp, tmp_path, rf_first):
+    window = MainWindow()
+    window._plot_workspace.set_active_view("integral_scan")
+    load_scan_selection(window, *_rf_datasets())
+    check = window._alc_fit_panel._rf_difference_check
+    check.setChecked(rf_first)
+    window._alc_fit_panel._build_btn.click()
+    check.setChecked(not rf_first)
+    window._alc_fit_panel._new_btn.click()
+    assert window._scan.rf_mode is not rf_first
+
+    window._scan.activate("scan-1")
+    assert (window._scan.rf_mode, check.isChecked()) == (rf_first, rf_first)
+    project = tmp_path / "rf.asymp"
+    save_project(window.collect_project_state(), project)
+    reopened = _reopen(project)
+    for scan_id, rf in (("scan-1", rf_first), ("scan-2", not rf_first)):
+        reopened._scan.activate(scan_id)
+        assert reopened._scan.rf_mode is rf
+        assert reopened._alc_fit_panel.rf_difference_enabled() is rf
+
+
+def test_new_scan_drops_the_missing_result_notice(window):
+    _build(window, COLD)
+    view = window._alc_scan_view
+    view.fit_history.missing = ["baseline"]
+    view.set_fit_history_status("no captured numerical result")
+    _build(window, WARM, new=True)
+    assert view._fit_history_status.text() == ""
+
+
+def test_activation_reports_runs_it_cannot_select(two_scans):
+    window, _cold, _warm = two_scans
+    browser = window._data_browser
+    group = browser.create_data_group(list(COLD), name="Cold")
+    browser._toggle_group_collapsed(group)
+    window._scan.activate("scan-1")
+    assert "0 of its 15 runs" in window._log_panel.to_plain_text()
+
+
+def test_deleting_from_another_view_keeps_its_selection_and_window(two_scans):
+    window, _cold, _warm = two_scans
+    window._plot_workspace.set_active_view("fb_asymmetry")
+    window._data_browser.select_runs(WARM[:2])
+    window._plot_panel.set_fit_range(0.005, 0.02)
+    window._on_series_delete_requested("scan-2")
+    assert window._scan.series_id == "scan-1"
+    assert {d.run_number for d in window._data_browser.get_selected_datasets()} == set(WARM[:2])
+    assert window._plot_panel.get_fit_range() == (0.005, 0.02)
 
 
 def test_build_replaces_only_the_active_scan(two_scans):

@@ -185,7 +185,6 @@ class ScanController(QObject):
         if scan is None:
             return
         if scan.n_points < 2:
-            # A failed rebuild must retain the displayed scan's RF mode.
             window._guidance_message(
                 "Integral scan",
                 "The scan has too few usable points to plot. "
@@ -193,8 +192,6 @@ class ScanController(QObject):
                 warning=True,
             )
             return
-        window._scan.rf_mode = rf_mode
-
         # Build-time drops surface in the scan's provenance line (and the log).
         if scan.excluded:
             dropped = ", ".join(f"{run} ({reason})" for run, reason in scan.excluded)
@@ -263,6 +260,8 @@ class ScanController(QObject):
             window._scan.save_to_series()
             window._scan.excluded_runs = set()
             view.fit_history = ScanFitHistory()
+            view.set_fit_history_status("")
+        window._scan.rf_mode = rf_mode
         window._project_model.add_batch(series)
         window._scan.load_series(series)
         derivative = view.derivative_enabled()
