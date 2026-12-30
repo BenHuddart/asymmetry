@@ -97,6 +97,9 @@ def observed_window(shell: type, mark: Callable[[str], None], run_file: Path | N
     """Return a project window that marks its stages, acts once and closes."""
     from PySide6.QtCore import QTimer
 
+    # PySide 6.10 defers or drops an exception from a slot started with
+    # singleShot(ms, context, slot), so stop_on_error may never see it. Passing
+    # the bound method alone reports it, and its receiver still cancels the call.
     class Window(shell):
         painted = False
 
@@ -114,7 +117,7 @@ def observed_window(shell: type, mark: Callable[[str], None], run_file: Path | N
             if not self.painted:
                 self.painted = True
                 mark("paint")
-                QTimer.singleShot(0, self, self.interact)
+                QTimer.singleShot(0, self.interact)
 
         def interact(self):
             page = self.current_page()
@@ -122,7 +125,7 @@ def observed_window(shell: type, mark: Callable[[str], None], run_file: Path | N
             page._plot_decimation_action.trigger()
             if page._plot_decimation_is_enabled() != before:
                 mark("action")
-            QTimer.singleShot(0, self, self.open_file if run_file else self.close)
+            QTimer.singleShot(0, self.open_file if run_file else self.close)
 
         def open_file(self):
             page = self.current_page()
@@ -130,20 +133,20 @@ def observed_window(shell: type, mark: Callable[[str], None], run_file: Path | N
             page._load_files([str(run_file)])
             if not page._data_browser.all_datasets():
                 raise RuntimeError("The synthetic run did not load")
-            QTimer.singleShot(0, self, self.fit)
+            QTimer.singleShot(0, self.fit)
 
         def fit(self):
             mark("file")
             panel = self.current_page()._fit_panel
             panel.fit_completed.connect(self.wait_for_fit_display)
-            QTimer.singleShot(FIT_LIMIT_MS, self, self.report_unfinished_fit)
+            QTimer.singleShot(FIT_LIMIT_MS, self.report_unfinished_fit)
             panel._single_tab._run_fit()
 
         def report_unfinished_fit(self):
             raise RuntimeError("The first fit did not finish")
 
         def wait_for_fit_display(self):
-            QTimer.singleShot(0, self, self.finish)
+            QTimer.singleShot(0, self.finish)
 
         def finish(self):
             mark("fit")
