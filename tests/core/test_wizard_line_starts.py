@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting import global_fit_wizard as wizard
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.fitting.engine import FitEngine
 from asymmetry.core.fitting.fit_wizard import (
     CandidateTemplate,
     _field_seed_context,
@@ -76,7 +79,10 @@ def test_global_wizard_recovers_each_runs_frequency(entered) -> None:
     assert fitted == pytest.approx(list(ONE_LINE_MHZ.values()), abs=0.01)
 
 
-@pytest.mark.parametrize("expression", ["Oscillatory + Oscillatory", "Oscillatory + Bessel"])
+@pytest.mark.parametrize(
+    "expression",
+    ["Oscillatory + Oscillatory", "Oscillatory + Bessel", "Bessel + Oscillatory"],
+)
 def test_fit_wizard_separates_two_lines(expression) -> None:
     model = CompositeModel.from_expression(f"{expression} + Constant")
     dataset = _run(
@@ -135,6 +141,72 @@ def test_an_entered_frequency_is_kept_when_it_is_fixed() -> None:
             current_parameter_types={"frequency": "Fixed"},
         )
         assert [_frequencies(fit) for fit in fits.values()] == [[held], [held]]
+
+
+def test_close_typed_frequencies_keep_their_spacing() -> None:
+    # 0.06 MHz is half a resolution element of the 8 µs record: one spectral peak.
+    datasets = [
+        _run(TWO_LINES, run, A_1=12.0, frequency_1=first, phase_1=0.0,
+             A_2=8.0, frequency_2=first + 0.06, phase_2=0.0, A_bg=2.0)
+        for run, first in ((1, 3.9), (2, 3.7))
+    ]  # fmt: skip
+    fits = _optimised(datasets, TWO_LINES, {"frequency_1": 3.9, "frequency_2": 3.96})
+    assert _frequencies(fits[1]) == pytest.approx([3.9, 3.96], abs=0.01)
+    assert _frequencies(fits[2]) == pytest.approx([3.7, 3.76], abs=0.01)
+
+
+def test_a_term_follows_one_line_when_the_strengths_change_order() -> None:
+    datasets = [
+        _run(TWO_LINES, run, A_1=12.0, frequency_1=first, phase_1=0.0,
+             A_2=second, frequency_2=2.4, phase_2=0.0, A_bg=2.0)
+        for run, first, second in ((1, 3.9, 8.0), (2, 3.8, 14.0))
+    ]  # fmt: skip
+    fits = _optimised(datasets, TWO_LINES, {})
+    assert _frequencies(fits[1]) == pytest.approx([2.4, 3.9], abs=0.01)
+    assert _frequencies(fits[2]) == pytest.approx([2.4, 3.8], abs=0.01)
+
+
+def test_typed_frequencies_of_a_product_are_not_moved_to_its_lines() -> None:
+    model = CompositeModel.from_expression("Oscillatory * Oscillatory + Constant")
+    names = [name for name in model.param_names if name.startswith("frequency")]
+    truth = dict.fromkeys(model.param_names, 0.0) | {
+        model.param_names[0]: 12.0, names[0]: 3.0, names[1]: 0.8, "A_bg": 2.0
+    }  # fmt: skip
+    datasets = [_run(model, run, **truth) for run in (1, 2)]
+    fits = _optimised(datasets, model, {names[0]: 3.0, names[1]: 0.8})
+    for fit in fits.values():
+        assert _frequencies(fit) == pytest.approx([3.0, 0.8], abs=0.01)
+
+
+def test_the_late_oscillatory_rescue_uses_the_declared_frequencies(monkeypatch) -> None:
+    datasets = _one_line_series()
+    fingerprints = {d.run_number: fingerprint_spectrum(d) for d in datasets}
+    template = CandidateTemplate(
+        key="oscillatory_constant", title="", category="Oscillatory", rationale="", model=ONE_LINE
+    )
+    scout = SimpleNamespace(template=template)
+    monkeypatch.setattr(wizard, "_oscillatory_rescue_scout", lambda *_a, **_k: (scout, (1, 2, 3)))
+    monkeypatch.setattr(wizard, "_oscillatory_rescue_templates", lambda *_a, **_k: (template,))
+    contexts: dict = {}
+    wizard._maybe_expand_oscillatory_shortlist(
+        datasets,
+        templates=[],
+        aggregate_fingerprint=fingerprints[1],
+        current_model=ONE_LINE,
+        fit_engine=FitEngine(),
+        initial_assessments={},
+        template_contexts=contexts,
+        fingerprints_by_run=fingerprints,
+        recommendations_by_run={},
+        user_frequencies_mhz=(6.0,),
+        current_parameter_types={},
+        current_values={"frequency": 6.1},
+        parameter_bounds={},
+        axis_key="temperature",
+        metric=wizard.SelectionMetric.AICC,
+    )
+    starts = [p["frequency"].value for p in contexts["oscillatory_constant"][0].values()]
+    assert starts == pytest.approx([6.0] * 3, abs=0.02)
 
 
 @pytest.mark.integration

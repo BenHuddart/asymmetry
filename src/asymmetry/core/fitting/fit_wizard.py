@@ -8,7 +8,7 @@ import os
 import re
 import time
 import warnings
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Executor, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from dataclasses import dataclass, replace
@@ -25,6 +25,7 @@ from asymmetry.core.fitting.applied_field import (
     assign_lines,
     free_longitudinal_field_seed,
     line_names,
+    other_line_pairings,
     pinned_longitudinal_field,
     precession_field_names,
     precession_lines,
@@ -4292,6 +4293,8 @@ def _assess_candidate_template(
         if variant_budget > 0
         else ()
     )
+    if ladder and template.is_current_model_baseline:
+        ladder = (ladder[0], *_other_line_starts(template.model, seeded), *ladder[1:])
     if warm_start is None:
         attempts = ladder
         deferred_rungs: tuple[ParameterSet, ...] = ()
@@ -5205,6 +5208,21 @@ def _initial_parameters_for_template(
         resolution_mhz=1.0 / spectral_duration,
     )
     return parameters
+
+
+def _other_line_starts(model: CompositeModel, seeded: ParameterSet) -> Iterator[ParameterSet]:
+    """``seeded`` with its lines exchanged between terms of different shape."""
+    fields = precession_field_names(model)
+    for pairing in other_line_pairings(model, seeded):
+        values = {
+            name: frequency_mhz_to_field_gauss(frequency) if name in fields else frequency
+            for name, frequency in pairing.items()
+        }
+        if all(seeded[name].min <= value <= seeded[name].max for name, value in values.items()):
+            exchanged = _clone_parameter_set(seeded)
+            for name, value in values.items():
+                exchanged[name].value = value
+            yield exchanged
 
 
 def _linear_slope(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:

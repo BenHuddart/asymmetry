@@ -11,6 +11,7 @@ from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.applied_field import (
     applied_field_names,
     assign_lines,
+    beating_line_names,
     line_names,
     precession_field_names,
 )
@@ -225,19 +226,20 @@ def configured_single_fit_parameter_set(
             parameter.fixed = True
     if placed:
         # The seeding fit of this model has placed its terms already.
-        fitted = [
-            field_gauss_to_frequency_mhz(seeded_values[name])
+        fitted_mhz = {
+            name: field_gauss_to_frequency_mhz(seeded_values[name])
             if name in line_fields
             else seeded_values[name]
             for name in line_names(template.model)
             if name in placed and name in seeded_values
-        ]
+        }
         assign_lines(
             template.model,
             parameters,
-            placed,
-            [*fitted, *lines_mhz],
+            placed - (beating_line_names(template.model) & set(chosen)),
+            [*fitted_mhz.values(), *lines_mhz],
             chosen=chosen,
+            fitted_mhz=fitted_mhz,
             resolution_mhz=1.0 / float(np.ptp(dataset.time)),
         )
     return parameters

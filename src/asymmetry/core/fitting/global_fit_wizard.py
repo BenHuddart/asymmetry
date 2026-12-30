@@ -3496,6 +3496,8 @@ def _build_global_fit_wizard_recommendation_staged(
                 initial_assessments=initial_assessments,
                 template_contexts=template_contexts,
                 fingerprints_by_run=fingerprints_by_run,
+                recommendations_by_run=available_single_fit_recommendations,
+                user_frequencies_mhz=user_frequencies_mhz or (),
                 current_parameter_types=current_parameter_types,
                 current_values=current_values,
                 parameter_bounds=parameter_bounds,
@@ -4561,6 +4563,8 @@ def _maybe_expand_oscillatory_shortlist(
     initial_assessments: dict[str, GlobalCandidateAssessment],
     template_contexts: dict[str, tuple[dict[int, ParameterSet], tuple[str, ...]]],
     fingerprints_by_run: dict[int, SpectrumFingerprint],
+    recommendations_by_run: Mapping[int, FitWizardRecommendation],
+    user_frequencies_mhz: Sequence[float],
     current_parameter_types: dict[str, str],
     current_values: dict[str, float],
     parameter_bounds: dict[str, tuple[float, float]],
@@ -4604,6 +4608,8 @@ def _maybe_expand_oscillatory_shortlist(
                 current_values=current_values,
                 parameter_bounds=parameter_bounds,
                 fixed_param_names=declared_fixed_names(template, current_parameter_types),
+                recommendations_by_run=recommendations_by_run,
+                user_frequencies_mhz=user_frequencies_mhz,
             )
             fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
             template_contexts[template.key] = (base_by_run, fixed_param_names)
