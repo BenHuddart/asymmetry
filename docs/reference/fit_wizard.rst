@@ -423,6 +423,16 @@ the wizard seeds them from it and holds them fixed. Fitting a quantity you
 measured on the magnet costs a degree of freedom in every information criterion
 and buys nothing.
 
+The ``field`` of ``OscillatoryField`` is different: it is the local field the
+muon precesses in, which the fit is there to measure. The wizard fits it, starting
+from the strongest lines detected in the run, one per ``OscillatoryField`` term.
+If no line is detected it starts from the recorded field. The field is
+treated like the frequency of an ``Oscillatory`` term in every other respect: it
+must complete at least one cycle in the fitted window and needs a supporting
+spectral line. In the Global Fit Wizard, the value entered in the fit tab selects
+the nearest detected line in each run, and is itself the starting value when no
+line is detected. A field set to **Fixed** there stays at the value you entered.
+
 For ``B_L`` the rule follows the recorded geometry, because a magnitude alone
 does not say how much of the field lies along the muon spin:
 

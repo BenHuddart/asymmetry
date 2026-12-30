@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+
 from asymmetry.core.fitting.component_tags import FieldGeometry
+from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.models import field_decoupling_threshold_gauss
+from asymmetry.core.fitting.parameters import Parameter, split_parameter_name
+from asymmetry.core.fitting.peak_detection import PeakAnalysis
+from asymmetry.core.fitting.spectral import (
+    field_gauss_to_frequency_mhz,
+    frequency_mhz_to_field_gauss,
+)
 
 #: Largest recorded |field| still pinned as a *nulled* longitudinal component.
 #:
@@ -83,3 +92,69 @@ def free_longitudinal_field_seed(default: float, width_per_us: float) -> float:
         float(default),
         _FREE_B_L_SEED_DECOUPLING_FACTOR * field_decoupling_threshold_gauss(width_per_us),
     )
+
+
+def precession_field_names(model: CompositeModel) -> tuple[str, ...]:
+    """The fields the muon precesses in, which the fit measures (``OscillatoryField``)."""
+    return tuple(
+        name for name, local in model.knight_observable_params().items() if local == "field"
+    )
+
+
+def applied_field_names(model: CompositeModel, *base_names: str) -> frozenset[str]:
+    """The ``base_names`` (``field``, ``B_L``) parameters that stand for the magnet's field."""
+    return frozenset(
+        name for name in model.param_names if split_parameter_name(name)[0] in base_names
+    ) - set(precession_field_names(model))
+
+
+def precession_field_seeds(
+    names: Sequence[str], line_frequencies_mhz: Sequence[float], resolution_mhz: float
+) -> dict[str, float]:
+    """A starting field (G) per name: one measured line each, strongest first.
+
+    Names beyond the last line step up from it by one resolution element. Two
+    cosines started at the same frequency are interchangeable, so the fit has no
+    gradient that separates them.
+    """
+    seeds = {}
+    for index, name in enumerate(names):
+        unmeasured = max(0, index - len(line_frequencies_mhz) + 1)
+        line = line_frequencies_mhz[min(index, len(line_frequencies_mhz) - 1)]
+        seeds[name] = frequency_mhz_to_field_gauss(line + unmeasured * resolution_mhz)
+    return seeds
+
+
+def fields_at_measured_lines(
+    entered_gauss: Mapping[str, float], analysis: PeakAnalysis
+) -> dict[str, float]:
+    """Each entered field moved to its nearest measured line, one name per line.
+
+    An entered field says which line a parameter stands for. It is one number for
+    a whole series, and a cosine fit finds its line only from within about one
+    resolution element, so the starting value itself comes from the run. A name
+    left without a line keeps the entered value.
+    """
+    lines = [frequency_mhz_to_field_gauss(peak.frequency_mhz) for peak in analysis.peaks]
+    fields = dict(entered_gauss)
+    waiting = set(fields)
+    for _distance, name, line in sorted(
+        (abs(line - value), name, line) for name, value in entered_gauss.items() for line in lines
+    ):
+        if name in waiting and line in lines:
+            fields[name] = line
+            waiting.remove(name)
+            lines.remove(line)
+    return fields
+
+
+def precession_lines(
+    model: CompositeModel, parameters: Iterable[Parameter]
+) -> Iterator[tuple[Parameter, float]]:
+    """Each fitted line's parameter with its frequency (MHz), whichever unit it is fitted in."""
+    fields = precession_field_names(model)
+    for parameter in parameters:
+        if split_parameter_name(parameter.name)[0] == "frequency":
+            yield parameter, abs(float(parameter.value))
+        elif parameter.name in fields:
+            yield parameter, abs(field_gauss_to_frequency_mhz(parameter.value))

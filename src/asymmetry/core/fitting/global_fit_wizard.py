@@ -25,6 +25,11 @@ from numpy.typing import NDArray
 
 from asymmetry.core import computation
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.fitting.applied_field import (
+    applied_field_names,
+    fields_at_measured_lines,
+    precession_field_names,
+)
 from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import (
     CompositeModel,
@@ -132,6 +137,7 @@ from asymmetry.core.fitting.information_criteria import (
 )
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations, gaussian_selection
 from asymmetry.core.fitting.parameters import ParameterSet, split_parameter_name
+from asymmetry.core.fitting.peak_detection import analyze_dataset_peaks
 from asymmetry.core.fitting.process_pool import open_spawn_pool, terminate_spawn_pool
 from asymmetry.core.fitting.result_payload import (
     _deserialize_fit_result,
@@ -6142,6 +6148,13 @@ def _configured_single_fit_parameter_set(
     # Only a caller-declared pin overrides a recorded field: a current value or
     # bound is one number for the whole series, not this run's magnet setting.
     seed_context = _field_seed_context(dataset)
+    if line_fields := precession_field_names(template.model):
+        peak_analysis = analyze_dataset_peaks(dataset)
+        seed_context = replace(seed_context, peak_analysis=peak_analysis)
+        entered = current_values.keys() & set(line_fields) - set(fixed_param_names)
+        current_values = current_values | fields_at_measured_lines(
+            {name: current_values[name] for name in entered}, peak_analysis
+        )
     parameters = _initial_parameters_for_template(
         dataset, fingerprint, template, seed_context=seed_context
     )
@@ -6150,18 +6163,8 @@ def _configured_single_fit_parameter_set(
         for name, value in (seeded_values or {}).items()
         if name in parameters and not parameters[name].fixed
     }
-    # ``OscillatoryField.field`` is a precession field the sample sets, not the magnet.
-    recorded_field_names = {
-        mapping[base]
-        for component, mapping in zip(
-            template.model.components,
-            template.model._param_mappings,  # noqa: SLF001
-            strict=True,
-        )
-        for base in {"B_L", "field"} & mapping.keys()
-        if component.knight_observable != base
-        and (base == "B_L" or seed_context.field_gauss is not None)
-    }
+    recorded_bases = ("B_L",) if seed_context.field_gauss is None else ("B_L", "field")
+    recorded_field_names = applied_field_names(template.model, *recorded_bases)
     for parameter in parameters:
         if (
             parameter.fixed
@@ -6172,10 +6175,7 @@ def _configured_single_fit_parameter_set(
         if not seeded_values_override_current and parameter.name in seeded_values:
             parameter.value = seeded_values[parameter.name]
         if parameter.name in current_values:
-            try:
-                parameter.value = float(current_values[parameter.name])
-            except (TypeError, ValueError):
-                pass
+            parameter.value = float(current_values[parameter.name])
         if (
             seeded_values_override_current
             and parameter.name in seeded_values
@@ -6183,9 +6183,7 @@ def _configured_single_fit_parameter_set(
         ):
             parameter.value = seeded_values[parameter.name]
         if parameter.name in parameter_bounds:
-            min_val, max_val = parameter_bounds[parameter.name]
-            parameter.min = float(min_val)
-            parameter.max = float(max_val)
+            parameter.min, parameter.max = map(float, parameter_bounds[parameter.name])
         parameter.value = float(np.clip(parameter.value, parameter.min, parameter.max))
         if parameter.name in fixed_param_names:
             parameter.fixed = True

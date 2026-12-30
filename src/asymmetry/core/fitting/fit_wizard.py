@@ -21,8 +21,12 @@ from asymmetry.core import computation
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.applied_field import (
     LONGITUDINAL_WIDTH_BASES,
+    applied_field_names,
     free_longitudinal_field_seed,
     pinned_longitudinal_field,
+    precession_field_names,
+    precession_field_seeds,
+    precession_lines,
     recorded_longitudinal_field,
 )
 from asymmetry.core.fitting.component_tags import ComputationalCost, FieldGeometry
@@ -88,7 +92,10 @@ from asymmetry.core.fitting.seeding import (
     record_scale_samples,
     record_scale_window_counts,
 )
-from asymmetry.core.fitting.spectral import field_gauss_to_frequency_mhz
+from asymmetry.core.fitting.spectral import (
+    field_gauss_to_frequency_mhz,
+    frequency_mhz_to_field_gauss,
+)
 from asymmetry.core.fitting.spectral_residual import _dominant_peak_metrics, _residual_diagnostics
 from asymmetry.core.fitting.strong_collision import EvaluationWorkLimitError
 from asymmetry.core.fitting.time_response import TimeResponse
@@ -3430,10 +3437,9 @@ def _edge_of_window_caveat(
     resolution_mhz = peak_analysis.resolution_mhz
     if not np.isfinite(resolution_mhz) or resolution_mhz <= _EPS:
         return ""
-    for parameter in assessment.fit_result.parameters:
-        if split_parameter_name(parameter.name)[0] != "frequency":
-            continue
-        frequency = abs(float(parameter.value))
+    for _parameter, frequency in precession_lines(
+        assessment.template.model, assessment.fit_result.parameters
+    ):
         if frequency <= _EPS:
             continue
         cycles = frequency / resolution_mhz
@@ -5099,13 +5105,22 @@ def _initial_parameters_for_template(
     # wizard recommended a shape that merely fitted. See
     # ``pinned_longitudinal_field`` for the policy and
     # ``free_longitudinal_field_seed`` for the case that stays free.
-    if field_gauss is not None and "field" in model_bases:
-        # Recorded is recorded: a 0 G setpoint pins ``field`` at 0 too. Every
-        # ``field`` carrier the wizard screens is a transverse applied-field
-        # model (muonium TF, vortex lattice), so at 0 G it honestly has nothing
-        # to precess in, rather than being free to invent a field.
-        overrides.setdefault("field", field_gauss)
-        fixed_names.add("field")
+    if field_gauss is not None:
+        # Recorded is recorded: a 0 G setpoint pins an applied ``field`` at 0 too.
+        # Its carriers (muonium TF, vortex lattice) have nothing to precess in
+        # there, rather than being free to invent a field.
+        applied = applied_field_names(template.model, "field")
+        overrides |= dict.fromkeys(applied, field_gauss)
+        fixed_names |= applied
+    # A precession field is a line position in gauss: seeded and floored as one.
+    line_fields = precession_field_names(template.model)
+    overrides |= precession_field_seeds(
+        line_fields,
+        [peak.frequency_mhz for peak in seed_peaks] or [frequency_guess],
+        1.0 / spectral_duration,
+    )
+    one_cycle = frequency_mhz_to_field_gauss(1.0 / spectral_duration)
+    bounds_overrides |= dict.fromkeys(line_fields, (one_cycle, math.inf))
     if "B_L" in model_bases:
         recorded_b_l = recorded_longitudinal_field(field_gauss, geometry)
         if recorded_b_l is not None:
@@ -5135,8 +5150,12 @@ def _initial_parameters_for_template(
 
     # Honour component-definition fixed parameters (e.g. VortexLattice 'field',
     # MuoniumLFRelax 'A_hf').
-    definition_fixed = {
-        fixed for component in template.model.components for fixed in component.fixed_params
+    fixed_names |= {
+        mapping[fixed]
+        for component, mapping in zip(
+            template.model.components, template.model.parameter_mapping(), strict=True
+        )
+        for fixed in component.fixed_params
     }
 
     parameters = ParameterSet()
@@ -5162,9 +5181,7 @@ def _initial_parameters_for_template(
                 value=float(np.clip(value, p_min, p_max)),
                 min=p_min,
                 max=p_max,
-                fixed=(
-                    name in fixed_names or base_name in fixed_names or base_name in definition_fixed
-                ),
+                fixed=name in fixed_names or base_name in fixed_names,
             )
         )
     return parameters
@@ -5867,10 +5884,9 @@ def _apply_frequency_support_disqualifiers(
             updated.append(assessment)
             continue
         reasons: list[str] = []
-        for parameter in assessment.fit_result.parameters:
-            if split_parameter_name(parameter.name)[0] != "frequency":
-                continue
-            frequency = abs(float(parameter.value))
+        for parameter, frequency in precession_lines(
+            assessment.template.model, assessment.fit_result.parameters
+        ):
             cycles = frequency * t_eff
             if cycles < MIN_CYCLES_IN_EFFECTIVE_WINDOW:
                 reasons.append(
@@ -6108,12 +6124,8 @@ def _disqualification_reasons(
         return []
     reasons = _component_resolution_reasons(dataset, template, fit_result)
     parameters = fit_result.parameters
-    freq_params = [
-        parameter
-        for parameter in parameters
-        if split_parameter_name(parameter.name)[0] == "frequency"
-    ]
-    if not freq_params:
+    lines = list(precession_lines(template.model, parameters))
+    if not lines:
         return reasons
 
     duration = _fit_window_duration(dataset)
@@ -6121,9 +6133,8 @@ def _disqualification_reasons(
     bound_hit_set = set(bound_hits)
     uncertainties = fit_result.uncertainties or {}
 
-    for parameter in freq_params:
+    for parameter, value in lines:
         _base, index = split_parameter_name(parameter.name)
-        value = abs(float(parameter.value))
         if floor > 0.0 and value <= floor * (1.0 + _FREQUENCY_FLOOR_SLACK):
             reasons.append(
                 f"{parameter.name} at the 1/T resolution floor ({value:.4g} ≤ {floor:.4g} MHz)"
