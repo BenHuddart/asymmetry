@@ -221,9 +221,10 @@ answers for Asymmetry, Matplotlib's backends and libraries that never name
 PySide6. Packaged builds have no source, so without this a plugin's choice
 would reach the application. PySide 6.8.3 to 6.10.1 also miss modules imported
 while another import runs, so the default naming of Asymmetry and Matplotlib's
-backends is recorded as the import system looks for each module. Plugins and other
-modules still get PySide's own check. Add a library there only when none of its Python files name PySide6, and
-keep the launcher's call ahead of its other imports.
+backends is recorded as the import system looks for each module. Plugins and
+other modules still get PySide's own check. Add a library there only when none of
+its Python files name PySide6, and keep the launcher's call ahead of its other
+imports.
 
 Keep SciPy, h5py and iminuit out of the first project paint: import them in the
 function that uses them. The launcher then loads h5py and `NUMERICAL_MODULES`
