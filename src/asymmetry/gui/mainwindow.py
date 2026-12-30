@@ -1663,41 +1663,26 @@ class MainWindow(QMainWindow):
 
         # Connect signals
         self._data_browser.dataset_selected.connect(self._on_dataset_selected)
-        if hasattr(self._data_browser, "get_info_requested"):
-            self._data_browser.get_info_requested.connect(self._on_get_info_requested)
-        if hasattr(self._data_browser, "grouping_requested"):
-            self._data_browser.grouping_requested.connect(self._on_grouping_requested)
-        if hasattr(self._data_browser, "assign_profile_requested"):
-            self._data_browser.assign_profile_requested.connect(self._on_assign_profile_requested)
-        if hasattr(self._data_browser, "set_grouping_profile_provider"):
-            # A provider (not a copy) — the profile list object is replaced on
-            # every grouping apply, so the browser reads it live.
-            self._data_browser.set_grouping_profile_provider(lambda: self._grouping_profiles)
-        if hasattr(self._data_browser, "group_selected"):
-            self._data_browser.group_selected.connect(self._on_group_selected)
-        if hasattr(self._data_browser, "refit_coadded_requested"):
-            self._data_browser.refit_coadded_requested.connect(self._on_refit_coadded_requested)
+        self._data_browser.get_info_requested.connect(self._on_get_info_requested)
+        self._data_browser.grouping_requested.connect(self._on_grouping_requested)
+        self._data_browser.assign_profile_requested.connect(self._on_assign_profile_requested)
+        # A provider (not a copy) — the profile list object is replaced on
+        # every grouping apply, so the browser reads it live.
+        self._data_browser.set_grouping_profile_provider(lambda: self._grouping_profiles)
+        self._data_browser.group_selected.connect(self._on_group_selected)
+        self._data_browser.refit_coadded_requested.connect(self._on_refit_coadded_requested)
         # Busy hint for the browser's background combines (co-add / subtract):
         # a message while the combine runs, an empty string to clear it.
-        if hasattr(self._data_browser, "combine_status"):
-            self._data_browser.combine_status.connect(self._on_data_browser_combine_status)
-        if hasattr(self._data_browser, "fit_group_requested"):
-            self._data_browser.fit_group_requested.connect(self._on_fit_group_requested)
-        if hasattr(self._data_browser, "show_group_series_requested"):
-            self._data_browser.show_group_series_requested.connect(
-                self._on_show_group_series_requested
-            )
-        if hasattr(self._data_browser, "ungroup_requested"):
-            self._data_browser.ungroup_requested.connect(self._on_ungroup_requested)
+        self._data_browser.combine_status.connect(self._on_data_browser_combine_status)
+        self._data_browser.fit_group_requested.connect(self._on_fit_group_requested)
+        self._data_browser.show_group_series_requested.connect(self._on_show_group_series_requested)
+        self._data_browser.ungroup_requested.connect(self._on_ungroup_requested)
         self._data_browser.remove_phases_requested.connect(self._on_remove_phases_requested)
-        if hasattr(self._data_browser, "group_membership_changed"):
-            self._data_browser.group_membership_changed.connect(self._on_group_membership_changed)
-        if hasattr(self._data_browser, "extra_columns_changed"):
-            self._data_browser.extra_columns_changed.connect(self._sync_custom_columns_to_consumers)
-            self._data_browser.extra_columns_changed.connect(self._mark_dirty)
+        self._data_browser.group_membership_changed.connect(self._on_group_membership_changed)
+        self._data_browser.extra_columns_changed.connect(self._sync_custom_columns_to_consumers)
+        self._data_browser.extra_columns_changed.connect(self._mark_dirty)
         # Unsaved-changes guard (P0-2): dataset add/remove and grouping edits.
-        if hasattr(self._data_browser, "datasets_changed"):
-            self._data_browser.datasets_changed.connect(self._mark_dirty)
+        self._data_browser.datasets_changed.connect(self._mark_dirty)
         self._data_browser.selection_changed.connect(self._update_selected_datasets)
         self._data_browser.run_conditions_changed.connect(self._refresh_single_fit_conditions)
         self._data_browser.run_conditions_changed.connect(self._refresh_fb_batch_inputs)

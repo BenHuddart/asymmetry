@@ -158,10 +158,10 @@ def test_data_browser_logged_and_accent_colours_are_token_derived(qapp) -> None:
     from PySide6.QtGui import QColor
 
     from asymmetry.gui.panels import data_browser
-    from asymmetry.gui.panels.data_browser import _RowHighlightDelegate
     from asymmetry.gui.styles import tokens
+    from asymmetry.gui.widgets.run_table_delegate import RowHighlightDelegate
 
     assert data_browser._LOG_TEMPERATURE_FOREGROUND == QColor(tokens.LOGGED_VALUE_FG)
-    assert _RowHighlightDelegate._ACCENT == QColor(tokens.ACCENT)
-    assert _RowHighlightDelegate._MEMBER_SEL_BG == QColor(tokens.BROWSER_SELECTED_BG)
-    assert _RowHighlightDelegate._MEMBER_FOC_BG == QColor(tokens.BROWSER_CURRENT_BG)
+    assert RowHighlightDelegate._ACCENT == QColor(tokens.ACCENT)
+    assert RowHighlightDelegate._MEMBER_SEL_BG == QColor(tokens.BROWSER_SELECTED_BG)
+    assert RowHighlightDelegate._MEMBER_FOC_BG == QColor(tokens.BROWSER_CURRENT_BG)

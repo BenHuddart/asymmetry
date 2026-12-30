@@ -27,17 +27,14 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run  # noqa: E402
-from asymmetry.gui.panels.data_browser import (  # noqa: E402
-    _PERIOD_ROLE,
-    _TITLE_COLUMN,
-    DataBrowserPanel,
-)
+from asymmetry.gui.panels.data_browser import DataBrowserPanel  # noqa: E402
 from asymmetry.gui.panels.fit_panel import (  # noqa: E402
     GlobalFitTab,
     SingleFitTab,
     _dataset_representation_domain,
     _fit_domain_mismatch_message,
 )
+from asymmetry.gui.widgets.run_table_delegate import PERIOD_ROLE, TITLE_COLUMN  # noqa: E402
 
 
 def _time_dataset(run_number: int = 1) -> MuonDataset:
@@ -146,12 +143,12 @@ def test_browser_surfaces_period_state_for_two_period_run(qapp: QApplication) ->
 
     title_item = None
     for row in range(browser._table.rowCount()):
-        item = browser._table.item(row, _TITLE_COLUMN)
-        if item is not None and item.data(_PERIOD_ROLE):
+        item = browser._table.item(row, TITLE_COLUMN)
+        if item is not None and item.data(PERIOD_ROLE):
             title_item = item
             break
     assert title_item is not None, "the 2-period run carries no browser cue"
-    note = str(title_item.data(_PERIOD_ROLE))
+    note = str(title_item.data(PERIOD_ROLE))
     assert "2 periods" in note
     assert "Red" in note  # the default-active period a user silently fits
     # The cue is also explained on hover, with how to switch.
@@ -165,6 +162,6 @@ def test_browser_no_period_cue_for_single_period_run(qapp: QApplication) -> None
 
     assert browser.multi_period_run_numbers() == set()
     for row in range(browser._table.rowCount()):
-        item = browser._table.item(row, _TITLE_COLUMN)
+        item = browser._table.item(row, TITLE_COLUMN)
         if item is not None:
-            assert not item.data(_PERIOD_ROLE)
+            assert not item.data(PERIOD_ROLE)

@@ -28,7 +28,8 @@ class DataBrowserFilterScenario(Scenario):
     size = (1200, 720)
 
     def capture(self, ctx: CaptureContext) -> Path:  # noqa: D401 — overrides parent
-        from asymmetry.gui.panels.data_browser import DataBrowserPanel, FilterDialog
+        from asymmetry.gui.panels.data_browser import DataBrowserPanel
+        from asymmetry.gui.widgets.value_filter_dialog import FilterDialog
 
         browser = DataBrowserPanel()
         for dataset in make_euo_tf_tscan():

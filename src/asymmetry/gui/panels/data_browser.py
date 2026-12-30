@@ -18,25 +18,20 @@ from PySide6.QtCore import (
     QEventLoop,
     QItemSelectionModel,
     QPoint,
-    QRect,
     QSignalBlocker,
     Qt,
     Signal,
 )
 from PySide6.QtGui import (
-    QBrush,
     QColor,
     QCursor,
     QFont,
     QFontMetrics,
     QIcon,
-    QPalette,
     QPixmap,
-    QPolygon,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -46,12 +41,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QMessageBox,
-    QPushButton,
-    QScrollArea,
     QSizePolicy,
-    QStyle,
-    QStyledItemDelegate,
-    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QToolButton,
@@ -105,6 +95,19 @@ from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
 from asymmetry.gui.widgets.phase_info_popover import PhaseInfoPopover
 from asymmetry.gui.widgets.pinned_column_table import PinnedFirstColumnTable
+from asymmetry.gui.widgets.run_table_delegate import (
+    BADGE_ROLE,
+    COMMENT_ROLE,
+    CUSTOM_COLUMN_ROLE,
+    GROUP_KIND_ROLE,
+    INDENT_LEVEL_ROLE,
+    PERIOD_ROLE,
+    PHASE_STRIPE_HATCHED_ROLE,
+    PHASE_STRIPE_ROLE,
+    TITLE_COLUMN,
+    RowHighlightDelegate,
+)
+from asymmetry.gui.widgets.value_filter_dialog import FilterDialog
 
 _GROUP_TEMP_ABS_TOL_K = 5e-3
 _GROUP_TEMP_REL_TOL = 2e-3
@@ -121,38 +124,6 @@ _GROUP_MEMBER_BACKGROUND = QColor(tokens.GROUP_MEMBER_BG)
 #: Auto-group header/member tints follow the group kind.
 _AUTO_GROUP_HEADER_BACKGROUND = QColor(tokens.AUTO_GROUP_HEADER_BG)
 _AUTO_GROUP_MEMBER_BACKGROUND = QColor(tokens.AUTO_GROUP_MEMBER_BG)
-#: Item-data role carrying the run comment shown as the Title cell's second line.
-_COMMENT_ROLE = Qt.ItemDataRole.UserRole + 1
-#: Custom-column cell edits route by id rather than presentation position.
-_CUSTOM_COLUMN_ROLE = Qt.ItemDataRole.UserRole + 2
-#: Item-data role carrying a multi-period cue (e.g. "2 periods · Red active")
-#: shown as the Title cell's second line, so a buried 2nd period is visible.
-_PERIOD_ROLE = Qt.ItemDataRole.UserRole + 3
-#: Item-data role stamped on a group-header col-0 item carrying the owning
-#: group's ``kind`` ("user"/"auto"), so the row-highlight delegate can pick the
-#: blue or red-grey selected/focused header tint without a panel lookup.
-_GROUP_KIND_ROLE = Qt.ItemDataRole.UserRole + 4
-#: Item-data role on a col-0 item carrying the left-edge stripe colour that
-#: marks the row's phase (transitions plan, D2), or ``None`` for no stripe. The
-#: stripe is a decoration painted by the row delegate rather than a background
-#: tint, so the user/auto member tints and the profile-identity colour on the
-#: run number keep their existing meanings on a phase member's row.
-_PHASE_STRIPE_ROLE = Qt.ItemDataRole.UserRole + 5
-#: Item-data role flagging that the stripe carried by :data:`_PHASE_STRIPE_ROLE`
-#: is drawn hatched instead of solid — the marker for a series member claimed by
-#: no phase ("excluded"), which has no ordinal colour to wear.
-_PHASE_STRIPE_HATCHED_ROLE = Qt.ItemDataRole.UserRole + 6
-#: Item-data role carrying a Title-cell badge (e.g. the excluded-run note),
-#: rendered as the muted second line ahead of any comment or period cue.
-_BADGE_ROLE = Qt.ItemDataRole.UserRole + 7
-#: Item-data role on a header's col-0 item carrying its nesting level: 0 for a
-#: top-level group header, 1 for a phase sub-header. The chevron hit-test reads
-#: it so a click on a phase header's chevron lands where the chevron is drawn.
-_INDENT_LEVEL_ROLE = Qt.ItemDataRole.UserRole + 8
-#: Column index of the two-line Title cell.
-_TITLE_COLUMN = 1
-#: Width of the phase stripe drawn at the left edge of a member row's Run cell.
-_PHASE_STRIPE_WIDTH = 4
 #: One nesting step in the Run column, spelled as leading spaces on the label:
 #: group members sit one step in, phase members two.
 _INDENT = "    "
@@ -302,333 +273,6 @@ class ExtraColumn:
         return cls(id=col_id, label=label, kind=kind, source_key=source_key, is_angle=is_angle)
 
 
-class FilterDialog(QDialog):
-    """Excel-style filter dialog with checkboxes for unique values."""
-
-    def __init__(
-        self,
-        column_name: str,
-        unique_values: list[str],
-        current_selection: set[str] | None,
-        parent: QWidget | None = None,
-    ):
-        super().__init__(parent)
-        self.setWindowTitle(f"Filter - {column_name}")
-        self.setMinimumWidth(300)
-        self.setMinimumHeight(400)
-
-        self._checkboxes: list[QCheckBox] = []
-
-        layout = QVBoxLayout(self)
-
-        self._all_checkbox = QCheckBox("(Select All)")
-        self._all_checkbox.setChecked(current_selection is None)
-        self._all_checkbox.stateChanged.connect(self._on_all_changed)
-        layout.addWidget(self._all_checkbox)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll_widget = QWidget()
-        scroll_layout = QVBoxLayout(scroll_widget)
-        scroll_layout.setContentsMargins(0, 0, 0, 0)
-
-        for value in unique_values:
-            checkbox = QCheckBox(value)
-            checkbox.setChecked(current_selection is None or value in current_selection)
-            checkbox.stateChanged.connect(self._on_checkbox_changed)
-            self._checkboxes.append(checkbox)
-            scroll_layout.addWidget(checkbox)
-
-        scroll_layout.addStretch()
-        scroll.setWidget(scroll_widget)
-        layout.addWidget(scroll)
-
-        button_layout = QHBoxLayout()
-        button_layout.addStretch()
-
-        ok_btn = QPushButton("OK")
-        ok_btn.clicked.connect(self.accept)
-        button_layout.addWidget(ok_btn)
-
-        cancel_btn = QPushButton("Cancel")
-        cancel_btn.clicked.connect(self.reject)
-        button_layout.addWidget(cancel_btn)
-
-        clear_btn = QPushButton("Clear Filter")
-        clear_btn.clicked.connect(self._clear_filter)
-        button_layout.addWidget(clear_btn)
-
-        layout.addLayout(button_layout)
-
-    def _on_all_changed(self, state: int) -> None:
-        checked = state == Qt.CheckState.Checked.value
-        for checkbox in self._checkboxes:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(checked)
-            checkbox.blockSignals(False)
-
-    def _on_checkbox_changed(self) -> None:
-        all_checked = all(cb.isChecked() for cb in self._checkboxes)
-        none_checked = not any(cb.isChecked() for cb in self._checkboxes)
-
-        self._all_checkbox.blockSignals(True)
-        if all_checked:
-            self._all_checkbox.setCheckState(Qt.CheckState.Checked)
-        elif none_checked:
-            self._all_checkbox.setCheckState(Qt.CheckState.Unchecked)
-        else:
-            self._all_checkbox.setCheckState(Qt.CheckState.PartiallyChecked)
-        self._all_checkbox.blockSignals(False)
-
-    def _clear_filter(self) -> None:
-        self._all_checkbox.setChecked(True)
-        self.done(QDialog.DialogCode.Accepted)
-
-    def get_selected_values(self) -> set[str] | None:
-        if all(cb.isChecked() for cb in self._checkboxes):
-            return None
-        return {checkbox.text() for checkbox in self._checkboxes if checkbox.isChecked()}
-
-
-class _RowHighlightDelegate(QStyledItemDelegate):
-    """Full row-highlight painter implementing the six-state background ladder.
-
-    State                          Background            Left bar (col 0 only)
-    ─────────────────────────────  ────────────────────  ──────────────────────
-    Group header normal            GROUP_HEADER_BG       –
-    Group header selected          GROUP_HEADER_SEL_BG   –
-    Group header focused           GROUP_HEADER_FOCUS_BG –  (white text)
-    Member / run current           BROWSER_CURRENT_BG   3 px solid ACCENT
-    Member / run selected          BROWSER_SELECTED_BG  2 px solid ACCENT
-    Member / run unselected        item bg role          –
-
-    The current selected run has a right-pointing marker in a reserved gutter.
-    Native selection/focus painting never overrides these token-based fills.
-    Title cells render comments on a second line.
-    """
-
-    _SENTINEL = "group:"
-    _HEADER_SEL_BG = QColor(tokens.GROUP_HEADER_SEL_BG)
-    _HEADER_FOC_BG = QColor(tokens.GROUP_HEADER_FOCUS_BG)
-    #: Auto groups use red-grey header tints.
-    _AUTO_HEADER_SEL_BG = QColor(tokens.AUTO_GROUP_HEADER_SEL_BG)
-    _AUTO_HEADER_FOC_BG = QColor(tokens.AUTO_GROUP_HEADER_FOCUS_BG)
-    _MEMBER_FOC_BG = QColor(tokens.BROWSER_CURRENT_BG)
-    _MEMBER_SEL_BG = QColor(tokens.BROWSER_SELECTED_BG)
-    _ACCENT = QColor(tokens.ACCENT)
-    _WHITE = QColor(tokens.WHITE)
-    _COMMENT_COLOR = QColor(tokens.TEXT_MUTED)
-    _CLEAR_FLAGS = QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus
-    _TWO_LINE_PAD = 3
-
-    @staticmethod
-    def _cell_comment(index) -> str:
-        """Return the comment carried by a Title cell ('' elsewhere)."""
-        if index.column() != _TITLE_COLUMN:
-            return ""
-        comment = index.data(_COMMENT_ROLE)
-        return str(comment).strip() if isinstance(comment, str) else ""
-
-    @staticmethod
-    def _cell_period_note(index) -> str:
-        """Return the multi-period cue carried by a Title cell ('' elsewhere)."""
-        if index.column() != _TITLE_COLUMN:
-            return ""
-        note = index.data(_PERIOD_ROLE)
-        return str(note).strip() if isinstance(note, str) else ""
-
-    @staticmethod
-    def _cell_badge(index) -> str:
-        """Return the state badge carried by a Title cell ('' elsewhere)."""
-        if index.column() != _TITLE_COLUMN:
-            return ""
-        badge = index.data(_BADGE_ROLE)
-        return str(badge).strip() if isinstance(badge, str) else ""
-
-    @classmethod
-    def _cell_second_line(cls, index) -> str:
-        """Put the state badge before comments and period cues when eliding."""
-        parts = [
-            part
-            for part in (
-                cls._cell_badge(index),
-                cls._cell_comment(index),
-                cls._cell_period_note(index),
-            )
-            if part
-        ]
-        return " · ".join(parts)
-
-    @staticmethod
-    def _comment_font(base: QFont) -> QFont:
-        """Return the smaller font used for the comment line."""
-        font = QFont(base)
-        size = font.pointSizeF()
-        if size > 0:
-            font.setPointSizeF(max(7.0, size * 0.85))
-        return font
-
-    def _line_metrics(self, base: QFont) -> tuple[QFont, QFontMetrics, QFontMetrics]:
-        """Cache comment and title metrics per font to keep scrolling responsive."""
-        cache = getattr(self, "_metrics_cache", None)
-        if cache is None:
-            cache = self._metrics_cache = {}
-        key = base.key()
-        entry = cache.get(key)
-        if entry is None:
-            comment_font = self._comment_font(base)
-            entry = (comment_font, QFontMetrics(base), QFontMetrics(comment_font))
-            cache[key] = entry
-        return entry
-
-    def _draw_two_line_cell(self, painter, opt, index, *, selected: bool = False) -> None:
-        """Draw title and comment; selected comments use the dark text foreground."""
-        comment = self._cell_second_line(index)
-        title = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
-        rect = opt.rect.adjusted(4, self._TWO_LINE_PAD, -4, -self._TWO_LINE_PAD)
-
-        comment_font, title_fm, comment_fm = self._line_metrics(opt.font)
-
-        title_color = opt.palette.color(QPalette.ColorRole.Text)
-        foreground = index.data(Qt.ItemDataRole.ForegroundRole)
-        if isinstance(foreground, QBrush):
-            title_color = foreground.color()
-        elif isinstance(foreground, QColor):
-            title_color = foreground
-
-        painter.save()
-        painter.setFont(opt.font)
-        painter.setPen(title_color)
-        painter.drawText(
-            QRect(rect.left(), rect.top(), rect.width(), title_fm.height()),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            title_fm.elidedText(title, Qt.TextElideMode.ElideRight, rect.width()),
-        )
-        painter.setFont(comment_font)
-        painter.setPen(
-            opt.palette.color(QPalette.ColorRole.Text) if selected else self._COMMENT_COLOR
-        )
-        painter.drawText(
-            QRect(
-                rect.left(),
-                rect.top() + title_fm.height(),
-                rect.width(),
-                comment_fm.height(),
-            ),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            comment_fm.elidedText(comment, Qt.TextElideMode.ElideRight, rect.width()),
-        )
-        painter.restore()
-
-    def _draw_phase_stripe(self, painter, option, index) -> None:
-        """Mark unselected phase members; selected rows use the selection bar."""
-        color = index.data(_PHASE_STRIPE_ROLE)
-        if not isinstance(color, str):
-            return
-        rect = QRect(
-            option.rect.left(), option.rect.top(), _PHASE_STRIPE_WIDTH, option.rect.height()
-        )
-        if index.data(_PHASE_STRIPE_HATCHED_ROLE):
-            painter.fillRect(rect, QBrush(QColor(color), Qt.BrushStyle.BDiagPattern))
-        else:
-            painter.fillRect(rect, QColor(color))
-
-    def sizeHint(self, option, index):  # noqa: N802 — Qt override
-        hint = super().sizeHint(option, index)
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        key = index.data(Qt.ItemDataRole.UserRole)
-        if index.column() == 0 and not (isinstance(key, str) and key.startswith(self._SENTINEL)):
-            hint.setWidth(hint.width() + opt.fontMetrics.height())
-        if self._cell_second_line(index):
-            _, title_fm, comment_fm = self._line_metrics(opt.font)
-            hint.setHeight(title_fm.height() + comment_fm.height() + 2 * self._TWO_LINE_PAD)
-        return hint
-
-    def paint(self, painter, option, index):
-        table = self.parent()
-        col0 = table.item(index.row(), 0)
-        is_header = (
-            col0 is not None
-            and isinstance(col0.data(Qt.ItemDataRole.UserRole), str)
-            and col0.data(Qt.ItemDataRole.UserRole).startswith(self._SENTINEL)
-        )
-        is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        has_comment = bool(self._cell_second_line(index))
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        run_gutter = not is_header and index.column() == 0
-        if run_gutter:
-            opt.rect.adjust(opt.fontMetrics.height(), 0, 0, 0)
-
-        if is_selected:
-            is_focused = index.row() == table.currentRow()
-            if is_header:
-                is_auto = col0 is not None and col0.data(_GROUP_KIND_ROLE) == "auto"
-                if is_auto:
-                    bg = self._AUTO_HEADER_FOC_BG if is_focused else self._AUTO_HEADER_SEL_BG
-                else:
-                    bg = self._HEADER_FOC_BG if is_focused else self._HEADER_SEL_BG
-            else:
-                bg = self._MEMBER_FOC_BG if is_focused else self._MEMBER_SEL_BG
-
-            # Native painting must not replace the selection fill with the member tint.
-            opt.state = opt.state & ~self._CLEAR_FLAGS
-            opt.backgroundBrush = QBrush()
-
-            painter.fillRect(option.rect, bg)
-
-            if is_header and is_focused:
-                pal = QPalette(opt.palette)
-                pal.setColor(QPalette.ColorRole.Text, self._WHITE)
-                opt.palette = pal
-
-            if has_comment:
-                self._draw_two_line_cell(painter, opt, index, selected=True)
-            else:
-                table.style().drawControl(
-                    QStyle.ControlElement.CE_ItemViewItem, opt, painter, table
-                )
-
-            # Left-edge bar on column 0 for member / run rows only
-            if run_gutter:
-                bar_width = 3 if is_focused else 2
-                painter.fillRect(
-                    QRect(option.rect.left(), option.rect.top(), bar_width, option.rect.height()),
-                    self._ACCENT,
-                )
-                if is_focused:
-                    half_height = max(3, opt.fontMetrics.height() // 4)
-                    left, centre = option.rect.left(), option.rect.center().y()
-                    painter.save()
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(self._ACCENT)
-                    painter.drawPolygon(
-                        QPolygon(
-                            [
-                                QPoint(left + 5, centre - half_height),
-                                QPoint(left + opt.fontMetrics.height() - 3, centre),
-                                QPoint(left + 5, centre + half_height),
-                            ]
-                        )
-                    )
-                    painter.restore()
-        elif has_comment:
-            if opt.backgroundBrush.style() != Qt.BrushStyle.NoBrush:
-                painter.fillRect(option.rect, opt.backgroundBrush)
-            self._draw_two_line_cell(painter, opt, index)
-        else:
-            if run_gutter:
-                brush = opt.backgroundBrush
-                if brush.style() == Qt.BrushStyle.NoBrush:
-                    brush = opt.palette.base()
-                painter.fillRect(option.rect, brush)
-            super().paint(painter, opt, index)
-
-        if not is_selected and index.column() == 0:
-            self._draw_phase_stripe(painter, option, index)
-
-
 class DataBrowserPanel(QWidget):
     """Logbook-style run table with grouping, sorting, filtering and co-add."""
 
@@ -672,7 +316,7 @@ class DataBrowserPanel(QWidget):
     group_membership_changed = Signal()
 
     # The comment rides as the Title cell's second line (see
-    # _RowHighlightDelegate) instead of its own column, so long comments never
+    # RowHighlightDelegate) instead of its own column, so long comments never
     # force horizontal scrolling.
     # Plain upright units per the design handoff's browser header (the RTF
     # export re-italicises the physical symbols; see _rtf_header_cell).
@@ -854,7 +498,7 @@ class DataBrowserPanel(QWidget):
         self._table.setFont(mono_font())
         header.setFont(header_font())
 
-        self._row_delegate = _RowHighlightDelegate(self._table)
+        self._row_delegate = RowHighlightDelegate(self._table)
         self._table.setItemDelegate(self._row_delegate)
 
         # Table sits beside a trailing "add custom field" rail: the "+" perches on
@@ -1707,8 +1351,8 @@ class DataBrowserPanel(QWidget):
         prefix = "▸" if self._is_collapsed(group_id) else "▾"
         run_item = QTableWidgetItem(f"{prefix} {group.name}")
         run_item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{group.group_id}")
-        run_item.setData(_GROUP_KIND_ROLE, group.kind)
-        run_item.setData(_INDENT_LEVEL_ROLE, 0)
+        run_item.setData(GROUP_KIND_ROLE, group.kind)
+        run_item.setData(INDENT_LEVEL_ROLE, 0)
         run_item.setFlags(
             (run_item.flags() & ~Qt.ItemFlag.ItemIsEditable) | Qt.ItemFlag.ItemIsSelectable
         )
@@ -1771,9 +1415,9 @@ class DataBrowserPanel(QWidget):
         prefix = "▸" if self._is_collapsed(phase.group_id) else "▾"
         run_item = QTableWidgetItem(f"{_INDENT}{prefix} {phase.name}")
         run_item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{phase.group_id}")
-        run_item.setData(_GROUP_KIND_ROLE, phase.kind)
-        run_item.setData(_INDENT_LEVEL_ROLE, 1)
-        run_item.setData(_PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
+        run_item.setData(GROUP_KIND_ROLE, phase.kind)
+        run_item.setData(INDENT_LEVEL_ROLE, 1)
+        run_item.setData(PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
         run_item.setFlags(
             (run_item.flags() & ~Qt.ItemFlag.ItemIsEditable) | Qt.ItemFlag.ItemIsSelectable
         )
@@ -1944,10 +1588,10 @@ class DataBrowserPanel(QWidget):
             key = rn
         run_item.setData(self._GROUP_ROLE, key)
         if phase is not None:
-            run_item.setData(_PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
+            run_item.setData(PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
         elif excluded:
-            run_item.setData(_PHASE_STRIPE_ROLE, EXCLUDED_PHASE_HATCH_COLOR)
-            run_item.setData(_PHASE_STRIPE_HATCHED_ROLE, True)
+            run_item.setData(PHASE_STRIPE_ROLE, EXCLUDED_PHASE_HATCH_COLOR)
+            run_item.setData(PHASE_STRIPE_HATCHED_ROLE, True)
         run_item.setFlags(run_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self._table.setItem(row, 0, run_item)
 
@@ -1955,7 +1599,7 @@ class DataBrowserPanel(QWidget):
         comment = str(meta.get("comment", ""))
         title_item = QTableWidgetItem(title)
         title_item.setFlags(title_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        title_item.setData(_COMMENT_ROLE, comment)
+        title_item.setData(COMMENT_ROLE, comment)
         period_note = self._period_note(dataset)
         period_tip = (
             f"{period_note}. Switch periods in Grouping ▸ RG Mode "
@@ -1969,7 +1613,7 @@ class DataBrowserPanel(QWidget):
             part for part in (title, comment, period_tip, correction_error, warning) if part
         ]
         if period_note is not None:
-            title_item.setData(_PERIOD_ROLE, period_note)
+            title_item.setData(PERIOD_ROLE, period_note)
         badge = " · ".join(
             part
             for part in (
@@ -1983,7 +1627,7 @@ class DataBrowserPanel(QWidget):
             if part
         )
         if badge:
-            title_item.setData(_BADGE_ROLE, badge)
+            title_item.setData(BADGE_ROLE, badge)
         if tooltip_parts:
             title_item.setToolTip("\n".join(tooltip_parts))
         self._table.setItem(row, 1, title_item)
@@ -2089,7 +1733,7 @@ class DataBrowserPanel(QWidget):
                 # id so _on_item_changed can route the edit back to the right
                 # per-run value without relying on column position.
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-                item.setData(_CUSTOM_COLUMN_ROLE, column.id)
+                item.setData(CUSTOM_COLUMN_ROLE, column.id)
             else:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._table.setItem(row, i, item)
@@ -2242,8 +1886,8 @@ class DataBrowserPanel(QWidget):
         if cached is not None and cached[0] == font_key:
             return cached[1]
         title_h = QFontMetrics(font).height()
-        comment_h = QFontMetrics(_RowHighlightDelegate._comment_font(font)).height()
-        height = title_h + comment_h + 2 * _RowHighlightDelegate._TWO_LINE_PAD
+        comment_h = QFontMetrics(RowHighlightDelegate.comment_font(font)).height()
+        height = title_h + comment_h + 2 * RowHighlightDelegate.TWO_LINE_PAD
         self._two_line_height_cache = (font_key, height)
         return height
 
@@ -2335,11 +1979,11 @@ class DataBrowserPanel(QWidget):
         others = sum(
             header.sectionSize(col)
             for col in range(self._table.columnCount())
-            if col != _TITLE_COLUMN
+            if col != TITLE_COLUMN
         )
         available = viewport_width - others
         if available >= self._TITLE_FIT_FLOOR:
-            header.resizeSection(_TITLE_COLUMN, available)
+            header.resizeSection(TITLE_COLUMN, available)
 
     def _on_section_resized(self, *_args) -> None:
         """Latch user column drags (programmatic resizes are flag-guarded)."""
@@ -2386,11 +2030,11 @@ class DataBrowserPanel(QWidget):
             return
         height: int | None = None
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, _TITLE_COLUMN)
+            item = self._table.item(row, TITLE_COLUMN)
             if item is None:
                 continue
-            comment = item.data(_COMMENT_ROLE)
-            period_note = item.data(_PERIOD_ROLE)
+            comment = item.data(COMMENT_ROLE)
+            period_note = item.data(PERIOD_ROLE)
             has_second_line = (isinstance(comment, str) and comment.strip()) or (
                 isinstance(period_note, str) and period_note.strip()
             )
@@ -3598,7 +3242,7 @@ class DataBrowserPanel(QWidget):
         if self._updating_table:
             return
 
-        custom_column_id = item.data(_CUSTOM_COLUMN_ROLE)
+        custom_column_id = item.data(CUSTOM_COLUMN_ROLE)
         if isinstance(custom_column_id, str):
             self._on_custom_column_edited(item, custom_column_id)
             return
@@ -4132,7 +3776,7 @@ class DataBrowserPanel(QWidget):
         """
         target = self._table if view is None else view
         item = self._table.item(row, 0)
-        level = int(item.data(_INDENT_LEVEL_ROLE))
+        level = int(item.data(INDENT_LEVEL_ROLE))
         indent_px = QFontMetrics(self._table.font()).horizontalAdvance(_INDENT)
         return target.columnViewportPosition(0) + level * indent_px + _CHEVRON_ZONE_PX
 

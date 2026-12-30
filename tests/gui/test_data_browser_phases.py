@@ -23,14 +23,16 @@ from asymmetry.core.representation.group import PhaseSpec
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.gui.panels.data_browser import (
-    _BADGE_ROLE,
     _EXCLUDED_BADGE,
     _INFO_INDICATOR,
-    _PHASE_STRIPE_HATCHED_ROLE,
-    _PHASE_STRIPE_ROLE,
     DataBrowserPanel,
 )
 from asymmetry.gui.utils.phase_colors import EXCLUDED_PHASE_HATCH_COLOR, phase_color
+from asymmetry.gui.widgets.run_table_delegate import (
+    BADGE_ROLE,
+    PHASE_STRIPE_HATCHED_ROLE,
+    PHASE_STRIPE_ROLE,
+)
 
 pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp"), pytest.mark.styled]
 
@@ -209,26 +211,26 @@ def test_phase_members_carry_the_phase_stripe_colour() -> None:
     ):
         for rn in runs:
             item = panel._table.item(_row_of_key(panel, f"phase:{phase_id}:{rn}"), 0)
-            assert item.data(_PHASE_STRIPE_ROLE) == phase_color(ordinal)
-            assert not item.data(_PHASE_STRIPE_HATCHED_ROLE)
+            assert item.data(PHASE_STRIPE_ROLE) == phase_color(ordinal)
+            assert not item.data(PHASE_STRIPE_HATCHED_ROLE)
 
 
 def test_excluded_run_is_hatched_italic_and_badged() -> None:
     panel, _model, parent_id, _phase_ids = _panel_with_partition()
     row = _row_of_key(panel, _EXCLUDED_RUN)
     run_item = panel._table.item(row, 0)
-    assert run_item.data(_PHASE_STRIPE_ROLE) == EXCLUDED_PHASE_HATCH_COLOR
-    assert run_item.data(_PHASE_STRIPE_HATCHED_ROLE) is True
+    assert run_item.data(PHASE_STRIPE_ROLE) == EXCLUDED_PHASE_HATCH_COLOR
+    assert run_item.data(PHASE_STRIPE_HATCHED_ROLE) is True
     assert run_item.font().italic()
-    assert panel._table.item(row, 1).data(_BADGE_ROLE) == _EXCLUDED_BADGE
+    assert panel._table.item(row, 1).data(BADGE_ROLE) == _EXCLUDED_BADGE
 
 
 def test_plain_runs_carry_no_stripe() -> None:
     panel, _model, parent_id, phase_ids = _panel_with_partition()
     header_row = _row_of_key(panel, f"group:{phase_ids[0]}")
-    assert panel._table.item(header_row, 0).data(_PHASE_STRIPE_ROLE) == phase_color(1)
+    assert panel._table.item(header_row, 0).data(PHASE_STRIPE_ROLE) == phase_color(1)
     panel.add_dataset(_dataset(9, temperature=3.0))
-    assert panel._table.item(_row_of_key(panel, 9), 0).data(_PHASE_STRIPE_ROLE) is None
+    assert panel._table.item(_row_of_key(panel, 9), 0).data(PHASE_STRIPE_ROLE) is None
 
 
 def test_phase_membership_creates_no_copy_row_or_marker() -> None:
