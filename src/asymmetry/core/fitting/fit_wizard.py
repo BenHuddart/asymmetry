@@ -22,10 +22,10 @@ from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.applied_field import (
     LONGITUDINAL_WIDTH_BASES,
     applied_field_names,
+    assign_lines,
     free_longitudinal_field_seed,
     pinned_longitudinal_field,
     precession_field_names,
-    precession_field_seeds,
     precession_lines,
     recorded_longitudinal_field,
 )
@@ -5112,15 +5112,13 @@ def _initial_parameters_for_template(
         applied = applied_field_names(template.model, "field")
         overrides |= dict.fromkeys(applied, field_gauss)
         fixed_names |= applied
-    # A precession field is a line position in gauss: seeded and floored as one.
+    # A precession field is a line position in gauss, bounded like a frequency.
     line_fields = precession_field_names(template.model)
-    overrides |= precession_field_seeds(
-        line_fields,
-        [peak.frequency_mhz for peak in seed_peaks] or [frequency_guess],
-        1.0 / spectral_duration,
+    overrides |= dict.fromkeys(line_fields, frequency_mhz_to_field_gauss(frequency_guess))
+    resolvable = tuple(
+        frequency_mhz_to_field_gauss(limit) for limit in (1.0 / spectral_duration, 0.98 * nyquist)
     )
-    one_cycle = frequency_mhz_to_field_gauss(1.0 / spectral_duration)
-    bounds_overrides |= dict.fromkeys(line_fields, (one_cycle, math.inf))
+    bounds_overrides |= dict.fromkeys(line_fields, resolvable)
     if "B_L" in model_bases:
         recorded_b_l = recorded_longitudinal_field(field_gauss, geometry)
         if recorded_b_l is not None:
@@ -5184,6 +5182,16 @@ def _initial_parameters_for_template(
                 fixed=name in fixed_names or base_name in fixed_names,
             )
         )
+    assign_lines(
+        [parameters[name] for name in line_fields],
+        [peak.frequency_mhz for peak in seed_peaks],
+        occupied_mhz=[
+            parameter.value
+            for parameter in parameters
+            if split_parameter_name(parameter.name)[0] == "frequency"
+        ],
+        resolution_mhz=1.0 / spectral_duration,
+    )
     return parameters
 
 

@@ -140,6 +140,7 @@ from asymmetry.core.fitting.result_payload import (
 from asymmetry.core.fitting.series_start_values import (
     configured_single_fit_parameter_set,
     declared_fixed_names,
+    entered_values,
     initial_parameter_sets_for_candidate,
 )
 from asymmetry.core.fitting.spectral_residual import RunResidualDiagnostic
@@ -2387,7 +2388,7 @@ def build_global_fit_wizard_screening_recommendation(
         raise FitCancelledError("Global fit wizard analysis cancelled.")
     progress_callback = _threadsafe_progress_callback(progress_callback)
     current_parameter_types = current_parameter_types or {}
-    current_values = current_values or {}
+    current_values = entered_values(current_model, current_parameter_types, current_values or {})
     parameter_bounds = parameter_bounds or {}
 
     if portfolio is None:
@@ -2666,6 +2667,7 @@ def _build_single_fit_prescreen_assessments(
             parameter_bounds=parameter_bounds,
             fixed_param_names=fixed_names_by_key[template.key],
             seed_assessments_by_run=seed_assessments_by_run,
+            recommendations_by_run=single_fit_recommendations_by_run,
         )
         fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
         template_contexts[template.key] = (base_by_run, fixed_param_names)
@@ -3249,7 +3251,7 @@ def _build_global_fit_wizard_recommendation_staged(
     search_strategy = _CONSOLIDATED_SEARCH_VARIANT
     progress_callback = _threadsafe_progress_callback(progress_callback)
     current_parameter_types = current_parameter_types or {}
-    current_values = current_values or {}
+    current_values = entered_values(current_model, current_parameter_types, current_values or {})
     parameter_bounds = parameter_bounds or {}
     available_single_fit_recommendations = (
         single_fit_recommendations_by_run if single_fit_recommendations_by_run is not None else {}
@@ -3328,6 +3330,8 @@ def _build_global_fit_wizard_recommendation_staged(
             current_values=current_values,
             parameter_bounds=parameter_bounds,
             fixed_param_names=declared_fixed_names(template, current_parameter_types),
+            recommendations_by_run=available_single_fit_recommendations,
+            user_frequencies_mhz=user_frequencies_mhz or (),
         )
         fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
         template_contexts[template.key] = (base_by_run, fixed_param_names)

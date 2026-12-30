@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
+from itertools import count, islice
 
 from asymmetry.core.fitting.component_tags import FieldGeometry
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.models import field_decoupling_threshold_gauss
 from asymmetry.core.fitting.parameters import Parameter, split_parameter_name
-from asymmetry.core.fitting.peak_detection import PeakAnalysis
 from asymmetry.core.fitting.spectral import (
     field_gauss_to_frequency_mhz,
     frequency_mhz_to_field_gauss,
@@ -108,44 +108,59 @@ def applied_field_names(model: CompositeModel, *base_names: str) -> frozenset[st
     ) - set(precession_field_names(model))
 
 
-def precession_field_seeds(
-    names: Sequence[str], line_frequencies_mhz: Sequence[float], resolution_mhz: float
-) -> dict[str, float]:
-    """A starting field (G) per name: one measured line each, strongest first.
+def assign_lines(
+    parameters: Sequence[Parameter],
+    lines_mhz: Iterable[float],
+    *,
+    chosen: Collection[str] = (),
+    occupied_mhz: Iterable[float] = (),
+    resolution_mhz: float,
+) -> None:
+    """Start each precession field on a line of its own, inside its bounds.
 
-    Names beyond the last line step up from it by one resolution element. Two
-    cosines started at the same frequency are interchangeable, so the fit has no
-    gradient that separates them.
+    ``lines_mhz`` come strongest first; ``occupied_mhz`` are lines that other
+    terms already start on. A ``chosen`` parameter takes the line nearest its
+    value: that value is one number for a whole series, and a cosine fit finds
+    its line only from within about one resolution element, so the start itself
+    comes from the run. The rest take the strongest lines left. A parameter
+    without a line keeps its value, moved by whole resolution elements until it
+    is clear of the others: two cosines started at the same frequency are
+    interchangeable, so the fit has no gradient that separates them.
     """
-    seeds = {}
-    for index, name in enumerate(names):
-        unmeasured = max(0, index - len(line_frequencies_mhz) + 1)
-        line = line_frequencies_mhz[min(index, len(line_frequencies_mhz) - 1)]
-        seeds[name] = frequency_mhz_to_field_gauss(line + unmeasured * resolution_mhz)
-    return seeds
+    resolution = frequency_mhz_to_field_gauss(resolution_mhz)
+    lines = [frequency_mhz_to_field_gauss(line) for line in lines_mhz]
+    taken = [frequency_mhz_to_field_gauss(line) for line in occupied_mhz]
 
+    def allowed(parameter: Parameter, value: float) -> bool:
+        return parameter.min <= value <= parameter.max and all(
+            abs(value - other) >= 0.5 * resolution for other in taken
+        )
 
-def fields_at_measured_lines(
-    entered_gauss: Mapping[str, float], analysis: PeakAnalysis
-) -> dict[str, float]:
-    """Each entered field moved to its nearest measured line, one name per line.
+    waiting = {parameter.name: parameter for parameter in parameters}
 
-    An entered field says which line a parameter stands for. It is one number for
-    a whole series, and a cosine fit finds its line only from within about one
-    resolution element, so the starting value itself comes from the run. A name
-    left without a line keeps the entered value.
-    """
-    lines = [frequency_mhz_to_field_gauss(peak.frequency_mhz) for peak in analysis.peaks]
-    fields = dict(entered_gauss)
-    waiting = set(fields)
-    for _distance, name, line in sorted(
-        (abs(line - value), name, line) for name, value in entered_gauss.items() for line in lines
-    ):
-        if name in waiting and line in lines:
-            fields[name] = line
-            waiting.remove(name)
-            lines.remove(line)
-    return fields
+    def start(parameter: Parameter, value: float) -> None:
+        parameter.value = value
+        taken.append(value)
+        del waiting[parameter.name]
+
+    nearest_first = sorted(
+        (abs(line - parameter.value), parameter.name, line)
+        for parameter in parameters
+        if parameter.name in chosen
+        for line in lines
+    )
+    for _distance, name, line in nearest_first:
+        if name in waiting and allowed(waiting[name], line):
+            start(waiting[name], line)
+    for parameter in [p for p in parameters if p.name not in chosen]:
+        line = next((line for line in lines if allowed(parameter, line)), None)
+        if line is not None:
+            start(parameter, line)
+    for parameter in list(waiting.values()):
+        steps = (parameter.value + sign * n * resolution for n in count() for sign in (1, -1))
+        # Each start already taken can block two steps on either side.
+        tried = islice(steps, 4 * len(taken) + 2)
+        start(parameter, next((v for v in tried if allowed(parameter, v)), parameter.value))
 
 
 def precession_lines(
