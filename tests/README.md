@@ -260,6 +260,11 @@ Core-only harness runs do not import Qt through autouse fixtures. GUI teardown
 asserts that no top-level widget survives after closing and deferred deletion;
 close errors fail the test that caused them.
 
+Qt ignores `QMessageBox.setWindowTitle` on macOS. The `qapp` fixture calls
+`tests._qt_helpers.keep_message_box_titles()` so that tests can identify a message
+box by its title on every platform; a script run in a subprocess calls it itself.
+Titles passed to the `QMessageBox` constructor are not covered.
+
 ## Documentation-gate regressions
 
 Run `python3 tools/harness.py test -- tests/tools/test_docs_build.py tests/tools/test_docs_screenshot_refs.py tests/tools/test_release_workflows.py -n 4 --dist loadfile`.

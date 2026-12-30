@@ -112,7 +112,7 @@ def locate_source_directory(parent, missing, project_path):
     names = ", ".join(ntpath.basename(source.source_file) for source in missing[:5])
     box = QMessageBox(
         QMessageBox.Icon.Question,
-        "Data Files Not Found",
+        "",
         f"The following current input files could not be found:\n\n  {names}\n\n"
         "Would you like to locate the directory where these files are now stored?",
         QMessageBox.StandardButton.Yes
@@ -120,6 +120,7 @@ def locate_source_directory(parent, missing, project_path):
         | QMessageBox.StandardButton.Cancel,
         parent,
     )
+    box.setWindowTitle("Data Files Not Found")
     box.setDefaultButton(QMessageBox.StandardButton.Yes)
     parent._bulk_load_cancel = box.reject
     answer = box.exec()
