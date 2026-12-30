@@ -424,6 +424,7 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
         "harness.py",
         "harness_checks.py",
         "harness_gui_exports.py",
+        "harness_gui_timers.py",
         "owned_probes.py",
         "harness_maintenance.py",
         "harness_retired_docs.py",

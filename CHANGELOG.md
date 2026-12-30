@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Record errors from delayed interface updates in the application log on Windows and Linux; they could be lost or logged as an unrelated error.
 - Stop plots logging `findfont: Font family 'Noto Sans Mono' not found.` on computers without that font.
 - Prevent a possible desktop crash when a finished background task held the last reference to its window.
 - Prevent a possible desktop crash during background fits by releasing discarded interface objects only on the main thread.

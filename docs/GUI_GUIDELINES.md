@@ -145,9 +145,14 @@ location without creating it. File-writing workers create their destination
 folders; path queries and closing an untouched window do not.
 
 Qt event overrides (`closeEvent`, `eventFilter`) never raise; handle file
-`OSError` at the boundary inside them. Bind delayed window callbacks to the
-window context (`QTimer.singleShot(delay, window, callback)`) so destruction
-cancels them.
+`OSError` at the boundary inside them.
+
+Defer a widget callback to the next event-loop turn with
+`call_soon(widget, callback)` (`utils/call_soon.py`); destroying the widget cancels
+it. `QTimer.singleShot(0, self.method)` still runs after `self` is destroyed.
+Before PySide6 6.12, `QTimer.singleShot(delay, widget, callback)` loses an
+exception raised in the callback or reports it as an unrelated error, so the crash
+log misses it.
 
 ## Threading
 
@@ -449,6 +454,8 @@ closes its previews and cancels their tasks through `close_gle_previews`.
 - **No `QApplication.processEvents(`** in `gui/` outside the `app.py` startup
   allowlist — use `TaskRunner`, the chunked progress runner, or a nested
   `QEventLoop` (see "Keeping the GUI responsive").
+- **No `QTimer.singleShot(delay, context, slot)`** in `gui/` — use
+  `call_soon`.
 - **No nonempty string or f-string literal as the save dialog's default path**
   in `gui/` — use `default_export_path` or `default_project_path`.
 - **Test files** live under a sanctioned `tests/<subpackage>/`.

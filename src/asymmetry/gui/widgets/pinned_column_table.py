@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QRect, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFocusEvent,
@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from asymmetry.gui.styles import metrics, tokens
+from asymmetry.gui.utils.call_soon import call_soon
 
 
 def _mouse_press_without_auto_scroll(
@@ -470,11 +471,7 @@ class PinnedFirstColumnTable(QTableWidget):
                 if event.button() == Qt.MouseButton.RightButton:
                     if logical_index < 0:
                         return False
-                    QTimer.singleShot(
-                        0,
-                        self,
-                        partial(self.header_context_menu_requested.emit, logical_index),
-                    )
+                    call_soon(self, partial(self.header_context_menu_requested.emit, logical_index))
                     return True
 
         return super().eventFilter(watched, event)
@@ -488,7 +485,7 @@ class PinnedFirstColumnTable(QTableWidget):
         super().showEvent(event)
         self._sync_pinned_all()
         self._update_pinned_geometry()
-        QTimer.singleShot(0, self, self._update_pinned_geometry)
+        call_soon(self, self._update_pinned_geometry)
 
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         super().changeEvent(event)

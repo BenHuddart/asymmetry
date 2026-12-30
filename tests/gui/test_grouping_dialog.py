@@ -1072,11 +1072,9 @@ def test_calibrate_deadtime_populates_explicit_table(
 def test_background_range_mode_available_for_non_psi_data(qapp: QApplication) -> None:
     dialog = GroupingDialog([_dataset_with_histograms()])
 
-    available = dialog._available_background_modes()
-    assert "range" in available
     # Tail fit and background-run modes stay available on pulsed data.
-    assert "tail_fit" in available
-    assert "reference_run" in available
+    available = dialog._background_section._available_modes
+    assert {"range", "tail_fit", "reference_run"} <= available
     assert dialog._current_grouping_payload()["background_correction"] is False
     assert dialog._current_grouping_payload()["background_mode"] == "none"
 

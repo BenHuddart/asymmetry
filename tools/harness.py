@@ -890,6 +890,9 @@ def run_structural_checks(
         *find_t0_alignment_violations(),
         *find_widget_screen_call_violations(),
         *find_process_events_violations(),
+        *_load_rule_module("harness_gui_timers").find_context_single_shots(
+            _iter_python_files(GUI_ROOT)
+        ),
         *find_bespoke_gle_export_violations(),
         *find_literal_save_dialog_paths(),
         *find_bespoke_section_violations(),
@@ -1007,10 +1010,6 @@ def cmd_lint(_args: argparse.Namespace) -> int:
     if format_result:
         return format_result
     return _run_command([sys.executable, "-m", "ruff", "check", *LINT_TARGETS])
-
-
-def cmd_lint_all(_args: argparse.Namespace) -> int:
-    return cmd_lint(_args)
 
 
 _TIER_MARKER: dict[str, str | None] = {
@@ -1189,7 +1188,7 @@ def build_parser() -> argparse.ArgumentParser:
     lint_parser.set_defaults(func=cmd_lint)
 
     lint_all_parser = subparsers.add_parser("lint-all", help="Run Ruff checks across the repo")
-    lint_all_parser.set_defaults(func=cmd_lint_all)
+    lint_all_parser.set_defaults(func=cmd_lint)
 
     test_parser = subparsers.add_parser("test", help="Run pytest, optionally with passthrough args")
     test_parser.add_argument(

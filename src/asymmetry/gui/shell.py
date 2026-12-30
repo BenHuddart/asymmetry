@@ -22,7 +22,6 @@ from PySide6.QtCore import (
     QProcessEnvironment,
     Qt,
     QThread,
-    QTimer,
     Slot,
 )
 from PySide6.QtWidgets import (
@@ -45,6 +44,7 @@ from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.single_instance import WAYLAND_ACTIVATION_TOKEN
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
+from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.project_preparation import ProjectPreparation
 from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.utils.untitled_autosave import (
@@ -149,8 +149,7 @@ class _DeferredAutosaveOffer(QObject):
         self._dispatcher.aboutToBlock.disconnect(self._resume_when_idle)
         self.deleteLater()
         if visible:
-            QTimer.singleShot(
-                0,
+            call_soon(
                 self._shell,
                 partial(self._shell._offer_untitled_autosaves, self._scanned, self._startup_level),
             )
@@ -174,7 +173,7 @@ class _DeferredProjectOpen(QObject):
         self._shell._project_open_waiter = None
         self.deleteLater()
         if visible:
-            QTimer.singleShot(0, self._shell, self._shell._drain_pending_project_opens)
+            call_soon(self._shell, self._shell._drain_pending_project_opens)
         else:
             self._shell._pending_project_opens.clear()
 
@@ -410,7 +409,7 @@ class ProjectShell(QWidget):
         """Release deferred startup and early-forwarded opens once the shell has painted."""
         self._project_opens_deferred = False
         if not self._closed and self._pending_project_opens:
-            QTimer.singleShot(0, self, self._drain_pending_project_opens)
+            call_soon(self, self._drain_pending_project_opens)
 
     def open_projects(self, paths: Sequence[str | Path]) -> None:
         """Queue one or more project paths to open sequentially once the shell is idle."""
@@ -418,7 +417,7 @@ class ProjectShell(QWidget):
             return
         self._pending_project_opens.extend(Path(path) for path in paths)
         if not self._project_opens_deferred:
-            QTimer.singleShot(0, self, self._drain_pending_project_opens)
+            call_soon(self, self._drain_pending_project_opens)
 
     def _project_open_blocked(self) -> bool:
         return (
@@ -449,7 +448,7 @@ class ProjectShell(QWidget):
         path = str(self._pending_project_opens.popleft())
         self._open_project_in_tab(path)
         if not self._closed and self._pending_project_opens and self.isVisible():
-            QTimer.singleShot(0, self, self._drain_pending_project_opens)
+            call_soon(self, self._drain_pending_project_opens)
 
     def recover_untitled_autosaves(self) -> None:
         """Discover unclaimed snapshots without holding a project open."""
