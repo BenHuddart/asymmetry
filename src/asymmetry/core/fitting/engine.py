@@ -647,12 +647,7 @@ def _build_coupled_problem(
     # Concatenate all data
     records = [observations[ds.run_number] for ds in fitted_datasets]
     all_times = np.concatenate([record.time for record in records])
-    all_asymm = np.concatenate(
-        [
-            record.values if isinstance(record, GaussianObservations) else record.counts
-            for record in records
-        ]
-    )
+    all_asymm = np.concatenate([record.observed for record in records])
     all_errors = np.concatenate(
         [
             record.sigma
@@ -706,7 +701,9 @@ def _build_coupled_problem(
                 # outputs can happen for extreme trial parameters; convert to a
                 # large finite penalty so the minimizer can recover instead of
                 # diverging.
-                model_vals = block.model_fn(time, **param_dict)
+                model_vals = observations[ds.run_number].expected(
+                    block.model_fn(time, **param_dict)
+                )
                 if not np.all(np.isfinite(model_vals)):
                     model_vals = np.full_like(time, 1e30, dtype=float)
                 result[offset : offset + n_points] = model_vals
@@ -1217,8 +1214,8 @@ def _pack_coupled_block(
         gaussian = record if isinstance(record, GaussianObservations) else None
         unit_weights = gaussian is not None and gaussian.uses_unit_weights
         member_oversampling = 1.0 if unit_weights else error_oversampling
-        observed = gaussian.values if gaussian is not None else record.counts
-        model_vals = np.asarray(block.model_fn(record.time, **param_dict), dtype=float)
+        observed = record.observed
+        model_vals = record.expected(np.asarray(block.model_fn(record.time, **param_dict), float))
         residuals = observed - model_vals
         dataset_chi2 = (
             gaussian_chi2(observed, model_vals, record.sigma)
@@ -1637,9 +1634,9 @@ class FitEngine:
         accepted_kwargs = _model_kwarg_names(model_fn) if ties else None
 
         def _call_model(t, kw):
-            if accepted_kwargs is None:
-                return model_fn(t, **kw)
-            return model_fn(t, **{k: v for k, v in kw.items() if k in accepted_kwargs})
+            if accepted_kwargs is not None:
+                kw = {k: v for k, v in kw.items() if k in accepted_kwargs}
+            return observations.expected(model_fn(t, **kw))
 
         param_names = [p.name for p in free]
         cancel_guard = _make_cancel_guard(cancel_callback)

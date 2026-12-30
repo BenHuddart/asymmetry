@@ -448,8 +448,8 @@
       :How it works: Predict full group counts, including muon decay, the
          spin signal, group normalisations, and flat accidental backgrounds.
       :Uncertainty: Raw-count Poisson fitting and lifetime-corrected Gaussian
-         fitting are separate choices. Use the variance-aware Gaussian method
-         for deadtime-corrected counts.
+         fitting are separate choices. An applied deadtime table corrects the
+         counts of a Gaussian fit and scales the model of a Poisson fit.
       :When this applies: Both methods reject active reference-run subtraction.
          Other background settings are checked for compatibility before fitting;
          they do not replace the background levels fitted by the count model.

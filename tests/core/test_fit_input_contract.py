@@ -217,7 +217,7 @@ def test_shared_constant_matches_analytic_weighted_mean(strategy):
 
 
 @pytest.mark.parametrize("entry", ["single", "fb", "grouped"])
-@pytest.mark.parametrize("defect", ["negative", "fractional", "deadtime"])
+@pytest.mark.parametrize("defect", ["negative", "fractional"])
 def test_count_entries_reject_ineligible_poisson_data(entry, defect):
     from asymmetry.core.fitting.count_domain import fit_fb_alpha, fit_single_histogram
     from asymmetry.core.fitting.grouped_time_domain import (
@@ -232,17 +232,9 @@ def test_count_entries_reject_ineligible_poisson_data(entry, defect):
 
     dataset = _pulsed_tf_run()
     run = dataset.run
-    if defect == "deadtime":
-        run.grouping.update(
-            deadtime_correction=True,
-            deadtime_mode="manual",
-            dead_time_us=[0.01] * len(run.histograms),
-            good_frames=1e5,
-        )
-    else:
-        for histogram in run.histograms:
-            histogram.counts[:] = -1.0 if defect == "negative" else 0.1234567
-    with pytest.raises(FitInputError) as error:
+    for histogram in run.histograms:
+        histogram.counts[:] = -1.0 if defect == "negative" else 0.1234567
+    with pytest.raises(FitInputError):
         if entry == "single":
             fit_single_histogram(dataset, 1, _tf, _fb_seed_params(n0=1e5), cost="poisson")
         elif entry == "fb":
@@ -257,9 +249,6 @@ def test_count_entries_reject_ineligible_poisson_data(entry, defect):
                 initial_params={group.group_id: _initial_group_params() for group in groups},
                 cost="poisson",
             )
-    if defect == "deadtime":
-        assert "deadtime-corrected" in str(error.value)
-        assert "DT₀ count-domain model or the Gaussian cost" in str(error.value)
 
 
 @pytest.mark.parametrize("entry", ["single", "fb", "grouped"])

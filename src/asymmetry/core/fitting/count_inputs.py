@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.data.time_window import time_window_mask
@@ -14,7 +15,13 @@ from asymmetry.core.fitting.count_corrections import (
     count_background_domain,
     require_count_background,
 )
-from asymmetry.core.fitting.likelihood import CountSource, FitInputError
+from asymmetry.core.fitting.likelihood import (
+    CountSource,
+    FitInputError,
+    GaussianObservations,
+    Objective,
+    PoissonCounts,
+)
 from asymmetry.core.instruments.readouts import require_run_readouts
 from asymmetry.core.transform.constituent_counts import (
     PreparedConstituents,
@@ -24,6 +31,7 @@ from asymmetry.core.transform.constituent_counts import (
 )
 from asymmetry.core.transform.corrections import (
     CorrectionOutcome,
+    CorrectionStatus,
     reference_observation_metadata,
 )
 from asymmetry.core.transform.deadtime import _deadtime_number, deadtime_operation_inputs
@@ -47,8 +55,80 @@ from asymmetry.core.transform.t0 import (
 )
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
-if TYPE_CHECKING:
-    from asymmetry.core.fitting.grouped_time_domain import GroupedTimeDomainGroup
+
+@dataclass
+class GroupedTimeDomainGroup:
+    """One grouped-count domain.
+
+    ``raw_counts`` holds the recorded counts behind ``counts`` when a deadtime
+    table alone separates them, so that a Poisson fit can use them.
+    """
+
+    group_id: Hashable
+    group_name: str
+    time: NDArray[np.float64]
+    counts: NDArray[np.float64]
+    error: NDArray[np.float64]
+    source_run_number: int | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+    detector_counts: NDArray[np.float64] | None = None
+    deadtime: CorrectionOutcome = CorrectionOutcome("deadtime", "off", CorrectionStatus.OFF)
+    detector_indices: tuple[int, ...] = ()
+    raw_counts: NDArray[np.float64] | None = None
+
+    @property
+    def count_source(self) -> CountSource:
+        """What separates ``counts`` from raw counts, naming first what no table explains."""
+        if self.metadata.get("grouped_time_domain_lifetime_corrected", False):
+            return CountSource.LIFETIME_CORRECTED
+        source = CountSource(self.metadata.get("count_variance_source", CountSource.RAW))
+        if source is CountSource.RAW and self.deadtime.status is CorrectionStatus.APPLIED:
+            return CountSource.DEADTIME_CORRECTED
+        return source
+
+    def live_fraction(self, objective: Objective) -> NDArray[np.float64] | None:
+        """ℓ = n/c of raw to corrected counts, and 1 in empty bins, for a Poisson fit."""
+        if objective is not Objective.POISSON or self.raw_counts is None:
+            return None
+        ones = np.ones_like(self.counts)
+        return np.divide(self.raw_counts, self.counts, out=ones, where=self.raw_counts > 0)
+
+    def fit_metadata(self, objective: Objective) -> dict[str, Any]:
+        """Group metadata, recording a table that enters the fit as a live fraction."""
+        if self.live_fraction(objective) is None:
+            return dict(self.metadata)
+        return {**self.metadata, "live_fraction": self.deadtime.to_dict()}
+
+
+def group_observations(
+    group: GroupedTimeDomainGroup, objective: Objective, *, t_min=None, t_max=None
+):
+    """Validate grouped count data under the requested likelihood once."""
+    if objective is Objective.POISSON:
+        raw = group.raw_counts is not None
+        return PoissonCounts(
+            group.time,
+            group.raw_counts if raw else group.counts,
+            CountSource.RAW if raw else group.count_source,
+            group.source_run_number,
+            t_min=t_min,
+            t_max=t_max,
+            live_fraction=group.live_fraction(objective),
+        )
+    return GaussianObservations(
+        group.time, group.counts, group.error, group.source_run_number, t_min=t_min, t_max=t_max
+    )
+
+
+def reject_second_deadtime(params, groups, objective: Objective) -> None:
+    """A Poisson fit applies one deadtime description: the table or the DT₀ model."""
+    if "DT0" not in params or all(g.live_fraction(objective) is None for g in groups):
+        return
+    if not params["DT0"].fixed or params["DT0"].value != 0.0:
+        raise FitInputError(
+            "The grouping's deadtime table is already applied as a live fraction, so a Poisson "
+            "fit cannot also apply DT₀. Turn the table off to fit DT₀, or fix DT₀ at zero."
+        )
 
 
 def count_time_selection(first, last, factor, axis_start, width, residual, t_min, t_max, exclude):
@@ -318,8 +398,6 @@ def _build_one_count_group(
     cancel_check: Callable[[], None] | None = None,
 ) -> GroupedTimeDomainGroup:
     """Align counts and measured variance before bunching and masking."""
-    from asymmetry.core.fitting.grouped_time_domain import GroupedTimeDomainGroup
-
     run = ctx.run
     aligned = []
     for index in indices:
@@ -365,6 +443,9 @@ def _build_one_count_group(
         isinstance(ctx.prepared, PreparedConstituents)
         and any(member.coefficient != 1 for member in ctx.prepared.observation.members)
     )
+    corrected = ctx.prepared.outcome.status is CorrectionStatus.APPLIED
+    # Without retained noise the counting variance is the recorded count itself.
+    raw_counts = variance if corrected and not (retained_noise or lifetime_corrected) else None
     errors = np.sqrt(variance if retained_noise else np.maximum(variance, 1.0)) * scale
 
     group_name = ctx.group_names.get(group_id, f"Group {group_id}")
@@ -402,6 +483,7 @@ def _build_one_count_group(
         detector_counts=detector_counts[:, mask].copy(),
         deadtime=ctx.prepared.outcome,
         detector_indices=tuple(indices),
+        raw_counts=None if raw_counts is None else raw_counts[mask].copy(),
         source_run_number=int(run.run_number),
         metadata=metadata,
     )

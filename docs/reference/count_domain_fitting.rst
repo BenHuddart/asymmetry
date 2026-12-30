@@ -220,13 +220,14 @@ A **Cost** selector chooses how the counts are weighted:
   weighting.
 
 Poisson fits require finite, non-negative integer counts from the raw acquisition.
-Deadtime-corrected, lifetime-corrected, weighted, signed, and supplied-noise
+When the grouping applies a deadtime table, the fit still uses the raw counts and
+carries the table in the model; see :ref:`count-fit-live-fraction`.
+Lifetime-corrected, weighted, signed, and supplied-noise
 counts are ineligible, even when a final value happens to be an integer.
-Independent raw unit run sums retain the Poisson limit; see :doc:`run_arithmetic`. The error for corrected deadtime data
-is "Poisson likelihood needs raw counts; these counts were deadtime-corrected.
-Use the DT₀ count-domain model or the Gaussian cost." Disable the reduction's
-deadtime correction and fit DT₀ in the expected raw counts, or select
-**Gaussian √N** for corrected observations. That Gaussian cost uses
+Independent raw unit run sums retain the Poisson limit; see :doc:`run_arithmetic`.
+The error for weighted runs, for example, is "Poisson likelihood needs raw counts;
+these counts were retained-variance arithmetic or supplied noise. Use the Gaussian
+cost." Select **Gaussian √N** for such observations. That Gaussian cost uses
 :math:`\sigma=\sqrt{\max(v,1)}`, where :math:`v` is the grouped and binned
 counting variance. For deadtime-corrected histograms this retains measured
 count variance, or explicitly supplied independent variance, rather than
@@ -254,23 +255,55 @@ threshold is an approximation, not a calibrated goodness-of-fit test.
 **Fit ✓** reports convergence. See :doc:`assessing_a_fit` for the assumptions.
 Gaussian and Poisson fits approach agreement at high counts.
 
-.. _count-fit-deadtime-table-limit:
+.. _count-fit-live-fraction:
 
-Known limitation: detector deadtime tables
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Poisson fits with a deadtime table
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Count fits do not automatically fold the grouping's detector deadtime table
-into predictions for raw measured counts. For observations with an applied
-deadtime correction, select **Gaussian √N** with the retained counting variance
-described above. **Poisson** continues to require eligible raw counts.
+With **Poisson** selected and the grouping's deadtime correction applied, the fit
+compares raw counts with a model reduced by the fraction of events the detectors
+recorded. For packed bin :math:`b`, with counts :math:`n_{ij}` in detector
+:math:`i` and native bin :math:`j`, coefficient :math:`\tau_i`, native bin width
+:math:`\Delta t`, and :math:`F` good frames,
 
-The scalar **Fit deadtime DT₀** option models a common coefficient or residual
-increment. It does not automatically apply a table of different detector
-coefficients to raw-count predictions. Its estimated detector shares and
-counting-statistics limitations are described under
-`Count loss and double pulse`_. General simultaneous detector fitting is
-distinct from this table-handling limitation; see
-:ref:`comparison-count-deadtime-models`.
+.. math::
+
+   n_b = \sum_{ij} n_{ij}, \qquad
+   c_b = \sum_{ij} \frac{n_{ij}}{1 - n_{ij}\tau_i/(\Delta t\,F)}, \qquad
+   \ell_b = \frac{n_b}{c_b}, \qquad
+   \mu_b = \ell_b\, m(t_b).
+
+Here :math:`c_b` is the corrected count that the reduction produces,
+:math:`\ell_b` is the live fraction (one in an empty bin), and :math:`m` is the
+count model. The deviance compares :math:`n_b` with :math:`\mu_b`. Detectors may
+have different coefficients, including negative ones. A plain sum of runs corrects
+each run with its own table and good frames before adding. The same method serves
+single-group, forward/backward, grouped, and series fits.
+
+Placing the deadtime loss in the expected counts of a Poisson model follows
+[YuFessler2000]_, and estimating it from the recorded counts follows
+[Kirchhoff2025]_. The method is approximate:
+
+* The live fraction comes from the observed counts and is held fixed. Fit errors
+  exclude its uncertainty and that of the deadtime table.
+* The correction assumes a steady detection rate over one deadtime. This fails just
+  after a pulse. Start the fit at least one deadtime after the pulse has fully
+  arrived, and later when the losses are high.
+* Recorded counts are not exactly Poisson after deadtime losses. In simulated
+  events with detector coefficients of 10–50 ns, 16 ns bins, and about 20% peak
+  loss, biases stayed below half a standard error and the scatter matched the
+  quoted errors within 10% once the first four bins were excluded.
+
+Fitted parameters, including N₀ and the background, describe the corrected counts,
+so they compare directly with a Gaussian fit of the same run. Residuals and the
+deviance are in raw counts, while plotted groups and fit curves show corrected
+counts. The saved result records the table that entered as a live fraction.
+
+A Poisson fit applies either the table or a fitted DT₀. Asking for both gives "The
+grouping's deadtime table is already applied as a live fraction, so a Poisson fit
+cannot also apply DT₀. Turn the table off to fit DT₀, or fix DT₀ at zero." The
+**Gaussian √N** cost still accepts a residual DT₀ on top of an applied table. See
+`Count loss and double pulse`_ for that model.
 
 Seeding N₀, and the spurious minimum
 ------------------------------------
@@ -484,11 +517,10 @@ Compared with other programs
 ----------------------------
 
 WiMDA 1.326, Mantid 6.16.1, and musrfit 1.12.1 offer grouped or simultaneous
-fitting, but the examined ordinary count workflows do not automatically apply
-a heterogeneous deadtime table to raw-count predictions. Mantid can express
-such a response through a custom function. The preparation and objective
-distinctions are described in :ref:`comparison-count-deadtime-models`; they do
-not remove Asymmetry's :ref:`count-fit-deadtime-table-limit`.
+fitting. Each applies a detector deadtime table to the data before fitting, whereas
+an Asymmetry Poisson fit keeps the raw counts and applies the table to the model.
+The preparation, objectives, and numerical agreement are described in
+:ref:`comparison-count-deadtime-models`.
 
 Asymmetry uses required observations for grouped count preparation, preserving
 measured or supplied count variance with fixed coefficients and exposure.
@@ -538,6 +570,12 @@ and :doc:`/api/fitting/calibration`.
 .. [baker_cousins] S\. Baker and R. D. Cousins, Nucl. Instrum. Methods Phys. Res.
    **221**, 437 (1984), `doi:10.1016/0167-5087(84)90016-4
    <https://doi.org/10.1016/0167-5087(84)90016-4>`_.
+
+.. [YuFessler2000] D\. F. Yu and J. A. Fessler, Phys. Med. Biol. **45**, 2043 (2000),
+   `doi:10.1088/0031-9155/45/7/324 <https://doi.org/10.1088/0031-9155/45/7/324>`_.
+
+.. [Kirchhoff2025] G\. J. Kirchhoff *et al.*, Appl. Opt. **64**, 4568 (2025),
+   `doi:10.1364/AO.543305 <https://doi.org/10.1364/AO.543305>`_.
 
 .. [Knoll] G\. F. Knoll, *Radiation Detection and Measurement*, 4th ed.
    (Wiley, Hoboken, 2010), Ch. 4.

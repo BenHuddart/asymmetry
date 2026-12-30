@@ -420,6 +420,6 @@ def correction_metadata(metadata: Mapping[str, Any]) -> dict:
     """Copy correction provenance independently of transient display metadata."""
     return {
         key: _export_effective(_freeze_effective(metadata[key]))
-        for key in ("correction_outcomes", "count_background_preflight")
+        for key in ("correction_outcomes", "count_background_preflight", "live_fraction")
         if key in metadata
     }
