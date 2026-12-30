@@ -646,7 +646,7 @@ usage: asymmetry skill [-h] {install,check,uninstall} ...
 
 positional arguments:
   {install,check,uninstall}
-    install             Install the skill for an agent
+    install             Install the skill for AI agents
     check               Report whether the CLI, loaders and skill are ready for agent
                         use
     uninstall           Remove an installed skill
@@ -658,16 +658,18 @@ options:
 ## `asymmetry skill install`
 
 ```
-usage: asymmetry skill install [-h] --agent {claude,codex} [--project] [--into INTO]
+usage: asymmetry skill install [-h] [--agent {claude,codex}] [--project] [--into INTO]
                                [--link] [--force] [--json]
 
 options:
   -h, --help            show this help message and exit
   --agent {claude,codex}
-  --project             Install under ./.claude or ./.agents instead of the home
+                        Install into this agent's own directory, ~/.claude/skills or
+                        ~/.codex/skills (default: ~/.agents/skills, shared by Codex
+                        and Antigravity)
+  --project             Install under the current directory instead of the home
                         directory
-  --into INTO           Install under this directory instead of the agent's usual
-                        location
+  --into INTO           Install under this directory instead of the usual location
   --link                Symlink the packaged skill instead of copying it, so edits in
                         a checkout reach the agent without reinstalling (development)
   --force               Overwrite a target directory even if it was not written by a
@@ -683,22 +685,26 @@ usage: asymmetry skill check [-h] [--agent {claude,codex}] [--json]
 options:
   -h, --help            show this help message and exit
   --agent {claude,codex}
-                        Check only this agent's skill install (default: every agent)
+                        Check only the directories this agent reads; codex includes
+                        the shared one (default: every directory)
   --json                Emit the machine-readable payload
 ```
 
 ## `asymmetry skill uninstall`
 
 ```
-usage: asymmetry skill uninstall [-h] --agent {claude,codex} [--project] [--into INTO]
-                                 [--json]
+usage: asymmetry skill uninstall [-h] [--agent {claude,codex}] [--project]
+                                 [--into INTO] [--json]
 
 options:
   -h, --help            show this help message and exit
   --agent {claude,codex}
-  --project             Remove ./.claude or ./.agents instead of the home directory's
-                        copy
-  --into INTO           The directory it was installed under, if not the agent's usual
+                        Remove from this agent's own directory, ~/.claude/skills or
+                        ~/.codex/skills (default: ~/.agents/skills, shared by Codex
+                        and Antigravity)
+  --project             Remove from the current directory instead of the home
+                        directory
+  --into INTO           The directory it was installed under, if not the usual
                         location
   --json                Emit the machine-readable payload
 ```

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Install the agent skill for both Codex and Antigravity with a plain `asymmetry skill install`. `--agent codex`
+  now selects `~/.codex/skills/`; update or remove an earlier Codex install in `~/.agents/skills/` without `--agent`.
+- Refuse cleanly when `asymmetry skill uninstall` meets a symbolic link it did not create.
 - Record errors from delayed interface updates in the application log on Windows and Linux; they could be lost or logged as an unrelated error.
 - Allow Poisson count fits with a deadtime table applied. The fit keeps the raw counts and scales the
   model by the fraction of events recorded, which avoids the background bias of Gaussian fits at low counts.

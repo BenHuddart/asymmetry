@@ -64,6 +64,14 @@ def test_personal_skill_copies_are_disabled_without_disabling_project_skill(
     assert ".agents/skills/asymmetry-analysis/SKILL.md" in runner.EVALUATION_INSTRUCTIONS
 
 
+def test_stage_installs_the_skill_where_the_instructions_point(tmp_path: Path) -> None:
+    runner = _load_runner()
+
+    _, project = runner.stage(_args(runner, tmp_path))
+
+    assert (project / ".agents/skills/asymmetry-analysis/SKILL.md").is_file()
+
+
 def test_command_is_persistent_and_uses_the_controlled_workspace(tmp_path: Path) -> None:
     runner = _load_runner()
     args = _args(runner, tmp_path)

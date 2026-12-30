@@ -210,7 +210,8 @@ For a published release, pipx can keep its environment separate:
 
    pipx install "asymmetry[agent]"
    asymmetry --help
-   asymmetry skill install --agent claude   # or --agent codex
+   asymmetry skill install                  # Codex and Antigravity
+   asymmetry skill install --agent claude   # Claude Code
    asymmetry skill check
 
 Use ``agent,hdf4`` or ``agent,root`` when those readers are needed. If Asymmetry

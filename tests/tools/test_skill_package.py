@@ -360,6 +360,210 @@ def test_cli_skill_install_link_round_trip(
     assert not Path(installed["path"]).is_symlink()
 
 
+# -- shared and dedicated destinations -------------------------------------
+
+#: The skills directory each ``--agent`` option selects, relative to the root.
+_DESTINATIONS = {
+    "shared": ([], ".agents/skills"),
+    "codex": (["--agent", "codex"], ".codex/skills"),
+    "claude": (["--agent", "claude"], ".claude/skills"),
+}
+
+
+@pytest.fixture
+def roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    """Separate temporary home and project directories, with the project current."""
+    home, project = tmp_path / "home", tmp_path / "project"
+    home.mkdir()
+    project.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.chdir(project)
+    return {"home": home, "project": project}
+
+
+def _mark_as_codex(target: Path) -> None:
+    """Rewrite a shared copy's manifest as releases that called it Codex's did."""
+    path = target / skill.MANIFEST_NAME
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(
+        json.dumps({**manifest, "agent": "codex", "asymmetry_version": "0.30.0.dev0"}),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("link", [False, True])
+@pytest.mark.parametrize("scope", ["home", "project"])
+@pytest.mark.parametrize("name", sorted(_DESTINATIONS))
+def test_cli_installs_and_uninstalls_at_each_destination(
+    roots: dict[str, Path], capsys, name: str, scope: str, link: bool
+) -> None:
+    options, subdir = _DESTINATIONS[name]
+    options = options + (["--project"] if scope == "project" else [])
+    expected = roots[scope] / subdir / skill.SKILL_NAME
+
+    cli.main(["skill", "install", *options, *(["--link"] if link else []), "--json"])
+    installed = _json_output(capsys)["install"]
+    assert (installed["agent"], Path(installed["path"])) == (name, expected)
+    assert expected.is_symlink() is link
+    assert [path for root in roots.values() for path in root.glob("*/skills/*")] == [expected]
+
+    cli.main(["skill", "uninstall", *options, "--json"])
+    removed = _json_output(capsys)
+    assert (removed["agent"], Path(removed["path"])) == (name, expected)
+    assert not expected.is_symlink() and not expected.exists()
+    assert (skill.skill_source_dir() / "SKILL.md").is_file()
+
+
+@pytest.mark.parametrize("name", sorted(_DESTINATIONS))
+def test_cli_into_takes_precedence_over_the_destination(
+    roots: dict[str, Path], tmp_path: Path, capsys, name: str
+) -> None:
+    options = [*_DESTINATIONS[name][0], "--project", "--into", str(tmp_path / "chosen")]
+    target = tmp_path / "chosen" / skill.SKILL_NAME
+
+    cli.main(["skill", "install", *options])
+    assert f"skill ({name}) into {target}" in capsys.readouterr().out
+    assert (target / "SKILL.md").is_file()
+    cli.main(["skill", "uninstall", *options])
+    assert not target.exists()
+    assert not any(any(root.iterdir()) for root in roots.values())
+
+
+@pytest.mark.parametrize("name", sorted(_DESTINATIONS))
+def test_cli_protects_unmanaged_content_at_each_destination(
+    roots: dict[str, Path], name: str
+) -> None:
+    options, subdir = _DESTINATIONS[name]
+    target = roots["home"] / subdir / skill.SKILL_NAME
+    target.mkdir(parents=True)
+    (target / "notes.txt").write_text("keep me", encoding="utf-8")
+
+    for command in ("install", "uninstall"):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(["skill", command, *options])
+        assert stopped.value.code == 1
+        assert (target / "notes.txt").is_file()
+
+    cli.main(["skill", "install", *options, "--force"])
+    assert not (target / "notes.txt").exists()
+
+
+def test_check_distinguishes_shared_codex_and_claude_installs(
+    roots: dict[str, Path], capsys
+) -> None:
+    skill.install()
+    skill.install("codex", link=True)
+
+    cli.main(["skill", "check", "--json"])
+    skills = _json_output(capsys)["check"]["skills"]
+    assert {name: (s["installed"], s["linked"]) for name, s in skills.items()} == {
+        "shared": (True, False),
+        "claude": (False, False),
+        "codex": (True, True),
+    }
+
+    cli.main(["skill", "check"])
+    text = capsys.readouterr().out
+    assert "shared skill installed: yes" in text
+    assert "codex skill installed: linked (development)" in text
+    assert "claude skill installed: no" in text
+
+
+@pytest.mark.parametrize("removed, kept", [("shared", "codex"), ("codex", "shared")])
+def test_shared_and_codex_installs_are_independent(
+    roots: dict[str, Path], removed: str, kept: str
+) -> None:
+    skill.install("shared")
+    skill.install("codex")
+
+    skill.uninstall(removed)
+
+    assert not skill.target_dir(removed).exists()
+    assert (skill.target_dir(kept) / "SKILL.md").is_file()
+
+
+def test_a_shared_copy_marked_codex_is_checked_updated_and_removed(
+    roots: dict[str, Path],
+) -> None:
+    target = skill.install().path
+    _mark_as_codex(target)
+
+    report = skill.run_check()
+    assert report["skills"]["shared"]["installed"] is True
+    assert report["skills"]["shared"]["up_to_date"] is False
+    assert report["skills"]["codex"]["installed"] is False
+    assert any("rerun 'asymmetry skill install'" in line["text"] for line in report["lines"])
+
+    updated = skill.install()
+    assert updated.path == target
+    assert updated.manifest is not None and updated.manifest["agent"] == "shared"
+
+    _mark_as_codex(target)
+    with pytest.raises(UserError):
+        skill.uninstall("codex")  # names the dedicated directory, which is empty
+    assert target.is_dir()
+    assert skill.uninstall() == target
+    assert not target.exists()
+
+
+def test_checking_codex_fails_on_a_stale_shared_copy(roots: dict[str, Path], capsys) -> None:
+    _mark_as_codex(skill.install().path)
+
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["skill", "check", "--agent", "codex", "--json"])
+    assert stopped.value.code == 1
+    skills = _json_output(capsys)["check"]["skills"]
+    assert list(skills) == ["shared", "codex"]
+    assert skills["shared"]["up_to_date"] is False
+
+    cli.main(["skill", "check", "--agent", "claude", "--json"])
+    assert list(_json_output(capsys)["check"]["skills"]) == ["claude"]
+
+
+@pytest.mark.parametrize("project", [False, True])
+def test_cli_notes_a_shared_copy_when_installing_for_codex(
+    roots: dict[str, Path], capsys, project: bool
+) -> None:
+    options = ["--project"] if project else []
+    install_codex = ["skill", "install", "--agent", "codex", *options, "--json"]
+    cli.main(install_codex)
+    assert capsys.readouterr().err == ""
+
+    shared = skill.install(project=project).path
+    cli.main(install_codex)
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["install"]["agent"] == "codex"
+    assert str(shared) in captured.err
+    assert f"'asymmetry skill uninstall{' --project' if project else ''}'" in captured.err
+    assert shared.is_dir()
+
+    cli.main(["skill", "install", "--agent", "claude", *options, "--json"])
+    assert capsys.readouterr().err == ""
+
+
+def test_one_skills_directory_under_both_names_is_not_a_duplicate(
+    roots: dict[str, Path],
+) -> None:
+    shared = skill.install().path
+    (roots["home"] / ".codex").mkdir()
+    (roots["home"] / ".codex" / "skills").symlink_to(shared.parent, target_is_directory=True)
+
+    assert skill.shared_duplicate("codex") is None
+
+
+def test_uninstall_refuses_a_link_to_a_managed_copy(roots: dict[str, Path]) -> None:
+    shared = skill.install().path
+    link = skill.target_dir("codex")
+    link.parent.mkdir(parents=True)
+    link.symlink_to(shared, target_is_directory=True)
+
+    with pytest.raises(UserError, match="is a symlink to"):
+        skill.uninstall("codex")
+
+    assert link.is_symlink()
+    assert (shared / "SKILL.md").is_file()
+
+
 # -- check ----------------------------------------------------------------
 
 
@@ -393,7 +597,9 @@ def test_check_reports_a_version_mismatch_after_the_manifest_is_edited(
     report = skill.run_check(("claude",))
     assert report["skills"]["claude"]["up_to_date"] is False
     assert report["ok"] is False
-    assert any("rerun 'asymmetry skill install'" in line["text"] for line in report["lines"])
+    assert any(
+        "rerun 'asymmetry skill install --agent claude'" in line["text"] for line in report["lines"]
+    )
 
 
 # -- the CLI wiring (asymmetry skill <sub>) --------------------------------

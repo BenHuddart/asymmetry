@@ -174,7 +174,7 @@ def stage(args: argparse.Namespace) -> tuple[Path, Path]:
     project.mkdir()
     (project / "AGENTS.md").write_text(EVALUATION_INSTRUCTIONS, encoding="utf-8")
     subprocess.run(
-        [*asymmetry_command(), "skill", "install", "--agent", "codex", "--project"],
+        [*asymmetry_command(), "skill", "install", "--project"],
         cwd=project,
         check=True,
         capture_output=True,
