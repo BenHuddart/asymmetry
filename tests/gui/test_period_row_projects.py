@@ -290,6 +290,30 @@ def test_updating_a_file_keeps_its_period_rows(open_window, monkeypatch, tmp_pat
         browser._period_rows.expanded.clear()
 
 
+def test_updating_a_file_keeps_its_rows_in_their_groups(open_window, monkeypatch, tmp_path):
+    window = open_window({f"{run}.nxs": lambda run=run: [two_period_run(run)] for run in (42, 43)})
+    browser = window._data_browser
+    browser.select_periods([42, 43], (1, 2))
+    shared = browser.create_data_group([42001, 43001, 42], name="Shared")
+    own = browser.create_data_group([42001, 42002], name="Own")
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    window._load_files([str(tmp_path / "42.nxs")])
+    assert browser.get_group_member_run_numbers(shared) == [42001, 43001, 42]
+    assert browser.get_group_member_run_numbers(own) == [42001, 42002]
+
+
+def test_a_cancelled_update_leaves_no_missing_run_in_a_group(open_window, monkeypatch, tmp_path):
+    window = open_window({"run.nxs": lambda: [two_period_run(42)]})
+    browser = window._data_browser
+    browser.add_dataset(two_period_run(50))
+    browser.select_periods([42], (1, 2))
+    group = browser.create_data_group([42001, 50], name="Group")
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(window, "_maybe_apply_comment_field", lambda *_: "cancel")
+    window._load_files([str(tmp_path / "run.nxs")])
+    assert browser.get_group_member_run_numbers(group) == [50]
+
+
 def test_loading_a_run_whose_number_a_period_row_holds(open_window, tmp_path):
     window = open_window({"run.nxs": lambda: [two_period_run(42)]})
     window._data_browser.select_periods([42], (1, 2))

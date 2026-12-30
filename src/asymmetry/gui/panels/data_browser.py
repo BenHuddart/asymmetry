@@ -3050,12 +3050,15 @@ class DataBrowserPanel(QWidget):
         self._resize_columns_to_content()
         return True
 
-    def period_rows_from_file(self, run_numbers: Iterable[int]) -> list[CutPeriod]:
-        """The period rows to cut again when the file holding *run_numbers* is reloaded."""
-        return self._period_rows.cut_from_file(run_numbers)
+    def begin_file_update(self, run_numbers: list[int]) -> list[CutPeriod]:
+        """Take out one file's rows, keeping their groups; return the period rows to cut again."""
+        rows = self._period_rows.cut_from_file(run_numbers)
+        for run_number in run_numbers:
+            self._take_out_dataset(run_number)
+        return rows
 
-    def recut_periods(self, rows: Iterable[CutPeriod]) -> None:
-        """Cut *rows* again from their reloaded runs, under the numbers their fits use."""
+    def finish_file_update(self, run_numbers: list[int], rows: list[CutPeriod]) -> None:
+        """Cut *rows* again under the numbers their fits use; runs that are gone leave their groups."""
         rows = [row for row in rows if self._period_rows.expandable(row.source_run_number)]
         self._period_rows.expanded.update(row.source_run_number for row in rows if row.shown)
         self._add_periods(
@@ -3064,6 +3067,10 @@ class DataBrowserPanel(QWidget):
                 for row in rows
             ]
         )
+        for run_number in run_numbers:
+            if run_number not in self._datasets:
+                self._leave_groups(run_number)
+        self._rebuild_table()
 
     def release_period_numbers(self, incoming: Iterable[MuonDataset]) -> dict[int, MuonDataset]:
         """Renumber the period rows holding *incoming* run numbers; return them by old number.
@@ -3528,6 +3535,10 @@ class DataBrowserPanel(QWidget):
         self._notify_extra_columns_changed()
 
     def _remove_run_number(self, run_number: int) -> None:
+        self._take_out_dataset(run_number)
+        self._leave_groups(run_number)
+
+    def _take_out_dataset(self, run_number: int) -> None:
         self._datasets.pop(run_number, None)
         self._combined_datasets.pop(run_number, None)
         self._combined_source_datasets.pop(run_number, None)
@@ -3536,7 +3547,10 @@ class DataBrowserPanel(QWidget):
         self._temperature_from_log_overrides.pop(int(run_number), None)
         self._field_from_log_overrides.pop(int(run_number), None)
         self._period_rows.expanded.discard(run_number)
+        if run_number in self._display_order:
+            self._display_order.remove(run_number)
 
+    def _leave_groups(self, run_number: int) -> None:
         # Drop the run from every group it belongs to (D2), dissolving any group
         # left empty; a removed dataset must not linger as a phantom membership.
         group_ids = self._group_ids_for_run(run_number)
@@ -3545,8 +3559,6 @@ class DataBrowserPanel(QWidget):
                 self._dissolve_empty_group(gid)
         if group_ids:
             self._rebuild_run_to_groups()
-        if run_number in self._display_order:
-            self._display_order.remove(run_number)
 
     def _remove_selected_entries(self) -> None:
         keys = self._selected_keys()

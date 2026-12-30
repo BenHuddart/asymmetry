@@ -459,8 +459,8 @@ grouping from a period row leaves the profile's **RG Mode** as it was. On a tren
 or integral scan plotted against run number, both periods sit at the run's own
 number.
 
-Removing the run removes its period rows, and loading its file again cuts them
-from the new counts. Combining the run with others sets its period rows aside
+Removing the run removes its period rows. Loading its file again cuts them
+from the new counts and keeps them in their groups. Combining the run with others sets its period rows aside
 until **Separate Combined** restores the run. A row records its original run and
 period, so a saved project reopens each row on the same period.
 

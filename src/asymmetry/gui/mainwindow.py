@@ -3394,14 +3394,13 @@ class MainWindow(QMainWindow):
                     failed += 1
                     continue
 
-                cut_periods = []
+                replaced, cut_periods = [], []
                 if path in overwrite_paths:
-                    cut_periods = self._data_browser.period_rows_from_file(
-                        run_numbers_from_source(self._data_browser.get_all_datasets(), path)
-                    )
-                    removed = self._remove_datasets_for_source_file(path)
+                    loaded_datasets = self._data_browser.get_all_datasets()
+                    replaced = run_numbers_from_source(loaded_datasets, path)
+                    cut_periods = self._data_browser.begin_file_update(replaced)
                     self._log_panel.log(
-                        f"Updated file {path} (replaced {removed} existing dataset(s))."
+                        f"Updated file {path} (replaced {len(replaced)} existing dataset(s))."
                     )
 
                 for dataset in datasets:
@@ -3452,10 +3451,12 @@ class MainWindow(QMainWindow):
                             loaded_run_numbers.add(int(dataset.run_number))
                 else:
                     self._log_panel.log(f"Loaded {path}", tag="load")
-                    if cut_periods:
-                        self._data_browser.recut_periods(cut_periods)
+                    if replaced:
+                        self._data_browser.finish_file_update(replaced, cut_periods)
                     continue
 
+                if replaced:
+                    self._data_browser.finish_file_update(replaced, cut_periods)
                 break
 
         # Contiguous browser selections follow run order unless the user chose a sort.
@@ -3511,14 +3512,6 @@ class MainWindow(QMainWindow):
             auto_grouped=auto_grouping_applied,
             last_run=None if last_dataset is None else int(last_dataset.run_number),
         )
-
-    def _remove_datasets_for_source_file(self, path: str) -> int:
-        run_numbers = run_numbers_from_source(self._data_browser.get_all_datasets(), path)
-        for run_number in run_numbers:
-            self._data_browser._remove_run_number(run_number)
-        if run_numbers:
-            self._data_browser._rebuild_table()
-        return len(run_numbers)
 
     def _get_project_grouping_template(self) -> tuple[dict, tuple[str, str] | None] | None:
         """Use the highest run number as the template for newly imported files."""
