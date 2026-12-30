@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.data.time_window import time_window_mask
@@ -14,7 +15,13 @@ from asymmetry.core.fitting.count_corrections import (
     count_background_domain,
     require_count_background,
 )
-from asymmetry.core.fitting.likelihood import CountSource, FitInputError
+from asymmetry.core.fitting.likelihood import (
+    CountSource,
+    FitInputError,
+    GaussianObservations,
+    Objective,
+    PoissonCounts,
+)
 from asymmetry.core.instruments.readouts import require_run_readouts
 from asymmetry.core.transform.constituent_counts import (
     PreparedConstituents,
@@ -24,6 +31,7 @@ from asymmetry.core.transform.constituent_counts import (
 )
 from asymmetry.core.transform.corrections import (
     CorrectionOutcome,
+    CorrectionStatus,
     reference_observation_metadata,
 )
 from asymmetry.core.transform.deadtime import _deadtime_number, deadtime_operation_inputs
@@ -47,8 +55,47 @@ from asymmetry.core.transform.t0 import (
 )
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 
-if TYPE_CHECKING:
-    from asymmetry.core.fitting.grouped_time_domain import GroupedTimeDomainGroup
+
+@dataclass
+class GroupedTimeDomainGroup:
+    """One grouped-count domain."""
+
+    group_id: Hashable
+    group_name: str
+    time: NDArray[np.float64]
+    counts: NDArray[np.float64]
+    error: NDArray[np.float64]
+    source_run_number: int | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+    detector_counts: NDArray[np.float64] | None = None
+    deadtime: CorrectionOutcome = CorrectionOutcome("deadtime", "off", CorrectionStatus.OFF)
+    detector_indices: tuple[int, ...] = ()
+
+    @property
+    def count_source(self) -> CountSource:
+        if self.deadtime.status is CorrectionStatus.APPLIED:
+            return CountSource.DEADTIME_CORRECTED
+        if self.metadata.get("grouped_time_domain_lifetime_corrected", False):
+            return CountSource.LIFETIME_CORRECTED
+        return CountSource(self.metadata.get("count_variance_source", CountSource.RAW))
+
+
+def group_observations(
+    group: GroupedTimeDomainGroup, objective: Objective, *, t_min=None, t_max=None
+):
+    """Validate grouped count data under the requested likelihood once."""
+    if objective is Objective.POISSON:
+        return PoissonCounts(
+            group.time,
+            group.counts,
+            group.count_source,
+            group.source_run_number,
+            t_min=t_min,
+            t_max=t_max,
+        )
+    return GaussianObservations(
+        group.time, group.counts, group.error, group.source_run_number, t_min=t_min, t_max=t_max
+    )
 
 
 def count_time_selection(first, last, factor, axis_start, width, residual, t_min, t_max, exclude):
@@ -318,8 +365,6 @@ def _build_one_count_group(
     cancel_check: Callable[[], None] | None = None,
 ) -> GroupedTimeDomainGroup:
     """Align counts and measured variance before bunching and masking."""
-    from asymmetry.core.fitting.grouped_time_domain import GroupedTimeDomainGroup
-
     run = ctx.run
     aligned = []
     for index in indices:
