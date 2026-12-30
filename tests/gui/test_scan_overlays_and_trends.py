@@ -8,6 +8,7 @@ from asymmetry.core.project.schema import save_project
 from asymmetry.gui.scan.peak_table import NAME_COLUMN
 from tests.gui.retained_scan_helpers import (
     COLD,
+    WARM,
     build_scan,
     field_scan,
     fit_scan,
@@ -16,6 +17,7 @@ from tests.gui.retained_scan_helpers import (
     scan_window,
     two_fitted_scans,
 )
+from tests.gui.scan_fit_helpers import wait_for_fit
 
 pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
@@ -191,3 +193,33 @@ def test_trend_needs_two_fitted_scans(window, monkeypatch):
     window._scan_trends.collect()
     assert "at least two scans" in messages[0] and "no current peak fit" in messages[0]
     assert _trends(window) == []
+
+
+@pytest.mark.parametrize("new", [True, False])
+def test_building_with_an_overlay_replaces_the_fit_and_draws_the_new_scan(two_scans, new):
+    window, _cold, _warm = two_scans
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    _shift_click(window, "scan-1")
+    build_scan(window, WARM[:9], new=new, bounds=(0.0, 0.02))
+
+    built = "scan-3" if new else "scan-2"
+    assert window._scan.series_id == built
+    assert set(scan_chips(window).buttons()) == {"scan-1", "scan-2", built}
+    assert window._alc_scan_view._last_plot["run_numbers"] == list(WARM[:9])
+    assert window._alc_scan_view.fit_history.active == {}
+    assert window._project_model.batch(built).extra["fit_history"]["active"] == {}
+    assert built in window._scan.overlaid
+    assert ("Integral scan 2 changed" in _stale(window, trend)) is not new
+
+
+def test_a_fit_finishing_beside_the_trends_marks_them(two_scans):
+    window, _cold, _warm = two_scans
+    window._scan.toggle_point(31)
+    fit_scan(window, 240.0)
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    window._alc_scan_view._baseline_model_combo.setCurrentText("Linear")
+    window._on_fit_baseline()
+    wait_for_fit(window)
+    assert "changed" in window._fit_parameters_panel._stale_series_reasons[trend.batch_id]

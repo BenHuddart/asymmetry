@@ -509,6 +509,8 @@ class ScanSession(QObject):
     def load_series(self, series: FitSeries) -> None:
         """Make *series* the scan, keeping the exclusions that are still its members."""
         self.window._project_model.active_scan = series.batch_id
+        if self.overlaid:
+            self.overlaid.add(series.batch_id)
         self.points = self.points_from_series(series)
         self.excluded_runs &= {p["run"] for p in self.points}
 

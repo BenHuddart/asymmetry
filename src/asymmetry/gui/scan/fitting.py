@@ -203,6 +203,7 @@ class ScanFitController(QObject):
         if current and record is not None:
             publish_fit(self.window, record)
             self.window._scan.save_to_series()
+            self.window._scan_trends.refresh()
             self.window._mark_dirty()
             self.window._log_panel.log(f"Fitted {TITLES[job.kind].lower()}.")
         elif current and message is not None:

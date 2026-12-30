@@ -246,6 +246,7 @@ class ScanController(QObject):
             canonical_model=None,
             param_roles={},
             extra={
+                "kind": "alc_scan",
                 "computation_revision": scan.computation_revision,
                 "effective_recipe": scan.effective_recipe.to_dict()
                 if scan.effective_recipe is not None
