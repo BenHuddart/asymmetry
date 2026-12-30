@@ -114,3 +114,27 @@ assert not missing("Température Größe Время Việt שלום سلام $\\
 assert missing("日本")
 """,
     )
+
+
+def test_legend_and_tick_fonts_need_no_installed_family(tmp_path):
+    """Matplotlib logs a warning on every draw for a family it cannot find."""
+    _list_fonts(
+        tmp_path,
+        """
+from pathlib import Path
+
+from asymmetry.gui.styles import fonts
+
+fonts.register_matplotlib_fonts()
+import matplotlib
+from matplotlib import font_manager
+
+bundled = (Path(matplotlib.get_data_path()), fonts._FONTS_DIR)
+available = {
+    entry.name
+    for entry in font_manager.fontManager.ttflist
+    if any(Path(entry.fname).is_relative_to(folder) for folder in bundled)
+}
+assert set(fonts.MONO_FONT_FAMILIES) <= available, fonts.MONO_FONT_FAMILIES
+""",
+    )

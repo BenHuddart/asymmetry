@@ -23,10 +23,10 @@ _FAMILY = "IBM Plex Mono"
 # is the near-universal fallback (it ships with fontconfig defaults and with
 # matplotlib), with Noto Sans Mono as a secondary.
 _GLYPH_FALLBACKS = ["DejaVu Sans Mono", "Noto Sans Mono"]
-# Ordered monospace family chain for matplotlib text (legends, tick labels,
-# rcParams): bundled IBM Plex Mono first, then scientific-glyph fallbacks so
-# glyphs IBM Plex Mono lacks (Greek, µ, ⁻, ¹) render without missing-glyph boxes.
-MONO_FONT_FAMILIES: tuple[str, ...] = (_FAMILY, *_GLYPH_FALLBACKS)
+# Monospace family chain for matplotlib legends and tick labels. Matplotlib logs a
+# warning on every lookup of an absent family, so list only faces that ship with
+# Asymmetry or matplotlib; DejaVu Sans Mono supplies the glyphs Plex lacks.
+MONO_FONT_FAMILIES: tuple[str, ...] = (_FAMILY, "DejaVu Sans Mono")
 # Platform monospace fallbacks (used when IBM Plex Mono itself is unavailable),
 # followed by the scientific-glyph fallbacks above.
 _FALLBACKS = ["Menlo", "Consolas", "Liberation Mono", *_GLYPH_FALLBACKS]
