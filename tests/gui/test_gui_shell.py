@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplashScr
 import asymmetry.gui.app as app_module
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.gui.panels.data_browser import DataBrowserPanel
 from asymmetry.gui.shell import ProjectShell
 
 
@@ -40,13 +41,17 @@ class _DummySignal:
 class _StubDataBrowser(QWidget):
     def __init__(self):
         super().__init__()
-        self.dataset_selected = _DummySignal()
-        self.selection_changed = _DummySignal()
-        self.run_conditions_changed = _DummySignal()
-        # MainWindow connects this one unguarded (transitions plan, D2), so the
-        # stub declares it rather than the window asking whether it exists.
-        self.remove_phases_requested = _DummySignal()
+        # MainWindow connects every browser signal without asking whether it exists.
+        for name, member in vars(DataBrowserPanel).items():
+            if isinstance(member, Signal):
+                setattr(self, name, _DummySignal())
         self._datasets = {}
+
+    def set_grouping_profile_provider(self, _provider):
+        return
+
+    def set_period_entry_builder(self, _builder):
+        return
 
     def add_dataset(self, dataset):
         self._datasets[dataset.run_number] = dataset
