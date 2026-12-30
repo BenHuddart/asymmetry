@@ -5,6 +5,7 @@ import pytest
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.transform.preparation import histogram_observation
+from asymmetry.gui.scan.session import SCAN_QUANTITY
 from tests.core.test_scan_estimators import two_bin_run
 from tests.gui.scan_fit_helpers import load_scan_selection
 
@@ -33,14 +34,12 @@ def test_actual_gui_action_records_count_integral_percent(qapp):
     load_scan_selection(window, *scan_datasets())
     window._alc_fit_panel._rf_difference_check.setChecked(True)
     window._on_scan_requested()
-    assert [p["value"] for p in window._alc_scan_points] == pytest.approx(
-        [0.015841584158415828] * 2
-    )
-    series = window._project_model.batch(window._alc_scan_series_id)
-    assert series.results_by_run[13001]["parameters"][window._SCAN_QUANTITY] == pytest.approx(
+    assert [p["value"] for p in window._scan.points] == pytest.approx([0.015841584158415828] * 2)
+    series = window._project_model.batch(window._scan.series_id)
+    assert series.results_by_run[13001]["parameters"][SCAN_QUANTITY] == pytest.approx(
         1.5841584158415828
     )
-    window._sync_alc_series_extra()
+    window._scan.save_to_series()
     assert series.extra["estimator"] == "integral"
     window.close()
 
@@ -91,7 +90,7 @@ def test_scan_heartbeat_and_atomic_publication(qapp, monkeypatch, action, rf_mod
     window._data_browser.select_runs(selection)
     window._alc_fit_panel._rf_difference_check.setChecked(rf_mode)
     window._on_scan_requested()
-    previous = window._project_model.batch(window._alc_scan_series_id)
+    previous = window._project_model.batch(window._scan.series_id)
     view = window._alc_scan_view
     view._add_region()
     analysis = view.analysis_state()
@@ -152,9 +151,9 @@ def test_scan_heartbeat_and_atomic_publication(qapp, monkeypatch, action, rf_mod
     assert all(calls)
     assert not window._scan_controller.jobs
     if action in {"success", "supersede", "selection_unchanged"}:
-        assert window._alc_scan_series_id != previous.batch_id
+        assert window._scan.series_id != previous.batch_id
     elif action not in {"project", "close"}:
-        assert window._alc_scan_series_id == previous.batch_id
+        assert window._scan.series_id == previous.batch_id
         assert window._project_model.batches == {batch.batch_id: batch, previous.batch_id: previous}
         assert view.analysis_state() == analysis
     if action in {"selection", "selection_restored"}:
@@ -179,7 +178,7 @@ def test_actual_browser_field_edit_rebuilds_at_current_coordinate(qapp):
     assert datasets[0].histogram_observation.source.metadata["field"] == 100
     assert datasets[0].run.metadata["field"] == 200
     window._on_scan_requested()
-    points = {point["run"]: point for point in window._alc_scan_points}
+    points = {point["run"]: point for point in window._scan.points}
     assert points[13001]["field"] == 200
     assert points[13001]["value"] == pytest.approx(0.015841584158415828)
     window._clear_dirty()
@@ -197,6 +196,6 @@ def test_gui_curve_only_request_explains_unavailable_replay(qapp):
     window._plot_workspace.set_active_view("integral_scan")
     load_scan_selection(window, *curves)
     window._on_scan_requested()
-    assert not window._alc_scan_points
+    assert not window._scan.points
     assert "source run" in window._log_panel.to_plain_text()
     window.close()

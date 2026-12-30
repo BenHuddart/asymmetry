@@ -125,7 +125,7 @@ def test_fit_rf_without_rf_mode_logs_without_modal(mainwindow: MainWindow, no_mo
     """RF fit before enabling RF mode: guidance via the log, no modal hang."""
     mw = mainwindow
     mw._plot_workspace.set_active_view("integral_scan")
-    mw._alc_rf_mode = False
+    mw._scan.rf_mode = False
 
     start = time.monotonic()
     mw._on_fit_rf()

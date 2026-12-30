@@ -110,19 +110,19 @@ def test_integral_scan_series_and_restored_provenance_keep_skip(qapp):
             dataset.histogram_observation = histogram_observation(dataset.run)
         window._data_browser.select_runs([11, 12])
         window._on_scan_requested()
-        series = window._project_model.batch(window._alc_scan_series_id)
+        series = window._project_model.batch(window._scan.series_id)
         for summary in series.results_by_run.values():
             assert summary["correction_outcomes"]["red"]["background"]["status"] == "skipped"
         saved = FitSeries.from_dict(series.to_dict())
         restored._project_model.add_batch(saved)
-        restored._alc_scan_points = restored._alc_points_from_series(saved)
-        scan = restored._alc_display_scan("run")
+        restored._scan.points = restored._scan.points_from_series(saved)
+        scan = restored._scan.display_scan("run")
         assert all(
             record.background.status == "skipped"
             for periods in scan.correction_outcomes.values()
             for record in periods.values()
         )
-        restored._render_alc_scan()
+        restored._scan.redraw()
         assert "Correction warning" in restored._alc_scan_view._provenance_label.text()
         assert (
             "background subtraction skipped" in restored._alc_scan_view._provenance_label.toolTip()

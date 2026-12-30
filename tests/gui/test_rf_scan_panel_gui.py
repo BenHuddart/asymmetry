@@ -136,7 +136,7 @@ def test_rf_mode_builds_difference_scan(mainwindow: MainWindow) -> None:
 
     mw._on_scan_requested()
 
-    assert mw._alc_rf_mode is True
+    assert mw._scan.rf_mode is True
     series = next(s for s in mw._project_model.batches.values() if s.batch_id.startswith("scan-"))
     assert series.label.startswith("RF scan")
     assert mw._alc_scan_view.point_count() == len(_rf_datasets())
@@ -154,7 +154,7 @@ def test_rf_fit_populates_couplings(mainwindow: MainWindow) -> None:
     mw._on_fit_rf()
     wait_for_fit(mw)
 
-    assert mw._alc_rf_fitted is True
+    assert "rf" in mw._alc_scan_view.fit_history.active
     text = view._rf_results.text()
     assert "A_µ" in text and "A_p" in text
     assert view._fit_curve is not None  # resonance overlay drawn
@@ -180,7 +180,7 @@ def test_rf_fit_requires_rf_scan(mainwindow: MainWindow, monkeypatch) -> None:
     mw._alc_fit_panel._rf_difference_check.setChecked(False)
     load_scan_selection(mw, *_rf_datasets())
     mw._on_scan_requested()  # a normal integral scan
-    assert mw._alc_rf_mode is False
+    assert mw._scan.rf_mode is False
 
     mw._on_fit_rf()
     wait_for_fit(mw)
@@ -197,10 +197,10 @@ def test_rf_scan_persists_and_restores(mainwindow: MainWindow) -> None:
     mw._on_scan_requested()
     mw._on_fit_rf()
     wait_for_fit(mw)
-    assert mw._alc_rf_fitted is True
+    assert "rf" in mw._alc_scan_view.fit_history.active
 
-    mw._sync_alc_series_extra()
-    saved = mw._project_model.batch(mw._alc_scan_series_id).to_dict()
+    mw._scan.save_to_series()
+    saved = mw._project_model.batch(mw._scan.series_id).to_dict()
     assert saved["extra"]["rf_mode"] is True
     assert "rf" in saved["extra"]["fit_history"]["active"]
 
@@ -210,8 +210,8 @@ def test_rf_scan_persists_and_restores(mainwindow: MainWindow) -> None:
     from asymmetry.core.representation.series import FitSeries
 
     mw2._project_model.add_batch(FitSeries.from_dict(saved))
-    mw2._restore_alc_scan()
+    mw2._scan.restore()
 
-    assert mw2._alc_rf_mode is True
+    assert mw2._scan.rf_mode is True
     assert mw2._alc_scan_view._fit_curve is not None  # captured RF overlay
     assert "A_µ" in mw2._alc_scan_view._rf_results.text()
