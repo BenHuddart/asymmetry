@@ -110,7 +110,7 @@ class PrimaryInstance(QLocalServer):
                 continue
             client.setReadBufferSize(_PATHS_HEADER.size + _MAX_TOKEN_BYTES + _MAX_PATHS_BYTES + 1)
             client.readyRead.connect(self._deliver_ready_activation)
-            QTimer.singleShot(_ACTIVATION_TIMEOUT_MS, client, client.abort)
+            QTimer.singleShot(_ACTIVATION_TIMEOUT_MS, client.abort)
             self._deliver_activation(client)
 
     @Slot()

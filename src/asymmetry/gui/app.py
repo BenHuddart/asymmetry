@@ -321,11 +321,12 @@ def _create_splash_screen(app, logo=None):
     Keep this dependency-light: it runs before importing ``MainWindow`` and the
     rest of the plotting/fitting stack.
     """
-    from PySide6.QtCore import QEvent, Qt, QTimer
+    from PySide6.QtCore import QEvent, Qt
     from PySide6.QtGui import QColor, QPainter, QPixmap
     from PySide6.QtWidgets import QWidget
 
     from asymmetry.gui.styles import tokens
+    from asymmetry.gui.utils.call_soon import call_soon
 
     class SplashWindow(QWidget):
         def __init__(self, pixmap):
@@ -349,14 +350,14 @@ def _create_splash_screen(app, logo=None):
             if event.type() in (QEvent.Type.Paint, QEvent.Type.Close):
                 window.removeEventFilter(self)
                 after_paint, self._after_paint = self._after_paint, None
-                QTimer.singleShot(0, self, self.close)
+                call_soon(self, self.close)
                 if event.type() == QEvent.Type.Paint and after_paint is not None:
 
                     def continue_startup():
                         if window.isVisible():
                             after_paint()
 
-                    QTimer.singleShot(0, window, continue_startup)
+                    call_soon(window, continue_startup)
             return False
 
     # The splash uses logical pixels and paints at the display pixel ratio.
@@ -436,10 +437,11 @@ def _start_project_window(
     project_paths: Sequence[Path] = (),
 ) -> int:
     """Keep the event loop running while startup dependencies load."""
-    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtCore import Qt
 
     from asymmetry.gui.crash_log import session_log
     from asymmetry.gui.tasks import TaskCancelledError, TaskRunner, check_task_cancelled
+    from asymmetry.gui.utils.call_soon import call_soon
 
     startup = TaskRunner(app)
     shell = None
@@ -507,11 +509,11 @@ def _start_project_window(
                 shell.destroyed.connect(instance.stop_accepting)
                 instance.route_activation_to(shell.activate_existing)
             if smoke_test:
-                QTimer.singleShot(0, shell, shell.close)
+                call_soon(shell, shell.close)
         except BaseException as error:
             fail(error)
 
-    QTimer.singleShot(0, app, lambda: startup.start(prepare, on_finished=show_project))
+    call_soon(app, lambda: startup.start(prepare, on_finished=show_project))
     try:
         exit_code = app.exec()
     finally:

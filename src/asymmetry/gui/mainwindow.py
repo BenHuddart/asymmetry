@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import time
-import weakref
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
@@ -321,6 +320,7 @@ from asymmetry.gui.styles.widgets import (
 from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
 from asymmetry.gui.ui_manager import UIManager
 from asymmetry.gui.utils import fit_inputs, fit_report
+from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.grouped_display import (
     GroupedDisplay,
@@ -4977,7 +4977,7 @@ class MainWindow(QMainWindow):
         # show/hide of tabified docks, leaving the bottom tabs missing until
         # the window is manually resized. Defer a relayout nudge so the tab
         # bar is rebuilt once the visibility changes settle.
-        QTimer.singleShot(0, self, self._refresh_inspector_tab_bar)
+        call_soon(self, self._refresh_inspector_tab_bar)
 
     def _inspector_deck_docks(self) -> list[QDockWidget]:
         """Return all docked inspector panes, including hidden tabs in the region."""
@@ -4987,7 +4987,7 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if not self._default_dock_sizes_applied:
             self._default_dock_sizes_applied = True
-            QTimer.singleShot(0, self, self._apply_default_dock_sizes)
+            call_soon(self, self._apply_default_dock_sizes)
 
     def _apply_default_dock_sizes(self) -> None:
         """Request the log height and adaptive inspector width after layout."""
@@ -8537,7 +8537,7 @@ class MainWindow(QMainWindow):
         self._ui_manager.reset_layout()
         self._apply_inspector_for_domain(self._plot_workspace.active_view())
         # Apply the default after the inspector's deferred tab-bar relayout.
-        QTimer.singleShot(0, self, self._apply_default_dock_sizes)
+        call_soon(self, self._apply_default_dock_sizes)
 
     def _bind_current_dataset(self, dataset: MuonDataset) -> None:
         """Save the outgoing run's controls before restoring the incoming run's controls."""
@@ -14246,18 +14246,14 @@ class MainWindow(QMainWindow):
         if getattr(self, "_memory_settle_pending", False):
             return
         self._memory_settle_pending = True
-        window_ref = weakref.ref(self)
+        call_soon(self, self._settle_memory)
 
-        def _run() -> None:
-            window = window_ref()
-            if window is not None:
-                window._memory_settle_pending = False
-            started_at = time.perf_counter()
-            stats = settle_memory()
-            if window is not None and stats is not None:
-                window._log_perf_event("memory_settle", started_at, **stats)
-
-        QTimer.singleShot(0, self, _run)
+    def _settle_memory(self) -> None:
+        self._memory_settle_pending = False
+        started_at = time.perf_counter()
+        stats = settle_memory()
+        if stats is not None:
+            self._log_perf_event("memory_settle", started_at, **stats)
 
     def _resolve_open_source(self, path: str) -> tuple[str | None, bool]:
         """Pick which file :meth:`_open_project_file` reads for *path* (D9).
@@ -14849,7 +14845,7 @@ class MainWindow(QMainWindow):
             dialog.hide()
             dialog.deleteLater()
             if self._replacement_project_path is not None:
-                QTimer.singleShot(0, self, self._open_project_replacement)
+                call_soon(self, self._open_project_replacement)
 
     def _prepare_project_application(self, dialog, path, state=None):
         prepared = (

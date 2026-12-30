@@ -21,7 +21,6 @@ from PySide6.QtCore import (
     QRect,
     QSignalBlocker,
     Qt,
-    QTimer,
     Signal,
 )
 from PySide6.QtGui import (
@@ -90,6 +89,7 @@ from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.palette import is_dark_surface
 from asymmetry.gui.styles.typography import footer_font, header_font
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
+from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.persist_run import save_histogram_run
 from asymmetry.gui.utils.phase_colors import (
     EXCLUDED_PHASE_HATCH_COLOR,
@@ -895,7 +895,7 @@ class DataBrowserPanel(QWidget):
 
         # The "+" strip must line up with the table header; the header's final
         # height is only known after the first layout pass.
-        QTimer.singleShot(0, self, self._sync_rail_header_height)
+        call_soon(self, self._sync_rail_header_height)
 
     # ------------------------------------------------------------------
     # Add-custom-field rail
@@ -2308,10 +2308,9 @@ class DataBrowserPanel(QWidget):
         so a freshly added one can land off-screen to the right where the user
         adding it never sees it. Scroll horizontally to the last column once the
         scrollbar range has settled (one event-loop turn after the rebuild +
-        resize). The ``self`` context cancels the pending callback if the panel
-        is destroyed first.
+        resize).
         """
-        QTimer.singleShot(0, self, self._scroll_to_last_column)
+        call_soon(self, self._scroll_to_last_column)
 
     def _scroll_to_last_column(self) -> None:
         """Scroll the table fully right so the last extra column is visible."""
@@ -2357,10 +2356,7 @@ class DataBrowserPanel(QWidget):
         super().resizeEvent(event)
         self._sync_rail_header_height()
         if not self._user_sized_columns:
-            # The context argument cancels the pending timer if the panel is
-            # destroyed first — without it the callback fires against a
-            # deleted C++ object (RuntimeError in tests/shutdown).
-            QTimer.singleShot(0, self, self._fit_title_column_auto)
+            call_soon(self, self._fit_title_column_auto)
 
     def _fit_title_column_auto(self) -> None:
         """Flag-guarded fit used by the deferred resize hook."""

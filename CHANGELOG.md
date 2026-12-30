@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Record errors from delayed interface updates in the application log on Windows and Linux; they could be lost or logged as an unrelated error.
 - Allow Poisson count fits with a deadtime table applied. The fit keeps the raw counts and scales the
   model by the fraction of events recorded, which avoids the background bias of Gaussian fits at low counts.
 - Stop plots logging `findfont: Font family 'Noto Sans Mono' not found.` on computers without that font.

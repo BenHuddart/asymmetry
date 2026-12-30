@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -29,6 +29,7 @@ from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.io import unit_report
 from asymmetry.core.io.nexus import active_series_mean
 from asymmetry.gui.styles.widgets import apply_param_table_style
+from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.series_scoring import score_series_path
 from asymmetry.gui.windows.log_plot_dialog import LogPlotDialog
 
@@ -216,15 +217,15 @@ class RunInfoDialog(QDialog):
         self._fill_table(self._summary_table, rows)
 
         if self._pending_counts_rows:
-            QTimer.singleShot(0, self, self._fill_total_counts)
+            call_soon(self, self._fill_total_counts)
 
     def _fill_total_counts(self) -> None:
         """Backfill the placeholder total-counts cells with the real sum.
 
-        Deferred from :meth:`_populate_summary_table` via
-        ``QTimer.singleShot(0, ...)`` so opening the dialog never blocks on
-        the full-array histogram sum; the table paints immediately with
-        "computing…" and this fills in the value on the next event-loop turn.
+        Deferred from :meth:`_populate_summary_table` via ``call_soon`` so opening
+        the dialog never blocks on the full-array histogram sum; the table paints
+        immediately with "computing…" and this fills in the value on the next
+        event-loop turn.
         """
         run = self._dataset.run
         if run is None or not run.histograms:
@@ -355,7 +356,7 @@ class RunInfoDialog(QDialog):
             self._included_fields.discard(field_key)
         self.set_browser_field_inclusion_requested.emit(field_key, checked)
         if field_key in {"temperature", "field"}:
-            QTimer.singleShot(0, self, self._refresh_summary)
+            call_soon(self, self._refresh_summary)
 
     def _open_advanced_dialog(self) -> None:
         """Open the advanced run-info subwindow."""

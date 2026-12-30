@@ -641,9 +641,9 @@
     "src/asymmetry/core/project/schema.py": 1687,
     "src/asymmetry/core/simulate.py": 2045,
     "src/asymmetry/core/workflow/survey.py": 1618,
-    "src/asymmetry/gui/mainwindow.py": 15160,
+    "src/asymmetry/gui/mainwindow.py": 15156,
     "src/asymmetry/gui/panels/alc_panel.py": 1490,
-    "src/asymmetry/gui/panels/data_browser.py": 5378,
+    "src/asymmetry/gui/panels/data_browser.py": 5374,
     "src/asymmetry/gui/panels/fit/global_tab.py": 6101,
     "src/asymmetry/gui/panels/fit/panel.py": 1092,
     "src/asymmetry/gui/panels/fit/single_tab.py": 1511,
@@ -658,7 +658,7 @@
     "src/asymmetry/gui/windows/fit_wizard_window.py": 1656,
     "src/asymmetry/gui/windows/global_fit_wizard_window.py": 2730,
     "src/asymmetry/gui/windows/global_parameter_fit_window.py": 2498,
-    "src/asymmetry/gui/windows/grouping/dialog.py": 5266,
+    "src/asymmetry/gui/windows/grouping/dialog.py": 5264,
     "src/asymmetry/gui/windows/grouping/preview_pane.py": 1169,
     "src/asymmetry/gui/windows/joint_fit_window.py": 1049,
     "src/asymmetry/gui/windows/knight_shift_window.py": 1628,
@@ -682,7 +682,7 @@
     "tests/gui/test_fit_wizard_window.py": 1999,
     "tests/gui/test_global_fit_wizard_window.py": 1754,
     "tests/gui/test_global_parameter_fit_window.py": 1564,
-    "tests/gui/test_grouping_dialog.py": 3182,
+    "tests/gui/test_grouping_dialog.py": 3180,
     "tests/gui/test_grouping_preview_pane.py": 1572,
     "tests/gui/test_gui_panels_basic.py": 1270,
     "tests/gui/test_integral_scan_gui.py": 1299,
@@ -695,6 +695,6 @@
     "tests/io/test_root_loader.py": 1040,
     "tests/io/test_simulate.py": 1384,
     "tools/global_wizard_harness.py": 1465,
-    "tools/harness.py": 1277
+    "tools/harness.py": 1276
   }
 }

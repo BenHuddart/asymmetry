@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap, QResizeEvent, QShowEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QFrame,
@@ -32,6 +32,7 @@ from asymmetry.gui.styles.widgets import (
     make_section_header,
     style_group_state_button,
 )
+from asymmetry.gui.utils.call_soon import call_soon
 
 __all__ = [
     "SERIES_CHIP_MAX_CHARS",
@@ -378,7 +379,7 @@ class SeriesChipStrip(QScrollArea):
         self._pending_reveal_id = series_id
         self._try_reveal_pending()
         if self._pending_reveal_id is not None:
-            QTimer.singleShot(0, self, self._flush_pending_reveal)
+            call_soon(self, self._flush_pending_reveal)
 
     # ── Geometry and scrolling ──────────────────────────────────────────────
 
@@ -446,7 +447,7 @@ class SeriesChipStrip(QScrollArea):
         if self._pending_reveal_id is not None:
             self._try_reveal_pending()
             if self._pending_reveal_id is not None:
-                QTimer.singleShot(0, self, self._flush_pending_reveal)
+                call_soon(self, self._flush_pending_reveal)
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 — Qt override
         super().resizeEvent(event)

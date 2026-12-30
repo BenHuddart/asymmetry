@@ -115,6 +115,7 @@ from asymmetry.gui.styles.widgets import (
     make_warning_banner,
 )
 from asymmetry.gui.tasks import TaskRunner
+from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.profile_colors import (
     effective_profile_color,
     next_profile_color,
@@ -3158,16 +3159,13 @@ class GroupingDialog(TimingControls, QDialog):
         self._refresh_preview()
         self._refresh_alpha_staleness()
 
-    def _available_background_modes(self) -> tuple[str, ...]:
-        return available_background_modes()
-
     def _current_background_mode(self) -> str:
         return self._background_mode
 
     def _update_background_status(self, grouping: dict | None = None) -> None:
         """Re-seed the inline background section from the current draft state."""
         self._background_section.configure(
-            available_modes=self._available_background_modes(),
+            available_modes=available_background_modes(),
             has_fixed_values=self._background_has_fixed_values(),
             mode=self._background_mode,
             background_run_payload=self._background_run_payload,
@@ -3360,7 +3358,7 @@ class GroupingDialog(TimingControls, QDialog):
                         if card is self._alpha_card:
                             self._alpha_section.reveal_calibration_controls(scroll)
 
-        QTimer.singleShot(0, self, reveal)
+        call_soon(self, reveal)
 
     def _sync_pipeline_strip(self) -> None:
         """Refresh chip summaries, focus highlight, enabled + vector visibility."""

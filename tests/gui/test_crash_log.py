@@ -198,6 +198,35 @@ assert os.path.samestat(os.fstat(reporter._native_stream.fileno()), native_path.
     assert label == "Session started"
 
 
+def test_error_in_a_delayed_slot_reaches_the_log(tmp_path):
+    result = _run_gui(
+        tmp_path,
+        """
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+
+from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.gui.crash_log import CrashLog
+from asymmetry.gui.windows.run_info_dialog import RunInfoDialog
+
+class BrokenDialog(RunInfoDialog):
+    def _fill_total_counts(self):
+        raise ValueError("injected delayed error")
+
+app = QApplication([])
+CrashLog(app)
+run = Run(run_number=1, histograms=[Histogram(counts=[4.0, 2.0], bin_width=0.01)])
+dialog = BrokenDialog(MuonDataset(time=[0.0], asymmetry=[0.0], error=[1.0], run=run))
+QTimer.singleShot(50, app.quit)
+app.exec()
+""",
+    )
+
+    log = (tmp_path / "app-data" / "logs" / "asymmetry.log").read_text(encoding="utf-8")
+    assert "ValueError: injected delayed error" in log, log + result.stdout + result.stderr
+    assert "in _fill_total_counts" in log
+
+
 def test_two_running_apps_share_the_rotating_log(tmp_path):
     observer_script = """
 from PySide6.QtCore import QTimer

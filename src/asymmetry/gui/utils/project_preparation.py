@@ -2,11 +2,12 @@
 
 from enum import Enum, auto
 
-from PySide6.QtCore import QEventLoop, QSignalBlocker, Qt, QTimer, Slot
+from PySide6.QtCore import QEventLoop, QSignalBlocker, Qt, Slot
 from PySide6.QtWidgets import QProgressDialog
 
 from asymmetry.core.project.preparation import load_prepared_project
 from asymmetry.gui.tasks import check_task_cancelled
+from asymmetry.gui.utils.call_soon import call_soon
 
 
 def _read_project(worker, path):
@@ -116,11 +117,11 @@ class ProjectPreparation(QProgressDialog):
                 application_loop.quit()
                 return
             self.setLabelText(label)
-            QTimer.singleShot(0, self, advance)
+            call_soon(self, advance)
 
         self._phase = RestorePhase.APPLYING
         self.prepare_phase("Restoring project…")
-        QTimer.singleShot(0, self, advance)
+        call_soon(self, advance)
         application_loop.exec()
         if error is not None:
             raise error
