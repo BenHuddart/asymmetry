@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prevent a possible desktop crash during background fits by releasing discarded interface objects only on the main thread.
 - Open the desktop application over ten seconds sooner on the first macOS launch by listing plot fonts directly.
 - Open the desktop application sooner from Python installations by skipping PySide's source checks.
-- Keep the installed application working when a user plugin selects PySide's `snake_case` names.
+- Keep the application working when a user plugin selects PySide's `snake_case` names, both when
+  installed from a package and on PySide6 6.8.3 to 6.10.1.
 - Open the installed desktop application faster by keeping the plot font list between launches.
 - Open the first project sooner by loading SciPy, h5py and iminuit in the background after the window appears.
 - Free a project's memory when its tab closes instead of at the next load in another tab.
