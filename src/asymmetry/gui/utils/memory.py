@@ -1,4 +1,11 @@
-r"""Garbage-collector settling for a data-heavy, long-lived GUI session.
+r"""Garbage collection for a data-heavy, long-lived GUI session.
+
+CPython collects on whichever thread allocates past a threshold. If that is a
+task thread, Shiboken releases a trapped widget's Python wrapper there but
+defers deleting the C++ widget to the GUI thread; an event delivered in between
+reaches the released wrapper and crashes the process.
+:class:`GuiThreadCollector` therefore runs every automatic collection from the
+GUI event loop.
 
 A loaded session holds a few hundred thousand collector-tracked objects
 (datasets, metadata dicts, matplotlib artists, Qt wrappers). CPython's
@@ -25,9 +32,33 @@ from __future__ import annotations
 import gc
 import os
 
-__all__ = ["settle_memory", "gc_freeze_enabled"]
+from PySide6.QtCore import QObject, QTimer, Slot
+
+__all__ = ["GuiThreadCollector", "gc_freeze_enabled", "settle_memory"]
+
+_COLLECT_INTERVAL_MS = 100
 
 _ENV_VAR = "ASYMMETRY_GC_FREEZE"
+
+
+class GuiThreadCollector(QObject):
+    """Replace the process's automatic collection with GUI-thread collection."""
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        gc.disable()
+        timer = QTimer(self)
+        timer.timeout.connect(self._collect_due_generation)
+        timer.start(_COLLECT_INTERVAL_MS)
+
+    @Slot()
+    def _collect_due_generation(self) -> None:
+        # Allocation counts keep rising while automatic collection is disabled.
+        counts, thresholds = gc.get_count(), gc.get_threshold()
+        for generation in (2, 1, 0):
+            if counts[generation] > thresholds[generation]:
+                gc.collect(generation)
+                return
 
 
 def gc_freeze_enabled() -> bool:

@@ -382,6 +382,19 @@ is swapped out of the fit dock, `MainWindow._grouped_fit_surface_active`
 gates its dataset/member bindings and `_sync_fit_dock_mode` re-binds both on
 entry — the same shape as the hidden frequency panel's render gate.
 
+**Garbage collection runs only on the GUI thread.** A reference cycle can hold
+a widget: a kept exception's traceback holds the locals of every enclosing
+paint or layout call. Collected on a worker thread, the widget's Python wrapper
+is released there while Shiboken defers the C++ deletion to the GUI thread, and
+an event delivered in between crashes the process. `app.main()` creates
+`gui/utils/memory.py::GuiThreadCollector`, which disables automatic collection
+and collects the due generation from a GUI-thread timer. Never call
+`gc.collect()` or `gc.enable()` in worker code. Reference counting still frees
+objects on whichever thread drops the last reference, so workers must not hold
+widgets. Spawned fit processes keep Python's automatic collection. Cyclic
+garbage from every thread waits while the GUI thread is blocked, so a long
+synchronous call also raises peak memory.
+
 **Full garbage collections are settled after loads, not during switches.**
 A loaded session holds ~270 k collector-tracked objects; CPython's
 generation-2 collection re-scans all of them (35–110 ms) and the per-switch
