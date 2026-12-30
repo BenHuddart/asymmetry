@@ -5418,11 +5418,10 @@ def _parameter_variant_by_name(
     scale_overrides: dict[str, float],
 ) -> ParameterSet:
     clone = _clone_parameter_set(parameters)
-    for parameter in clone:
-        scale = scale_overrides.get(parameter.name)
-        if scale is None:
-            continue
-        parameter.value = float(np.clip(parameter.value * scale, parameter.min, parameter.max))
+    for name, scale in scale_overrides.items():
+        parameter = clone[name]
+        if not parameter.fixed:
+            parameter.value = float(np.clip(parameter.value * scale, parameter.min, parameter.max))
     return clone
 
 

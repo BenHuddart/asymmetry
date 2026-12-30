@@ -151,7 +151,12 @@ def _canonicalize_parameter_set_in_place(
             group,
             key=lambda mapping: _component_sort_key(parameters, mapping),
         )
-        if ordered == list(group):
+        pins = [
+            {base: parameters[name].value for base, name in m.items() if parameters[name].fixed}
+            for m in group
+        ]
+        # Components holding different fixed values are distinguishable, not relabelable.
+        if ordered == list(group) or any(pin != pins[0] for pin in pins):
             continue
 
         snapshots = {

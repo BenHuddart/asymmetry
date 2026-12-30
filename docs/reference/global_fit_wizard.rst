@@ -179,6 +179,13 @@ instead. On an LF decoupling series like the one above, a **Longitudinal**
 answer also lets the wizard hold :math:`B_L` at each run's recorded field rather
 than fitting it (see :ref:`fit-wizard-applied-field`).
 
+When the wizard holds a field at its recorded value, every candidate keeps each
+run's own field, whatever value or bounds the fit tab shows. The exception is a
+field whose type in the fit tab is **Fixed**, the starting type for the
+vortex-lattice models: it holds the entered value in every run. Choose **File**
+or **Local** to use the recorded fields. No search step changes a parameter that
+is held fixed.
+
 Changing the picker, including the direction, after screening has run marks the
 results stale. An amber banner reads "Scope changed since the last analysis, so
 these results are stale. Run screening again to refresh them.", and the

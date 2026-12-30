@@ -63,6 +63,7 @@ from asymmetry.core.fitting.fit_wizard import (
     _serialize_spectrum_fingerprint,
     _template_cost_rank,
     _template_family_map,
+    _warm_started_parameters,
     analysis_rebin_factor,
     build_candidate_templates,
     build_fit_wizard_recommendation,
@@ -6118,13 +6119,25 @@ def _configured_single_fit_parameter_set(
     # The applied field is run metadata, so the series candidates get the same
     # field/B_L policy the per-run screening does — otherwise a zero-field
     # series would carry a free B_L per run that its own screening had pinned.
-    # Everything below still overrides it: an explicit current value, a caller
-    # bound, or a caller-declared pin.
+    # Only a caller-declared pin overrides a recorded field: a current value or
+    # bound is one number for the whole series, not this run's magnet setting.
+    seed_context = _field_seed_context(dataset)
     parameters = _initial_parameters_for_template(
-        dataset, fingerprint, template, seed_context=_field_seed_context(dataset)
+        dataset, fingerprint, template, seed_context=seed_context
     )
-    seeded_values = dict(seeded_values or {})
+    seeded_values = {
+        name: value
+        for name, value in (seeded_values or {}).items()
+        if name in parameters and not parameters[name].fixed
+    }
+    recorded_field_names = {"B_L"} if seed_context.field_gauss is None else {"B_L", "field"}
     for parameter in parameters:
+        if (
+            parameter.fixed
+            and parameter.name not in fixed_param_names
+            and split_parameter_name(parameter.name)[0] in recorded_field_names
+        ):
+            continue
         if not seeded_values_override_current and parameter.name in seeded_values:
             parameter.value = seeded_values[parameter.name]
         if parameter.name in current_values:
@@ -6430,17 +6443,7 @@ def _best_single_run_fit_result(
     run_number = int(dataset.run_number)
     attempt_params: list[ParameterSet] = []
     if previous_success is not None:
-        neighbor_seed = _clone_parameter_set(seed_params)
-        for parameter in neighbor_seed:
-            if parameter.name in previous_success:
-                parameter.value = float(
-                    np.clip(
-                        previous_success[parameter.name].value,
-                        parameter.min,
-                        parameter.max,
-                    )
-                )
-        attempt_params.append(neighbor_seed)
+        attempt_params.append(_warm_started_parameters(seed_params, previous_success))
 
     attempt_params.append(_clone_parameter_set(seed_params))
     for variant_map in _initial_param_variants({run_number: base_params}, template):
@@ -7041,6 +7044,8 @@ def _warm_start_parameter_sets(
         base_params = _clone_parameter_set(base_by_run[run_number])
         result = assessment.fit_results_by_run.get(run_number)
         for parameter in base_params:
+            if parameter.is_constrained:
+                continue
             if parameter.name in target_global_names:
                 parameter.value = shared_values[parameter.name]
             elif parameter.name in target_local_names:
@@ -7063,7 +7068,10 @@ def _warm_start_parameter_sets(
         seeded[run_number] = base_params
 
     newly_localized = tuple(
-        name for name in target_local_names if name not in assessment.local_param_names
+        name
+        for name in target_local_names
+        if name not in assessment.local_param_names
+        and any(not parameters[name].is_constrained for parameters in seeded.values())
     )
     if not newly_localized or fit_engine is None or template is None:
         if cache is not None:
@@ -7076,11 +7084,12 @@ def _warm_start_parameter_sets(
         f"[{', '.join(newly_localized)}] run-by-run.",
     )
     success_count = 0
+    prefit_by_run = _parameter_sets_for_stage(seeded, active_names=set(newly_localized))
     for dataset in datasets:
         run_number = int(dataset.run_number)
-        prefit_params = _clone_parameter_set(seeded[run_number])
-        for parameter in prefit_params:
-            parameter.fixed = parameter.name not in newly_localized
+        prefit_params = prefit_by_run[run_number]
+        if not prefit_params.free_parameters:
+            continue
 
         try:
             result = fit_engine.fit(
@@ -8897,7 +8906,7 @@ def _collapse_warm_start_parameter_sets(
         conditional = collapse.conditional_locals_by_run[run_number]
         for parameter in parameters:
             value = collapse.shared_values.get(parameter.name, conditional.get(parameter.name))
-            if value is None:
+            if value is None or parameter.is_constrained:
                 continue
             parameter.value = float(np.clip(value, parameter.min, parameter.max))
         seeded[run_number] = parameters
