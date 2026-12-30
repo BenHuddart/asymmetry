@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fit the precession field of `OscillatoryField` in both fit wizards. It was held at the run's recorded field, or in the
   Global Fit Wizard at the value entered in the fit tab. Saved wizard results are marked historical.
+- Start each `Oscillatory`, `Bessel` and `OscillatoryField` term of the current model on its own detected line in both
+  fit wizards. Two terms could settle on one line, and the Global Fit Wizard could start every run at the fit tab's
+  default frequency. Saved wizard results are marked historical.
 - Count only fitted parameters when the Global Fit Wizard ranks series fits. A field held at its recorded value was
   counted as fitted, which could change the recommended model, sharing pattern or phase boundaries. Saved rankings
   keep their original count and are marked historical.

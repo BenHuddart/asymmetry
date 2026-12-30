@@ -137,6 +137,7 @@ from asymmetry.core.fitting.result_payload import (
     _serialize_fit_result,
     _serialize_parameter_set,
 )
+from asymmetry.core.fitting.series_runs import longest_ordered_run_cluster, run_label_span
 from asymmetry.core.fitting.series_start_values import (
     configured_single_fit_parameter_set,
     declared_fixed_names,
@@ -3495,6 +3496,8 @@ def _build_global_fit_wizard_recommendation_staged(
                 initial_assessments=initial_assessments,
                 template_contexts=template_contexts,
                 fingerprints_by_run=fingerprints_by_run,
+                recommendations_by_run=available_single_fit_recommendations,
+                user_frequencies_mhz=user_frequencies_mhz or (),
                 current_parameter_types=current_parameter_types,
                 current_values=current_values,
                 parameter_bounds=parameter_bounds,
@@ -4560,6 +4563,8 @@ def _maybe_expand_oscillatory_shortlist(
     initial_assessments: dict[str, GlobalCandidateAssessment],
     template_contexts: dict[str, tuple[dict[int, ParameterSet], tuple[str, ...]]],
     fingerprints_by_run: dict[int, SpectrumFingerprint],
+    recommendations_by_run: Mapping[int, FitWizardRecommendation],
+    user_frequencies_mhz: Sequence[float],
     current_parameter_types: dict[str, str],
     current_values: dict[str, float],
     parameter_bounds: dict[str, tuple[float, float]],
@@ -4587,8 +4592,8 @@ def _maybe_expand_oscillatory_shortlist(
         )
         if rescue_templates:
             templates.extend(rescue_templates)
-            cluster_runs = _longest_ordered_run_cluster(datasets, supporting_runs)
-            cluster_label = _run_label_span(datasets, cluster_runs or supporting_runs)
+            cluster_runs = longest_ordered_run_cluster(datasets, supporting_runs)
+            cluster_label = run_label_span(datasets, cluster_runs or supporting_runs)
             _progress_log(
                 progress_callback,
                 "Residual-guided oscillatory rescue triggered from "
@@ -4603,6 +4608,8 @@ def _maybe_expand_oscillatory_shortlist(
                 current_values=current_values,
                 parameter_bounds=parameter_bounds,
                 fixed_param_names=declared_fixed_names(template, current_parameter_types),
+                recommendations_by_run=recommendations_by_run,
+                user_frequencies_mhz=user_frequencies_mhz,
             )
             fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
             template_contexts[template.key] = (base_by_run, fixed_param_names)
@@ -4636,8 +4643,8 @@ def _maybe_expand_oscillatory_shortlist(
             template.key for template in templates if template.category == "Oscillatory"
         )
     else:
-        cluster_runs = _longest_ordered_run_cluster(datasets, supporting_runs)
-        cluster_label = _run_label_span(datasets, cluster_runs or supporting_runs)
+        cluster_runs = longest_ordered_run_cluster(datasets, supporting_runs)
+        cluster_label = run_label_span(datasets, cluster_runs or supporting_runs)
         _progress_log(
             progress_callback,
             "Residual-guided oscillatory rescue promoting existing oscillatory "
@@ -4750,7 +4757,7 @@ def _supported_oscillatory_run_numbers(
         int(np.ceil(minimum_runs * 0.6)),
     )
     minimum_fingerprint_runs = max(2, minimum_runs // 2)
-    longest_cluster = _longest_ordered_run_cluster(datasets, tuple(supported_runs))
+    longest_cluster = longest_ordered_run_cluster(datasets, tuple(supported_runs))
 
     if len(supported_runs) < minimum_runs:
         return ()
@@ -4761,43 +4768,6 @@ def _supported_oscillatory_run_numbers(
     if float(np.median(residual_fft_snrs)) < _OSCILLATORY_RESCUE_MEDIAN_FFT_SNR:
         return ()
     return tuple(supported_runs)
-
-
-def _longest_ordered_run_cluster(
-    datasets: list[MuonDataset],
-    run_numbers: tuple[int, ...],
-) -> tuple[int, ...]:
-    if not run_numbers:
-        return ()
-
-    run_number_set = set(run_numbers)
-    best_cluster: list[int] = []
-    current_cluster: list[int] = []
-    for dataset in datasets:
-        run_number = int(dataset.run_number)
-        if run_number in run_number_set:
-            current_cluster.append(run_number)
-            continue
-        if len(current_cluster) > len(best_cluster):
-            best_cluster = current_cluster.copy()
-        current_cluster.clear()
-    if len(current_cluster) > len(best_cluster):
-        best_cluster = current_cluster.copy()
-    return tuple(best_cluster)
-
-
-def _run_label_span(
-    datasets: list[MuonDataset],
-    run_numbers: tuple[int, ...],
-) -> str:
-    if not run_numbers:
-        return "the series"
-    label_by_run = {int(dataset.run_number): dataset.run_label for dataset in datasets}
-    start_label = label_by_run.get(run_numbers[0], str(run_numbers[0]))
-    end_label = label_by_run.get(run_numbers[-1], str(run_numbers[-1]))
-    if start_label == end_label:
-        return start_label
-    return f"{start_label}-{end_label}"
 
 
 def _template_anchor_keys(templates: tuple[CandidateTemplate, ...]) -> tuple[str, ...]:
