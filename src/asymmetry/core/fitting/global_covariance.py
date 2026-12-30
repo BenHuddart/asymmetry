@@ -265,7 +265,9 @@ def _observed_covariance_at_step(problem, values, cancel_guard, step_scale):
                 varying = dict(zip(columns, member_values))
                 arguments = dict(fixed)
                 arguments.update({name: varying[column] for name, column in mapping.items()})
-                return np.asarray(block.model_fn(record.time, **arguments), dtype=float)
+                return record.expected(
+                    np.asarray(block.model_fn(record.time, **arguments), dtype=float)
+                )
 
             information = _member_information(
                 evaluate,

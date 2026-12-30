@@ -34,6 +34,7 @@ def fit_input_attribution(
         else (
             observations.time,
             observations.counts,
+            *(() if observations.live_fraction is None else (observations.live_fraction,)),
         )
     )
     spectral = (

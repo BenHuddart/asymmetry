@@ -177,21 +177,29 @@ def test_nonlinear_observed_curvature_retains_residual_second_derivative(strateg
         )
 
 
+@pytest.mark.parametrize("deadtime", [False, True])
 @pytest.mark.parametrize("strategy", ["joint", "profiled"])
-def test_poisson_observed_likelihood_curvature(strategy):
+def test_poisson_observed_likelihood_curvature(strategy, deadtime):
     from asymmetry.core.fitting.likelihood import CountSource, PoissonCounts
 
     x = np.linspace(-1, 1, 31)
     rng = np.random.default_rng(424)
     datasets, observations, seeds = [], {}, {}
     for run in (1, 2, 3):
-        counts = rng.poisson((10 + run) * np.exp(0.4 * x)).astype(float)
+        live = 1 / (1 + 0.1 * run * np.exp(0.4 * x)) if deadtime else np.ones_like(x)
+        counts = rng.poisson(live * (10 + run) * np.exp(0.4 * x)).astype(float)
         datasets.append(
             MuonDataset(
                 time=x, asymmetry=counts, error=np.ones(len(x)), metadata={"run_number": run}
             )
         )
-        observations[run] = PoissonCounts(x, counts, CountSource.RAW, run_number=run)
+        observations[run] = PoissonCounts(
+            x,
+            counts,
+            CountSource.RAW,
+            run_number=run,
+            live_fraction=live if deadtime else None,
+        )
         seeds[run] = ParameterSet([Parameter("a", 0.4), Parameter("b", 10 + run, min=0.1)])
 
     def model(t, **p):
@@ -204,8 +212,10 @@ def test_poisson_observed_likelihood_curvature(strategy):
     for run, result in results.items():
         assert result.success
         a, b = (result.parameters[name].value for name in ("a", "b"))
-        mu = model(x, a=a, b=b)
+        mu = observations[run].expected(model(x, a=a, b=b))
         n = observations[run].counts
+        # The optimum satisfies ∂D/∂b = 0, so its fitted and recorded totals agree.
+        assert np.sum(mu) == pytest.approx(np.sum(n), rel=1e-3)
         # Analytic Hessian of Σ(μ−n log μ), including the b coordinate's curvature.
         member = np.array(
             [[np.sum(mu * x * x), np.sum(mu * x) / b], [np.sum(mu * x) / b, np.sum(n) / b**2]]

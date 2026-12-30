@@ -254,9 +254,9 @@ Composite models must satisfy
 (each physics component amplitude fixed to ``1.0`` and physics backgrounds fixed
 to ``0.0``, rather than enforcing overall normalisation on additive sums), with
 per-group ``amplitude`` seeded as a dimensionless scale factor on :math:`P(t)`
-(the initial asymmetry fraction when :math:`P(0) = 1`). Poisson inputs
-reject applied deadtime correction; use the raw-count DT₀ model or Gaussian
-weighting as described in :doc:`count_domain_fitting`. Invalid Gaussian errors
+(the initial asymmetry fraction when :math:`P(0) = 1`). Poisson fits
+carry an applied deadtime table in the expected raw counts, as described in
+:ref:`count-fit-live-fraction`. Invalid Gaussian errors
 use the shared :doc:`fitting` input requirements. Result cards and completion
 logs name **Poisson deviance/ν** or **χ²/ν** from the recorded objective. Sparse
 Poisson fits retain their statistic without a χ² quality verdict; see
@@ -362,11 +362,6 @@ Current limitations
 * The grouped plot shows group traces, not detector-by-detector traces.
 * Detector phase tables and detector quadrature workflows are out of scope.
 * The count-domain lifetime term is fixed to the physical muon lifetime.
-* Grouped Poisson fits do not automatically incorporate the grouping's detector
-  deadtime table into raw-count predictions. Use Gaussian weighting for
-  deadtime-corrected observations. The scalar DT₀ model is a separate option,
-  not an automatic replacement for a heterogeneous table; see
-  :ref:`count-fit-deadtime-table-limit`.
 
 Practical notes
 ---------------
@@ -383,7 +378,7 @@ Compared with other programs
 
 WiMDA 1.326 **All Grps**, Mantid 6.16.1 multidomain fitting, and musrfit 1.12.1
 histogram fits provide ways to share physics while retaining group- or
-detector-specific parameters. This general fitting capability is distinct from
-automatically applying a detector deadtime table in the expected raw counts.
+detector-specific parameters. The programs differ in whether a detector deadtime
+table changes the data or the expected raw counts.
 The examined routes and their objective differences are described in
 :ref:`comparison-count-deadtime-models`.

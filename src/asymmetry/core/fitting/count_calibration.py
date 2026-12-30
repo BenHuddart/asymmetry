@@ -12,7 +12,7 @@ from asymmetry.core.transform.deadtime import DeadtimeCalibration
 
 def record_count_deadtime_calibration(result, dataset, groups):
     """Keep a successful fit usable when coefficient availability prevents promotion."""
-    result.correction_metadata = correction_metadata(groups[0].metadata)
+    result.correction_metadata = correction_metadata(groups[0].fit_metadata(result.objective))
     for message in dict.fromkeys(
         w for group in groups for w in correction_warnings(group.metadata)
     ):

@@ -1002,40 +1002,82 @@ The formulas and limitations are in :doc:`/reference/data_reduction/deadtime`.
 Detector deadtime in count fitting
 ----------------------------------
 
-Asymmetry does not automatically fold the grouping's detector deadtime table
-into predictions for raw-count Poisson fitting. Applied deadtime-corrected
-observations use Gaussian weighting with retained counting variance. The
-scalar DT₀ response has its own detector-share and statistical assumptions;
-it does not automatically replace a heterogeneous detector table. See
-:ref:`count-fit-deadtime-table-limit` and
-:doc:`/reference/grouped_time_domain_fitting`.
+Asymmetry's Poisson count fits keep the raw counts and multiply the model by the
+fraction of events recorded, computed from the grouping's deadtime table. Its
+Gaussian fits use corrected counts with retained counting variance. See
+:ref:`count-fit-live-fraction` for the method and its limits. The other three
+programs correct the counts before fitting:
 
-WiMDA 1.326 **Analyse** offers weighted count fitting and empirical **Simple**
-count-loss modelling with a scalar DT₀. **All Grps** retains separate group
-normalisations, backgrounds, amplitudes, and phases. These controls do not
-establish automatic heterogeneous-table Poisson forward modelling. The
-`WiMDA overview and manual <https://shadow.nd.rl.ac.uk/wimda/>`__ provide
-workflow context.
+.. list-table::
+   :header-rows: 1
+   :widths: 24 25 25 26
 
-Mantid 6.16.1 muon preprocessing applies ``ApplyDeadTimeCorr`` to observations
-and preserves supplied errors. Its generic ``Fit`` supports a Poisson cost;
-an explicitly supplied custom function can evaluate detector-wise responses
-before summing predicted counts. This is distinct from automatically consuming
-a muon deadtime table. General simultaneous spectra and shared parameters are
-supported by `MultiDomainFunction
-<https://docs.mantidproject.org/v6.16.1/fitting/fitfunctions/MultiDomainFunction.html>`__;
-see also `ApplyDeadTimeCorr
-<https://docs.mantidproject.org/v6.16.1/algorithms/ApplyDeadTimeCorr-v1.html>`__
+   * - Behaviour in the tested version
+     - WiMDA 1.326
+     - musrfit 1.12.1
+     - Mantid 6.16.1
+   * - Applying the table
+     - **Deadtime Correction**, before fitting
+     - ``deadtime-cor file``, before fitting
+     - ``ApplyDeadTimeCorr``, before fitting
+   * - Likelihood fit
+     - None found
+     - ``MAX_LIKELIHOOD`` on corrected counts
+     - ``Fit`` with ``Poisson`` on corrected counts
+   * - Bunching or packing
+     - Correct, then sum
+     - Correct, then sum
+     - Correct, then sum
+   * - Negative coefficients
+     - Same formula
+     - Same formula
+     - Same formula
+   * - Error of a corrected count
+     - √(raw counts)
+     - √(corrected counts)
+     - Supplied error retained
+   * - Sum of runs with different good frames
+     - Adds counts and frames, then corrects once
+     - ``ADDRUN`` corrects each run using the first run's frames
+     - ``Plus`` adds frames, so the order of ``Plus`` and correction matters
+
+The table reports executed checks on synthetic counts: eight detectors with
+coefficients from 10 to 50 ns (−30 to 50 ns for the negative case), 1024 bins of
+16 ns, packing one and four, and runs of 20000 and 5000 good frames. Exported
+counts matched the stated operation to :math:`5\times10^{-6}` relative, the text
+export precision, for WiMDA and musrfit, and to :math:`2\times10^{-12}` for Mantid.
+
+The manuals describe the correction and the likelihood options separately:
+
+* **musrfit** (online manual, edition V1.13.0) documents ``deadtime-cor`` as a
+  correction of the data and ``MAX_LIKELIHOOD`` for low-statistics data.
+* **Mantid** documents the correction formula in ``ApplyDeadTimeCorr``, the deviance
+  in its `Poisson cost function
+  <https://docs.mantidproject.org/v6.16.1/fitting/fitcostfunctions/Poisson.html>`__,
+  and that ``Fit`` replaces zero errors with one.
+* **WiMDA** (manual version 1.2) documents the correction and its calibration. Its
+  **Analyse** window also offers a scalar DT₀ count-loss model.
+
+None of them documents combining a likelihood fit with the correction, a live
+fraction, the errors of corrected counts, or which bins to omit because of deadtime.
+
+On the same synthetic counts, Asymmetry was compared with 120 musrfit type-0
+fits: ten data sets at each of 2%, 7%, and 21% peak loss, with correction off and
+on, by chi-square and ``MAX_LIKELIHOOD``. With correction off, every fitted value
+agreed within 0.04 of a standard error. With correction on, Asymmetry's
+live-fraction fit and musrfit's likelihood fit of corrected counts differed by at
+most 0.8%, 1.7%, and 3.7% of a standard error (rms) at the three losses. Quoted
+likelihood errors differ for two reasons: musrfit's are :math:`1/\sqrt{2}` of the
+unit-deviance errors in every case, and treating corrected counts as Poisson makes
+errors up to 3% smaller at 21% loss. In a constant-rate check of Mantid's ``Poisson``
+cost at mean counts of 4, 100, and 10000, the reported error was one over the square
+root of the number of bins each time. This applies to the tested version and minimisers.
+
+See the `WiMDA overview and manual <https://shadow.nd.rl.ac.uk/wimda/>`__, the
+`musrfit manual <https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__,
+`ApplyDeadTimeCorr
+<https://docs.mantidproject.org/v6.16.1/algorithms/ApplyDeadTimeCorr-v1.html>`__,
 and `Fit <https://docs.mantidproject.org/v6.16.1/algorithms/Fit-v1.html>`__.
-
-musrfit 1.12.1 (``708f777b``, ROOT 6.40.04) type-0 histogram fitting with
-``deadtime-cor file`` corrects detector observations before grouping and packing.
-Both chi-square and ``MAX_LIKELIHOOD`` then use the prepared observations;
-the latter does not automatically return to raw counts and apply the table
-to predictions. Multiple histogram/RUN blocks and parameter maps support
-general shared-parameter fitting, including detector-dependent phases. See
-the `musrfit manual
-<https://lmu.pages.psi.ch/musrfit-docu/user-manual.html>`__.
 
 These comparisons concern the named operations, not every user function or
 plugin. General joint fitting and custom response functions do not establish

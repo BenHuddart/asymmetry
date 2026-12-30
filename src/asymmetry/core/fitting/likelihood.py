@@ -105,6 +105,14 @@ class GaussianObservations:
             and self.spectral_weighting.policy is SpectralWeightPolicy.UNIT
         )
 
+    @property
+    def observed(self) -> NDArray[np.float64]:
+        return self.values
+
+    def expected(self, model):
+        """Gaussian values are fitted on the scale they are stated on."""
+        return model
+
     def insufficient_bins_message(self, n_free: int) -> str | None:
         if self.spectral_weighting is not None:
             return self.spectral_weighting.insufficient_bins_message(len(self.time), n_free)
@@ -244,7 +252,16 @@ def dataset_observations(dataset, t_min=None, t_max=None, *, support_start=None)
 
 @dataclass(frozen=True)
 class PoissonCounts:
-    """Owned read-only integer counts from an uncorrected acquisition."""
+    """Owned read-only raw integer counts, with any deadtime table as a live fraction.
+
+    With ``live_fraction`` ℓ the expected raw counts are μ = ℓ·m for a model m of
+    the deadtime-corrected counts. Putting the loss factor in a Poisson model
+    follows Yu & Fessler, Phys. Med. Biol. 45, 2043–2056 (2000),
+    doi:10.1088/0031-9155/45/7/324. Estimating it from the recorded counts follows
+    Kirchhoff et al., Appl. Opt. 64, 4568–4581 (2025), doi:10.1364/AO.543305. ℓ is
+    held fixed, so the objective is approximate and its errors omit the
+    uncertainty of ℓ and of the table.
+    """
 
     time: NDArray[np.float64]
     counts: NDArray[np.float64]
@@ -252,15 +269,19 @@ class PoissonCounts:
     run_number: int | str | None = None
     t_min: InitVar[float | None] = None
     t_max: InitVar[float | None] = None
+    live_fraction: NDArray[np.float64] | None = None
 
     def __post_init__(self, t_min, t_max):
         source = CountSource(self.source)
         if source is not CountSource.RAW:
             raise FitInputError(
                 f"Poisson likelihood needs raw counts; these counts were {source.value}. "
-                "Use the DT₀ count-domain model or the Gaussian cost."
+                "Use the Gaussian cost."
             )
-        time, counts = _observation_arrays(self.time, self.counts, t_min=t_min, t_max=t_max)
+        supplied = () if self.live_fraction is None else (self.live_fraction,)
+        time, counts, *fraction = _observation_arrays(
+            self.time, self.counts, *supplied, t_min=t_min, t_max=t_max
+        )
         invalid = (
             ~np.isfinite(time) | ~np.isfinite(counts) | (counts < 0) | (counts != np.floor(counts))
         )
@@ -271,12 +292,29 @@ class PoissonCounts:
                 f"{label}: Poisson fits need finite times and finite non-negative integer counts; "
                 f"count {counts[point]:g}"
             )
+        for live in fraction:
+            if not np.all(np.isfinite(live) & (live > 0)):
+                raise FitInputError("a live fraction must be finite and positive in every bin")
+            object.__setattr__(self, "live_fraction", live)
         object.__setattr__(self, "time", time)
         object.__setattr__(self, "counts", counts)
         object.__setattr__(self, "source", source)
 
     def __reduce__(self):
-        return type(self), (self.time, self.counts, self.source, self.run_number)
+        window = (None, None)
+        return type(self), (
+            *(self.time, self.counts, self.source, self.run_number),
+            *window,
+            self.live_fraction,
+        )
+
+    @property
+    def observed(self) -> NDArray[np.float64]:
+        return self.counts
+
+    def expected(self, model):
+        """Expected raw counts for a model of the deadtime-corrected counts."""
+        return model if self.live_fraction is None else self.live_fraction * model
 
     def invalid_model_reason(self, model: NDArray[np.float64]) -> str | None:
         points = np.flatnonzero(poisson_invalid_expected_counts(self.counts, model))

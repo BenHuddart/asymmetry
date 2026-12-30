@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Allow Poisson count fits with a deadtime table applied. The fit keeps the raw counts and scales the
+  model by the fraction of events recorded, which avoids the background bias of Gaussian fits at low counts.
 - Stop plots logging `findfont: Font family 'Noto Sans Mono' not found.` on computers without that font.
 - Prevent a possible desktop crash when a finished background task held the last reference to its window.
 - Prevent a possible desktop crash during background fits by releasing discarded interface objects only on the main thread.

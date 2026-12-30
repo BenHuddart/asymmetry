@@ -44,7 +44,8 @@ class FitResult:
     uncertainties: dict[str, float] = field(default_factory=dict)
     covariance: NDArray[np.float64] | None = None
     covariance_parameters: list[str] = field(default_factory=list)
-    #: ``data − model`` over the fitted window, on the **data's** asymmetry scale.
+    #: ``data − model`` over the fitted window, on the fitted data's own scale:
+    #: asymmetry units, corrected counts (Gaussian), or raw counts (Poisson).
     residuals: NDArray[np.float64] | None = None
     residual_time: NDArray[np.float64] | None = None
     residual_sigma: NDArray[np.float64] | None = None

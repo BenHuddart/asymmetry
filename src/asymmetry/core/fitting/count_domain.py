@@ -17,6 +17,7 @@ from numpy.typing import NDArray
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.count_calibration import record_count_deadtime_calibration
 from asymmetry.core.fitting.count_inputs import count_model_frame_norm as _deadtime_frame_norm
+from asymmetry.core.fitting.count_inputs import reject_second_deadtime
 from asymmetry.core.fitting.count_response import (
     double_pulse_fb_model,
     double_pulse_single_model,
@@ -330,8 +331,9 @@ def fit_single_histogram(
         Orientation sign: ``"forward"`` / ``"selected"`` (``+1``) or
         ``"backward"`` (``-1``).
     cost : str, optional
-        ``"poisson"`` (Cash deviance on raw integer counts) or ``"gaussian"``
-        (χ² using retained count errors).
+        ``"poisson"`` (Cash deviance on raw integer counts, with any applied
+        deadtime table as a fixed live fraction) or ``"gaussian"`` (χ² of the
+        corrected counts using retained count errors).
     t_min, t_max : float or None, optional
         Optional inclusive fit time bounds in μs.
     exclude : tuple of (float, float) or None, optional
@@ -345,7 +347,8 @@ def fit_single_histogram(
     -------
     FitResult
         Count-domain fit result with fitted parameters, uncertainties,
-        residuals (in counts/bin, shape ``(N,)``), and fit statistic.
+        residuals (counts/bin, shape ``(N,)``: raw for Poisson, corrected for
+        Gaussian), and fit statistic.
     """
     _validate_cost(cost)
     _guard_model_param_collisions(model_fn)
@@ -356,6 +359,7 @@ def fit_single_histogram(
         dataset, group_id, t_min=t_min, t_max=t_max, lifetime_corrected=False, exclude=exclude
     )
     observations = group_observations(group, Objective(cost))
+    reject_second_deadtime(params, [group], Objective(cost))
     time = observations.time
 
     tau = float(MUON_LIFETIME_US)
@@ -405,8 +409,10 @@ def fit_single_histogram(
             # raw count = exp(-t/tau) * [lifetime-corrected model]; the cached
             # decay avoids re-exponentiating the invariant time axis each call.
             model = decay * np.asarray(corrected_model(t_eval, **kw), dtype=float)
-        return _apply_deadtime(
-            model, dt0, frame_norm=frame_norm, detector_counts=group.detector_counts
+        return observations.expected(
+            _apply_deadtime(
+                model, dt0, frame_norm=frame_norm, detector_counts=group.detector_counts
+            )
         )
 
     def total_cost(*args) -> float:
@@ -549,6 +555,7 @@ def _fit_fb_count_groups(
     counts_b = np.asarray(g_bwd.counts, dtype=float)
     observations_f = group_observations(g_fwd, Objective(cost))
     observations_b = group_observations(g_bwd, Objective(cost))
+    reject_second_deadtime(params, groups, Objective(cost))
     time_f, time_b = observations_f.time, observations_b.time
 
     # Seed N0 from the data unless the caller supplied a usable value. The count
@@ -595,7 +602,10 @@ def _fit_fb_count_groups(
     shared_keys = [n for n in free_names if n not in _per_eval]
     shared_fixed = {k: v for k, v in fixed_kw.items() if k not in _per_eval}  # hoisted
 
-    def _eval(args, time, base_decay, counts_key, sign, frame_norm, group) -> NDArray[np.float64]:
+    def _eval(
+        args, observed, base_decay, counts_key, sign, frame_norm, group
+    ) -> NDArray[np.float64]:
+        time = observed.time
         kw = {**fixed_kw, **dict(zip(free_names, args, strict=False))}
         for follower, main in followers.items():
             kw[follower] = kw[main]
@@ -626,15 +636,17 @@ def _fit_fb_count_groups(
             model = decay * np.asarray(
                 fb_corrected(t_eval, sign=sign, background=kw[counts_key], **shared), dtype=float
             )
-        return _apply_deadtime(
-            model, dt0, frame_norm=frame_norm, detector_counts=group.detector_counts
+        return observed.expected(
+            _apply_deadtime(
+                model, dt0, frame_norm=frame_norm, detector_counts=group.detector_counts
+            )
         )
 
     def predict_f(args):
-        return _eval(args, time_f, base_decay_f, "background", +1.0, frame_norm_f, g_fwd)
+        return _eval(args, observations_f, base_decay_f, "background", +1.0, frame_norm_f, g_fwd)
 
     def predict_b(args):
-        return _eval(args, time_b, base_decay_b, "background_b", -1.0, frame_norm_b, g_bwd)
+        return _eval(args, observations_b, base_decay_b, "background_b", -1.0, frame_norm_b, g_bwd)
 
     def total_cost(*args) -> float:
         return _cost_value(observations_f, predict_f(args), restore_invalid=True) + _cost_value(
@@ -651,7 +663,7 @@ def _fit_fb_count_groups(
     if isinstance(observations_f, PoissonCounts):
         observations = PoissonCounts(
             np.concatenate((time_f, time_b)),
-            np.concatenate((counts_f, counts_b)),
+            np.concatenate((observations_f.counts, observations_b.counts)),
             observations_f.source,
             observations_f.run_number,
         )
@@ -737,13 +749,18 @@ def _fit_fb_count_groups(
 
 
 def _corrected_overlay(group, fit_result: FitResult) -> tuple[NDArray, NDArray]:
-    """Recover ``(time, (counts - residuals) * exp(t / tau_mu))`` for display."""
+    """Recover the fitted curve on the displayed corrected-count scale.
+
+    A live-fraction fit leaves raw-count residuals n − ℓm, so m = (n − residual)/ℓ;
+    otherwise m = counts − residual. Both are then multiplied by exp(t/τ_μ).
+    """
     time = np.asarray(group.time, dtype=float)
-    counts = np.asarray(group.counts, dtype=float)
+    live = group.live_fraction(fit_result.objective)
+    counts = np.asarray(group.counts if live is None else group.raw_counts, dtype=float)
     residuals = np.asarray(fit_result.residuals, dtype=float)
     if residuals.shape != counts.shape:
         raise ValueError("Count-fit residuals do not match the rebuilt group trace")
-    model_raw = counts - residuals
+    model_raw = (counts - residuals) / (1.0 if live is None else live)
     return time, model_raw * np.exp(time / float(MUON_LIFETIME_US))
 
 

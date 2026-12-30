@@ -442,7 +442,7 @@ def fit_grouped_time_domain(
             raise ValueError(
                 f"Grouped time-domain arrays for {group.group_id!r} must share one shape"
             )
-        metadata = dict(group.metadata)
+        metadata = group.fit_metadata(objective)
         observations[internal_id] = group_observations(group, objective, t_min=t_min, t_max=t_max)
         metadata.update(
             {
@@ -1144,7 +1144,7 @@ def _fit_grouped_series_global(
                     f"Grouped-series arrays for run {run} group {group.group_id!r} "
                     "must share one shape"
                 )
-            metadata = dict(group.metadata)
+            metadata = group.fit_metadata(objective)
             observations[key] = group_observations(group, objective, t_min=t_min, t_max=t_max)
             metadata.update(
                 {
