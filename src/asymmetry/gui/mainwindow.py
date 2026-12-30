@@ -310,6 +310,7 @@ from asymmetry.gui.project_file_actions import project_file_actions
 from asymmetry.gui.recent_projects import recent_projects_broadcast
 from asymmetry.gui.scan.construction import ScanController
 from asymmetry.gui.scan.session import ScanSession
+from asymmetry.gui.scan.wiring import connect_scan
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.typography import status_font
@@ -1793,31 +1794,7 @@ class MainWindow(QMainWindow):
         self._fit_panel.batch_fit_range_changed.connect(self._on_batch_fit_range_changed)
         for _panel in (self._plot_panel, self._frequency_plot_panel):
             _panel.fit_range_guide_changed.connect(self._on_batch_fit_guide_changed)
-        self._alc_fit_panel.build_requested.connect(self._on_scan_requested)
-        self._alc_fit_panel.new_scan_requested.connect(partial(self._on_scan_requested, new=True))
-        self._integral_scan_panel.scan_chips.chip_clicked.connect(self._scan.activate)
-        self._integral_scan_panel.scan_chips.chip_context_menu_requested.connect(
-            self._scan.show_chip_menu
-        )
-        self._alc_scan_view.peak_renamed.connect(self._scan.peaks_renamed)
-        self._alc_fit_panel.fit_range_edit_committed.connect(self._on_fit_range_edit_committed)
-        self._fit_panel.members_changed.connect(self._scan_fits.stop)
-        self._data_browser.selection_changed.connect(self._scan_controller.selection_changed)
-        self._data_browser.selection_changed.connect(self._scan_fits.stop)
-        self._plot_panel.fit_range_changed.connect(self._scan_fits.stop)
-        self._alc_fit_panel._rf_difference_check.toggled.connect(self._scan_fits.stop)
-        self._alc_scan_view.fit_invalidated.connect(self._scan_fits.invalidate)
-        self._alc_scan_view.fit_controls.button.clicked.connect(self._scan_fits.stop)
-        self._alc_scan_view.options_changed.connect(self._scan.redraw)
-        self._alc_scan_view.baseline_fit_requested.connect(self._on_fit_baseline)
-        self._alc_scan_view.peaks_fit_requested.connect(self._on_fit_peaks)
-        self._alc_scan_view.rf_fit_requested.connect(self._on_fit_rf)
-        self._alc_scan_view.baseline_invalidated.connect(self._scan.invalidate_baseline)
-        self._alc_scan_view.point_toggled.connect(self._scan.toggle_point)
-        # Dragging the strip's window edges routes through the time plot panel,
-        # which stays the canonical fit-range owner; fit_range_changed then
-        # echoes back into the strip and the build panel's spinboxes.
-        self._integral_time_strip.window_edited.connect(self._plot_panel.set_fit_range)
+        connect_scan(self)
         if hasattr(self._fit_panel, "grouped_fit_completed"):
             self._fit_panel.grouped_fit_completed.connect(self._on_grouped_fit_completed)
         if hasattr(self._fit_panel, "preview_requested"):

@@ -291,6 +291,20 @@ class FloatLimitField(QLineEdit):
         self._validator.setRange(minimum, maximum, self._decimals)
 
 
+def padded_range(lo: float, hi: float, frac: float = 0.05) -> tuple[float, float]:
+    """Return ``(lo, hi)`` widened by *frac* of the span (both sides).
+
+    A degenerate range (``hi <= lo``, e.g. a single point or a manual
+    min==max) is expanded to a small window around the value so the axis is
+    valid and the point/line is visible rather than collapsed to a hairline.
+    """
+    if hi <= lo:
+        pad = max(abs(lo), 1.0) * frac  # unit-scale floor for lo≈0
+        return lo - pad, hi + pad
+    pad = (hi - lo) * frac
+    return lo - pad, hi + pad
+
+
 class AxisLimitControls(QWidget):
     """Builds and owns the standard X/Y axis-limit row (fields + Auto buttons).
 

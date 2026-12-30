@@ -51,7 +51,7 @@ from asymmetry.gui.styles.widgets import (
     info_html,
     make_provenance_label,
 )
-from asymmetry.gui.widgets.axis_limits import AxisLimitControls, AxisLimitPolicy
+from asymmetry.gui.widgets.axis_limits import AxisLimitControls, AxisLimitPolicy, padded_range
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.widgets.no_scroll_spin import NoScrollDoubleSpinBox
 from asymmetry.gui.widgets.panel_section import PanelSection
@@ -384,14 +384,14 @@ class ALCScanView(QWidget):
 
     def _on_x_limit_edited(self) -> None:
         lo, hi = sorted((self._x_min.value(), self._x_max.value()))
-        self._limits.set_manual("x", *(self._padded(lo, hi) if lo == hi else (lo, hi)))
+        self._limits.set_manual("x", *(padded_range(lo, hi) if lo == hi else (lo, hi)))
         with QSignalBlocker(self._auto_x_btn):
             self._auto_x_btn.setChecked(False)
         self._render_plot()
 
     def _on_y_limit_edited(self) -> None:
         lo, hi = sorted((self._y_min.value(), self._y_max.value()))
-        self._limits.set_manual("y", *(self._padded(lo, hi) if lo == hi else (lo, hi)))
+        self._limits.set_manual("y", *(padded_range(lo, hi) if lo == hi else (lo, hi)))
         with QSignalBlocker(self._auto_y_btn):
             self._auto_y_btn.setChecked(False)
         self._render_plot()
@@ -447,20 +447,6 @@ class ALCScanView(QWidget):
             return None
         return float(x.min()), float(x.max()), float(lo.min()), float(hi.max())
 
-    @staticmethod
-    def _padded(lo: float, hi: float, frac: float = 0.05) -> tuple[float, float]:
-        """Return ``(lo, hi)`` widened by *frac* of the span (both sides).
-
-        A degenerate range (``hi <= lo``, e.g. a single point or a manual
-        min==max) is expanded to a small window around the value so the axis is
-        valid and the point/line is visible rather than collapsed to a hairline.
-        """
-        if hi <= lo:
-            pad = max(abs(lo), 1.0) * frac  # unit-scale floor for lo≈0
-            return lo - pad, hi + pad
-        pad = (hi - lo) * frac
-        return lo - pad, hi + pad
-
     def _apply_axis_limits(self) -> None:
         """Resolve x/y through the policy, apply them, and sync the fields.
 
@@ -468,8 +454,8 @@ class ALCScanView(QWidget):
         the limits it writes back are the ones the canvas will show.
         """
         bounds = self._auto_data_bounds()
-        x_range = None if bounds is None else self._padded(bounds[0], bounds[1])
-        y_range = None if bounds is None else self._padded(bounds[2], bounds[3])
+        x_range = None if bounds is None else padded_range(bounds[0], bounds[1])
+        y_range = None if bounds is None else padded_range(bounds[2], bounds[3])
         limits = self._limits.resolve({"x": x_range, "y": y_range})
         if "x" in limits:
             self._ax.set_xlim(*limits["x"])

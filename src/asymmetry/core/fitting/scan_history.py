@@ -85,6 +85,24 @@ def _captured_covariance(covariance, expected):
 
 
 @dataclass(frozen=True)
+class ScanPeakEstimate:
+    """One fitted resonance as ``(value, standard error)`` pairs, in scan units."""
+
+    component: str
+    centre: tuple[float, float]
+    #: The model's own width: Lorentzian HWHM or Gaussian standard deviation.
+    width: tuple[float, float]
+    amplitude: tuple[float, float]
+    fwhm_factor: float
+
+    @property
+    def fwhm(self) -> tuple[float, float]:
+        """Full width at half maximum, comparable between line shapes."""
+        value, error = self.width
+        return self.fwhm_factor * value, self.fwhm_factor * error
+
+
+@dataclass(frozen=True)
 class ScanFitRecord:
     """One completed solve and its sampled prediction on captured display support.
 
@@ -135,6 +153,28 @@ class ScanFitRecord:
             data["covariance"] = (names, matrix)
         data["params_at_bound"] = tuple(data["params_at_bound"])
         return ParameterModelFitResult(**data)
+
+    def peak_estimates(self) -> list[ScanPeakEstimate]:
+        """Fitted peaks in model order, with baseline-propagated standard errors."""
+        if self.kind != "peaks":
+            raise ValueError("Peak estimates require a captured peak execution.")
+        model = ParameterCompositeModel.from_dict(self.model)
+        parameters = self.fit_result().parameters
+        names, covariance = self.covariance
+        errors = dict(zip(names, np.sqrt(np.diag(covariance)), strict=True))
+        estimates = []
+        for i, component in enumerate(model.components):
+            f, b0, bwid = (model.component_param_name(i, key) for key in ("f", "B0", "Bwid"))
+            estimates.append(
+                ScanPeakEstimate(
+                    component=model.component_names[i],
+                    centre=(parameters[b0].value, errors[b0]),
+                    width=(abs(parameters[bwid].value), errors[bwid]),
+                    amplitude=(parameters[f].value, errors[f]),
+                    fwhm_factor=component.fwhm_factor,
+                )
+            )
+        return estimates
 
     def baseline_result(self) -> ScanBaselineResult:
         """Restore the baseline dependency for an explicitly requested peak fit."""
