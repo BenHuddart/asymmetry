@@ -1,5 +1,7 @@
 """The active scan's points and exclusions, from build through save and reopen."""
 
+import json
+
 import numpy as np
 import pytest
 
@@ -26,7 +28,7 @@ def test_reopened_scan_has_exactly_the_built_points(mainwindow: MainWindow, monk
     )
     mainwindow._on_scan_requested()
     built = mainwindow._scan
-    saved = FitSeries.from_dict(built.series.to_dict())
+    saved = FitSeries.from_dict(json.loads(json.dumps(built.series.to_dict())))
 
     reopened = MainWindow()
     reopened._project_model.add_batch(saved)

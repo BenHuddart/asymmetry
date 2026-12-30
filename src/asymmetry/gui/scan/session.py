@@ -83,7 +83,7 @@ class ScanSession(QObject):
             points.append(
                 {
                     "run": int(run),
-                    "correction_outcomes": summary.get("correction_outcomes", {}),
+                    "correction_outcomes": summary.get("correction_outcomes") or {},
                     "observation": summary.get("observation"),
                     "scan_index": summary.get("scan_index"),
                     "effective_recipe": recipe["input"] if recipe is not None else None,

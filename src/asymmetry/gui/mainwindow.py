@@ -10575,7 +10575,6 @@ class MainWindow(QMainWindow):
         self._refresh_trend_panel(select_batch_id=trend.batch_id)
         self._mark_dirty()
 
-    #: Display quantity name for the integral-asymmetry scan (percent units).
     def _on_scan_requested(self) -> None:
         self._scan_fits.invalidate()
         self._scan_controller.build()
