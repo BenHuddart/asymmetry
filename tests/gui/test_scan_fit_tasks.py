@@ -147,7 +147,7 @@ def test_internal_solve_heartbeat_cancel_stale_recovery(kind, action, qapp, monk
         elif action == "rebuild" and kind == "peaks":
             peaks = view.analysis_state()["peaks"]
             assert len(peaks) == 1
-            assert peaks == old_job.settings["peaks"]
+            assert [peak[:4] for peak in peaks] == old_job.settings["peaks"]
             window._on_fit_baseline()
             wait_for_fit(window)
         # Late obsolete progress and every terminal type cannot touch a completed replacement.

@@ -258,7 +258,7 @@ class ScanFitController(QObject):
             return
         scan = window._scan.display_scan(view.x_key())
         if scan is None:
-            window._alc_notify(title, window._alc_too_few_points_message())
+            window._alc_notify(title, window._scan.too_few_points_message())
             return
         settings = deepcopy(fit_settings(view, kind))
         baseline, baseline_index, initial = None, None, None

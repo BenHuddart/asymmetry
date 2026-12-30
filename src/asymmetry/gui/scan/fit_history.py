@@ -1,5 +1,7 @@
 """Present captured scan executions without calling scientific optimizers."""
 
+from html import escape
+
 import numpy as np
 
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
@@ -12,8 +14,9 @@ MISSING_RESULT = (
 
 
 def fit_settings(view, kind):
-    """Select the controls that determine this fit's applicability."""
+    """Select the controls that determine this fit's applicability; peak names do not."""
     state = view.analysis_state()
+    state["peaks"] = [peak[:4] for peak in state["peaks"]]
     keys = ["x_key", "derivative"]
     keys += {
         "baseline": ["regions", "baseline_model"],
@@ -66,7 +69,7 @@ def present_fit(window, record):
             label = {"GaussianLCR": "Gaussian", "LorentzianLCR": "Lorentzian"}[component]
             results.append(values)
             lines.append(
-                f"Peak {i + 1} ({label}): B₀ = {values['B0']:.4g} ± {errors['B0']:.2g} G, "
+                f"{escape(view._peaks_table.peak_name(i))} ({label}): B₀ = {values['B0']:.4g} ± {errors['B0']:.2g} G, "
                 f"FWHM = {factor * values['Bwid']:.4g} ± {factor * errors['Bwid']:.2g} G, "
                 f"amp = {values['f']:.3g} ± {errors['f']:.2g} %"
             )

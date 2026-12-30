@@ -729,19 +729,21 @@ __all__ = [
 ]
 
 
-def make_alc_field_scan(seed: int = 111) -> list[MuonDataset]:
+def make_alc_field_scan(
+    seed: int = 111, *, first_run: int = 6001, temperature_k: float = 300.0, b0_g: float = 3100.0
+) -> list[MuonDataset]:
     """Synthetic longitudinal-field scan with an avoided-level-crossing resonance.
 
     31 field-stepped runs from 2000 to 5000 G. Each run carries a
     non-oscillating (longitudinal-field) asymmetry sitting at a baseline level
-    with a Gaussian dip near B0 = 3100 G, so that integrating each run over the
+    with a Gaussian dip at *b0_g*, so that integrating each run over the
     time window and plotting the result against field traces out the ALC
     resonance: a flat baseline with a dip at the level crossing.
     """
     rng = np.random.default_rng(seed)
     fields_g = np.linspace(2000.0, 5000.0, 31)
     baseline = 0.22
-    b0_g, width_g, depth = 3100.0, 260.0, 0.10
+    width_g, depth = 260.0, 0.10
     lam = 0.03
     bin_width_us = 0.016
     n_bins = 2000
@@ -757,10 +759,10 @@ def make_alc_field_scan(seed: int = 111) -> list[MuonDataset]:
             {"label": "Backward", "asymmetry": -env, "n0": 1.0e6},
         ]
         run, time_axis, raw_asym, raw_err = _build_run_with_detector_asymmetries(
-            run_number=6001 + index,
+            run_number=first_run + index,
             detector_asymmetries=detectors,
             title=f"ALC LF scan {field_g:.0f} G",
-            temperature_k=300.0,
+            temperature_k=temperature_k,
             field_g=float(field_g),
             bin_width_us=bin_width_us,
             n_bins=n_bins,
@@ -775,7 +777,7 @@ def make_alc_field_scan(seed: int = 111) -> list[MuonDataset]:
                 metadata={
                     "run_number": run.run_number,
                     "title": run.metadata["title"],
-                    "temperature": 300.0,
+                    "temperature": temperature_k,
                     "field": float(field_g),
                 },
                 run=run,

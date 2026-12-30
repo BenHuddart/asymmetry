@@ -135,8 +135,6 @@ HEX_COLOUR_RE = re.compile(r"""#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})
 # non-BENCH-chrome palette (matplotlib scientific plots, QPainter icon fills,
 # deliberate accent cycles). Chrome colours must come from `styles/tokens.py`.
 HEX_COLOUR_ALLOWLIST: dict[Path, str] = {
-    # QPainter icon fill for the app/tile pixmap — not a stylesheet colour.
-    GUI_ROOT / "app.py": "QPainter icon-tile fill (#ffffff), not stylesheet chrome",
     # Matplotlib fit/component preview colours and the stacked-component cycle.
     GUI_ROOT / "panels" / "fit_parameters_panel.py": "matplotlib fit/component plot colours",
     GUI_ROOT
@@ -144,8 +142,6 @@ HEX_COLOUR_ALLOWLIST: dict[Path, str] = {
     / "global_parameter_fit_window.py": "stacked-component matplotlib fill palette",
     GUI_ROOT / "windows" / "global_fit_compare_dialog.py": "matplotlib study-curve colours",
     GUI_ROOT / "windows" / "pull_diagnostic_window.py": "matplotlib pull-histogram colours",
-    # Specialist diagram colours drawn on a matplotlib axes (schematic).
-    GUI_ROOT / "widgets" / "detector_schematic.py": "matplotlib detector-schematic colours",
     # Deliberate non-BENCH fraction-group accent cycle.
     GUI_ROOT
     / "widgets"
@@ -168,6 +164,7 @@ PIXEL_GEOMETRY_ALLOWLIST: dict[Path, str] = {
     GUI_ROOT / "panels" / "alc_panel.py": "canvas / analysis-scroll min-height floors",
     GUI_ROOT / "panels" / "data_browser.py": "browser dock min-size floors",
     GUI_ROOT / "panels" / "fourier_panel.py": "phase/exclusion table min-height floors",
+    GUI_ROOT / "panels" / "integral_scan_panel.py": "time-strip canvas min-height floor",
     GUI_ROOT / "panels" / "maxent_panel.py": "group-table min-height floor",
     GUI_ROOT / "panels" / "plot_panel.py": "canvas / details-view min-size floors",
     GUI_ROOT / "widgets" / "loading_overlay.py": "progress-bar fixed width (overlay chrome)",

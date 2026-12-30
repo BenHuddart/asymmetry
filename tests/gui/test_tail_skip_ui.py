@@ -115,7 +115,7 @@ def test_integral_scan_series_and_restored_provenance_keep_skip(qapp):
             assert summary["correction_outcomes"]["red"]["background"]["status"] == "skipped"
         saved = FitSeries.from_dict(series.to_dict())
         restored._project_model.add_batch(saved)
-        restored._scan.points = restored._scan.points_from_series(saved)
+        restored._scan.load_series(saved)
         scan = restored._scan.display_scan("run")
         assert all(
             record.background.status == "skipped"

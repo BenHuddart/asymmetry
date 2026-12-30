@@ -361,6 +361,12 @@ Project files store:
   representation, the series the Batch tab, the Parameters chip rail and the
   plot's default overlay all currently point at; see `Fit series recipe and
   active series`_ below.
+* **Active integral scan** — the top-level ``active_scan`` names the
+  ``batches`` entry that the :doc:`Integral scan <alc_mode>` view shows. Each
+  scan's ``extra`` holds its own analysis: x-axis, baseline regions, exclusions,
+  the runs dropped when it was built, fit history, and ``peaks`` as
+  ``[type, B0, B_wid, amplitude, name]`` rows. It is ``null`` when the project
+  has no scan.
 * **Data groups** — the top-level ``data_groups`` registry is the canonical
   store of named run collections (:doc:`the Data Browser's groups
   <gui_usage>`). A run-membered ``FitSeries`` that was launched from a group

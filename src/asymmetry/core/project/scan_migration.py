@@ -53,3 +53,19 @@ def migrate_scan_fit_history(data):
             "legacy_settings": legacy if missing else {},
         }
     return result
+
+
+def migrate_retained_scans(data):
+    """Point the project at its one scan and name that scan's peaks by row.
+
+    Captured fits keep their own settings: names take no part in deciding
+    whether a fit applies.
+    """
+    for batch in data.get("batches") or []:
+        extra = batch.get("extra") if isinstance(batch, dict) else None
+        if isinstance(extra, dict) and extra.get("kind") == "alc_scan":
+            data.setdefault("active_scan", batch.get("batch_id"))
+            extra["peaks"] = [
+                [*peak, f"Peak {row}"] if isinstance(peak, (list, tuple)) else peak
+                for row, peak in enumerate(extra.get("peaks") or [], start=1)
+            ]

@@ -147,7 +147,7 @@ When it is active:
   window <alc-integration-window>` below);
 * the **Fit** dock shows the **Integral scan (ALC)** build panel — the
   **Integration window** spinboxes, the **RF resonance** option, and the
-  **Build Scan** button;
+  **Build Scan** and **New Scan** buttons;
 * the **Parameters** dock shows the scan's analysis controls — the
   **Baseline**, **Peaks**, and **RF resonance** sections.
 
@@ -185,13 +185,15 @@ reports how many runs contribute and, when relevant, how many were dropped and
 why (see :ref:`which runs are in the scan <alc-scan-membership>`). Runs missing
 the chosen x-axis log (for example, a run with no recorded field on a field
 scan) are dropped and named there. Re-pressing **Build Scan** after changing the
-window rebuilds the active scan. A rebuild in the original integral view keeps
+window rebuilds the active scan in place and leaves the project's other scans
+alone; to keep the active one as it is, press **New Scan** instead (see
+:ref:`several scans in one project <alc-several-scans>`). A rebuild in the original integral view keeps
 the baseline model, baseline regions and peak definitions for the selected axis.
 The old fits remain in the project's fit history. Their overlays and the
 baseline-corrected data clear until you refit. The log reports
 "Kept the baseline and peak settings. Refit the rebuilt scan to update the results."
 
-**Build Scan** opens an **Integral scan** progress dialog with **Cancel**.
+Both buttons open an **Integral scan** progress dialog with **Cancel**.
 Count preparation runs on a worker while the interface remains responsive.
 Cancellation, failure, or a changed request retains the displayed result; a
 superseded request cannot publish a stale scan. Baseline, peak, and RF fitting
@@ -221,6 +223,37 @@ with the arrow in its header when you want the scan to fill the space.
 As a worked example, the TCNQ ALC scan (31 runs at 350 K, stepped over
 2000–5000 G) with an integration window of roughly 0.2–8 μs resolves a clean D1
 dip at :math:`B_0 \approx 3100` G. See :doc:`/workflows/alc_scan_tcnq`.
+
+.. _alc-several-scans:
+
+Several scans in one project
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A project keeps any number of integral scans, for example one field scan at
+each temperature. Select the runs of the next scan in the **Data Browser**, set
+the integration window, and press **New Scan**. The new scan starts with the
+active scan's x-axis, baseline model and regions, peaks and their names, so you
+only need to refit. It starts with no excluded points and no fits. If the
+derivative view is on, regions and peaks are not copied.
+
+.. image:: /_generated/screenshots/alc_retained_scans.png
+   :alt: Two retained integral scans as chips above the plot, with the second active and fitted
+   :width: 100%
+
+Each scan has a chip above the plot. The filled chip is the **active** scan: the
+one on show, and the one that **Build Scan**, the analysis controls and point
+exclusions act on.
+
+* **Click** a chip to make that scan active. Its points, exclusions, baseline,
+  peaks and fits return exactly as you left them, without refitting. Its runs
+  are selected again and its integration window restored, so **Build Scan**
+  repeats the scan until you change either. Runs that are not loaded, or that a
+  filter or collapsed group hides, cannot be selected; the log says how many were.
+* **Right-click** a chip for **Rename…** and **Delete scan…**. Deleting the
+  active scan activates the most recent one left.
+
+Scans are named ``Integral scan 1``, ``Integral scan 2`` and so on (``RF scan``
+in RF mode) until you rename them. **Build Scan** keeps the active scan's name.
 
 Step 2 — Choose the x-axis and (optionally) the differential view
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -334,6 +367,10 @@ scan:
   Gaussian standard deviation (σ). Edit the seeds in the table or **drag the
   peak-centre marker** (the dashed line) on the plot to position :math:`B_0`.
   **− peak** removes the selected peak;
+* double-click **Name** to rename a peak. Peaks are named ``Peak 1``, ``Peak 2``
+  and so on, and keep their names when another is removed. Give the same resonance
+  the same name in every scan. A blank name, or one already used in the scan, is
+  not accepted. Renaming does not affect the fit;
 * press **Fit peaks**.
 
 The two shapes share the same parameters,
@@ -353,7 +390,7 @@ Reading off the results
 
 Below the peaks table, a summary line reports, for each peak, the resonance
 field :math:`B_0` with its uncertainty, the full width at half maximum, and the
-amplitude — for example::
+amplitude, under the peak's name — for example::
 
    Peak 1 (Gaussian): B₀ = 3104 ± 0.11 G, FWHM = 563.4 ± 0.21 G, amp = -8.96 ± 0.0038 %
    Uncertainties include the fitted baseline.
@@ -784,8 +821,9 @@ scan retains its separate window-modal **Cancel** progress dialog.
 Saving and reopening
 --------------------
 
-The project (``.asymp``) retains the scalar observations, x-axis choice,
-baseline regions, peak settings, and per-point exclusions. Completed baseline,
+The project (``.asymp``) retains every scan's scalar observations, x-axis choice,
+baseline regions, named peak settings, per-point exclusions, and the runs dropped
+when it was built, and records which scan is active. Completed baseline,
 peak, and RF fits retain their numerical parameters, available errors and
 statistics, fitted support, sampled overlays, and computation revisions.
 Reopening restores these results without running an optimiser or evaluating a
@@ -807,7 +845,7 @@ new result. Each completed execution keeps its own attribution and the older
 captured executions remain in project history. Editing the axis, exclusions,
 derivative option, baseline regions/model, peak settings, or RF frequency/seeds
 detaches the affected overlay; it cannot apply a saved fit to the edited inputs.
-**File → New Project** clears the scan observations and their fit dependencies.
+**File → New Project** clears every scan's observations and their fit dependencies.
 Peak uncertainties include first-order fitted-baseline propagation, conditional
 on the chosen baseline model and regions. Retaining that covariance does not add
 calibration uncertainty, model-selection uncertainty, or a general cross-run

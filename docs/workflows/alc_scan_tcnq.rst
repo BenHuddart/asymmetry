@@ -223,10 +223,10 @@ The temperature series: motional narrowing
 ------------------------------------------
 
 Fit one scan at each setpoint to see how the resonance changes with
-temperature. Each project tab holds one active **Integral scan**. Use
-**File → New Project** for each additional temperature, repeat **Build Scan**,
-**Fit baseline**, and **Fit peaks**, and record the fitted centre and FWHM from
-each **Peaks** read-out. The **Fit Parameters** panel plots per-run results.
+temperature. For each additional temperature, load and select its runs, press
+**New Scan**, then **Fit baseline** and **Fit peaks**. The project keeps every
+scan (see :ref:`several scans in one project <alc-several-scans>`). Record the
+fitted centre and FWHM from each **Peaks** read-out. The **Fit Parameters** panel plots per-run results.
 The resonance centres and widths here are fitted to whole scans and are
 plotted by the example script.
 

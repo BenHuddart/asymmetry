@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selected, overlaid and fitted. Saved projects reopen each row on its period.
 - Give every run in an overlay its own colour, and mark Red with filled and Green with open circles when an overlay
   shows both. GLE exports use the same colours and markers.
+- Keep several integral scans in one project. **New Scan** builds another from the selected runs with the active scan's
+  baseline and peak settings, and chips above the plot switch, rename and delete scans.
+- Name integral-scan peaks. Names are kept when another peak is removed, and renaming a peak keeps its fit.
+- Mark the project as changed when a fit series is renamed or deleted, so the change is not lost on closing.
 - Fit the precession field of `OscillatoryField` in both fit wizards. It was held at the run's recorded field, or in the
   Global Fit Wizard at the value entered in the fit tab. Saved wizard results are marked historical.
 - Start each `Oscillatory`, `Bessel` and `OscillatoryField` term of the current model on its own detected line in both

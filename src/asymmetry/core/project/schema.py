@@ -14,6 +14,7 @@ from copy import deepcopy
 from numbers import Integral, Real
 from pathlib import Path
 
+from asymmetry.core.project import scan_migration
 from asymmetry.core.project.analysis_migration import migrate_batch_publication
 from asymmetry.core.project.fit_statistic_migration import (
     migrate_fit_objectives,
@@ -35,7 +36,7 @@ from asymmetry.core.project.spectral_fit_migration import (
 from asymmetry.core.project.view_migration import migrate_display_bunching, migrate_saved_views
 from asymmetry.core.representation.base import RepresentationType
 
-CURRENT_SCHEMA_VERSION: int = 49
+CURRENT_SCHEMA_VERSION: int = 50
 
 _SUPPORTED_VERSIONS: frozenset[int] = frozenset(range(1, CURRENT_SCHEMA_VERSION + 1))
 
@@ -143,25 +144,20 @@ def migrate_to_current(data: dict) -> dict:
     if version in (34, 35):
         migrated = dict(migrated, schema_version=36)
         version = 36
-    if version == 36:
-        from asymmetry.core.project.scan_migration import migrate_scan_identity
-
-        migrated = migrate_scan_identity(migrated) | {"schema_version": 37}
-        version = 37
-    if version == 37:
-        from asymmetry.core.project.scan_migration import migrate_scan_observations
-
-        migrated = migrate_scan_observations(migrated) | {"schema_version": 38}
-        version = 38
+    for prior, convert in (
+        (36, scan_migration.migrate_scan_identity),
+        (37, scan_migration.migrate_scan_observations),
+    ):
+        if version == prior:
+            version += 1
+            migrated = convert(migrated) | {"schema_version": version}
     if version >= 38:
         from asymmetry.core.project.analysis_migration import migrate_analysis_state
 
         migrated = migrate_analysis_state(migrated, legacy=version == 38)
         version = max(version, 39)
     if version == 39:
-        from asymmetry.core.project.scan_migration import migrate_scan_fit_history
-
-        migrated = migrate_scan_fit_history(migrated) | {"schema_version": 40}
+        migrated = scan_migration.migrate_scan_fit_history(migrated) | {"schema_version": 40}
         version = 40
     if version == 40:
         migrated = migrate_instrument_identities(migrated) | {"schema_version": 41}
@@ -177,8 +173,10 @@ def migrate_to_current(data: dict) -> dict:
         if version == prior:
             convert(migrated)
             version += 1
-    # v48: ``migrate_analysis_state`` converted wizard payloads. v49: optional dataset ``period``.
-    return migrated | {"schema_version": max(version, 49)}
+    # v48: ``migrate_analysis_state`` converted wizard payloads. v50: optional dataset ``period``.
+    if version <= 48:
+        scan_migration.migrate_retained_scans(migrated)
+    return migrated | {"schema_version": CURRENT_SCHEMA_VERSION}
 
 
 def _wizard_sample_count(row: dict, recorded: int | None) -> int | None:

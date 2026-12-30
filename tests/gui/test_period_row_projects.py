@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pytest
 from PySide6.QtWidgets import QMessageBox
@@ -167,14 +165,15 @@ def test_mapped_sets_and_their_acquired_periods_reopen_together(open_window, tmp
     _assert_same(before, _entries(_reopen(open_window, window, tmp_path)))
 
 
-def test_a_project_from_before_period_rows_opens_unchanged(open_window, tmp_path):
+@pytest.mark.parametrize("version", [48, 49])
+def test_a_project_from_before_period_rows_opens_unchanged(open_window, tmp_path, version):
     window = open_window({"run.nxs": lambda: [two_period_run(42)]})
     parent = _entries(window)["42"]
     request = persistent_grouping_for_run(parent.run) | {"period_mode": "green"}
     window._apply_grouping_settings_to_dataset(parent, request)
     parent.metadata["grouping_overrides"] = True
     state = window.collect_project_state()
-    state["schema_version"] = 48
+    state["schema_version"] = version
     del state["browser_state"]["expanded_period_runs"]
     path = tmp_path / "older.asymp"
     save_project(state, path)
@@ -381,15 +380,12 @@ def test_a_run_axis_places_both_periods_at_their_run(open_window, tmp_path):
     assert [row.run_coordinate for row in panel._rows] == [42, 42, 43, 43]
 
 
-def test_an_integral_scan_places_both_periods_at_their_run(open_window):
+def test_an_integral_scan_places_both_periods_at_their_run(open_window, tmp_path):
     window = open_window({"42.nxs": lambda: [two_period_run(42)]})
     window._data_browser.select_periods([42], (1, 2))
     window._plot_workspace.set_active_view("integral_scan")
     window._on_scan_requested()
-    saved = FitSeries.from_dict(json.loads(json.dumps(window._scan.series.to_dict())))
-    reopened = open_window()
-    reopened._project_model.add_batch(saved)
-    reopened._scan.restore()
+    reopened = _reopen(open_window, window, tmp_path)
     for session in (window._scan, reopened._scan):
         scan = session.display_scan("run")
         assert (list(scan.x), scan.run_numbers) == ([42.0, 42.0], [42001, 42002])
