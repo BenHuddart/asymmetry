@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep fixed parameters at their values in fit wizard searches. The Global Fit Wizard could fit a run at a
+  neighbouring run's field, or every run at the field value entered in the fit tab. Saved wizard results are marked
+  historical; run the analysis again before applying them.
 - Install the agent skill for both Codex and Antigravity with a plain `asymmetry skill install`. `--agent codex`
   now selects `~/.codex/skills/`; update or remove an earlier Codex install in `~/.agents/skills/` without `--agent`.
 - Refuse cleanly when `asymmetry skill uninstall` meets a symbolic link it did not create.

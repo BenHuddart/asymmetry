@@ -42,7 +42,6 @@ from asymmetry.core.fitting.global_fit_wizard import (
     GlobalFitWizardRecommendation,
     RunResidualDiagnostic,
     _build_parameter_recommendations_from_exact_cache,
-    _canonicalize_parameter_sets,
     _fit_exact_assignment,
     _layer_parameter_count,
     _metric_penalty,
@@ -2316,38 +2315,6 @@ def test_global_fit_wizard_symbols_are_exported() -> None:
     assert fitting_api.GlobalFitWizardRecommendation is not None
     assert fitting_api.GlobalCandidateAssessment is not None
     assert fitting_api.GlobalParameterRecommendation is not None
-
-
-def test_component_canonicalization_orders_biexponential_components_by_rate() -> None:
-    template = CandidateTemplate(
-        key="biexp_constant",
-        title="Exponential + Exponential + Constant",
-        category="General",
-        rationale="test",
-        model=CompositeModel(["Exponential", "Exponential", "Constant"], operators=["+", "+"]),
-    )
-    params = ParameterSet(
-        [
-            Parameter("A_1", value=0.1, min=0.0, max=1.0),
-            Parameter("Lambda_1", value=0.2, min=0.0, max=10.0),
-            Parameter("A_2", value=0.3, min=0.0, max=1.0),
-            Parameter("Lambda_2", value=1.4, min=0.0, max=10.0),
-            Parameter("A_bg", value=0.01, min=-0.2, max=0.2),
-        ]
-    )
-
-    canonical = _canonicalize_parameter_sets(
-        {1: params},
-        template=template,
-        global_param_names=("A_1", "Lambda_1", "A_2", "Lambda_2", "A_bg"),
-        local_param_names=(),
-        fixed_param_names=(),
-    )
-
-    assert canonical[1]["Lambda_1"].value == 1.4
-    assert canonical[1]["Lambda_2"].value == 0.2
-    assert canonical[1]["A_1"].value == 0.3
-    assert canonical[1]["A_2"].value == 0.1
 
 
 def test_staged_assignment_seed_completes_when_local_only_pinned_on_one_run() -> None:

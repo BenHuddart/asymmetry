@@ -224,6 +224,7 @@ def _prescreen_fits_for_ladder(
     datasets: list[MuonDataset],
     assessment: GlobalCandidateAssessment | None,
     *,
+    base_by_run: dict[int, ParameterSet],
     resolution_matches: bool,
 ) -> dict[int, FitResult] | None:
     """The pre-screen's per-run fits when a ladder can start from them, else ``None``.
@@ -233,7 +234,7 @@ def _prescreen_fits_for_ladder(
     project file carry neither those nor a covariance, and are fitted again.
     """
     results = _separable_prescreen_results_for_template(
-        datasets, assessment, resolution_matches=resolution_matches
+        datasets, assessment, base_by_run=base_by_run, resolution_matches=resolution_matches
     )
     if results is None or not all((result.dof or 0) > 0 for result in results.values()):
         return None
@@ -320,6 +321,7 @@ def run_trend_search(
                 prescreen_results_by_run=_prescreen_fits_for_ladder(
                     search_datasets,
                     prescreen_assessments.get(template.key),
+                    base_by_run=template_contexts[template.key][0],
                     resolution_matches=resolution_matches,
                 ),
             )

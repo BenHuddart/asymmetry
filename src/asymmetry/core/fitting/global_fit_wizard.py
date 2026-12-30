@@ -51,7 +51,6 @@ from asymmetry.core.fitting.fit_wizard import (
     _execute_assessment_task,
     _field_seed_context,
     _initial_parameters_for_template,
-    _is_additive_relaxation_mixture_template,
     _model_identity,
     _needs_fit_backend_fallback,
     _parameter_variants,
@@ -64,6 +63,7 @@ from asymmetry.core.fitting.fit_wizard import (
     _serialize_spectrum_fingerprint,
     _template_cost_rank,
     _template_family_map,
+    _warm_started_parameters,
     analysis_rebin_factor,
     build_candidate_templates,
     build_fit_wizard_recommendation,
@@ -76,6 +76,10 @@ from asymmetry.core.fitting.fit_wizard import (
 )
 from asymmetry.core.fitting.fit_wizard import (
     _with_dense_curves as _single_fit_with_dense_curves,
+)
+from asymmetry.core.fitting.global_search.component_labels import (
+    canonicalize_fit_results_by_run,
+    canonicalize_parameter_sets,
 )
 from asymmetry.core.fitting.global_search.homogeneity import (
     ParameterHomogeneity,
@@ -5248,7 +5252,7 @@ def _warm_certificate_fit(
         int(1000.0 * (time.perf_counter() - solve_started_at)),
     )
     _record_global_fit_diagnostics(instrumentation, results_by_run)
-    results_by_run = _canonicalize_fit_results_by_run(
+    results_by_run = canonicalize_fit_results_by_run(
         results_by_run,
         template=template,
         global_param_names=global_param_names,
@@ -5528,7 +5532,7 @@ def _fit_exact_assignment(
         free_count=free_count,
     )
     attempt_variants = tuple(
-        _canonicalize_parameter_sets(
+        canonicalize_parameter_sets(
             attempt,
             template=template,
             global_param_names=global_param_names,
@@ -5612,7 +5616,7 @@ def _fit_exact_assignment(
                 cancel_callback=cancel_callback,
             )
             _record_global_fit_diagnostics(instrumentation, results_by_run)
-            results_by_run = _canonicalize_fit_results_by_run(
+            results_by_run = canonicalize_fit_results_by_run(
                 results_by_run,
                 template=template,
                 global_param_names=global_param_names,
@@ -5764,7 +5768,7 @@ def _fit_exact_assignment(
             free_count=free_count,
         )
         fallback_attempt_variants = tuple(
-            _canonicalize_parameter_sets(
+            canonicalize_parameter_sets(
                 attempt,
                 template=template,
                 global_param_names=global_param_names,
@@ -5867,7 +5871,7 @@ def _fit_exact_assignment(
             cancel_callback=cancel_callback,
         )
         _record_global_fit_diagnostics(instrumentation, rescue_results)
-        rescue_results = _canonicalize_fit_results_by_run(
+        rescue_results = canonicalize_fit_results_by_run(
             rescue_results,
             template=template,
             global_param_names=global_param_names,
@@ -6115,13 +6119,36 @@ def _configured_single_fit_parameter_set(
     # The applied field is run metadata, so the series candidates get the same
     # field/B_L policy the per-run screening does — otherwise a zero-field
     # series would carry a free B_L per run that its own screening had pinned.
-    # Everything below still overrides it: an explicit current value, a caller
-    # bound, or a caller-declared pin.
+    # Only a caller-declared pin overrides a recorded field: a current value or
+    # bound is one number for the whole series, not this run's magnet setting.
+    seed_context = _field_seed_context(dataset)
     parameters = _initial_parameters_for_template(
-        dataset, fingerprint, template, seed_context=_field_seed_context(dataset)
+        dataset, fingerprint, template, seed_context=seed_context
     )
-    seeded_values = dict(seeded_values or {})
+    seeded_values = {
+        name: value
+        for name, value in (seeded_values or {}).items()
+        if name in parameters and not parameters[name].fixed
+    }
+    # ``OscillatoryField.field`` is a precession field the sample sets, not the magnet.
+    recorded_field_names = {
+        mapping[base]
+        for component, mapping in zip(
+            template.model.components,
+            template.model._param_mappings,  # noqa: SLF001
+            strict=True,
+        )
+        for base in {"B_L", "field"} & mapping.keys()
+        if component.knight_observable != base
+        and (base == "B_L" or seed_context.field_gauss is not None)
+    }
     for parameter in parameters:
+        if (
+            parameter.fixed
+            and parameter.name not in fixed_param_names
+            and parameter.name in recorded_field_names
+        ):
+            continue
         if not seeded_values_override_current and parameter.name in seeded_values:
             parameter.value = seeded_values[parameter.name]
         if parameter.name in current_values:
@@ -6427,17 +6454,7 @@ def _best_single_run_fit_result(
     run_number = int(dataset.run_number)
     attempt_params: list[ParameterSet] = []
     if previous_success is not None:
-        neighbor_seed = _clone_parameter_set(seed_params)
-        for parameter in neighbor_seed:
-            if parameter.name in previous_success:
-                parameter.value = float(
-                    np.clip(
-                        previous_success[parameter.name].value,
-                        parameter.min,
-                        parameter.max,
-                    )
-                )
-        attempt_params.append(neighbor_seed)
+        attempt_params.append(_warm_started_parameters(seed_params, previous_success))
 
     attempt_params.append(_clone_parameter_set(seed_params))
     for variant_map in _initial_param_variants({run_number: base_params}, template):
@@ -6446,7 +6463,7 @@ def _best_single_run_fit_result(
     unique_attempts: list[ParameterSet] = []
     seen_signatures: set[tuple[tuple[str, float], ...]] = set()
     for attempt in attempt_params:
-        canonical_attempt = _canonicalize_parameter_sets(
+        canonical_attempt = canonicalize_parameter_sets(
             {run_number: attempt},
             template=template,
             global_param_names=global_names,
@@ -6531,7 +6548,7 @@ def _single_run_prefit_parameter_sets(
     global_names = tuple(
         name for name in template.model.param_names if name not in fixed_param_names
     )
-    seeded = _canonicalize_parameter_sets(
+    seeded = canonicalize_parameter_sets(
         base_by_run,
         template=template,
         global_param_names=global_names,
@@ -6560,7 +6577,7 @@ def _single_run_prefit_parameter_sets(
         if best_result is None or not best_result.success:
             continue
 
-        canonical_result = _canonicalize_fit_results_by_run(
+        canonical_result = canonicalize_fit_results_by_run(
             {run_number: best_result},
             template=template,
             global_param_names=global_names,
@@ -6580,7 +6597,7 @@ def _single_run_prefit_parameter_sets(
         f"{template.title}: single-run prefits succeeded for "
         f"{success_count}/{len(datasets)} datasets.",
     )
-    prefitted = _canonicalize_parameter_sets(
+    prefitted = canonicalize_parameter_sets(
         seeded,
         template=template,
         global_param_names=global_names,
@@ -6627,29 +6644,6 @@ def _assignment_attempt_variants(
     return tuple(unique_attempts)
 
 
-def _canonicalize_parameter_sets(
-    parameter_sets: dict[int, ParameterSet],
-    *,
-    template: CandidateTemplate,
-    global_param_names: tuple[str, ...],
-    local_param_names: tuple[str, ...],
-    fixed_param_names: tuple[str, ...],
-) -> dict[int, ParameterSet]:
-    groups = _canonical_component_groups(
-        template,
-        global_param_names=global_param_names,
-        local_param_names=local_param_names,
-        fixed_param_names=fixed_param_names,
-    )
-    if not groups:
-        return _clone_parameter_sets(parameter_sets)
-
-    canonical = _clone_parameter_sets(parameter_sets)
-    for params in canonical.values():
-        _canonicalize_parameter_set_in_place(params, groups)
-    return canonical
-
-
 def _trim_assignment_attempt_variants(
     attempt_variants: tuple[dict[int, ParameterSet], ...],
     *,
@@ -6676,7 +6670,7 @@ def _staged_assignment_seed(
     strategy: str = "joint",
     instrumentation: dict[str, object] | None = None,
 ) -> dict[int, ParameterSet]:
-    initial_params = _canonicalize_parameter_sets(
+    initial_params = canonicalize_parameter_sets(
         initial_params,
         template=template,
         global_param_names=global_param_names,
@@ -6736,7 +6730,7 @@ def _staged_assignment_seed(
             strategy=strategy,
         )
         _record_global_fit_diagnostics(instrumentation, local_results)
-        local_results = _canonicalize_fit_results_by_run(
+        local_results = canonicalize_fit_results_by_run(
             local_results,
             template=template,
             global_param_names=global_param_names,
@@ -6787,7 +6781,7 @@ def _staged_assignment_seed(
             strategy=strategy,
         )
         _record_global_fit_diagnostics(instrumentation, global_results)
-        global_results = _canonicalize_fit_results_by_run(
+        global_results = canonicalize_fit_results_by_run(
             global_results,
             template=template,
             global_param_names=global_param_names,
@@ -6840,7 +6834,7 @@ def _staged_assignment_seed(
                 strategy=strategy,
             )
             _record_global_fit_diagnostics(instrumentation, mixed_results)
-            mixed_results = _canonicalize_fit_results_by_run(
+            mixed_results = canonicalize_fit_results_by_run(
                 mixed_results,
                 template=template,
                 global_param_names=global_param_names,
@@ -6959,161 +6953,6 @@ def _warm_start_cache_key(
     )
 
 
-def _canonicalize_fit_results_by_run(
-    results_by_run: dict[int, FitResult],
-    *,
-    template: CandidateTemplate,
-    global_param_names: tuple[str, ...],
-    local_param_names: tuple[str, ...],
-    fixed_param_names: tuple[str, ...],
-) -> dict[int, FitResult]:
-    groups = _canonical_component_groups(
-        template,
-        global_param_names=global_param_names,
-        local_param_names=local_param_names,
-        fixed_param_names=fixed_param_names,
-    )
-    if not groups:
-        return results_by_run
-
-    canonicalized: dict[int, FitResult] = {}
-    for run_number, result in results_by_run.items():
-        if not result.success:
-            canonicalized[int(run_number)] = result
-            continue
-        params = _clone_parameter_set(result.parameters)
-        swap_plan = _canonicalize_parameter_set_in_place(params, groups)
-        if not swap_plan:
-            canonicalized[int(run_number)] = result
-            continue
-        uncertainties = dict(result.uncertainties)
-        for source_name, destination_name in swap_plan.items():
-            uncertainties[destination_name] = result.uncertainties.get(source_name, 0.0)
-        canonicalized[int(run_number)] = replace(
-            result,
-            parameters=params,
-            uncertainties=uncertainties,
-        )
-    return canonicalized
-
-
-def _canonical_component_groups(
-    template: CandidateTemplate,
-    *,
-    global_param_names: tuple[str, ...],
-    local_param_names: tuple[str, ...],
-    fixed_param_names: tuple[str, ...],
-) -> tuple[tuple[dict[str, str], ...], ...]:
-    if not _is_additive_relaxation_mixture_template(template):
-        return ()
-
-    fixed_names = set(fixed_param_names)
-    global_names = set(global_param_names)
-    local_names = set(local_param_names)
-    relaxing_components = template.model.component_names[:-1]
-    groups: list[tuple[dict[str, str], ...]] = []
-
-    start = 0
-    while start < len(relaxing_components):
-        end = start + 1
-        while (
-            end < len(relaxing_components)
-            and relaxing_components[end] == relaxing_components[start]
-        ):
-            end += 1
-        if end - start > 1:
-            role_buckets: dict[tuple[str, ...], list[dict[str, str]]] = {}
-            for component_index in range(start, end):
-                mapping = template.model._param_mappings[component_index]  # noqa: SLF001
-                role_signature = tuple(
-                    _parameter_role_for_name(
-                        mapping[parameter_name],
-                        fixed_names=fixed_names,
-                        global_names=global_names,
-                        local_names=local_names,
-                    )
-                    for parameter_name in template.model.components[component_index].param_names
-                )
-                role_buckets.setdefault(role_signature, []).append(mapping)
-            for mappings in role_buckets.values():
-                if len(mappings) > 1:
-                    groups.append(tuple(mappings))
-        start = end
-
-    return tuple(groups)
-
-
-def _parameter_role_for_name(
-    name: str,
-    *,
-    fixed_names: set[str],
-    global_names: set[str],
-    local_names: set[str],
-) -> str:
-    if name in fixed_names:
-        return "fixed"
-    if name in local_names:
-        return "local"
-    if name in global_names:
-        return "global"
-    return "other"
-
-
-def _canonicalize_parameter_set_in_place(
-    parameters: ParameterSet,
-    groups: tuple[tuple[dict[str, str], ...], ...],
-) -> dict[str, str]:
-    swap_plan: dict[str, str] = {}
-    for group in groups:
-        ordered = sorted(
-            group,
-            key=lambda mapping: _component_sort_key(parameters, mapping),
-        )
-        if ordered == list(group):
-            continue
-
-        snapshots = {
-            index: {
-                base_name: (
-                    parameters[mapping[base_name]].value,
-                    parameters[mapping[base_name]].fixed,
-                    parameters[mapping[base_name]].expr,
-                )
-                for base_name in mapping
-                if mapping[base_name] in parameters
-            }
-            for index, mapping in enumerate(group)
-        }
-        for destination_mapping, source_mapping in zip(group, ordered, strict=True):
-            source_index = group.index(source_mapping)
-            snapshot = snapshots[source_index]
-            for base_name, destination_name in destination_mapping.items():
-                if destination_name not in parameters or base_name not in snapshot:
-                    continue
-                value, fixed, expr = snapshot[base_name]
-                parameter = parameters[destination_name]
-                parameter.value = float(np.clip(value, parameter.min, parameter.max))
-                parameter.fixed = fixed
-                parameter.expr = expr
-                swap_plan[source_mapping[base_name]] = destination_name
-    return swap_plan
-
-
-def _component_sort_key(
-    parameters: ParameterSet,
-    mapping: dict[str, str],
-) -> tuple[float, float, str]:
-    shape_name = mapping.get("Lambda", mapping.get("sigma", ""))
-    shape_value = float(parameters[shape_name].value) if shape_name in parameters else -float("inf")
-    amplitude_name = mapping.get("A", "")
-    amplitude_value = (
-        float(abs(parameters[amplitude_name].value))
-        if amplitude_name in parameters
-        else -float("inf")
-    )
-    return (-shape_value, -amplitude_value, shape_name)
-
-
 def _global_fit_call_budget(
     datasets: list[MuonDataset],
     parameter_sets: dict[int, ParameterSet],
@@ -7216,6 +7055,8 @@ def _warm_start_parameter_sets(
         base_params = _clone_parameter_set(base_by_run[run_number])
         result = assessment.fit_results_by_run.get(run_number)
         for parameter in base_params:
+            if parameter.is_constrained:
+                continue
             if parameter.name in target_global_names:
                 parameter.value = shared_values[parameter.name]
             elif parameter.name in target_local_names:
@@ -7238,7 +7079,10 @@ def _warm_start_parameter_sets(
         seeded[run_number] = base_params
 
     newly_localized = tuple(
-        name for name in target_local_names if name not in assessment.local_param_names
+        name
+        for name in target_local_names
+        if name not in assessment.local_param_names
+        and any(not parameters[name].is_constrained for parameters in seeded.values())
     )
     if not newly_localized or fit_engine is None or template is None:
         if cache is not None:
@@ -7251,11 +7095,12 @@ def _warm_start_parameter_sets(
         f"[{', '.join(newly_localized)}] run-by-run.",
     )
     success_count = 0
+    prefit_by_run = _parameter_sets_for_stage(seeded, active_names=set(newly_localized))
     for dataset in datasets:
         run_number = int(dataset.run_number)
-        prefit_params = _clone_parameter_set(seeded[run_number])
-        for parameter in prefit_params:
-            parameter.fixed = parameter.name not in newly_localized
+        prefit_params = prefit_by_run[run_number]
+        if not prefit_params.free_parameters:
+            continue
 
         try:
             result = fit_engine.fit(
@@ -7296,7 +7141,7 @@ def _warm_start_parameter_sets(
         f"{template.title}: run-by-run prefits succeeded for "
         f"{success_count}/{len(datasets)} datasets.",
     )
-    warmed = _canonicalize_parameter_sets(
+    warmed = canonicalize_parameter_sets(
         seeded,
         template=template,
         global_param_names=target_global_names,
@@ -8872,7 +8717,7 @@ def _all_local_run_fit_results(
     """
 
     free_names = tuple(name for name in template.model.param_names if name not in fixed_param_names)
-    seeded = _canonicalize_parameter_sets(
+    seeded = canonicalize_parameter_sets(
         base_by_run,
         template=template,
         global_param_names=free_names,
@@ -8902,7 +8747,7 @@ def _all_local_run_fit_results(
                 message="No single-run fit attempt produced a result.",
             )
             continue
-        canonical = _canonicalize_fit_results_by_run(
+        canonical = canonicalize_fit_results_by_run(
             {run_number: best_result},
             template=template,
             global_param_names=free_names,
@@ -8986,7 +8831,7 @@ def _run_separable_anchor_task(task: _SeparableAnchorTask) -> _SeparableTemplate
         )
     else:
         _record_counter(instrumentation, "separable_all_local_from_prescreen")
-        results_by_run = _canonicalize_fit_results_by_run(
+        results_by_run = canonicalize_fit_results_by_run(
             dict(task.prescreen_results_by_run),
             template=template,
             global_param_names=free_param_names,
@@ -9072,11 +8917,11 @@ def _collapse_warm_start_parameter_sets(
         conditional = collapse.conditional_locals_by_run[run_number]
         for parameter in parameters:
             value = collapse.shared_values.get(parameter.name, conditional.get(parameter.name))
-            if value is None:
+            if value is None or parameter.is_constrained:
                 continue
             parameter.value = float(np.clip(value, parameter.min, parameter.max))
         seeded[run_number] = parameters
-    return _canonicalize_parameter_sets(
+    return canonicalize_parameter_sets(
         seeded,
         template=state.template,
         global_param_names=global_param_names,
@@ -9684,14 +9529,17 @@ def _separable_prescreen_results_for_template(
     datasets: list[MuonDataset],
     assessment: GlobalCandidateAssessment | None,
     *,
+    base_by_run: dict[int, ParameterSet],
     resolution_matches: bool,
 ) -> dict[int, FitResult] | None:
     """The pre-screen's per-run fits, when they really *are* the all-local node.
 
     They qualify only when the pre-screen ran the independent per-run single-fit
-    path (``prescreen_only``), every run converged, and the table sits at the
-    search resolution — a full-resolution chi-squared inside an IC computed over
-    a rebinned ``n`` is meaningless. Otherwise the caller fits the node itself.
+    path (``prescreen_only``), every run converged with this search's fixed
+    parameters held at their values, and the table sits at the search resolution
+    — a full-resolution chi-squared inside an IC computed over a rebinned ``n``
+    is meaningless. Otherwise the caller fits the node itself. Screening knows
+    nothing of the pins a caller declares, so those fits usually do not qualify.
     """
 
     if assessment is None or not assessment.prescreen_only or not resolution_matches:
@@ -9701,6 +9549,10 @@ def _separable_prescreen_results_for_template(
         result = assessment.fit_results_by_run.get(int(dataset.run_number))
         if result is None or not result.success:
             return None
+        for pin in base_by_run[int(dataset.run_number)]:
+            held = result.parameters[pin.name]
+            if pin.fixed and not (held.fixed and held.value == pin.value):
+                return None
         results[int(dataset.run_number)] = result
     return results
 
@@ -9849,6 +9701,7 @@ def _run_separable_search(
                 prescreen_results_by_run=_separable_prescreen_results_for_template(
                     search_datasets,
                     prescreen_assessments.get(template.key),
+                    base_by_run=base_by_run,
                     resolution_matches=resolution_matches,
                 ),
             )

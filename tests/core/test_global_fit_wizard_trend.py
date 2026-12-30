@@ -306,8 +306,10 @@ def test_fits_restored_from_a_project_are_not_what_a_ladder_starts_from(hopping)
         },
     )
 
-    assert _prescreen_fits_for_ladder(series.datasets, screening_row, resolution_matches=True)
-    assert _prescreen_fits_for_ladder(series.datasets, restored, resolution_matches=True) is None
+    base_by_run = {run: result.parameters for run, result in anchor.fit_results_by_run.items()}
+    search = {"base_by_run": base_by_run, "resolution_matches": True}
+    assert _prescreen_fits_for_ladder(series.datasets, screening_row, **search)
+    assert _prescreen_fits_for_ladder(series.datasets, restored, **search) is None
 
 
 @pytest.mark.time_limit(120)
