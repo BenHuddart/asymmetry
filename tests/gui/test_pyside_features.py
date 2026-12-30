@@ -139,19 +139,48 @@ print(feature.pyside_feature_dict["asymmetry.gui.panels.log_panel"],
     assert output.split() == ["0", "-1", "0", "-1"]
 
 
-@pytest.mark.parametrize("change", ["del feature._mod_uses_pyside", "feature._mod_uses_pyside = f"])
+def test_qt_modules_are_recorded_when_pyside_does_not_see_the_import(tmp_path: Path) -> None:
+    """PySide 6.8.3 to 6.10.1 restore the ordinary import during an import."""
+    output = _run(
+        tmp_path,
+        """
+import builtins
+import PySide6.QtCore
+from shibokensupport import feature
+from asymmetry.gui.utils.pyside_features import skip_known_source_scans
+skip_known_source_scans()
+builtins.__import__ = builtins.__orig_import__
+import asymmetry.gui.panels.log_panel
+import matplotlib.backends.backend_qtagg
+print(*(feature.pyside_feature_dict.get(name) for name in (
+    "__main__", "asymmetry.gui.app", "asymmetry.gui.panels.log_panel",
+    "matplotlib.backends.backend_qt", "numpy")))
+""",
+    )
+    assert output.split() == ["0", "0", "0", "0", "None"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "del feature._mod_uses_pyside",
+        "feature._mod_uses_pyside = f",
+        "feature.pyside_feature_dict = UserDict(feature.pyside_feature_dict)",
+    ],
+)
 def test_unfamiliar_pyside_keeps_its_own_check(tmp_path: Path, change: str) -> None:
     _run(
         tmp_path,
         f"""
+from collections import UserDict
 import PySide6.QtCore
 from shibokensupport import feature
 from asymmetry.gui.utils.pyside_features import skip_known_source_scans
 def f(module, strict): return True
 {change}
-before = dict(vars(feature))
+before = dict(vars(feature)), list(sys.meta_path)
 skip_known_source_scans()
-assert vars(feature) == before
+assert (vars(feature), sys.meta_path) == before
 """,
     )
 
