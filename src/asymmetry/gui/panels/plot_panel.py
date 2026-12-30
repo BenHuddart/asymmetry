@@ -9,6 +9,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.resources import files
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -4147,22 +4148,21 @@ class PlotPanel(QWidget):
         axis_key: str | None,
         window: tuple[float, float] | None,
         *,
-        styles: dict[int, TraceStyle],
+        styles: list[TraceStyle],
     ) -> None:
         """Draw pre-materialised display *entries* on ``ax`` inside *window*.
 
         The arrays are materialised once by :meth:`_display_entries` — the same
         list feeds the x/y bounds the render resolves — so the analysis + RRF
-        pipeline runs once per dataset per render. ``styles`` is keyed by run number.
+        pipeline runs once per dataset per render. ``styles`` follows the entries.
         """
         # Handoff plot grammar: y = 0 reference line under the data (it is
         # excluded from autoscaling, so positive-only data never stretches).
         draw_zero_line(ax)
         self._rrf_frame_drawn = None
 
-        for entry in entries:
+        for entry, style in zip(entries, styles, strict=True):
             dataset = entry.dataset
-            style = styles[dataset.run_number]
 
             finite_mask = entry.finite_mask
             valid_low = finite_mask & entry.low_count_mask
@@ -4316,7 +4316,6 @@ class PlotPanel(QWidget):
         shared_ax = None
         last_arrays = (None, None, None, None)
         vector_x_ranges: list[tuple[float, float]] = []
-        styles = self._trace_styles([])
         first_runs = {ds.run_number for ds in self._vector_subplot_datasets[order[0]]}
         for idx, axis_key in enumerate(order):
             ax = self._figure.add_subplot(len(order), 1, idx + 1, sharex=shared_ax)
@@ -4334,7 +4333,7 @@ class PlotPanel(QWidget):
                 entries_by_axis[axis_key],
                 axis_key,
                 window,
-                styles=styles,
+                styles=self._trace_styles([entry.dataset for entry in entries_by_axis[axis_key]]),
             )
             self._apply_projection_frame_tint(ax, axis_key)
             if idx == len(order) - 1:
@@ -4469,7 +4468,7 @@ class PlotPanel(QWidget):
                 entries_by_axis[axis_key],
                 axis_key,
                 window,
-                styles=self._trace_styles([dataset]),
+                styles=self._trace_styles([entry.dataset for entry in entries_by_axis[axis_key]]),
             )
             ax.set_title(str(dataset.run_label), loc="left", fontsize=10)
             if idx == len(datasets) - 1:
@@ -4742,11 +4741,15 @@ class PlotPanel(QWidget):
             return None
         return f"(alpha = {alpha:.6g})"
 
-    def _trace_styles(self, datasets: list[MuonDataset]) -> dict[int, TraceStyle]:
-        """Styles by run number; a run keeps one style on every subplot it appears on."""
-        shown = [ds for members in self._vector_subplot_datasets.values() for ds in members]
-        shown = shown or datasets
-        return dict(zip((ds.run_number for ds in shown), overlay_styles(shown), strict=True))
+    def _trace_styles(self, datasets: list[MuonDataset]) -> list[TraceStyle]:
+        """Style *datasets* in order; a run keeps one style on every projection subplot."""
+        if not self._vector_subplot_datasets:
+            return overlay_styles(datasets)
+        runs: dict[int, MuonDataset] = {}
+        for dataset in chain.from_iterable(self._vector_subplot_datasets.values()):
+            runs.setdefault(dataset.run_number, dataset)
+        by_run = dict(zip(runs, overlay_styles(list(runs.values())), strict=True))
+        return [by_run[dataset.run_number] for dataset in datasets]
 
     def _fit_line_color_for_dataset(
         self,
@@ -4984,9 +4987,9 @@ class PlotPanel(QWidget):
         )
         self._waterfall_stacked = waterfall_delta is not None
 
-        styles = self._trace_styles(datasets)
+        styles = dict(zip(map(id, datasets), self._trace_styles(datasets), strict=True))
         for i, (dataset, analysis_dataset) in enumerate(display_entries):
-            style = styles[dataset.run_number]
+            style = styles[id(dataset)]
 
             time = display_times[i]
             raw_asymmetry = display_values[i]
@@ -7355,7 +7358,7 @@ class PlotPanel(QWidget):
 
         payloads: list[dict] = []
         styles = self._trace_styles(target_datasets)
-        for dataset in target_datasets:
+        for dataset, style in zip(target_datasets, styles, strict=True):
             analysis = rrf_display_dataset(self, self.get_analysis_dataset(dataset))
             if analysis is None:
                 continue
@@ -7439,7 +7442,7 @@ class PlotPanel(QWidget):
                 if analysis.effective_recipe is not None
                 else None,
                 "label": self._dataset_label_for(dataset),
-                "style": styles[dataset.run_number],
+                "style": style,
                 "domain": "frequency" if is_frequency else "time",
                 "data": {
                     "t": analysis.time,

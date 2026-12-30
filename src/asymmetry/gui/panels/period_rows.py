@@ -1,13 +1,14 @@
 """Which Data Browser runs show their two periods as rows of their own.
 
 Red and Green rows draw ordinary datasets, each bound to one period of the run it
-was cut from. A row nests under that run while the run is loaded, and stands as a
-row of its own otherwise.
+was cut from. A row nests under that run while the run is loaded, is set aside while
+a combination stands for the run, and stands as a row of its own otherwise.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Container, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from itertools import chain
 from typing import NamedTuple
 
 from asymmetry.core.data.dataset import MuonDataset
@@ -31,6 +32,15 @@ class PeriodRequest(NamedTuple):
         return self.run_number == encode_period_run_number(self.parent.run_number, self.period)
 
 
+class CutPeriod(NamedTuple):
+    """A period row to cut again once its file has been read again."""
+
+    source_run_number: int
+    period: int
+    run_number: int
+    shown: bool
+
+
 #: Reduces requested periods with their runs' settings; ``None`` when cancelled.
 PeriodEntryBuilder = Callable[[list[PeriodRequest]], list[MuonDataset] | None]
 
@@ -43,7 +53,9 @@ def cut_periods(requests: list[PeriodRequest]) -> list[MuonDataset]:
 class PeriodRows:
     """Expansion state over the browser's live datasets, keyed by run number."""
 
-    def __init__(self, datasets: Mapping[int, MuonDataset], combined: Container[int]) -> None:
+    def __init__(
+        self, datasets: Mapping[int, MuonDataset], combined: Mapping[int, Sequence[int]]
+    ) -> None:
         self._datasets = datasets
         self._combined = combined
         self.expanded: set[int] = set()
@@ -76,11 +88,37 @@ class PeriodRows:
                 nested.setdefault(parent, {})[dataset.run.metadata["period_number"]] = run_number
         return nested
 
+    def set_aside(self, combinations: Iterable[int]) -> set[int]:
+        """Period rows of the runs that *combinations* replaced."""
+        replaced = {run for number in combinations for run in self._combined[number]}
+        return {
+            run_number
+            for run_number, dataset in self._datasets.items()
+            if (selection := PeriodSelection.of(dataset.run)) is not None
+            and selection.source_run_number in replaced - self._datasets.keys()
+        }
+
+    def below_top_level(self, entries: dict[int, dict[int, int]]) -> set[int]:
+        """Run numbers of the period rows that take no top-level row of their own."""
+        nested = chain.from_iterable(periods.values() for periods in entries.values())
+        return self.set_aside(self._combined) | set(nested)
+
     def shown_under(self, run_number: int, entries: dict[int, dict[int, int]]) -> list[int]:
         """The period rows drawn beneath a run, Red before Green."""
         if run_number not in self.expanded:
             return []
         return [number for _, number in sorted(entries.get(run_number, {}).items())]
+
+    def cut_from_file(self, run_numbers: Iterable[int]) -> list[CutPeriod]:
+        """The period rows among one file's *run_numbers*; mapped sets are not in the file."""
+        return [
+            CutPeriod(source, selection.period_number, number, shown)
+            for number in run_numbers
+            if (selection := PeriodSelection.of(self._datasets[number].run)) is not None
+            and selection.mapping is None
+            for source in (selection.source_run_number,)
+            for shown in (source in self.expanded or source not in self._datasets,)
+        ]
 
     def missing(
         self, run_numbers: Iterable[int], claim_number: Callable[[int], int]

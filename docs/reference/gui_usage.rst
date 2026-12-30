@@ -454,9 +454,20 @@ Tick **Overlay** in the plot toolbar to draw the selected periods together.
 
 A period row takes the run's grouping profile, or a copy of its override, when
 it is first shown. It can then be fitted, grouped and exported like any other
-row. Changing **RG Mode** changes only the run's own row. Removing the run
-removes its period rows. A row records its original run and period, so a saved
-project reopens each row on the same period.
+row. Changing **RG Mode** changes only the run's own row, and editing the
+grouping from a period row leaves the profile's **RG Mode** as it was. On a trend
+or integral scan plotted against run number, both periods sit at the run's own
+number.
+
+Removing the run removes its period rows, and loading its file again cuts them
+from the new counts. Combining the run with others sets its period rows aside
+until **Separate Combined** restores the run. A row records its original run and
+period, so a saved project reopens each row on the same period.
+
+Each period row holds a run number of its own, normally the run's number followed
+by ``001`` or ``002``. If you load a run that has that number, the period row
+moves to a free one. A period row that a fit, spectrum or group uses keeps its
+number, and the file is refused with a message in the log.
 
 A set made with **Map periods…** expands in the same way. Its rows are labelled
 ``77/Red`` and ``77/Green``, since each can pool several acquired periods. The
@@ -931,6 +942,8 @@ Colour names the run and the marker names the period:
   period, so several runs in the same period stay distinguishable.
 * More than eight runs take steps from dark to light in the order in which
   they are overlaid.
+* Detector groups or projections of one run overlaid on the same axes take
+  separate colours, as runs do.
 * When an overlay shows different periods, filled circles mark **Red**, open
   circles mark **Green** and crosses mark **G minus R** or **G plus R**.
   Frequency spectra and fit curves use a solid line for **Red**, a dashed line

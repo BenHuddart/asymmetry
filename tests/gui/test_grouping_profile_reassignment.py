@@ -469,9 +469,7 @@ def test_ambiguous_default_import_keeps_recoverable_reload_and_other_file(
         dataset.run.source_file = dataset.metadata["source_file"] = str(path)
     inputs = {ds.run.source_file: ds for ds in (raw, peer)}
     prior = tuple(array.copy() for array in observations(raw))
-    monkeypatch.setattr(
-        profile_project, "_prompt_overwrite_existing_dataset", lambda _: QMessageBox.Yes
-    )
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
     monkeypatch.setattr(
         profile_project,
         "_load_paths_with_progress",

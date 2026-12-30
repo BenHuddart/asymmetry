@@ -29,6 +29,17 @@ def bound_period_mode(run: Run | None) -> str | None:
     return run.metadata.get("period_label")
 
 
+def recorded_run_number(run: Run | None) -> int | None:
+    """The number of the run that a bound run was cut from, else ``None``."""
+    return None if bound_period_mode(run) is None else source_run_of(run)
+
+
+def hold_run_number(entry: MuonDataset, run_number: int) -> None:
+    """Give a bound entry *run_number*; its label and recorded source stay as they are."""
+    entry.run.run_number = run_number
+    entry.run.metadata["run_number"] = entry.metadata["run_number"] = run_number
+
+
 def period_entry(dataset: MuonDataset, period: int, run_number: int | None = None) -> MuonDataset:
     """Cut *period* (1 = red, 2 = green) from a two-period dataset.
 
@@ -52,10 +63,9 @@ def period_entry(dataset: MuonDataset, period: int, run_number: int | None = Non
         # A mapped set pools acquired periods, so it is not acquired period N/1 or N/2.
         label = entry.run.metadata["period_label"].capitalize()
         entry.run.metadata["run_label"] = f"{source_run_of(run)}/{label}"
-    if run_number is not None:
-        entry.run.run_number = run_number
-        entry.run.metadata["run_number"] = run_number
     entry.metadata = entry.run.metadata
+    if run_number is not None:
+        hold_run_number(entry, run_number)
     return entry
 
 

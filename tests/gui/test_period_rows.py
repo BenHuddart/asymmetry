@@ -10,6 +10,8 @@ from PySide6.QtTest import QTest
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.io.periods import combine_mapped_periods
+from asymmetry.core.representation import RepresentationType
+from asymmetry.core.representation.base import FitSlot
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
 from asymmetry.gui.widgets.run_table_delegate import (
     PERIOD_CHIP_ROLE,
@@ -215,3 +217,59 @@ def test_period_rows_show_their_whole_run_label():
     label = table.item(2, 0).text()
     # Pointer, chevron and chip precede the label; the style sheet pads it on both sides.
     assert table.columnWidth(0) >= fm.horizontalAdvance(label) + 3 * fm.height() + 8
+
+
+def _fit(panel, run_number):
+    slot = FitSlot(result={"success": True, "chi_squared": 1.0})
+    time = panel._project_model.ensure_dataset(run_number).ensure(
+        RepresentationType.TIME_FB_ASYMMETRY
+    )
+    time.set_fit_for(None, slot)
+
+
+def test_combining_runs_sets_their_period_rows_aside_until_separated():
+    panel = _panel(101, 102, 103)
+    panel.select_periods([101, 102, 103], (1, 2))
+    combined = panel.add_combined_dataset([101, 102], combined_run_number=-1)
+    assert [label.strip() for label in _labels(panel)][1:] == ["103", "103/1", "103/2"]
+    assert panel.render_logbook_tsv()[1] == 4
+
+    panel.select_runs([combined])
+    panel._separate_combined()
+    panel.select_periods([101, 102], (1, 2))
+    assert _selected_labels(panel) == ["101/1", "101/2", "102/1", "102/2"]
+
+
+def test_removing_a_combination_removes_the_period_rows_it_set_aside():
+    panel = _panel(101, 102, 103)
+    panel.select_periods([101, 102, 103], (1, 2))
+    panel.select_runs([panel.add_combined_dataset([101, 102], combined_run_number=-1)])
+    panel._remove_selected_entries()
+    assert sorted(panel._datasets) == [103, 103001, 103002]
+
+
+def test_a_loaded_run_takes_its_number_from_an_unused_period_row():
+    panel = _panel(42)
+    panel.select_periods([42], (1, 2))
+    real = two_period_run(42001)
+    real.run.source_file = "real.nxs"
+    row = panel.get_dataset(42001)
+
+    assert panel.release_period_numbers([real]) == {42001: row}
+    panel.add_dataset(real)
+    assert panel.get_dataset(42001) is real
+    assert row.run_number == row.run.run_number == 90001
+    assert panel.get_dataset(90001) is row
+    assert [label.strip() for label in _labels(panel)] == ["42", "42/1", "42/2", "42001"]
+
+
+@pytest.mark.parametrize("use", [_fit, lambda panel, run: panel.create_data_group([run, 42002])])
+def test_a_period_row_in_use_keeps_its_number(use):
+    panel = _panel(42)
+    panel.select_periods([42], (1, 2))
+    use(panel, 42001)
+    real = two_period_run(42001)
+    real.run.source_file = "real.nxs"
+
+    assert panel.release_period_numbers([real]) == {}
+    assert "as period row 42/1" in panel.source_collision([real])

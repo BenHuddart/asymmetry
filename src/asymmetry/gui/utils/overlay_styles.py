@@ -7,12 +7,13 @@ lone run has no other run to be told from, so its traces wear their period colou
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
 from asymmetry.core.data.dataset import MuonDataset, Run
-from asymmetry.core.io.period_entries import bound_period_mode
-from asymmetry.core.io.periods import held_period_count, source_run_of
+from asymmetry.core.io.period_entries import bound_period_mode, recorded_run_number
+from asymmetry.core.io.periods import held_period_count
 from asymmetry.core.utils.constants import PeriodMode
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.plots import run_colors
@@ -52,9 +53,9 @@ def shown_period(run: Run | None) -> PeriodMode | None:
         return None
     if (bound := bound_period_mode(run)) is not None:
         return PeriodMode(bound)
-    if held_period_count(run) == 2:
-        return PeriodMode(run.grouping.get("period_mode", PeriodMode.RED))
-    return None
+    mode = run.grouping.get("period_mode", PeriodMode.RED)
+    # A mode that no reduction accepts stays recorded for repair and displays no period.
+    return PeriodMode(mode) if held_period_count(run) == 2 and mode in _PERIOD_COLORS else None
 
 
 def period_color(run: Run | None) -> str | None:
@@ -74,12 +75,16 @@ def name_period(label: str, run: Run | None) -> str:
 def overlay_styles(datasets: list[MuonDataset]) -> list[TraceStyle]:
     """Style *datasets* as one overlay, in order.
 
-    The two periods of a run share its colour, and so do the projections of a run.
+    The two periods of a run share its colour. Traces that repeat one run number, such
+    as its projections or detector groups, are told apart by colour like separate runs.
     """
-    runs = [
-        source_run_of(dataset.run) if bound_period_mode(dataset.run) else dataset.run_number
-        for dataset in datasets
-    ]
+    drawn: Counter[int] = Counter()
+    runs = []
+    for dataset in datasets:
+        recorded = recorded_run_number(dataset.run)
+        run_number = dataset.run_number if recorded is None else recorded
+        runs.append((run_number, drawn[dataset.run_number]))
+        drawn[dataset.run_number] += 1
     distinct = list(dict.fromkeys(runs))
     if len(distinct) == 1:
         colors = [period_color(dataset.run) or "C0" for dataset in datasets]

@@ -180,6 +180,7 @@ from asymmetry.gui.windows.grouping.profile_bridge import (
     payload_matches_preset,
     preset_payload,
     profile_from_form_payload,
+    profile_from_run,
 )
 from asymmetry.gui.windows.grouping.scope_panel import ScopePanel
 from asymmetry.gui.windows.grouping.timing_section import TimingControls
@@ -1597,13 +1598,7 @@ class GroupingDialog(TimingControls, QDialog):
         )
         if chosen is not None:
             return GroupingProfile.from_dict(chosen.to_dict())
-        payload = self._run.grouping if isinstance(self._run.grouping, dict) else {}
-        return profile_from_form_payload(
-            payload,
-            name=self._default_draft_name(),
-            fingerprint=self._fingerprint,
-            active=True,
-        )
+        return profile_from_run(self._run, self._default_draft_name(), self._fingerprint)
 
     def _seed_source(self, target: str | int | None = None):
         """Seed form settings from the draft and the selected run's file facts."""
@@ -1734,7 +1729,7 @@ class GroupingDialog(TimingControls, QDialog):
             self._sync_override_draft(int(target), payload)
             return
         assert self._fingerprint is not None
-        color = self._draft.color
+        color, period_mode = self._draft.color, self._draft.period_mode
         self._draft = profile_from_form_payload(
             payload,
             name=self._draft_name,
@@ -1747,6 +1742,9 @@ class GroupingDialog(TimingControls, QDialog):
         self._draft.t0_policy = self._current_t0_policy()
         self._draft.good_window_policy = self._current_good_window_policy()
         self._draft.color = color
+        if not self._reference_has_two_period_data():
+            # RG Mode is hidden, so the form cannot author the profile's shared mode.
+            self._draft.period_mode = period_mode
 
     # -- profile selector -------------------------------------------------
 
@@ -1898,10 +1896,7 @@ class GroupingDialog(TimingControls, QDialog):
             self._sync_draft_from_form()
             self._draft = GroupingProfile.from_dict(self._draft.to_dict())
         else:
-            payload = self._run.grouping if isinstance(self._run.grouping, dict) else {}
-            self._draft = profile_from_form_payload(
-                payload, name=name, fingerprint=self._fingerprint, active=True
-            )
+            self._draft = profile_from_run(self._run, name, self._fingerprint)
         self._draft.name = name
         # A fresh identity colour for the new profile: the first palette
         # colour unused by the fingerprint's existing profiles (a Duplicate

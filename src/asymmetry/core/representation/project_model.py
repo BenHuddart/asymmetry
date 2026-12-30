@@ -623,6 +623,16 @@ class ProjectModel:
 
     # ── lost runs ──────────────────────────────────────────────────────────────
 
+    def holds_analysis(self, run_number: int) -> bool:
+        """Whether a fit, spectrum recipe, rotating frame, series or group uses the run."""
+        container = self.datasets.get(run_number)
+        return (
+            (container is not None and any(rep.single_fits or rep.recipe for rep in container))
+            or run_number in self.rotating_frames
+            or any(run_number in series.source_runs() for series in self.batches.values())
+            or any(run_number in g.member_run_numbers for g in self.data_groups.values())
+        )
+
     def forget_runs(self, runs: set[int]) -> None:
         """Drop every run-keyed fact of *runs*, which are gone for good.
 

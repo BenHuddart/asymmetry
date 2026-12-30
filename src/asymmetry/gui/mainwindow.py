@@ -356,7 +356,11 @@ from asymmetry.gui.utils.reference_timing import (
     prepare_reference_timing,
 )
 from asymmetry.gui.utils.run_metadata import recorded_field_gauss
-from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
+from asymmetry.gui.utils.run_sources import (
+    ask_to_update_loaded_file,
+    release_period_numbers,
+    run_numbers_from_source,
+)
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
 from asymmetry.gui.utils.scientific_input import (
     ScientificInputDialog,
@@ -3349,9 +3353,11 @@ class MainWindow(QMainWindow):
         paths_to_load: list[str] = []
         overwrite_paths: set[str] = set()
         for path in paths:
-            if existing_runs := self._run_numbers_for_source_file(path):
+            if existing_runs := run_numbers_from_source(
+                self._data_browser.get_all_datasets(), path
+            ):
                 if not overwrite_existing_to_all:
-                    overwrite_choice = self._prompt_overwrite_existing_dataset(existing_runs)
+                    overwrite_choice = ask_to_update_loaded_file(self, existing_runs)
                     if overwrite_choice == QMessageBox.StandardButton.No:
                         self._log_panel.log(f"Skipped already-loaded file: {path}")
                         continue
@@ -3381,12 +3387,18 @@ class MainWindow(QMainWindow):
                 if not datasets:
                     continue
 
+                if self._data_browser.source_collision(datasets):
+                    release_period_numbers(self, datasets)
                 if collision := self._data_browser.source_collision(datasets):
                     self._log_panel.log(collision, tag="warn")
                     failed += 1
                     continue
 
+                cut_periods = []
                 if path in overwrite_paths:
+                    cut_periods = self._data_browser.period_rows_from_file(
+                        run_numbers_from_source(self._data_browser.get_all_datasets(), path)
+                    )
                     removed = self._remove_datasets_for_source_file(path)
                     self._log_panel.log(
                         f"Updated file {path} (replaced {removed} existing dataset(s))."
@@ -3440,6 +3452,8 @@ class MainWindow(QMainWindow):
                             loaded_run_numbers.add(int(dataset.run_number))
                 else:
                     self._log_panel.log(f"Loaded {path}", tag="load")
+                    if cut_periods:
+                        self._data_browser.recut_periods(cut_periods)
                     continue
 
                 break
@@ -3498,44 +3512,13 @@ class MainWindow(QMainWindow):
             last_run=None if last_dataset is None else int(last_dataset.run_number),
         )
 
-    def _run_numbers_for_source_file(self, path: str) -> list[int]:
-        target = normalise_source_path(path)
-        return [
-            int(dataset.run_number)
-            for dataset in self._data_browser.get_all_datasets()
-            if normalise_source_path(dataset_source_file(dataset)) == target
-        ]
-
     def _remove_datasets_for_source_file(self, path: str) -> int:
-        run_numbers = self._run_numbers_for_source_file(path)
+        run_numbers = run_numbers_from_source(self._data_browser.get_all_datasets(), path)
         for run_number in run_numbers:
             self._data_browser._remove_run_number(run_number)
         if run_numbers:
             self._data_browser._rebuild_table()
         return len(run_numbers)
-
-    def _prompt_overwrite_existing_dataset(
-        self, run_numbers: list[int]
-    ) -> QMessageBox.StandardButton:
-        run_numbers_text = ", ".join(str(rn) for rn in sorted(run_numbers))
-        answer = QMessageBox.question(
-            self,
-            "Data File Already Loaded",
-            "This data file is already in the Data Browser.\n\n"
-            f"Run number(s): {run_numbers_text}\n\n"
-            "Do you want to update this dataset and overwrite the existing one?",
-            QMessageBox.StandardButton.Yes
-            | QMessageBox.StandardButton.No
-            | QMessageBox.StandardButton.YesToAll,
-            QMessageBox.StandardButton.No,
-        )
-        if answer in {
-            QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.YesToAll,
-        }:
-            return answer
-        return QMessageBox.StandardButton.No
 
     def _get_project_grouping_template(self) -> tuple[dict, tuple[str, str] | None] | None:
         """Use the highest run number as the template for newly imported files."""
@@ -4647,14 +4630,18 @@ class MainWindow(QMainWindow):
 
     def _reduce_period_entries(self, requests) -> list[MuonDataset] | None:
         """Reduce the Data Browser's new period rows with their runs' grouping."""
-        entries = reduce_period_entries(
-            requests,
-            self._grouping_persistence_for_dataset,
-            self._grouping_profiles,
-            datasets=self._data_browser.get_all_datasets(),
-            references=self._background_run_cache,
-            parent=self,
-        )
+        try:
+            entries = reduce_period_entries(
+                requests,
+                self._grouping_persistence_for_dataset,
+                self._grouping_profiles,
+                datasets=self._data_browser.get_all_datasets(),
+                references=self._background_run_cache,
+                parent=self,
+            )
+        except ValueError as exc:
+            self.statusBar().showMessage(f"Showing periods failed: {exc}", 8000)
+            return None
         for entry in entries or ():
             fit_inputs.record_lab_source(entry)
         self._capture_time_results(entries or [])
@@ -9158,6 +9145,7 @@ class MainWindow(QMainWindow):
                 {
                     "run_number": row_run_number,
                     "run_label": run_label,
+                    "recorded_run": summary.get("recorded_run"),
                     "field": float(field),
                     "temperature": float(temperature),
                     "values": values,
@@ -14800,6 +14788,7 @@ class MainWindow(QMainWindow):
         )
         return {
             "run": int(run_number),
+            "recorded_run": meta.get("recorded_run"),
             "correction_outcomes": {} if corrections is None else corrections,
             "observation": observation,
             "scan_index": scan_index,

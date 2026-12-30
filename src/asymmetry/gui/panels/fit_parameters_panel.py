@@ -117,6 +117,7 @@ from asymmetry.core.fitting.sc.trend_width import (
     derived_width_source,
 )
 from asymmetry.core.fitting.trend_result import refit_weighting
+from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.representation import compact_run_range
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
@@ -895,24 +896,32 @@ class FitParametersPanel(QWidget):
         self._rebuild_y_controls()
         self._refresh_plot()
 
+    def _row_state(self, row: _FitRow) -> dict:
+        """The saved facts that a row carries in every trend group."""
+        recorded = {} if row.recorded_run is None else {"recorded_run": row.recorded_run}
+        return {
+            "run_number": int(row.run_number),
+            **({"is_acquisition": False} if not row.is_acquisition else {}),
+            **recorded,
+            "computation_revision": row.computation_revision,
+            "parameter_sources": dict(row.parameter_sources),
+            "warnings": list(row.warnings),
+            "run_label": str(row.run_label),
+            "field": float(row.field),
+            "temperature": float(row.temperature),
+            "values": {k: float(v) for k, v in row.values.items()},
+            "errors": {k: float(v) for k, v in row.errors.items()},
+            "fixed_parameters": sorted(row.fixed_parameters),
+            "combined_from": [int(v) for v in row.combined_from] if row.combined_from else None,
+            "covariance": self._serialize_row_covariance(row.covariance),
+            "custom_values": {k: str(v) for k, v in row.custom_values.items()},
+        }
+
     def get_state(self) -> dict:
         self._sync_active_group_state()
         rows = [
-            {
-                "run_number": int(row.run_number),
-                **({"is_acquisition": False} if not row.is_acquisition else {}),
-                "computation_revision": row.computation_revision,
-                "parameter_sources": dict(row.parameter_sources),
-                "warnings": list(row.warnings),
-                "run_label": str(row.run_label),
-                "field": float(row.field),
-                "temperature": float(row.temperature),
-                "values": {k: float(v) for k, v in row.values.items()},
-                "errors": {k: float(v) for k, v in row.errors.items()},
-                "fixed_parameters": sorted(row.fixed_parameters),
-                "combined_from": [int(v) for v in row.combined_from] if row.combined_from else None,
-                "covariance": self._serialize_row_covariance(row.covariance),
-                "custom_values": {k: str(v) for k, v in row.custom_values.items()},
+            self._row_state(row)
+            | {
                 "model_name": row.model_name,
                 "chi_squared": row.chi_squared,
                 "reduced_chi_squared": row.reduced_chi_squared,
@@ -1102,6 +1111,7 @@ class FitParametersPanel(QWidget):
                         _FitRow(
                             run_number=int(entry.get("run_number", 0)),
                             is_acquisition=bool(entry.get("is_acquisition", True)),
+                            recorded_run=entry.get("recorded_run"),
                             computation_revision=entry.get("computation_revision"),
                             parameter_sources=dict(entry.get("parameter_sources", {})),
                             fixed_parameters=frozenset(entry.get("fixed_parameters") or ()),
@@ -1295,6 +1305,7 @@ class FitParametersPanel(QWidget):
             rows.append(
                 _FitRow(
                     run_number=run_number,
+                    recorded_run=recorded_run_number(dataset.run),
                     computation_revision=fit_result.computation_revision,
                     warnings=list(fit_result.warnings),
                     run_label=str(dataset.metadata.get("run_label") or run_number),
@@ -1472,6 +1483,7 @@ class FitParametersPanel(QWidget):
                         _FitRow(
                             run_number=int(rd["run_number"]),
                             is_acquisition=bool(rd.get("is_acquisition", True)),
+                            recorded_run=rd.get("recorded_run"),
                             computation_revision=rd.get("computation_revision"),
                             parameter_sources=dict(rd.get("parameter_sources", {})),
                             fixed_parameters=frozenset(rd.get("fixed_parameters") or ()),
@@ -2044,27 +2056,7 @@ class FitParametersPanel(QWidget):
                 ]
                 if group.global_params is not None
                 else None,
-                "rows": [
-                    {
-                        "run_number": int(row.run_number),
-                        **({"is_acquisition": False} if not row.is_acquisition else {}),
-                        "computation_revision": row.computation_revision,
-                        "parameter_sources": dict(row.parameter_sources),
-                        "warnings": list(row.warnings),
-                        "run_label": str(row.run_label),
-                        "field": float(row.field),
-                        "temperature": float(row.temperature),
-                        "values": {k: float(v) for k, v in row.values.items()},
-                        "errors": {k: float(v) for k, v in row.errors.items()},
-                        "fixed_parameters": sorted(row.fixed_parameters),
-                        "combined_from": [int(v) for v in row.combined_from]
-                        if row.combined_from
-                        else None,
-                        "covariance": self._serialize_row_covariance(row.covariance),
-                        "custom_values": {k: str(v) for k, v in row.custom_values.items()},
-                    }
-                    for row in group.rows
-                ],
+                "rows": [self._row_state(row) for row in group.rows],
                 "varying_params": list(group.varying_params),
                 "composite_parameters": self._serialize_composite_parameters(
                     group.composite_parameters
@@ -2102,6 +2094,7 @@ class FitParametersPanel(QWidget):
                         _FitRow(
                             run_number=int(row_entry.get("run_number", 0)),
                             is_acquisition=bool(row_entry.get("is_acquisition", True)),
+                            recorded_run=row_entry.get("recorded_run"),
                             computation_revision=row_entry.get("computation_revision"),
                             parameter_sources=dict(row_entry.get("parameter_sources", {})),
                             fixed_parameters=frozenset(row_entry.get("fixed_parameters") or ()),
@@ -4334,7 +4327,7 @@ class FitParametersPanel(QWidget):
         if finite_f.size:
             return float(np.nanmedian(finite_f))
 
-        return float(rows[0].run_number)
+        return float(rows[0].run_coordinate)
 
     def _group_variable_value_for_gv_key(self, rows: list[_FitRow], gv_key: str) -> float:
         """Prefill value for a chosen group-variable key over a group's rows.
@@ -4353,7 +4346,7 @@ class FitParametersPanel(QWidget):
         elif gv_key == "field":
             vals = np.asarray([r.field for r in rows], dtype=float)
         elif gv_key == "run":
-            vals = np.asarray([float(r.run_number) for r in rows], dtype=float)
+            vals = np.asarray([float(r.run_coordinate) for r in rows], dtype=float)
         else:
             # custom:<id> / angle column: coerce each cell to a numeric abscissa.
             numeric = np.asarray(
@@ -5981,8 +5974,7 @@ class FitParametersPanel(QWidget):
                 roles = file_names[plot_series.group_id]
                 for i, src in enumerate(rows):
                     record: list[str] = [plot_series.name] if multi else []
-                    identity = str(src.run_number) if src.is_acquisition else src.run_label
-                    record += [identity, fmt(src.field), fmt(src.temperature)]
+                    record += [src.identity, fmt(src.field), fmt(src.temperature)]
                     record.extend(
                         fmt(col.value(src)) if col.applies_to(roles) else ""
                         for col in parameter_columns

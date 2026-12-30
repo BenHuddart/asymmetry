@@ -56,7 +56,11 @@ from asymmetry.core.data.acquisition import (
 )
 from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, MuonDataset, Run
 from asymmetry.core.io.nexus import active_series_mean
-from asymmetry.core.io.period_entries import bound_period_mode
+from asymmetry.core.io.period_entries import (
+    bound_period_mode,
+    hold_run_number,
+    recorded_run_number,
+)
 from asymmetry.core.io.periods import (
     period_count,
     period_labels,
@@ -76,7 +80,13 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.corrections import correction_warnings
 from asymmetry.core.transform.grouping import good_event_count, good_frames
 from asymmetry.core.utils.constants import CELSIUS_ZERO_K
-from asymmetry.gui.panels.period_rows import PeriodEntryBuilder, PeriodRows, cut_periods
+from asymmetry.gui.panels.period_rows import (
+    CutPeriod,
+    PeriodEntryBuilder,
+    PeriodRequest,
+    PeriodRows,
+    cut_periods,
+)
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.palette import is_dark_surface
@@ -1302,7 +1312,7 @@ class DataBrowserPanel(QWidget):
         try:
             self._table.setRowCount(0)
             nested = self._period_rows.entries()
-            nested_runs = {rn for periods in nested.values() for rn in periods.values()}
+            below_top_level = self._period_rows.below_top_level(nested)
             self._row_delegate.show_chevrons = any(
                 map(self._period_rows.expandable, self._datasets)
             )
@@ -1315,7 +1325,7 @@ class DataBrowserPanel(QWidget):
                         continue
                     if not self._is_collapsed(entry):
                         self._add_group_body_rows(group, nested)
-                elif entry in self._datasets and entry not in nested_runs:
+                elif entry in self._datasets and entry not in below_top_level:
                     self._add_run_rows(entry, nested)
 
             self._updating_table = False
@@ -2595,7 +2605,9 @@ class DataBrowserPanel(QWidget):
         if dataset is None:
             return {"field": None, "temperature": None}
         rn = int(dataset.run_number)
+        recorded = recorded_run_number(dataset.run)
         return {
+            **({} if recorded is None else {"recorded_run": recorded}),
             "field": self._displayed_axis_coordinate(
                 dataset,
                 "field",
@@ -3027,24 +3039,73 @@ class DataBrowserPanel(QWidget):
             self.select_runs([entries[rn][period] for rn in run_numbers for period in periods])
 
     def _show_periods(self, run_numbers: list[int]) -> bool:
-        """Cut any periods not yet cut and show them; ``False`` when cancelled."""
+        """Cut any periods not yet cut and show them; ``False`` when that did not finish."""
         missing = list(self._period_rows.missing(run_numbers, self._claim_run_number))
-        entries = self._build_period_entries(missing) if missing else []
-        if entries is None:
+        if not self._add_periods(missing):
             for request in missing:
                 self.release_derived_run_number(request.run_number)
+            return False
+        self._period_rows.expanded.update(run_numbers)
+        self._rebuild_table()
+        self._resize_columns_to_content()
+        return True
+
+    def period_rows_from_file(self, run_numbers: Iterable[int]) -> list[CutPeriod]:
+        """The period rows to cut again when the file holding *run_numbers* is reloaded."""
+        return self._period_rows.cut_from_file(run_numbers)
+
+    def recut_periods(self, rows: Iterable[CutPeriod]) -> None:
+        """Cut *rows* again from their reloaded runs, under the numbers their fits use."""
+        rows = [row for row in rows if self._period_rows.expandable(row.source_run_number)]
+        self._period_rows.expanded.update(row.source_run_number for row in rows if row.shown)
+        self._add_periods(
+            [
+                PeriodRequest(self._datasets[row.source_run_number], row.period, row.run_number)
+                for row in rows
+            ]
+        )
+
+    def release_period_numbers(self, incoming: Iterable[MuonDataset]) -> dict[int, MuonDataset]:
+        """Renumber the period rows holding *incoming* run numbers; return them by old number.
+
+        A row that an analysis uses keeps its number, or the incoming run would take
+        over its results.
+        """
+        moved = {}
+        for number in {int(dataset.run_number) for dataset in incoming}:
+            row = self._datasets.get(number)
+            if (
+                row is None
+                or bound_period_mode(row.run) is None
+                or self._project_model.holds_analysis(number)
+            ):
+                continue
+            derived = self.next_derived_run_number()
+            hold_run_number(row, derived)
+            for keyed in (
+                self._datasets,
+                self._temperature_from_log_overrides,
+                self._field_from_log_overrides,
+            ):
+                if number in keyed:
+                    keyed[derived] = keyed.pop(number)
+            self._display_order[self._display_order.index(number)] = derived
+            moved[number] = row
+        return moved
+
+    def _add_periods(self, requests: list[PeriodRequest]) -> bool:
+        """Cut, reduce and add the requested periods; ``False`` when none could be made."""
+        entries = self._build_period_entries(requests) if requests else []
+        if entries is None:
             return False
         # A cut period owns its encoded number for good, so cutting it again after
         # a removal finds the same number, and with it the same saved fits.
         self._reserved_run_numbers.difference_update(
-            request.run_number for request in missing if request.holds_encoded_number
+            request.run_number for request in requests if request.holds_encoded_number
         )
-        self._period_rows.expanded.update(run_numbers)
         with self.batch_updates():
             for entry in entries:
                 self.add_dataset(entry)
-            self._rebuild_table()
-            self._resize_columns_to_content()
         return True
 
     def _toggle_periods(self, run_number: int) -> None:
@@ -3334,7 +3395,7 @@ class DataBrowserPanel(QWidget):
         ungrouped_runs: list[int] = []
 
         nested = self._period_rows.entries()
-        nested_runs = {rn for periods in nested.values() for rn in periods.values()}
+        below_top_level = self._period_rows.below_top_level(nested)
 
         def _with_periods(rn: int) -> list[int]:
             return [rn, *self._period_rows.shown_under(rn, nested)]
@@ -3348,7 +3409,7 @@ class DataBrowserPanel(QWidget):
                 sections.append((group.name, [row for rn in members for row in _with_periods(rn)]))
                 continue
 
-            if entry in self._datasets and entry not in nested_runs:
+            if entry in self._datasets and entry not in below_top_level:
                 ungrouped_runs.extend(_with_periods(entry))
 
         if ungrouped_runs or not sections:
@@ -3500,7 +3561,11 @@ class DataBrowserPanel(QWidget):
 
         entries = self._period_rows.entries()
         for run_number in self._dataset_run_numbers_from_keys(keys):
-            for period_run in entries.get(run_number, {}).values():
+            combination = {run_number} & self._combined_datasets.keys()
+            for period_run in (
+                *entries.get(run_number, {}).values(),
+                *self._period_rows.set_aside(combination),
+            ):
                 self._remove_run_number(period_run)
             self._remove_run_number(run_number)
 

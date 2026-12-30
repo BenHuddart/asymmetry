@@ -3,7 +3,10 @@
 import os
 from collections.abc import Iterable, Mapping
 
+from PySide6.QtWidgets import QMessageBox
+
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.io.period_entries import bound_period_mode
 
 
 def normalise_source_path(path: str) -> str:
@@ -29,9 +32,47 @@ def first_run_source_collision(
         candidate = dataset_source_file(dataset)
         if normalise_source_path(current) != normalise_source_path(candidate):
             current_label = f'"{current}"' if current else "an in-memory dataset"
+            if bound_period_mode(existing[number].run) is not None:
+                current_label += f" as period row {existing[number].run_label}"
             candidate_label = f'"{candidate}"' if candidate else "an in-memory dataset"
             return (
                 f"Run {number} is already loaded from {current_label}. "
                 f"Could not load {candidate_label}. Use File → New Project for the other source."
             )
     return None
+
+
+def run_numbers_from_source(datasets: Iterable[MuonDataset], path: str) -> list[int]:
+    """Run numbers of the *datasets* read from the file at *path*."""
+    target = normalise_source_path(path)
+    return [
+        int(dataset.run_number)
+        for dataset in datasets
+        if normalise_source_path(dataset_source_file(dataset)) == target
+    ]
+
+
+def release_period_numbers(window, incoming: Iterable[MuonDataset]) -> None:
+    """Move unused period rows off *incoming* run numbers, with their recorded reductions."""
+    moved = window._data_browser.release_period_numbers(incoming)
+    for number in moved:
+        window._project_model.datasets.pop(number, None)
+        window._maxent_panel_state_by_run.pop(number, None)
+        window._fourier_group_phase_state_by_run.pop(number, None)
+    window._capture_time_results(list(moved.values()))
+
+
+def ask_to_update_loaded_file(parent, run_numbers: list[int]) -> QMessageBox.StandardButton:
+    """Ask whether to read a loaded file again; closing the question means No."""
+    buttons = QMessageBox.StandardButton
+    run_numbers_text = ", ".join(str(rn) for rn in sorted(run_numbers))
+    answer = QMessageBox.question(
+        parent,
+        "Data File Already Loaded",
+        "This data file is already in the Data Browser.\n\n"
+        f"Run number(s): {run_numbers_text}\n\n"
+        "Do you want to update this dataset and overwrite the existing one?",
+        buttons.Yes | buttons.No | buttons.YesToAll,
+        buttons.No,
+    )
+    return answer if answer in {buttons.Yes, buttons.YesToAll} else buttons.No

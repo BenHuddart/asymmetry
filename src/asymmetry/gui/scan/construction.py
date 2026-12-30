@@ -8,6 +8,7 @@ from functools import partial
 from PySide6.QtCore import QEventLoop, QObject, Qt
 from PySide6.QtWidgets import QProgressDialog
 
+from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.io.periods import build_rf_difference_scan
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
@@ -227,6 +228,9 @@ class ScanController(QObject):
             )
         ]
 
+        for point in window._alc_scan_points:
+            point["recorded_run"] = recorded_run_number(runs_by_number.get(point["run"]))
+
         # FitSeries stores scan values in percent; native integrals are fractions.
         quantity = window._SCAN_QUANTITY
         results_by_run = {
@@ -240,7 +244,8 @@ class ScanController(QObject):
                 if captured_points[index].effective_recipe is not None
                 else None,
                 "coordinates": {
-                    key: window._alc_scan_points[index][key] for key in ("field", "temperature")
+                    key: window._alc_scan_points[index][key]
+                    for key in ("field", "temperature", "recorded_run")
                 },
                 "observation": scan.observations[index].to_dict() if scan.observations else None,
                 "correction_outcomes": {

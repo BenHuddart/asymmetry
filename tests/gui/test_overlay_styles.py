@@ -72,6 +72,17 @@ def test_runs_in_one_rg_mode_and_ordinary_runs_follow_the_same_colours():
         assert overlay_styles(rows) == [TraceStyle(color) for color in tokens.TRACE_RUNS[:2]]
 
 
+def test_traces_that_repeat_a_run_number_keep_their_own_colours():
+    styles = overlay_styles([_plain(42), _plain(42), _plain(42)])
+    assert [style.color for style in styles] == list(tokens.TRACE_RUNS[:3])
+
+
+def test_a_period_mode_no_reduction_accepts_displays_no_period():
+    assert overlay_styles([_showing(42, "blue"), _plain(43)]) == [
+        TraceStyle(color) for color in tokens.TRACE_RUNS[:2]
+    ]
+
+
 def test_a_period_row_names_its_period_once():
     red = _both(42)[0].run
     assert name_period("5.00 K", red) == "5.00 K Red"
@@ -135,3 +146,18 @@ def test_spectra_of_one_run_colour_are_told_apart_by_their_line(qapp):
     finally:
         panel.close()
         panel.deleteLater()
+
+
+@pytest.mark.gui
+def test_a_run_keeps_one_colour_on_every_projection(panel):
+    def projection(run_number, axis):
+        dataset = _plain(run_number)
+        dataset.metadata["vector_axis"] = axis
+        return dataset
+
+    axes = ("P_x", "P_y")
+    panel.plot_vector_subplots({axis: [projection(run, axis) for run in (1, 2)] for axis in axes})
+    for axis in axes:
+        members = panel._vector_subplot_datasets[axis]
+        colors = [style.color for style in panel._trace_styles(members)]
+        assert colors == list(tokens.TRACE_RUNS[:2])

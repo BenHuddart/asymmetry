@@ -23,12 +23,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from asymmetry.core.data.dataset import Run
 from asymmetry.core.instrument import (
     InstrumentLayout,
     PresetGrouping,
     instrument_display_name,
 )
 from asymmetry.core.instruments.readouts import readout_presets
+from asymmetry.core.io.periods import held_period_count
 from asymmetry.core.project.calibration import (
     CALIBRATION_PAYLOAD_KEYS,
     CalibratedCoefficient,
@@ -291,3 +293,11 @@ __all__ = [
     "preset_payload",
     "payload_matches_preset",
 ]
+
+
+def profile_from_run(run: Run, name: str, fingerprint: ProfileFingerprint) -> GroupingProfile:
+    """Start a profile from *run*'s settings; only a two-period run supplies an RG Mode."""
+    payload = dict(run.grouping) if isinstance(run.grouping, dict) else {}
+    if held_period_count(run) != 2:
+        payload.pop("period_mode", None)
+    return profile_from_form_payload(payload, name=name, fingerprint=fingerprint, active=True)
