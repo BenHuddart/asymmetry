@@ -9,6 +9,7 @@ from PySide6.QtCore import QEventLoop, QObject, Qt
 from PySide6.QtWidgets import QProgressDialog
 
 from asymmetry.core.fitting.scan_history import ScanFitHistory
+from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.io.periods import build_rf_difference_scan
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
@@ -212,7 +213,8 @@ class ScanController(QObject):
                 "coordinates": {
                     key: optional_float(runs_by_number[run_number].metadata.get(key))
                     for key in ("field", "temperature")
-                },
+                }
+                | {"recorded_run": recorded_run_number(runs_by_number[run_number])},
                 "observation": scan.observations[index].to_dict() if scan.observations else None,
                 "correction_outcomes": {
                     label: record.to_dict()

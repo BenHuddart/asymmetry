@@ -25,6 +25,7 @@ from asymmetry.core.utils.constants import PeriodMode
 from asymmetry.gui.export_paths import resolve_gle_export_paths
 from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID, PlotPanel
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.utils.overlay_styles import TraceStyle, period_color
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
 from tests.gui.gle_helpers import (
     OpaqueGleFigure,
@@ -3070,7 +3071,7 @@ class TestPlotPanel:
         # Stacked subplots look fits up under each clone's own projection.
         for ax, ds, axis in ((ax_px, ds_px, "P_x"), (ax_py, ds_py, "P_y")):
             entries = panel._display_entries([ds], [panel.get_analysis_dataset(ds)])
-            panel._plot_datasets_on_axis(ax, entries, axis, None, color_slots=[(0, 0)])
+            panel._plot_datasets_on_axis(ax, entries, axis, None, styles=panel._trace_styles([ds]))
 
         assert ax_px.plot_calls
         assert ax_py.plot_calls
@@ -3105,25 +3106,6 @@ class TestPlotPanel:
 
         assert panel._shown_fit_curves_for_dataset(ds_pz)
         assert not panel._shown_fit_curves_for_dataset(ds_py)
-
-    def test_period_mode_color_mapping(self, panel: PlotPanel) -> None:
-        red_hist = Histogram(counts=np.array([1.0, 2.0, 3.0]), bin_width=0.01)
-        run = Run(
-            run_number=9001,
-            histograms=[red_hist],
-            grouping={
-                "period_histograms": [[red_hist], [red_hist]],
-                "period_mode": str(PeriodMode.GREEN_MINUS_RED),
-            },
-        )
-        ds = MuonDataset(
-            time=np.array([0.0, 0.01, 0.02]),
-            asymmetry=np.array([0.1, 0.2, 0.3]),
-            error=np.array([0.01, 0.01, 0.01]),
-            metadata={"run_number": 9001},
-            run=run,
-        )
-        assert panel._period_mode_color_for_dataset(ds) == "#0000c0"
 
     def test_multi_dataset_same_period_mode_uses_distinct_colors(self, panel: PlotPanel) -> None:
         if not hasattr(panel, "_has_mpl") or not panel._has_mpl:
@@ -3196,7 +3178,7 @@ class TestPlotPanel:
         )
 
         panel.plot_dataset(ds)
-        point_color = panel._period_mode_color_for_dataset(ds)
+        point_color = period_color(ds.run)
         assert point_color is not None
 
         original_plot = panel._ax.plot
@@ -4365,6 +4347,7 @@ class TestPlotPanel:
         payload = {
             "run_number": 901,
             "label": "\x1b[91mRed Label\x1b[0m μ-test",
+            "style": TraceStyle("C0"),
             "data": {"t": t, "y": 0.2 * np.exp(-0.3 * t), "err": e},
             "fits": [
                 {

@@ -255,8 +255,8 @@ Multi-selection
 * Shift+Click to select a range
 
 When more than one dataset is selected, the main plot overlays all selected
-runs on the same axes using distinct colours when **Overlay** is enabled
-(default).
+runs on the same axes when **Overlay** is ticked in the plot toolbar. See
+:ref:`overlay-colours` for the colours and markers.
 
 If **Overlay** is disabled, only the most recently selected dataset is shown.
 For a single selected Data Group, Asymmetry keeps the most recently displayed
@@ -423,6 +423,55 @@ series header's own ⓘ instead summarises the whole partition — how many
 phases and transitions it has (``2 phases · 1 transition``) and when each
 phase was found — since "how is this scan split?" is a different question
 from "what happened in this phase?".
+
+.. _period-rows:
+
+Red and Green periods of a run
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. image:: /_generated/screenshots/data_browser_periods.png
+   :alt: A two-period run expanded into a Red and a Green row, with both periods overlaid on the main plot
+   :width: 100%
+
+*Both periods of one simulated silicon run, selected in the Data Browser and*
+*overlaid on the main plot.*
+
+A run that holds two periods has one row, which follows the run's
+:ref:`RG Mode <two-period-rg-mode>`. Click the ``▸`` beside its run number to
+show two more rows beneath it, each held to one period: ``103277/1`` with a red
+**R** chip and ``103277/2`` with a green **G** chip. Click ``▾`` to hide them
+again.
+
+Right-click a two-period run or either of its period rows for:
+
+* **Select Both Periods**: show and select the Red and Green rows of each
+  selected run
+* **Select Red in All Runs** and **Select Green in All Runs**: show and select
+  that period of every two-period run in view, leaving out runs that a filter
+  or a collapsed group hides
+
+Tick **Overlay** in the plot toolbar to draw the selected periods together.
+
+A period row takes the run's grouping profile, or a copy of its override, when
+it is first shown. It can then be fitted, grouped and exported like any other
+row. Changing **RG Mode** changes only the run's own row, and editing the
+grouping from a period row leaves the profile's **RG Mode** as it was. On a trend
+or integral scan plotted against run number, both periods sit at the run's own
+number.
+
+Removing the run removes its period rows. Loading its file again cuts them
+from the new counts and keeps them in their groups. Combining the run with others sets its period rows aside
+until **Separate Combined** restores the run. A row records its original run and
+period, so a saved project reopens each row on the same period.
+
+Each period row holds a run number of its own, normally the run's number followed
+by ``001`` or ``002``. If you load a run that has that number, the period row
+moves to a free one. A period row that a fit, spectrum or group uses keeps its
+number, and the file is refused with a message in the log.
+
+A set made with **Map periods…** expands in the same way. Its rows are labelled
+``77/Red`` and ``77/Green``, since each can pool several acquired periods. The
+separate rows of a run with three or more periods do not expand.
 
 Co-adding and subtracting datasets
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -868,16 +917,39 @@ for each axis (read-only in **All** mode, where the header hides the single α
 readout; saving a project with **All** active restores all three subplots on
 reopen). See :doc:`vector_polarization` for the full vector workflow.
 
+.. _two-period-rg-mode:
+
 Two-period RG mode
 ~~~~~~~~~~~~~~~~~~
 
 For two-period runs, the Grouping window's **RG Mode** row offers **Red**,
 **Green**, **G minus R** (difference in asymmetry space), and **G plus R**
 (pooled counts before asymmetry); multi-period runs also show **Map periods…**
-(see :doc:`data_reduction/period_mapping` and :ref:`selecting-periods`). In
-the main plot, single-run views use the RG mode colour directly, while
-multi-run overlays keep the first trace in the RG mode colour and assign
-contrasting colours to additional runs.
+(see :doc:`data_reduction/period_mapping` and :ref:`selecting-periods`). To see
+both periods at once, show the run's :ref:`Red and Green rows <period-rows>`.
+
+.. _overlay-colours:
+
+Overlay colours and markers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Colour names the run and the marker names the period:
+
+* One run on its own is drawn in its period's colour: red, green, blue for
+  **G minus R** or purple for **G plus R**. An overlay of both its periods is
+  therefore red and green.
+* Two to eight runs each take one colour. None of these is the red or green of a
+  period, so several runs in the same period stay distinguishable.
+* More than eight runs take steps from dark to light in the order in which
+  they are overlaid.
+* Detector groups or projections of one run overlaid on the same axes take
+  separate colours, as runs do.
+* When an overlay shows different periods, filled circles mark **Red**, open
+  circles mark **Green** and crosses mark **G minus R** or **G plus R**.
+  Frequency spectra and fit curves use a solid line for **Red**, a dashed line
+  for **Green** and a dotted line for the two combinations.
+
+GLE exports of an overlay use the same colours, markers and line styles.
 
 Low-count tail display
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -924,7 +996,7 @@ currently displayed datasets. This works for:
 
 What is exported:
 
-* Data as circular markers with error bars (no connecting lines unless **Connect data points** is enabled)
+* Data as markers with error bars (no connecting lines unless **Connect data points** is enabled)
 * Fit curves as lines when a fit overlay is available
 * User plot labels/annotations (same text and coordinates)
 

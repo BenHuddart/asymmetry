@@ -99,6 +99,11 @@ temperature, field, per-period ``good_frames`` and deadtime):
    multi-period run's periods to the red and green sets; for two-period runs
    the **RG Mode** radios in the Grouping window select the period directly.
 
+In the desktop application, a two-period run's row in the Data Browser follows
+**RG Mode**. Click the ``▸`` beside its run number for separate **Red** and
+**Green** rows, which can be selected together and overlaid. See
+:ref:`period-rows`.
+
 .. code-block:: python
 
    from asymmetry.core.io import load, select_period, period_count, period_labels

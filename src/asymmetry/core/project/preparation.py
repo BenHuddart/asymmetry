@@ -21,6 +21,7 @@ from asymmetry.core.data.acquisition import (
 from asymmetry.core.data.reduction_recipe import recipe_source_declarations
 from asymmetry.core.instruments.resolution import RecordedInstrumentChoice
 from asymmetry.core.instruments.source import SourceAssessment
+from asymmetry.core.io.period_entries import PeriodSelection
 from asymmetry.core.project.calibration import PreparedGrouping, calibration_values
 from asymmetry.core.project.json_values import decode_non_finite
 from asymmetry.core.project.profiles import GroupingProfile
@@ -553,7 +554,13 @@ def _ui_shape(state):
     )
     _fields(
         browser,
-        ("selected_run_numbers", "selected_group_ids", "extra_columns", "data_groups"),
+        (
+            "selected_run_numbers",
+            "selected_group_ids",
+            "extra_columns",
+            "data_groups",
+            "expanded_period_runs",
+        ),
         list,
         "project.browser_state",
         nullable=False,
@@ -565,7 +572,7 @@ def _ui_shape(state):
         _construct(int, key, path)
         _shape(values, list, path)
         _construct(set, values, path)
-    for key in ("selected_run_numbers", "selected_group_ids"):
+    for key in ("selected_run_numbers", "selected_group_ids", "expanded_period_runs"):
         if key in browser:
             _construct(set, browser[key], f"project.browser_state.{key}")
     parameters = state.get("fit_parameters_state") or {}
@@ -696,6 +703,8 @@ def _prepare_canonical(state, checkpoint):
                 )
             if "source_file" in entry:
                 _shape(entry["source_file"], str, f"{path}.source_file")
+            if "period" in entry:
+                _construct(PeriodSelection.from_dict, entry["period"], f"{path}.period")
             binding = _construct(
                 SourceBinding.from_dict, entry.get("source_binding"), f"{path}.source_binding"
             )

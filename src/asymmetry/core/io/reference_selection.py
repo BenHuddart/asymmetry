@@ -6,8 +6,10 @@ from pathlib import Path
 
 from asymmetry.core.data.dataset import Run
 from asymmetry.core.instruments.source import assess_source, source_for_run
+from asymmetry.core.io.period_entries import bound_period_mode
 from asymmetry.core.io.periods import (
     acquired_period_histograms,
+    held_period_count,
     period_acquisition_owner,
     reference_mapping_requires_replay,
     select_period_grouping,
@@ -120,9 +122,20 @@ def resolve_loaded_reference(
         if advisory:
             return None
         raise ValueError("a mapped reference is not one acquired period; select an acquired period")
+    runs = list(runs)
     matches, seen, mapped = {}, set(), set()
+    # Without a file to name the acquisition, a loaded parent stands for its period rows.
+    in_memory = {
+        source_run_of(run) for run in runs if not run.source_file and held_period_count(run) == 2
+    }
     for run in runs:
         if id(run) in seen:
+            continue
+        if (
+            not run.source_file
+            and bound_period_mode(run) is not None
+            and source_run_of(run) in in_memory
+        ):
             continue
         seen.add(id(run))
         selected = select_reference_run(run, payload, advisory=advisory)

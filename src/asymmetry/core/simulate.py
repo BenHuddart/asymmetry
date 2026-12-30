@@ -30,6 +30,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.io.period_entries import standalone_metadata
 from asymmetry.core.io.periods import period_run
 from asymmetry.core.transform.grouping import (
     group_forward_backward,
@@ -1757,10 +1758,8 @@ def degrade_run(
         pass
 
     number = run.run_number if run_number is None else int(run_number)
-    metadata = dict(run.metadata)
+    metadata = standalone_metadata(run, "nexus_fields", "nexus_time_series")
     source_label = metadata.get("run_label") or str(run.run_number)
-    metadata.pop("nexus_fields", None)
-    metadata.pop("nexus_time_series", None)
     # The derived run was not loaded from the source's file; leaving the path
     # in place would make project save/reload and the file-overwrite prompt
     # treat it as the original run.

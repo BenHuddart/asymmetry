@@ -20,6 +20,7 @@ from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, PhaseD
 from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.gle_figure import gle_figure, save_gle_figure
+from asymmetry.gui.utils.overlay_styles import TraceStyle
 from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
 from asymmetry.gui.utils.plot_gle import PlotGleSnapshot
 from asymmetry.gui.windows.gle_preview import GlePlotPreview, close_gle_previews
@@ -228,6 +229,7 @@ def test_projection_export_preserves_subscripts_and_chi_squared_annotation(tmp_p
     payload = {
         "data": {"t": [0.0, 1.0], "y": [0.2, 0.3], "err": [0.01, 0.01]},
         "label": "one",
+        "style": TraceStyle("C0"),
         "fits": [],
         "annotations": [{"x": 0.5, "y": 0.5, "text": "χ² = 1.2"}],
     }

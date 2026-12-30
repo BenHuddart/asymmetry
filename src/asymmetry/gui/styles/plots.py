@@ -6,19 +6,14 @@ import matplotlib lazily and no-op silently on ImportError.
 
 from __future__ import annotations
 
+import numpy as np
+
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.fonts import MONO_FONT_FAMILIES, register_matplotlib_fonts
 
 # ── Data-trace overlay palettes ───────────────────────────────────────────────
-# Okabe-Ito colour-blind-safe qualitative cycle (the named colours live in
-# ``styles/tokens.py``). Used to give each overlaid run a distinct, high-contrast
-# trace colour, and the fallback ordering when a plot's base colour is not a
-# known period-mode hue. Order preserves the pre-centralisation default palette
-# exactly (blue, orange, sky, yellow, green, magenta, black, vermillion) so the
-# overlay colour assignment is unchanged. The per-period-mode orderings below
-# drop the mode's own base hue so an overlay never collides with the selected
-# period trace.
-_OKABE_ITO = (
+#: Okabe-Ito colour-blind-safe cycle for the further fits shown on one trace.
+EXTRA_FIT_COLORS = (
     tokens.TRACE_BLUE,
     tokens.TRACE_ORANGE,
     tokens.TRACE_SKY,
@@ -29,56 +24,21 @@ _OKABE_ITO = (
     tokens.TRACE_VERMILLION,
 )
 
-#: Overlay orderings keyed by the two-period mode base colour. Each list omits
-#: the hue closest to its base so overlays stay visually separable from the
-#: selected period trace.
-_PERIOD_OVERLAY_PALETTES: dict[str, tuple[str, ...]] = {
-    tokens.PERIOD_RED: (
-        tokens.TRACE_BLUE,
-        tokens.TRACE_SKY,
-        tokens.TRACE_GREEN,
-        tokens.TRACE_YELLOW,
-        tokens.TRACE_MAGENTA,
-        tokens.TRACE_BLACK,
-        tokens.TRACE_ORANGE,
-    ),
-    tokens.PERIOD_GREEN: (
-        tokens.TRACE_BLUE,
-        tokens.TRACE_SKY,
-        tokens.TRACE_YELLOW,
-        tokens.TRACE_MAGENTA,
-        tokens.TRACE_BLACK,
-        tokens.TRACE_ORANGE,
-        tokens.TRACE_VERMILLION,
-    ),
-    tokens.PERIOD_DIFF: (
-        tokens.TRACE_ORANGE,
-        tokens.TRACE_YELLOW,
-        tokens.TRACE_GREEN,
-        tokens.TRACE_MAGENTA,
-        tokens.TRACE_BLACK,
-        tokens.TRACE_VERMILLION,
-    ),
-    tokens.PERIOD_SUM: (
-        tokens.TRACE_BLUE,
-        tokens.TRACE_SKY,
-        tokens.TRACE_GREEN,
-        tokens.TRACE_YELLOW,
-        tokens.TRACE_ORANGE,
-        tokens.TRACE_BLACK,
-    ),
-}
 
+def run_colors(count: int) -> list[str]:
+    """Return *count* different colours for overlaid runs, in overlay order.
 
-def period_overlay_palette(base_color: str) -> tuple[str, ...]:
-    """Return the high-contrast overlay ordering for a period-mode base colour.
-
-    The first trace of a two-period (RG) plot uses *base_color* itself; any
-    additional overlaid runs cycle through the returned palette so they stay
-    distinct from the base hue. Falls back to the full Okabe-Ito cycle when the
-    base colour is not one of the known period-mode colours.
+    Up to eight runs take separate hues. More runs than the eye can match by hue
+    take evenly spaced steps of a dark-to-light ramp, which shows their order.
     """
-    return _PERIOD_OVERLAY_PALETTES.get(base_color.lower(), _OKABE_ITO)
+    if count <= len(tokens.TRACE_RUNS):
+        return list(tokens.TRACE_RUNS[:count])
+    stops = np.array(
+        [[int(stop[i : i + 2], 16) for i in (1, 3, 5)] for stop in tokens.TRACE_RUN_RAMP]
+    )
+    positions = np.linspace(0, len(stops) - 1, count)
+    channels = [np.interp(positions, np.arange(len(stops)), channel) for channel in stops.T]
+    return [f"#{round(r):02x}{round(g):02x}{round(b):02x}" for r, g, b in zip(*channels)]
 
 
 def style_axes(ax: object) -> None:

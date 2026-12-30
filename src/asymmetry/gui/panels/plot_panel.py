@@ -9,6 +9,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.resources import files
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -60,9 +61,6 @@ from asymmetry.core.transform.projections import _AXIS_ALPHA_KEYS
 from asymmetry.core.transform.rebin import binning_spec, rebin_grouped_fit_curve
 from asymmetry.core.transform.rotating_frame import ROTATED_LABELS
 from asymmetry.core.transform.t0 import effective_detector_t0_bins, t0_stamp_residual_us
-from asymmetry.core.utils.constants import (
-    PeriodMode,
-)
 from asymmetry.gui.export_paths import (
     default_export_path,
     remember_export_path,
@@ -72,10 +70,10 @@ from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.metrics import char_width, spin_width_for
 from asymmetry.gui.styles.plots import (
+    EXTRA_FIT_COLORS,
     draw_empty_state_message,
     draw_fit_range_span,
     draw_zero_line,
-    period_overlay_palette,
     style_axes,
     style_figure,
     style_legend,
@@ -88,6 +86,7 @@ from asymmetry.gui.utils.gle_export import (
     safe_file_token,
     show_export_result_dialog,
 )
+from asymmetry.gui.utils.overlay_styles import TraceStyle, name_period, overlay_styles, period_color
 from asymmetry.gui.utils.time_plot_view import (
     TimePlotView,
     draw_masked_errorbar,
@@ -167,7 +166,6 @@ SAVED_FIT_ID_PREFIX = "single:"
 #: Colours for the *non-active* fits a run shows alongside the active series'
 #: (the Okabe-Ito trace ordering; ``PLOT_FIT`` is not a period base colour, so
 #: this is the panel's default overlay palette).
-_EXTRA_FIT_COLORS = period_overlay_palette(tokens.PLOT_FIT)
 
 # Neutral y-range for a stacked projection subplot whose asymmetry is entirely
 # non-finite (no data). Without it matplotlib keeps its default (0, 1) box,
@@ -2363,7 +2361,11 @@ class PlotPanel(QWidget):
         return None
 
     def _dataset_label_for(self, dataset: MuonDataset) -> str:
-        """Return the legend label for *dataset* using the selected label field."""
+        """Return the legend label: the selected label field, and a period row's period."""
+        return name_period(self._label_field_text(dataset), dataset.run)
+
+    def _label_field_text(self, dataset: MuonDataset) -> str:
+        """Return *dataset*'s text for the selected label field."""
         field = self._label_field_combo.currentData()
         if field == "run":
             return str(dataset.run_label)
@@ -2936,6 +2938,7 @@ class PlotPanel(QWidget):
         *,
         color: str | None,
         label: str,
+        linestyle: str = "-",
         linewidth: float = 1.2,
     ) -> int:
         """Plot one frequency-domain spectrum as a line with a shaded ±1σ band.
@@ -2972,7 +2975,7 @@ class PlotPanel(QWidget):
         (line,) = ax.plot(
             x,
             y,
-            "-",
+            linestyle,
             color=color,
             linewidth=linewidth,
             label=label,
@@ -4145,26 +4148,21 @@ class PlotPanel(QWidget):
         axis_key: str | None,
         window: tuple[float, float] | None,
         *,
-        color_slots: list[tuple[int, int]],
+        styles: list[TraceStyle],
     ) -> None:
         """Draw pre-materialised display *entries* on ``ax`` inside *window*.
 
         The arrays are materialised once by :meth:`_display_entries` — the same
         list feeds the x/y bounds the render resolves — so the analysis + RRF
-        pipeline runs once per dataset per render. ``color_slots`` gives each
-        entry's ``(trace colour index, RG period-colour variant)``.
+        pipeline runs once per dataset per render. ``styles`` follows the entries.
         """
         # Handoff plot grammar: y = 0 reference line under the data (it is
         # excluded from autoscaling, so positive-only data never stretches).
         draw_zero_line(ax)
         self._rrf_frame_drawn = None
 
-        for (i, period_variant), entry in zip(color_slots, entries, strict=True):
+        for entry, style in zip(entries, styles, strict=True):
             dataset = entry.dataset
-            color = f"C{i % 10}"
-            period_color = self._period_mode_color_for_dataset(dataset)
-            if period_color is not None:
-                color = self._period_mode_color_variant(period_color, period_variant)
 
             finite_mask = entry.finite_mask
             valid_low = finite_mask & entry.low_count_mask
@@ -4193,10 +4191,8 @@ class PlotPanel(QWidget):
                 entry.error,
                 draw_mask,
                 window,
-                fmt=".",
-                markersize=3,
-                color=color,
                 label=self._dataset_label_for(dataset),
+                **style.dots(),
             )
 
             for order, (_key, curve) in enumerate(self._shown_fit_curves_for_dataset(dataset)):
@@ -4207,15 +4203,23 @@ class PlotPanel(QWidget):
                 if order == 0:
                     fit_color = self._fit_line_color_for_dataset(
                         dataset,
-                        default_color=color,
-                        variant_index=i,
+                        default_color=style.color,
                         fit_label=fit_label,
                     )
                     fit_legend = "_nolegend_"
                 else:
-                    fit_color = _EXTRA_FIT_COLORS[order % len(_EXTRA_FIT_COLORS)]
+                    fit_color = EXTRA_FIT_COLORS[order % len(EXTRA_FIT_COLORS)]
                     fit_legend = fit_label
-                plot_fit_curve(self, ax, t_fit, y_fit, fit_color, (dataset, fit_label), fit_legend)
+                plot_fit_curve(
+                    self,
+                    ax,
+                    t_fit,
+                    y_fit,
+                    fit_color,
+                    (dataset, fit_label),
+                    fit_legend,
+                    linestyle=style.line,
+                )
 
         frames = [
             entry.dataset.metadata[FRAME_METADATA_KEY].frame
@@ -4312,17 +4316,6 @@ class PlotPanel(QWidget):
         shared_ax = None
         last_arrays = (None, None, None, None)
         vector_x_ranges: list[tuple[float, float]] = []
-        # A run keeps one trace colour on every subplot, even when overlaid runs
-        # from different groupings sit on different projections.
-        run_slots: dict[int, tuple[int, int]] = {}
-        period_counts: dict[str | None, int] = {}
-        for axis_key in order:
-            for ds in self._vector_subplot_datasets.get(axis_key, []):
-                if ds.run_number not in run_slots:
-                    period_color = self._period_mode_color_for_dataset(ds)
-                    variant = period_counts.get(period_color, 0)
-                    period_counts[period_color] = variant + 1
-                    run_slots[ds.run_number] = (len(run_slots), variant)
         first_runs = {ds.run_number for ds in self._vector_subplot_datasets[order[0]]}
         for idx, axis_key in enumerate(order):
             ax = self._figure.add_subplot(len(order), 1, idx + 1, sharex=shared_ax)
@@ -4340,7 +4333,7 @@ class PlotPanel(QWidget):
                 entries_by_axis[axis_key],
                 axis_key,
                 window,
-                color_slots=[run_slots[ds.run_number] for ds in members],
+                styles=self._trace_styles([entry.dataset for entry in entries_by_axis[axis_key]]),
             )
             self._apply_projection_frame_tint(ax, axis_key)
             if idx == len(order) - 1:
@@ -4475,7 +4468,7 @@ class PlotPanel(QWidget):
                 entries_by_axis[axis_key],
                 axis_key,
                 window,
-                color_slots=[(0, 0)],
+                styles=self._trace_styles([entry.dataset for entry in entries_by_axis[axis_key]]),
             )
             ax.set_title(str(dataset.run_label), loc="left", fontsize=10)
             if idx == len(datasets) - 1:
@@ -4748,46 +4741,21 @@ class PlotPanel(QWidget):
             return None
         return f"(alpha = {alpha:.6g})"
 
-    def _period_mode_color_for_dataset(self, dataset: MuonDataset) -> str | None:
-        """Return WiMDA-like color for selected two-period mode, else None."""
-        run = getattr(dataset, "run", None)
-        grouping = getattr(run, "grouping", None)
-        if not isinstance(grouping, dict):
-            return None
-        period_hist = grouping.get("period_histograms")
-        if not isinstance(period_hist, list) or len(period_hist) != 2:
-            return None
-
-        mode = str(grouping.get("period_mode", PeriodMode.RED))
-        color_map = {
-            str(PeriodMode.RED): tokens.PERIOD_RED,
-            str(PeriodMode.GREEN): tokens.PERIOD_GREEN,
-            str(PeriodMode.GREEN_MINUS_RED): tokens.PERIOD_DIFF,
-            str(PeriodMode.GREEN_PLUS_RED): tokens.PERIOD_SUM,
-        }
-        return color_map.get(mode)
-
-    def _period_mode_color_variant(self, base_color: str, index: int) -> str:
-        """Return a deterministic, high-contrast color variant for RG mode.
-
-        The first trace uses the mode's base color. Additional traces rotate
-        through a contrasting palette so selected runs are clearly separable.
-        """
-        if index <= 0:
-            return base_color
-
-        # Okabe-Ito high-contrast overlay ordering (mode-specific exclusions so
-        # overlays stay distinct from the selected RG base) — centralised in
-        # styles/plots.py so the palette has a single source of truth.
-        distinct_palette = period_overlay_palette(base_color)
-        return distinct_palette[(index - 1) % len(distinct_palette)]
+    def _trace_styles(self, datasets: list[MuonDataset]) -> list[TraceStyle]:
+        """Style *datasets* in order; a run keeps one style on every projection subplot."""
+        if not self._vector_subplot_datasets:
+            return overlay_styles(datasets)
+        runs: dict[int, MuonDataset] = {}
+        for dataset in chain.from_iterable(self._vector_subplot_datasets.values()):
+            runs.setdefault(dataset.run_number, dataset)
+        by_run = dict(zip(runs, overlay_styles(list(runs.values())), strict=True))
+        return [by_run[dataset.run_number] for dataset in datasets]
 
     def _fit_line_color_for_dataset(
         self,
         dataset: MuonDataset,
         *,
         default_color: str,
-        variant_index: int = 0,
         fit_label: str | None = None,
     ) -> str:
         """Use a preview accent, a grouped-pane fit colour, or the dataset's trace hue."""
@@ -4957,7 +4925,6 @@ class PlotPanel(QWidget):
         all_err: list[np.ndarray] = []
         all_low: list[np.ndarray] = []
         all_sentinel: list[np.ndarray] = []
-        period_color_counts: dict[str, int] = {}
 
         # Waterfall spacing and the draw loop use the same filtered traces.
         display_entries: list[tuple[MuonDataset, MuonDataset]] = []
@@ -5020,13 +4987,9 @@ class PlotPanel(QWidget):
         )
         self._waterfall_stacked = waterfall_delta is not None
 
+        styles = dict(zip(map(id, datasets), self._trace_styles(datasets), strict=True))
         for i, (dataset, analysis_dataset) in enumerate(display_entries):
-            color = f"C{i % 10}"
-            period_color = self._period_mode_color_for_dataset(dataset)
-            if period_color is not None:
-                variant_idx = period_color_counts.get(period_color, 0)
-                color = self._period_mode_color_variant(period_color, variant_idx)
-                period_color_counts[period_color] = variant_idx + 1
+            style = styles[id(dataset)]
 
             time = display_times[i]
             raw_asymmetry = display_values[i]
@@ -5053,7 +5016,8 @@ class PlotPanel(QWidget):
                     error,
                     finite_mask,
                     window,
-                    color=color,
+                    color=style.color,
+                    linestyle=style.line,
                     label=self._dataset_label_for(dataset),
                 )
             else:
@@ -5083,10 +5047,8 @@ class PlotPanel(QWidget):
                     error,
                     draw_mask,
                     window,
-                    fmt=".",
-                    markersize=3,
-                    color=color,
                     label=self._dataset_label_for(dataset),
+                    **style.dots(),
                 )
                 # Faint per-trace baseline hairline at each trace's shifted zero,
                 # so a stacked curve reads against its own reference. Time domain
@@ -5105,13 +5067,12 @@ class PlotPanel(QWidget):
                 if order == 0:
                     fit_color = self._fit_line_color_for_dataset(
                         dataset,
-                        default_color=color,
-                        variant_index=i,
+                        default_color=style.color,
                         fit_label=fit_label,
                     )
                     fit_legend = "_nolegend_"
                 else:
-                    fit_color = _EXTRA_FIT_COLORS[order % len(_EXTRA_FIT_COLORS)]
+                    fit_color = EXTRA_FIT_COLORS[order % len(EXTRA_FIT_COLORS)]
                     fit_legend = fit_label
                 y_fit_display = self._convert_frequency_values_for_display(y_fit, dataset)
                 y_fit_shifted = y_fit_display + offset if offset else y_fit_display
@@ -5123,6 +5084,7 @@ class PlotPanel(QWidget):
                     fit_color,
                     (dataset, fit_label),
                     fit_legend,
+                    linestyle=style.line,
                 )
 
             if np.any(finite_mask):
@@ -5309,7 +5271,7 @@ class PlotPanel(QWidget):
         draw_zero_line(self._ax)
 
         finite_mask = np.isfinite(time) & np.isfinite(asymmetry) & np.isfinite(error)
-        point_color = self._period_mode_color_for_dataset(dataset)
+        point_color = period_color(dataset.run)
 
         if self._is_frequency_plot_panel():
             # Frequency spectra use an error band around a single trace.
@@ -5376,7 +5338,7 @@ class PlotPanel(QWidget):
                     fit_label=fit_label,
                 )
             else:
-                fit_color = _EXTRA_FIT_COLORS[order % len(_EXTRA_FIT_COLORS)]
+                fit_color = EXTRA_FIT_COLORS[order % len(EXTRA_FIT_COLORS)]
             plot_fit_curve(
                 self,
                 self._ax,
@@ -7395,7 +7357,8 @@ class PlotPanel(QWidget):
             return None
 
         payloads: list[dict] = []
-        for dataset in target_datasets:
+        styles = self._trace_styles(target_datasets)
+        for dataset, style in zip(target_datasets, styles, strict=True):
             analysis = rrf_display_dataset(self, self.get_analysis_dataset(dataset))
             if analysis is None:
                 continue
@@ -7479,6 +7442,7 @@ class PlotPanel(QWidget):
                 if analysis.effective_recipe is not None
                 else None,
                 "label": self._dataset_label_for(dataset),
+                "style": style,
                 "domain": "frequency" if is_frequency else "time",
                 "data": {
                     "t": analysis.time,

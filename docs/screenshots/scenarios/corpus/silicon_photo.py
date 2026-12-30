@@ -15,10 +15,8 @@ from docs.workflows.silicon_lifetime import (
     RATE_MODEL,
     analyze_rates,
     fit_school_rates,
-    load_periods,
     plot_calibration,
     plot_decay,
-    plot_period_overlay,
 )
 
 from ._corpus import CorpusScenario, _process_events_for, corpus_path, register
@@ -64,14 +62,7 @@ class SiLambdaFitScenario(CorpusScenario):
     requires_fit = True
 
     def build(self) -> QWidget:
-        from asymmetry.gui.mainwindow import MainWindow
-
-        window = MainWindow()
-        window._load_files([str(corpus_path(_RUN_FILE))])
-        _wait_until(
-            lambda: window._current_dataset is not None,
-            "silicon run load",
-        )
+        window = _open_example_run()
         window._on_fit()
         window.resizeDocks([window._dock_data_browser], [300], Qt.Orientation.Horizontal)
         single_tab = window._fit_panel._single_tab
@@ -132,6 +123,15 @@ class SiLambdaFitScenario(CorpusScenario):
         return window
 
 
+def _open_example_run() -> MainWindow:
+    from asymmetry.gui.mainwindow import MainWindow
+
+    window = MainWindow()
+    window._load_files([str(corpus_path(_RUN_FILE))])
+    _wait_until(lambda: window._current_dataset is not None, "silicon run load")
+    return window
+
+
 def _apply_period(window: MainWindow, period: str) -> None:
     """Switch the loaded file using the Grouping dialog's RG Mode controls."""
     from asymmetry.gui.windows.grouping.dialog import GroupingDialog
@@ -159,28 +159,35 @@ class _SiPlotScenario(CorpusScenario):
     size = (960, 600)
 
     requires_fit = True
-    plot: ClassVar[Literal["periods", "calibration", "decay"]]
+    plot: ClassVar[Literal["calibration", "decay"]]
 
     def build(self) -> QWidget:
-        data_dir = corpus_path(_DATA)
-        if self.plot == "periods":
-            figure = plot_period_overlay(*load_periods(data_dir, EXAMPLE_RUN))
-        else:
-            rates = fit_school_rates(data_dir)
-            calibration, decay = analyze_rates(rates)
-            figure = (
-                plot_calibration(rates, calibration)
-                if self.plot == "calibration"
-                else plot_decay(decay)
-            )
+        rates = fit_school_rates(corpus_path(_DATA))
+        calibration, decay = analyze_rates(rates)
+        figure = (
+            plot_calibration(rates, calibration)
+            if self.plot == "calibration"
+            else plot_decay(decay)
+        )
         return _plot_widget(figure, self.size[0])
 
 
-class SiOnOffOverlayScenario(_SiPlotScenario):
+class SiOnOffOverlayScenario(CorpusScenario):
     name = "corpus_si_on_off_overlay"
-    description = "Dark and illuminated period reductions."
-    plot = "periods"
-    requires_fit = False
+    description = "The Red and Green rows of silicon run 103277, overlaid on the main plot."
+    example = EXAMPLE
+    size = (1500, 920)
+
+    def build(self) -> QWidget:
+        window = _open_example_run()
+        window.resizeDocks([window._dock_data_browser], [400], Qt.Orientation.Horizontal)
+        window._plot_panel.set_overlay_enabled(True, emit_signal=True)
+        window._data_browser.select_periods([EXAMPLE_RUN], (1, 2))
+        shown = [dataset.run_label for dataset in window._plot_panel._current_datasets]
+        if shown != [f"{EXAMPLE_RUN}/1", f"{EXAMPLE_RUN}/2"]:
+            raise RuntimeError(f"Expected both periods of run {EXAMPLE_RUN}, plotted {shown}")
+        window._plot_panel.set_view_limits(0.0, 8.0, -5.0, 20.0)
+        return window
 
 
 class SiLambdaVsDnScenario(_SiPlotScenario):

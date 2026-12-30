@@ -93,17 +93,21 @@ good-frame normaliser and dead-time information.
    light_off = select_period(run, "green")
 
 **RG Mode** switches the reduction of the selected run in place. To see both
-periods on a common time axis, run the :ref:`script replay <silicon-script-replay>`
-with ``--data-dir`` and ``--plots``, then open ``silicon-periods.png``.
+periods on a common time axis, right-click run 103277 in the Data Browser,
+choose **Select Both Periods**, and tick **Overlay** in the plot toolbar. The
+run expands into the rows ``103277/1`` (**Red**) and ``103277/2`` (**Green**),
+which a saved project reopens on the same periods. The
+:ref:`script replay <silicon-script-replay>` with ``--data-dir`` and ``--plots``
+writes the same comparison to ``silicon-periods.png``.
 
 .. figure:: /_generated/corpus_screenshots/corpus_si_on_off_overlay.png
-   :alt: Dark and illuminated time-domain asymmetry of run 103277. The
-         laser-ON trace relaxes more rapidly.
+   :alt: The Red and Green rows of run 103277 selected in the Data Browser and
+         overlaid on the main plot. The laser-ON trace relaxes more rapidly.
    :width: 100%
 
-   The script plots the separately reduced **Green** and **Red** periods
-   from run 103277 on the same time axis. The illuminated relaxation rate
-   is the measured observable for this walkthrough.
+   The separately reduced **Red** (filled) and **Green** (open) periods of run
+   103277. The illuminated relaxation rate is the measured observable for this
+   walkthrough.
 
 Fit each run’s illuminated relaxation
 --------------------------------------

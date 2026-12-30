@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show the Red and Green periods of a two-period run as rows of their own in the Data Browser, so both can be
+  selected, overlaid and fitted. Saved projects reopen each row on its period.
+- Give every run in an overlay its own colour, and mark Red with filled and Green with open circles when an overlay
+  shows both. GLE exports use the same colours and markers.
 - Keep several integral scans in one project. **New Scan** builds another from the selected runs with the active scan's
   baseline and peak settings, and chips above the plot switch, rename and delete scans.
 - Name integral-scan peaks. Names are kept when another peak is removed, and renaming a peak keeps its fit.

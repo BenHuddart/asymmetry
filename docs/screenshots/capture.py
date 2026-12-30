@@ -313,6 +313,7 @@ def _import_scenarios() -> None:
         composite_parameter_uncertainty,
         data_browser_filter,
         data_browser_groups,
+        data_browser_periods,
         data_browser_phases,
         data_connectors,
         data_processing_rebin,

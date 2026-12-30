@@ -1037,6 +1037,7 @@ def resolve_effective_grouping(
                 str(InstrumentConflictError(context)), profile_grouping_request(profile, run)
             )
         run_grouping = run.grouping if isinstance(run.grouping, dict) else {}
+        from asymmetry.core.io.period_entries import bound_period_mode
         from asymmetry.core.io.periods import (
             acquired_period_histograms,
             select_period_histograms,
@@ -1091,10 +1092,8 @@ def resolve_effective_grouping(
         resolve_projection_calibrations(profile.projection_alpha_policies, grouping)
 
         _copy_per_run_facts(grouping, run_grouping, run)
-        if profile.period_mode is not None:
-            grouping["period_mode"] = str(profile.period_mode)
-        elif "period_mode" in run_grouping:
-            grouping["period_mode"] = run_grouping["period_mode"]
+        if mode := bound_period_mode(run) or profile.period_mode or run_grouping.get("period_mode"):
+            grouping["period_mode"] = str(mode)
 
         try:
             _apply_t0_policy(

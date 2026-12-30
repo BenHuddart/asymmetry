@@ -151,24 +151,6 @@ def _legend_colors(axis) -> dict[str, str]:
     }
 
 
-def test_run_keeps_its_period_colour_when_a_plain_run_precedes_it(
-    mainwindow: MainWindow, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    plain, vector = _dataset(310, vector=False), _dataset(311, vector=True)
-    _load(mainwindow, plain, vector)
-    panel = mainwindow._plot_panel
-    monkeypatch.setattr(panel, "_period_mode_color_for_dataset", lambda _ds: "#d62728")
-    panel.set_overlay_enabled(True, emit_signal=True)
-    mainwindow._data_browser.select_runs([310, 311])
-    _select_chips(mainwindow, ["P_x", "P_y", "P_z"])
-
-    axes = panel._subplot_axes_by_polarization
-    on_px, on_pz = _legend_colors(axes["P_x"]), _legend_colors(axes["P_z"])
-    (vector_label,) = on_px
-    assert on_pz[vector_label] == on_px[vector_label]
-    assert len(set(on_pz.values())) == 2
-
-
 def test_fit_needs_the_current_run_to_measure_the_target_projection(
     mainwindow: MainWindow,
 ) -> None:

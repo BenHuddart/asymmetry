@@ -11,7 +11,7 @@ from asymmetry.core.io import resolve_background_reference
 from asymmetry.core.transform.corrections import CorrectionUnavailableError
 from asymmetry.core.transform.reference_scale import ReferenceExposure
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.data_browser import _BADGE_ROLE
+from asymmetry.gui.widgets.run_table_delegate import BADGE_ROLE
 from asymmetry.gui.windows.grouping.dialog import GroupingDialog
 from tests._qt_helpers import wait_for
 from tests.grouping_datasets import make_two_period_vector_dataset
@@ -129,7 +129,7 @@ def test_missing_reference_restore_keeps_request_and_badge(qapp, tmp_path, monke
     assert "reference" in fresh.metadata["correction_error"]
     table = restored._data_browser._table
     assert any(
-        table.item(row, 1).data(_BADGE_ROLE) == "Corrections incomplete"
+        table.item(row, 1).data(BADGE_ROLE) == "Corrections incomplete"
         for row in range(table.rowCount())
     )
     assert restored._get_fit_dataset(fresh) is None

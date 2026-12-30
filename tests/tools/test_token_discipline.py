@@ -141,16 +141,16 @@ def test_dock_min_widths_derive_from_font_metrics(qapp) -> None:
 # ── Plot-trace palette centralisation (P2-6) ─────────────────────────────────
 
 
-def test_period_overlay_palette_is_token_derived() -> None:
+def test_run_colours_stay_distinct_and_never_read_as_a_period() -> None:
     from asymmetry.gui.styles import tokens
-    from asymmetry.gui.styles.plots import period_overlay_palette
+    from asymmetry.gui.styles.plots import run_colors
 
-    red = period_overlay_palette(tokens.PERIOD_RED)
-    assert tokens.PERIOD_RED not in red, "overlay must exclude its own base hue"
-    assert all(c in vars(tokens).values() for c in red), "overlay colours must be tokens"
-    # Unknown base falls back to the full Okabe-Ito cycle.
-    fallback = period_overlay_palette("#123456")
-    assert tokens.TRACE_BLUE in fallback
+    assert run_colors(8) == list(tokens.TRACE_RUNS)
+    ramp = run_colors(30)
+    assert (ramp[0], ramp[-1]) == (tokens.TRACE_RUN_RAMP[0], tokens.TRACE_RUN_RAMP[-1])
+    for colors in (run_colors(8), run_colors(9), ramp):
+        assert len(set(colors)) == len(colors)
+        assert not {tokens.PERIOD_RED, tokens.PERIOD_GREEN} & set(colors)
 
 
 @pytest.mark.gui
@@ -158,10 +158,10 @@ def test_data_browser_logged_and_accent_colours_are_token_derived(qapp) -> None:
     from PySide6.QtGui import QColor
 
     from asymmetry.gui.panels import data_browser
-    from asymmetry.gui.panels.data_browser import _RowHighlightDelegate
     from asymmetry.gui.styles import tokens
+    from asymmetry.gui.widgets.run_table_delegate import RowHighlightDelegate
 
     assert data_browser._LOG_TEMPERATURE_FOREGROUND == QColor(tokens.LOGGED_VALUE_FG)
-    assert _RowHighlightDelegate._ACCENT == QColor(tokens.ACCENT)
-    assert _RowHighlightDelegate._MEMBER_SEL_BG == QColor(tokens.BROWSER_SELECTED_BG)
-    assert _RowHighlightDelegate._MEMBER_FOC_BG == QColor(tokens.BROWSER_CURRENT_BG)
+    assert RowHighlightDelegate._ACCENT == QColor(tokens.ACCENT)
+    assert RowHighlightDelegate._MEMBER_SEL_BG == QColor(tokens.BROWSER_SELECTED_BG)
+    assert RowHighlightDelegate._MEMBER_FOC_BG == QColor(tokens.BROWSER_CURRENT_BG)

@@ -18,25 +18,20 @@ from PySide6.QtCore import (
     QEventLoop,
     QItemSelectionModel,
     QPoint,
-    QRect,
     QSignalBlocker,
     Qt,
     Signal,
 )
 from PySide6.QtGui import (
-    QBrush,
     QColor,
     QCursor,
     QFont,
     QFontMetrics,
     QIcon,
-    QPalette,
     QPixmap,
-    QPolygon,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -46,12 +41,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QMessageBox,
-    QPushButton,
-    QScrollArea,
     QSizePolicy,
-    QStyle,
-    QStyledItemDelegate,
-    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QToolButton,
@@ -66,11 +56,17 @@ from asymmetry.core.data.acquisition import (
 )
 from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, MuonDataset, Run
 from asymmetry.core.io.nexus import active_series_mean
+from asymmetry.core.io.period_entries import (
+    bound_period_mode,
+    hold_run_number,
+    recorded_run_number,
+)
 from asymmetry.core.io.periods import (
     period_count,
     period_labels,
     select_period_grouping,
     selected_period_index,
+    source_run_of,
 )
 from asymmetry.core.io.persist_run import needs_histogram_file
 from asymmetry.core.io.psi import PSI_HEADER_SAMPLE_SENSOR
@@ -84,6 +80,13 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.corrections import correction_warnings
 from asymmetry.core.transform.grouping import good_event_count, good_frames
 from asymmetry.core.utils.constants import CELSIUS_ZERO_K
+from asymmetry.gui.panels.period_rows import (
+    CutPeriod,
+    PeriodEntryBuilder,
+    PeriodRequest,
+    PeriodRows,
+    cut_periods,
+)
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.palette import is_dark_surface
@@ -105,6 +108,21 @@ from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
 from asymmetry.gui.widgets.phase_info_popover import PhaseInfoPopover
 from asymmetry.gui.widgets.pinned_column_table import PinnedFirstColumnTable
+from asymmetry.gui.widgets.run_table_delegate import (
+    BADGE_ROLE,
+    COMMENT_ROLE,
+    CUSTOM_COLUMN_ROLE,
+    GROUP_KIND_ROLE,
+    INDENT_LEVEL_ROLE,
+    PERIOD_CHIP_ROLE,
+    PERIOD_ROLE,
+    PERIODS_SHOWN_ROLE,
+    PHASE_STRIPE_HATCHED_ROLE,
+    PHASE_STRIPE_ROLE,
+    TITLE_COLUMN,
+    RowHighlightDelegate,
+)
+from asymmetry.gui.widgets.value_filter_dialog import FilterDialog
 
 _GROUP_TEMP_ABS_TOL_K = 5e-3
 _GROUP_TEMP_REL_TOL = 2e-3
@@ -121,38 +139,6 @@ _GROUP_MEMBER_BACKGROUND = QColor(tokens.GROUP_MEMBER_BG)
 #: Auto-group header/member tints follow the group kind.
 _AUTO_GROUP_HEADER_BACKGROUND = QColor(tokens.AUTO_GROUP_HEADER_BG)
 _AUTO_GROUP_MEMBER_BACKGROUND = QColor(tokens.AUTO_GROUP_MEMBER_BG)
-#: Item-data role carrying the run comment shown as the Title cell's second line.
-_COMMENT_ROLE = Qt.ItemDataRole.UserRole + 1
-#: Custom-column cell edits route by id rather than presentation position.
-_CUSTOM_COLUMN_ROLE = Qt.ItemDataRole.UserRole + 2
-#: Item-data role carrying a multi-period cue (e.g. "2 periods · Red active")
-#: shown as the Title cell's second line, so a buried 2nd period is visible.
-_PERIOD_ROLE = Qt.ItemDataRole.UserRole + 3
-#: Item-data role stamped on a group-header col-0 item carrying the owning
-#: group's ``kind`` ("user"/"auto"), so the row-highlight delegate can pick the
-#: blue or red-grey selected/focused header tint without a panel lookup.
-_GROUP_KIND_ROLE = Qt.ItemDataRole.UserRole + 4
-#: Item-data role on a col-0 item carrying the left-edge stripe colour that
-#: marks the row's phase (transitions plan, D2), or ``None`` for no stripe. The
-#: stripe is a decoration painted by the row delegate rather than a background
-#: tint, so the user/auto member tints and the profile-identity colour on the
-#: run number keep their existing meanings on a phase member's row.
-_PHASE_STRIPE_ROLE = Qt.ItemDataRole.UserRole + 5
-#: Item-data role flagging that the stripe carried by :data:`_PHASE_STRIPE_ROLE`
-#: is drawn hatched instead of solid — the marker for a series member claimed by
-#: no phase ("excluded"), which has no ordinal colour to wear.
-_PHASE_STRIPE_HATCHED_ROLE = Qt.ItemDataRole.UserRole + 6
-#: Item-data role carrying a Title-cell badge (e.g. the excluded-run note),
-#: rendered as the muted second line ahead of any comment or period cue.
-_BADGE_ROLE = Qt.ItemDataRole.UserRole + 7
-#: Item-data role on a header's col-0 item carrying its nesting level: 0 for a
-#: top-level group header, 1 for a phase sub-header. The chevron hit-test reads
-#: it so a click on a phase header's chevron lands where the chevron is drawn.
-_INDENT_LEVEL_ROLE = Qt.ItemDataRole.UserRole + 8
-#: Column index of the two-line Title cell.
-_TITLE_COLUMN = 1
-#: Width of the phase stripe drawn at the left edge of a member row's Run cell.
-_PHASE_STRIPE_WIDTH = 4
 #: One nesting step in the Run column, spelled as leading spaces on the label:
 #: group members sit one step in, phase members two.
 _INDENT = "    "
@@ -302,333 +288,6 @@ class ExtraColumn:
         return cls(id=col_id, label=label, kind=kind, source_key=source_key, is_angle=is_angle)
 
 
-class FilterDialog(QDialog):
-    """Excel-style filter dialog with checkboxes for unique values."""
-
-    def __init__(
-        self,
-        column_name: str,
-        unique_values: list[str],
-        current_selection: set[str] | None,
-        parent: QWidget | None = None,
-    ):
-        super().__init__(parent)
-        self.setWindowTitle(f"Filter - {column_name}")
-        self.setMinimumWidth(300)
-        self.setMinimumHeight(400)
-
-        self._checkboxes: list[QCheckBox] = []
-
-        layout = QVBoxLayout(self)
-
-        self._all_checkbox = QCheckBox("(Select All)")
-        self._all_checkbox.setChecked(current_selection is None)
-        self._all_checkbox.stateChanged.connect(self._on_all_changed)
-        layout.addWidget(self._all_checkbox)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll_widget = QWidget()
-        scroll_layout = QVBoxLayout(scroll_widget)
-        scroll_layout.setContentsMargins(0, 0, 0, 0)
-
-        for value in unique_values:
-            checkbox = QCheckBox(value)
-            checkbox.setChecked(current_selection is None or value in current_selection)
-            checkbox.stateChanged.connect(self._on_checkbox_changed)
-            self._checkboxes.append(checkbox)
-            scroll_layout.addWidget(checkbox)
-
-        scroll_layout.addStretch()
-        scroll.setWidget(scroll_widget)
-        layout.addWidget(scroll)
-
-        button_layout = QHBoxLayout()
-        button_layout.addStretch()
-
-        ok_btn = QPushButton("OK")
-        ok_btn.clicked.connect(self.accept)
-        button_layout.addWidget(ok_btn)
-
-        cancel_btn = QPushButton("Cancel")
-        cancel_btn.clicked.connect(self.reject)
-        button_layout.addWidget(cancel_btn)
-
-        clear_btn = QPushButton("Clear Filter")
-        clear_btn.clicked.connect(self._clear_filter)
-        button_layout.addWidget(clear_btn)
-
-        layout.addLayout(button_layout)
-
-    def _on_all_changed(self, state: int) -> None:
-        checked = state == Qt.CheckState.Checked.value
-        for checkbox in self._checkboxes:
-            checkbox.blockSignals(True)
-            checkbox.setChecked(checked)
-            checkbox.blockSignals(False)
-
-    def _on_checkbox_changed(self) -> None:
-        all_checked = all(cb.isChecked() for cb in self._checkboxes)
-        none_checked = not any(cb.isChecked() for cb in self._checkboxes)
-
-        self._all_checkbox.blockSignals(True)
-        if all_checked:
-            self._all_checkbox.setCheckState(Qt.CheckState.Checked)
-        elif none_checked:
-            self._all_checkbox.setCheckState(Qt.CheckState.Unchecked)
-        else:
-            self._all_checkbox.setCheckState(Qt.CheckState.PartiallyChecked)
-        self._all_checkbox.blockSignals(False)
-
-    def _clear_filter(self) -> None:
-        self._all_checkbox.setChecked(True)
-        self.done(QDialog.DialogCode.Accepted)
-
-    def get_selected_values(self) -> set[str] | None:
-        if all(cb.isChecked() for cb in self._checkboxes):
-            return None
-        return {checkbox.text() for checkbox in self._checkboxes if checkbox.isChecked()}
-
-
-class _RowHighlightDelegate(QStyledItemDelegate):
-    """Full row-highlight painter implementing the six-state background ladder.
-
-    State                          Background            Left bar (col 0 only)
-    ─────────────────────────────  ────────────────────  ──────────────────────
-    Group header normal            GROUP_HEADER_BG       –
-    Group header selected          GROUP_HEADER_SEL_BG   –
-    Group header focused           GROUP_HEADER_FOCUS_BG –  (white text)
-    Member / run current           BROWSER_CURRENT_BG   3 px solid ACCENT
-    Member / run selected          BROWSER_SELECTED_BG  2 px solid ACCENT
-    Member / run unselected        item bg role          –
-
-    The current selected run has a right-pointing marker in a reserved gutter.
-    Native selection/focus painting never overrides these token-based fills.
-    Title cells render comments on a second line.
-    """
-
-    _SENTINEL = "group:"
-    _HEADER_SEL_BG = QColor(tokens.GROUP_HEADER_SEL_BG)
-    _HEADER_FOC_BG = QColor(tokens.GROUP_HEADER_FOCUS_BG)
-    #: Auto groups use red-grey header tints.
-    _AUTO_HEADER_SEL_BG = QColor(tokens.AUTO_GROUP_HEADER_SEL_BG)
-    _AUTO_HEADER_FOC_BG = QColor(tokens.AUTO_GROUP_HEADER_FOCUS_BG)
-    _MEMBER_FOC_BG = QColor(tokens.BROWSER_CURRENT_BG)
-    _MEMBER_SEL_BG = QColor(tokens.BROWSER_SELECTED_BG)
-    _ACCENT = QColor(tokens.ACCENT)
-    _WHITE = QColor(tokens.WHITE)
-    _COMMENT_COLOR = QColor(tokens.TEXT_MUTED)
-    _CLEAR_FLAGS = QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus
-    _TWO_LINE_PAD = 3
-
-    @staticmethod
-    def _cell_comment(index) -> str:
-        """Return the comment carried by a Title cell ('' elsewhere)."""
-        if index.column() != _TITLE_COLUMN:
-            return ""
-        comment = index.data(_COMMENT_ROLE)
-        return str(comment).strip() if isinstance(comment, str) else ""
-
-    @staticmethod
-    def _cell_period_note(index) -> str:
-        """Return the multi-period cue carried by a Title cell ('' elsewhere)."""
-        if index.column() != _TITLE_COLUMN:
-            return ""
-        note = index.data(_PERIOD_ROLE)
-        return str(note).strip() if isinstance(note, str) else ""
-
-    @staticmethod
-    def _cell_badge(index) -> str:
-        """Return the state badge carried by a Title cell ('' elsewhere)."""
-        if index.column() != _TITLE_COLUMN:
-            return ""
-        badge = index.data(_BADGE_ROLE)
-        return str(badge).strip() if isinstance(badge, str) else ""
-
-    @classmethod
-    def _cell_second_line(cls, index) -> str:
-        """Put the state badge before comments and period cues when eliding."""
-        parts = [
-            part
-            for part in (
-                cls._cell_badge(index),
-                cls._cell_comment(index),
-                cls._cell_period_note(index),
-            )
-            if part
-        ]
-        return " · ".join(parts)
-
-    @staticmethod
-    def _comment_font(base: QFont) -> QFont:
-        """Return the smaller font used for the comment line."""
-        font = QFont(base)
-        size = font.pointSizeF()
-        if size > 0:
-            font.setPointSizeF(max(7.0, size * 0.85))
-        return font
-
-    def _line_metrics(self, base: QFont) -> tuple[QFont, QFontMetrics, QFontMetrics]:
-        """Cache comment and title metrics per font to keep scrolling responsive."""
-        cache = getattr(self, "_metrics_cache", None)
-        if cache is None:
-            cache = self._metrics_cache = {}
-        key = base.key()
-        entry = cache.get(key)
-        if entry is None:
-            comment_font = self._comment_font(base)
-            entry = (comment_font, QFontMetrics(base), QFontMetrics(comment_font))
-            cache[key] = entry
-        return entry
-
-    def _draw_two_line_cell(self, painter, opt, index, *, selected: bool = False) -> None:
-        """Draw title and comment; selected comments use the dark text foreground."""
-        comment = self._cell_second_line(index)
-        title = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
-        rect = opt.rect.adjusted(4, self._TWO_LINE_PAD, -4, -self._TWO_LINE_PAD)
-
-        comment_font, title_fm, comment_fm = self._line_metrics(opt.font)
-
-        title_color = opt.palette.color(QPalette.ColorRole.Text)
-        foreground = index.data(Qt.ItemDataRole.ForegroundRole)
-        if isinstance(foreground, QBrush):
-            title_color = foreground.color()
-        elif isinstance(foreground, QColor):
-            title_color = foreground
-
-        painter.save()
-        painter.setFont(opt.font)
-        painter.setPen(title_color)
-        painter.drawText(
-            QRect(rect.left(), rect.top(), rect.width(), title_fm.height()),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            title_fm.elidedText(title, Qt.TextElideMode.ElideRight, rect.width()),
-        )
-        painter.setFont(comment_font)
-        painter.setPen(
-            opt.palette.color(QPalette.ColorRole.Text) if selected else self._COMMENT_COLOR
-        )
-        painter.drawText(
-            QRect(
-                rect.left(),
-                rect.top() + title_fm.height(),
-                rect.width(),
-                comment_fm.height(),
-            ),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            comment_fm.elidedText(comment, Qt.TextElideMode.ElideRight, rect.width()),
-        )
-        painter.restore()
-
-    def _draw_phase_stripe(self, painter, option, index) -> None:
-        """Mark unselected phase members; selected rows use the selection bar."""
-        color = index.data(_PHASE_STRIPE_ROLE)
-        if not isinstance(color, str):
-            return
-        rect = QRect(
-            option.rect.left(), option.rect.top(), _PHASE_STRIPE_WIDTH, option.rect.height()
-        )
-        if index.data(_PHASE_STRIPE_HATCHED_ROLE):
-            painter.fillRect(rect, QBrush(QColor(color), Qt.BrushStyle.BDiagPattern))
-        else:
-            painter.fillRect(rect, QColor(color))
-
-    def sizeHint(self, option, index):  # noqa: N802 — Qt override
-        hint = super().sizeHint(option, index)
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        key = index.data(Qt.ItemDataRole.UserRole)
-        if index.column() == 0 and not (isinstance(key, str) and key.startswith(self._SENTINEL)):
-            hint.setWidth(hint.width() + opt.fontMetrics.height())
-        if self._cell_second_line(index):
-            _, title_fm, comment_fm = self._line_metrics(opt.font)
-            hint.setHeight(title_fm.height() + comment_fm.height() + 2 * self._TWO_LINE_PAD)
-        return hint
-
-    def paint(self, painter, option, index):
-        table = self.parent()
-        col0 = table.item(index.row(), 0)
-        is_header = (
-            col0 is not None
-            and isinstance(col0.data(Qt.ItemDataRole.UserRole), str)
-            and col0.data(Qt.ItemDataRole.UserRole).startswith(self._SENTINEL)
-        )
-        is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        has_comment = bool(self._cell_second_line(index))
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        run_gutter = not is_header and index.column() == 0
-        if run_gutter:
-            opt.rect.adjust(opt.fontMetrics.height(), 0, 0, 0)
-
-        if is_selected:
-            is_focused = index.row() == table.currentRow()
-            if is_header:
-                is_auto = col0 is not None and col0.data(_GROUP_KIND_ROLE) == "auto"
-                if is_auto:
-                    bg = self._AUTO_HEADER_FOC_BG if is_focused else self._AUTO_HEADER_SEL_BG
-                else:
-                    bg = self._HEADER_FOC_BG if is_focused else self._HEADER_SEL_BG
-            else:
-                bg = self._MEMBER_FOC_BG if is_focused else self._MEMBER_SEL_BG
-
-            # Native painting must not replace the selection fill with the member tint.
-            opt.state = opt.state & ~self._CLEAR_FLAGS
-            opt.backgroundBrush = QBrush()
-
-            painter.fillRect(option.rect, bg)
-
-            if is_header and is_focused:
-                pal = QPalette(opt.palette)
-                pal.setColor(QPalette.ColorRole.Text, self._WHITE)
-                opt.palette = pal
-
-            if has_comment:
-                self._draw_two_line_cell(painter, opt, index, selected=True)
-            else:
-                table.style().drawControl(
-                    QStyle.ControlElement.CE_ItemViewItem, opt, painter, table
-                )
-
-            # Left-edge bar on column 0 for member / run rows only
-            if run_gutter:
-                bar_width = 3 if is_focused else 2
-                painter.fillRect(
-                    QRect(option.rect.left(), option.rect.top(), bar_width, option.rect.height()),
-                    self._ACCENT,
-                )
-                if is_focused:
-                    half_height = max(3, opt.fontMetrics.height() // 4)
-                    left, centre = option.rect.left(), option.rect.center().y()
-                    painter.save()
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(self._ACCENT)
-                    painter.drawPolygon(
-                        QPolygon(
-                            [
-                                QPoint(left + 5, centre - half_height),
-                                QPoint(left + opt.fontMetrics.height() - 3, centre),
-                                QPoint(left + 5, centre + half_height),
-                            ]
-                        )
-                    )
-                    painter.restore()
-        elif has_comment:
-            if opt.backgroundBrush.style() != Qt.BrushStyle.NoBrush:
-                painter.fillRect(option.rect, opt.backgroundBrush)
-            self._draw_two_line_cell(painter, opt, index)
-        else:
-            if run_gutter:
-                brush = opt.backgroundBrush
-                if brush.style() == Qt.BrushStyle.NoBrush:
-                    brush = opt.palette.base()
-                painter.fillRect(option.rect, brush)
-            super().paint(painter, opt, index)
-
-        if not is_selected and index.column() == 0:
-            self._draw_phase_stripe(painter, option, index)
-
-
 class DataBrowserPanel(QWidget):
     """Logbook-style run table with grouping, sorting, filtering and co-add."""
 
@@ -672,7 +331,7 @@ class DataBrowserPanel(QWidget):
     group_membership_changed = Signal()
 
     # The comment rides as the Title cell's second line (see
-    # _RowHighlightDelegate) instead of its own column, so long comments never
+    # RowHighlightDelegate) instead of its own column, so long comments never
     # force horizontal scrolling.
     # Plain upright units per the design handoff's browser header (the RTF
     # export re-italicises the physical symbols; see _rtf_header_cell).
@@ -728,6 +387,10 @@ class DataBrowserPanel(QWidget):
         # default for its sign (co-add or reference subtraction).
         self._combined_methods: dict[int, str] = {}
         self._next_combined_id = -1
+        self._period_rows = PeriodRows(self._datasets, self._combined_datasets)
+        #: Reduces newly shown periods; MainWindow supplies the one that applies
+        #: each run's grouping profile (:meth:`set_period_entry_builder`).
+        self._build_period_entries: PeriodEntryBuilder = cut_periods
 
         #: Canonical group registry (D6): the panel is a view/controller over
         #: ``ProjectModel.data_groups``, not an owner of its own group model.
@@ -854,7 +517,7 @@ class DataBrowserPanel(QWidget):
         self._table.setFont(mono_font())
         header.setFont(header_font())
 
-        self._row_delegate = _RowHighlightDelegate(self._table)
+        self._row_delegate = RowHighlightDelegate(self._table)
         self._table.setItemDelegate(self._row_delegate)
 
         # Table sits beside a trailing "add custom field" rail: the "+" perches on
@@ -1138,9 +801,9 @@ class DataBrowserPanel(QWidget):
         """Return every group id *run_number* belongs to, primary first (D2)."""
         return list(self._run_to_groups.get(int(run_number), []))
 
-    def _primary_group_id(self, run_number: int) -> str | None:
+    def _primary_group_id(self, run_number: int | None) -> str | None:
         """Return *run_number*'s primary (first) group membership, or ``None``."""
-        groups = self._run_to_groups.get(int(run_number))
+        groups = self._run_to_groups.get(run_number)
         return groups[0] if groups else None
 
     def _rebuild_run_to_groups(self) -> None:
@@ -1188,13 +851,15 @@ class DataBrowserPanel(QWidget):
     def _member_row_group(self, key: object) -> str | None:
         """Return the group a member row renders under, from its table *key*.
 
-        An int key resolves to the run's primary group (``None`` when ungrouped);
+        An int key resolves to the run's primary group (``None`` when ungrouped),
+        and an ungrouped period row to the group of the run it nests under;
         a ``copy:`` key names the group it renders under; a ``phase:`` key names
         the *phase* it renders under (so collapsing that phase hides it);
         anything else (a group header key) returns ``None``.
         """
         if isinstance(key, int):
-            return self._primary_group_id(key)
+            parent = self._period_rows.parent_of(key)
+            return self._primary_group_id(key) or self._primary_group_id(parent)
         phase_parts = self._phase_key_parts(key)
         if phase_parts is not None:
             return phase_parts[0]
@@ -1248,16 +913,18 @@ class DataBrowserPanel(QWidget):
         """
         return {rn: ds.run for rn, ds in self._datasets.items() if ds.run is not None}
 
-    def _copy_key_parts(self, key: object) -> tuple[str, int] | None:
-        """Decode a ``copy:<group_id>:<run>`` key into ``(group_id, run)``."""
+    def _copy_key_parts(self, key: object) -> tuple[str | None, int] | None:
+        """Decode a ``copy:<group_id>:<run>`` key into ``(group_id, run)``.
+
+        A period row repeated under its run belongs to no group there, so its
+        group part is empty and decodes to ``None``.
+        """
         if not self._is_copy_key(key):
             return None
         body = str(key)[len(self._COPY_SENTINEL_PREFIX) :]
         group_id, _, run_text = body.rpartition(":")
-        if not group_id:
-            return None
         try:
-            return group_id, int(run_text)
+            return group_id or None, int(run_text)
         except (TypeError, ValueError):
             return None
 
@@ -1311,6 +978,13 @@ class DataBrowserPanel(QWidget):
             number += 1
         self._reserved_run_numbers.add(number)
         return number
+
+    def _claim_run_number(self, preferred: int) -> int:
+        """Reserve *preferred*, or a derived number where another run holds it."""
+        if preferred in self._datasets or preferred in self._reserved_run_numbers:
+            return self.next_derived_run_number()
+        self._reserved_run_numbers.add(preferred)
+        return preferred
 
     def release_derived_run_number(self, number: int) -> None:
         """Return a reserved number if generation did not add a dataset."""
@@ -1637,6 +1311,11 @@ class DataBrowserPanel(QWidget):
         self._table.setUpdatesEnabled(False)
         try:
             self._table.setRowCount(0)
+            nested = self._period_rows.entries()
+            below_top_level = self._period_rows.below_top_level(nested)
+            self._row_delegate.show_chevrons = any(
+                map(self._period_rows.expandable, self._datasets)
+            )
 
             for entry in self._display_order:
                 if isinstance(entry, str):
@@ -1645,11 +1324,9 @@ class DataBrowserPanel(QWidget):
                     if group is None:
                         continue
                     if not self._is_collapsed(entry):
-                        self._add_group_body_rows(group)
-                else:
-                    dataset = self._datasets.get(entry)
-                    if dataset is not None:
-                        self._add_dataset_row(dataset, indent=False)
+                        self._add_group_body_rows(group, nested)
+                elif entry in self._datasets and entry not in below_top_level:
+                    self._add_run_rows(entry, nested)
 
             self._updating_table = False
             self._apply_row_visibility()
@@ -1658,7 +1335,27 @@ class DataBrowserPanel(QWidget):
             self._updating_table = False
             self._table.setUpdatesEnabled(True)
 
-    def _add_group_body_rows(self, group: DataGroup) -> None:
+    def _add_run_rows(
+        self,
+        run_number: int,
+        nested: dict[int, dict[int, int]],
+        *,
+        group_id: str | None = None,
+        **row_options,
+    ) -> None:
+        """Render a run and, beneath its primary row, the period rows it is showing."""
+        self._add_dataset_row(self._datasets[run_number], group_id=group_id, **row_options)
+        if group_id not in (None, self._primary_group_id(run_number)):
+            return
+        for period_run in self._period_rows.shown_under(run_number, nested):
+            self._add_dataset_row(
+                self._datasets[period_run],
+                group_id=group_id,
+                phase=row_options.get("phase"),
+                nested=True,
+            )
+
+    def _add_group_body_rows(self, group: DataGroup, nested: dict[int, dict[int, int]]) -> None:
         """Render an expanded group's contents: phases, then plain members.
 
         An unpartitioned group renders exactly as it always has — one member
@@ -1672,7 +1369,7 @@ class DataBrowserPanel(QWidget):
         if not phases:
             for rn in group.member_run_numbers:
                 if rn in self._datasets:
-                    self._add_dataset_row(self._datasets[rn], indent=True, group_id=group.group_id)
+                    self._add_run_rows(rn, nested, group_id=group.group_id)
             return
 
         for phase in phases:
@@ -1681,14 +1378,10 @@ class DataBrowserPanel(QWidget):
                 continue
             for rn in phase.member_run_numbers:
                 if rn in self._datasets:
-                    self._add_dataset_row(
-                        self._datasets[rn], indent=True, group_id=group.group_id, phase=phase
-                    )
+                    self._add_run_rows(rn, nested, group_id=group.group_id, phase=phase)
         for rn in self._project_model.excluded_runs_for(group.group_id):
             if rn in self._datasets:
-                self._add_dataset_row(
-                    self._datasets[rn], indent=True, group_id=group.group_id, excluded=True
-                )
+                self._add_run_rows(rn, nested, group_id=group.group_id, excluded=True)
 
     def _add_group_header_row(self, group_id: str) -> None:
         group = self._project_model.data_group(group_id)
@@ -1707,8 +1400,8 @@ class DataBrowserPanel(QWidget):
         prefix = "▸" if self._is_collapsed(group_id) else "▾"
         run_item = QTableWidgetItem(f"{prefix} {group.name}")
         run_item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{group.group_id}")
-        run_item.setData(_GROUP_KIND_ROLE, group.kind)
-        run_item.setData(_INDENT_LEVEL_ROLE, 0)
+        run_item.setData(GROUP_KIND_ROLE, group.kind)
+        run_item.setData(INDENT_LEVEL_ROLE, 0)
         run_item.setFlags(
             (run_item.flags() & ~Qt.ItemFlag.ItemIsEditable) | Qt.ItemFlag.ItemIsSelectable
         )
@@ -1771,9 +1464,9 @@ class DataBrowserPanel(QWidget):
         prefix = "▸" if self._is_collapsed(phase.group_id) else "▾"
         run_item = QTableWidgetItem(f"{_INDENT}{prefix} {phase.name}")
         run_item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{phase.group_id}")
-        run_item.setData(_GROUP_KIND_ROLE, phase.kind)
-        run_item.setData(_INDENT_LEVEL_ROLE, 1)
-        run_item.setData(_PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
+        run_item.setData(GROUP_KIND_ROLE, phase.kind)
+        run_item.setData(INDENT_LEVEL_ROLE, 1)
+        run_item.setData(PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
         run_item.setFlags(
             (run_item.flags() & ~Qt.ItemFlag.ItemIsEditable) | Qt.ItemFlag.ItemIsSelectable
         )
@@ -1881,7 +1574,7 @@ class DataBrowserPanel(QWidget):
             count = period_count(dataset)
         except (TypeError, ValueError, AttributeError):
             return None
-        if count <= 1:
+        if count <= 1 or bound_period_mode(dataset.run) is not None:
             return None
         labels = period_labels(dataset)
         active = labels[0] if labels else "1"
@@ -1893,12 +1586,27 @@ class DataBrowserPanel(QWidget):
         return count, active.capitalize()
 
     def _period_note(self, dataset: MuonDataset) -> str | None:
-        """Return the compact multi-period cue for the Title cell, else ``None``."""
+        """Return the compact period cue for the Title cell, else ``None``."""
+        if (mode := bound_period_mode(dataset.run)) is not None:
+            return f"{mode.capitalize()} period"
         state = self._period_state(dataset)
         if state is None:
             return None
         count, active = state
         return f"{count} periods · {active} active"
+
+    def _period_tooltip(self, dataset: MuonDataset, note: str | None) -> str:
+        if note is None:
+            return ""
+        if bound_period_mode(dataset.run) is not None:
+            return f"{note} of run {source_run_of(dataset.run)}, whatever that run's RG Mode."
+        tip = (
+            f"{note}. Switch periods in Grouping ▸ RG Mode "
+            "(Red/Green); the other period is not shown by default."
+        )
+        if self._period_rows.expandable(dataset.run_number):
+            tip += " Click ▸ to show Red and Green as rows of their own."
+        return tip
 
     def multi_period_run_numbers(self) -> set[int]:
         """Return run numbers of loaded datasets that carry more than one period."""
@@ -1912,22 +1620,26 @@ class DataBrowserPanel(QWidget):
         self,
         dataset: MuonDataset,
         *,
-        indent: bool,
         group_id: str | None = None,
         phase: DataGroup | None = None,
         excluded: bool = False,
+        nested: bool = False,
     ) -> None:
         """Render one run row; phase membership and exclusion are mutually exclusive.
         Each row carries its group identity, annotations, and effective correction status.
+        A *nested* period row is drawn in its run's group or phase without joining it.
         """
         rn = int(dataset.run_number)
         meta = dataset.metadata
+        level = (group_id is not None) + (phase is not None) + nested
+        if nested:
+            phase = None
+            group_id = "" if self._primary_group_id(rn) else None
         is_copy = phase is None and group_id is not None and self._primary_group_id(rn) != group_id
         run_display = str(dataset.run_label)
         if rn in self._combined_datasets:
             run_display = self._combined_run_display(rn)
-        if indent:
-            run_display = f"{_INDENT * (2 if phase is not None else 1)}{run_display}"
+        run_display = f"{_INDENT * level}{run_display}"
 
         row = self._table.rowCount()
         self._table.insertRow(row)
@@ -1943,11 +1655,14 @@ class DataBrowserPanel(QWidget):
         else:
             key = rn
         run_item.setData(self._GROUP_ROLE, key)
+        run_item.setData(PERIOD_CHIP_ROLE, bound_period_mode(dataset.run))
+        if group_id in (None, self._primary_group_id(rn)) and self._period_rows.expandable(rn):
+            run_item.setData(PERIODS_SHOWN_ROLE, rn in self._period_rows.expanded)
         if phase is not None:
-            run_item.setData(_PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
+            run_item.setData(PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
         elif excluded:
-            run_item.setData(_PHASE_STRIPE_ROLE, EXCLUDED_PHASE_HATCH_COLOR)
-            run_item.setData(_PHASE_STRIPE_HATCHED_ROLE, True)
+            run_item.setData(PHASE_STRIPE_ROLE, EXCLUDED_PHASE_HATCH_COLOR)
+            run_item.setData(PHASE_STRIPE_HATCHED_ROLE, True)
         run_item.setFlags(run_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self._table.setItem(row, 0, run_item)
 
@@ -1955,21 +1670,16 @@ class DataBrowserPanel(QWidget):
         comment = str(meta.get("comment", ""))
         title_item = QTableWidgetItem(title)
         title_item.setFlags(title_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        title_item.setData(_COMMENT_ROLE, comment)
+        title_item.setData(COMMENT_ROLE, comment)
         period_note = self._period_note(dataset)
-        period_tip = (
-            f"{period_note}. Switch periods in Grouping ▸ RG Mode "
-            "(Red/Green); the other period is not shown by default."
-            if period_note is not None
-            else ""
-        )
+        period_tip = self._period_tooltip(dataset, period_note)
         correction_error = meta.get("correction_error")
         warning = " ".join(correction_warnings(meta))
         tooltip_parts = [
             part for part in (title, comment, period_tip, correction_error, warning) if part
         ]
         if period_note is not None:
-            title_item.setData(_PERIOD_ROLE, period_note)
+            title_item.setData(PERIOD_ROLE, period_note)
         badge = " · ".join(
             part
             for part in (
@@ -1983,7 +1693,7 @@ class DataBrowserPanel(QWidget):
             if part
         )
         if badge:
-            title_item.setData(_BADGE_ROLE, badge)
+            title_item.setData(BADGE_ROLE, badge)
         if tooltip_parts:
             title_item.setToolTip("\n".join(tooltip_parts))
         self._table.setItem(row, 1, title_item)
@@ -2089,7 +1799,7 @@ class DataBrowserPanel(QWidget):
                 # id so _on_item_changed can route the edit back to the right
                 # per-run value without relying on column position.
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-                item.setData(_CUSTOM_COLUMN_ROLE, column.id)
+                item.setData(CUSTOM_COLUMN_ROLE, column.id)
             else:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._table.setItem(row, i, item)
@@ -2242,8 +1952,8 @@ class DataBrowserPanel(QWidget):
         if cached is not None and cached[0] == font_key:
             return cached[1]
         title_h = QFontMetrics(font).height()
-        comment_h = QFontMetrics(_RowHighlightDelegate._comment_font(font)).height()
-        height = title_h + comment_h + 2 * _RowHighlightDelegate._TWO_LINE_PAD
+        comment_h = QFontMetrics(RowHighlightDelegate.comment_font(font)).height()
+        height = title_h + comment_h + 2 * RowHighlightDelegate.TWO_LINE_PAD
         self._two_line_height_cache = (font_key, height)
         return height
 
@@ -2281,7 +1991,9 @@ class DataBrowserPanel(QWidget):
             minimums = {0: 56, 1: 145, 2: 48, 3: 48}
             # Two indentation levels, six digits and a copy marker fit beside the pointer.
             run_max = max(150, metrics.field_width_for(16, self._table))
-            run_max += self._table.fontMetrics().height()
+            # Beside the pointer, period rows need the chevron column and the chip.
+            glyphs = 3 if self._period_rows.expanded else 1
+            run_max += glyphs * self._table.fontMetrics().height()
             maximums = {0: run_max, 1: 320, 2: 76, 3: 76}
             for col, min_width in minimums.items():
                 size = header.sectionSize(col)
@@ -2335,11 +2047,11 @@ class DataBrowserPanel(QWidget):
         others = sum(
             header.sectionSize(col)
             for col in range(self._table.columnCount())
-            if col != _TITLE_COLUMN
+            if col != TITLE_COLUMN
         )
         available = viewport_width - others
         if available >= self._TITLE_FIT_FLOOR:
-            header.resizeSection(_TITLE_COLUMN, available)
+            header.resizeSection(TITLE_COLUMN, available)
 
     def _on_section_resized(self, *_args) -> None:
         """Latch user column drags (programmatic resizes are flag-guarded)."""
@@ -2386,11 +2098,11 @@ class DataBrowserPanel(QWidget):
             return
         height: int | None = None
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, _TITLE_COLUMN)
+            item = self._table.item(row, TITLE_COLUMN)
             if item is None:
                 continue
-            comment = item.data(_COMMENT_ROLE)
-            period_note = item.data(_PERIOD_ROLE)
+            comment = item.data(COMMENT_ROLE)
+            period_note = item.data(PERIOD_ROLE)
             has_second_line = (isinstance(comment, str) and comment.strip()) or (
                 isinstance(period_note, str) and period_note.strip()
             )
@@ -2893,7 +2605,9 @@ class DataBrowserPanel(QWidget):
         if dataset is None:
             return {"field": None, "temperature": None}
         rn = int(dataset.run_number)
+        recorded = recorded_run_number(dataset.run)
         return {
+            **({} if recorded is None else {"recorded_run": recorded}),
             "field": self._displayed_axis_coordinate(
                 dataset,
                 "field",
@@ -3259,7 +2973,7 @@ class DataBrowserPanel(QWidget):
             key = item.data(self._GROUP_ROLE)
             if isinstance(key, int):
                 rn = key
-                tint_group = self._primary_group_id(rn)
+                tint_group = self._member_row_group(rn)
             elif (phase_parts := self._phase_key_parts(key)) is not None:
                 phase = self._project_model.data_group(phase_parts[0])
                 tint_group, rn = phase.parent_group_id, phase_parts[1]
@@ -3288,13 +3002,18 @@ class DataBrowserPanel(QWidget):
 
         This is a real selection (drives ``selection_changed``, updates the fit
         panel, etc.), distinct from the decorative red tint applied by
-        :meth:`set_highlighted_runs`.  Existing selection is replaced.  Runs
-        not currently visible in the table are silently skipped.
+        :meth:`set_highlighted_runs`.  Existing selection is replaced.  A
+        period row is revealed first; other runs not currently visible in the
+        table are silently skipped.
         """
         keys = [int(r) for r in run_numbers]
         if not keys:
             self._table.clearSelection()
             return
+        parents = set(map(self._period_rows.parent_of, keys)) - {None}
+        if not parents <= self._period_rows.expanded:
+            self._period_rows.expanded |= parents
+            self._rebuild_table()
         self._restore_selection_by_keys(keys)
         # Scroll to the first matched row so the user can see the selection.
         wanted = set(keys)
@@ -3303,6 +3022,133 @@ class DataBrowserPanel(QWidget):
             if item is not None and item.data(self._GROUP_ROLE) in wanted:
                 self._table.scrollToItem(item)
                 break
+
+    # ------------------------------------------------------------------
+    # Period rows
+    # ------------------------------------------------------------------
+
+    def set_period_entry_builder(self, builder: PeriodEntryBuilder) -> None:
+        """Set how newly shown periods are cut and reduced."""
+        self._build_period_entries = builder
+
+    def select_periods(self, run_numbers: Iterable[int], periods: Iterable[int]) -> None:
+        """Show the Red (1) and Green (2) rows of two-period runs and select *periods*."""
+        run_numbers, periods = list(run_numbers), tuple(periods)
+        if self._show_periods(run_numbers):
+            entries = self._period_rows.entries()
+            self.select_runs([entries[rn][period] for rn in run_numbers for period in periods])
+
+    def _show_periods(self, run_numbers: list[int]) -> bool:
+        """Cut any periods not yet cut and show them; ``False`` when that did not finish."""
+        missing = list(self._period_rows.missing(run_numbers, self._claim_run_number))
+        if not self._add_periods(missing):
+            for request in missing:
+                self.release_derived_run_number(request.run_number)
+            return False
+        self._period_rows.expanded.update(run_numbers)
+        self._rebuild_table()
+        self._resize_columns_to_content()
+        return True
+
+    def begin_file_update(self, run_numbers: list[int]) -> list[CutPeriod]:
+        """Take out one file's rows, keeping their groups; return the period rows to cut again."""
+        rows = self._period_rows.cut_from_file(run_numbers)
+        for run_number in run_numbers:
+            self._take_out_dataset(run_number)
+        return rows
+
+    def finish_file_update(self, run_numbers: list[int], rows: list[CutPeriod]) -> None:
+        """Cut *rows* again under the numbers their fits use; runs that are gone leave their groups."""
+        rows = [row for row in rows if self._period_rows.expandable(row.source_run_number)]
+        self._period_rows.expanded.update(row.source_run_number for row in rows if row.shown)
+        self._add_periods(
+            [
+                PeriodRequest(self._datasets[row.source_run_number], row.period, row.run_number)
+                for row in rows
+            ]
+        )
+        for run_number in run_numbers:
+            if run_number not in self._datasets:
+                self._leave_groups(run_number)
+        self._rebuild_table()
+
+    def release_period_numbers(self, incoming: Iterable[MuonDataset]) -> dict[int, MuonDataset]:
+        """Renumber the period rows holding *incoming* run numbers; return them by old number.
+
+        A row that an analysis uses keeps its number, or the incoming run would take
+        over its results.
+        """
+        moved = {}
+        for number in {int(dataset.run_number) for dataset in incoming}:
+            row = self._datasets.get(number)
+            if (
+                row is None
+                or bound_period_mode(row.run) is None
+                or self._project_model.holds_analysis(number)
+            ):
+                continue
+            derived = self.next_derived_run_number()
+            hold_run_number(row, derived)
+            for keyed in (
+                self._datasets,
+                self._temperature_from_log_overrides,
+                self._field_from_log_overrides,
+            ):
+                if number in keyed:
+                    keyed[derived] = keyed.pop(number)
+            self._display_order[self._display_order.index(number)] = derived
+            moved[number] = row
+        return moved
+
+    def _add_periods(self, requests: list[PeriodRequest]) -> bool:
+        """Cut, reduce and add the requested periods; ``False`` when none could be made."""
+        entries = self._build_period_entries(requests) if requests else []
+        if entries is None:
+            return False
+        # A cut period owns its encoded number for good, so cutting it again after
+        # a removal finds the same number, and with it the same saved fits.
+        self._reserved_run_numbers.difference_update(
+            request.run_number for request in requests if request.holds_encoded_number
+        )
+        with self.batch_updates():
+            for entry in entries:
+                self.add_dataset(entry)
+        return True
+
+    def _toggle_periods(self, run_number: int) -> None:
+        if run_number in self._period_rows.expanded:
+            self._period_rows.expanded.remove(run_number)
+            self._rebuild_table()
+        else:
+            self._show_periods([run_number])
+
+    def _append_period_menu(self, menu: QMenu, selected_runs: list[int]) -> None:
+        """Offer period selections when the selection involves two-period runs."""
+        parents = dict.fromkeys(
+            rn if self._period_rows.expandable(rn) else self._period_rows.parent_of(rn)
+            for rn in selected_runs
+        )
+        parents.pop(None, None)
+        if not parents:
+            return
+        menu.addAction("Select Both Periods", lambda: self.select_periods(parents, (1, 2)))
+        for label, period in (("Red", 1), ("Green", 2)):
+            menu.addAction(
+                f"Select {label} in All Runs",
+                lambda period=period: self.select_periods(self._visible_period_runs(), (period,)),
+            )
+        menu.addSeparator()
+
+    def _visible_period_runs(self) -> list[int]:
+        """Two-period runs whose rows no filter or collapsed group hides."""
+        rows = filter(self._is_row_visible_for_selection, range(self._table.rowCount()))
+        items = [self._table.item(row, 0) for row in rows]
+        runs = [
+            item.data(self._GROUP_ROLE)
+            for item in items
+            if item.data(PERIODS_SHOWN_ROLE) is not None
+        ]
+        return self._dataset_run_numbers_from_keys(runs)
 
     def get_selected_datasets(self) -> list[MuonDataset]:
         selected: list[MuonDataset] = []
@@ -3555,17 +3401,23 @@ class DataBrowserPanel(QWidget):
         sections: list[tuple[str, list[int]]] = []
         ungrouped_runs: list[int] = []
 
+        nested = self._period_rows.entries()
+        below_top_level = self._period_rows.below_top_level(nested)
+
+        def _with_periods(rn: int) -> list[int]:
+            return [rn, *self._period_rows.shown_under(rn, nested)]
+
         for entry in self._display_order:
             if isinstance(entry, str):
                 group = self._project_model.data_group(entry)
                 if group is None:
                     continue
                 members = [int(rn) for rn in group.member_run_numbers if int(rn) in self._datasets]
-                sections.append((group.name, members))
+                sections.append((group.name, [row for rn in members for row in _with_periods(rn)]))
                 continue
 
-            if entry in self._datasets:
-                ungrouped_runs.append(int(entry))
+            if entry in self._datasets and entry not in below_top_level:
+                ungrouped_runs.extend(_with_periods(entry))
 
         if ungrouped_runs or not sections:
             sections.append(("Ungrouped", ungrouped_runs))
@@ -3598,7 +3450,7 @@ class DataBrowserPanel(QWidget):
         if self._updating_table:
             return
 
-        custom_column_id = item.data(_CUSTOM_COLUMN_ROLE)
+        custom_column_id = item.data(CUSTOM_COLUMN_ROLE)
         if isinstance(custom_column_id, str):
             self._on_custom_column_edited(item, custom_column_id)
             return
@@ -3683,6 +3535,10 @@ class DataBrowserPanel(QWidget):
         self._notify_extra_columns_changed()
 
     def _remove_run_number(self, run_number: int) -> None:
+        self._take_out_dataset(run_number)
+        self._leave_groups(run_number)
+
+    def _take_out_dataset(self, run_number: int) -> None:
         self._datasets.pop(run_number, None)
         self._combined_datasets.pop(run_number, None)
         self._combined_source_datasets.pop(run_number, None)
@@ -3690,7 +3546,11 @@ class DataBrowserPanel(QWidget):
         self._combined_methods.pop(run_number, None)
         self._temperature_from_log_overrides.pop(int(run_number), None)
         self._field_from_log_overrides.pop(int(run_number), None)
+        self._period_rows.expanded.discard(run_number)
+        if run_number in self._display_order:
+            self._display_order.remove(run_number)
 
+    def _leave_groups(self, run_number: int) -> None:
         # Drop the run from every group it belongs to (D2), dissolving any group
         # left empty; a removed dataset must not linger as a phantom membership.
         group_ids = self._group_ids_for_run(run_number)
@@ -3699,8 +3559,6 @@ class DataBrowserPanel(QWidget):
                 self._dissolve_empty_group(gid)
         if group_ids:
             self._rebuild_run_to_groups()
-        if run_number in self._display_order:
-            self._display_order.remove(run_number)
 
     def _remove_selected_entries(self) -> None:
         keys = self._selected_keys()
@@ -3713,7 +3571,14 @@ class DataBrowserPanel(QWidget):
         for gid in selected_group_ids:
             self.ungroup(gid)
 
+        entries = self._period_rows.entries()
         for run_number in self._dataset_run_numbers_from_keys(keys):
+            combination = {run_number} & self._combined_datasets.keys()
+            for period_run in (
+                *entries.get(run_number, {}).values(),
+                *self._period_rows.set_aside(combination),
+            ):
+                self._remove_run_number(period_run)
             self._remove_run_number(run_number)
 
         self._rebuild_table()
@@ -3757,6 +3622,7 @@ class DataBrowserPanel(QWidget):
             menu.addAction("Re-fit as Co-added", self._emit_refit_coadded)
         if len(expanded_selected_runs) >= 2 and not selected_group_ids:
             menu.addAction("Form Data Group", self._form_data_group)
+        self._append_period_menu(menu, expanded_selected_runs)
         if len(selected_runs) == 1 and not selected_group_ids:
             selected_run = selected_runs[0]
             menu.addAction("Get Info", lambda rn=selected_run: self.get_info_requested.emit(rn))
@@ -4009,7 +3875,7 @@ class DataBrowserPanel(QWidget):
                 phase = self._project_model.data_group(phase_parts[0])
                 pair = (phase_parts[1], phase.parent_group_id)
             elif copy_parts is not None:
-                pair = (copy_parts[1], copy_parts[0])
+                pair = (copy_parts[1], copy_parts[0]) if copy_parts[0] is not None else None
             elif isinstance(key, int):
                 gid = self._primary_group_id(key)
                 pair = (key, gid) if gid is not None else None
@@ -4132,9 +3998,17 @@ class DataBrowserPanel(QWidget):
         """
         target = self._table if view is None else view
         item = self._table.item(row, 0)
-        level = int(item.data(_INDENT_LEVEL_ROLE))
+        level = int(item.data(INDENT_LEVEL_ROLE))
         indent_px = QFontMetrics(self._table.font()).horizontalAdvance(_INDENT)
         return target.columnViewportPosition(0) + level * indent_px + _CHEVRON_ZONE_PX
+
+    def _hit_period_chevron(self, item: QTableWidgetItem, x: int, *, view) -> bool:
+        """Whether viewport *x* hits the chevron of a run that can show its periods."""
+        if item.data(PERIODS_SHOWN_ROLE) is None:
+            return False
+        fm = QFontMetrics(self._table.font())
+        left = view.columnViewportPosition(0) + self._row_delegate.chevron_left(item.text(), fm)
+        return left <= x <= left + fm.height()
 
     def _hit_info_indicator(self, row: int, x: int) -> bool:
         """Whether *x* hits the ⓘ indicator at the count column's right edge."""
@@ -4209,6 +4083,8 @@ class DataBrowserPanel(QWidget):
                         if item is not None
                         else None
                     )
+                    if item is not None and self._hit_period_chevron(item, pos.x(), view=view):
+                        return True  # each press already toggled
                     if gid is not None:
                         if pos.x() <= self._chevron_right_edge(index.row(), view=view):
                             return True  # single-click already toggled; absorb silently
@@ -4226,6 +4102,10 @@ class DataBrowserPanel(QWidget):
                     # Group controls leave selection untouched.
                     label_item = self._table.item(row, 0)
                     if label_item is not None:
+                        if self._hit_period_chevron(label_item, pos.x(), view=view):
+                            key = label_item.data(self._GROUP_ROLE)
+                            self._toggle_periods(self._dataset_run_numbers_from_keys([key])[0])
+                            return True
                         gid = self._group_id_from_key(label_item.data(self._GROUP_ROLE))
                         if gid is not None:
                             if pos.x() <= self._chevron_right_edge(row, view=view):
@@ -4346,10 +4226,13 @@ class DataBrowserPanel(QWidget):
         # carry negative sentinel ids that would always sort before positive
         # runs, so including them would spuriously report "unordered" (and then
         # yank the combined row to the top) even when every real run is in order.
+        # Period rows follow their run, whatever number they hold.
         run_order = [
             entry
             for entry in self._display_order
-            if isinstance(entry, int) and entry not in self._combined_datasets
+            if isinstance(entry, int)
+            and entry not in self._combined_datasets
+            and self._period_rows.parent_of(entry) is None
         ]
         if run_order == sorted(run_order):
             return False  # already ascending by run number
@@ -5084,6 +4967,7 @@ class DataBrowserPanel(QWidget):
         # ProjectModel, and a load replaces the model wholesale afterwards).
         self._project_model.data_groups.clear()
         self._collapsed.clear()
+        self._period_rows.expanded.clear()
         self._run_to_groups.clear()
         self._legacy_group_seed = []
         self._display_order.clear()
@@ -5258,6 +5142,7 @@ class DataBrowserPanel(QWidget):
             "selected_run_numbers": self._dataset_run_numbers_from_keys(self._selected_keys()),
             "selected_group_ids": selected_group_ids,
             "data_groups": data_groups,
+            "expanded_period_runs": sorted(self._period_rows.expanded),
             "extra_columns": [column.to_dict() for column in self._extra_columns],
             "use_temperature_from_log": bool(self._use_temperature_from_log),
             "temperature_from_log_overrides": {
@@ -5343,6 +5228,8 @@ class DataBrowserPanel(QWidget):
             if rn in self._datasets:
                 self._field_from_log_overrides[rn] = bool(enabled)
         self._refresh_column_headers()
+        saved_expanded = state.get("expanded_period_runs", [])
+        self._period_rows.expanded = set(filter(self._period_rows.expandable, saved_expanded))
 
         # Capture the browser_state group block as the collapse map + legacy seed
         # (D6). The canonical definitions live in ProjectModel.data_groups; the

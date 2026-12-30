@@ -136,10 +136,23 @@ class _FitRow:
     warnings: list[str] = field(default_factory=list)
     fixed_parameters: frozenset[str] = frozenset()
     is_acquisition: bool = True
+    #: The run that a Red or Green row was cut from; ``None`` for every other row.
+    recorded_run: int | None = None
+
+    @property
+    def run_coordinate(self) -> int:
+        """Position on a run axis; both periods of a run sit at the run's own number."""
+        return self.run_number if self.recorded_run is None else self.recorded_run
+
+    @property
+    def identity(self) -> str:
+        """The text that names this row alone in an exported table."""
+        own_number = self.is_acquisition and self.recorded_run is None
+        return str(self.run_number) if own_number else self.run_label
 
     @property
     def source_label(self) -> str:
-        return f"run {self.run_number}" if self.is_acquisition else f"Batch series {self.run_label}"
+        return f"{'run' if self.is_acquisition else 'Batch series'} {self.identity}"
 
 
 def varying_fit_parameters(rows: list[_FitRow], names: list[str]) -> list[str]:
@@ -654,13 +667,15 @@ class ParameterExportData:
                     self.check_cancelled()
                     combined_label = " + ".join(str(v) for v in row.combined_from or [])
                     f.write(f"!   {row.run_number} = {combined_label}\n")
+            if any(row.recorded_run is not None for row in rows):
+                f.write("!\n! Row labels, in order: " + ", ".join(r.run_label for r in rows) + "\n")
             f.write("!\n")
             f.write("! " + " ".join(f"{h:>16}" for h in headers) + "\n")
 
             for i, row in enumerate(rows):
                 self.check_cancelled()
                 values: list[float] = [
-                    float(row.run_number if row.is_acquisition else i + 1),
+                    float(row.run_coordinate if row.is_acquisition else i + 1),
                     float(row.field),
                     float(row.temperature),
                 ]
@@ -773,7 +788,7 @@ class ParameterExportData:
             return row.field
         if x_key == "temperature":
             return row.temperature
-        return float(row.run_number) if row.is_acquisition else float("nan")
+        return float(row.run_coordinate) if row.is_acquisition else float("nan")
 
     def _trend_x_axis_terms(self, x_key: str, label: str) -> tuple[str, str]:
         """Return quantity and base unit without the Angle fold annotation."""

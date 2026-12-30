@@ -21,6 +21,7 @@ def sample_load_request(prepared, fact):
     from asymmetry.core.io.run_preparation import ReplayState
 
     source = fact.source
+    period = source_record(prepared.state, source.owner.address).get("period")
     grouping = prepared.groupings.get(source.run_number)
     choice = prepared.instrument_choices.get(source.run_number)
     return (
@@ -31,7 +32,8 @@ def sample_load_request(prepared, fact):
             if grouping is not None
             else choice,
             prepared.source_assessments.get(source.run_number),
-            source.run_number,
+            # The file holds the original run; restore cuts the entry's period from it.
+            period["source_run_number"] if period else source.run_number,
             source.period_number,
             defer_grouping=grouping is not None and "groups" in grouping.payload,
             saved_grouping_omits_names=grouping is not None

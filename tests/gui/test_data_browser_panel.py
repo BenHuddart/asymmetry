@@ -1593,14 +1593,6 @@ def test_export_logbook_rtf_keeps_italic_temperature_and_field_headers(
 # ── Phase 3 data-browser polish ────────────────────────────────────────────
 
 
-def test_row_highlight_delegate_covers_whole_table(qapp: QApplication) -> None:
-    """_RowHighlightDelegate must be installed as the global table delegate."""
-    from asymmetry.gui.panels.data_browser import _RowHighlightDelegate
-
-    panel = DataBrowserPanel()
-    assert isinstance(panel._table.itemDelegate(), _RowHighlightDelegate)
-
-
 def test_group_header_count_in_last_column(qapp: QApplication) -> None:
     """Group header row shows right-aligned 'N runs' count in col 3; col 1 is blank."""
     panel = DataBrowserPanel()
@@ -1822,7 +1814,7 @@ def test_release_does_not_drop_a_used_run_number(qapp):
 
 def test_title_cell_carries_comment_role_and_tooltip(qapp: QApplication) -> None:
     """The comment rides on the Title cell instead of its own column."""
-    from asymmetry.gui.panels.data_browser import _COMMENT_ROLE
+    from asymmetry.gui.widgets.run_table_delegate import COMMENT_ROLE
 
     panel = DataBrowserPanel()
     ds = _dataset(701)
@@ -1836,7 +1828,7 @@ def test_title_cell_carries_comment_role_and_tooltip(qapp: QApplication) -> None
     title_item = panel._table.item(0, 1)
     assert title_item is not None
     assert title_item.text() == "EuO powder"
-    assert title_item.data(_COMMENT_ROLE) == "ZF cooldown, careful with degausser"
+    assert title_item.data(COMMENT_ROLE) == "ZF cooldown, careful with degausser"
     assert "EuO powder" in title_item.toolTip()
     assert "ZF cooldown" in title_item.toolTip()
 

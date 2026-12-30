@@ -136,6 +136,7 @@ from asymmetry.core.instruments.resolution import (
     resolve_instrument,
 )
 from asymmetry.core.io import resolve_background_reference
+from asymmetry.core.io.period_entries import PeriodSelection, bound_period_mode
 from asymmetry.core.io.periods import (
     held_period_count,
 )
@@ -331,6 +332,7 @@ from asymmetry.gui.utils.grouping_hint import resolve_plot_grouping_hint
 from asymmetry.gui.utils.joint_publication import joint_source_publication
 from asymmetry.gui.utils.maxent_deadtime import MaxEntDeadtimeFit
 from asymmetry.gui.utils.memory import settle_memory
+from asymmetry.gui.utils.period_reduction import reduce_period_entries
 from asymmetry.gui.utils.phase_colors import phase_color
 from asymmetry.gui.utils.profile_colors import next_profile_color, used_profile_colors
 from asymmetry.gui.utils.project_autosave import (
@@ -354,7 +356,11 @@ from asymmetry.gui.utils.reference_timing import (
     prepare_reference_timing,
 )
 from asymmetry.gui.utils.run_metadata import recorded_field_gauss
-from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
+from asymmetry.gui.utils.run_sources import (
+    ask_to_update_loaded_file,
+    release_period_numbers,
+    run_numbers_from_source,
+)
 from asymmetry.gui.utils.saved_fit_overlays import restore_saved_fit_overlay
 from asymmetry.gui.utils.scientific_input import (
     ScientificInputDialog,
@@ -1633,41 +1639,27 @@ class MainWindow(QMainWindow):
 
         # Connect signals
         self._data_browser.dataset_selected.connect(self._on_dataset_selected)
-        if hasattr(self._data_browser, "get_info_requested"):
-            self._data_browser.get_info_requested.connect(self._on_get_info_requested)
-        if hasattr(self._data_browser, "grouping_requested"):
-            self._data_browser.grouping_requested.connect(self._on_grouping_requested)
-        if hasattr(self._data_browser, "assign_profile_requested"):
-            self._data_browser.assign_profile_requested.connect(self._on_assign_profile_requested)
-        if hasattr(self._data_browser, "set_grouping_profile_provider"):
-            # A provider (not a copy) — the profile list object is replaced on
-            # every grouping apply, so the browser reads it live.
-            self._data_browser.set_grouping_profile_provider(lambda: self._grouping_profiles)
-        if hasattr(self._data_browser, "group_selected"):
-            self._data_browser.group_selected.connect(self._on_group_selected)
-        if hasattr(self._data_browser, "refit_coadded_requested"):
-            self._data_browser.refit_coadded_requested.connect(self._on_refit_coadded_requested)
+        self._data_browser.get_info_requested.connect(self._on_get_info_requested)
+        self._data_browser.grouping_requested.connect(self._on_grouping_requested)
+        self._data_browser.assign_profile_requested.connect(self._on_assign_profile_requested)
+        # A provider (not a copy) — the profile list object is replaced on
+        # every grouping apply, so the browser reads it live.
+        self._data_browser.set_grouping_profile_provider(lambda: self._grouping_profiles)
+        self._data_browser.set_period_entry_builder(self._reduce_period_entries)
+        self._data_browser.group_selected.connect(self._on_group_selected)
+        self._data_browser.refit_coadded_requested.connect(self._on_refit_coadded_requested)
         # Busy hint for the browser's background combines (co-add / subtract):
         # a message while the combine runs, an empty string to clear it.
-        if hasattr(self._data_browser, "combine_status"):
-            self._data_browser.combine_status.connect(self._on_data_browser_combine_status)
-        if hasattr(self._data_browser, "fit_group_requested"):
-            self._data_browser.fit_group_requested.connect(self._on_fit_group_requested)
-        if hasattr(self._data_browser, "show_group_series_requested"):
-            self._data_browser.show_group_series_requested.connect(
-                self._on_show_group_series_requested
-            )
-        if hasattr(self._data_browser, "ungroup_requested"):
-            self._data_browser.ungroup_requested.connect(self._on_ungroup_requested)
+        self._data_browser.combine_status.connect(self._on_data_browser_combine_status)
+        self._data_browser.fit_group_requested.connect(self._on_fit_group_requested)
+        self._data_browser.show_group_series_requested.connect(self._on_show_group_series_requested)
+        self._data_browser.ungroup_requested.connect(self._on_ungroup_requested)
         self._data_browser.remove_phases_requested.connect(self._on_remove_phases_requested)
-        if hasattr(self._data_browser, "group_membership_changed"):
-            self._data_browser.group_membership_changed.connect(self._on_group_membership_changed)
-        if hasattr(self._data_browser, "extra_columns_changed"):
-            self._data_browser.extra_columns_changed.connect(self._sync_custom_columns_to_consumers)
-            self._data_browser.extra_columns_changed.connect(self._mark_dirty)
+        self._data_browser.group_membership_changed.connect(self._on_group_membership_changed)
+        self._data_browser.extra_columns_changed.connect(self._sync_custom_columns_to_consumers)
+        self._data_browser.extra_columns_changed.connect(self._mark_dirty)
         # Unsaved-changes guard (P0-2): dataset add/remove and grouping edits.
-        if hasattr(self._data_browser, "datasets_changed"):
-            self._data_browser.datasets_changed.connect(self._mark_dirty)
+        self._data_browser.datasets_changed.connect(self._mark_dirty)
         self._data_browser.selection_changed.connect(self._update_selected_datasets)
         self._data_browser.run_conditions_changed.connect(self._refresh_single_fit_conditions)
         self._data_browser.run_conditions_changed.connect(self._refresh_fb_batch_inputs)
@@ -3337,9 +3329,11 @@ class MainWindow(QMainWindow):
         paths_to_load: list[str] = []
         overwrite_paths: set[str] = set()
         for path in paths:
-            if existing_runs := self._run_numbers_for_source_file(path):
+            if existing_runs := run_numbers_from_source(
+                self._data_browser.get_all_datasets(), path
+            ):
                 if not overwrite_existing_to_all:
-                    overwrite_choice = self._prompt_overwrite_existing_dataset(existing_runs)
+                    overwrite_choice = ask_to_update_loaded_file(self, existing_runs)
                     if overwrite_choice == QMessageBox.StandardButton.No:
                         self._log_panel.log(f"Skipped already-loaded file: {path}")
                         continue
@@ -3369,15 +3363,20 @@ class MainWindow(QMainWindow):
                 if not datasets:
                     continue
 
+                if self._data_browser.source_collision(datasets):
+                    release_period_numbers(self, datasets)
                 if collision := self._data_browser.source_collision(datasets):
                     self._log_panel.log(collision, tag="warn")
                     failed += 1
                     continue
 
+                replaced, cut_periods = [], []
                 if path in overwrite_paths:
-                    removed = self._remove_datasets_for_source_file(path)
+                    loaded_datasets = self._data_browser.get_all_datasets()
+                    replaced = run_numbers_from_source(loaded_datasets, path)
+                    cut_periods = self._data_browser.begin_file_update(replaced)
                     self._log_panel.log(
-                        f"Updated file {path} (replaced {removed} existing dataset(s))."
+                        f"Updated file {path} (replaced {len(replaced)} existing dataset(s))."
                     )
 
                 for dataset in datasets:
@@ -3428,8 +3427,12 @@ class MainWindow(QMainWindow):
                             loaded_run_numbers.add(int(dataset.run_number))
                 else:
                     self._log_panel.log(f"Loaded {path}", tag="load")
+                    if replaced:
+                        self._data_browser.finish_file_update(replaced, cut_periods)
                     continue
 
+                if replaced:
+                    self._data_browser.finish_file_update(replaced, cut_periods)
                 break
 
         # Contiguous browser selections follow run order unless the user chose a sort.
@@ -3486,64 +3489,17 @@ class MainWindow(QMainWindow):
             last_run=None if last_dataset is None else int(last_dataset.run_number),
         )
 
-    def _run_numbers_for_source_file(self, path: str) -> list[int]:
-        target = normalise_source_path(path)
-        return [
-            int(dataset.run_number)
-            for dataset in self._data_browser.get_all_datasets()
-            if normalise_source_path(dataset_source_file(dataset)) == target
-        ]
-
-    def _remove_datasets_for_source_file(self, path: str) -> int:
-        run_numbers = self._run_numbers_for_source_file(path)
-        for run_number in run_numbers:
-            self._data_browser._remove_run_number(run_number)
-        if run_numbers:
-            self._data_browser._rebuild_table()
-        return len(run_numbers)
-
-    def _prompt_overwrite_existing_dataset(
-        self, run_numbers: list[int]
-    ) -> QMessageBox.StandardButton:
-        run_numbers_text = ", ".join(str(rn) for rn in sorted(run_numbers))
-        answer = QMessageBox.question(
-            self,
-            "Data File Already Loaded",
-            "This data file is already in the Data Browser.\n\n"
-            f"Run number(s): {run_numbers_text}\n\n"
-            "Do you want to update this dataset and overwrite the existing one?",
-            QMessageBox.StandardButton.Yes
-            | QMessageBox.StandardButton.No
-            | QMessageBox.StandardButton.YesToAll,
-            QMessageBox.StandardButton.No,
-        )
-        if answer in {
-            QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.YesToAll,
-        }:
-            return answer
-        return QMessageBox.StandardButton.No
-
     def _get_project_grouping_template(self) -> tuple[dict, tuple[str, str] | None] | None:
         """Use the highest run number as the template for newly imported files."""
-        browser_datasets: list = []
-        if hasattr(self._data_browser, "get_all_datasets"):
-            browser_datasets = list(self._data_browser.get_all_datasets())
-
-        ranked: list[tuple[float, object]] = []
-        for dataset in browser_datasets:
-            try:
-                rank = float(int(dataset.run_number))
-            except (TypeError, ValueError):
-                rank = float("-inf")
-            ranked.append((rank, dataset))
-
-        if not ranked and self._current_dataset is not None:
-            ranked.append((float("-inf"), self._current_dataset))
-
-        ranked.sort(key=lambda item: item[0], reverse=True)
-        for _, dataset in ranked:
+        # A period row's number encodes its run's, so it would outrank every later run.
+        loaded = [
+            dataset
+            for dataset in self._data_browser.get_all_datasets()
+            if bound_period_mode(dataset.run) is None
+        ]
+        if not loaded and self._current_dataset is not None:
+            loaded = [self._current_dataset]
+        for dataset in sorted(loaded, key=lambda item: int(item.run_number), reverse=True):
             payload = self._extract_grouping_overrides(dataset)
             if payload and isinstance(payload.get("groups"), dict) and payload["groups"]:
                 return payload, _mapped_instrument_identity(dataset.run)
@@ -4640,6 +4596,25 @@ class MainWindow(QMainWindow):
     def _dataset_allows_background_mode(self, dataset, mode: str) -> bool:
         """Return whether *mode* applies to this dataset (per-mode gating)."""
         return str(mode) in available_background_modes()
+
+    def _reduce_period_entries(self, requests) -> list[MuonDataset] | None:
+        """Reduce the Data Browser's new period rows with their runs' grouping."""
+        try:
+            entries = reduce_period_entries(
+                requests,
+                self._grouping_persistence_for_dataset,
+                self._grouping_profiles,
+                datasets=self._data_browser.get_all_datasets(),
+                references=self._background_run_cache,
+                parent=self,
+            )
+        except ValueError as exc:
+            self.statusBar().showMessage(f"Showing periods failed: {exc}", 8000)
+            return None
+        for entry in entries or ():
+            fit_inputs.record_lab_source(entry)
+        self._capture_time_results(entries or [])
+        return entries
 
     def _create_period_mapped_dataset(self, request, grouping_result, *, timing_searches=None):
         """Register the combined red/green dataset for the acquired mapping."""
@@ -9139,6 +9114,7 @@ class MainWindow(QMainWindow):
                 {
                     "run_number": row_run_number,
                     "run_label": run_label,
+                    "recorded_run": summary.get("recorded_run"),
                     "field": float(field),
                     "temperature": float(temperature),
                     "values": values,
@@ -14223,9 +14199,11 @@ class MainWindow(QMainWindow):
                 }
             metadata_overrides.update(user_field_direction_overrides(dataset))
 
+            period = PeriodSelection.of(dataset.run)
             datasets.append(
                 {
                     "run_number": run_number,
+                    **({"period": period.to_dict()} if period is not None else {}),
                     "source_file": source_file,
                     "source_binding": dataset.run.source_binding.to_dict()
                     if dataset.run is not None

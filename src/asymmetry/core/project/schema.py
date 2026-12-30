@@ -36,7 +36,7 @@ from asymmetry.core.project.spectral_fit_migration import (
 from asymmetry.core.project.view_migration import migrate_display_bunching, migrate_saved_views
 from asymmetry.core.representation.base import RepresentationType
 
-CURRENT_SCHEMA_VERSION: int = 49
+CURRENT_SCHEMA_VERSION: int = 50
 
 _SUPPORTED_VERSIONS: frozenset[int] = frozenset(range(1, CURRENT_SCHEMA_VERSION + 1))
 
@@ -141,10 +141,9 @@ def migrate_to_current(data: dict) -> dict:
         if version == prior:
             version += 1
             migrated = convert(migrated) | {"schema_version": version}
-    for prior in (34, 35):
-        if version == prior:
-            version += 1
-            migrated = dict(migrated, schema_version=version)
+    if version in (34, 35):
+        migrated = dict(migrated, schema_version=36)
+        version = 36
     for prior, convert in (
         (36, scan_migration.migrate_scan_identity),
         (37, scan_migration.migrate_scan_observations),
@@ -174,7 +173,7 @@ def migrate_to_current(data: dict) -> dict:
         if version == prior:
             convert(migrated)
             version += 1
-    # v47→v48: wizard payload version 2, which ``migrate_analysis_state`` converted.
+    # v48: ``migrate_analysis_state`` converted wizard payloads. v50: optional dataset ``period``.
     if version <= 48:
         scan_migration.migrate_retained_scans(migrated)
     return migrated | {"schema_version": CURRENT_SCHEMA_VERSION}

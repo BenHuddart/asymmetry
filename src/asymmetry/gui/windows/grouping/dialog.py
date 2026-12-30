@@ -60,7 +60,9 @@ from asymmetry.core.instruments.resolution import (
     resolve_instrument,
 )
 from asymmetry.core.io import resolve_background_reference
+from asymmetry.core.io.period_entries import bound_period_mode
 from asymmetry.core.io.periods import (
+    held_period_count,
     held_period_histograms,
     reference_mapping_requires_replay,
     select_period_grouping,
@@ -178,6 +180,7 @@ from asymmetry.gui.windows.grouping.profile_bridge import (
     payload_matches_preset,
     preset_payload,
     profile_from_form_payload,
+    profile_from_run,
 )
 from asymmetry.gui.windows.grouping.scope_panel import ScopePanel
 from asymmetry.gui.windows.grouping.timing_section import TimingControls
@@ -1595,13 +1598,7 @@ class GroupingDialog(TimingControls, QDialog):
         )
         if chosen is not None:
             return GroupingProfile.from_dict(chosen.to_dict())
-        payload = self._run.grouping if isinstance(self._run.grouping, dict) else {}
-        return profile_from_form_payload(
-            payload,
-            name=self._default_draft_name(),
-            fingerprint=self._fingerprint,
-            active=True,
-        )
+        return profile_from_run(self._run, self._default_draft_name(), self._fingerprint)
 
     def _seed_source(self, target: str | int | None = None):
         """Seed form settings from the draft and the selected run's file facts."""
@@ -1732,7 +1729,7 @@ class GroupingDialog(TimingControls, QDialog):
             self._sync_override_draft(int(target), payload)
             return
         assert self._fingerprint is not None
-        color = self._draft.color
+        color, period_mode = self._draft.color, self._draft.period_mode
         self._draft = profile_from_form_payload(
             payload,
             name=self._draft_name,
@@ -1745,6 +1742,9 @@ class GroupingDialog(TimingControls, QDialog):
         self._draft.t0_policy = self._current_t0_policy()
         self._draft.good_window_policy = self._current_good_window_policy()
         self._draft.color = color
+        if not self._reference_has_two_period_data():
+            # RG Mode is hidden, so the form cannot author the profile's shared mode.
+            self._draft.period_mode = period_mode
 
     # -- profile selector -------------------------------------------------
 
@@ -1896,10 +1896,7 @@ class GroupingDialog(TimingControls, QDialog):
             self._sync_draft_from_form()
             self._draft = GroupingProfile.from_dict(self._draft.to_dict())
         else:
-            payload = self._run.grouping if isinstance(self._run.grouping, dict) else {}
-            self._draft = profile_from_form_payload(
-                payload, name=name, fingerprint=self._fingerprint, active=True
-            )
+            self._draft = profile_from_run(self._run, name, self._fingerprint)
         self._draft.name = name
         # A fresh identity colour for the new profile: the first palette
         # colour unused by the fingerprint's existing profiles (a Duplicate
@@ -4425,6 +4422,7 @@ class GroupingDialog(TimingControls, QDialog):
             ds
             for ds in self._datasets
             if ds.run is not None
+            and bound_period_mode(ds.run) is None
             and (ds.metadata or {}).get("source_run_number") == source
             and (ds.metadata or {}).get("period_number") is not None
         ]
@@ -4880,16 +4878,7 @@ class GroupingDialog(TimingControls, QDialog):
 
     def _reference_has_two_period_data(self) -> bool:
         """Return True when the reference run contains two-period histograms."""
-        if self._run is None:
-            return False
-        grouping = self._run.grouping if isinstance(self._run.grouping, dict) else {}
-        period_histograms = grouping.get("period_histograms")
-        if isinstance(period_histograms, list) and len(period_histograms) == 2:
-            return True
-        try:
-            return int(self._run.metadata.get("period_count", 1)) == 2
-        except (TypeError, ValueError):
-            return False
+        return self._run is not None and held_period_count(self._run) == 2
 
     def _update_period_mode_visibility(self) -> None:
         """Show RG controls only for two-period reference datasets."""

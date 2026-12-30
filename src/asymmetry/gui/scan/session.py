@@ -32,6 +32,12 @@ ESTIMATOR_LABELS = {
 }
 
 
+def _abscissa(point: dict, x_key: str) -> float:
+    """Both periods of a run sit at the run's own number on a run axis."""
+    recorded = point["recorded_run"] if x_key == "run" else None
+    return point[x_key] if recorded is None else recorded
+
+
 class ScanSession(QObject):
     """Present the active scan series; the project model owns every scan and what is saved."""
 
@@ -96,6 +102,7 @@ class ScanSession(QObject):
             points.append(
                 {
                     "run": int(run),
+                    "recorded_run": coordinates.get("recorded_run"),
                     "correction_outcomes": summary.get("correction_outcomes") or {},
                     "observation": summary.get("observation"),
                     "scan_index": summary.get("scan_index"),
@@ -116,7 +123,7 @@ class ScanSession(QObject):
             if (include_excluded or p["run"] not in self.excluded_runs)
             and (x_key == "run" or p[x_key] is not None)
         ]
-        selected.sort(key=lambda p: (p["run"] if x_key == "run" else p[x_key], p["run"]))
+        selected.sort(key=lambda p: (_abscissa(p, x_key), p["run"]))
         if len(selected) < 2:
             return None
         series = self.series
@@ -124,7 +131,7 @@ class ScanSession(QObject):
         points = [
             FieldScanPoint(
                 p["run"],
-                p["run"] if x_key == "run" else p[x_key],
+                _abscissa(p, x_key),
                 p["value"] * 100.0,
                 p["error"] * 100.0,
                 effective_recipe=EffectiveReductionRecipe.from_dict(
@@ -139,7 +146,7 @@ class ScanSession(QObject):
             computation_revision=series.extra.get("computation_revision")
             if series is not None
             else None,
-            x=np.array([p["run"] if x_key == "run" else p[x_key] for p in selected], dtype=float),
+            x=np.array([_abscissa(p, x_key) for p in selected], dtype=float),
             value=np.array([p["value"] * 100.0 for p in selected]),
             error=np.array([p["error"] * 100.0 for p in selected]),
             run_numbers=[p["run"] for p in selected],
