@@ -576,11 +576,13 @@ def main() -> None:
     from asymmetry.gui.crash_log import CrashLog
     from asymmetry.gui.single_instance import UnsupportedInstanceProtocolError, claim_primary
     from asymmetry.gui.utils.app_data import app_data_dir
+    from asymmetry.gui.utils.memory import GuiThreadCollector
 
     if smoke_test:
         _install_smoke_qt_message_filter()
 
     app = QApplication(parsed.qt_argv)
+    GuiThreadCollector(app)
     app.setApplicationName("Asymmetry")
     app.setOrganizationName("Asymmetry")
     if smoke_test:
