@@ -19,6 +19,12 @@ from numpy.typing import NDArray
 
 from asymmetry.core import computation
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.fitting.applied_field import (
+    LONGITUDINAL_WIDTH_BASES,
+    free_longitudinal_field_seed,
+    pinned_longitudinal_field,
+    recorded_longitudinal_field,
+)
 from asymmetry.core.fitting.component_tags import ComputationalCost, FieldGeometry
 from asymmetry.core.fitting.composite import (
     COMPONENTS,
@@ -45,7 +51,6 @@ from asymmetry.core.fitting.likelihood import (
     gaussian_selection,
 )
 from asymmetry.core.fitting.model_comparison import bound_side
-from asymmetry.core.fitting.models import field_decoupling_threshold_gauss
 from asymmetry.core.fitting.parameters import (
     Parameter,
     ParameterSet,
@@ -4655,86 +4660,6 @@ def _semilog_slope_ratio(
     return float(np.clip(max(early_mag, late_mag) / min(early_mag, late_mag), 1.0, 25.0))
 
 
-#: Largest recorded |field| still pinned as a *nulled* longitudinal component.
-#:
-#: The scope tolerance (2 G) offers ZF families; this tighter 0.1 G metadata
-#: tolerance represents a nulled magnet. It does not switch the Gaussian kernel.
-_ZERO_LONGITUDINAL_FIELD_MAX_GAUSS: float = 0.1
-
-#: A positive field seed avoids the zero derivative at B_L=0 of either KT family.
-_FREE_B_L_SEED_DECOUPLING_FACTOR: float = 2.0
-
-#: The local-field width parameters of the ``B_L`` carriers — ``a_L`` for the
-#: Lorentzian Kubo-Toyabe shapes, ``Delta`` for the Gaussian ones. Their seeded
-#: value sets the decoupling scale the free-``B_L`` seed has to clear.
-_LONGITUDINAL_WIDTH_BASES: frozenset[str] = frozenset({"a_L", "Delta"})
-
-
-def _pinned_longitudinal_field(
-    field_gauss: float | None, geometry: FieldGeometry | None
-) -> float | None:
-    """The value ``B_L`` should be pinned at, or ``None`` to leave it free.
-
-    ``B_L`` is the applied field *along the initial muon polarisation*, and on a
-    real spectrometer that is recorded metadata, not a fitted quantity. The
-    policy:
-
-    - **ZF geometry** → ``0``, whatever magnitude the record carries. A "zero
-      field" label means the magnet is nulled; a non-zero setpoint alongside it
-      is a stale or nominal reading, not a longitudinal field.
-    - **magnitude ≈ 0** (``<= _ZERO_LONGITUDINAL_FIELD_MAX_GAUSS``) in *any* or
-      unknown geometry → ``0``. A zero applied field has a zero longitudinal
-      component whatever its orientation.
-    - **LF geometry with a known setpoint** → the setpoint magnitude.
-    - anything else (TF with a real field; an unrecorded field in unknown or LF
-      geometry) → ``None``, i.e. left free. A TF setpoint says nothing about the
-      longitudinal component beyond "small", and there is nothing to pin to when
-      the field was never recorded.
-
-    The LF pin is deliberately *hard* rather than a window around the setpoint:
-    see ``docs/reference/fit_wizard.rst``.
-    """
-    if geometry is FieldGeometry.ZF:
-        return 0.0
-    if field_gauss is None:
-        return None
-    magnitude = abs(float(field_gauss))
-    if magnitude <= _ZERO_LONGITUDINAL_FIELD_MAX_GAUSS:
-        return 0.0
-    if geometry is FieldGeometry.LF:
-        return magnitude
-    return None
-
-
-def _recorded_longitudinal_field(
-    field_gauss: float | None, geometry: FieldGeometry | None
-) -> float | None:
-    """``B_L`` as the run's metadata records it, pinned or not; ``None`` if unrecorded.
-
-    Beyond the pin, a setpoint recorded without a geometry tag counts (seeded,
-    free to move): such runs — LF decoupling series with no
-    ``field_direction``/``field_state`` — are not known to be transverse, so the
-    recorded magnitude is the best evidence for ``B_L``. A confirmed TF run's
-    setpoint says only that its longitudinal component is small, so it does not.
-    """
-    pinned = _pinned_longitudinal_field(field_gauss, geometry)
-    if pinned is None and field_gauss is not None and geometry is not FieldGeometry.TF:
-        return abs(float(field_gauss))
-    return pinned
-
-
-def _free_longitudinal_field_seed(default: float, width_per_us: float) -> float:
-    """Seed inside the bounds with useful field sensitivity.
-
-    Both KT families are even in B_L and have zero derivative at zero.
-    Twice the weak-field scale is a useful positive seed; retain a larger default.
-    """
-    return max(
-        float(default),
-        _FREE_B_L_SEED_DECOUPLING_FACTOR * field_decoupling_threshold_gauss(width_per_us),
-    )
-
-
 def _initial_parameters_for_template(
     dataset: MuonDataset,
     fingerprint: SpectrumFingerprint,
@@ -4893,7 +4818,7 @@ def _initial_parameters_for_template(
         # asymmetry and A_bg starts at 0. Seeding the zero-field split in a field
         # hands the decoupled polarisation to the constant, and A_bg's
         # data-derived bounds then exclude the physical split.
-        if "B_L" in model_bases and _recorded_longitudinal_field(field_gauss, geometry):
+        if "B_L" in model_bases and recorded_longitudinal_field(field_gauss, geometry):
             amplitude = fingerprint.initial_amplitude_estimate + fingerprint.tail_estimate
             background = 0.0
         else:
@@ -5172,8 +5097,8 @@ def _initial_parameters_for_template(
     # through (0 G is falsy), leaving B_L on its own 0 lower bound, where Migrad
     # cannot start — so the true model failed with "parameters at limit" and the
     # wizard recommended a shape that merely fitted. See
-    # ``_pinned_longitudinal_field`` for the policy and
-    # ``_free_longitudinal_field_seed`` for the case that stays free.
+    # ``pinned_longitudinal_field`` for the policy and
+    # ``free_longitudinal_field_seed`` for the case that stays free.
     if field_gauss is not None and "field" in model_bases:
         # Recorded is recorded: a 0 G setpoint pins ``field`` at 0 too. Every
         # ``field`` carrier the wizard screens is a transverse applied-field
@@ -5182,13 +5107,13 @@ def _initial_parameters_for_template(
         overrides.setdefault("field", field_gauss)
         fixed_names.add("field")
     if "B_L" in model_bases:
-        recorded_b_l = _recorded_longitudinal_field(field_gauss, geometry)
+        recorded_b_l = recorded_longitudinal_field(field_gauss, geometry)
         if recorded_b_l is not None:
             # One applied field, so one value for every carrier: a base-name
             # override reaches 'B_L', 'B_L_1', 'B_L_2', ... alike, and
             # ``fixed_names`` is matched on the base name in the loop below.
             overrides.setdefault("B_L", recorded_b_l)
-            if _pinned_longitudinal_field(field_gauss, geometry) is not None:
+            if pinned_longitudinal_field(field_gauss, geometry) is not None:
                 fixed_names.add("B_L")
         else:
             # Free, but per *name*: carriers disagree on the default (0 for the
@@ -5198,7 +5123,7 @@ def _initial_parameters_for_template(
                 (
                     _seeded_value(name)
                     for name in template.model.param_names
-                    if split_parameter_name(name)[0] in _LONGITUDINAL_WIDTH_BASES
+                    if split_parameter_name(name)[0] in LONGITUDINAL_WIDTH_BASES
                 ),
                 default=0.0,
             )
@@ -5206,7 +5131,7 @@ def _initial_parameters_for_template(
                 base_name, _index = split_parameter_name(name)
                 if base_name != "B_L" or name in overrides or base_name in overrides:
                     continue
-                overrides[name] = _free_longitudinal_field_seed(_seeded_value(name), width)
+                overrides[name] = free_longitudinal_field_seed(_seeded_value(name), width)
 
     # Honour component-definition fixed parameters (e.g. VortexLattice 'field',
     # MuoniumLFRelax 'A_hf').
