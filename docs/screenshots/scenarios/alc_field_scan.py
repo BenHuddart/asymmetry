@@ -118,6 +118,45 @@ class AlcDerivativeScenario(AlcFieldScanScenario):
 register(AlcDerivativeScenario())
 
 
+class AlcRetainedScansScenario(AlcFieldScanScenario):
+    name = "alc_retained_scans"
+    description = "Two retained integral scans, the second built with New Scan and active."
+
+    def build(self) -> QWidget:
+        from asymmetry.core.simulate import reduce_run_to_dataset
+
+        window = super().build()
+        window._on_series_rename_requested("scan-1", "300 K")
+        view = window._alc_scan_view
+        view._peaks_table.item(0, 4).setText("D1")
+        colder = [
+            reduce_run_to_dataset(ds.run)
+            for ds in make_alc_field_scan(222, first_run=6101, temperature_k=100.0, b0_g=3060.0)
+        ]
+        for dataset in colder:
+            window._data_browser.add_dataset(dataset)
+        window._data_browser.create_data_group(
+            [int(ds.run_number) for ds in colder], name="ALC scan at 100 K"
+        )
+        window._data_browser.select_runs([int(ds.run_number) for ds in colder])
+        _process_events_for(milliseconds=150)
+        window._alc_fit_panel._new_btn.click()
+        window._on_series_rename_requested("scan-2", "100 K")
+        # Keep the whole resonance outside the regions so its tails do not bias the baseline.
+        view._regions_table.item(0, 1).setText("2200")
+        view._regions_table.item(1, 0).setText("4000")
+        view.baseline_fit_requested.emit()
+        pump_until(lambda: window._scan_fits.idle)
+        view.peaks_fit_requested.emit()
+        pump_until(lambda: window._scan_fits.idle)
+        assert "D1 (Gaussian): B₀" in view._peaks_results.text()
+        assert list(window._integral_scan_panel.scan_chips.buttons()) == ["scan-1", "scan-2"]
+        return window
+
+
+register(AlcRetainedScansScenario())
+
+
 class AlcLegacyFitHistoryScenario(AlcFieldScanScenario):
     name = "alc_legacy_fit_history"
     description = "Restored settings-only scan with explicit missing-result guidance."
@@ -136,6 +175,8 @@ class AlcLegacyFitHistoryScenario(AlcFieldScanScenario):
         state.pop("view_modes_state")
         extra = next(b["extra"] for b in state["batches"] if b["extra"].get("kind") == "alc_scan")
         extra.pop("fit_history")
+        extra["peaks"] = [peak[:4] for peak in extra["peaks"]]
+        del state["active_scan"]
         extra.update(baseline_fitted=True, peaks_fitted=True)
         original._clear_dirty()
         original.close()

@@ -15,12 +15,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.representation.naming import compact_run_range
+from asymmetry.core.representation.series import FitSeries
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.panels.alc_panel import ALCScanView
 from asymmetry.gui.panels.draggable_handles import nearest_handle
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.plots import draw_empty_state_message, draw_fit_range_span, style_axes
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
+from asymmetry.gui.widgets.series_chip_strip import (
+    SeriesChipSection,
+    SeriesChipSpec,
+    SeriesChipStrip,
+)
 
 
 class IntegralTimeStrip(QWidget):
@@ -227,6 +234,9 @@ class IntegralTimeStrip(QWidget):
 class IntegralScanPanel(QWidget):
     """Central workspace page for the integral-scan (ALC) representation.
 
+    A chip per retained scan sits at the top: the filled one is active, and
+    clicking another activates it.
+
     Hosts the scan view's plot section (the ALC curve with its view controls
     and draggable baseline/peak handles) above a slim, collapsible time strip
     carrying the draggable integration window. The scan view's analysis
@@ -238,8 +248,14 @@ class IntegralScanPanel(QWidget):
         super().__init__(parent)
         self._scan_view = scan_view
         self._time_strip = IntegralTimeStrip()
+        self.scan_chips = SeriesChipStrip(
+            self,
+            gesture_hint="Click to make this the active scan · Right-click to rename or delete it.",
+        )
+        self.scan_chips.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 4, 8, 4)
+        layout.addWidget(self.scan_chips)
         layout.addWidget(scan_view.plot_widget(), 1)
         layout.addWidget(self._time_strip)
 
@@ -247,8 +263,23 @@ class IntegralScanPanel(QWidget):
         """The integration-window strip (the main window wires and feeds it)."""
         return self._time_strip
 
+    def show_scans(self, scans: list[FitSeries], active_id: str | None) -> None:
+        """Offer *scans* as chips in creation order, with *active_id* filled."""
+        chips = tuple(self._chip(scan) for scan in scans)
+        self.scan_chips.set_sections([SeriesChipSection("Standalone", None, chips)])
+        self.scan_chips.set_selection(active_id, set())
+
+    @staticmethod
+    def _chip(scan: FitSeries) -> SeriesChipSpec:
+        name = scan.display_name(scan.batch_id)
+        runs = scan.member_run_numbers
+        return SeriesChipSpec(
+            scan.batch_id, name, name, run_range=compact_run_range(runs), run_count=len(runs)
+        )
+
     def clear(self) -> None:
-        """Clear the scan and the strip (PlotWorkspacePanel.clear calls this)."""
+        """Clear the scan and the strips (PlotWorkspacePanel.clear calls this)."""
+        self.show_scans([], None)
         self._scan_view.clear()
         self._time_strip.clear()
 

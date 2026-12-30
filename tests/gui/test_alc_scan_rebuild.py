@@ -45,7 +45,8 @@ def test_alc_rebuild_keeps_definitions_and_detaches_saved_fits(qapp, tmp_path):
 
     assert view.analysis_state() == definitions
     assert mw._dirty
-    assert mw._project_model.batch(old_id) is None
+    assert mw._scan.series_id == old_id
+    assert list(mw._project_model.batches) == [old_id]
     rebuilt = mw._project_model.batch(mw._scan.series_id)
     assert rebuilt.extra["time_window_us"] == [0.01, 0.03]
     assert rebuilt.extra["fit_history"]["active"] == {}

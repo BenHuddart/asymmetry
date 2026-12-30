@@ -1,7 +1,10 @@
-"""The active integral scan: its captured points, exclusions, rendering and saved state."""
+"""The project's integral scans: which one is active, its rendering and its saved state."""
+
+import re
 
 import numpy as np
 from PySide6.QtCore import QObject
+from PySide6.QtWidgets import QMenu
 
 from asymmetry.core.data.reduction_recipe import EffectiveReductionRecipe, field_scan_recipe
 from asymmetry.core.fitting.field_scan import ScanBaselineResult
@@ -13,8 +16,9 @@ from asymmetry.core.transform.integral import FieldScan, FieldScanPoint
 from asymmetry.core.transform.scalar_observation import ScalarObservation
 from asymmetry.core.transform.units import ASYMMETRY_PERCENT
 from asymmetry.core.utils.coerce import optional_float
-from asymmetry.gui.scan.fit_history import restore_fits
+from asymmetry.gui.scan.fit_history import present_fit, restore_fits
 from asymmetry.gui.scan.observations import observation_status
+from asymmetry.gui.widgets.series_dialogs import SCAN, confirm_delete, prompt_rename
 
 #: The scan series' one result parameter, stored in percent.
 SCAN_QUANTITY = "Integral asymmetry (%)"
@@ -29,33 +33,42 @@ ESTIMATOR_LABELS = {
 
 
 class ScanSession(QObject):
-    """Present one scan series; the series in the project model owns what is saved."""
+    """Present the active scan series; the project model owns every scan and what is saved."""
 
     def __init__(self, window):
         super().__init__(window)
         self.window = window
-        #: Number of the next built scan, used in its id and label.
-        self.next_index = 1
         #: True when the scan is an RF (Green − Red) difference scan.
         self.rf_mode = False
         self.clear()
 
     def clear(self) -> None:
-        """Forget the departing project's scan."""
-        #: Project-model id of the scan series.
-        self.series_id: str | None = None
+        """Forget the scan on show."""
         #: Per-run points in fractional asymmetry, with their captured coordinates.
+        #: Empty means the view shows no scan, so it has no state worth saving.
         self.points: list[dict] = []
         #: Runs excluded by clicking their points: drawn greyed and skipped by fits.
         self.excluded_runs: set[int] = set()
-        #: (run, reason) pairs dropped by the last build; not persisted.
-        self.build_excluded: list[tuple[int, str]] = []
         #: Source snapshot and fitted baseline used for propagated peak errors.
         self.baseline: ScanBaselineResult | None = None
 
     @property
+    def series_id(self) -> str | None:
+        return self.window._project_model.active_scan
+
+    @property
     def series(self) -> FitSeries | None:
         return self.window._project_model.batch(self.series_id)
+
+    def scans(self) -> list[FitSeries]:
+        """Every scan the project keeps, in creation order."""
+        batches = self.window._project_model.batches.values()
+        return [batch for batch in batches if batch.extra.get("kind") == "alc_scan"]
+
+    def next_number(self) -> int:
+        """One more than the highest scan number in the project, so no id is reused."""
+        taken = (re.fullmatch(r"scan-(\d+)", key) for key in self.window._project_model.batches)
+        return max((int(match[1]) for match in taken if match), default=0) + 1
 
     def estimator(self) -> str:
         series = self.series
@@ -167,6 +180,19 @@ class ScanSession(QObject):
             )
         )
         return scan
+
+    def too_few_points_message(self) -> str:
+        """Guidance when the fit-facing scan has fewer than two points.
+
+        Click-exclusions can starve an already-built scan, in which case
+        "build a scan first" would name the wrong remedy.
+        """
+        if self.excluded_runs and self.points:
+            return (
+                "Fewer than two points remain after exclusions — click the "
+                "greyed points to restore them, or rebuild the scan."
+            )
+        return "Build a scan with at least two points first."
 
     def toggle_point(self, run_number: int) -> None:
         """Exclude or restore one point (a click on the scan plot).
@@ -280,9 +306,10 @@ class ScanSession(QObject):
             )
         if no_axis:
             parts.append(f"{no_axis} without {x_label}")
-        if self.build_excluded:
-            parts.append(f"{len(self.build_excluded)} dropped at build")
-            tooltip_lines.extend(f"Run {run}: {reason}" for run, reason in self.build_excluded)
+        series = self.series
+        if dropped := series.extra.get("build_excluded") if series is not None else None:
+            parts.append(f"{len(dropped)} dropped at build")
+            tooltip_lines.extend(f"Run {run}: {reason}" for run, reason in dropped)
         messages = dict.fromkeys(
             warning
             for point in self.points
@@ -301,12 +328,72 @@ class ScanSession(QObject):
             tooltip_lines.extend(details)
         view.set_provenance(" · ".join(parts), "\n".join(tooltip_lines))
 
+    # ── the project's scans ────────────────────────────────────────────────
+
+    def refresh_chips(self) -> None:
+        self.window._integral_scan_panel.show_scans(self.scans(), self.series_id)
+
+    def activate(self, series_id: str) -> None:
+        """Switch to a retained scan with the run selection and window that built it."""
+        window = self.window
+        if series_id == self.series_id:
+            self.refresh_chips()  # the click toggled the chip's own checked state
+            return
+        window._scan_controller.invalidate()
+        window._scan_fits.reset()
+        self.save_to_series()
+        window._project_model.active_scan = series_id
+        extra = self.series.extra
+        dropped = {run for run, _reason in extra.get("build_excluded", [])}
+        window._data_browser.select_runs({*self.series.member_run_numbers, *dropped})
+        bounds = extra["time_window_us"]
+        if bounds is not None and None not in bounds:
+            window._plot_panel.set_fit_range(*bounds)
+        for _ in self._present_phases():
+            pass
+        window._alc_fit_panel._rf_difference_check.setChecked(self.rf_mode)
+        window._mark_dirty()
+
+    def after_removal(self) -> None:
+        """Follow the project model after one of its series was deleted."""
+        scans = self.scans()
+        if self.series_id is None and scans:
+            self.activate(scans[-1].batch_id)
+        elif self.series_id is None and self.points:
+            self.clear()
+            self.window._scan_controller.invalidate()
+            self.window._scan_fits.reset()
+            self.window._alc_scan_view.reset()
+        self.refresh_chips()
+
+    def show_chip_menu(self, series_id: str, button, position) -> None:
+        """Offer to rename or delete the scan of the right-clicked chip."""
+        window = self.window
+        name = window._project_model.batch(series_id).display_name(series_id)
+        menu = QMenu(window)
+        rename = menu.addAction("Rename…")
+        delete = menu.addAction("Delete scan…")
+        chosen = menu.exec(button.mapToGlobal(position))
+        if chosen is rename:
+            if (new_name := prompt_rename(window, SCAN, name)) is not None:
+                window._on_series_rename_requested(series_id, new_name)
+        elif chosen is delete and confirm_delete(window, SCAN, name):
+            window._on_series_delete_requested(series_id)
+
+    def peaks_renamed(self) -> None:
+        """Carry a new peak name into the fit readout and the saved scan."""
+        history = self.window._alc_scan_view.fit_history
+        if "peaks" in history.active:
+            present_fit(self.window, history.records[history.active["peaks"]])
+        self.save_to_series()
+        self.window._mark_dirty()
+
     # ── persistence ────────────────────────────────────────────────────────
 
     def save_to_series(self) -> None:
         """Write the scan view's analysis state into the scan series' ``extra``."""
         series = self.series
-        if series is None:
+        if series is None or not self.points:
             return
         view = self.window._alc_scan_view
         series.extra = {
@@ -323,31 +410,42 @@ class ScanSession(QObject):
         }
 
     def load_series(self, series: FitSeries) -> None:
-        """Take *series* as the scan, keeping the exclusions that are still its members."""
-        self.series_id = series.batch_id
+        """Make *series* the scan, keeping the exclusions that are still its members."""
+        self.window._project_model.active_scan = series.batch_id
         self.points = self.points_from_series(series)
         self.excluded_runs &= {p["run"] for p in self.points}
 
     def restore(self) -> None:
-        """Rebuild the scan and its analysis from the project's computed series."""
+        """Rebuild the active scan and its analysis from the project."""
         for _ in self.restore_phases():
             pass
 
     def restore_phases(self):
         """Publish analysis controls, scan points and recorded overlays in order."""
         window = self.window
-        series = next(
-            (
-                batch
-                for batch in window._project_model.batches.values()
-                if batch.is_computed and batch.extra.get("kind") == "alc_scan"
-            ),
-            None,
-        )
+        series = self.series
         if series is None:
             return
+        yield from self._present_phases()
+        # Resume the integral-scan view if it was active at save time and the
+        # restored view is in the F-B family. New projects persist the view
+        # token directly in the workspace state; this also maps legacy saves
+        # (mode_active=True with an fb_asymmetry view).
+        if (
+            self.points
+            and series.extra.get("mode_active")
+            and window._active_representation_type() == RepresentationType.TIME_FB_ASYMMETRY
+        ):
+            window._plot_workspace.set_active_view("integral_scan")
+            # The restored scan renders in the central panel; raise the
+            # Parameters dock so its Baseline/Peaks/RF controls are in reach.
+            window._show_panel("fit_parameters")
+
+    def _present_phases(self):
+        """Show the active scan from what its series retains."""
+        window, series = self.window, self.series
+        self.refresh_chips()
         self.rf_mode = bool(series.extra.get("rf_mode", False))
-        self.build_excluded = []
         self.excluded_runs = set()
         for item in series.extra.get("excluded_runs", []) or []:
             try:
@@ -356,6 +454,7 @@ class ScanSession(QObject):
                 continue
         self.load_series(series)
         if not self.points:
+            window._alc_scan_view.reset()
             return
         window._alc_scan_view.restore_analysis_state(series.extra)
         yield "Rendering Integral scan…"
@@ -364,15 +463,3 @@ class ScanSession(QObject):
         restore_fits(
             window, series.extra.get("fit_history", {"records": [], "active": {}, "missing": []})
         )
-        # Resume the integral-scan view if it was active at save time and the
-        # restored view is in the F-B family. New projects persist the view
-        # token directly in the workspace state; this also maps legacy saves
-        # (mode_active=True with an fb_asymmetry view).
-        if (
-            series.extra.get("mode_active")
-            and window._active_representation_type() == RepresentationType.TIME_FB_ASYMMETRY
-        ):
-            window._plot_workspace.set_active_view("integral_scan")
-            # The restored scan renders in the central panel; raise the
-            # Parameters dock so its Baseline/Peaks/RF controls are in reach.
-            window._show_panel("fit_parameters")

@@ -133,7 +133,6 @@ class TrendLegendSeriesEntry:
                 chip_spec,
                 section_title=section_title,
                 section_tooltip=section_tooltip,
-                include_gesture_hint=False,
             ),
         )
 

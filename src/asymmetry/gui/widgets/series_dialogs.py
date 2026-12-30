@@ -25,6 +25,11 @@ SERIES = RecordKind(
     "series",
     "Removes this series and its trend. Other series and single fits on these runs are kept.",
 )
+SCAN = RecordKind(
+    "scan",
+    "Removes this integral scan with its baseline, peaks and fits. "
+    "Other scans and the runs are kept.",
+)
 SAVED_FIT = RecordKind(
     "fit",
     "Removes this saved fit from the run. The run's other fits and every series are kept.",

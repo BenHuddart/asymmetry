@@ -161,6 +161,9 @@ def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch)
     extra["baseline_fitted"] = kind != "rf"
     extra["peaks_fitted"] = kind in {"peaks", "rf"}
     extra["rf_fitted"] = kind == "rf"
+    named_peaks = extra["peaks"]
+    extra["peaks"] = [peak[:4] for peak in named_peaks]
+    del state["active_scan"]
     retained = deepcopy(extra)
     project = tmp_path / "legacy.asymp"
     save_project(state, project)
@@ -178,8 +181,9 @@ def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch)
             assert "no captured numerical result" in view._fit_history_status.text()
             assert view._fit_curve is None
             assert restored._scan.baseline is None
-            for key in ("peaks", "regions", "rf_nu", "rf_a_mu", "rf_a_p"):
+            for key in ("regions", "rf_nu", "rf_a_mu", "rf_a_p"):
                 assert view.analysis_state()[key] == retained[key]
+            assert view.analysis_state()["peaks"] == named_peaks
             if reopening == 0:
                 save_project(restored.collect_project_state(), project)
                 restored._clear_dirty()

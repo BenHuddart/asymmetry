@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
+from tests.gui.scan_fit_helpers import load_scan_selection, restore_saved_scan, wait_for_fit
 
 pytestmark = [pytest.mark.gui]
 
@@ -574,10 +574,9 @@ def test_alc_persistence_round_trip(mainwindow: MainWindow, monkeypatch):
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)
-    mw2._project_model.add_batch(FitSeries.from_dict(saved))
     # The fresh window opens in the F-B view, so the saved mode_active flag
     # resumes the integral-scan representation on restore.
-    mw2._scan.restore()
+    restore_saved_scan(mw2, saved)
 
     assert {p["run"] for p in mw2._scan.points} == set(range(11, 42))
     assert mw2._alc_scan_view.baseline_regions() == [(50.0, 125.0), (275.0, 350.0)]
@@ -612,11 +611,11 @@ def test_alc_restore_tolerates_malformed_extra(mainwindow: MainWindow):
         extra={
             "kind": "alc_scan",
             "regions": [123, None, [1.0, 2.0]],  # garbage + one good
-            "peaks": [["Gaussian", "x", 1, 1], ["NotAShape", 1, 1, 1]],  # both bad
+            # Neither has a usable width, shape and name together.
+            "peaks": [["Gaussian", "x", 1, 1, "a"], ["NotAShape", 1, 1, 1, "b"]],
         },
     )
-    mw._project_model.add_batch(series)
-    mw._scan.restore()  # must not raise
+    restore_saved_scan(mw, series.to_dict())  # must not raise
     assert mw._alc_scan_view.baseline_regions() == [(1.0, 2.0)]  # only the good row
     assert mw._alc_scan_view.peak_specs() == []  # both peaks skipped
 
@@ -1109,8 +1108,7 @@ def test_scan_mathematical_status_survives_real_build_and_restore(mainwindow, mo
     restored = MainWindow()
     for dataset in datasets:
         restored._data_browser.add_dataset(dataset)
-    restored._project_model.add_batch(FitSeries.from_dict(saved))
-    restored._scan.restore()
+    restore_saved_scan(restored, saved)
     scan = restored._scan.display_scan("run")
     assert scan.observations[0].reason == RatioReason.ZERO_VARIANCE
     assert scan.correlated_pairs == ((1, 2),)

@@ -1802,6 +1802,12 @@ class MainWindow(QMainWindow):
         for _panel in (self._plot_panel, self._frequency_plot_panel):
             _panel.fit_range_guide_changed.connect(self._on_batch_fit_guide_changed)
         self._alc_fit_panel.build_requested.connect(self._on_scan_requested)
+        self._alc_fit_panel.new_scan_requested.connect(partial(self._on_scan_requested, new=True))
+        self._integral_scan_panel.scan_chips.chip_clicked.connect(self._scan.activate)
+        self._integral_scan_panel.scan_chips.chip_context_menu_requested.connect(
+            self._scan.show_chip_menu
+        )
+        self._alc_scan_view.peak_renamed.connect(self._scan.peaks_renamed)
         self._alc_fit_panel.fit_range_edit_committed.connect(self._on_fit_range_edit_committed)
         self._fit_panel.members_changed.connect(self._scan_fits.stop)
         self._data_browser.selection_changed.connect(self._scan_controller.selection_changed)
@@ -9619,6 +9625,8 @@ class MainWindow(QMainWindow):
             self._log_panel.log(f'Renamed series {batch_id} to "{display}".', tag="fit")
             self.statusBar().showMessage(f'Series renamed to "{display}".')
             self._refresh_trend_panel()
+            self._scan.refresh_chips()
+            self._mark_dirty()
 
     def _on_series_select_members_requested(self, batch_id: str) -> None:
         """Perform a true browser selection of a FitSeries' member datasets."""
@@ -9658,6 +9666,8 @@ class MainWindow(QMainWindow):
         # fit this series belonged to (D10); the surfaces follow it here.
         self._refresh_joint_fit_window_state()
         self._refresh_trend_panel()
+        self._scan.after_removal()
+        self._mark_dirty()
 
     def _clear_series_overlays(self, batch_id: str) -> None:
         """Drop the plot curves a deleted series drew, on both domains' panels."""
@@ -10576,9 +10586,9 @@ class MainWindow(QMainWindow):
         self._refresh_trend_panel(select_batch_id=trend.batch_id)
         self._mark_dirty()
 
-    def _on_scan_requested(self) -> None:
+    def _on_scan_requested(self, *, new: bool = False) -> None:
         self._scan_fits.invalidate()
-        self._scan_controller.build()
+        self._scan_controller.build(new=new)
 
     def _refresh_integral_time_strip(self) -> None:
         """Feed the integral-scan strip the current run's spectrum + window."""
@@ -10635,19 +10645,6 @@ class MainWindow(QMainWindow):
     def _alc_notify(self, title: str, text: str, *, warning: bool = False) -> None:
         """Show guidance for an explicit scan fitting request."""
         self._guidance_message(title, text, warning=warning)
-
-    def _alc_too_few_points_message(self) -> str:
-        """Guidance when the fit-facing scan has fewer than two points.
-
-        Click-exclusions can starve an already-built scan, in which case
-        "build a scan first" would name the wrong remedy.
-        """
-        if self._scan.excluded_runs and self._scan.points:
-            return (
-                "Fewer than two points remain after exclusions — click the "
-                "greyed points to restore them, or rebuild the scan."
-            )
-        return "Build a scan with at least two points first."
 
     def _on_fit_baseline(self) -> None:
         self._scan_fits.request("baseline")

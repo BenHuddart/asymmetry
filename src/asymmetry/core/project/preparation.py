@@ -915,6 +915,12 @@ def _prepare_canonical(state, checkpoint):
                 f"project.active_series[{rep_type!r}]: must name a series of this representation"
             )
     model.active_series = dict(active)
+    if (active_scan := state.get("active_scan")) is not None:
+        _identity(active_scan, str, "project.active_scan")
+        scan = model.batches.get(active_scan)
+        if scan is None or scan.extra.get("kind") != "alc_scan":
+            raise ProjectValidationError("project.active_scan: must name an integral scan")
+        model.active_scan = active_scan
     checkpoint()
     return PreparedProject(
         state,

@@ -13,7 +13,7 @@ a model. Its surfaces:
   analysis section to the Parameters dock.
 
 The scan is recorded as a model-less ``FitSeries`` internally (see
-``MainWindow._on_scan_requested``); these widgets are pure presentation and hold
+``asymmetry.gui.scan``); these widgets are pure presentation and hold
 no analysis logic of their own.
 """
 
@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from asymmetry.gui.panels.draggable_handles import nearest_handle
+from asymmetry.gui.scan.peak_table import PEAK_COMPONENTS, PeakTable
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.metrics import field_width_for
@@ -65,11 +66,12 @@ class ALCFitPanel(QWidget):
     The integration window IS the time-spectrum fit-range, mirroring the regular
     fitting machinery: the user can drag the shaded range on the plot, or set it
     precisely with the spinboxes here (the two stay in sync). Editing a spinbox
-    emits :attr:`fit_range_edit_committed`; clicking *Build Scan* emits
-    :attr:`build_requested`. The main window does the work.
+    emits :attr:`fit_range_edit_committed`; *Build Scan* emits
+    :attr:`build_requested` and *New Scan* :attr:`new_scan_requested`.
     """
 
     build_requested = Signal()
+    new_scan_requested = Signal()
     #: (x_min, x_max) committed from the spinboxes — pushed to the plot fit-range.
     fit_range_edit_committed = Signal(float, float)
 
@@ -118,10 +120,20 @@ class ALCFitPanel(QWidget):
         )
         layout.addWidget(self._rf_difference_check)
 
+        buttons = QHBoxLayout()
         self._build_btn = QPushButton("Build Scan")
         self._build_btn.setStyleSheet(build_primary_button_qss())
+        self._build_btn.setToolTip("Build the active scan again from the selected runs.")
         self._build_btn.clicked.connect(self.build_requested.emit)
-        layout.addWidget(self._build_btn)
+        self._new_btn = QPushButton("New Scan")
+        self._new_btn.setToolTip(
+            "Build another scan from the selected runs and keep the others. "
+            "It starts with the active scan's baseline and peak settings."
+        )
+        self._new_btn.clicked.connect(self.new_scan_requested.emit)
+        buttons.addWidget(self._build_btn, 1)
+        buttons.addWidget(self._new_btn)
+        layout.addLayout(buttons)
 
         layout.addStretch()
 
@@ -188,13 +200,13 @@ class ALCScanView(QWidget):
     #: Emitted when a region edit/drag invalidates the baseline-corrected scan.
     baseline_invalidated = Signal()
     fit_invalidated = Signal(str)
+    #: Emitted when a peak is renamed; its fit still applies.
+    peak_renamed = Signal()
     #: Emitted when the user clicks a scan point: exclude/restore that run.
     point_toggled = Signal(int)
 
     #: x-combo index → ordering key.
     _X_KEYS = ("field", "temperature", "run")
-    #: Peak-row "Type" → core component name.
-    _PEAK_COMPONENTS = {"Gaussian": "GaussianLCR", "Lorentzian": "LorentzianLCR"}
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -573,15 +585,10 @@ class ALCScanView(QWidget):
         remove_row.addStretch()
         outer.addLayout(remove_row)
 
-        self._peaks_table = QTableWidget(0, 4)
-        self._peaks_table.setHorizontalHeaderLabels(["Type", "B0 (G)", "B_wid (G)", "Amp (%)"])
-        self._peaks_table.horizontalHeaderItem(2).setToolTip(
-            "Lorentzian HWHM (half width at half maximum) or Gaussian σ (standard deviation). "
-            "The fit readout reports FWHM (full width at half maximum)."
-        )
-        self._peaks_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self._peaks_table = PeakTable()
         self._peaks_table.setMaximumHeight(110)
-        self._peaks_table.itemChanged.connect(self._invalidate_peaks)
+        self._peaks_table.definition_edited.connect(self._invalidate_peaks)
+        self._peaks_table.renamed.connect(self.peak_renamed.emit)
         outer.addWidget(self._peaks_table)
 
         self._peaks_results = QLabel("")
@@ -956,14 +963,7 @@ class ALCScanView(QWidget):
             span = float(xs.max() - xs.min()) or 1.0
             b0 = float(0.5 * (xs.min() + xs.max()))
             wid = 0.1 * span
-        row = self._peaks_table.rowCount()
-        self._peaks_table.insertRow(row)
-        with QSignalBlocker(self._peaks_table):
-            type_item = QTableWidgetItem(peak_type)
-            type_item.setFlags(type_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            self._peaks_table.setItem(row, 0, type_item)
-            for col, val in ((1, b0), (2, wid), (3, amp)):
-                self._peaks_table.setItem(row, col, QTableWidgetItem(f"{val:.4g}"))
+        self._peaks_table.add_peak(peak_type, [f"{val:.4g}" for val in (b0, wid, amp)])
         self._invalidate_peaks()  # new peak invalidates the prior fit; draw its marker
 
     def _remove_peak(self) -> None:
@@ -979,16 +979,16 @@ class ALCScanView(QWidget):
         """Return one fit seed per row so fitted values map back to the same row."""
         specs: list[dict] = []
         for row in range(self._peaks_table.rowCount()):
-            type_item = self._peaks_table.item(row, 0)
-            label = type_item.text() if type_item else ""
-            component = self._PEAK_COMPONENTS.get(label)
+            name = self._peaks_table.peak_name(row)
+            label = self._peaks_table.item(row, 0).text()
+            component = PEAK_COMPONENTS.get(label)
             if component is None:
-                raise ValueError(f"Peak {row + 1}: unknown peak type.")
+                raise ValueError(f"{name}: unknown peak type.")
             b0 = self._cell_float(self._peaks_table, row, 1)
             bwid = self._cell_float(self._peaks_table, row, 2)
             amp = self._cell_float(self._peaks_table, row, 3)
             if b0 is None or bwid is None or amp is None:
-                raise ValueError(f"Peak {row + 1}: B0, B_wid and Amp must be numbers.")
+                raise ValueError(f"{name}: B0, B_wid and Amp must be numbers.")
             specs.append({"component": component, "label": label, "f": amp, "B0": b0, "Bwid": bwid})
         return specs
 

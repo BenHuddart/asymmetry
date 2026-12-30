@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
+from tests.gui.scan_fit_helpers import load_scan_selection, restore_saved_scan, wait_for_fit
 
 pytestmark = [pytest.mark.gui]
 
@@ -207,10 +207,7 @@ def test_rf_scan_persists_and_restores(mainwindow: MainWindow) -> None:
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)
-    from asymmetry.core.representation.series import FitSeries
-
-    mw2._project_model.add_batch(FitSeries.from_dict(saved))
-    mw2._scan.restore()
+    restore_saved_scan(mw2, saved)
 
     assert mw2._scan.rf_mode is True
     assert mw2._alc_scan_view._fit_curve is not None  # captured RF overlay
