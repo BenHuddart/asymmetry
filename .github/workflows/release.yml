@@ -489,7 +489,7 @@ jobs:
         env:
           EXPECTED_CHECKSUMS: ${{ needs.verify-python.outputs.checksums }}
         run: |
-          printf '%s  %s\n' "$EXPECTED_CHECKSUMS" candidate/SHA256SUMS | sha256sum --check --strict
+          printf '%s  %s\n' "$EXPECTED_CHECKSUMS" candidate/SHA256SUMS | sha256sum --check --strict -
           (cd candidate && sha256sum --check --strict SHA256SUMS)
           test "$(find candidate/dist -mindepth 1 -maxdepth 1 | wc -l)" -eq 2
           test "$(find candidate/dist -mindepth 1 -maxdepth 1 -type f | wc -l)" -eq 2

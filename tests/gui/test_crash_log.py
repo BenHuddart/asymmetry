@@ -49,7 +49,9 @@ def test_uncaught_timer_slot_reaches_log_and_window(tmp_path, mode):
 from PySide6.QtCore import QTimer, Slot, qCritical, qInstallMessageHandler, qWarning
 from PySide6.QtWidgets import QApplication, QMessageBox
 from asymmetry.gui import app
+from tests._qt_helpers import keep_message_box_titles
 
+keep_message_box_titles()
 show_splash = app._create_splash_screen
 
 def downstream_handler(kind, context, message):

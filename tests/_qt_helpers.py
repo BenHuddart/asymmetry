@@ -3,7 +3,16 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
+
+
+def keep_message_box_titles() -> None:
+    """Make every ``QMessageBox`` report the title the application gave it.
+
+    On macOS ``QMessageBox.setWindowTitle`` does nothing, so ``windowTitle()`` is
+    empty. Elsewhere it is ``QWidget.setWindowTitle``, which this uses throughout.
+    """
+    QMessageBox.setWindowTitle = QWidget.setWindowTitle
 
 
 def wait_for(predicate: object, qapp: QApplication, timeout_s: float = 5.0) -> None:

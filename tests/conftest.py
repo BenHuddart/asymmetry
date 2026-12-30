@@ -22,7 +22,9 @@ def qapp() -> object:
 
     from asymmetry.gui.styles.fonts import register_bundled_fonts
     from asymmetry.gui.styles.palette import apply_bench_style
+    from tests._qt_helpers import keep_message_box_titles
 
+    keep_message_box_titles()
     apply_bench_style(app)
     register_bundled_fonts()
     return app

@@ -435,6 +435,7 @@ from PySide6.QtWidgets import QMessageBox
 from asymmetry.core import plugins
 from asymmetry.gui import app, shell, single_instance
 from asymmetry.gui.utils import app_data
+from tests._qt_helpers import keep_message_box_titles
 
 test_dir = Path(sys.argv[1])
 runtime = Path(sys.argv[2])
@@ -449,6 +450,7 @@ for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
 
 events = []
 shell_ref = []
+keep_message_box_titles()
 orig_exec = QMessageBox.exec
 
 def observe_exec(box):

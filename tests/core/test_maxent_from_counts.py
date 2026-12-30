@@ -18,6 +18,7 @@ from asymmetry.core.maxent import (
     build_maxent_input_from_counts,
     maxent,
     maxent_from_counts,
+    run_cycles,
 )
 
 # A synthetic four-detector transverse-field run: a 2.5 MHz line at four
@@ -124,9 +125,32 @@ def test_maxent_from_counts_matches_maxent_exactly() -> None:
     from_counts = maxent_from_counts(counts, cfg, cycles=3, early_stop=False, **kwargs)
 
     assert np.array_equal(from_counts.frequencies_mhz, from_run.frequencies_mhz)
-    assert np.array_equal(from_counts.spectrum, from_run.spectrum)
     assert from_counts.stop_reason == from_run.stop_reason
-    assert from_counts.diagnostics.chi2 == from_run.diagnostics.chi2
+    # The Run path crops to the window and the counts path masks it. BLAS may round
+    # a row of a matrix product by its position, so only equal grids agree bitwise.
+    assert from_counts.spectrum == pytest.approx(
+        from_run.spectrum, rel=0.0, abs=1e-12 * from_run.spectrum.max()
+    )
+    assert from_counts.diagnostics.chi2 == pytest.approx(from_run.diagnostics.chi2, rel=1e-12)
+
+    masked = build_maxent_input_from_counts(counts, cfg, **kwargs)
+    cropped = replace(
+        masked,
+        groups=[
+            replace(
+                group,
+                time_us=group.time_us[group.mask],
+                signal=group.signal[group.mask],
+                sigma=group.sigma[group.mask],
+                mask=group.mask[group.mask],
+            )
+            for group in masked.groups
+        ],
+    )
+    on_run_grid = run_cycles(cropped, cfg, cycles=3, early_stop=False)
+    assert np.array_equal(on_run_grid.spectrum, from_run.spectrum)
+    assert on_run_grid.stop_reason == from_run.stop_reason
+    assert on_run_grid.diagnostics.chi2 == from_run.diagnostics.chi2
 
 
 @pytest.mark.parametrize(
