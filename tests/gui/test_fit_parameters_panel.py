@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (  # type: ignore
     QTableWidget,
 )
 
+from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.composite_parameters import CompositeParameterDefinition
 from asymmetry.core.fitting.engine import FitResult
@@ -88,6 +89,10 @@ from tests.gui.gle_helpers import (
     wait_for_gle,
     write_compile_outputs,
 )
+
+
+def _fitted_dataset(**metadata) -> MuonDataset:
+    return MuonDataset(np.empty(0), np.empty(0), np.empty(0), metadata)
 
 
 @pytest.fixture(autouse=True)
@@ -1743,15 +1748,7 @@ def test_new_asymmetry_fit_overwrites_existing_group_model_fits(panel: FitParame
         parameters=ParameterSet([Parameter("A0", value=0.24), Parameter("Lambda", value=0.11)]),
         uncertainties={"A0": 0.01, "Lambda": 0.01},
     )
-    datasets_by_run = {
-        101: SimpleNamespace(
-            metadata={
-                "run_label": "101",
-                "field": 150.0,
-                "temperature": 12.0,
-            }
-        )
-    }
+    datasets_by_run = {101: _fitted_dataset(run_label="101", field=150.0, temperature=12.0)}
 
     panel.set_fit_results(
         {101: (result, (np.array([0.0, 1.0]), np.array([0.24, 0.24])))},
@@ -2036,9 +2033,7 @@ def test_set_fit_results_copies_global_params_per_group(panel: FitParametersPane
         parameters=ParameterSet([Parameter("A0", value=0.24), Parameter("Lambda", value=0.11)]),
         uncertainties={"A0": 0.01, "Lambda": 0.01},
     )
-    datasets_g1 = {
-        101: SimpleNamespace(metadata={"run_label": "101", "field": 150.0, "temperature": 12.0})
-    }
+    datasets_g1 = {101: _fitted_dataset(run_label="101", field=150.0, temperature=12.0)}
     panel.set_fit_results(
         {101: (result_g1, (np.array([0.0, 1.0]), np.array([0.24, 0.24])))},
         datasets_g1,
@@ -2057,9 +2052,7 @@ def test_set_fit_results_copies_global_params_per_group(panel: FitParametersPane
         parameters=ParameterSet([Parameter("A0", value=0.30), Parameter("Lambda", value=0.12)]),
         uncertainties={"A0": 0.01, "Lambda": 0.01},
     )
-    datasets_g2 = {
-        202: SimpleNamespace(metadata={"run_label": "202", "field": 300.0, "temperature": 12.0})
-    }
+    datasets_g2 = {202: _fitted_dataset(run_label="202", field=300.0, temperature=12.0)}
     panel.set_fit_results(
         {202: (result_g2, (np.array([0.0, 1.0]), np.array([0.30, 0.30])))},
         datasets_g2,
@@ -2322,15 +2315,7 @@ def test_set_fit_results_preserves_group_composite_definitions(
         parameters=ParameterSet([Parameter("A0", value=0.24), Parameter("Lambda", value=0.11)]),
         uncertainties={"A0": 0.01, "Lambda": 0.02},
     )
-    datasets = {
-        101: SimpleNamespace(
-            metadata={
-                "run_label": "101",
-                "field": 150.0,
-                "temperature": 12.0,
-            }
-        )
-    }
+    datasets = {101: _fitted_dataset(run_label="101", field=150.0, temperature=12.0)}
 
     panel.set_fit_results(
         {101: (result, (np.array([0.0, 1.0]), np.array([0.24, 0.24])))},
