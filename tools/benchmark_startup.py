@@ -97,9 +97,9 @@ def observed_window(shell: type, mark: Callable[[str], None], run_file: Path | N
     """Return a project window that marks its stages, acts once and closes."""
     from PySide6.QtCore import QTimer
 
-    # PySide 6.10 defers or drops an exception from a slot started with
-    # singleShot(ms, context, slot), so stop_on_error may never see it. Passing
-    # the bound method alone reports it, and its receiver still cancels the call.
+    # PySide can defer or drop an exception from singleShot(ms, context, slot), so
+    # stop_on_error may miss it. The bound method alone reports it, but a zero-delay
+    # call outlives its receiver: the window must stay alive while a step is queued.
     class Window(shell):
         painted = False
 
