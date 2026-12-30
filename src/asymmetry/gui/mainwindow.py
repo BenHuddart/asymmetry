@@ -277,7 +277,7 @@ from asymmetry.gui.export_paths import (
 from asymmetry.gui.fit_settings import fit_quality_confidence, set_fit_quality_confidence
 from asymmetry.gui.gle_settings import GleSetupDialog
 from asymmetry.gui.moment_tasks import MomentBatch, MomentInput, MomentReadout, MomentRecipe
-from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView, IntegralScanPanel
+from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
 from asymmetry.gui.panels.fit import (
     BATCH_SEEDING_LABELS,
@@ -299,6 +299,7 @@ from asymmetry.gui.panels.fit.wizard_cache import (
 )
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, PhaseDecoration
 from asymmetry.gui.panels.fourier_panel import FourierPanel
+from asymmetry.gui.panels.integral_scan_panel import IntegralScanPanel
 from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.panels.maxent_panel import MaxEntPanel
 from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID, PlotPanel
@@ -10593,10 +10594,7 @@ class MainWindow(QMainWindow):
         dataset = dataset or (targets[0] if targets else current)
         # Window first: set_window is a no-op when unchanged, so the usual
         # refresh pays one render (in show_dataset), not two.
-        t_min, t_max = (None, None)
-        if hasattr(self._plot_panel, "get_fit_range"):
-            t_min, t_max = self._plot_panel.get_fit_range()
-        strip.set_window(t_min, t_max)
+        strip.set_window(*self._plot_panel.get_fit_range())
         if dataset is None:
             strip.clear()
         else:
