@@ -496,7 +496,7 @@ Apply: review what the global-fit tab receives
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. image:: /_generated/screenshots/global_fit_wizard_apply.png
-   :alt: Global Fit Wizard Apply step — the dynamic Kubo-Toyabe model, its Global, Local and Fixed parameter roles, the exempt run left out of the coupled fit, and the starting values from run 6101's fit
+   :alt: Global Fit Wizard Apply step — the dynamic Kubo-Toyabe model, its Global, Local, Fixed and File parameter roles, the exempt run left out of the coupled fit, and the starting values from run 6101's fit
    :width: 100%
 
 *The Apply step after* **Continue with A →** *on the recommended rung of the*
@@ -511,6 +511,8 @@ will set them, with **File** for a field held at each run's recorded value), the
 start there on every run."), any series warnings, and a collapsed **Why these
 roles?** section — the cost, the trend qualities, and the findings of a ladder
 rung, or the role search's rationale for each parameter of a role split.
+A field you set to **Fixed** at the value every run records is also handed over
+as **File**: the fit is the same, and a run added later is held at its own field.
 The warnings name any run whose file records a different field from the one the
 fit held, such as a run labelled zero field that still records a setpoint; a new
 fit from the tab would use the recorded field there.

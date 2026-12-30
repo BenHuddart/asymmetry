@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.project.analysis_migration import WIZARD_PAYLOAD_VERSION
 from asymmetry.core.project.schema import migrate_to_current
 from tests.project.test_saved_single_fits_migration import _v24_project
 
@@ -214,7 +215,7 @@ def test_workdir_wizard_boundary_versions_payload_and_preserves_execution(tmp_pa
     workdir.wizard_path(7).write_text(json.dumps(payload))
     restored = workdir.read_wizard(7, require_current=False)
     recommendation = restored["recommendation"]
-    assert recommendation["analysis_payload_version"] == 1
+    assert recommendation["analysis_payload_version"] == WIZARD_PAYLOAD_VERSION
     result = recommendation["assessments"][0]["fit_result"]
     assert result["parameters"] == [{"name": "A_1", "value": 6.0}]
     assert result["uncertainties"]["A_1"] == pytest.approx(np.sqrt(0.72))
