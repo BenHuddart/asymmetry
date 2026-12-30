@@ -322,7 +322,6 @@ def test_gle_referenced_sidecars_retain_each_captured_recipe(qapp, tmp_path, lab
 def test_gui_scan_series_restores_captured_coordinates_and_recipes(qapp):
     from asymmetry.core.representation.series import FitSeries
     from asymmetry.gui.mainwindow import MainWindow
-    from asymmetry.gui.scan.observations import display_scan
     from tests.gui.test_scan_construction_tasks import scan_datasets
 
     window = MainWindow()
@@ -332,8 +331,8 @@ def test_gui_scan_series_restores_captured_coordinates_and_recipes(qapp):
     window._plot_workspace.set_active_view("integral_scan")
     window._data_browser.select_runs([dataset.run_number for dataset in datasets])
     window._on_scan_requested()
-    series = window._project_model.batch(window._alc_scan_series_id)
-    window._sync_alc_series_extra()
+    series = window._project_model.batch(window._scan.series_id)
+    window._scan.save_to_series()
     restored = FitSeries.from_dict(json.loads(json.dumps(series.to_dict())))
     assert restored.extra["effective_recipe"] == series.extra["effective_recipe"]
     assert all(
@@ -343,11 +342,11 @@ def test_gui_scan_series_restores_captured_coordinates_and_recipes(qapp):
     coordinates = {run: result["coordinates"] for run, result in restored.results_by_run.items()}
     for dataset in datasets:
         dataset.run.metadata["field"] = 999.0
-    points = window._alc_points_from_series(restored)
+    points = window._scan.points_from_series(restored)
     assert all(point["field"] == coordinates[point["run"]]["field"] for point in points)
     assert all(point["effective_recipe"]["units"] == "fraction" for point in points)
-    window._alc_scan_points = points
-    shown = display_scan(window, "run")
+    window._scan.points = points
+    shown = window._scan.display_scan("run")
     assert shown.effective_recipe.to_dict()["units"] == "percent"
     assert all(point.effective_recipe.to_dict()["units"] == "percent" for point in shown.points)
     window._clear_dirty()

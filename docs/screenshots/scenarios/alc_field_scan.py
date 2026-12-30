@@ -62,8 +62,8 @@ class AlcFieldScanScenario(Scenario):
         view = window._alc_scan_view
         view._derivative_check.setChecked(True)
         assert "fit the original scan" in view._derivative_check.toolTip()
-        assert window._alc_baseline is None
-        assert not window._alc_rf_fitted
+        assert window._scan.baseline is None
+        assert "rf" not in window._alc_scan_view.fit_history.active
         view._derivative_check.setChecked(False)
 
         # Baseline: a linear fit over the two non-resonant edges (the dip is
@@ -78,7 +78,7 @@ class AlcFieldScanScenario(Scenario):
         _process_events_for(milliseconds=120)
         view.baseline_fit_requested.emit()
         pump_until(lambda: window._scan_fits.idle)
-        assert window._alc_baseline is not None
+        assert window._scan.baseline is not None
 
         # Peak: a Gaussian seeded a little off the resonance so the fit moves.
         assert view._peaks_table.horizontalHeaderItem(2).text() == "B_wid (G)"
@@ -110,8 +110,8 @@ class AlcDerivativeScenario(AlcFieldScanScenario):
     def build(self) -> QWidget:
         window = super().build()
         window._alc_scan_view._derivative_check.setChecked(True)
-        assert window._alc_baseline is None
-        assert not window._alc_rf_fitted
+        assert window._scan.baseline is None
+        assert "rf" not in window._alc_scan_view.fit_history.active
         return window
 
 

@@ -566,8 +566,8 @@ def test_computed_scan_uses_direct_captured_recipe_for_source_status(
     window._plot_panel.set_fit_range(0.1, 1.0)
     window._on_scan_requested()
     assert not messages, messages
-    wait_for(lambda: window._alc_scan_series_id is not None, qapp)
-    series = window._project_model.batch(window._alc_scan_series_id)
+    wait_for(lambda: window._scan.series_id is not None, qapp)
+    series = window._project_model.batch(window._scan.series_id)
     assert series.is_computed
     assert all(
         summary["effective_recipe"] is not None and "input_attribution" not in summary

@@ -30,7 +30,7 @@ def present_fit(window, record):
     x = np.asarray(record.support["x"], dtype=float)
     curve = np.asarray(record.prediction, dtype=float)
     if record.kind == "baseline":
-        window._alc_baseline = record.baseline_result()
+        window._scan.baseline = record.baseline_result()
         view.show_baseline_overlay(x, curve)
         view.set_rf_results("")
         return
@@ -42,7 +42,7 @@ def present_fit(window, record):
             f"A_p = {a_p:.2f} ± {fit.uncertainties.get('A_p', 0.0):.2f} MHz "
             f"(χ²/dof = {fit.reduced_chi_squared:.2g})"
         )
-        window._alc_baseline = None
+        window._scan.baseline = None
         view._baseline_curve = None
         view._peaks_results.setText("")
         view.set_rf_results(summary)
@@ -94,7 +94,7 @@ def restore_fits(window, data):
     view = window._alc_scan_view
     history = ScanFitHistory.from_dict(data)
     view.fit_history = history
-    scan = window._alc_display_scan(view.x_key())
+    scan = window._scan.display_scan(view.x_key())
     for kind in ("baseline", "peaks", "rf"):
         index = history.active.get(kind)
         if index is None:

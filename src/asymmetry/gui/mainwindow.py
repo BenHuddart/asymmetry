@@ -74,7 +74,6 @@ from asymmetry.core import computation
 from asymmetry.core.data.acquisition import SourceOwner
 from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting import (
-    ScanBaselineResult,
     enrich_summary_provenance,
     fit_result_summary,
     grouped_time_domain_available,
@@ -226,9 +225,7 @@ from asymmetry.core.representation.global_fit_study import (
 from asymmetry.core.representation.group import PhaseSpec, phase_group_name
 from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform import (
-    FieldScan,
     available_background_modes,
-    differentiate_scan,
     effective_group_indices,
     resolve_background_mode,
 )
@@ -258,6 +255,7 @@ from asymmetry.core.transform.rotating_frame import (
     estimate_frame,
     run_period_weights,
 )
+from asymmetry.core.utils.coerce import optional_float
 from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
     MUON_GYROMAGNETIC_RATIO_MHZ_PER_T,
@@ -309,6 +307,7 @@ from asymmetry.gui.panels.shared_parameter_trend_dialog import SharedParameterTr
 from asymmetry.gui.project_file_actions import project_file_actions
 from asymmetry.gui.recent_projects import recent_projects_broadcast
 from asymmetry.gui.scan.construction import ScanController
+from asymmetry.gui.scan.session import ScanSession
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.typography import status_font
@@ -503,21 +502,6 @@ def _saved_fit_detail(slot: FitSlot) -> str:
     if len(timestamp) >= 16:
         parts.append(timestamp[11:16])
     return " · ".join(parts)
-
-
-def _safe_float(value: object) -> float | None:
-    """Return ``value`` as a finite float, or ``None`` if absent/invalid.
-
-    Used to read per-run scan metadata (field/temperature) where a missing log
-    must be distinguishable from a genuine 0 — see ``_render_alc_scan``.
-    """
-    if value is None:
-        return None
-    try:
-        result = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    return result if np.isfinite(result) else None
 
 
 def _phase_reduced_chi_squared_text(assessment) -> str:
@@ -808,22 +792,7 @@ class MainWindow(QMainWindow):
         self._grouping_profiles: list[GroupingProfile] = []
         self._empty_fit_status = ""
         self._next_batch_index = 1
-        self._next_scan_index = 1
-        #: Per-run data for the current ALC scan (fractional value + metadata),
-        #: re-rendered when the scan-view x-axis / derivative options change.
-        self._alc_scan_points: list[dict] = []
-        #: Run numbers the user excluded from the scan by clicking their points
-        #: (drawn greyed; skipped by fits; persisted in the series' extra).
-        self._alc_excluded_runs: set[int] = set()
-        #: Build-time drops from the last Build Scan, as (run, reason) pairs —
-        #: surfaced in the scan provenance line (and still logged).
-        self._alc_build_excluded: list[tuple[int, str]] = []
-        #: Project-model id of the current ALC scan series (replaced on rebuild).
-        self._alc_scan_series_id: str | None = None
-        #: True when the current scan is an RF (Green − Red) difference scan.
-        self._alc_rf_mode = False
-        #: Source snapshot and fitted baseline used for propagated peak errors.
-        self._alc_baseline: ScanBaselineResult | None = None
+        self._scan = ScanSession(self)
         self._frequency_spectra_by_run: dict[int, list[MuonDataset]] = {}
         self._frequency_spectra_by_rep: dict[RepresentationType, dict[int, list[MuonDataset]]] = {
             RepresentationType.FREQ_FFT: self._frequency_spectra_by_run,
@@ -1840,12 +1809,12 @@ class MainWindow(QMainWindow):
         self._alc_fit_panel._rf_difference_check.toggled.connect(self._scan_fits.stop)
         self._alc_scan_view.fit_invalidated.connect(self._scan_fits.invalidate)
         self._alc_scan_view.fit_controls.button.clicked.connect(self._scan_fits.stop)
-        self._alc_scan_view.options_changed.connect(self._render_alc_scan)
+        self._alc_scan_view.options_changed.connect(self._scan.redraw)
         self._alc_scan_view.baseline_fit_requested.connect(self._on_fit_baseline)
         self._alc_scan_view.peaks_fit_requested.connect(self._on_fit_peaks)
         self._alc_scan_view.rf_fit_requested.connect(self._on_fit_rf)
-        self._alc_scan_view.baseline_invalidated.connect(self._on_alc_baseline_invalidated)
-        self._alc_scan_view.point_toggled.connect(self._on_alc_point_toggled)
+        self._alc_scan_view.baseline_invalidated.connect(self._scan.invalidate_baseline)
+        self._alc_scan_view.point_toggled.connect(self._scan.toggle_point)
         # Dragging the strip's window edges routes through the time plot panel,
         # which stays the canonical fit-range owner; fit_range_changed then
         # echoes back into the strip and the build panel's spinboxes.
@@ -9001,8 +8970,8 @@ class MainWindow(QMainWindow):
         dataset = browser.get_dataset(int(run_number)) if hasattr(browser, "get_dataset") else None
         meta = getattr(dataset, "metadata", {}) or {}
         return {
-            "field": _safe_float(meta.get("field")),
-            "temperature": _safe_float(meta.get("temperature")),
+            "field": optional_float(meta.get("field")),
+            "temperature": optional_float(meta.get("temperature")),
         }
 
     @staticmethod
@@ -10606,149 +10575,9 @@ class MainWindow(QMainWindow):
         self._refresh_trend_panel(select_batch_id=trend.batch_id)
         self._mark_dirty()
 
-    #: Display quantity name for the integral-asymmetry scan (percent units).
-    _SCAN_QUANTITY = "Integral asymmetry (%)"
-
     def _on_scan_requested(self) -> None:
         self._scan_fits.invalidate()
         self._scan_controller.build()
-
-    _ALC_X_LABELS = {"field": "B (G)", "temperature": "T (K)", "run": "Run"}
-    _ALC_DERIV_UNITS = {"field": "%/G", "temperature": "%/K", "run": "%/run"}
-
-    @property
-    def _alc_rf_fitted(self) -> bool:
-        return "rf" in self._alc_scan_view.fit_history.active
-
-    def _render_alc_scan(self, *, reset_view: bool = True) -> None:
-        """Render the scan's selected axis and derivative in percent units.
-
-        Same-scan click exclusions retain manual zoom when reset_view is False.
-        """
-        self._scan_fits.invalidate()
-        self._alc_baseline = None
-        if not self._alc_scan_points:
-            self._alc_scan_view.clear()
-            return
-
-        x_key = self._alc_scan_view.x_key()
-        x_label = self._ALC_X_LABELS[x_key]
-        # Render user-excluded points too (greyed, clickable to restore); the
-        # fits run on the included-only scan (the default _alc_display_scan).
-        scan = self._alc_display_scan(x_key, include_excluded=True)
-        if scan is None:
-            self._alc_scan_view.show_empty_scan(
-                f"No {x_label} values to plot — try a different x-axis."
-            )
-            return
-
-        excluded_mask = np.array(
-            [run in self._alc_excluded_runs for run in scan.run_numbers], dtype=bool
-        )
-        if self._alc_scan_view.derivative_enabled():
-            # Derivative of the included points only, sliced from the one scan
-            # build so the drop/sort rules cannot diverge from the render.
-            base = scan.select(~excluded_mask) if excluded_mask.any() else scan
-            deriv = differentiate_scan(base) if base.n_points >= 2 else None
-            if deriv is None or deriv.n_points < 1:
-                self._alc_scan_view.show_empty_scan(
-                    f"No derivative points on {x_label} (need distinct, increasing x)."
-                )
-                return
-            unit = self._ALC_DERIV_UNITS[x_key]
-            # Derivative points are pair-midpoints with no greyed marker to
-            # click back, so click-to-exclude is disarmed in this view.
-            self._alc_scan_view.show_scan(
-                deriv.x,
-                deriv.value,
-                deriv.error,
-                deriv.run_numbers,
-                x_label=x_label,
-                y_label=f"dA/dx ({unit})",
-                value_header=f"dA/dx ({unit})",
-                toggleable=False,
-                reset_view=reset_view,
-            )
-        else:
-            self._alc_scan_view.show_scan(
-                scan.x,
-                scan.value,
-                scan.error,
-                scan.run_numbers,
-                x_label=x_label,
-                y_label=self._SCAN_QUANTITY,
-                value_header="A (%)",
-                excluded_mask=excluded_mask,
-                reset_view=reset_view,
-            )
-        self._update_alc_provenance(shown_runs=scan.run_numbers, x_label=x_label)
-
-    def _update_alc_provenance(self, *, shown_runs: list[int], x_label: str) -> None:
-        """Show contributing runs, exclusions and retained correction warnings."""
-        member_runs = {p["run"] for p in self._alc_scan_points}
-        # Count each run in exactly one bucket: a click-excluded run missing
-        # the displayed axis has no greyed point to restore, so it reports
-        # under "without <axis>" (it feeds neither the plot nor the fits).
-        excluded_shown = sorted(self._alc_excluded_runs & set(shown_runs))
-        included = len(shown_runs) - len(excluded_shown)
-        no_axis = len(member_runs) - len(shown_runs)
-        estimator = {
-            "integral": "Count integral",
-            "differential": "Time-bin mean",
-            "legacy_unspecified": "Stored scan (estimator unspecified)",
-        }
-        parts = [f"{included} runs in scan", estimator[self._scan_controller.estimator()]]
-        tooltip_lines: list[str] = []
-        if excluded_shown:
-            parts.append(f"{len(excluded_shown)} excluded by click")
-            tooltip_lines.append(
-                "Excluded (click the greyed point to restore): "
-                + ", ".join(str(r) for r in excluded_shown)
-            )
-        if no_axis:
-            parts.append(f"{no_axis} without {x_label}")
-        if self._alc_build_excluded:
-            parts.append(f"{len(self._alc_build_excluded)} dropped at build")
-            tooltip_lines.extend(f"Run {run}: {reason}" for run, reason in self._alc_build_excluded)
-        messages = dict.fromkeys(
-            warning
-            for point in self._alc_scan_points
-            for warning in correction_warnings(
-                {"correction_outcomes": point.get("correction_outcomes", {})}
-            )
-        )
-        if messages:
-            parts.append("Correction warning")
-            tooltip_lines.extend(messages)
-        from asymmetry.gui.scan.observations import observation_status
-
-        scan = self._alc_display_scan(self._alc_scan_view.x_key())
-        if scan is not None:
-            status, details = observation_status(scan)
-            parts.extend(status)
-            tooltip_lines.extend(details)
-        self._alc_scan_view.set_provenance(" · ".join(parts), "\n".join(tooltip_lines))
-
-    def _on_alc_point_toggled(self, run_number: int) -> None:
-        """Exclude/restore one scan point (a click on the scan plot).
-
-        Membership feeds the fits, so the re-render drops any fitted
-        baseline/peaks/RF overlay; the exclusion set persists in the scan
-        series' ``extra`` and survives a rebuild over the same runs.
-        """
-        run = int(run_number)
-        if not any(p["run"] == run for p in self._alc_scan_points):
-            return
-        if run in self._alc_excluded_runs:
-            self._alc_excluded_runs.discard(run)
-            self._log_panel.log(f"Integral scan: restored run {run}.")
-        else:
-            self._alc_excluded_runs.add(run)
-            self._log_panel.log(f"Integral scan: excluded run {run} (click again to restore).")
-        # Same scan, one point toggled — keep the user's current zoom.
-        self._render_alc_scan(reset_view=False)
-        self._sync_alc_series_extra()
-        self._mark_dirty()
 
     def _refresh_integral_time_strip(self) -> None:
         """Feed the integral-scan strip the current run's spectrum + window."""
@@ -10772,12 +10601,6 @@ class MainWindow(QMainWindow):
             strip.clear()
         else:
             strip.show_dataset(dataset.time, dataset.asymmetry, label=f"run {dataset.run_label}")
-
-    def _alc_display_scan(self, x_key: str, *, include_excluded: bool = False) -> FieldScan | None:
-        """Build the displayed percent scan, retaining selected points' provenance."""
-        from asymmetry.gui.scan.observations import display_scan
-
-        return display_scan(self, x_key, include_excluded=include_excluded)
 
     @staticmethod
     def _is_headless() -> bool:
@@ -10821,7 +10644,7 @@ class MainWindow(QMainWindow):
         Click-exclusions can starve an already-built scan, in which case
         "build a scan first" would name the wrong remedy.
         """
-        if self._alc_excluded_runs and self._alc_scan_points:
+        if self._scan.excluded_runs and self._scan.points:
             return (
                 "Fewer than two points remain after exclusions — click the "
                 "greyed points to restore them, or rebuild the scan."
@@ -10830,10 +10653,6 @@ class MainWindow(QMainWindow):
 
     def _on_fit_baseline(self) -> None:
         self._scan_fits.request("baseline")
-
-    def _on_alc_baseline_invalidated(self) -> None:
-        self._alc_baseline = None
-        self._scan_fits.invalidate("baseline")
 
     def _on_fit_peaks(self) -> None:
         self._scan_fits.request("peaks")
@@ -13177,7 +12996,7 @@ class MainWindow(QMainWindow):
                 "parameter_sources": cross_group_width_sources(output.model, fit_result, gid),
                 "uncertainties": {**global_unc, **local_unc},
                 "run_label": str(getattr(group, "group_name", f"group {idx + 1}")),
-                trend_axis: _safe_float(group.group_variable_value),
+                trend_axis: optional_float(group.group_variable_value),
                 other_axis: 0.0,
             }
 
@@ -13409,8 +13228,8 @@ class MainWindow(QMainWindow):
         summary = {
             **self._fit_result_summary(result),
             "run_label": label,
-            "field": _safe_float(meta.get("field")),
-            "temperature": _safe_float(meta.get("temperature")),
+            "field": optional_float(meta.get("field")),
+            "temperature": optional_float(meta.get("temperature")),
             "combined_from": list(runs),
         }
         summary["parameters"].update(reduced_chi_squared_parameter(summary))
@@ -14611,7 +14430,7 @@ class MainWindow(QMainWindow):
             "fourier_spectra_state": self._serialize_frequency_spectra_state(),
         }
         # Scan series own their ALC analysis settings.
-        self._sync_alc_series_extra()
+        self._scan.save_to_series()
         # Fit-series decorations remain attached to their owning fit.
         self._sync_global_fit_decorations_to_series()
         # The project model owns representation recipes, batches, and data groups.
@@ -14634,7 +14453,7 @@ class MainWindow(QMainWindow):
         written into the owning ``modelfit-<digest>`` series' ``extra`` under
         :data:`_GLOBAL_FIT_DECORATIONS_EXTRA_KEY`, so they persist attached to
         that series rather than under a standalone top-level key where they could
-        orphan. Called at save time, mirroring :meth:`_sync_alc_series_extra`.
+        orphan. Called at save time, mirroring :meth:`ScanSession.save_to_series`.
 
         Decorations persist only when a backing series exists. A cross-group fit
         that did not produce one — e.g. an unsuccessful fit the user chose to
@@ -14671,147 +14490,6 @@ class MainWindow(QMainWindow):
         deco = series.extra.get(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY)
         if isinstance(deco, dict):
             window.restore_decorations(deco)
-
-    def _sync_alc_series_extra(self) -> None:
-        """Write the ALC scan view's analysis state into the scan series' ``extra``."""
-        if not self._alc_scan_series_id:
-            return
-        batch = self._project_model.batch(self._alc_scan_series_id)
-        if batch is None:
-            return
-        extra = dict(batch.extra)
-        extra.update(self._alc_scan_view.analysis_state())
-        extra["kind"] = "alc_scan"
-        extra["effective_recipe"] = batch.extra.get("effective_recipe")
-        extra["computation_revision"] = batch.extra.get("computation_revision")
-        extra["correlated_pairs"] = batch.extra.get("correlated_pairs", [])
-        extra["estimator"] = batch.extra["estimator"]
-        extra["time_window_us"] = batch.extra["time_window_us"]
-        extra["mode_active"] = self._alc_mode
-        extra["rf_mode"] = self._alc_rf_mode
-        extra["fit_history"] = self._alc_scan_view.fit_history.to_dict()
-        # Already pruned to scan members at every mutation site (build,
-        # restore, and the toggle's membership guard).
-        extra["excluded_runs"] = sorted(self._alc_excluded_runs)
-        batch.extra = extra
-
-    def _restore_alc_scan(self) -> None:
-        """Rebuild the ALC scan + analysis from the persisted computed series."""
-        for _ in self._restore_alc_scan_phases():
-            pass
-
-    def _restore_alc_scan_phases(self):
-        """Publish analysis controls, scan points and recorded overlays in order."""
-        series = next(
-            (
-                batch
-                for batch in self._project_model.batches.values()
-                if batch.is_computed
-                and isinstance(batch.extra, dict)
-                and batch.extra.get("kind") == "alc_scan"
-            ),
-            None,
-        )
-        if series is None:
-            return
-        self._alc_scan_series_id = series.batch_id
-        self._alc_rf_mode = bool(series.extra.get("rf_mode", False))
-        self._alc_scan_points = self._alc_points_from_series(series)
-        if not self._alc_scan_points:
-            return
-        self._alc_build_excluded = []  # build-time drops are not persisted
-        member_runs = {p["run"] for p in self._alc_scan_points}
-        excluded: set[int] = set()
-        for item in series.extra.get("excluded_runs", []) or []:
-            try:
-                excluded.add(int(item))
-            except (TypeError, ValueError):
-                continue
-        self._alc_excluded_runs = excluded & member_runs
-        self._alc_scan_view.restore_analysis_state(series.extra)
-        yield "Rendering Integral scan…"
-        self._render_alc_scan()
-        from asymmetry.gui.scan.fit_history import restore_fits
-
-        yield "Restoring Integral scan fits…"
-        restore_fits(
-            self, series.extra.get("fit_history", {"records": [], "active": {}, "missing": []})
-        )
-        # Resume the integral-scan view if it was active at save time and the
-        # restored view is in the F-B family. New projects persist the view
-        # token directly in the workspace state; this also maps legacy saves
-        # (toolbar-toggle era, mode_active=True with an fb_asymmetry view).
-        if (
-            series.extra.get("mode_active")
-            and self._active_representation_type() == RepresentationType.TIME_FB_ASYMMETRY
-        ):
-            self._plot_workspace.set_active_view("integral_scan")
-            # The restored scan renders in the central panel; raise the
-            # Parameters dock so its Baseline/Peaks/RF controls are in reach.
-            self._show_panel("fit_parameters")
-
-    def _alc_points_from_series(self, series) -> list[dict]:
-        """Restore captured scan points; legacy coordinates use available run metadata."""
-        points: list[dict] = []
-        for run, summary in series.results_by_run.items():
-            pct = summary.get("parameters", {}).get(self._SCAN_QUANTITY)
-            if pct is None:
-                continue
-            err_pct = summary.get("uncertainties", {}).get(self._SCAN_QUANTITY, 0.0)
-            try:
-                value, error = float(pct) / 100.0, float(err_pct) / 100.0
-            except (TypeError, ValueError):
-                continue
-            run_obj = None
-            if hasattr(self._data_browser, "get_dataset"):
-                dataset = self._data_browser.get_dataset(int(run))
-                run_obj = getattr(dataset, "run", None) or dataset
-            points.append(
-                self._alc_scan_point(
-                    run,
-                    value,
-                    error,
-                    run_obj,
-                    summary.get("correction_outcomes", {}),
-                    summary.get("observation"),
-                    summary.get("scan_index"),
-                    summary["effective_recipe"]["input"]
-                    if summary.get("effective_recipe") is not None
-                    else None,
-                    summary.get("coordinates"),
-                )
-            )
-        return points
-
-    @staticmethod
-    def _alc_scan_point(
-        run_number,
-        value: float,
-        error: float,
-        run_obj,
-        corrections=None,
-        observation=None,
-        scan_index=None,
-        effective_recipe=None,
-        coordinates=None,
-    ) -> dict:
-        """Build one ALC scan point (fractional value + the run's field/temperature)."""
-        meta = (
-            coordinates
-            if coordinates is not None
-            else (run_obj.metadata if run_obj is not None else {})
-        )
-        return {
-            "run": int(run_number),
-            "correction_outcomes": {} if corrections is None else corrections,
-            "observation": observation,
-            "scan_index": scan_index,
-            "effective_recipe": effective_recipe,
-            "value": float(value),
-            "error": float(error),
-            "field": _safe_float(meta.get("field")),
-            "temperature": _safe_float(meta.get("temperature")),
-        }
 
     def restore_project_state(self, state: dict, project_path: str) -> None:
         """Prepare direct input before any mutation, then restore canonical owners."""
@@ -14953,11 +14631,7 @@ class MainWindow(QMainWindow):
         # The ALC integral-scan view is not a fit panel; reset its scan data and
         # analysis (baseline model, regions, peaks) so they do not leak into the
         # next project and distort the new scatter's auto-range.
-        self._alc_scan_points = []
-        self._alc_baseline = None
-        self._alc_scan_series_id = None
-        self._alc_excluded_runs = set()
-        self._alc_build_excluded = []
+        self._scan.clear()
         # The strip was already cleared by _plot_workspace.clear() above (it
         # routes to IntegralScanPanel.clear()); reset() additionally restores
         # the scan view's default baseline model.

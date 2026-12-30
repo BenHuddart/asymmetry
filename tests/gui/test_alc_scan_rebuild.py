@@ -22,7 +22,7 @@ def test_alc_rebuild_keeps_definitions_and_detaches_saved_fits(qapp, tmp_path):
     load_scan_selection(mw, *datasets)
     mw._plot_panel.set_fit_range(0.0, 0.03)
     mw._alc_fit_panel.build_requested.emit()
-    old_id = mw._alc_scan_series_id
+    old_id = mw._scan.series_id
     view = mw._alc_scan_view
     view.point_toggled.emit(11)
     view._baseline_model_combo.setCurrentText("Constant")
@@ -33,7 +33,7 @@ def test_alc_rebuild_keeps_definitions_and_detaches_saved_fits(qapp, tmp_path):
     mw._on_fit_peaks()
     wait_for_fit(mw)
     assert view.fit_history.active == {"baseline": 0, "peaks": 1}
-    assert mw._alc_baseline.corrected is not None
+    assert mw._scan.baseline.corrected is not None
     assert view._baseline_curve is not None and view._fit_curve is not None
     assert view.fit_controls.progress_label.text() == "Fit complete."
     definitions = view.analysis_state()
@@ -46,7 +46,7 @@ def test_alc_rebuild_keeps_definitions_and_detaches_saved_fits(qapp, tmp_path):
     assert view.analysis_state() == definitions
     assert mw._dirty
     assert mw._project_model.batch(old_id) is None
-    rebuilt = mw._project_model.batch(mw._alc_scan_series_id)
+    rebuilt = mw._project_model.batch(mw._scan.series_id)
     assert rebuilt.extra["time_window_us"] == [0.01, 0.03]
     assert rebuilt.extra["fit_history"]["active"] == {}
     assert view._last_plot["excluded"].tolist() == [True] + [False] * 14
@@ -60,12 +60,12 @@ def test_alc_rebuild_keeps_definitions_and_detaches_saved_fits(qapp, tmp_path):
     restored._open_project_file(str(project))
     assert restored._alc_scan_view.analysis_state() == definitions
     assert not restored._dirty
-    assert restored._alc_excluded_runs == {11}
+    assert restored._scan.excluded_runs == {11}
     for window in (mw, restored):
         current = window._alc_scan_view
         assert current.fit_history.active == {}
         assert encode_non_finite(current.fit_history.to_dict()["records"]) == records
-        assert window._alc_baseline is None
+        assert window._scan.baseline is None
         assert current._baseline_curve is None
         assert current._fit_curve is None
 
@@ -95,11 +95,11 @@ def test_alc_rebuild_preserves_definitions_when_axis_has_no_values(qapp, tmp_pat
     )
     window._alc_fit_panel.build_requested.emit()
 
-    rebuilt = window._project_model.batch(window._alc_scan_series_id)
+    rebuilt = window._project_model.batch(window._scan.series_id)
     assert rebuilt.member_run_numbers == [13, 14]
     assert view.point_count() == 0
     assert view.analysis_state() == definitions
-    assert window._alc_baseline is None
+    assert window._scan.baseline is None
     assert view._baseline_curve is None
     assert not view.fit_history.active
     project = tmp_path / "missing-field.asymp"
@@ -150,7 +150,7 @@ def test_alc_rebuild_after_derivative_preview(qapp, tmp_path, derivative):
         assert "Cleared baseline regions and peak definitions for the derivative view." in (
             restored._log_panel.to_plain_text()
         )
-    rebuilt = restored._project_model.batch(restored._alc_scan_series_id)
+    rebuilt = restored._project_model.batch(restored._scan.series_id)
     assert rebuilt.extra["time_window_us"] == [0.01, 0.03]
     assert rebuilt.extra["regions"] == definitions["regions"]
     assert rebuilt.extra["peaks"] == definitions["peaks"]

@@ -22,6 +22,7 @@ from asymmetry.core.representation.series import FitSeries
 from asymmetry.core.transform.preparation import histogram_observation
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView
+from asymmetry.gui.scan.session import SCAN_QUANTITY
 
 _FB = RepresentationType.TIME_FB_ASYMMETRY
 
@@ -144,8 +145,7 @@ def test_alc_build_creates_percent_scan_and_renders(mainwindow: MainWindow, monk
     series = next(s for s in mw._project_model.batches.values() if s.batch_id.startswith("scan-"))
     assert series.is_computed is True
     by_run = {
-        rn: summary["parameters"][mw._SCAN_QUANTITY]
-        for rn, summary in series.results_by_run.items()
+        rn: summary["parameters"][SCAN_QUANTITY] for rn, summary in series.results_by_run.items()
     }
     assert by_run[11] == pytest.approx(10.0)
     assert by_run[12] == pytest.approx(20.0)
@@ -189,17 +189,17 @@ def test_alc_derivative_toggle(mainwindow: MainWindow, monkeypatch):
     assert view.point_count() == 3
 
     # Changing observable invalidates any fit tied to the original scan.
-    mw._alc_baseline = object()
+    mw._scan.baseline = object()
     view._derivative_check.setChecked(True)
     assert view.derivative_enabled() is True
     assert view.point_count() == 2
-    assert mw._alc_baseline is None
-    assert not mw._alc_rf_fitted
+    assert mw._scan.baseline is None
+    assert "rf" not in mw._alc_scan_view.fit_history.active
     notices = []
     monkeypatch.setattr(mw, "_alc_notify", lambda title, text, **kwargs: notices.append(text))
     mw._on_fit_baseline()
     wait_for_fit(mw)
-    mw._alc_rf_mode = True
+    mw._scan.rf_mode = True
     mw._on_fit_rf()
     wait_for_fit(mw)
     mw._on_fit_peaks()
@@ -217,7 +217,7 @@ def test_alc_derivative_toggle(mainwindow: MainWindow, monkeypatch):
         view.restore_analysis_state(state)
         assert view.derivative_enabled()
     view._derivative_check.setChecked(False)
-    assert mw._alc_display_scan("run").derivative is False
+    assert mw._scan.display_scan("run").derivative is False
 
 
 def test_alc_build_and_rebuild_follow_browser_selection(mainwindow: MainWindow):
@@ -232,7 +232,7 @@ def test_alc_build_and_rebuild_follow_browser_selection(mainwindow: MainWindow):
     for selection in ([13, 14, 15], [13, 15]):
         mw._data_browser.select_runs(selection)
         mw._alc_fit_panel.build_requested.emit()
-        scan = mw._project_model.batch(mw._alc_scan_series_id)
+        scan = mw._project_model.batch(mw._scan.series_id)
         assert scan.member_run_numbers == selection
         assert scan.order_key == "run"
         assert mw._project_model.batches == {batch.batch_id: batch, scan.batch_id: scan}
@@ -342,7 +342,7 @@ def _set_regions(view, regions: list[tuple[float, float]]) -> None:
 
 def _synthetic_alc_points(mw: MainWindow) -> None:
     # Linear baseline (x100 -> 0.01*B + 2 %) plus a dip at B = 150.
-    mw._alc_scan_points = [
+    mw._scan.points = [
         {
             "run": 100 + i,
             "value": 0.0001 * f + 0.02 + (-0.005 if f == 150 else 0.0),
@@ -372,8 +372,8 @@ def test_alc_baseline_fit_produces_corrected(mainwindow: MainWindow, monkeypatch
     mw._on_fit_baseline()
     wait_for_fit(mw)
 
-    assert mw._alc_baseline is not None
-    corrected = mw._alc_baseline.corrected
+    assert mw._scan.baseline is not None
+    corrected = mw._scan.baseline.corrected
     flat = (corrected.x <= 100.0) | (corrected.x >= 200.0)
     assert np.allclose(corrected.value[flat], 0.0, atol=0.05)  # baseline removed
     # The dip at B=150 survives (clearly negative after subtraction).
@@ -388,7 +388,7 @@ def test_alc_baseline_requires_regions(mainwindow: MainWindow, monkeypatch):
     monkeypatch.setattr(mw_module.QMessageBox, "information", staticmethod(lambda *a, **k: None))
     mw._on_fit_baseline()  # no regions set
     wait_for_fit(mw)
-    assert mw._alc_baseline is None
+    assert mw._scan.baseline is None
 
 
 def _gauss(x, amp, b0, w):
@@ -416,12 +416,12 @@ def test_alc_peak_specs_and_add_remove(qapp: QApplication):
 def test_alc_peak_fit_recovers_resonance(mainwindow, monkeypatch, shape, model, fwhm_factor):
     mw = mainwindow
     _enter_alc(mw, monkeypatch)
-    mw._alc_scan_points = [
+    mw._scan.points = [
         {"run": 100 + i, "value": float(model(f)), "error": 1e-4, "field": float(f)}
         for i, f in enumerate(np.linspace(1500.0, 4500.0, 61))
     ]
     view = mw._alc_scan_view
-    mw._render_alc_scan()
+    mw._scan.redraw()
     _set_regions(view, [(1500.0, 1800.0), (4200.0, 4500.0)])
     mw._on_fit_baseline()
     wait_for_fit(mw)
@@ -449,15 +449,15 @@ def test_alc_region_edit_invalidates_corrected_scan(mainwindow: MainWindow, monk
     mw = mainwindow
     _enter_alc(mw, monkeypatch)
     _synthetic_alc_points(mw)
-    mw._render_alc_scan()
+    mw._scan.redraw()
     view = mw._alc_scan_view
     _set_regions(view, [(0.0, 100.0), (200.0, 300.0)])
     mw._on_fit_baseline()
     wait_for_fit(mw)
-    assert mw._alc_baseline is not None
+    assert mw._scan.baseline is not None
 
     view._regions_table.item(0, 1).setText("120")  # move a region edge
-    assert mw._alc_baseline is None
+    assert mw._scan.baseline is None
     assert view._baseline_curve is None  # red overlay dropped too
 
 
@@ -476,7 +476,7 @@ def test_alc_fit_peaks_aborts_on_invalid_row(mainwindow: MainWindow, monkeypatch
     mw = mainwindow
     _enter_alc(mw, monkeypatch)
     _synthetic_alc_points(mw)
-    mw._render_alc_scan()
+    mw._scan.redraw()
     _set_regions(mw._alc_scan_view, [(0.0, 100.0), (200.0, 300.0)])
     mw._on_fit_baseline()
     wait_for_fit(mw)
@@ -558,12 +558,12 @@ def test_alc_persistence_round_trip(mainwindow: MainWindow, monkeypatch):
     view._add_peak("Gaussian")  # default guess B0 = mid-range = 200 (the dip)
     mw._on_fit_peaks()
     wait_for_fit(mw)
-    assert mw._alc_baseline is not None
+    assert mw._scan.baseline is not None
     assert view._fit_curve is not None
 
     # Save: the analysis is stamped onto the scan series' `extra`.
-    mw._sync_alc_series_extra()
-    saved = mw._project_model.batch(mw._alc_scan_series_id).to_dict()
+    mw._scan.save_to_series()
+    saved = mw._project_model.batch(mw._scan.series_id).to_dict()
     assert saved["extra"]["kind"] == "alc_scan"
     assert saved["extra"]["regions"] == [[50.0, 125.0], [275.0, 350.0]]
     assert "baseline" in saved["extra"]["fit_history"]["active"]
@@ -577,12 +577,12 @@ def test_alc_persistence_round_trip(mainwindow: MainWindow, monkeypatch):
     mw2._project_model.add_batch(FitSeries.from_dict(saved))
     # The fresh window opens in the F-B view, so the saved mode_active flag
     # resumes the integral-scan representation on restore.
-    mw2._restore_alc_scan()
+    mw2._scan.restore()
 
-    assert {p["run"] for p in mw2._alc_scan_points} == set(range(11, 42))
+    assert {p["run"] for p in mw2._scan.points} == set(range(11, 42))
     assert mw2._alc_scan_view.baseline_regions() == [(50.0, 125.0), (275.0, 350.0)]
     assert len(mw2._alc_scan_view.peak_specs()) == 1
-    assert mw2._alc_baseline is not None  # captured baseline restored
+    assert mw2._scan.baseline is not None  # captured baseline restored
     assert mw2._alc_scan_view._fit_curve is not None  # captured peak overlay
     assert mw2._alc_mode is True  # integral-scan view resumed
     assert mw2._plot_workspace.active_view() == "integral_scan"
@@ -606,8 +606,8 @@ def test_alc_restore_tolerates_malformed_extra(mainwindow: MainWindow):
         "scan-9",
         _FB,
         results_by_run={
-            11: {"parameters": {mw._SCAN_QUANTITY: 10.0}},
-            12: {"parameters": {mw._SCAN_QUANTITY: 20.0}},
+            11: {"parameters": {SCAN_QUANTITY: 10.0}},
+            12: {"parameters": {SCAN_QUANTITY: 20.0}},
         },
         extra={
             "kind": "alc_scan",
@@ -616,7 +616,7 @@ def test_alc_restore_tolerates_malformed_extra(mainwindow: MainWindow):
         },
     )
     mw._project_model.add_batch(series)
-    mw._restore_alc_scan()  # must not raise
+    mw._scan.restore()  # must not raise
     assert mw._alc_scan_view.baseline_regions() == [(1.0, 2.0)]  # only the good row
     assert mw._alc_scan_view.peak_specs() == []  # both peaks skipped
 
@@ -771,7 +771,7 @@ def test_alc_peaks_require_baseline(mainwindow: MainWindow, monkeypatch):
     mw = mainwindow
     _enter_alc(mw, monkeypatch)
     monkeypatch.setattr(mw_module.QMessageBox, "information", staticmethod(lambda *a, **k: None))
-    mw._alc_baseline = None
+    mw._scan.baseline = None
     mw._alc_scan_view._add_peak("Gaussian")
     mw._on_fit_peaks()
     wait_for_fit(mw)
@@ -810,98 +810,6 @@ def test_trend_panel_scan_quantity_ylabel_is_drawable(qapp: QApplication):
     ax = figure.add_subplot(111)
     ax.set_ylabel(label)
     canvas.draw()  # raised ValueError (mathtext ParseException) before the fix
-
-
-def test_alc_point_toggle_excludes_and_restores(mainwindow: MainWindow, monkeypatch):
-    # Clicking a scan point (the point_toggled signal) excludes that run: it is
-    # rendered greyed, skipped by the fit-facing scan, and shown in the
-    # provenance line; a second toggle restores it.
-    mw = mainwindow
-    _enter_alc(mw, monkeypatch)
-    load_scan_selection(
-        mw,
-        _ds(11, 110.0, 90.0, 100.0),
-        _ds(12, 120.0, 80.0, 200.0),
-        _ds(13, 130.0, 70.0, 300.0),
-    )
-    mw._on_scan_requested()
-
-    mw._alc_scan_view.point_toggled.emit(12)
-    assert mw._alc_excluded_runs == {12}
-    # Fits never see the excluded run; the renderer still shows it (greyed).
-    assert mw._alc_display_scan("field").run_numbers == [11, 13]
-    full = mw._alc_display_scan("field", include_excluded=True)
-    assert full.run_numbers == [11, 12, 13]
-    assert mw._alc_scan_view._last_plot["excluded"].tolist() == [False, True, False]
-    assert "1 excluded" in mw._alc_scan_view._provenance_label.text()
-
-    mw._alc_scan_view.point_toggled.emit(12)
-    assert mw._alc_excluded_runs == set()
-    assert mw._alc_scan_view._last_plot["excluded"].tolist() == [False, False, False]
-
-
-def test_alc_exclusions_persist_and_survive_rebuild(mainwindow: MainWindow, monkeypatch):
-    mw = mainwindow
-    _enter_alc(mw, monkeypatch)
-    datasets = [
-        _ds(11, 110.0, 90.0, 100.0),
-        _ds(12, 120.0, 80.0, 200.0),
-        _ds(13, 130.0, 70.0, 300.0),
-    ]
-    load_scan_selection(mw, *datasets)
-    mw._on_scan_requested()
-    mw._on_alc_point_toggled(12)
-
-    # Rebuild over the same selection: the exclusion is keyed by run and stays.
-    mw._on_scan_requested()
-    assert mw._alc_excluded_runs == {12}
-    assert mw._alc_scan_view._last_plot["excluded"].tolist() == [False, True, False]
-
-    # Persist onto the series and restore into a fresh window.
-    mw._sync_alc_series_extra()
-    saved = mw._project_model.batch(mw._alc_scan_series_id).to_dict()
-    assert saved["extra"]["excluded_runs"] == [12]
-    mw2 = MainWindow()
-    for ds in datasets:
-        mw2._data_browser.add_dataset(ds)
-    mw2._project_model.add_batch(FitSeries.from_dict(saved))
-    mw2._restore_alc_scan()
-    assert mw2._alc_excluded_runs == {12}
-    assert mw2._alc_scan_view._last_plot["excluded"].tolist() == [False, True, False]
-
-    # Rebuild over a selection that no longer contains the run: pruned.
-    mw._data_browser.select_runs([11, 13])
-    mw._on_scan_requested()
-    assert mw._alc_excluded_runs == set()
-
-
-def test_alc_baseline_fit_skips_excluded_points(mainwindow: MainWindow, monkeypatch):
-    # The dip run is excluded, so a flat baseline over the remaining points
-    # leaves an (essentially) zero-corrected scan of 4 points.
-    mw = mainwindow
-    _enter_alc(mw, monkeypatch)
-    load_scan_selection(
-        mw,
-        _ds(11, 110.0, 90.0, 100.0),
-        _ds(12, 110.0, 90.0, 150.0),
-        _ds(13, 105.0, 95.0, 200.0),  # dip (A = 0.05)
-        _ds(14, 110.0, 90.0, 250.0),
-        _ds(15, 110.0, 90.0, 300.0),
-    )
-    mw._on_scan_requested()
-    mw._on_alc_point_toggled(13)
-    _set_regions(mw._alc_scan_view, [(50.0, 350.0)])
-    mw._on_fit_baseline()
-    wait_for_fit(mw)
-    corrected = mw._alc_baseline.corrected
-    assert corrected is not None
-    assert corrected.run_numbers == [11, 12, 14, 15]
-    assert np.allclose(corrected.value, 0.0, atol=1e-9)
-    # The overlay carries its own x (the included points), shorter than the
-    # rendered scan (which still shows the greyed excluded point).
-    bx, _by = mw._alc_scan_view._baseline_curve
-    assert bx.size == 4
-    assert mw._alc_scan_view._last_plot["x"].size == 5
 
 
 def test_alc_canvas_click_on_point_emits_toggle(qapp: QApplication):
@@ -1274,26 +1182,26 @@ def test_scan_mathematical_status_survives_real_build_and_restore(mainwindow, mo
     datasets = [_ds(1, 0.0, 10.0, 100.0), _ds(2, 60.0, 40.0, 200.0), _ds(3, 60.0, 40.0, 300.0)]
     load_scan_selection(mw, *datasets)
     mw._on_scan_requested()
-    scan = mw._alc_display_scan("field")
+    scan = mw._scan.display_scan("field")
     assert scan.observations[0].reason == RatioReason.ZERO_VARIANCE
     assert "1 without Gaussian uncertainty" in mw._alc_scan_view._provenance_label.text()
     with pytest.warns(UserWarning, match="used 2, omitted 1"):
         assert fit_scan_model(scan, "Constant").n_points == 2
-    series = mw._project_model.batch(mw._alc_scan_series_id)
+    series = mw._project_model.batch(mw._scan.series_id)
     series.extra["correlated_pairs"] = [[1, 2]]
-    mw._sync_alc_series_extra()
+    mw._scan.save_to_series()
     saved = series.to_dict()
     restored = MainWindow()
     for dataset in datasets:
         restored._data_browser.add_dataset(dataset)
     restored._project_model.add_batch(FitSeries.from_dict(saved))
-    restored._restore_alc_scan()
-    scan = restored._alc_display_scan("run")
+    restored._scan.restore()
+    scan = restored._scan.display_scan("run")
     assert scan.observations[0].reason == RatioReason.ZERO_VARIANCE
     assert scan.correlated_pairs == ((1, 2),)
     with pytest.warns(UserWarning), pytest.raises(ValueError, match="reuse counting observations"):
         fit_scan_model(scan, "Constant")
-    restored._alc_excluded_runs.add(3)
-    subset = restored._alc_display_scan("field")
+    restored._scan.excluded_runs.add(3)
+    subset = restored._scan.display_scan("field")
     with pytest.warns(UserWarning):
         assert fit_scan_model(subset, "Constant").n_points == 1

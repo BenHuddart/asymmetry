@@ -31,12 +31,12 @@ class ScanFitJob(QObject):
         self.baseline, self.baseline_index = baseline, baseline_index
         window = controller.window
         self.project = window._project_model
-        self.series = self.project.batch(window._alc_scan_series_id)
-        self.points = window._alc_scan_points
+        self.series = self.project.batch(window._scan.series_id)
+        self.points = window._scan.points
         self.history = window._alc_scan_view.fit_history
-        self.rf_mode = window._alc_rf_mode
+        self.rf_mode = window._scan.rf_mode
         self.construction = window._scan_controller.request_identity()
-        self.baseline_execution = window._alc_baseline
+        self.baseline_execution = window._scan.baseline
         self.runner = TaskRunner(self)
         self.worker = None
 
@@ -159,20 +159,20 @@ class ScanFitController(QObject):
         window, view = self.window, self.window._alc_scan_view
         if (
             job.project is not window._project_model
-            or job.series is not window._project_model.batch(window._alc_scan_series_id)
-            or job.points is not window._alc_scan_points
+            or job.series is not window._project_model.batch(window._scan.series_id)
+            or job.points is not window._scan.points
             or job.history is not view.fit_history
-            or job.rf_mode != window._alc_rf_mode
+            or job.rf_mode != window._scan.rf_mode
             or job.construction != window._scan_controller.request_identity()
             or job.settings != fit_settings(view, job.kind)
         ):
             return False
         if job.kind == "peaks" and (
             job.baseline_index != view.fit_history.active.get("baseline")
-            or self.window._alc_baseline is not job.baseline_execution
+            or self.window._scan.baseline is not job.baseline_execution
         ):
             return False
-        scan = window._alc_display_scan(view.x_key())
+        scan = window._scan.display_scan(view.x_key())
         return scan is not None and encode_non_finite(scan_support(scan)) == encode_non_finite(
             scan_support(job.scan)
         )
@@ -202,7 +202,7 @@ class ScanFitController(QObject):
         job.runner.shutdown()
         if current and record is not None:
             publish_fit(self.window, record)
-            self.window._sync_alc_series_extra()
+            self.window._scan.save_to_series()
             self.window._mark_dirty()
             self.window._log_panel.log(f"Fitted {TITLES[job.kind].lower()}.")
         elif current and message is not None:
@@ -233,13 +233,13 @@ class ScanFitController(QObject):
         window, view = self.window, self.window._alc_scan_view
         title = TITLES[kind]
         if kind == "peaks" and (
-            window._alc_baseline is None or "baseline" not in view.fit_history.active
+            window._scan.baseline is None or "baseline" not in view.fit_history.active
         ):
             window._alc_notify(
                 title, "Fit a baseline first; peaks are fitted on the corrected curve."
             )
             return
-        if kind == "rf" and not window._alc_rf_mode:
+        if kind == "rf" and not window._scan.rf_mode:
             window._alc_notify(
                 title,
                 "Enable 'RF resonance (Green − Red)' and Build Scan first — the RF model fits the period-difference observable.",
@@ -256,7 +256,7 @@ class ScanFitController(QObject):
         if kind == "rf" and view.x_key() != "field":
             window._alc_notify(title, "Switch the x-axis to B (G) — the RF model fits vs field.")
             return
-        scan = window._alc_display_scan(view.x_key())
+        scan = window._scan.display_scan(view.x_key())
         if scan is None:
             window._alc_notify(title, window._alc_too_few_points_message())
             return
