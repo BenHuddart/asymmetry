@@ -237,9 +237,9 @@ def test_registry_tags_and_fixed_phase() -> None:
 
 @pytest.mark.parametrize("name", ["theta_h", "phi_h"])
 def test_wizard_bounds_orientation_angles_to_a_quadrant(name: str) -> None:
-    from asymmetry.core.fitting.fit_wizard import _parameter_bounds
+    from asymmetry.core.fitting.fit_wizard import default_parameter_bounds
 
-    bounds = _parameter_bounds(
+    bounds = default_parameter_bounds(
         name, 30.0, data_min=-5.0, data_max=25.0, data_span=30.0, duration=10.0, nyquist=500.0
     )
     assert bounds == (0.0, 90.0)
