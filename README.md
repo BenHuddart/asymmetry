@@ -84,18 +84,19 @@ that runs with the core installation.
 ### Use the CLI or an AI coding agent
 
 The `asymmetry` CLI supports JSON output and headless plots. For a published release,
-install the CLI and the packaged skill for Claude Code or Codex with pipx.
+install the CLI and the packaged skill for Claude Code, Codex or Antigravity with pipx.
 
 ```bash
 pipx install "asymmetry[agent]"
 asymmetry --help
-asymmetry skill install --agent claude  # or --agent codex
+asymmetry skill install                  # Codex and Antigravity
+asymmetry skill install --agent claude   # Claude Code
 asymmetry skill check
 ```
 
 Restart the agent after installing or upgrading its skill. After upgrading Asymmetry, rerun
-`asymmetry skill install` and `asymmetry skill check`. Add `hdf4` or `root` to the extras when
-your files require them. The desktop installer does not put this CLI on `PATH`.
+the same `asymmetry skill install` command and `asymmetry skill check`. Add `hdf4` or `root` to
+the extras when your files require them. The desktop installer does not put this CLI on `PATH`.
 See the [CLI and agent guide](https://benhuddart.github.io/asymmetry/reference/agent_workflow.html)
 for source installation, skill management, and analysis commands.
 

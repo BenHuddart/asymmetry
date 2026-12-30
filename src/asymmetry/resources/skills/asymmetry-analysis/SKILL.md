@@ -1700,7 +1700,7 @@ Only current owners can be replaced; history/calibrations remain, no fits rerun,
 
 ## 8. Installing the skill elsewhere
 
-`asymmetry skill install --agent claude` installs (`--project` selects this directory).
-`asymmetry skill check` verifies the CLI, loaders, matplotlib, and skill version; `asymmetry skill uninstall` removes it.
+`asymmetry skill install` installs for Codex and Antigravity; `--agent claude` or `--agent codex` selects that agent's own directory (`--project`: under the current one).
+`asymmetry skill check` verifies the CLI, loaders, matplotlib, and skill version; `asymmetry skill uninstall`, with the same options, removes it.
 `asymmetry skill install --agent claude --link` symlinks the packaged skill for development;
 `check` reports `linked (development)` and current. Ordinary use copies the skill.

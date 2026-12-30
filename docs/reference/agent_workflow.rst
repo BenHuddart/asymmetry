@@ -69,13 +69,55 @@ First install the CLI package (``pipx install "asymmetry[agent]"`` or inside
 an existing virtual environment — see :doc:`cli` for format extras and
 source installs).
 
-Install the skill for an agent, then verify it:
+Install the skill, then verify it:
 
 .. code-block:: bash
 
-   asymmetry skill install --agent claude   # or --agent codex
+   asymmetry skill install                  # shared by Codex and Antigravity
+   asymmetry skill install --agent claude   # Claude Code
    asymmetry skill check
-   asymmetry skill uninstall --agent claude
+
+``--agent`` selects one agent's own directory; without it the skill goes into
+the shared Agent Skills directory, which both
+`Codex <https://developers.openai.com/codex/skills/>`__ and
+`Antigravity <https://antigravity.google/docs/skills/>`__ read. Each location
+holds an ``asymmetry-analysis/`` folder:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Option
+     - Home directory
+     - With ``--project``
+   * - no ``--agent``
+     - ``~/.agents/skills/``
+     - ``./.agents/skills/``
+   * - ``--agent codex``
+     - ``~/.codex/skills/``
+     - ``./.codex/skills/``
+   * - ``--agent claude``
+     - ``~/.claude/skills/``
+     - ``./.claude/skills/``
+
+``--project`` uses the current directory instead of the home directory, and
+``--into DIR`` installs under an explicit directory, whichever agent is named.
+These locations do not follow ``CODEX_HOME``: if you set it, use the shared
+install or pass ``--into "$CODEX_HOME/skills"``.
+
+``skill uninstall`` takes the same ``--agent``, ``--project`` and ``--into``
+options and removes only the copy they select:
+
+.. code-block:: bash
+
+   asymmetry skill uninstall                  # the shared copy
+   asymmetry skill uninstall --agent claude   # Claude Code's copy
+
+A copy in ``~/.agents/skills/`` is the shared one even if its manifest names
+``codex``, as those written by Asymmetry 0.30.0 and earlier do. Update or remove
+it without ``--agent``; ``--agent codex`` acts only on ``~/.codex/skills/``.
+Codex reads both directories, so ``skill install --agent codex`` prints a note
+when a shared copy is also present, and Codex may then list the skill twice.
 
 For developing the skill itself, ``skill install --link`` symlinks the packaged
 skill instead of copying it, so edits in a checkout reach the agent without
@@ -90,22 +132,21 @@ directory — and needs none: the symlink resolves to the packaged skill, which 
 both the proof this command made it (so ``install`` may replace it and
 ``uninstall`` may remove it, the link only, never what it points at) and the
 reason it is always current. ``skill check`` reports it as ``linked
-(development)``. A symlink pointing anywhere else is refused without ``--force``.
+(development)``. A symlink pointing anywhere else is refused by ``install``
+without ``--force``, and always by ``uninstall``.
 
-``skill install`` copies the packaged skill into the agent's usual skill
-directory — ``~/.claude/skills/asymmetry-analysis/`` for Claude, or
-``~/.agents/skills/asymmetry-analysis/`` for Codex — and stamps a
+``skill install`` copies the packaged skill and stamps a
 ``.asymmetry-skill.json`` manifest beside ``SKILL.md`` recording the
 installed version, so a later ``skill check`` can tell a stale copy from a
 current one and ``uninstall`` can tell a directory this command wrote from
-one that just happens to be in the way. Pass ``--project`` to install under
-``./.claude`` or ``./.agents`` in the current directory instead of the home
-directory, or ``--into DIR`` to install (or remove) at an explicit path.
-``skill check`` reports, for every installed agent, whether the CLI is on
-``PATH``, matplotlib imports, at least one file-format loader extra is
-present, and whether each installed skill's manifest matches the running
-``asymmetry`` version — rerun ``skill install`` after upgrading the package
-if it does not.
+one that just happens to be in the way.
+``skill check`` reports whether the CLI is on ``PATH``, matplotlib imports and
+at least one file-format loader extra is present. It then reports the ``shared``,
+``claude`` and ``codex`` copies in the home directory separately, and whether
+each one's manifest matches the running ``asymmetry`` version.
+``--agent codex`` limits this to the ``shared`` and ``codex`` copies, since Codex
+reads both, and ``--agent claude`` to the ``claude`` copy. After upgrading
+the package, rerun the ``skill install`` command it prints for a stale copy.
 
 **Restart the agent** (or start a new session) after installing or upgrading
 the skill — an already-running agent has already scanned its skills

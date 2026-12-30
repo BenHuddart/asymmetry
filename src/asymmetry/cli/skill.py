@@ -39,13 +39,25 @@ MANIFEST_NAME = ".asymmetry-skill.json"
 #: Schema version of the manifest this command writes and recognises.
 MANIFEST_SCHEMA = 1
 
-#: The agent skill ecosystems this CLI installs into.
-AGENTS = ("claude", "codex")
+#: The destination used when no agent is named: the Agent Skills directory that
+#: Codex and Antigravity both read.
+SHARED = "shared"
 
-#: Skill directory for each agent, relative to its root (the home directory,
-#: or the current directory for ``--project``) — the same relative layout
-#: either way.
-_AGENT_SKILL_SUBDIR = {"claude": Path(".claude") / "skills", "codex": Path(".agents") / "skills"}
+#: Skill directory for each destination, relative to its root (the home
+#: directory, or the current directory for ``--project``) — the same relative
+#: layout either way.
+_AGENT_SKILL_SUBDIR = {
+    SHARED: Path(".agents") / "skills",
+    "claude": Path(".claude") / "skills",
+    "codex": Path(".codex") / "skills",
+}
+
+#: Every destination this CLI installs into: the shared one, then each agent's own.
+AGENTS = tuple(_AGENT_SKILL_SUBDIR)
+
+#: The destinations each agent finds skills in, which is what ``check --agent``
+#: must report: Codex would go on using a stale shared copy.
+READ_BY = {"claude": ("claude",), "codex": (SHARED, "codex")}
 
 #: Optional loader modules ``check`` reports on, and the extra that installs each.
 LOADER_MODULES = {"h5py": "hdf5", "pyhdf": "hdf4", "uproot": "root"}
@@ -56,7 +68,9 @@ def skill_source_dir() -> Path:
     return Path(str(importlib.resources.files("asymmetry.resources") / "skills" / SKILL_NAME))
 
 
-def target_dir(agent: str, *, project: bool = False, into: str | Path | None = None) -> Path:
+def target_dir(
+    agent: str = SHARED, *, project: bool = False, into: str | Path | None = None
+) -> Path:
     """Where the skill is (or would be) installed for *agent*.
 
     Raises :class:`UserError` for an *agent* outside :data:`AGENTS`.
@@ -82,7 +96,9 @@ def read_manifest(target: Path) -> dict[str, Any] | None:
     hold a ``.asymmetry-skill.json`` to :func:`shutil.rmtree`. The file is
     parsed as the record :func:`install` writes — a JSON object carrying
     ``schema`` :data:`MANIFEST_SCHEMA`, a string ``asymmetry_version``, a
-    string ``installed_at`` and an ``agent`` in :data:`AGENTS`. Anything else
+    string ``installed_at`` and an ``agent`` in :data:`AGENTS`. The ``agent``
+    need not match the directory: a copy in the shared directory may be marked
+    ``codex``, and is still this command's to update or remove. Anything else
     (unreadable bytes, malformed JSON, a missing or wrong field) is *no
     manifest*, so the directory is refused rather than removed.
     """
@@ -164,8 +180,25 @@ class InstallResult:
         }
 
 
+def shared_duplicate(agent: str, *, project: bool = False) -> Path | None:
+    """The shared copy Codex would list beside its dedicated one, if there is one.
+
+    Codex reads both directories, so installing for it alongside a shared copy
+    shows the skill twice. ``None`` for any other destination, and when a
+    symlinked skills directory makes the two locations one.
+    """
+    if agent != "codex":
+        return None
+    shared = target_dir(SHARED, project=project)
+    if shared.parent.resolve() == target_dir(agent, project=project).parent.resolve():
+        return None
+    if links_into_package(shared) or read_manifest(shared) is not None:
+        return shared
+    return None
+
+
 def install(
-    agent: str,
+    agent: str = SHARED,
     *,
     project: bool = False,
     into: str | Path | None = None,
@@ -199,12 +232,15 @@ def install(
     return InstallResult(agent=agent, path=target, linked=False, manifest=manifest)
 
 
-def uninstall(agent: str, *, project: bool = False, into: str | Path | None = None) -> Path:
+def uninstall(
+    agent: str = SHARED, *, project: bool = False, into: str | Path | None = None
+) -> Path:
     """Remove *agent*'s skill, only if this command put it there.
 
     A development link is removed on the strength of where it points (see
-    :func:`links_into_package`) — the link itself, never what it points at.
-    Otherwise the directory must carry this command's manifest; raises
+    :func:`links_into_package`) — the link itself, never what it points at. A
+    link to anywhere else is refused, even when it leads to a copy this command
+    installed. Otherwise the directory must carry this command's manifest; raises
     :class:`UserError` when it does not — including when it does not exist at
     all — so an unrelated directory (or one already removed) is never silently
     accepted as a no-op.
@@ -213,6 +249,11 @@ def uninstall(agent: str, *, project: bool = False, into: str | Path | None = No
     if links_into_package(target):
         target.unlink()
         return target
+    if target.is_symlink():
+        raise UserError(
+            f"{target} is a symlink to {os.readlink(target)}, which was not written by "
+            "'asymmetry skill install'; not removing it."
+        )
     if read_manifest(target) is None:
         raise UserError(
             f"{target} was not written by 'asymmetry skill install' (no manifest found "
@@ -310,7 +351,8 @@ def run_check(agents: tuple[str, ...] = AGENTS) -> dict[str, Any]:
         }
         text = f"{agent} skill installed: yes ({target}, version {version})"
         if not up_to_date:
-            text += f" — current is {__version__}; rerun 'asymmetry skill install'"
+            option = "" if agent == SHARED else f" --agent {agent}"
+            text += f" — current is {__version__}; rerun 'asymmetry skill install{option}'"
         lines.append({"ok": up_to_date, "text": text})
 
     ok = all(line["ok"] for line in lines)
@@ -330,12 +372,15 @@ __all__ = [
     "LOADER_MODULES",
     "MANIFEST_NAME",
     "MANIFEST_SCHEMA",
+    "READ_BY",
+    "SHARED",
     "SKILL_NAME",
     "InstallResult",
     "install",
     "links_into_package",
     "read_manifest",
     "run_check",
+    "shared_duplicate",
     "skill_source_dir",
     "target_dir",
     "uninstall",
