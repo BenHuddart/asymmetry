@@ -20,6 +20,7 @@ from asymmetry.core.fitting.global_search.surrogate import CollapseResult
 from asymmetry.core.fitting.global_search.trend_objective import SelectionObjective
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.series_start_values import configured_single_fit_parameter_set
 
 _TRUTH = {"A_1": 18.0, "Delta": 0.39, "nu": 0.2, "A_bg": 4.0}
 _NAMES = ("A_1", "Delta", "nu", "B_L", "A_bg")
@@ -166,7 +167,7 @@ def test_collapse_warm_start_keeps_the_field_of_a_pinned_run() -> None:
 def test_only_a_declared_pin_overrides_the_recorded_field(declared, expected) -> None:
     datasets = lf_scan((5.0, 20.0, 40.0))
     configured = [
-        wizard._configured_single_fit_parameter_set(
+        configured_single_fit_parameter_set(
             dataset,
             fingerprint_spectrum(dataset),
             _template(),
@@ -187,7 +188,7 @@ def test_only_a_declared_pin_overrides_the_recorded_field(declared, expected) ->
 def test_entered_precession_fields_are_not_applied_fields() -> None:
     """``OscillatoryField.field`` is a fitted internal field, not the magnet's."""
     dataset = lf_scan((20.0,))[0]
-    parameters = wizard._configured_single_fit_parameter_set(
+    parameters = configured_single_fit_parameter_set(
         dataset,
         fingerprint_spectrum(dataset),
         _template("OscillatoryField + OscillatoryField + Constant"),

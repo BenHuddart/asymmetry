@@ -56,6 +56,7 @@ from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.gui.panels.fit import global_tab as global_tab_module
 from asymmetry.gui.panels.fit import single_tab as single_tab_module
+from asymmetry.gui.panels.fit.tab_base import _iter_named_parameter_rows
 from asymmetry.gui.panels.fit_panel import GlobalFitTab, SingleFitTab
 
 
@@ -307,8 +308,8 @@ class _FakeGlobalWizard:
         self.field_direction_answered = SimpleNamespace(connect=lambda _cb: None)
         self.set_cached_recommendation_calls: list[tuple] = []
 
-    def set_analysis_context(self, *_args, **_kwargs) -> None:
-        pass
+    def set_analysis_context(self, *_args, current_values, **_kwargs) -> None:
+        self.current_values = current_values
 
     def set_cached_recommendation(
         self, recommendation, *, signature=None, log_text="", status_text=None
@@ -561,3 +562,24 @@ def test_single_wizard_reopens_full_record_cache_while_fit_view_is_cropped(
     assert tab._fit_wizard_window.set_cached_recommendation_calls == [
         (recommendation, signature, "full record")
     ]
+
+
+def test_global_wizard_is_given_only_precession_fields_the_user_entered(
+    qapp: QApplication,
+    dataset: MuonDataset,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The form's own 100 G would pick whichever line lies nearest it."""
+    monkeypatch.setattr(global_tab_module, "GlobalFitWizardWindow", _FakeGlobalWizard)
+    tab = GlobalFitTab()
+    tab.set_datasets(_two_dataset_batch(dataset))
+    tab._set_composite_model(CompositeModel.from_expression("OscillatoryField + Constant"))
+    rows = {name: row for row, name in _iter_named_parameter_rows(tab._param_table)}
+
+    tab._open_fit_wizard()
+    assert "field" not in tab._fit_wizard_window.current_values
+    assert "phase" in tab._fit_wizard_window.current_values
+
+    tab._param_table.item(rows["field"], 1).setText("285")
+    tab._open_fit_wizard()
+    assert tab._fit_wizard_window.current_values["field"] == 285.0

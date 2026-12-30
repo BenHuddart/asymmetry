@@ -49,8 +49,6 @@ from asymmetry.core.fitting.fit_wizard import (
     _deserialize_candidate_template,
     _deserialize_spectrum_fingerprint,
     _execute_assessment_task,
-    _field_seed_context,
-    _initial_parameters_for_template,
     _model_identity,
     _needs_fit_backend_fallback,
     _parameter_variants,
@@ -131,13 +129,19 @@ from asymmetry.core.fitting.information_criteria import (
     rank as rank_criteria,
 )
 from asymmetry.core.fitting.likelihood import Objective, dataset_observations, gaussian_selection
-from asymmetry.core.fitting.parameters import ParameterSet, split_parameter_name
+from asymmetry.core.fitting.parameters import ParameterSet
 from asymmetry.core.fitting.process_pool import open_spawn_pool, terminate_spawn_pool
 from asymmetry.core.fitting.result_payload import (
     _deserialize_fit_result,
     _deserialize_parameter_set,
     _serialize_fit_result,
     _serialize_parameter_set,
+)
+from asymmetry.core.fitting.series_start_values import (
+    configured_single_fit_parameter_set,
+    declared_fixed_names,
+    entered_values,
+    initial_parameter_sets_for_candidate,
 )
 from asymmetry.core.fitting.spectral_residual import RunResidualDiagnostic
 from asymmetry.core.fitting.time_response import TimeResponse
@@ -2384,7 +2388,7 @@ def build_global_fit_wizard_screening_recommendation(
         raise FitCancelledError("Global fit wizard analysis cancelled.")
     progress_callback = _threadsafe_progress_callback(progress_callback)
     current_parameter_types = current_parameter_types or {}
-    current_values = current_values or {}
+    current_values = entered_values(current_model, current_parameter_types, current_values or {})
     parameter_bounds = parameter_bounds or {}
 
     if portfolio is None:
@@ -2603,7 +2607,7 @@ def _build_single_fit_prescreen_assessments(
     fit_engine = fit_engine or FitEngine()
 
     fixed_names_by_key = {
-        template.key: _fixed_param_names(template, current_parameter_types)
+        template.key: declared_fixed_names(template, current_parameter_types)
         for template in templates
     }
     seeds_by_key = {
@@ -2655,7 +2659,7 @@ def _build_single_fit_prescreen_assessments(
 
     for template in templates:
         seed_assessments_by_run = seeds_by_key[template.key]
-        base_by_run = _initial_parameter_sets_for_candidate(
+        base_by_run = initial_parameter_sets_for_candidate(
             datasets,
             fingerprints_by_run,
             template,
@@ -2663,6 +2667,7 @@ def _build_single_fit_prescreen_assessments(
             parameter_bounds=parameter_bounds,
             fixed_param_names=fixed_names_by_key[template.key],
             seed_assessments_by_run=seed_assessments_by_run,
+            recommendations_by_run=single_fit_recommendations_by_run,
         )
         fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
         template_contexts[template.key] = (base_by_run, fixed_param_names)
@@ -3246,7 +3251,7 @@ def _build_global_fit_wizard_recommendation_staged(
     search_strategy = _CONSOLIDATED_SEARCH_VARIANT
     progress_callback = _threadsafe_progress_callback(progress_callback)
     current_parameter_types = current_parameter_types or {}
-    current_values = current_values or {}
+    current_values = entered_values(current_model, current_parameter_types, current_values or {})
     parameter_bounds = parameter_bounds or {}
     available_single_fit_recommendations = (
         single_fit_recommendations_by_run if single_fit_recommendations_by_run is not None else {}
@@ -3318,13 +3323,15 @@ def _build_global_fit_wizard_recommendation_staged(
     def _initial_screen_task(
         template: CandidateTemplate,
     ) -> tuple[str, dict[int, ParameterSet], tuple[str, ...], GlobalCandidateAssessment]:
-        base_by_run = _initial_parameter_sets_for_candidate(
+        base_by_run = initial_parameter_sets_for_candidate(
             ordered_datasets,
             fingerprints_by_run,
             template,
             current_values=current_values,
             parameter_bounds=parameter_bounds,
-            fixed_param_names=_fixed_param_names(template, current_parameter_types),
+            fixed_param_names=declared_fixed_names(template, current_parameter_types),
+            recommendations_by_run=available_single_fit_recommendations,
+            user_frequencies_mhz=user_frequencies_mhz or (),
         )
         fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
         template_contexts[template.key] = (base_by_run, fixed_param_names)
@@ -4113,18 +4120,6 @@ def deserialize_global_fit_wizard_recommendation(
     return recommendation
 
 
-def _fixed_param_names(
-    template: CandidateTemplate,
-    current_parameter_types: dict[str, str],
-) -> tuple[str, ...]:
-    """The parameters the caller declared fixed, whatever the runs' metadata say."""
-    return tuple(
-        name
-        for name in template.model.param_names
-        if str(current_parameter_types.get(name, "")).strip().lower() == "fixed"
-    )
-
-
 def _serialize_run_residual_diagnostic(diagnostic: RunResidualDiagnostic) -> dict[str, object]:
     return {
         "run_number": diagnostic.run_number,
@@ -4601,13 +4596,13 @@ def _maybe_expand_oscillatory_shortlist(
                 "Adding oscillatory families to the shortlist for a conservative check.",
             )
         for template in rescue_templates:
-            base_by_run = _initial_parameter_sets_for_candidate(
+            base_by_run = initial_parameter_sets_for_candidate(
                 datasets,
                 fingerprints_by_run,
                 template,
                 current_values=current_values,
                 parameter_bounds=parameter_bounds,
-                fixed_param_names=_fixed_param_names(template, current_parameter_types),
+                fixed_param_names=declared_fixed_names(template, current_parameter_types),
             )
             fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
             template_contexts[template.key] = (base_by_run, fixed_param_names)
@@ -6076,122 +6071,6 @@ def _build_parameter_recommendations_from_exact_cache(
     return tuple(recommendations)
 
 
-def _initial_parameter_sets_for_candidate(
-    datasets: list[MuonDataset],
-    fingerprints_by_run: dict[int, SpectrumFingerprint],
-    template: CandidateTemplate,
-    *,
-    current_values: dict[str, float],
-    parameter_bounds: dict[str, tuple[float, float]],
-    fixed_param_names: tuple[str, ...],
-    seed_assessments_by_run: dict[int, CandidateAssessment] | None = None,
-) -> dict[int, ParameterSet]:
-    base_by_run: dict[int, ParameterSet] = {}
-    seeded_by_run = seed_assessments_by_run or {}
-    for dataset in datasets:
-        run_number = int(dataset.run_number)
-        seeded_assessment = seeded_by_run.get(run_number)
-        seeded_values = None
-        if seeded_assessment is not None and seeded_assessment.fit_result.success:
-            seeded_values = {
-                parameter.name: float(parameter.value)
-                for parameter in seeded_assessment.fit_result.parameters
-            }
-        parameters = _configured_single_fit_parameter_set(
-            dataset,
-            fingerprints_by_run[run_number],
-            template,
-            current_values=current_values,
-            parameter_bounds=parameter_bounds,
-            fixed_param_names=fixed_param_names,
-            seeded_values=seeded_values,
-        )
-        base_by_run[run_number] = parameters
-    # A weak trace's span does not bound its zero-time amplitude on this common data scale.
-    for name, kind in template.model.parameter_kinds().items():
-        if (
-            kind is not ParameterKind.AMPLITUDE
-            or split_parameter_name(name)[0] != "A"
-            or name in parameter_bounds
-        ):
-            continue
-        free = [
-            parameters[name] for parameters in base_by_run.values() if not parameters[name].fixed
-        ]
-        if free:
-            upper = max(parameter.max for parameter in free)
-            for parameter in free:
-                parameter.max = upper
-    return base_by_run
-
-
-def _configured_single_fit_parameter_set(
-    dataset: MuonDataset,
-    fingerprint: SpectrumFingerprint,
-    template: CandidateTemplate,
-    *,
-    current_values: dict[str, float],
-    parameter_bounds: dict[str, tuple[float, float]],
-    fixed_param_names: tuple[str, ...],
-    seeded_values: dict[str, float] | None = None,
-    seeded_values_override_current: bool = False,
-) -> ParameterSet:
-    # The applied field is run metadata, so the series candidates get the same
-    # field/B_L policy the per-run screening does — otherwise a zero-field
-    # series would carry a free B_L per run that its own screening had pinned.
-    # Only a caller-declared pin overrides a recorded field: a current value or
-    # bound is one number for the whole series, not this run's magnet setting.
-    seed_context = _field_seed_context(dataset)
-    parameters = _initial_parameters_for_template(
-        dataset, fingerprint, template, seed_context=seed_context
-    )
-    seeded_values = {
-        name: value
-        for name, value in (seeded_values or {}).items()
-        if name in parameters and not parameters[name].fixed
-    }
-    # ``OscillatoryField.field`` is a precession field the sample sets, not the magnet.
-    recorded_field_names = {
-        mapping[base]
-        for component, mapping in zip(
-            template.model.components,
-            template.model._param_mappings,  # noqa: SLF001
-            strict=True,
-        )
-        for base in {"B_L", "field"} & mapping.keys()
-        if component.knight_observable != base
-        and (base == "B_L" or seed_context.field_gauss is not None)
-    }
-    for parameter in parameters:
-        if (
-            parameter.fixed
-            and parameter.name not in fixed_param_names
-            and parameter.name in recorded_field_names
-        ):
-            continue
-        if not seeded_values_override_current and parameter.name in seeded_values:
-            parameter.value = seeded_values[parameter.name]
-        if parameter.name in current_values:
-            try:
-                parameter.value = float(current_values[parameter.name])
-            except (TypeError, ValueError):
-                pass
-        if (
-            seeded_values_override_current
-            and parameter.name in seeded_values
-            and parameter.name not in fixed_param_names
-        ):
-            parameter.value = seeded_values[parameter.name]
-        if parameter.name in parameter_bounds:
-            min_val, max_val = parameter_bounds[parameter.name]
-            parameter.min = float(min_val)
-            parameter.max = float(max_val)
-        parameter.value = float(np.clip(parameter.value, parameter.min, parameter.max))
-        if parameter.name in fixed_param_names:
-            parameter.fixed = True
-    return parameters
-
-
 def _repair_partial_single_fit_prescreen_assessments(
     datasets: list[MuonDataset],
     fingerprints_by_run: dict[int, SpectrumFingerprint],
@@ -6326,7 +6205,7 @@ def _repair_single_fit_assessment_from_sibling_runs(
         seeded_values = {
             parameter.name: float(parameter.value) for parameter in donor.fit_result.parameters
         }
-        seeded_parameters = _configured_single_fit_parameter_set(
+        seeded_parameters = configured_single_fit_parameter_set(
             dataset,
             fingerprint,
             template,

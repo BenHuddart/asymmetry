@@ -11,7 +11,7 @@ from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING
 
 from asymmetry.core.data.dataset import MuonDataset
-from asymmetry.core.fitting.fit_wizard import _ZERO_LONGITUDINAL_FIELD_MAX_GAUSS
+from asymmetry.core.fitting.applied_field import ZERO_LONGITUDINAL_FIELD_MAX_GAUSS
 from asymmetry.core.fitting.parameters import split_parameter_name
 from asymmetry.core.fitting.recipe_inputs import file_parameter_value
 
@@ -32,8 +32,7 @@ def _held_and_recorded(
 def _same_field(held: float, recorded: float | None) -> bool:
     """Equal up to the sign of the setpoint and the offset the wizard takes as zero field."""
     return (
-        recorded is not None
-        and abs(abs(held) - abs(recorded)) <= _ZERO_LONGITUDINAL_FIELD_MAX_GAUSS
+        recorded is not None and abs(abs(held) - abs(recorded)) <= ZERO_LONGITUDINAL_FIELD_MAX_GAUSS
     )
 
 

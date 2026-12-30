@@ -2,8 +2,8 @@
 
 ``field`` (muonium/vortex) and ``B_L`` (the longitudinal component carried by
 the Kubo-Toyabe family) are *recorded* quantities, not fitted ones. These tests
-pin the rules in ``_pinned_longitudinal_field`` /
-``_free_longitudinal_field_seed`` and the end-to-end consequence on a zero-field
+pin the rules in ``pinned_longitudinal_field`` /
+``free_longitudinal_field_seed`` and the end-to-end consequence on a zero-field
 record: a free ``B_L`` seeded on its own 0 lower bound cannot be started by
 Migrad, which used to cost the record its own model.
 """
@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.fitting.applied_field import pinned_longitudinal_field
 from asymmetry.core.fitting.component_tags import FieldGeometry
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.engine import FitEngine
@@ -21,7 +22,6 @@ from asymmetry.core.fitting.fit_wizard import (
     CandidateTemplate,
     TemplateSeedContext,
     _initial_parameters_for_template,
-    _pinned_longitudinal_field,
     build_fit_wizard_recommendation,
     build_fit_wizard_recommendation_for_templates,
     fingerprint_spectrum,
@@ -109,7 +109,7 @@ def _lkt_template() -> CandidateTemplate:
     ],
 )
 def test_longitudinal_field_pinning_policy(field_gauss, geometry, expected) -> None:
-    assert _pinned_longitudinal_field(field_gauss, geometry) == expected
+    assert pinned_longitudinal_field(field_gauss, geometry) == expected
 
 
 # --- how that reaches a seeded ParameterSet --------------------------------
@@ -164,7 +164,7 @@ def test_transverse_run_leaves_b_l_free() -> None:
 def test_unconfirmed_geometry_with_a_recorded_field_seeds_at_the_setpoint() -> None:
     """A real setpoint with no ``field_direction``/``field_state`` tag.
 
-    Neither ZF, LF, nor TF is confirmed, so ``_pinned_longitudinal_field``
+    Neither ZF, LF, nor TF is confirmed, so ``pinned_longitudinal_field``
     leaves ``B_L`` free (correctly -- it cannot promise the setpoint *is* the
     longitudinal component). But it is still the best evidence available: a
     confirmed TF run is excluded (its longitudinal component is "small" by
@@ -332,7 +332,7 @@ def test_partly_decoupled_kt_fit_recovers_the_kt_background_split(
         ("StaticGKT_ZF", "static_gkt_constant", 50.0, FieldGeometry.LF, True),
     ],
 )
-def test_kt_amplitude_seed_follows_the_recorded_longitudinal_field(
+def test_kt_amplitude_seed_follows_therecorded_longitudinal_field(
     component, key, field_gauss, geometry, zero_field_split
 ) -> None:
     dataset = _record()
@@ -422,10 +422,10 @@ def test_global_wizard_candidate_sets_follow_the_same_policy() -> None:
     # The series candidates are built from the same seeding function; without a
     # field seed context a zero-field series would carry a free B_L per run
     # that each run's own screening had already pinned.
-    from asymmetry.core.fitting.global_fit_wizard import _configured_single_fit_parameter_set
+    from asymmetry.core.fitting.series_start_values import configured_single_fit_parameter_set
 
     dataset = _record(metadata={"field": 0.0, "field_direction": "ZF"})
-    parameters = _configured_single_fit_parameter_set(
+    parameters = configured_single_fit_parameter_set(
         dataset,
         fingerprint_spectrum(dataset),
         _lkt_template(),

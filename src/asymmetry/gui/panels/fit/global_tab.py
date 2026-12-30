@@ -146,6 +146,7 @@ from asymmetry.gui.widgets.series_dialogs import SERIES, confirm_delete, prompt_
 from asymmetry.gui.windows.fit_results_window import FitResults, FitResultsWindow
 from asymmetry.gui.windows.global_fit_wizard_window import GlobalFitWizardWindow
 
+from .chosen_values import chosen_values
 from .tab_base import (
     RESTORED_TAG,
     SEEDED,
@@ -2701,6 +2702,7 @@ class GlobalFitTab(FitTabBase):
             self._fit_wizard_window.field_direction_answered.connect(
                 self.field_direction_answered.emit
             )
+        parsed["values"] = chosen_values(self._param_table, self._composite_model, parsed)
         signature = self._wizard_context_signature(parsed)
 
         self._fit_wizard_window.set_analysis_context(
@@ -2724,24 +2726,17 @@ class GlobalFitTab(FitTabBase):
                 cached_recommendation = candidate
                 cached_signature = candidate_signature
                 cached_log_text = str(cached_entry.get("log_text", ""))
-        if cached_recommendation is not None and self._wizard_base_signature_matches(
-            cached_signature,
-            signature,
+        matches = self._wizard_base_signature_matches(cached_signature, signature)
+        if cached_recommendation is not None and (
+            matches or cached_signature.get("binning_policy") == BINNING_POLICY
         ):
             self._fit_wizard_window.set_cached_recommendation(
                 cached_recommendation,
                 signature=cached_signature,
                 log_text=cached_log_text,
-            )
-        elif (
-            cached_recommendation is not None
-            and cached_signature.get("binning_policy") == BINNING_POLICY
-        ):
-            self._fit_wizard_window.set_cached_recommendation(
-                cached_recommendation,
-                signature=cached_signature,
-                log_text=cached_log_text,
-                status_text=(
+                status_text=None
+                if matches
+                else (
                     "Showing previously cached Global Fit Wizard results for these runs. "
                     "Open the Scope step and run screening again to refresh them for the current parameter setup."
                 ),

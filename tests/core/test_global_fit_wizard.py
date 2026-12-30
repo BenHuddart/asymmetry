@@ -2353,8 +2353,7 @@ def test_staged_assignment_seed_completes_when_local_only_pinned_on_one_run() ->
         )
 
     initial_params = {
-        # ZF run: B_L pinned from run metadata, per _pinned_longitudinal_field.
-        901: _params(0.0, b_l_fixed=True),
+        901: _params(0.0, b_l_fixed=True),  # zero field: held at its recorded value
         # LF run: B_L unrecorded/free, seeded away from the true value.
         902: _params(40.0, b_l_fixed=False),
     }
