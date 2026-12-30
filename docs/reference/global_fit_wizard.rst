@@ -183,8 +183,9 @@ When the wizard holds a field at its recorded value, every candidate keeps each
 run's own field, whatever value or bounds the fit tab shows. The exception is a
 field whose type in the fit tab is **Fixed**, the starting type for the
 vortex-lattice models: it holds the entered value in every run. Choose **File**
-or **Local** to use the recorded fields. No search step changes a parameter that
-is held fixed.
+or **Local** to use the recorded fields. No optimised candidate changes a
+parameter that is held fixed. The per-run screening fits do not use the types set
+in the fit tab, so a parameter you fixed there may still vary in them.
 
 Changing the picker, including the direction, after screening has run marks the
 results stale. An amber banner reads "Scope changed since the last analysis, so

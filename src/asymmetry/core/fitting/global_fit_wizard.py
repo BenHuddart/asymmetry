@@ -6130,12 +6130,23 @@ def _configured_single_fit_parameter_set(
         for name, value in (seeded_values or {}).items()
         if name in parameters and not parameters[name].fixed
     }
-    recorded_field_names = {"B_L"} if seed_context.field_gauss is None else {"B_L", "field"}
+    # ``OscillatoryField.field`` is a precession field the sample sets, not the magnet.
+    recorded_field_names = {
+        mapping[base]
+        for component, mapping in zip(
+            template.model.components,
+            template.model._param_mappings,  # noqa: SLF001
+            strict=True,
+        )
+        for base in {"B_L", "field"} & mapping.keys()
+        if component.knight_observable != base
+        and (base == "B_L" or seed_context.field_gauss is not None)
+    }
     for parameter in parameters:
         if (
             parameter.fixed
             and parameter.name not in fixed_param_names
-            and split_parameter_name(parameter.name)[0] in recorded_field_names
+            and parameter.name in recorded_field_names
         ):
             continue
         if not seeded_values_override_current and parameter.name in seeded_values:
@@ -9518,14 +9529,17 @@ def _separable_prescreen_results_for_template(
     datasets: list[MuonDataset],
     assessment: GlobalCandidateAssessment | None,
     *,
+    base_by_run: dict[int, ParameterSet],
     resolution_matches: bool,
 ) -> dict[int, FitResult] | None:
     """The pre-screen's per-run fits, when they really *are* the all-local node.
 
     They qualify only when the pre-screen ran the independent per-run single-fit
-    path (``prescreen_only``), every run converged, and the table sits at the
-    search resolution — a full-resolution chi-squared inside an IC computed over
-    a rebinned ``n`` is meaningless. Otherwise the caller fits the node itself.
+    path (``prescreen_only``), every run converged with this search's fixed
+    parameters held at their values, and the table sits at the search resolution
+    — a full-resolution chi-squared inside an IC computed over a rebinned ``n``
+    is meaningless. Otherwise the caller fits the node itself. Screening knows
+    nothing of the pins a caller declares, so those fits usually do not qualify.
     """
 
     if assessment is None or not assessment.prescreen_only or not resolution_matches:
@@ -9535,6 +9549,10 @@ def _separable_prescreen_results_for_template(
         result = assessment.fit_results_by_run.get(int(dataset.run_number))
         if result is None or not result.success:
             return None
+        for pin in base_by_run[int(dataset.run_number)]:
+            held = result.parameters[pin.name]
+            if pin.fixed and not (held.fixed and held.value == pin.value):
+                return None
         results[int(dataset.run_number)] = result
     return results
 
@@ -9683,6 +9701,7 @@ def _run_separable_search(
                 prescreen_results_by_run=_separable_prescreen_results_for_template(
                     search_datasets,
                     prescreen_assessments.get(template.key),
+                    base_by_run=base_by_run,
                     resolution_matches=resolution_matches,
                 ),
             )

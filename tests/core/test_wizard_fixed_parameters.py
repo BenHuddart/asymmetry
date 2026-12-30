@@ -180,6 +180,41 @@ def test_only_a_declared_pin_overrides_the_recorded_field(declared, expected) ->
     assert all(parameters["B_L"].fixed for parameters in configured)
 
 
+def test_entered_precession_fields_are_not_applied_fields() -> None:
+    """``OscillatoryField.field`` is a fitted internal field, not the magnet's."""
+    dataset = _lf_scan((20.0,))[0]
+    parameters = wizard._configured_single_fit_parameter_set(
+        dataset,
+        fingerprint_spectrum(dataset),
+        _template("OscillatoryField + OscillatoryField + Constant"),
+        current_values={"field_1": 200.0, "field_2": 260.0},
+        parameter_bounds={},
+        fixed_param_names=(),
+    )
+    assert (parameters["field_1"].value, parameters["field_2"].value) == (200.0, 260.0)
+
+
+@pytest.mark.parametrize(
+    ("screened", "reusable"),
+    [
+        (_parameters(3.0), True),
+        (_parameters(2.0), False),
+        (_parameters(3.0, fixed=False), False),
+    ],
+)
+def test_screening_fits_are_reused_only_when_they_held_the_same_pins(screened, reusable) -> None:
+    assessment = SimpleNamespace(
+        prescreen_only=True,
+        fit_results_by_run={
+            1: FitResult(success=True, objective=Objective.GAUSSIAN, parameters=screened)
+        },
+    )
+    results = wizard._separable_prescreen_results_for_template(
+        _lf_scan((3.0,)), assessment, base_by_run={1: _parameters(3.0)}, resolution_matches=True
+    )
+    assert (results is not None) == reusable
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("objective", list(SelectionObjective))
 def test_every_candidate_of_an_lf_scan_reports_the_recorded_fields(objective) -> None:
