@@ -11,6 +11,7 @@ from asymmetry.core.project.grouping_timing import normalize_grouping_axis
 from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.representation.series import PARAM_ROLES, FitSeries
 from asymmetry.core.transform.preparation import wizard_observation_identity
+from asymmetry.core.workflow.scan_trends import PEAK_TREND_KIND, peak_fit_publication
 
 
 def batch_parameter_roles(state: dict) -> dict[str, str]:
@@ -55,16 +56,27 @@ def shared_parameter_trend_stale_reason(
     stale_reason_for: Callable[[FitSeries], str],
 ) -> str:
     """Describe source deletions and fit publications newer than a saved trend."""
+    peaks = series.extra.get("kind") == PEAK_TREND_KIND
     reasons = []
-    for reference in series.shared_trend_sources.values():
+    for row, reference in series.shared_trend_sources.items():
         source = sources.get(reference.series_id)
-        label = label_for(reference.series_id)
+        if peaks:
+            # The row keeps the scan's name, which a deleted scan no longer has.
+            label = series.results_by_run[row]["run_label"]
+            subject = f"Source scan {label}"
+            current = peak_fit_publication(source) if source is not None else None
+            changed = f"The peak fit or peak names of {label} changed. Press Trend peaks again."
+        else:
+            label = label_for(reference.series_id)
+            subject = f"Source Batch series {label}"
+            current = source.fit_publication_id if source is not None else None
+            changed = f"{subject} was refitted. Collect the trend again."
         if source is None:
-            reasons.append(f"Source Batch series {label} was removed.")
-        elif source.fit_publication_id != reference.publication_id:
-            reasons.append(f"Source Batch series {label} was refitted. Collect the trend again.")
+            reasons.append(f"{subject} was removed.")
+        elif current != reference.publication_id:
+            reasons.append(changed)
         elif reason := stale_reason_for(source):
-            reasons.append(f"Source Batch series {label}: {reason}")
+            reasons.append(f"{subject}: {reason}")
     return "\n".join(reasons)
 
 

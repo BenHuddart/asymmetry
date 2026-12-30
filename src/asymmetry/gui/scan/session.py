@@ -1,9 +1,11 @@
 """The project's integral scans: which one is active, its rendering and its saved state."""
 
 import re
+from statistics import fmean
 
 import numpy as np
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QMenu
 
 from asymmetry.core.data.reduction_recipe import EffectiveReductionRecipe, field_scan_recipe
@@ -16,8 +18,11 @@ from asymmetry.core.transform.integral import FieldScan, FieldScanPoint
 from asymmetry.core.transform.scalar_observation import ScalarObservation
 from asymmetry.core.transform.units import ASYMMETRY_PERCENT
 from asymmetry.core.utils.coerce import optional_float
+from asymmetry.core.workflow.scan_trends import scan_temperatures
 from asymmetry.gui.scan.fit_history import present_fit, restore_fits
 from asymmetry.gui.scan.observations import observation_status
+from asymmetry.gui.scan.overlays import ScanOverlay
+from asymmetry.gui.utils.series_colours import series_colours
 from asymmetry.gui.widgets.series_dialogs import SCAN, confirm_delete, prompt_rename
 
 #: The scan series' one result parameter, stored in percent.
@@ -57,6 +62,8 @@ class ScanSession(QObject):
         self.excluded_runs: set[int] = set()
         #: Source snapshot and fitted baseline used for propagated peak errors.
         self.baseline: ScanBaselineResult | None = None
+        #: Scans to draw together. The active one is a member, so it stays drawn after switching.
+        self.overlaid: set[str] = set()
 
     @property
     def series_id(self) -> str | None:
@@ -242,6 +249,7 @@ class ScanSession(QObject):
             view.clear()
             return
 
+        self._draw_overlays()
         x_key = view.x_key()
         x_label = X_LABELS[x_key]
         # Excluded points are drawn too (greyed, clickable to restore); fits
@@ -337,8 +345,78 @@ class ScanSession(QObject):
 
     # ── the project's scans ────────────────────────────────────────────────
 
+    def shown_scans(self) -> list[FitSeries]:
+        """The scans drawn together, or every scan when only the active one is drawn."""
+        return [scan for scan in self.scans() if scan.batch_id in self.overlaid] or self.scans()
+
     def refresh_chips(self) -> None:
-        self.window._integral_scan_panel.show_scans(self.scans(), self.series_id)
+        """Show the project's scans as chips, and the overlaid ones on the plot."""
+        self.overlaid &= {scan.batch_id for scan in self.scans()}
+        if self.overlaid <= {self.series_id}:
+            self.overlaid.clear()
+        else:
+            self.overlaid.add(self.series_id)
+        self.window._integral_scan_panel.show_scans(
+            self.scans(), self.series_id, self._overlay_colours()
+        )
+        self._draw_overlays()
+
+    def press_chip(self, series_id: str) -> None:
+        """Activate the clicked scan; Shift overlays or removes it, keeping the active scan."""
+        if not QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
+            if series_id == self.series_id:
+                self.overlaid.clear()
+            self.activate(series_id)
+            return
+        if series_id != self.series_id:
+            self.overlaid ^= {series_id}
+        self.refresh_chips()
+
+    def _overlay_colours(self) -> dict[str, str]:
+        """One colour per overlaid scan, evenly graded in order of temperature over all scans."""
+        if not self.overlaid:
+            return {}
+        means = []
+        for scan in self.scans():
+            known = [t for t in scan_temperatures(scan) if t is not None]
+            means.append(fmean(known) if known else None)
+        # Rank, not value: 10 K and 50 K must stay distinct beside 350 K.
+        order = sorted({mean for mean in means if mean is not None})
+        ranks = [None if mean is None else order.index(mean) for mean in means]
+        colours = zip(self.scans(), series_colours(ranks), strict=True)
+        return {s.batch_id: colour for s, colour in colours if s.batch_id in self.overlaid}
+
+    def _draw_overlays(self) -> None:
+        """Draw the overlaid scans on the active scan's axis; slopes have no overlays."""
+        view, colours = self.window._alc_scan_view, self._overlay_colours()
+        if view.derivative_enabled() or not colours:
+            view.show_overlays([], None)
+            return
+        overlays = [
+            self._overlay(scan, view.x_key(), colours[scan.batch_id])
+            for scan in self.scans()
+            if scan.batch_id in colours and scan.batch_id != self.series_id
+        ]
+        active = (self.series.display_name(self.series_id), colours[self.series_id])
+        view.show_overlays(overlays, active)
+
+    def _overlay(self, scan: FitSeries, x_key: str, colour: str) -> ScanOverlay:
+        excluded = set(scan.extra.get("excluded_runs", ()))
+        points = sorted(
+            (p[x_key], p["value"] * 100.0, p["error"] * 100.0)
+            for p in self.points_from_series(scan)
+            if p["run"] not in excluded and p[x_key] is not None
+        )
+        x, value, error = np.array(points, dtype=float).reshape(-1, 3).T
+        history = scan.extra.get("fit_history") or {"active": {}}
+        curve = None
+        for kind in ("rf", "peaks", "baseline"):
+            if kind in history["active"]:
+                record = history["records"][history["active"][kind]]
+                if record["support"]["order_key"] == x_key:
+                    curve = (np.array(record["support"]["x"]), np.array(record["prediction"]))
+                break
+        return ScanOverlay(scan.display_name(scan.batch_id), colour, x, value, error, curve)
 
     def activate(self, series_id: str) -> None:
         """Switch to a retained scan, restoring its build inputs in the Integral scan view."""

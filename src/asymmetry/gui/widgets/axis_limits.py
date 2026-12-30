@@ -40,6 +40,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+import numpy as np
 from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QDoubleValidator, QKeyEvent
 from PySide6.QtWidgets import (
@@ -289,6 +290,14 @@ class FloatLimitField(QLineEdit):
 
     def setRange(self, minimum: float, maximum: float) -> None:  # noqa: N802 — spinbox-API shim
         self._validator.setRange(minimum, maximum, self._decimals)
+
+
+def finite_bounds(xs, lows, highs) -> tuple[float, float, float, float] | None:
+    """``(xmin, xmax, ymin, ymax)`` over the finite values of parallel lists of arrays."""
+    x, lo, hi = (values[np.isfinite(values)] for values in map(np.concatenate, (xs, lows, highs)))
+    if x.size == 0 or lo.size == 0 or hi.size == 0:
+        return None
+    return float(x.min()), float(x.max()), float(lo.min()), float(hi.max())
 
 
 def padded_range(lo: float, hi: float, frac: float = 0.05) -> tuple[float, float]:

@@ -23,8 +23,9 @@ Scenarios registered:
   baseline.
 * ``corpus_tcnq_alc_fit``       — converged Cubic-background + Lorentzian fit on
   the 350 K scan; B_res ≈ 3104 G readable → A_µ ≈ 84.6 MHz.
-* ``corpus_tcnq_temperature``   — all four T scans (350/100/50/10 K) overlaid:
-  the dip deepens and narrows as T rises (motional narrowing).
+* ``corpus_tcnq_temperature``   — all four T scans (350/100/50/10 K) overlaid in
+  the Integral scan view beside their peak trend: the dip deepens and narrows as
+  T rises (motional narrowing).
 * ``corpus_tcnq_dmu_trend``     — headline hyperfine deliverable: A_µ(T) and the
   muon dipolar coupling D_µ(T) from the four fitted resonances.
 """
@@ -214,69 +215,52 @@ class TcnqAlcFitScenario(CorpusScenario):
 class TcnqTemperatureScenario(CorpusScenario):
     name = "corpus_tcnq_temperature"
     description = (
-        "TCNQ ALC dip vs temperature: the 350/100/50/10 K integral-asymmetry "
-        "field scans overlaid. As T rises the D1 dip deepens and narrows — the "
-        "signature of motional averaging of the dipolar hyperfine coupling."
+        "Four retained TCNQ scans (350/100/50/10 K) overlaid in the Integral scan view, "
+        "with the fitted D1 centre, FWHM and amplitude trended against temperature."
     )
     example = EXAMPLE
-    size = (1120, 720)
-    requires_fit = True  # a Lorentzian fit per temperature draws the overlaid curves
+    size = (1300, 820)
+    requires_fit = True
 
-    def capture(self, ctx) -> Path:  # noqa: D401
-        from asymmetry.gui.widgets.mpl_canvas import create_canvas
+    def build(self) -> QWidget:
+        from asymmetry.gui.mainwindow import MainWindow
 
-        # Warm-up draw: the first matplotlib canvas painted in a fresh process
-        # settles one right-margin column non-deterministically (offscreen
-        # first-paint artifact); prime it so the real capture is byte-stable.
-        _warm_fig, _warm_canvas = create_canvas(layout="tight")
-        _warm_canvas.draw()
-        _pump_events(60)
-
-        figure, canvas = create_canvas(layout="tight")
-        axes = figure.add_subplot(111)
-        # Warm (350 K) → cool (10 K): fit each scan so the smooth Lorentzian+
-        # cubic curve guides the eye through the raw points.
-        data = corpus_root() / _DATA
-        for temp, runs in TCNQ_RUNS.items():
-            fit = fit_tcnq(build_example_scan(data, "emu000", runs))
-            colour = _T_COLOURS[temp]
-            axes.errorbar(
-                fit.scan.x,
-                fit.scan.value,
-                yerr=fit.scan.error,
-                fmt="o",
-                ms=3.0,
-                lw=0.0,
-                elinewidth=0.7,
-                color=colour,
-                alpha=0.85,
-            )
-            axes.plot(
-                fit.field_grid,
-                fit.curve,
-                color=colour,
-                linewidth=1.6,
-                label=f"{temp} K  (FWHM {fit.fwhm:.0f} G, depth {abs(fit.amplitude):.1f}%)",
-            )
-        axes.set_xlabel("Longitudinal field B (G)")
-        axes.set_ylabel("Integral asymmetry (%)")
-        axes.set_title("TCNQ ALC D1 resonance vs temperature — dip narrows/deepens as T rises")
-        axes.set_xlim(2000.0, 5000.0)
-        axes.legend(loc="lower right", fontsize="small", framealpha=0.92, title="Setpoint T")
-        axes.grid(True, color=tokens.PLOT_GRID, linewidth=0.8)
-
-        canvas.resize(*self.size)
-        canvas.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
-        canvas.show()
-        _pump_events(200)
-        canvas.draw()
-        _pump_events(80)
-        canvas.draw()
-        out = _grab_widget(canvas, self.name, ctx.output_dir)
-        canvas.close()
-        canvas.deleteLater()
-        _pump_events(40)
-        return out
+        window = MainWindow()
+        window.resizeDocks([window._dock_data_browser], [320], Qt.Orientation.Horizontal)
+        window._plot_workspace.set_active_view("integral_scan")
+        view, panel = window._alc_scan_view, window._alc_fit_panel
+        for number, (temperature, runs) in enumerate(TCNQ_RUNS.items(), start=1):
+            for dataset in load_corpus_datasets(_scan_rels(runs)):
+                window._data_browser.add_dataset(dataset)
+            window._data_browser.create_data_group(list(runs), name=f"TCNQ ALC {temperature} K")
+            window._data_browser.select_runs(runs)
+            (panel._build_btn if number == 1 else panel._new_btn).click()
+            pump_until(lambda count=number: len(window._scan.scans()) == count)
+            window._on_series_rename_requested(f"scan-{number}", f"{temperature} K")
+            if number == 1:
+                view._baseline_model_combo.setCurrentText(TCNQ_BASELINE_MODEL)
+                for row, (lo, hi) in enumerate(TCNQ_BASELINE_REGIONS):
+                    view._add_region()
+                    view._regions_table.item(row, 0).setText(f"{lo:.0f}")
+                    view._regions_table.item(row, 1).setText(f"{hi:.0f}")
+                view._add_peak("Lorentzian")
+            for column, text in ((1, "3050"), (2, "140"), (3, "-5")):
+                view._peaks_table.item(0, column).setText(text)
+            view.baseline_fit_requested.emit()
+            pump_until(lambda: window._scan_fits.idle)
+            view.peaks_fit_requested.emit()
+            pump_until(lambda: window._scan_fits.idle)
+            assert "peaks" in view.fit_history.active
+        window._scan.overlaid = {scan.batch_id for scan in window._scan.scans()}
+        window._scan.activate("scan-1")
+        window._scan_trends.collect_button.click()
+        chips = window._fit_parameters_panel._y_chips
+        chips["FWHM (G)"].setChecked(True)
+        chips["Amplitude (%)"].setChecked(False)
+        window._integral_scan_panel.time_strip()._toggle_btn.setChecked(False)
+        window._show_panel("fit_parameters")
+        _pump_events(600)
+        return window
 
 
 # ══════════════════════════════════════════════════════════════════════════

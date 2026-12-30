@@ -1,0 +1,193 @@
+"""Overlaying retained integral scans and trending their fitted peaks."""
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+
+from asymmetry.core.project.schema import save_project
+from asymmetry.gui.scan.peak_table import NAME_COLUMN
+from tests.gui.retained_scan_helpers import (
+    COLD,
+    build_scan,
+    field_scan,
+    fit_scan,
+    reopen,
+    scan_chips,
+    scan_window,
+    two_fitted_scans,
+)
+
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
+
+
+@pytest.fixture
+def window(qapp, monkeypatch):
+    return scan_window(monkeypatch)
+
+
+@pytest.fixture
+def two_scans(window):
+    return two_fitted_scans(window)
+
+
+def _click(window, scan_id, modifier=Qt.KeyboardModifier.NoModifier):
+    QTest.mouseClick(scan_chips(window).buttons()[scan_id], Qt.MouseButton.LeftButton, modifier)
+
+
+def _shift_click(window, scan_id):
+    _click(window, scan_id, Qt.KeyboardModifier.ShiftModifier)
+
+
+def _legend(window):
+    legend = window._alc_scan_view._ax.get_legend()
+    return [text.get_text() for text in legend.get_texts()]
+
+
+def _trends(window):
+    return [
+        s
+        for s in window._project_model.batches.values()
+        if s.extra.get("kind") == "scan_peak_trend"
+    ]
+
+
+def _stale(window, trend):
+    window._scan_trends.refresh()
+    return window._fit_parameters_panel._stale_series_reasons.get(trend.batch_id, "")
+
+
+def test_shift_click_overlays_a_scan_without_activating_it(two_scans):
+    window, cold, warm = two_scans
+    view = window._alc_scan_view
+    _shift_click(window, "scan-1")
+    assert window._scan.series_id == "scan-2"
+    (overlay,) = view._overlays
+    assert COLD[0] in cold["excluded"] and overlay.x.size == len(COLD) - 1
+    assert overlay.curve[1].tolist() == cold["overlay"]
+    assert view._fit_curve[1].tolist() == warm["overlay"]
+    assert {"Integral scan 1", "Integral scan 2"} <= set(_legend(window))
+    assert view._ax.get_xlim()[0] < overlay.x.min()
+
+    _click(window, "scan-1")
+    assert [o.name for o in view._overlays] == ["Integral scan 2"]
+    _shift_click(window, "scan-2")
+    assert view._overlays == [] and view._overlay_identity is None
+
+
+def test_active_chip_shows_its_scan_alone(two_scans):
+    window, _cold, _warm = two_scans
+    _shift_click(window, "scan-1")
+    _click(window, "scan-2")
+    assert window._alc_scan_view._overlays == []
+    assert window._scan.series_id == "scan-2"
+
+
+def test_overlays_follow_axis_rename_and_deletion(two_scans):
+    window, _cold, _warm = two_scans
+    view = window._alc_scan_view
+    _shift_click(window, "scan-1")
+    window._on_series_rename_requested("scan-1", "10 K")
+    assert view._overlays[0].name == "10 K"
+    view._x_combo.setCurrentIndex(view._x_combo.findData("run"))
+    assert view._overlays[0].x.tolist() == list(COLD[1:])
+    assert view._overlays[0].curve is None
+    view._derivative_check.setChecked(True)
+    assert view._overlays == []
+    view._derivative_check.setChecked(False)
+    window._on_series_delete_requested("scan-1")
+    assert view._overlays == [] and window._scan.overlaid == set()
+
+
+def test_trend_has_one_row_per_scan_with_the_fitted_values(two_scans):
+    window, _cold, _warm = two_scans
+    window._scan_trends.collect_button.click()
+    (trend,) = _trends(window)
+    rows = list(trend.results_by_run.values())
+    assert [row["temperature"] for row in rows] == [11.0, 31.0]
+    assert [row["parameters"]["B0 (G)"] for row in rows] == pytest.approx([200, 250], abs=0.5)
+    assert [row["parameters"]["FWHM (G)"] for row in rows] == pytest.approx([70.6] * 2, abs=1)
+    assert all(error > 0 for row in rows for error in row["uncertainties"].values())
+    assert window._parameters_stack.currentWidget() is window._fit_parameters_panel
+    assert window._plot_workspace.active_view() == "integral_scan"
+    assert _stale(window, trend) == ""
+
+    window._scan_trends.analysis_button.click()
+    assert window._parameters_stack.currentWidget() is window._alc_analysis_widget
+
+
+def test_refit_exclusion_and_rename_mark_the_trend_until_collected_again(two_scans):
+    window, _cold, _warm = two_scans
+    trends = window._scan_trends
+    trends.collect()
+    (trend,) = _trends(window)
+    window._on_series_rename_requested(trend.batch_id, "D1")
+
+    window._scan.toggle_point(31)
+    assert "Integral scan 2 changed" in _stale(window, trend)
+    fit_scan(window, 240.0)
+    assert "Integral scan 2 changed" in _stale(window, trend)
+    trends.collect()
+    (again,) = _trends(window)
+    assert (again.batch_id, again.label) == (trend.batch_id, "D1")
+    assert _stale(window, again) == ""
+
+    window._alc_scan_view._peaks_table.item(0, NAME_COLUMN).setText("R3")
+    assert "Integral scan 2 changed" in _stale(window, again)
+    trends.collect()
+    assert {t.extra["peak"]: len(t.results_by_run) for t in _trends(window)} == {
+        "Peak 1": 1,
+        "R3": 1,
+    }
+
+
+def test_trend_stays_current_after_reopening_and_changing_view(two_scans, tmp_path):
+    window, _cold, _warm = two_scans
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    project = tmp_path / "trend.asymp"
+    save_project(window.collect_project_state(), project)
+    reopened = reopen(project)
+    (saved,) = _trends(reopened)
+    assert saved.to_dict() == trend.to_dict()
+    assert "changed" not in _stale(reopened, saved)
+    reopened._plot_workspace.set_active_view("fb_asymmetry")
+    assert reopened._scan_trends._switch.isHidden()
+    reasons = reopened._fit_parameters_panel._stale_series_reasons
+    assert "changed" not in reasons.get(saved.batch_id, "")
+    reopened._on_series_delete_requested("scan-1")
+    assert (
+        "Source scan Integral scan 1 was removed."
+        in reopened._fit_parameters_panel._stale_series_reasons[saved.batch_id]
+    )
+
+
+def test_trend_uses_only_the_overlaid_scans_and_names_the_others(two_scans, monkeypatch):
+    window, _cold, _warm = two_scans
+    messages = []
+    monkeypatch.setattr(window, "_alc_notify", lambda *args, **_kw: messages.append(args[1]))
+    window._data_browser.add_dataset(next(field_scan([99], 200.0)))
+    build_scan(window, COLD, new=True)
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    assert len(trend.results_by_run) == 2
+    assert "left out Integral scan 3 has no current peak fit" in window._log_panel.to_plain_text()
+
+    fit_scan(window, 210.0)
+    window._scan_trends.collect()
+    assert messages == ["Integral scan 1 and Integral scan 3 share run 11."]
+    _shift_click(window, "scan-2")
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    assert [r["run_label"] for r in trend.results_by_run.values()] == [
+        "Integral scan 3",
+        "Integral scan 2",
+    ]
+
+
+def test_trend_needs_two_fitted_scans(window, monkeypatch):
+    messages = []
+    monkeypatch.setattr(window, "_alc_notify", lambda *args, **_kw: messages.append(args[1]))
+    build_scan(window, COLD)
+    window._scan_trends.collect()
+    assert "at least two scans" in messages[0] and "no current peak fit" in messages[0]
+    assert _trends(window) == []

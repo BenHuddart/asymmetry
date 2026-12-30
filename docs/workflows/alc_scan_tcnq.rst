@@ -223,12 +223,12 @@ The temperature series: motional narrowing
 ------------------------------------------
 
 Fit one scan at each setpoint to see how the resonance changes with
-temperature. For each additional temperature, load and select its runs, press
-**New Scan**, then **Fit baseline** and **Fit peaks**. The project keeps every
-scan (see :ref:`several scans in one project <alc-several-scans>`). Record the
-fitted centre and FWHM from each **Peaks** read-out. The **Fit Parameters** panel plots per-run results.
-The resonance centres and widths here are fitted to whole scans and are
-plotted by the example script.
+temperature. For each additional temperature, load and select its runs and press
+**New Scan**, which copies the baseline regions and the peak. Enter the starting
+values from above in the **Peaks** table again, then press **Fit baseline** and
+**Fit peaks**. The project keeps every scan (see
+:ref:`several scans in one project <alc-several-scans>`). Right-click a scan's
+chip and choose **Rename…** to label it with its temperature.
 
 .. list-table::
    :header-rows: 1
@@ -244,9 +244,47 @@ plotted by the example script.
    * - 10
      - 19551–19581
 
-Download the :download:`ALC example script <alc_scan_examples.py>` and run it
-with the directory containing the TCNQ ``emu000*.nxs`` files. The examples
-use Asymmetry's NeXus loaders and Matplotlib. See
+**Shift+click** the other three chips to overlay the scans, then press **Trend
+peaks** at the top of the **Parameters** tab. Next to **y**, choose **FWHM (G)**.
+
+.. figure:: /_generated/corpus_screenshots/corpus_tcnq_temperature.png
+   :width: 100%
+   :align: center
+   :alt: The four TCNQ ALC scans (350/100/50/10 K) overlaid in the Integral scan
+      view, each with its fitted curve, beside the trend of the peak's
+      FWHM against temperature. The 350 K dip is deepest and
+      narrowest; the cold scans are shallow and broad.
+
+   The four field scans with their fitted Lorentzian-plus-cubic curves, and the
+   FWHM trend of ``Peak 1``. The D1 dip **deepens and narrows** from 2.2% and 431 G at
+   10 K to 6.0% and 325 G at 350 K.
+   A narrowing resonance with rising temperature is the signature of
+   **motional averaging**: as molecular motion speeds up it averages the
+   anisotropic (dipolar) part of the hyperfine tensor towards zero, so the line
+   the muon sees narrows.
+
+.. list-table:: Fitted D1 width in the **Trends** panel
+   :header-rows: 1
+
+   * - Temperature (K)
+     - **FWHM (G)**
+   * - 350
+     - 325
+   * - 100
+     - 396
+   * - 50
+     - 448
+   * - 10
+     - 431
+
+The width converts to the muon dipolar coupling through the guide's D1 relation,
+:math:`D_\mu\,[\mathrm{MHz}] = \mathrm{FWHM}\,[\mathrm{G}]/68`. Trending
+:math:`A_\mu(T)` and :math:`D_\mu(T)` together is the hyperfine deliverable of
+the whole experiment.
+
+Download the :download:`ALC example script <alc_scan_examples.py>` to make the
+conversion, and run it with the directory containing the TCNQ ``emu000*.nxs``
+files. It uses Asymmetry's NeXus loaders and Matplotlib. See
 :doc:`/getting_started/installation` for the GUI and file-format extras,
 including HDF4 for the older HiFi files.
 
@@ -254,36 +292,11 @@ including HDF4 for the older HiFi files.
 
    python alc_scan_examples.py tcnq path/to/tcnq/Data
 
-The script integrates each run over its full good-time interval using the
-loader's default grouping and calibration. It fits the **Cubic** baseline in
-2000–2600 G and 3400–5000 G and starts one **Lorentzian** at 3050 G, with a
-half width at half maximum of 140 G and an amplitude of −5%. It uses the same
-baseline-first peak fitter as **Fit peaks**, then prints each setpoint's centre,
-FWHM, depth, and derived couplings. The two figures below correspond to
-``alc-figures/tcnq_temperature.png`` and ``alc-figures/tcnq_couplings.png``.
-Pass ``--output DIRECTORY`` to the example script to choose another folder.
-
-.. figure:: /_generated/corpus_screenshots/corpus_tcnq_temperature.png
-   :width: 100%
-   :align: center
-   :alt: The four TCNQ ALC scans (350/100/50/10 K) overlaid, each with its fitted
-      Lorentzian-plus-cubic curve. As temperature rises the D1 dip deepens and
-      narrows: the 350 K dip is deepest (depth 6.0%, FWHM 325 G) and the cold
-      scans are shallow and broad (10 K, depth 2.2%, FWHM 431 G).
-
-   Each field scan is overlaid with its fitted Lorentzian-plus-cubic curve.
-   This figure shows the 350 K scan in vermillion and the 10 K scan in blue.
-   The legend gives each fitted width and depth. The D1 dip **deepens and
-   narrows** from 2.2% and 431 G at 10 K to 6.0% and 325 G at 350 K.
-   A narrowing resonance with rising temperature is the signature of
-   **motional averaging**: as molecular motion speeds up it averages the
-   anisotropic (dipolar) part of the hyperfine tensor towards zero, so the line
-   the muon sees narrows.
-
-The width converts to the muon dipolar coupling through the guide's D1 relation,
-:math:`D_\mu\,[\mathrm{MHz}] = \mathrm{FWHM}\,[\mathrm{G}]/68`. Trending
-:math:`A_\mu(T)` and :math:`D_\mu(T)` together is the hyperfine deliverable of
-the whole experiment.
+The script repeats the four fits with the baseline regions and starting values
+above, integrating each run over its full good-time interval, and prints each
+setpoint's centre, FWHM, depth and derived couplings. The figure below
+corresponds to ``alc-figures/tcnq_couplings.png``. Pass ``--output DIRECTORY`` to
+choose another folder.
 
 .. figure:: /_generated/corpus_screenshots/corpus_tcnq_dmu_trend.png
    :width: 90%
@@ -427,9 +440,10 @@ Molecular dynamics: what warming does to the lines
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use runs ``118259``–``118416`` at 40 K and
-``118417``–``118515`` at 410 K for the wide-field comparison. Inspect
-each **Integral scan** in its own project tab. To overlay the two
-baseline-subtracted traces, run the script on the same HiFi files.
+``118417``–``118515`` at 410 K for the wide-field comparison. Build the
+second with **New Scan** and **Shift+click** the first one's chip to overlay the
+two as measured. To overlay the baseline-subtracted traces with an offset, run
+the script on the same HiFi files.
 
 .. code-block:: bash
 

@@ -310,6 +310,7 @@ from asymmetry.gui.project_file_actions import project_file_actions
 from asymmetry.gui.recent_projects import recent_projects_broadcast
 from asymmetry.gui.scan.construction import ScanController
 from asymmetry.gui.scan.session import ScanSession
+from asymmetry.gui.scan.trends import ScanTrendPages
 from asymmetry.gui.scan.wiring import connect_scan
 from asymmetry.gui.screen_guard import place_window_on_screen
 from asymmetry.gui.styles import metrics, tokens
@@ -1553,8 +1554,11 @@ class MainWindow(QMainWindow):
         self._parameters_stack = _InspectorStack(self)
         self._parameters_stack.addWidget(self._fit_parameters_panel)
         self._parameters_stack.addWidget(self._alc_analysis_widget)
+        self._scan_trends = ScanTrendPages(
+            self, self._parameters_stack, self._alc_analysis_widget, self._fit_parameters_panel
+        )
         self._dock_fit_parameters = QDockWidget("Parameters", self)
-        self._dock_fit_parameters.setWidget(_inspector_scroll_area(self._parameters_stack))
+        self._dock_fit_parameters.setWidget(_inspector_scroll_area(self._scan_trends))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_fit_parameters)
         self._dock_data_browser.setMinimumWidth(metrics.char_width(_BROWSER_DOCK_MIN_CHARS))
         inspector_min = metrics.char_width(_INSPECTOR_DOCK_MIN_CHARS)
@@ -4799,12 +4803,11 @@ class MainWindow(QMainWindow):
         # ALC mode takes precedence: the Fit dock shows the bespoke scan-build
         # panel and the Parameters dock shows the scan's analysis section
         # (Baseline/Peaks/RF); the scan plot itself is the central panel.
+        self._scan_trends.sync(scan_mode=self._alc_mode)
         if self._alc_mode:
             self._fit_stack.setCurrentWidget(self._alc_fit_panel)
-            self._parameters_stack.setCurrentWidget(self._alc_analysis_widget)
             self._dock_fit.setWindowTitle("ALC scan")
             return
-        self._parameters_stack.setCurrentWidget(self._fit_parameters_panel)
 
         show_grouped = self._should_launch_multi_group_fit_window()
         current_widget = self._multi_group_fit_window if show_grouped else self._fit_panel
