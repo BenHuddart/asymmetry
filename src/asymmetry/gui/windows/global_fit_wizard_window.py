@@ -1956,17 +1956,13 @@ class GlobalFitWizardWindow(WizardWindowBase):
                 assessment = recommendation.assessment_for_key(key)
                 self._apply_title.setText(assessment.template.title)
                 self._apply_roles_section.set_title("Parameter roles")
-                roles = assessment.applied_roles
+                symbols = {"Global": [], "Local": [], "Fixed": []}
+                for name, role in assessment.applied_roles.items():
+                    symbols.setdefault(role, []).append(_symbol(name))
                 self._apply_roles.set_rows(
                     [
-                        (
-                            role,
-                            html.escape(
-                                ", ".join(_symbol(n) for n, r in roles.items() if r == role)
-                                or "none"
-                            ),
-                        )
-                        for role in dict.fromkeys(("Global", "Local", "Fixed", *roles.values()))
+                        (role, html.escape(", ".join(names) or "none"))
+                        for role, names in symbols.items()
                     ]
                 )
                 if assessment.exempt_runs:

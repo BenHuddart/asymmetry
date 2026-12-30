@@ -112,11 +112,6 @@ def migrate_to_current(data: dict) -> dict:
         (20, _migrate_v20_to_v21),
         (21, _migrate_v21_to_v22),
         (22, _migrate_v22_to_v23),
-    ):
-        if version == prior:
-            migrated = convert(migrated)
-            version = prior + 1
-    for prior, convert in (
         (23, _migrate_v23_to_v24),
         (24, _migrate_v24_to_v25),
         (25, _migrate_v25_to_v26),
@@ -184,8 +179,7 @@ def migrate_to_current(data: dict) -> dict:
             convert(migrated)
             version += 1
     # v47→v48: wizard payload version 2, which ``migrate_analysis_state`` converted.
-    migrated["schema_version"] = max(version, 48)
-    return migrated
+    return migrated | {"schema_version": max(version, 48)}
 
 
 def _wizard_sample_count(row: dict, recorded: int | None) -> int | None:
