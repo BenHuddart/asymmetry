@@ -8,7 +8,7 @@ from itertools import count, islice
 from asymmetry.core.fitting.component_tags import FieldGeometry
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.models import field_decoupling_threshold_gauss
-from asymmetry.core.fitting.parameters import Parameter, split_parameter_name
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet, split_parameter_name
 from asymmetry.core.fitting.spectral import (
     field_gauss_to_frequency_mhz,
     frequency_mhz_to_field_gauss,
@@ -108,59 +108,76 @@ def applied_field_names(model: CompositeModel, *base_names: str) -> frozenset[st
     ) - set(precession_field_names(model))
 
 
+def line_names(model: CompositeModel) -> tuple[str, ...]:
+    """The frequencies and precession fields that each stand for one spectral line."""
+    return tuple(model.knight_observable_params())
+
+
 def assign_lines(
-    parameters: Sequence[Parameter],
-    lines_mhz: Iterable[float],
+    model: CompositeModel,
+    parameters: ParameterSet,
+    names: Collection[str],
+    lines_mhz: Sequence[float],
     *,
     chosen: Collection[str] = (),
-    occupied_mhz: Iterable[float] = (),
     resolution_mhz: float,
 ) -> None:
-    """Start each precession field on a line of its own, inside its bounds.
+    """Start each free line parameter in ``names`` on a line of its own, inside its bounds.
 
-    ``lines_mhz`` come strongest first; ``occupied_mhz`` are lines that other
-    terms already start on. A ``chosen`` parameter takes the line nearest its
-    value: that value is one number for a whole series, and a cosine fit finds
-    its line only from within about one resolution element, so the start itself
-    comes from the run. The rest take the strongest lines left. A parameter
-    without a line keeps its value, moved by whole resolution elements until it
-    is clear of the others: two cosines started at the same frequency are
-    interchangeable, so the fit has no gradient that separates them.
+    ``lines_mhz`` come strongest first; the model's other terms keep the lines
+    they start on. A ``chosen`` parameter takes the line nearest its value: that
+    value is one number for a whole series, and a cosine fit finds its line only
+    from within about one resolution element, so the start itself comes from the
+    run. The rest take the strongest lines left. A parameter without a line keeps
+    its value, moved by whole resolution elements until it is clear of the
+    others: two cosines started at the same frequency are interchangeable, so the
+    fit has no gradient that separates them.
     """
-    resolution = frequency_mhz_to_field_gauss(resolution_mhz)
-    lines = [frequency_mhz_to_field_gauss(line) for line in lines_mhz]
-    taken = [frequency_mhz_to_field_gauss(line) for line in occupied_mhz]
+    fields = precession_field_names(model)
+    started = {
+        parameter.name: frequency for parameter, frequency in precession_lines(model, parameters)
+    }
+    # In the model's order, which decides who takes the strongest line.
+    waiting = [name for name in started if name in names and not parameters[name].fixed]
+    taken = [frequency for name, frequency in started.items() if name not in waiting]
 
-    def allowed(parameter: Parameter, value: float) -> bool:
-        return parameter.min <= value <= parameter.max and all(
-            abs(value - other) >= 0.5 * resolution for other in taken
+    def in_fitted_unit(name: str, frequency: float) -> float:
+        return frequency_mhz_to_field_gauss(frequency) if name in fields else frequency
+
+    def allowed(name: str, frequency: float) -> bool:
+        value = in_fitted_unit(name, frequency)
+        return parameters[name].min <= value <= parameters[name].max and all(
+            abs(frequency - other) >= 0.5 * resolution_mhz for other in taken
         )
 
-    waiting = {parameter.name: parameter for parameter in parameters}
-
-    def start(parameter: Parameter, value: float) -> None:
-        parameter.value = value
-        taken.append(value)
-        del waiting[parameter.name]
+    def start(name: str, frequency: float) -> None:
+        parameters[name].value = in_fitted_unit(name, frequency)
+        taken.append(frequency)
+        waiting.remove(name)
 
     nearest_first = sorted(
-        (abs(line - parameter.value), parameter.name, line)
-        for parameter in parameters
-        if parameter.name in chosen
-        for line in lines
+        (abs(line - started[name]), name, line)
+        for name in waiting
+        if name in chosen
+        for line in lines_mhz
     )
     for _distance, name, line in nearest_first:
-        if name in waiting and allowed(waiting[name], line):
-            start(waiting[name], line)
-    for parameter in [p for p in parameters if p.name not in chosen]:
-        line = next((line for line in lines if allowed(parameter, line)), None)
+        if name in waiting and allowed(name, line):
+            start(name, line)
+    for name in [name for name in waiting if name not in chosen]:
+        line = next((line for line in lines_mhz if allowed(name, line)), None)
         if line is not None:
-            start(parameter, line)
-    for parameter in list(waiting.values()):
-        steps = (parameter.value + sign * n * resolution for n in count() for sign in (1, -1))
+            start(name, line)
+    for name in list(waiting):
+        steps = (started[name] + sign * n * resolution_mhz for n in count() for sign in (1, -1))
         # Each start already taken can block two steps on either side.
-        tried = islice(steps, 4 * len(taken) + 2)
-        start(parameter, next((v for v in tried if allowed(parameter, v)), parameter.value))
+        clear = (v for v in islice(steps, 4 * len(taken) + 2) if allowed(name, v))
+        frequency = next(clear, None)
+        if frequency is None or frequency == started[name]:
+            # Its own value, kept free of a unit round trip.
+            taken.append(started[name])
+        else:
+            start(name, frequency)
 
 
 def precession_lines(

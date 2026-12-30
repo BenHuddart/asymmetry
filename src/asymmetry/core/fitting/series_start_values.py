@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
 
 import numpy as np
@@ -11,8 +11,8 @@ from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.applied_field import (
     applied_field_names,
     assign_lines,
+    line_names,
     precession_field_names,
-    precession_lines,
 )
 from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import CompositeModel
@@ -68,6 +68,17 @@ def entered_values(
     return {name: value for name, value in current_values.items() if name not in from_file}
 
 
+def _placed_lines(template: CandidateTemplate, chosen: Collection[str]) -> frozenset[str]:
+    """The line parameters to start on each run's own lines.
+
+    The wizards' templates place theirs already, unless the user chose one.
+    """
+    lines = line_names(template.model)
+    if template.is_current_model_baseline:
+        return frozenset(lines)
+    return frozenset(precession_field_names(template.model)) | (set(lines) & set(chosen))
+
+
 def _lines_mhz(
     dataset: MuonDataset,
     recommendation: FitWizardRecommendation | None,
@@ -98,7 +109,7 @@ def initial_parameter_sets_for_candidate(
 ) -> dict[int, ParameterSet]:
     base_by_run: dict[int, ParameterSet] = {}
     seeded_by_run = seed_assessments_by_run or {}
-    fits_a_line = bool(precession_field_names(template.model))
+    fits_a_line = bool(_placed_lines(template, current_values))
     for dataset in datasets:
         run_number = int(dataset.run_number)
         seeded_assessment = seeded_by_run.get(run_number)
@@ -159,8 +170,11 @@ def configured_single_fit_parameter_set(
     # Only a caller-declared pin overrides a recorded field: a current value or
     # bound is one number for the whole series, not this run's magnet setting.
     seed_context = _field_seed_context(dataset)
+    # A repair starts from the donor run's fit, not from the user's choice.
+    chosen = () if seeded_values_override_current else current_values.keys()
+    placed = _placed_lines(template, chosen)
     parameters = _initial_parameters_for_template(
-        dataset, fingerprint, template, seed_context=seed_context
+        dataset, fingerprint, template, seed_context=seed_context, open_lines=placed
     )
     seeded_values = {
         name: value
@@ -170,6 +184,7 @@ def configured_single_fit_parameter_set(
     recorded_bases = ("B_L",) if seed_context.field_gauss is None else ("B_L", "field")
     recorded_field_names = applied_field_names(template.model, *recorded_bases)
     line_fields = precession_field_names(template.model)
+    held_lines = set(line_names(template.model)) & set(fixed_param_names)
     recorded_field = file_parameter_value(dataset, "field")
     for parameter in parameters:
         if (
@@ -178,14 +193,14 @@ def configured_single_fit_parameter_set(
             and parameter.name in recorded_field_names
         ):
             continue
-        if parameter.name in line_fields and parameter.name in fixed_param_names:
+        if parameter.name in held_lines:
             # Held where the caller put it, or else where the run's file does; the
-            # resolvable band limits only a field that is fitted.
+            # resolvable band limits only a line that is fitted.
             parameter.min, parameter.max = -np.inf, np.inf
             parameter.fixed = True
             if parameter.name in current_values:
                 parameter.value = float(current_values[parameter.name])
-            elif recorded_field is not None:
+            elif recorded_field is not None and parameter.name in line_fields:
                 parameter.value = recorded_field
             continue
         if not seeded_values_override_current and parameter.name in seeded_values:
@@ -200,31 +215,29 @@ def configured_single_fit_parameter_set(
             parameter.value = seeded_values[parameter.name]
         if parameter.name in parameter_bounds:
             lower, upper = map(float, parameter_bounds[parameter.name])
-            # An open bound leaves a precession field inside the resolvable band.
-            if parameter.name not in line_fields or np.isfinite(lower):
+            # An open bound leaves a placed line inside the resolvable band.
+            if parameter.name not in placed or np.isfinite(lower):
                 parameter.min = lower
-            if parameter.name not in line_fields or np.isfinite(upper):
+            if parameter.name not in placed or np.isfinite(upper):
                 parameter.max = upper
         parameter.value = float(np.clip(parameter.value, parameter.min, parameter.max))
         if parameter.name in fixed_param_names:
             parameter.fixed = True
-    if line_fields:
-        # The run's own fit of this model has placed its terms already.
+    if placed:
+        # The seeding fit of this model has placed its terms already.
         fitted = [
             field_gauss_to_frequency_mhz(seeded_values[name])
-            for name in line_fields
-            if name in seeded_values
+            if name in line_fields
+            else seeded_values[name]
+            for name in line_names(template.model)
+            if name in placed and name in seeded_values
         ]
-        chosen = () if seeded_values_override_current else current_values.keys()
         assign_lines(
-            [parameters[name] for name in line_fields if not parameters[name].fixed],
+            template.model,
+            parameters,
+            placed,
             [*fitted, *lines_mhz],
             chosen=chosen,
-            occupied_mhz=[
-                frequency
-                for parameter, frequency in precession_lines(template.model, parameters)
-                if parameter.fixed or parameter.name not in line_fields
-            ],
             resolution_mhz=1.0 / float(np.ptp(dataset.time)),
         )
     return parameters

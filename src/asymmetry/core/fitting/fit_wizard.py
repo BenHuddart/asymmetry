@@ -8,7 +8,7 @@ import os
 import re
 import time
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Executor, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from dataclasses import dataclass, replace
@@ -24,6 +24,7 @@ from asymmetry.core.fitting.applied_field import (
     applied_field_names,
     assign_lines,
     free_longitudinal_field_seed,
+    line_names,
     pinned_longitudinal_field,
     precession_field_names,
     precession_lines,
@@ -4671,7 +4672,13 @@ def _initial_parameters_for_template(
     fingerprint: SpectrumFingerprint,
     template: CandidateTemplate,
     seed_context: TemplateSeedContext | None = None,
+    open_lines: Collection[str] = (),
 ) -> ParameterSet:
+    """``template``'s starting values on ``dataset``.
+
+    ``open_lines`` are line parameters the caller places itself: they may start
+    anywhere resolvable, not only near the strongest line.
+    """
     t = np.asarray(dataset.time, dtype=float)
     y = np.asarray(dataset.asymmetry, dtype=float)
     duration = max(float(t[-1] - t[0]), _EPS) if t.size > 1 else 1.0
@@ -5115,10 +5122,18 @@ def _initial_parameters_for_template(
     # A precession field is a line position in gauss, bounded like a frequency.
     line_fields = precession_field_names(template.model)
     overrides |= dict.fromkeys(line_fields, frequency_mhz_to_field_gauss(frequency_guess))
-    resolvable = tuple(
-        frequency_mhz_to_field_gauss(limit) for limit in (1.0 / spectral_duration, 0.98 * nyquist)
+    resolvable = (1.0 / spectral_duration, 0.98 * nyquist)
+    bounds_overrides |= dict.fromkeys(
+        line_fields, tuple(frequency_mhz_to_field_gauss(limit) for limit in resolvable)
     )
-    bounds_overrides |= dict.fromkeys(line_fields, resolvable)
+    # The wizards' own multiplets place their terms above. The user's model can
+    # carry several too, which must not all sit in one box around one line.
+    placed_here = set(line_fields)
+    if template.is_current_model_baseline and len(line_names(template.model)) > 1:
+        placed_here |= set(line_names(template.model))
+    bounds_overrides |= dict.fromkeys(
+        (placed_here | set(open_lines)) - set(line_fields), resolvable
+    )
     if "B_L" in model_bases:
         recorded_b_l = recorded_longitudinal_field(field_gauss, geometry)
         if recorded_b_l is not None:
@@ -5183,13 +5198,10 @@ def _initial_parameters_for_template(
             )
         )
     assign_lines(
-        [parameters[name] for name in line_fields],
+        template.model,
+        parameters,
+        placed_here,
         [peak.frequency_mhz for peak in seed_peaks],
-        occupied_mhz=[
-            parameter.value
-            for parameter in parameters
-            if split_parameter_name(parameter.name)[0] == "frequency"
-        ],
         resolution_mhz=1.0 / spectral_duration,
     )
     return parameters

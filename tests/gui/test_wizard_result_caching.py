@@ -564,22 +564,27 @@ def test_single_wizard_reopens_full_record_cache_while_fit_view_is_cropped(
     ]
 
 
-def test_global_wizard_is_given_only_precession_fields_the_user_entered(
+@pytest.mark.parametrize(
+    ("component", "name"), [("OscillatoryField", "field"), ("Oscillatory", "frequency")]
+)
+def test_global_wizard_is_given_only_lines_the_user_entered(
     qapp: QApplication,
     dataset: MuonDataset,
     monkeypatch: pytest.MonkeyPatch,
+    component: str,
+    name: str,
 ) -> None:
-    """The form's own 100 G would pick whichever line lies nearest it."""
+    """The form's own 100 G or 1 MHz would pick whichever line lies nearest it."""
     monkeypatch.setattr(global_tab_module, "GlobalFitWizardWindow", _FakeGlobalWizard)
     tab = GlobalFitTab()
     tab.set_datasets(_two_dataset_batch(dataset))
-    tab._set_composite_model(CompositeModel.from_expression("OscillatoryField + Constant"))
-    rows = {name: row for row, name in _iter_named_parameter_rows(tab._param_table)}
+    tab._set_composite_model(CompositeModel.from_expression(f"{component} + Constant"))
+    rows = {row_name: row for row, row_name in _iter_named_parameter_rows(tab._param_table)}
 
     tab._open_fit_wizard()
-    assert "field" not in tab._fit_wizard_window.current_values
+    assert name not in tab._fit_wizard_window.current_values
     assert "phase" in tab._fit_wizard_window.current_values
 
-    tab._param_table.item(rows["field"], 1).setText("285")
+    tab._param_table.item(rows[name], 1).setText("3.85")
     tab._open_fit_wizard()
-    assert tab._fit_wizard_window.current_values["field"] == 285.0
+    assert tab._fit_wizard_window.current_values[name] == 3.85
