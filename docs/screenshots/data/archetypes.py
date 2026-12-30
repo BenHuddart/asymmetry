@@ -784,9 +784,7 @@ def make_alc_field_scan(seed: int = 111) -> list[MuonDataset]:
     return datasets
 
 
-def make_silicon_photomusr_periods(
-    seed: int = 129, good_frames: float = 28108.0
-) -> list[MuonDataset]:
+def make_silicon_photomusr_run(seed: int = 129, good_frames: float = 28108.0) -> MuonDataset:
     """Two-period photo-μSR silicon run: red (light-ON) and green (light-OFF).
 
     Models the archetypal photo-μSR measurement on silicon, where the sample is
@@ -800,16 +798,14 @@ def make_silicon_photomusr_periods(
 
     Built through the real two-period synthesis + period-selection pipeline
     (:func:`asymmetry.core.simulate.simulate_two_period_run` reduced with
-    :func:`~asymmetry.core.simulate.reduce_run_to_dataset`, then split with
-    :func:`asymmetry.core.io.periods.select_period`), so the returned per-period
-    datasets carry exactly the provenance a loaded HIFI period-mode file would:
+    :func:`~asymmetry.core.simulate.reduce_run_to_dataset`), so the periods
+    selected from it carry exactly the provenance a loaded HIFI period-mode file would:
     ``metadata['period_number']`` (1 = red, 2 = green) and their own per-period
     ``good_frames`` in ``run.grouping`` (≈ 28,108 frames each, matching the
     :doc:`/workflows/photomusr_silicon_periods` walkthrough). Period 1 (red,
     light-ON) carries the faster, photo-carrier-enhanced relaxation; period 2
     (green, light-OFF) is the slower dark baseline.
     """
-    from asymmetry.core.io.periods import select_period
     from asymmetry.core.simulate import (
         PeriodSpec,
         build_builtin_template,
@@ -838,8 +834,8 @@ def make_silicon_photomusr_periods(
         run_number=103277,
         title="Photo-µSR Si 291K",
     )
-    combined = reduce_run_to_dataset(run)
-    return [select_period(combined, "red"), select_period(combined, "green")]
+    run.metadata["run_label"] = "103277"
+    return reduce_run_to_dataset(run)
 
 
 # ---------------------------------------------------------------------------

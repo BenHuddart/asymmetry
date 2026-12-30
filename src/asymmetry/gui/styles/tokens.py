@@ -182,6 +182,32 @@ PERIOD_GREEN = "#008000"
 PERIOD_DIFF = "#0000c0"  # GREEN_MINUS_RED
 PERIOD_SUM = "#800080"  # GREEN_PLUS_RED
 
+# Overlaid runs. Adjacent colours stay apart under the common colour-vision
+# deficiencies, and none reads as the period red or green.
+TRACE_RUNS = (
+    "#0072b2",
+    "#f0772d",
+    "#880a5d",
+    "#7ca99f",
+    "#242303",
+    "#c96ffb",
+    "#7b5e1c",
+    "#2b0ba4",
+)
+# Dark-to-light stops for overlays of more runs than TRACE_RUNS can name.
+TRACE_RUN_RAMP = (
+    "#1b068d",
+    "#4903a0",
+    "#6f00a8",
+    "#9110a3",
+    "#ae2892",
+    "#c5407e",
+    "#d8576b",
+    "#e76f5a",
+    "#f48849",
+    "#fca537",
+)
+
 # ── Matplotlib plot chrome — used by styles/plots.py ──────────────────────────
 PLOT_AXIS = "#3a3c40"
 PLOT_TICK_MARK = "#8a8d92"

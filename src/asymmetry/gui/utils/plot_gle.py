@@ -147,7 +147,8 @@ class PlotGleSnapshot(PlotExportData):
             if raw_token[:1].isdigit():
                 raw_token = f"run_{raw_token}"
             token = dedup_export_token(raw_token, used_tokens)
-            data_color = colors[i % len(colors)] if is_multi else "black"
+            style = payload["style"]
+            data_color = style.color if is_multi else "black"
             suppress_subplot_labels = axis_key in {"P_x", "P_y", "P_z"} and not show_legend
             data_label = None if suppress_subplot_labels else safe_label
 
@@ -175,7 +176,7 @@ class PlotGleSnapshot(PlotExportData):
                     ax.plot(
                         x_plot,
                         y_data,
-                        "-",
+                        style.line,
                         color=data_color,
                         linewidth=1.2,
                         label=data_label,
@@ -208,13 +209,13 @@ class PlotGleSnapshot(PlotExportData):
                             y_data,
                             yerr=y_err,
                             linestyle="none",
-                            marker="o",
                             color=data_color,
                             markersize=4,
                             capsize=2,
                             label=data_label,
                             offset=gle_offset,
                             data_name=token,
+                            **style.gle_points(),
                         )
 
             fits = payload["fits"]
@@ -243,6 +244,7 @@ class PlotGleSnapshot(PlotExportData):
                 ax.plot(
                     fit.get("x_display", fit["t"]),
                     fit["y"],
+                    style.line,
                     color=fit_color,
                     linewidth=2.0 if self.connect_points else 1.6,
                     zorder=2,
@@ -286,11 +288,12 @@ class PlotGleSnapshot(PlotExportData):
 
     def _plot_connected_time_data(self, ax, payload, token, color, label, offset, used_tokens):
         """Keep source tables separate from gapped, confidence-coloured display paths."""
+        points = payload["style"].gle_points()
         data = payload["data"]
         time, values = np.asarray(data["t"]), np.asarray(data["y"])
         error = np.zeros_like(values) if data["err"] is None else np.asarray(data["err"])
         low = np.asarray(payload.get("connector_low_mask", np.zeros_like(values, dtype=bool)))
-        for mask, colour in [(~low, color), (low, "gray")]:
+        for mask, colour, name in [(~low, color, token), (low, "gray", f"{token}_low")]:
             geometry = ConnectorGeometry(time, values, error, mask)
             vertices = geometry.vertices(self.x_limits, None)
             if not vertices.size:
@@ -303,12 +306,12 @@ class PlotGleSnapshot(PlotExportData):
                 "--",
                 color=colour,
                 linewidth=0.65,
-                marker="o",
                 markersize=4,
                 label=label,
                 offset=offset,
                 zorder=1.6,
-                data_name=dedup_export_token(f"{token}_guide_{colour}", used_tokens),
+                data_name=dedup_export_token(f"{name}_guide", used_tokens),
+                **points,
             )
             label = None
             indices = geometry.indices
@@ -317,14 +320,14 @@ class PlotGleSnapshot(PlotExportData):
                 values[indices],
                 yerr=error[indices],
                 linestyle="none",
-                marker="o",
                 color=colour,
                 markersize=4,
                 capsize=2,
                 label=None,
                 offset=offset,
                 zorder=3,
-                data_name=dedup_export_token(f"{token}_points_{colour}", used_tokens),
+                data_name=dedup_export_token(f"{name}_points", used_tokens),
+                **points,
             )
 
     @staticmethod

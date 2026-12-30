@@ -241,7 +241,9 @@ class RowHighlightDelegate(QStyledItemDelegate):
         key = index.data(Qt.ItemDataRole.UserRole)
         if index.column() == 0 and not (isinstance(key, str) and key.startswith(self._SENTINEL)):
             fm = opt.fontMetrics
-            hint.setWidth(hint.width() + fm.height() + self._decoration_width(index, fm))
+            # Qt's hint omits the item padding that the style sheet adds when it paints.
+            padding = 2 * fm.horizontalAdvance(" ")
+            hint.setWidth(hint.width() + fm.height() + self._decoration_width(index, fm) + padding)
         if self._cell_second_line(index):
             _, title_fm, comment_fm = self._line_metrics(opt.font)
             hint.setHeight(title_fm.height() + comment_fm.height() + 2 * self.TWO_LINE_PAD)

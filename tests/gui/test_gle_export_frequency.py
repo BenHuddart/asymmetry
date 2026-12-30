@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from asymmetry.core.data.dataset import MuonDataset  # noqa: E402
 from asymmetry.gui.panels.plot_panel import PlotPanel  # noqa: E402
+from asymmetry.gui.utils.overlay_styles import TraceStyle  # noqa: E402
 
 
 def _spectrum(
@@ -324,6 +325,7 @@ def test_independent_frequency_bands_preserve_overlap_alpha(tmp_path, errors):
         {
             "domain": "frequency",
             "label": str(index),
+            "style": TraceStyle("#0072b2"),
             "fits": [],
             "data": {"t": [1.0, 2.0], "y": [0.2, 0.3], "err": [error, error]},
         }

@@ -685,7 +685,8 @@ additional **RG Mode** control in the Grouping window: red, green,
 green-minus-red, or green-plus-red. This row is hidden for every other run —
 it only appears once the currently selected run actually carries two
 period histograms — so it never clutters the window for ordinary
-single-period data.
+single-period data. It is also hidden for a run's
+:ref:`Red and Green rows <period-rows>`, which are each held to one period.
 
 Time-zero (t0) modes
 --------------------

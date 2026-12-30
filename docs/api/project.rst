@@ -67,7 +67,10 @@ Canonical file contents
 -----------------------
 
 A UTF-8 JSON object contains ``schema_version`` and a ``datasets`` array. Dataset
-rows have integer ``run_number`` identities and string source locators. Optional
+rows have integer ``run_number`` identities and string source locators. A row held
+to one period of a two-period run adds ``period``, with the ``source_run_number``,
+the ``period_number`` (1 for red, 2 for green) and any ``mapping`` of acquired
+periods that produced the two sets. Optional
 ``combined_datasets`` rows name their integer identity and ordered declared
 sources. Project-level ``grouping_profiles`` retain grouping and calibration policy
 owners; runs name a profile or retain released per-run overrides.

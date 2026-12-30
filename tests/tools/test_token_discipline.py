@@ -141,16 +141,16 @@ def test_dock_min_widths_derive_from_font_metrics(qapp) -> None:
 # ── Plot-trace palette centralisation (P2-6) ─────────────────────────────────
 
 
-def test_period_overlay_palette_is_token_derived() -> None:
+def test_run_colours_stay_distinct_and_never_read_as_a_period() -> None:
     from asymmetry.gui.styles import tokens
-    from asymmetry.gui.styles.plots import period_overlay_palette
+    from asymmetry.gui.styles.plots import run_colors
 
-    red = period_overlay_palette(tokens.PERIOD_RED)
-    assert tokens.PERIOD_RED not in red, "overlay must exclude its own base hue"
-    assert all(c in vars(tokens).values() for c in red), "overlay colours must be tokens"
-    # Unknown base falls back to the full Okabe-Ito cycle.
-    fallback = period_overlay_palette("#123456")
-    assert tokens.TRACE_BLUE in fallback
+    assert run_colors(8) == list(tokens.TRACE_RUNS)
+    ramp = run_colors(30)
+    assert (ramp[0], ramp[-1]) == (tokens.TRACE_RUN_RAMP[0], tokens.TRACE_RUN_RAMP[-1])
+    for colors in (run_colors(8), run_colors(9), ramp):
+        assert len(set(colors)) == len(colors)
+        assert not {tokens.PERIOD_RED, tokens.PERIOD_GREEN} & set(colors)
 
 
 @pytest.mark.gui

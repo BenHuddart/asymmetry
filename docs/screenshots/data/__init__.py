@@ -16,7 +16,7 @@ from .archetypes import (  # noqa: F401
     make_mgb2_sigma_t,
     make_pbf2_fmuf,
     make_rf_nutation_vector,
-    make_silicon_photomusr_periods,
+    make_silicon_photomusr_run,
     make_two_phase_zf_tscan,
     make_ybco_knight_grouped,
     make_ybco_vortex_lattice,

@@ -1981,7 +1981,9 @@ class DataBrowserPanel(QWidget):
             minimums = {0: 56, 1: 145, 2: 48, 3: 48}
             # Two indentation levels, six digits and a copy marker fit beside the pointer.
             run_max = max(150, metrics.field_width_for(16, self._table))
-            run_max += self._table.fontMetrics().height()
+            # Beside the pointer, period rows need the chevron column and the chip.
+            glyphs = 3 if self._period_rows.expanded else 1
+            run_max += glyphs * self._table.fontMetrics().height()
             maximums = {0: run_max, 1: 320, 2: 76, 3: 76}
             for col, min_width in minimums.items():
                 size = header.sectionSize(col)

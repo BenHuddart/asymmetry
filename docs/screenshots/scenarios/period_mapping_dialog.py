@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QWidget
 
-from ..data import make_silicon_photomusr_periods
+from ..data import make_silicon_photomusr_run
 from ._base import Scenario, register
 
 
@@ -38,7 +38,8 @@ class PeriodMappingDialogScenario(Scenario):
         from asymmetry.core.io import load, select_period
         from asymmetry.gui.windows.period_mapping_dialog import PeriodMappingDialog
 
-        sources = make_silicon_photomusr_periods()
+        silicon = make_silicon_photomusr_run()
+        sources = [select_period(silicon, number) for number in (1, 2)]
         runs = [source.run for source in sources]
         histograms = [histogram for run in runs for histogram in run.histograms]
         anchor = histograms[0]

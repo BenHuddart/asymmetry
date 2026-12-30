@@ -204,3 +204,14 @@ def test_loading_order_ignores_period_numbers():
     panel.select_periods([101], (1, 2))
     panel.add_dataset(two_period_run(102))
     assert panel.sort_by_run_number_if_unordered() is False
+
+
+@pytest.mark.styled
+def test_period_rows_show_their_whole_run_label():
+    panel = _panel(103287)
+    panel.select_periods([103287], (1,))
+    table = panel._table
+    fm = table.fontMetrics()
+    label = table.item(2, 0).text()
+    # Pointer, chevron and chip precede the label; the style sheet pads it on both sides.
+    assert table.columnWidth(0) >= fm.horizontalAdvance(label) + 3 * fm.height() + 8
