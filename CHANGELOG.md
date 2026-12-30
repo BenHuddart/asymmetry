@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Prevent a possible desktop crash when a finished background task held the last reference to its window.
 - Prevent a possible desktop crash during background fits by releasing discarded interface objects only on the main thread.
 - Open the desktop application over ten seconds sooner on the first macOS launch by listing plot fonts directly.
 - Open the desktop application sooner from Python installations by skipping PySide's source checks.

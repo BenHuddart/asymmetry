@@ -300,6 +300,14 @@ class _TaskRelay(QObject):
         if self._on_progress is not None:
             self._on_progress(current, total, message)
 
+    @Slot()
+    def retire(self) -> None:
+        """Schedule deletion once the thread has finished."""
+        # Freeing a callback can destroy its window and that window's runner,
+        # which must not still own the relay being deleted.
+        self.setParent(None)
+        self.deleteLater()
+
 
 class TaskRunner(QObject):
     """Owns background tasks for one window; create it parented to the window.
@@ -368,7 +376,7 @@ class TaskRunner(QObject):
         for terminal in (worker.finished, worker.error, worker.cancelled):
             terminal.connect(thread.quit, Qt.ConnectionType.QueuedConnection)
         # GUI-thread bookkeeping owns worker deletion after computation ends.
-        thread.finished.connect(relay.deleteLater, Qt.ConnectionType.QueuedConnection)
+        thread.finished.connect(relay.retire, Qt.ConnectionType.QueuedConnection)
         thread.finished.connect(self._on_thread_finished, Qt.ConnectionType.QueuedConnection)
 
         self._live.append((thread, worker))
