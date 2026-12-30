@@ -283,17 +283,19 @@ def record_parameter_count_by_role(assessment: dict) -> None:
     screening row has always been counted from its fits and stores none. An
     archived row restored by ``pending_record`` may predate the count whatever
     the payload's version, so the missing key is what identifies a legacy row.
+    A row whose component is missing stores none: its archive is counted when the
+    component is back.
     """
     if "fit_results_by_run" not in assessment or "parameter_count" in assessment:
         return
     assessment["parameter_count"] = None
-    if assessment.get("prescreen_only", False):
+    model = CompositeModel.from_dict(assessment["template"]["model"], allow_missing=True)
+    if assessment.get("prescreen_only", False) or model.missing_component_names:
         return
     shared = assessment.get("global_param_names", [])
     exempt_runs = (assessment.get("rung") or {}).get("exempt_runs", [])
     exempted = 0
     if exempt_runs:
-        model = CompositeModel.from_dict(assessment["template"]["model"], allow_missing=True)
         kinds = model.parameter_kinds()
         exempted = sum(kinds[name] is ParameterKind.AMPLITUDE for name in shared)
     assessment["parameter_count"] = (

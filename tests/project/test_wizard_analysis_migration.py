@@ -123,6 +123,27 @@ def test_recommendation_missing_model_resolves_after_real_codec_round_trip(globa
     assert result.computation_revision is None
 
 
+def test_a_rung_with_a_missing_component_loads_and_is_counted_once_it_is_back(monkeypatch):
+    """The placeholder cannot say which shared parameters its exempt runs keep."""
+    payload = wizard_payload(True, missing=True)
+    row = payload["assessments"][0]
+    row["template"]["model"] |= {
+        "operators": ["+"],
+        "open_parentheses": [0, 0],
+        "close_parentheses": [0, 0],
+    }
+    row["fit_results_by_run"]["8"] = deepcopy(row["fit_results_by_run"]["7"])
+    row["rung"] = {"exempt_runs": [7]}
+    pending = migrate_wizard_payload(payload)
+    assert pending["assessments"][0]["parameter_count"] is None
+
+    monkeypatch.setitem(COMPONENTS, "AbsentScale", COMPONENTS["Gaussian"])
+    restored = migrate_wizard_payload(pending)["assessments"][0]
+    # Two shared amplitudes, each kept by the exempt run too, and two local names on two runs.
+    assert restored["global_param_names"] == ["A_1", "A_2"]
+    assert restored["parameter_count"] == 2 + 2 + 2 * 2
+
+
 def test_deserialize_global_candidate_assessment_migrates_legacy_fraction_params() -> None:
     """Global values, errors and role names share the stored template context."""
     model = CompositeModel.from_expression("( Exponential + Gaussian + Constant ){frac}")

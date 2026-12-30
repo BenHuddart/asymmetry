@@ -26,6 +26,7 @@ from asymmetry.core.fitting.global_fit_wizard import (
     GlobalCandidateAssessment,
     GlobalFitWizardRecommendation,
 )
+from asymmetry.core.fitting.global_search.form_roles import form_roles
 from asymmetry.core.fitting.global_search.partition import (
     PartitionPath,
     PartitionSolution,
@@ -81,7 +82,7 @@ def _assert_form_reproduces(tab: GlobalFitTab, rung: GlobalCandidateAssessment) 
     parsed = tab._parse_parameter_configuration()
     first_run = int(tab.batch_datasets()[0].run_number)
     assert tab._composite_model.to_dict() == rung.template.model.to_dict()
-    assert parsed["types"] == rung.applied_roles
+    assert parsed["types"] == form_roles(rung, tab.batch_datasets())
     assert parsed["values"] == pytest.approx(
         {
             parameter.name: parameter.value
@@ -109,12 +110,12 @@ def test_exempt_runs_are_left_out_of_the_coupled_series(qapp, hopping) -> None:
     ]
     assert unticked == list(_EXEMPT)
     assert sorted(emitted["results"]) == list(_COUPLED)
-    assert set(_table_roles(tab).values()) <= {"Global", "Local", "Fixed"}
+    assert set(_table_roles(tab).values()) <= {"Global", "Local", "Fixed", "File"}
     assert _table_roles(tab) == {
         "A_1": "Global",
         "Delta": "Global",
         "nu": "Local",
-        "B_L": "Fixed",
+        "B_L": "File",
         "A_bg": "Global",
     }
     _assert_form_reproduces(tab, rung)
@@ -227,9 +228,13 @@ def test_the_recorded_series_excludes_the_exempt_runs_and_its_group_keeps_them(m
     assert recorded.excluded_run_numbers == list(_EXEMPT)
     assert sorted(group.member_run_numbers) == list(_RUNS)
     assert mw._fit_panel.bound_group_id() == group.group_id
+    # A series records a File parameter as local: its value belongs to each run.
     assert recorded.param_roles == {
-        name: role.lower()
-        for name, role in recommendation.recommended_assessment.applied_roles.items()
+        "A_1": "global",
+        "Delta": "global",
+        "nu": "local",
+        "B_L": "local",
+        "A_bg": "global",
     }
     assert [int(dataset.run_number) for dataset in mw._fit_panel.batch_datasets()] == list(_COUPLED)
 

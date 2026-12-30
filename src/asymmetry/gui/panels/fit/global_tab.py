@@ -56,6 +56,7 @@ from asymmetry.core.fitting.global_fit_wizard import (
     GlobalCandidateAssessment,
     GlobalFitWizardRecommendation,
 )
+from asymmetry.core.fitting.global_search.form_roles import form_roles
 from asymmetry.core.fitting.global_search.trend_objective import left_out_note
 from asymmetry.core.fitting.grouped_time_domain import (
     GROUP_NUISANCE_PARAMS,
@@ -4523,7 +4524,7 @@ class GlobalFitTab(FitTabBase):
         )
 
         self._set_composite_model(assessment.template.model)
-        role_by_name = assessment.applied_roles
+        role_by_name = form_roles(assessment, self._datasets)
 
         representative_run = self._datasets[0].run_number if self._datasets else None
         representative_result = (

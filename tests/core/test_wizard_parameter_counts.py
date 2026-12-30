@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 
@@ -16,6 +17,7 @@ from asymmetry.core.fitting.global_fit_wizard import (
     rerank_global_fit_wizard_recommendation,
     serialize_global_fit_wizard_recommendation,
 )
+from asymmetry.core.fitting.global_search.form_roles import file_role_warnings, form_roles
 from asymmetry.core.fitting.global_search.trend_objective import SelectionObjective
 from asymmetry.core.fitting.information_criteria import SelectionMetric
 from tests.core.test_wizard_fixed_parameters import lf_scan
@@ -72,14 +74,38 @@ def test_a_recorded_field_is_not_searched_as_a_role(lf_recommendation) -> None:
 
 def test_a_field_held_at_each_runs_value_is_applied_from_the_file(lf_recommendation) -> None:
     row = lf_recommendation.recommended_assessment
+    datasets = lf_scan(FIELDS_G)
     assert row.fixed_param_names == ("B_L",)
-    assert row.applied_roles == {
+    assert file_role_warnings(row, datasets) == []
+    assert form_roles(row, datasets) == {
         "A_1": "Global",
         "Delta": "Global",
         "nu": "Local",
         "B_L": "File",
         "A_bg": "Global",
     }
+
+
+def test_a_scan_at_one_recorded_field_is_applied_from_the_file(lf_recommendation) -> None:
+    """Fixed would hold a run added later at this scan's field instead of its own."""
+    row = lf_recommendation.recommended_assessment
+    one_run = replace(row, fit_results_by_run={3: row.fit_results_by_run[3]})
+    held_g = FIELDS_G[2]
+    for recorded_g, role in ((held_g, "File"), (-held_g, "File"), (held_g + 10.0, "Fixed")):
+        dataset = lf_scan(FIELDS_G)[2]
+        dataset.metadata["field"] = recorded_g
+        assert form_roles(one_run, [dataset])["B_L"] == role
+
+
+def test_applying_warns_when_a_runs_file_disagrees_with_the_fitted_field(
+    lf_recommendation,
+) -> None:
+    datasets = lf_scan(FIELDS_G)
+    datasets[0].metadata["field"] = 12.0
+    assert file_role_warnings(lf_recommendation.recommended_assessment, datasets) == [
+        "Run 1: this fit held B_L at 5 G, but File uses the recorded 12 G. "
+        "A new fit in the global fit tab will differ."
+    ]
 
 
 def test_a_field_fitted_on_some_runs_costs_only_those_runs() -> None:

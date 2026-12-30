@@ -187,11 +187,9 @@ or **Local** to use the recorded fields. No optimised candidate changes a
 parameter that is held fixed. The per-run screening fits do not use the types set
 in the fit tab, so a parameter you fixed there may still vary in them.
 
-A parameter held on every run has no Global or Local role to choose. Optimised
-candidates list it as **Fixed**, or as **File** when its value differs from run to
-run, and it does not count as a fitted parameter. If only some runs hold it,
-it keeps a role and counts for the runs that fit it (see
-:ref:`global-fit-wizard-metrics`).
+A parameter held on every run has no Global or Local role to choose and does not
+count as a fitted parameter. If only some runs hold it, it keeps a role and counts
+for the runs that fit it (see :ref:`global-fit-wizard-metrics`).
 
 Changing the picker, including the direction, after screening has run marks the
 results stale. An amber banner reads "Scope changed since the last analysis, so
@@ -513,6 +511,9 @@ will set them, with **File** for a field held at each run's recorded value), the
 start there on every run."), any series warnings, and a collapsed **Why these
 roles?** section — the cost, the trend qualities, and the findings of a ladder
 rung, or the role search's rationale for each parameter of a role split.
+The warnings name any run whose file records a different field from the one the
+fit held, such as a run labelled zero field that still records a setpoint; a new
+fit from the tab would use the recorded field there.
 **Apply to the global fit tab** then updates the tab's composite function,
 parameter values, bounds, and roles directly, reusing the
 already-computed fit bundle so the plots and parameter views refresh

@@ -392,6 +392,17 @@ def _series_dof(rungs, key: str) -> int:
     return local + all_columns - rung.parameter_count
 
 
+def test_a_saved_parameter_count_leaves_the_rungs_chi_squared_alone(hopping) -> None:
+    """A count recorded under another rule ranks the rung; it does not change its ν."""
+    series, recommendation = hopping
+    rung = recommendation.recommended_assessment
+    charged = replace(rung, saved_parameter_count=rung.parameter_count + len(series.datasets))
+    assert charged.aic > rung.aic
+    (before,) = summarise_rungs([rung], series.datasets, recommendation.metric)
+    (after,) = summarise_rungs([charged], series.datasets, recommendation.metric)
+    assert after.chi2r == before.chi2r
+
+
 def test_cost_text_names_the_runs_over_the_tolerance(hopping) -> None:
     _series, recommendation = hopping
     rung = replace(

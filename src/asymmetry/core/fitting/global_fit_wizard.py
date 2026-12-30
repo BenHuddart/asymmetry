@@ -568,6 +568,10 @@ class GlobalCandidateAssessment:
 
     @property
     def criteria(self) -> InformationCriteria | None:
+        # A placeholder for a missing component does not say what its parameters are,
+        # so the columns of a fit that used it cannot be counted.
+        if self.template.model.missing_component_names:
+            return None
         if not self.fit_results_by_run or not all(
             result.success for result in self.fit_results_by_run.values()
         ):
@@ -621,11 +625,10 @@ class GlobalCandidateAssessment:
 
     @property
     def applied_roles(self) -> dict[str, str]:
-        """The role each parameter gets when this candidate is applied.
+        """The Global/Local/Fixed role each parameter gets when this candidate is applied.
 
         The role search's recommendations override the assignment's names; a fixed
-        parameter stays Fixed whatever was recommended. One held at a different
-        value on each run came from the runs' metadata, which is the File role.
+        parameter stays Fixed whatever was recommended.
         """
         roles = {name: "Global" for name in self.global_param_names}
         roles.update({name: "Local" for name in self.local_param_names})
@@ -635,9 +638,7 @@ class GlobalCandidateAssessment:
                 for parameter in self.parameter_recommendations
             }
         )
-        for name in self.fixed_param_names:
-            held = {result.parameters[name].value for result in self.fit_results_by_run.values()}
-            roles[name] = "File" if len(held) > 1 else "Fixed"
+        roles.update({name: "Fixed" for name in self.fixed_param_names})
         return roles
 
 
@@ -4284,7 +4285,11 @@ def _serialize_global_candidate_assessment(
         "series_warnings": list(assessment.series_warnings),
         "sample_count": assessment.sample_count,
         # A screening row's count is the sum over its runs, whichever runs those are.
-        "parameter_count": None if assessment.prescreen_only else assessment.parameter_count,
+        "parameter_count": (
+            None
+            if assessment.prescreen_only or assessment.template.model.missing_component_names
+            else assessment.parameter_count
+        ),
         "fitted_curves_by_run": {
             str(run_number): _serialize_curve_pair(
                 curve, stride=strides.get(run_number, 1), compact=compact
