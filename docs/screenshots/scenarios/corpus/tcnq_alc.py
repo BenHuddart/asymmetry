@@ -187,7 +187,7 @@ class TcnqAlcFitScenario(CorpusScenario):
         _pump_events(120)
         view.baseline_fit_requested.emit()
         pump_until(lambda: window._scan_fits.idle)
-        assert window._alc_baseline is not None
+        assert window._scan.baseline is not None
 
         # Peak: a Lorentzian seeded a little off the resonance (3050 G) so the
         # fit visibly moves onto B_res ≈ 3104 G.

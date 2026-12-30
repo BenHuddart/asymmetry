@@ -142,7 +142,7 @@ def test_internal_solve_heartbeat_cancel_stale_recovery(kind, action, qapp, monk
                 assert not window._dirty
         if action == "project":
             assert not view.fit_history.records
-            assert window._alc_baseline is None
+            assert window._scan.baseline is None
             prepare_scan(window, kind)
         elif action == "rebuild" and kind == "peaks":
             peaks = view.analysis_state()["peaks"]
@@ -350,7 +350,7 @@ def test_actual_inputs_cancel_held_fit(change, tmp_path, qapp, monkeypatch):
         elif change == "derivative":
             view._derivative_check.setChecked(True)
         elif change == "exclude":
-            window._on_alc_point_toggled(window._alc_scan_points[0]["run"])
+            window._scan.toggle_point(window._scan.points[0]["run"])
         elif change == "selection":
             selected = window._data_browser.get_selected_datasets()
             window._data_browser.select_runs([ds.run_number for ds in selected[:-1]])

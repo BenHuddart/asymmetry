@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 from PySide6.QtWidgets import QMessageBox
@@ -17,7 +19,6 @@ from asymmetry.core.project.profiles import profile_fingerprint_for_run, profile
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.core.simulate import degrade_run, reduce_run_to_dataset
-from asymmetry.gui.scan.observations import display_scan
 from asymmetry.gui.utils.overlay_styles import overlay_styles
 from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 from tests.gui.source_replay import sample_method
@@ -383,9 +384,12 @@ def test_a_run_axis_places_both_periods_at_their_run(open_window, tmp_path):
 def test_an_integral_scan_places_both_periods_at_their_run(open_window):
     window = open_window({"42.nxs": lambda: [two_period_run(42)]})
     window._data_browser.select_periods([42], (1, 2))
-    window._alc_scan_points = [
-        window._alc_scan_point(run, 0.1, 0.01, None, coordinates={"recorded_run": 42})
-        for run in (42001, 42002)
-    ]
-    scan = display_scan(window, "run")
-    assert (list(scan.x), scan.run_numbers) == ([42.0, 42.0], [42001, 42002])
+    window._plot_workspace.set_active_view("integral_scan")
+    window._on_scan_requested()
+    saved = FitSeries.from_dict(json.loads(json.dumps(window._scan.series.to_dict())))
+    reopened = open_window()
+    reopened._project_model.add_batch(saved)
+    reopened._scan.restore()
+    for session in (window._scan, reopened._scan):
+        scan = session.display_scan("run")
+        assert (list(scan.x), scan.run_numbers) == ([42.0, 42.0], [42001, 42002])

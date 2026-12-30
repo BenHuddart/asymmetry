@@ -13,7 +13,9 @@ from asymmetry.core.io.periods import build_rf_difference_scan
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.core.transform.integral import _resolve_run, build_field_scan
+from asymmetry.core.utils.coerce import optional_float
 from asymmetry.core.utils.perf import perf_timer
+from asymmetry.gui.scan.session import SCAN_QUANTITY
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
 
 
@@ -109,10 +111,6 @@ class ScanController(QObject):
             job.runner.shutdown()
             job.loop.quit()
 
-    def estimator(self):
-        series = self.window._project_model.batch(self.window._alc_scan_series_id)
-        return series.extra["estimator"] if series is not None else "legacy_unspecified"
-
     def _selected_scan_datasets(self):
         return sorted(self.window._data_browser.get_selected_datasets(), key=lambda d: d.run_number)
 
@@ -194,45 +192,16 @@ class ScanController(QObject):
                 warning=True,
             )
             return
-        window._alc_rf_mode = rf_mode
+        window._scan.rf_mode = rf_mode
 
         # Build-time drops surface in the scan's provenance line (and the log).
-        window._alc_build_excluded = list(scan.excluded)
+        window._scan.build_excluded = list(scan.excluded)
         if scan.excluded:
             dropped = ", ".join(f"{run} ({reason})" for run, reason in scan.excluded)
             window._log_panel.log(f"Integral scan: excluded {len(scan.excluded)} run(s): {dropped}")
-        # Run-keyed exclusions survive rebuilds over the same selection.
-        window._alc_excluded_runs &= {int(run) for run in scan.run_numbers}
-
-        # Native integral values are fractions; display conversion happens later.
         runs_by_number = {int(d.run.run_number): d.run for d in datasets if d.run is not None}
         captured_points = scan.points
-        window._alc_scan_points = [
-            window._alc_scan_point(
-                run_number,
-                value,
-                error,
-                runs_by_number.get(int(run_number)),
-                {
-                    label: record.to_dict()
-                    for label, record in scan.correction_outcomes.get(run_number, {}).items()
-                },
-                scan.observations[index].to_dict() if scan.observations else None,
-                index,
-                captured_points[index].effective_recipe.to_dict()
-                if captured_points[index].effective_recipe is not None
-                else None,
-            )
-            for index, (run_number, value, error) in enumerate(
-                zip(scan.run_numbers, scan.value, scan.error)
-            )
-        ]
-
-        for point in window._alc_scan_points:
-            point["recorded_run"] = recorded_run_number(runs_by_number.get(point["run"]))
-
         # FitSeries stores scan values in percent; native integrals are fractions.
-        quantity = window._SCAN_QUANTITY
         results_by_run = {
             int(run_number): {
                 "success": True,
@@ -244,16 +213,17 @@ class ScanController(QObject):
                 if captured_points[index].effective_recipe is not None
                 else None,
                 "coordinates": {
-                    key: window._alc_scan_points[index][key]
-                    for key in ("field", "temperature", "recorded_run")
-                },
+                    key: optional_float(runs_by_number[run_number].metadata.get(key))
+                    for key in ("field", "temperature")
+                }
+                | {"recorded_run": recorded_run_number(runs_by_number[run_number])},
                 "observation": scan.observations[index].to_dict() if scan.observations else None,
                 "correction_outcomes": {
                     label: record.to_dict()
                     for label, record in scan.correction_outcomes.get(run_number, {}).items()
                 },
-                "parameters": {quantity: float(value) * 100.0},
-                "uncertainties": {quantity: float(error) * 100.0},
+                "parameters": {SCAN_QUANTITY: float(value) * 100.0},
+                "uncertainties": {SCAN_QUANTITY: float(error) * 100.0},
                 "chi_squared": 0.0,
                 "reduced_chi_squared": 0.0,
             }
@@ -263,9 +233,9 @@ class ScanController(QObject):
         }
         scan_kind = "RF scan" if rf_mode else "Integral scan"
         series = FitSeries(
-            f"scan-{window._next_scan_index}",
+            f"scan-{window._scan.next_index}",
             RepresentationType.TIME_FB_ASYMMETRY,
-            label=f"{scan_kind} {window._next_scan_index}",
+            label=f"{scan_kind} {window._scan.next_index}",
             member_run_numbers=list(scan.run_numbers),
             order_key="run",  # built/sorted by run; the view picks the display axis
             canonical_model=None,
@@ -281,24 +251,24 @@ class ScanController(QObject):
             },
             results_by_run=results_by_run,
         )
-        window._next_scan_index += 1
+        window._scan.next_index += 1
         series.sort_members(runs_by_number)
         # One scan series owns the active integration window.
         previous = (
-            window._project_model.remove_batch(window._alc_scan_series_id)
-            if window._alc_scan_series_id
+            window._project_model.remove_batch(window._scan.series_id)
+            if window._scan.series_id
             else None
         )
         window._project_model.add_batch(series)
-        window._alc_scan_series_id = series.batch_id
+        window._scan.load_series(series)
         view = window._alc_scan_view
         derivative = view.derivative_enabled()
         if previous is None or derivative:
             # The peak amplitudes are in percent and the derivative is in percent per x unit.
             view.clear_analysis()
-        window._render_alc_scan()
+        window._scan.redraw()
         window._scan_fits.reset()
-        window._sync_alc_series_extra()
+        window._scan.save_to_series()
         window._mark_dirty()
         window._log_panel.log(f"Built integral scan '{series.label}' ({scan.n_points} points).")
         if previous is not None:

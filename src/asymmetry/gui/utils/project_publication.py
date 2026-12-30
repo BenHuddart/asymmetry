@@ -338,7 +338,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     # Rebuild the ALC scan view (scan points + analysis) from its series.
     # Never let a malformed/foreign ALC `extra` abort the whole project open.
     try:
-        yield from window._restore_alc_scan_phases()
+        yield from window._scan.restore_phases()
     except Exception as exc:  # noqa: BLE001 — restore is best-effort
         window._log_panel.log(f"Could not restore ALC scan: {exc}")
 

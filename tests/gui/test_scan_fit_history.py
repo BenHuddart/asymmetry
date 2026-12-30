@@ -11,6 +11,7 @@ from asymmetry.core import computation
 from asymmetry.core.project import load_project, save_project
 from asymmetry.core.project.json_values import encode_non_finite
 from asymmetry.gui.mainwindow import MainWindow
+from asymmetry.gui.scan.session import SCAN_QUANTITY
 from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
 from tests.gui.test_integral_scan_gui import _ds, _set_regions
 from tests.gui.test_rf_scan_panel_gui import _rf_datasets
@@ -61,7 +62,7 @@ def build_fitted_scan(window, kind, *, source_root=None):
     if kind == "rf":
         window._on_fit_rf()
         wait_for_fit(window)
-        assert window._alc_rf_fitted
+        assert "rf" in window._alc_scan_view.fit_history.active
     else:
         _set_regions(window._alc_scan_view, [(50.123456, 125.0), (275.0, 350.0)])
         window._on_fit_baseline()
@@ -70,8 +71,8 @@ def build_fitted_scan(window, kind, *, source_root=None):
             window._alc_scan_view._add_peak("Gaussian")
             window._on_fit_peaks()
             wait_for_fit(window)
-    window._sync_alc_series_extra()
-    return window._project_model.batch(window._alc_scan_series_id)
+    window._scan.save_to_series()
+    return window._project_model.batch(window._scan.series_id)
 
 
 def forbid_optimizers(monkeypatch):
@@ -176,7 +177,7 @@ def test_legacy_settings_require_explicit_fit(kind, tmp_path, qapp, monkeypatch)
             assert kind in view.fit_history.missing
             assert "no captured numerical result" in view._fit_history_status.text()
             assert view._fit_curve is None
-            assert restored._alc_baseline is None
+            assert restored._scan.baseline is None
             for key in ("peaks", "regions", "rf_nu", "rf_a_mu", "rf_a_p"):
                 assert view.analysis_state()[key] == retained[key]
             if reopening == 0:
@@ -258,7 +259,7 @@ def test_settings_detach_history(edit, qapp, monkeypatch):
     elif option == "derivative":
         view._derivative_check.setChecked(True)
     elif option == "exclude":
-        window._on_alc_point_toggled(window._alc_scan_points[0]["run"])
+        window._scan.toggle_point(window._scan.points[0]["run"])
     elif option == "region":
         view._regions_table.setItem(0, 0, QTableWidgetItem("60"))
     elif option == "model":
@@ -375,7 +376,7 @@ def test_changed_captured_points_do_not_apply_saved_fit(kind, tmp_path, qapp, mo
     state = window.collect_project_state()
     batch = state["batches"][0]
     first = next(iter(batch["results_by_run"].values()))
-    first["parameters"][window._SCAN_QUANTITY] += 1.0
+    first["parameters"][SCAN_QUANTITY] += 1.0
     history = deepcopy(batch["extra"]["fit_history"])
     project = tmp_path / "changed-points.asymp"
     save_project(state, project)
@@ -422,7 +423,7 @@ def test_malformed_fit_rejected_before_application(target, tmp_path, qapp, monke
         record["covariance"][1].pop()
     with pytest.raises(ProjectValidationError, match="extra.fit_history"):
         prepare_project(state)
-    series = window._project_model.batch(window._alc_scan_series_id)
+    series = window._project_model.batch(window._scan.series_id)
     curve = window._alc_scan_view._fit_curve
     path = tmp_path / "malformed.asymp"
     save_project(state, path)
@@ -432,7 +433,7 @@ def test_malformed_fit_rejected_before_application(target, tmp_path, qapp, monke
     window._open_project_file(str(path))
     assert errors
     assert window._dirty
-    assert window._project_model.batch(window._alc_scan_series_id) is series
+    assert window._project_model.batch(window._scan.series_id) is series
     assert window._alc_scan_view._fit_curve is curve
     window._clear_dirty()
     window.close()
@@ -441,10 +442,10 @@ def test_malformed_fit_rejected_before_application(target, tmp_path, qapp, monke
 def test_new_project_discards_baseline_dependency(qapp, monkeypatch):
     window = MainWindow()
     build_fitted_scan(window, "peaks")
-    assert window._alc_baseline is not None
+    assert window._scan.baseline is not None
     window._on_new_project()
-    assert window._alc_baseline is None
-    assert window._alc_scan_series_id is None
+    assert window._scan.baseline is None
+    assert window._scan.series_id is None
     assert not window._alc_scan_view.fit_history.records
     window._alc_scan_view._add_peak("Gaussian")
     forbid_optimizers(monkeypatch)
