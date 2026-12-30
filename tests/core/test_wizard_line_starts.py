@@ -9,6 +9,7 @@ import pytest
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting import global_fit_wizard as wizard
+from asymmetry.core.fitting.component_tags import PhysicsClass
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.engine import FitEngine
 from asymmetry.core.fitting.fit_wizard import (
@@ -19,9 +20,12 @@ from asymmetry.core.fitting.fit_wizard import (
     fingerprint_spectrum,
 )
 from asymmetry.core.fitting.series_start_values import initial_parameter_sets_for_candidate
+from asymmetry.core.fitting.wizard_scope import WizardScope
 
 ONE_LINE = CompositeModel.from_expression("Oscillatory + Constant")
 TWO_LINES = CompositeModel.from_expression("Oscillatory + Oscillatory + Constant")
+#: The wizard always fits the current model; the other families only cost time here.
+SCOPE = WizardScope(physics=frozenset({PhysicsClass.GENERIC_RELAXATION}))
 ONE_LINE_MHZ = {1: 3.9, 2: 3.8, 3: 3.7}
 
 
@@ -90,7 +94,9 @@ def test_fit_wizard_separates_two_lines(expression) -> None:
         A_1=12.0, frequency_1=3.9, phase_1=0.0,
         A_2=8.0, frequency_2=2.4, phase_2=0.0, A_bg=2.0,
     )  # fmt: skip
-    recommendation = build_fit_wizard_recommendation(dataset, current_model=model, max_workers=1)
+    recommendation = build_fit_wizard_recommendation(
+        dataset, current_model=model, scope=SCOPE, max_workers=1
+    )
     (row,) = [row for row in recommendation.assessments if row.template.is_current_model_baseline]
     assert sorted(_frequencies(row.fit_result)) == pytest.approx([2.4, 3.9], abs=0.01)
     assert row.fit_result.reduced_chi_squared == pytest.approx(1.0, abs=0.2)
