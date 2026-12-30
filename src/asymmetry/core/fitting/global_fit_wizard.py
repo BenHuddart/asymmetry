@@ -86,6 +86,13 @@ from asymmetry.core.fitting.global_search.homogeneity import (
     classify_parameter_homogeneity,
     wald_subset_delta_chi2,
 )
+from asymmetry.core.fitting.global_search.parameter_count import (
+    FittedColumns,
+    fewest_columns,
+    fitted_columns,
+    free_names_by_run,
+    names_held_on_every_run,
+)
 from asymmetry.core.fitting.global_search.partition import (
     PartitionConfig,
     PartitionPath,
@@ -505,6 +512,9 @@ class GlobalCandidateAssessment:
     assessment_key: str | None = None
     #: Set on a rung of a sharing ladder; ``None`` on a role-search node and a screening row.
     rung: CandidateRung | None = None
+    #: The *k* a saved coupled candidate was ranked with; ``None`` until it is saved.
+    #: Its ranking keeps that meaning even if the counting rule differs from today's.
+    saved_parameter_count: int | None = None
 
     analysis_history: dict | None = None
 
@@ -529,19 +539,28 @@ class GlobalCandidateAssessment:
         }
 
     @property
+    def fitted_columns(self) -> FittedColumns:
+        """The columns the fits varied, read from their parameters' fixed flags."""
+        return fitted_columns(
+            free_names_by_run(
+                {run: result.parameters for run, result in self.fit_results_by_run.items()}
+            ),
+            self.global_param_names,
+            self.local_param_names,
+            exemptions=self.exemptions,
+        )
+
+    @property
     def parameter_count(self) -> int:
+        """The *k* this candidate is ranked with."""
         if self.prescreen_only:
             return sum(
                 len(result.parameters.free_parameters)
                 for result in self.fit_results_by_run.values()
             )
-        return _assignment_parameter_count(
-            self.template.model,
-            self.global_param_names,
-            self.local_param_names,
-            run_count=len(self.fit_results_by_run),
-            rung=self.rung,
-        )
+        if self.saved_parameter_count is not None:
+            return self.saved_parameter_count
+        return self.fitted_columns.total
 
     @property
     def additive_terms(self) -> int:
@@ -602,10 +621,11 @@ class GlobalCandidateAssessment:
 
     @property
     def applied_roles(self) -> dict[str, str]:
-        """The Global/Local/Fixed role each parameter gets when this candidate is applied.
+        """The role each parameter gets when this candidate is applied.
 
         The role search's recommendations override the assignment's names; a fixed
-        parameter stays Fixed whatever was recommended.
+        parameter stays Fixed whatever was recommended. One held at a different
+        value on each run came from the runs' metadata, which is the File role.
         """
         roles = {name: "Global" for name in self.global_param_names}
         roles.update({name: "Local" for name in self.local_param_names})
@@ -615,7 +635,9 @@ class GlobalCandidateAssessment:
                 for parameter in self.parameter_recommendations
             }
         )
-        roles.update({name: "Fixed" for name in self.fixed_param_names})
+        for name in self.fixed_param_names:
+            held = {result.parameters[name].value for result in self.fit_results_by_run.values()}
+            roles[name] = "File" if len(held) > 1 else "Fixed"
         return roles
 
 
@@ -784,23 +806,6 @@ def _exempt_param_names(
         return ()
     kinds = model.parameter_kinds()
     return tuple(name for name in global_param_names if kinds[name] is ParameterKind.AMPLITUDE)
-
-
-def _assignment_parameter_count(
-    model: CompositeModel,
-    global_param_names: Sequence[str],
-    local_param_names: Sequence[str],
-    *,
-    run_count: int,
-    rung: CandidateRung | None,
-) -> int:
-    """Fitted columns of one assignment: a shared parameter once, plus once per exempt run."""
-    exempt = _exempt_param_names(model, global_param_names, rung)
-    return (
-        len(global_param_names)
-        + len(local_param_names) * run_count
-        + (len(exempt) * len(rung.exempt_runs) if exempt else 0)
-    )
 
 
 def _global_candidate_assessment_key(
@@ -2648,7 +2653,6 @@ def _build_single_fit_prescreen_assessments(
             )
 
     for template in templates:
-        fixed_param_names = fixed_names_by_key[template.key]
         seed_assessments_by_run = seeds_by_key[template.key]
         base_by_run = _initial_parameter_sets_for_candidate(
             datasets,
@@ -2656,9 +2660,10 @@ def _build_single_fit_prescreen_assessments(
             template,
             current_values=current_values,
             parameter_bounds=parameter_bounds,
-            fixed_param_names=fixed_param_names,
+            fixed_param_names=fixed_names_by_key[template.key],
             seed_assessments_by_run=seed_assessments_by_run,
         )
+        fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
         template_contexts[template.key] = (base_by_run, fixed_param_names)
         global_param_names, local_param_names = _initial_parameter_roles(
             template,
@@ -2845,7 +2850,9 @@ def _partition_inputs_from_prescreen(
                 continue
             sample_count = int(analysed_points_by_run[run_number])
             table[run_number][template_key] = float(result.chi_squared) + _metric_penalty(
-                len(free_names), sample_count=sample_count, metric=_PARTITION_METRIC
+                len(result.parameters.free_parameters),
+                sample_count=sample_count,
+                metric=_PARTITION_METRIC,
             )
             per_run[run_number] = run_estimate_from_fit_result(
                 result,
@@ -3310,15 +3317,15 @@ def _build_global_fit_wizard_recommendation_staged(
     def _initial_screen_task(
         template: CandidateTemplate,
     ) -> tuple[str, dict[int, ParameterSet], tuple[str, ...], GlobalCandidateAssessment]:
-        fixed_param_names = _fixed_param_names(template, current_parameter_types)
         base_by_run = _initial_parameter_sets_for_candidate(
             ordered_datasets,
             fingerprints_by_run,
             template,
             current_values=current_values,
             parameter_bounds=parameter_bounds,
-            fixed_param_names=fixed_param_names,
+            fixed_param_names=_fixed_param_names(template, current_parameter_types),
         )
+        fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
         template_contexts[template.key] = (base_by_run, fixed_param_names)
         initial_global_names, initial_local_names = _initial_parameter_roles(
             template,
@@ -3917,8 +3924,9 @@ def merge_global_fit_wizard_recommendations(
 
     Phase assessments merge by ``(k, segment_index)`` — a later optimisation of a
     different ``k`` adds its phases beside the ones already there rather than
-    replacing them. Optimised assessments of the *other* objective are dropped, so
-    one recommendation never ranks rungs beside role-search nodes. The **path** is
+    replacing them. Optimised assessments of the *other* objective, or of another
+    computation revision, are dropped: one recommendation never ranks rungs beside
+    role-search nodes, nor scores counted under different rules. The **path** is
     not merged: it is replaced whole whenever the
     update carries one, because an optimisation pass re-scores its rows with exact
     per-segment ICs and a half-exact, half-surrogate path is not a path anybody can
@@ -3929,17 +3937,20 @@ def merge_global_fit_wizard_recommendations(
         for assessment in updates.assessments
         if not assessment.prescreen_only
     }
-    same_objective = base.objective is updates.objective
+    rankable_together = (base.objective, base.computation_revision) == (
+        updates.objective,
+        updates.computation_revision,
+    )
     merged_assessments = [
         assessment
         for assessment in base.assessments
         if assessment.prescreen_only
-        or (same_objective and assessment.template.key not in updated_template_keys)
+        or (rankable_together and assessment.template.key not in updated_template_keys)
     ]
     merged_assessments.extend(
         assessment for assessment in updates.assessments if not assessment.prescreen_only
     )
-    merged_phase_assessments = dict(base.phase_assessments) if same_objective else {}
+    merged_phase_assessments = dict(base.phase_assessments) if rankable_together else {}
     merged_phase_assessments.update(updates.phase_assessments)
     merged = replace(
         base,
@@ -4105,6 +4116,7 @@ def _fixed_param_names(
     template: CandidateTemplate,
     current_parameter_types: dict[str, str],
 ) -> tuple[str, ...]:
+    """The parameters the caller declared fixed, whatever the runs' metadata say."""
     return tuple(
         name
         for name in template.model.param_names
@@ -4271,6 +4283,8 @@ def _serialize_global_candidate_assessment(
         ],
         "series_warnings": list(assessment.series_warnings),
         "sample_count": assessment.sample_count,
+        # A screening row's count is the sum over its runs, whichever runs those are.
+        "parameter_count": None if assessment.prescreen_only else assessment.parameter_count,
         "fitted_curves_by_run": {
             str(run_number): _serialize_curve_pair(
                 curve, stride=strides.get(run_number, 1), compact=compact
@@ -4356,6 +4370,7 @@ def _deserialize_global_candidate_assessment(
                 else None
             ),
             rung=None if payload["rung"] is None else CandidateRung.from_payload(payload["rung"]),
+            saved_parameter_count=payload["parameter_count"],
         )
     except (TypeError, ValueError):
         return None
@@ -4581,15 +4596,15 @@ def _maybe_expand_oscillatory_shortlist(
                 "Adding oscillatory families to the shortlist for a conservative check.",
             )
         for template in rescue_templates:
-            fixed_param_names = _fixed_param_names(template, current_parameter_types)
             base_by_run = _initial_parameter_sets_for_candidate(
                 datasets,
                 fingerprints_by_run,
                 template,
                 current_values=current_values,
                 parameter_bounds=parameter_bounds,
-                fixed_param_names=fixed_param_names,
+                fixed_param_names=_fixed_param_names(template, current_parameter_types),
             )
+            fixed_param_names = names_held_on_every_run(template.model.param_names, base_by_run)
             template_contexts[template.key] = (base_by_run, fixed_param_names)
             initial_global_names, initial_local_names = _initial_parameter_roles(
                 template,
@@ -5521,12 +5536,12 @@ def _fit_exact_assignment(
         template,
         warm_start_by_run=warm_start_by_run,
     )
-    free_count = _free_parameter_count(
-        datasets,
-        attempt_variants[0],
-        global_param_names=global_param_names,
-        local_param_names=local_param_names,
-    )
+    free_count = fitted_columns(
+        free_names_by_run(attempt_variants[0]),
+        global_param_names,
+        local_param_names,
+        exemptions={},
+    ).total
     attempt_variants = _trim_assignment_attempt_variants(
         attempt_variants,
         free_count=free_count,
@@ -6961,12 +6976,9 @@ def _global_fit_call_budget(
     local_param_names: tuple[str, ...],
     phase: str,
 ) -> int:
-    free_count = _free_parameter_count(
-        datasets,
-        parameter_sets,
-        global_param_names=global_param_names,
-        local_param_names=local_param_names,
-    )
+    free_count = fitted_columns(
+        free_names_by_run(parameter_sets), global_param_names, local_param_names, exemptions={}
+    ).total
     dataset_count = len(datasets)
     if phase == "stage":
         budget = 900 + (42 * free_count) + (16 * dataset_count)
@@ -6992,24 +7004,6 @@ def _global_fit_call_budget(
     if free_count >= 40:
         budget += 400
     return int(min(max(_GLOBAL_FIT_MAX_CALLS, budget), _GLOBAL_FIT_MAX_CALLS_CAP))
-
-
-def _free_parameter_count(
-    datasets: list[MuonDataset],
-    parameter_sets: dict[int, ParameterSet],
-    *,
-    global_param_names: tuple[str, ...],
-    local_param_names: tuple[str, ...],
-) -> int:
-    first_params = parameter_sets[int(datasets[0].run_number)]
-    n_global = sum(1 for name in global_param_names if not first_params[name].fixed)
-    n_local = sum(
-        1
-        for dataset in datasets
-        for name in local_param_names
-        if not parameter_sets[int(dataset.run_number)][name].fixed
-    )
-    return n_global + n_local
 
 
 def _warm_start_parameter_sets(
@@ -7451,25 +7445,6 @@ def _assessment_sort_key(
     )
 
 
-def _layer_parameter_count(
-    local_count: int,
-    *,
-    free_param_count: int,
-    n_datasets: int,
-) -> int:
-    """IC ``k`` for a Hamming layer with ``local_count`` localised free params.
-
-    ``parameter_count`` on an assessment is ``n_global + n_local * G`` (fixed
-    params excluded). In layer ``m`` there are ``free_param_count - m`` free
-    globals and ``m`` locals, so ``k(m) = (P - m) + m * G``. It is monotone
-    non-decreasing in ``m`` for ``G >= 2`` (every synthetic/real series), which
-    is what makes the layer bound admissible.
-    """
-
-    m = max(0, min(int(local_count), int(free_param_count)))
-    return (free_param_count - m) + m * int(n_datasets)
-
-
 def _metric_penalty(parameter_count: int, *, sample_count: int, metric: SelectionMetric) -> float:
     """IC penalty for a layer bound; undefined criteria exclude the layer.
 
@@ -7849,6 +7824,7 @@ def _surrogate_ranked_search(
     if not incumbent.is_successful:
         return incumbent
 
+    free_by_run = free_names_by_run(state.prefit_base_by_run)
     penalty_all_local = wald_subset_delta_chi2(ambiguous, state.estimates, state.estimate_errors)
     for layer_size in range(1, len(ambiguous) + 1):
         subsets = list(combinations(ambiguous, layer_size))
@@ -7866,7 +7842,9 @@ def _surrogate_ranked_search(
             )
             # Fewer localised params is cheaper in penalty; the surrogate IC adds
             # that penalty to the residual globalisation cost. Lower is better.
-            surrogate_ic = predicted_cost + 2.0 * len(subset) * len(datasets)
+            surrogate_ic = predicted_cost + 2.0 * sum(
+                name in free for free in free_by_run.values() for name in subset
+            )
             scored.append((surrogate_ic, subset))
         scored.sort(key=lambda item: item[0])
 
@@ -9793,10 +9771,8 @@ def _run_separable_search(
     for result in advancing:
         state = result.state
         best_possible_ic = _assessment_chi2(state.anchor_assessment) + _metric_penalty(
-            _layer_parameter_count(
-                0,
-                free_param_count=len(state.free_param_names),
-                n_datasets=len(search_datasets),
+            fewest_columns(
+                state.free_param_names, free_names_by_run(state.prefit_base_by_run), local_count=0
             ),
             sample_count=sample_count,
             metric=metric,
@@ -9951,7 +9927,7 @@ def _partition_bic(
 ) -> float:
     """BIC of one fitted phase under the partition convention.
 
-    ``Σ_r χ²_r + n_shared·ln N_phase + n_local·Σ_r ln n_r`` — the convention
+    ``Σ_r χ²_r + k_shared·ln N_phase + Σ_r k_r·ln n_r`` over fitted columns — the convention
     :meth:`~asymmetry.core.fitting.global_search.surrogate.OrderedCollapse.partition_ic`
     scores the surrogate path with, so an exactly refitted row and a surrogate
     row sit on one scale. ``points_by_run`` is each run's fitted point count
@@ -9961,13 +9937,14 @@ def _partition_bic(
     criteria = assessment.criteria
     if criteria is None:
         return math.inf
-    points = [int(points_by_run[run]) for run in assessment.fit_results_by_run]
+    columns = assessment.fitted_columns
     return partition_bic(
         criteria.minus_two_log_likelihood,
-        len(assessment.global_param_names),
-        len(assessment.local_param_names),
-        sample_count=sum(points),
-        local_log_sample_count=math.fsum(math.log(count) for count in points),
+        columns.shared,
+        sample_count=sum(int(points_by_run[run]) for run in assessment.fit_results_by_run),
+        local_penalty=math.fsum(
+            count * math.log(int(points_by_run[run])) for run, count in columns.own_by_run.items()
+        ),
     )
 
 
@@ -10664,10 +10641,10 @@ def _run_exhaustive_wavefront_search(
                     and state.chi2_floor is not None
                     and math.isfinite(cross_incumbent)
                 ):
-                    best_possible_k = _layer_parameter_count(
-                        0,
-                        free_param_count=state.free_param_count,
-                        n_datasets=len(datasets),
+                    best_possible_k = fewest_columns(
+                        state.free_param_names,
+                        free_names_by_run(state.prefit_base_by_run),
+                        local_count=0,
                     )
                     best_possible_ic = state.chi2_floor + _metric_penalty(
                         best_possible_k, sample_count=sample_count, metric=metric
@@ -10701,10 +10678,10 @@ def _run_exhaustive_wavefront_search(
                     and math.isfinite(state.incumbent_ic)
                     and round_index > 0
                 ):
-                    layer_k = _layer_parameter_count(
-                        round_index,
-                        free_param_count=state.free_param_count,
-                        n_datasets=len(datasets),
+                    layer_k = fewest_columns(
+                        state.free_param_names,
+                        free_names_by_run(state.prefit_base_by_run),
+                        local_count=round_index,
                     )
                     layer_ic_floor = state.chi2_floor + _metric_penalty(
                         layer_k, sample_count=sample_count, metric=metric

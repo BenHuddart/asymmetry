@@ -339,9 +339,9 @@ def summarise_rungs(
         assessments, summarise_candidates(assessments, datasets, metric), strict=True
     ):
         fits = assessment.fit_results_by_run.values()
-        free_names = len(assessment.global_param_names) + len(assessment.local_param_names)
-        # ν of a coupled fit: the runs' own, plus one per column the sharing saves.
-        dof = sum(fit.dof for fit in fits) + free_names * len(fits) - assessment.parameter_count
+        # ν of a coupled fit: every run's points, less the columns the series fits.
+        points = sum(fit.dof + len(fit.parameters.free_parameters) for fit in fits)
+        dof = points - assessment.parameter_count
         in_band = assessment.rung.all_local_chi2r <= limit
         rungs.append(
             RungSummary(

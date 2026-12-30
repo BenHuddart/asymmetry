@@ -43,7 +43,6 @@ from asymmetry.core.fitting.global_fit_wizard import (
     RunResidualDiagnostic,
     _build_parameter_recommendations_from_exact_cache,
     _fit_exact_assignment,
-    _layer_parameter_count,
     _metric_penalty,
     _single_run_prefit_parameter_sets,
     _staged_assignment_seed,
@@ -58,6 +57,7 @@ from asymmetry.core.fitting.global_fit_wizard import (
     rerank_global_fit_wizard_recommendation,
     single_fit_table_covers_portfolio,
 )
+from asymmetry.core.fitting.global_search.parameter_count import fewest_columns
 from asymmetry.core.fitting.global_search.trend_objective import SelectionObjective
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
@@ -2693,30 +2693,22 @@ def test_metric_penalty_is_monotone_in_layer() -> None:
     plus penalty(m) lower-bounds every assignment at layer >= m. k(m) grows with
     m for G >= 2, so the penalty must too, for all three metrics.
     """
-    free_param_count = 5
-    n_datasets = 3
+    names = ("a", "b", "c", "d", "e")
+    free_by_run = {run: set(names) for run in (1, 2, 3)}
     sample_count = 360
     for metric in (SelectionMetric.AIC, SelectionMetric.AICC, SelectionMetric.BIC):
         penalties = [
             _metric_penalty(
-                _layer_parameter_count(m, free_param_count=free_param_count, n_datasets=n_datasets),
+                fewest_columns(names, free_by_run, local_count=m),
                 sample_count=sample_count,
                 metric=metric,
             )
-            for m in range(free_param_count + 1)
+            for m in range(len(names) + 1)
         ]
         assert penalties == sorted(penalties)
         # k(m) = (P - m) + m*G, so k(0) = P and k(P) = P*G.
-        assert (
-            _layer_parameter_count(0, free_param_count=free_param_count, n_datasets=n_datasets)
-            == free_param_count
-        )
-        assert (
-            _layer_parameter_count(
-                free_param_count, free_param_count=free_param_count, n_datasets=n_datasets
-            )
-            == free_param_count * n_datasets
-        )
+        assert fewest_columns(names, free_by_run, local_count=0) == 5
+        assert fewest_columns(names, free_by_run, local_count=5) == 15
 
 
 def test_warm_certificate_failure_escalates_to_full_battery() -> None:

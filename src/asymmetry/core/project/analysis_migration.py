@@ -10,6 +10,7 @@ import re
 from copy import deepcopy
 
 from asymmetry.core.fitting.analysis_history import constraint_signature
+from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.project.legacy_fractions import (
     _legacy_fraction_rename_map,
@@ -23,7 +24,7 @@ from asymmetry.core.project.legacy_product_amplitudes import (
     fold_legacy_product_amplitude_names,
 )
 
-WIZARD_PAYLOAD_VERSION = 1
+WIZARD_PAYLOAD_VERSION = 2
 
 
 def migrate_batch_publication(data: dict) -> None:
@@ -274,16 +275,46 @@ def wizard_assessment(assessment: dict, *, legacy: bool = True) -> None:
         assessment["parameter_recommendations"] = recommendations
 
 
+def record_parameter_count_by_role(assessment: dict) -> None:
+    """Payload v1→v2: keep the parameter count a saved series candidate was ranked with.
+
+    That count takes every shared or local parameter as fitted, including one
+    held at a run's recorded field, so it cannot be read back from the fits. A
+    screening row has always been counted from its fits and stores none. An
+    archived row restored by ``pending_record`` may predate the count whatever
+    the payload's version, so the missing key is what identifies a legacy row.
+    """
+    if "fit_results_by_run" not in assessment or "parameter_count" in assessment:
+        return
+    assessment["parameter_count"] = None
+    if assessment.get("prescreen_only", False):
+        return
+    shared = assessment.get("global_param_names", [])
+    exempt_runs = (assessment.get("rung") or {}).get("exempt_runs", [])
+    exempted = 0
+    if exempt_runs:
+        model = CompositeModel.from_dict(assessment["template"]["model"], allow_missing=True)
+        kinds = model.parameter_kinds()
+        exempted = sum(kinds[name] is ParameterKind.AMPLITUDE for name in shared)
+    assessment["parameter_count"] = (
+        len(shared)
+        + len(assessment.get("local_param_names", [])) * len(assessment["fit_results_by_run"])
+        + exempted * len(exempt_runs)
+    )
+
+
 def migrate_wizard_payload(payload: dict) -> dict:
     """Version the standalone/workdir recommendation codec independently of projects."""
     version = payload.get("analysis_payload_version", 0)
-    if version not in (0, WIZARD_PAYLOAD_VERSION):
+    if version not in range(WIZARD_PAYLOAD_VERSION + 1):
         raise ValueError(f"Unsupported wizard analysis payload version {version!r}")
     converted = deepcopy(payload)
-    for assessment in converted.get("assessments", []):
+    for assessment in (
+        *converted.get("assessments", []),
+        *(entry["assessment"] for entry in converted.get("phase_assessments", [])),
+    ):
         wizard_assessment(assessment, legacy=version == 0)
-    for entry in converted.get("phase_assessments", []):
-        wizard_assessment(entry["assessment"], legacy=version == 0)
+        record_parameter_count_by_role(assessment)
     converted["analysis_payload_version"] = WIZARD_PAYLOAD_VERSION
     return converted
 

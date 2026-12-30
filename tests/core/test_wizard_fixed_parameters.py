@@ -32,16 +32,20 @@ def _template(expression: str = "DynamicGaussianKT + Constant") -> CandidateTemp
     )
 
 
-def _lf_scan(fields_gauss: tuple[float, ...]) -> list[MuonDataset]:
+def lf_scan(
+    fields_gauss: tuple[float, ...], *, hop_rates: tuple[float, ...] = (), seed: int = 11
+) -> list[MuonDataset]:
     model = _template().model
-    rng = np.random.default_rng(11)
+    rng = np.random.default_rng(seed)
+    hop_rates = hop_rates or (_TRUTH["nu"],) * len(fields_gauss)
     time = np.linspace(0.02, 12.0, 300)
     # Counting errors grow as the muons decay (lifetime 2.197 µs).
     error = 0.15 * np.exp(time / (2.0 * 2.197))
     return [
         MuonDataset(
             time=time,
-            asymmetry=model.function(time, B_L=field, **_TRUTH) + rng.normal(0.0, error),
+            asymmetry=model.function(time, **{**_TRUTH, "B_L": field, "nu": rate})
+            + rng.normal(0.0, error),
             error=error,
             metadata={
                 "run_number": run,
@@ -51,7 +55,7 @@ def _lf_scan(fields_gauss: tuple[float, ...]) -> list[MuonDataset]:
                 "field_direction": "Longitudinal",
             },
         )
-        for run, field in enumerate(fields_gauss, start=1)
+        for run, (field, rate) in enumerate(zip(fields_gauss, hop_rates, strict=True), start=1)
     ]
 
 
@@ -78,7 +82,7 @@ def test_mixture_start_variants_keep_fixed_values(expression) -> None:
 
 
 def test_neighbouring_run_does_not_lend_its_field() -> None:
-    dataset = _lf_scan((3.0,))[0]
+    dataset = lf_scan((3.0,))[0]
     fitted_fields = []
 
     class _RecordingEngine:
@@ -108,7 +112,7 @@ def test_neighbouring_run_does_not_lend_its_field() -> None:
 @pytest.mark.parametrize("target", ["shared", "local"])
 def test_warm_start_keeps_each_runs_field(target) -> None:
     fields = (2.0, 3.0, 4.0)
-    datasets = _lf_scan(fields)
+    datasets = lf_scan(fields)
     base = {run: _parameters(field) for run, field in enumerate(fields, start=1)}
     source = wizard._WarmStartAssessment(
         fit_results_by_run={
@@ -147,7 +151,7 @@ def test_collapse_warm_start_keeps_the_field_of_a_pinned_run() -> None:
         diagonal_fallback_runs=frozenset(),
     )
     seeded = wizard._collapse_warm_start_parameter_sets(
-        _lf_scan((0.0, 20.0)),
+        lf_scan((0.0, 20.0)),
         state,
         collapse,
         global_param_names=("B_L",),
@@ -160,7 +164,7 @@ def test_collapse_warm_start_keeps_the_field_of_a_pinned_run() -> None:
     ("declared", "expected"), [((), [5.0, 20.0, 40.0]), (("B_L",), [10.0] * 3)]
 )
 def test_only_a_declared_pin_overrides_the_recorded_field(declared, expected) -> None:
-    datasets = _lf_scan((5.0, 20.0, 40.0))
+    datasets = lf_scan((5.0, 20.0, 40.0))
     configured = [
         wizard._configured_single_fit_parameter_set(
             dataset,
@@ -182,7 +186,7 @@ def test_only_a_declared_pin_overrides_the_recorded_field(declared, expected) ->
 
 def test_entered_precession_fields_are_not_applied_fields() -> None:
     """``OscillatoryField.field`` is a fitted internal field, not the magnet's."""
-    dataset = _lf_scan((20.0,))[0]
+    dataset = lf_scan((20.0,))[0]
     parameters = wizard._configured_single_fit_parameter_set(
         dataset,
         fingerprint_spectrum(dataset),
@@ -210,7 +214,7 @@ def test_screening_fits_are_reused_only_when_they_held_the_same_pins(screened, r
         },
     )
     results = wizard._separable_prescreen_results_for_template(
-        _lf_scan((3.0,)), assessment, base_by_run={1: _parameters(3.0)}, resolution_matches=True
+        lf_scan((3.0,)), assessment, base_by_run={1: _parameters(3.0)}, resolution_matches=True
     )
     assert (results is not None) == reusable
 
@@ -220,7 +224,7 @@ def test_screening_fits_are_reused_only_when_they_held_the_same_pins(screened, r
 def test_every_candidate_of_an_lf_scan_reports_the_recorded_fields(objective) -> None:
     fields = (2.0, 2.5, 3.0, 3.5, 4.0, 4.5)
     recommendation = wizard.build_global_fit_wizard_recommendation(
-        _lf_scan(fields), selected_template_keys=("dynamic_gkt_constant",), objective=objective
+        lf_scan(fields), selected_template_keys=("dynamic_gkt_constant",), objective=objective
     )
     rows = recommendation.optimized_assessments()
     assert rows

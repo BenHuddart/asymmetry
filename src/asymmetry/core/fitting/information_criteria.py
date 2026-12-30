@@ -150,14 +150,15 @@ def information_weights(scores: Sequence[float]) -> list[float]:
 def partition_bic(
     minus_two_log_likelihood: float,
     shared_count: int,
-    local_count: int,
     *,
     sample_count: int,
-    local_log_sample_count: float,
+    local_penalty: float,
 ) -> float:
-    """Partition BIC from total samples and Σᵣ ln(nᵣ), retaining prefix-sum cost."""
+    """Partition BIC: a shared column costs ln(N), one of a single run its own ln(nᵣ).
+
+    ``local_penalty`` is the second cost, Σᵣ kᵣ ln(nᵣ) over the runs' own columns.
+    """
     shared = InformationCriteria(minus_two_log_likelihood, shared_count, sample_count)
-    InformationCriteria(0.0, local_count, sample_count)
-    if not math.isfinite(local_log_sample_count) or local_log_sample_count < 0:
-        raise ValueError("partition BIC requires a finite non-negative sum of log sample counts")
-    return shared.value(SelectionMetric.BIC) + local_count * local_log_sample_count
+    if not math.isfinite(local_penalty) or local_penalty < 0:
+        raise ValueError("partition BIC requires a finite non-negative local penalty")
+    return shared.value(SelectionMetric.BIC) + local_penalty

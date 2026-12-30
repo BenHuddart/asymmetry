@@ -4556,10 +4556,7 @@ class GlobalFitTab(FitTabBase):
 
             type_combo = self._param_table.cellWidget(row, 2)
             if isinstance(type_combo, QComboBox):
-                if pname in assessment.fixed_param_names:
-                    type_combo.setCurrentText("Fixed")
-                else:
-                    type_combo.setCurrentText(role_by_name.get(pname, "Global"))
+                type_combo.setCurrentText(role_by_name.get(pname, "Global"))
 
             value_item = self._param_table.item(row, 1)
             fitted = fitted_by_name.get(pname)

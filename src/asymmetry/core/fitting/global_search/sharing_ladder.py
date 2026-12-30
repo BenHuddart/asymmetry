@@ -26,6 +26,10 @@ from asymmetry.core.fitting.composite import (
 )
 from asymmetry.core.fitting.engine import FitCancelledError, FitEngine, FitResult
 from asymmetry.core.fitting.fraction_form import signal_fraction_form
+from asymmetry.core.fitting.global_search.parameter_count import (
+    fitted_columns,
+    free_names_by_run,
+)
 from asymmetry.core.fitting.parameter_carry import (
     FractionWeight,
     GroupAmplitude,
@@ -431,18 +435,19 @@ class _Series:
         names = form.model.param_names
         kinds = form.model.parameter_kinds()
         identities = form.model.parameter_identities()
-        free_runs = {
-            name: sum(not form.base_by_run[run][name].fixed for run in runs) for name in names
-        }
+        free_by_run = free_names_by_run({run: form.base_by_run[run] for run in runs})
+        fitted_names = [name for name in names if any(name in free_by_run[run] for run in runs)]
+        columns = fitted_columns(
+            free_by_run,
+            shared,
+            [name for name in fitted_names if name not in shared],
+            exemptions={name: exempt for name in shared if kinds[name] is ParameterKind.AMPLITUDE},
+        )
         local_chi2 = sum(self.all_local_results[run].chi_squared for run in runs)
         local_dof = sum(self.all_local_results[run].dof for run in runs)
-        columns_saved = sum(
-            len(runs) - 1 - (len(exempt) if kinds[name] is ParameterKind.AMPLITUDE else 0)
-            for name in shared
-        )
-        dof = local_dof + columns_saved
+        dof = local_dof + sum(map(len, free_by_run.values())) - columns.total
         chi2 = sum(results[run].chi_squared for run in runs)
-        local_names = [name for name in names if free_runs[name] and name not in shared]
+        local_names = [name for name in fitted_names if name not in shared]
         traces = {
             name: [
                 TracePoint(
@@ -462,7 +467,7 @@ class _Series:
             shared=shared,
             exempt_runs=exempt,
             results_by_run={run: results[run] for run in runs},
-            free_parameter_count=sum(free_runs.values()) - columns_saved,
+            free_parameter_count=columns.total,
             series_cost=(chi2 / dof - local_chi2 / local_dof) / math.sqrt(2.0 / dof),
             run_costs={
                 run: (

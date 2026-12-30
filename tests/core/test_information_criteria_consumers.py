@@ -203,7 +203,6 @@ def test_restored_single_recommendation_cannot_publish_an_undefined_score():
 
 
 def test_shared_columns_count_once_plus_exempt_run_columns():
-    from asymmetry.core.fitting.global_fit_wizard import _assignment_parameter_count
     from asymmetry.core.fitting.global_search.trend_objective import CandidateRung
     from asymmetry.core.fitting.trend_quality import CandidateTrend
 
@@ -219,8 +218,33 @@ def test_shared_columns_count_once_plus_exempt_run_columns():
         amplitude_unshareable_runs=(),
         all_local_chi2r=1.0,
     )
-    assert _assignment_parameter_count(model, ("A_1",), ("Lambda",), run_count=3, rung=rung) == 5
-    assert _assignment_parameter_count(model, ("A_1",), ("Lambda",), run_count=3, rung=None) == 4
+    results = {
+        run: FitResult(
+            success=True,
+            objective=Objective.GAUSSIAN,
+            parameters=ParameterSet(
+                [Parameter(name, 1.0, fixed=name == "A_bg") for name in model.param_names]
+            ),
+        )
+        for run in (1, 2, 3)
+    }
+    assessment = GlobalCandidateAssessment(
+        template=CandidateTemplate(key="", title="", category="", rationale="", model=model),
+        fit_results_by_run=results,
+        global_parameters=ParameterSet(),
+        global_param_names=("A_1",),
+        local_param_names=("Lambda",),
+        fixed_param_names=("A_bg",),
+        parameter_recommendations=(),
+        run_diagnostics=(),
+        series_warnings=(),
+        sample_count=30,
+        fitted_curves_by_run={},
+        component_curves_by_run={},
+        rung=rung,
+    )
+    assert assessment.parameter_count == 5
+    assert replace(assessment, rung=None).parameter_count == 4
 
 
 @pytest.mark.parametrize("restore", [False, True])

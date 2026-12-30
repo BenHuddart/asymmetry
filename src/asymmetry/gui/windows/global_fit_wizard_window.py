@@ -1966,7 +1966,7 @@ class GlobalFitWizardWindow(WizardWindowBase):
                                 or "none"
                             ),
                         )
-                        for role in ("Global", "Local", "Fixed")
+                        for role in dict.fromkeys(("Global", "Local", "Fixed", *roles.values()))
                     ]
                 )
                 if assessment.exempt_runs:

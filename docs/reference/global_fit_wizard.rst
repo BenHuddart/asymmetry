@@ -187,6 +187,12 @@ or **Local** to use the recorded fields. No optimised candidate changes a
 parameter that is held fixed. The per-run screening fits do not use the types set
 in the fit tab, so a parameter you fixed there may still vary in them.
 
+A parameter held on every run has no Global or Local role to choose. Optimised
+candidates list it as **Fixed**, or as **File** when its value differs from run to
+run, and it does not count as a fitted parameter. If only some runs hold it,
+it keeps a role and counts for the runs that fit it (see
+:ref:`global-fit-wizard-metrics`).
+
 Changing the picker, including the direction, after screening has run marks the
 results stale. An amber banner reads "Scope changed since the last analysis, so
 these results are stale. Run screening again to refresh them.", and the
@@ -503,12 +509,12 @@ Apply: review what the global-fit tab receives
 Choosing a model and committing it are separate acts, so Apply reviews exactly
 what will be handed over before anything changes: the model's title, its
 parameter roles (**Global**, **Local**, and **Fixed**, as the global-fit tab
-will set them), the **Starting values** ("From run *N*'s fit; local parameters
+will set them, with **File** for a field held at each run's recorded value), the **Starting values** ("From run *N*'s fit; local parameters
 start there on every run."), any series warnings, and a collapsed **Why these
 roles?** section — the cost, the trend qualities, and the findings of a ladder
 rung, or the role search's rationale for each parameter of a role split.
 **Apply to the global fit tab** then updates the tab's composite function,
-parameter values, bounds, and Global or Local roles directly, reusing the
+parameter values, bounds, and roles directly, reusing the
 already-computed fit bundle so the plots and parameter views refresh
 immediately without rerunning the fit. Afterwards the step's summary reads
 "Applied: *title*". To apply a different row, go back to Compare, make it A,
@@ -523,8 +529,8 @@ leaves the fractions local (see :ref:`global-fit-wizard-trend-objective`), the
 tab receives the model written that way — its signal terms in a fraction
 group — with the total ``Global`` and the fraction ``Local``. When it exempts
 runs, those runs are **left out of the coupled series**: a parameter of the
-global-fit tab is Global, Local, or Fixed, and "shared, except on these runs"
-is none of the three. Apply says so before you commit — "Run 6104 is left out
+global-fit tab is Global, Local, Fixed, or File, and "shared, except on these
+runs" is none of them. Apply says so before you commit — "Run 6104 is left out
 of the coupled fit: it keeps its own amplitude, which the series does not
 share. It stays in the data group, unticked." — and the tab's results card
 repeats it afterwards. The exempt runs remain members of the series' data
@@ -894,10 +900,17 @@ run-specific local parameters, and :math:`n` is the total number of fitted
 points across the selected datasets. Screening rows and coupled rows both
 aggregate the objective, free columns and samples over the series before
 computing the criterion. A shared column counts once and a local column once
-per run; fixed and constrained followers do not count. AICc is unavailable when
+for each run that fits it. Fixed parameters, including a field held at its
+recorded value, and constrained followers do not count, whatever their role.
+The partition and the estimates that guide the search count the same way. AICc is unavailable when
 :math:`n-k-1\leq0` or the sample count is unknown. Unavailable rows are excluded
 under that metric; AIC is never substituted. If every fitted row is excluded,
 the message is "No fitted candidate can be ranked by AICc."
+
+A saved analysis keeps the parameter count its optimised candidates were ranked
+with, including when you change the metric. A file written under a different
+counting rule may count a held field as fitted. It opens marked as stale; run the
+analysis again to rank with the count above.
 
 ``AICc`` is the conventional small-sample correction, with the Gaussian
 assumptions described in :doc:`fit_wizard`. ``AICc`` is the default; ``BIC`` applies a

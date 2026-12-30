@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Count only fitted parameters when the Global Fit Wizard ranks series fits. A field held at its recorded value was
+  counted as fitted, which could change the recommended model, sharing pattern or phase boundaries. Saved rankings
+  keep their original count and are marked historical.
+- Apply a field that the Global Fit Wizard held at each run's recorded value as **File** instead of **Local** or **Global**.
 - Keep fixed parameters at their values in fit wizard searches. The Global Fit Wizard could fit a run at a
   neighbouring run's field, or every run at the field value entered in the fit tab. Saved wizard results are marked
   historical; run the analysis again before applying them.

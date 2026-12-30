@@ -14,6 +14,10 @@ from asymmetry.core.fitting.global_fit_wizard import (
     deserialize_global_fit_wizard_recommendation,
     serialize_global_fit_wizard_recommendation,
 )
+from asymmetry.core.project.analysis_migration import (
+    WIZARD_PAYLOAD_VERSION,
+    migrate_wizard_payload,
+)
 from tests.core.test_fit_wizard import _minimal_fingerprint_payload
 
 
@@ -90,7 +94,7 @@ def test_recommendation_codec_round_trip_preserves_constraint_archive(global_fit
         assert row.analysis_history["original"] == original["assessments"][0]
         assert not row.is_successful
     stored = writer(recommendation)
-    assert stored["analysis_payload_version"] == 1
+    assert stored["analysis_payload_version"] == WIZARD_PAYLOAD_VERSION
     assert writer(reader(stored)) == stored
     assert reader(stored).computation_revision == "older"
 
@@ -160,8 +164,6 @@ def test_deserialize_global_candidate_assessment_migrates_legacy_fraction_params
         "selected_score": 1.0,
         "rung": None,
     }
-
-    from asymmetry.core.project.analysis_migration import migrate_wizard_payload
 
     canonical = migrate_wizard_payload({"assessments": [payload]})
     assessment = _deserialize_global_candidate_assessment(canonical["assessments"][0])

@@ -31,6 +31,7 @@ from asymmetry.core.fitting.global_search.partition import (
     PartitionSolution,
     Segment,
 )
+from asymmetry.core.fitting.parameters import ParameterSet
 from asymmetry.gui.panels.fit.global_tab import GlobalFitTab
 from tests.core.sharing_series import SimulatedSeries
 from tests.core.wizard_recordings import OUTLIER_HOPPING, SHARED_TOTAL
@@ -113,7 +114,7 @@ def test_exempt_runs_are_left_out_of_the_coupled_series(qapp, hopping) -> None:
         "A_1": "Global",
         "Delta": "Global",
         "nu": "Local",
-        "B_L": "Local",
+        "B_L": "Fixed",
         "A_bg": "Global",
     }
     _assert_form_reproduces(tab, rung)
@@ -123,6 +124,33 @@ def test_exempt_runs_are_left_out_of_the_coupled_series(qapp, hopping) -> None:
         "Runs 3, 8 are left out of the coupled fit: they keep their own amplitude"
         in tab._results_card.content_html()
     )
+
+
+def test_a_field_held_at_each_runs_value_is_taken_from_the_file(qapp, hopping) -> None:
+    series, recommendation = hopping
+    rung = recommendation.recommended_assessment
+    scan = replace(
+        rung,
+        fit_results_by_run={
+            run: replace(
+                result,
+                parameters=ParameterSet(
+                    [
+                        replace(parameter, value=float(run))
+                        if parameter.name == "B_L"
+                        else parameter
+                        for parameter in result.parameters
+                    ]
+                ),
+            )
+            for run, result in rung.fit_results_by_run.items()
+        },
+    )
+    assessments = tuple(scan if row is rung else row for row in recommendation.assessments)
+
+    tab, _emitted = _applied(series, replace(recommendation, assessments=assessments))
+
+    assert _table_roles(tab)["B_L"] == "File"
 
 
 def test_a_rung_without_exemptions_keeps_every_run_and_asks_for_no_group(qapp, two_line) -> None:

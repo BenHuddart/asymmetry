@@ -77,8 +77,8 @@ def test_partition_bic_limits():
     from asymmetry.core.fitting.information_criteria import partition_bic
 
     assert partition_bic(
-        30.0, 0, 3, sample_count=30, local_log_sample_count=3 * math.log(10)
+        30.0, 0, sample_count=30, local_penalty=3 * 3 * math.log(10)
     ) == pytest.approx(50.72326583694641)
-    assert partition_bic(
-        30.0, 3, 0, sample_count=30, local_log_sample_count=3 * math.log(10)
-    ) == pytest.approx(40.203592144986465)
+    assert partition_bic(30.0, 3, sample_count=30, local_penalty=0.0) == pytest.approx(
+        40.203592144986465
+    )
