@@ -151,7 +151,8 @@ def test_scan_heartbeat_and_atomic_publication(qapp, monkeypatch, action, rf_mod
     assert all(calls)
     assert not window._scan_controller.jobs
     if action in {"success", "supersede", "selection_unchanged"}:
-        assert window._scan.series_id != previous.batch_id
+        assert window._scan.series_id == previous.batch_id
+        assert window._scan.series is not previous
     elif action not in {"project", "close"}:
         assert window._scan.series_id == previous.batch_id
         assert window._project_model.batches == {batch.batch_id: batch, previous.batch_id: previous}

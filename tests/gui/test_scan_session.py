@@ -5,9 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from asymmetry.core.representation.series import FitSeries
 from asymmetry.gui.mainwindow import MainWindow
-from tests.gui.scan_fit_helpers import load_scan_selection, wait_for_fit
+from tests.gui.scan_fit_helpers import load_scan_selection, restore_saved_scan, wait_for_fit
 from tests.gui.test_integral_scan_gui import _ds, _enter_alc, _set_regions
 
 pytestmark = pytest.mark.gui
@@ -28,11 +27,10 @@ def test_reopened_scan_has_exactly_the_built_points(mainwindow: MainWindow, monk
     )
     mainwindow._on_scan_requested()
     built = mainwindow._scan
-    saved = FitSeries.from_dict(json.loads(json.dumps(built.series.to_dict())))
+    saved = json.loads(json.dumps(built.series.to_dict()))
 
     reopened = MainWindow()
-    reopened._project_model.add_batch(saved)
-    reopened._scan.restore()
+    restore_saved_scan(reopened, saved)
 
     assert len(built.points) == 9
     assert reopened._scan.points == built.points
@@ -94,8 +92,7 @@ def test_alc_exclusions_persist_and_survive_rebuild(mainwindow: MainWindow, monk
     mw2 = MainWindow()
     for ds in datasets:
         mw2._data_browser.add_dataset(ds)
-    mw2._project_model.add_batch(FitSeries.from_dict(saved))
-    mw2._scan.restore()
+    restore_saved_scan(mw2, saved)
     assert mw2._scan.excluded_runs == {12}
     assert mw2._alc_scan_view._last_plot["excluded"].tolist() == [False, True, False]
 

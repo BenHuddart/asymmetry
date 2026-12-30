@@ -1,7 +1,9 @@
 """Integral scan form state, separate from captured numerical history."""
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QTableWidgetItem
+
+from asymmetry.gui.scan.peak_table import PEAK_COMPONENTS
 
 
 def analysis_state(self) -> dict:
@@ -15,7 +17,7 @@ def analysis_state(self) -> dict:
         vals = [self._cell_float(self._peaks_table, row, col) for col in (1, 2, 3)]
         if type_item is None or any(v is None for v in vals):
             continue
-        peaks.append([type_item.text(), *vals])
+        peaks.append([type_item.text(), *vals, self._peaks_table.peak_name(row)])
     return {
         "x_key": self.x_key(),
         "derivative": self.derivative_enabled(),
@@ -67,20 +69,12 @@ def restore_analysis_state(self, state: dict) -> None:
     with QSignalBlocker(self._peaks_table):
         self._peaks_table.setRowCount(0)
         for peak in state.get("peaks", []):
-            if not isinstance(peak, (list, tuple)) or len(peak) != 4:
+            if not isinstance(peak, (list, tuple)) or len(peak) != 5:
                 continue
-            if str(peak[0]) not in self._PEAK_COMPONENTS:
+            if str(peak[0]) not in PEAK_COMPONENTS:
                 continue
-            vals = _coerce_rows([peak[1:]], 3)
-            if not vals:
-                continue
-            row = self._peaks_table.rowCount()
-            self._peaks_table.insertRow(row)
-            type_item = QTableWidgetItem(str(peak[0]))
-            type_item.setFlags(type_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            self._peaks_table.setItem(row, 0, type_item)
-            for col, val in zip((1, 2, 3), vals[0], strict=True):
-                self._peaks_table.setItem(row, col, QTableWidgetItem(repr(val)))
+            for vals in _coerce_rows([peak[1:4]], 3):
+                self._peaks_table.add_peak(str(peak[0]), [repr(v) for v in vals], str(peak[4]))
 
 
 def _coerce_rows(rows: object, width: int) -> list[list[float]]:

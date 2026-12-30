@@ -69,6 +69,7 @@ class ProjectModel:
         active_series: dict[str, str] | None = None,
         joint_fits: dict[str, JointFit] | None = None,
         rotating_frames: dict[int, RotatingFrame] | None = None,
+        active_scan: str | None = None,
     ) -> None:
         self.datasets: dict[int, DatasetRepresentations] = dict(datasets or {})
         self.batches: dict[str, FitSeries] = dict(batches or {})
@@ -85,6 +86,9 @@ class ProjectModel:
         self.active_series: dict[str, str] = {
             str(rep): str(batch_id) for rep, batch_id in (active_series or {}).items()
         }
+        #: The integral scan being edited: one per project, whatever series is
+        #: active beside it. ``None`` when the project has no scans.
+        self.active_scan: str | None = active_scan
         #: Joint fit registry keyed by ``joint_id``. Like ``data_groups``, a project
         #: saved before schema v22 has no ``joint_fits`` block and loads with
         #: an empty registry. Each member series carries its own back-pointer
@@ -571,9 +575,9 @@ class ProjectModel:
 
         Deleting a series touches only that series (D6): per-run state is the
         single fit alone, so there are no member pointers to clear and no other
-        series to re-evaluate. An :attr:`active_series` entry pointing at the
-        removed series is cleared — that representation simply has no active
-        series until one is chosen.
+        series to re-evaluate. An :attr:`active_series` entry or the
+        :attr:`active_scan` pointing at the removed series is cleared, leaving
+        none active until one is chosen.
 
         Deleting a series stamped into a joint fit also drops it from that
         joint fit's membership and shared table via :meth:`_drop_joint_member`,
@@ -586,6 +590,8 @@ class ProjectModel:
         self.active_series = {
             rep: active for rep, active in self.active_series.items() if active != batch_id
         }
+        if self.active_scan == batch_id:
+            self.active_scan = None
         if series.joint_fit_id is not None:
             self._drop_joint_member(series.joint_fit_id, batch_id)
         return series
@@ -691,6 +697,7 @@ class ProjectModel:
             "batches": [batch.to_dict() for batch in self.batches.values()],
             "data_groups": [group.to_dict() for group in self.data_groups.values()],
             "active_series": dict(self.active_series),
+            "active_scan": self.active_scan,
             "joint_fits": [joint.to_dict() for joint in self.joint_fits.values()],
         }
 
@@ -702,6 +709,7 @@ class ProjectModel:
         data_groups: dict[str, DataGroup] = {}
         joint_fits: dict[str, JointFit] = {}
         active_series: dict | None = None
+        active_scan: str | None = None
         if isinstance(data, dict):
             raw_reps = data.get("representations_by_run")
             if isinstance(raw_reps, dict):
@@ -725,7 +733,10 @@ class ProjectModel:
                 if joint is not None:
                     joint_fits[joint.joint_id] = joint
             active_series = data.get("active_series")
-        return cls(datasets, batches, data_groups, active_series, joint_fits)
+            active_scan = data.get("active_scan")
+        return cls(
+            datasets, batches, data_groups, active_series, joint_fits, active_scan=active_scan
+        )
 
     # ── project-dict integration ───────────────────────────────────────────────
 
@@ -742,8 +753,8 @@ class ProjectModel:
         ``project['datasets']`` entries are matched by ``run_number`` and
         ``project['combined_datasets']`` rows by ``combined_run_number``; entries
         with no representations get an empty ``representations`` map. The
-        ``batches``, ``data_groups``, ``active_series`` and ``joint_fits``
-        blocks are written at the top level.
+        ``batches``, ``data_groups``, ``active_series``, ``active_scan`` and
+        ``joint_fits`` blocks are written at the top level.
         """
         live_sources = {number for number, _ in _run_entries(project)}
         for number, owner in self.datasets.items():
@@ -764,4 +775,5 @@ class ProjectModel:
         project["batches"] = [batch.to_dict() for batch in self.batches.values()]
         project["data_groups"] = [group.to_dict() for group in self.data_groups.values()]
         project["active_series"] = dict(self.active_series)
+        project["active_scan"] = self.active_scan
         project["joint_fits"] = [joint.to_dict() for joint in self.joint_fits.values()]

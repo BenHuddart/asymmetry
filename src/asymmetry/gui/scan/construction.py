@@ -8,6 +8,7 @@ from functools import partial
 from PySide6.QtCore import QEventLoop, QObject, Qt
 from PySide6.QtWidgets import QProgressDialog
 
+from asymmetry.core.fitting.scan_history import ScanFitHistory
 from asymmetry.core.io.periods import build_rf_difference_scan
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
@@ -141,7 +142,8 @@ class ScanController(QObject):
             window._active_representation_type(),
         )
 
-    def build(self):
+    def build(self, *, new=False):
+        """Build from the selected runs, into the active scan unless *new*."""
         window = self.window
         if window._active_representation_type() != RepresentationType.TIME_FB_ASYMMETRY:
             window._guidance_message(
@@ -183,7 +185,6 @@ class ScanController(QObject):
         if scan is None:
             return
         if scan.n_points < 2:
-            # A failed rebuild must retain the displayed scan's RF mode.
             window._guidance_message(
                 "Integral scan",
                 "The scan has too few usable points to plot. "
@@ -191,10 +192,7 @@ class ScanController(QObject):
                 warning=True,
             )
             return
-        window._scan.rf_mode = rf_mode
-
         # Build-time drops surface in the scan's provenance line (and the log).
-        window._scan.build_excluded = list(scan.excluded)
         if scan.excluded:
             dropped = ", ".join(f"{run} ({reason})" for run, reason in scan.excluded)
             window._log_panel.log(f"Integral scan: excluded {len(scan.excluded)} run(s): {dropped}")
@@ -229,11 +227,18 @@ class ScanController(QObject):
                 zip(scan.run_numbers, scan.value, scan.error)
             )
         }
-        scan_kind = "RF scan" if rf_mode else "Integral scan"
+        view = window._alc_scan_view
+        active = window._scan.series
+        if new or active is None:
+            number = window._scan.next_number()
+            series_id = f"scan-{number}"
+            label = f"{'RF scan' if rf_mode else 'Integral scan'} {number}"
+        else:
+            series_id, label = active.batch_id, active.label
         series = FitSeries(
-            f"scan-{window._scan.next_index}",
+            series_id,
             RepresentationType.TIME_FB_ASYMMETRY,
-            label=f"{scan_kind} {window._scan.next_index}",
+            label=label,
             member_run_numbers=list(scan.run_numbers),
             order_key="run",  # built/sorted by run; the view picks the display axis
             canonical_model=None,
@@ -246,33 +251,37 @@ class ScanController(QObject):
                 "estimator": scan.method,
                 "time_window_us": [t_min, t_max],
                 "correlated_pairs": [list(pair) for pair in scan.correlated_pairs],
+                "build_excluded": [list(item) for item in scan.excluded],
             },
             results_by_run=results_by_run,
         )
-        window._scan.next_index += 1
         series.sort_members(runs_by_number)
-        # One scan series owns the active integration window.
-        previous = (
-            window._project_model.remove_batch(window._scan.series_id)
-            if window._scan.series_id
-            else None
-        )
+        if new:
+            window._scan.save_to_series()
+            window._scan.excluded_runs = set()
+            view.fit_history = ScanFitHistory()
+            view.set_fit_history_status("")
+        window._scan.rf_mode = rf_mode
         window._project_model.add_batch(series)
         window._scan.load_series(series)
-        view = window._alc_scan_view
         derivative = view.derivative_enabled()
-        if previous is None or derivative:
+        if active is None or derivative:
             # The peak amplitudes are in percent and the derivative is in percent per x unit.
             view.clear_analysis()
         window._scan.redraw()
         window._scan_fits.reset()
         window._scan.save_to_series()
+        window._scan.refresh_chips()
         window._mark_dirty()
-        window._log_panel.log(f"Built integral scan '{series.label}' ({scan.n_points} points).")
-        if previous is not None:
+        window._log_panel.log(
+            f"Built integral scan '{series.display_name(series_id)}' ({scan.n_points} points)."
+        )
+        if active is not None:
             window._log_panel.log(
                 "Cleared baseline regions and peak definitions for the derivative view."
                 if derivative
+                else "Copied the baseline and peak settings. Fit the new scan to obtain its results."
+                if new
                 else "Kept the baseline and peak settings. Refit the rebuilt scan to update the results."
             )
 

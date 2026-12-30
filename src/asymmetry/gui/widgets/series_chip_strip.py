@@ -52,7 +52,7 @@ _CHIP_BASE_QSS = "QPushButton, QPushButton:checked { border-radius: 10px; paddin
 #: Property key storing the series id on acquisition chips for double-click open.
 _SERIES_CHIP_ID_PROPERTY = "_series_chip_id"
 
-#: Hover gesture hint appended to every series chip tooltip.
+#: Default hover gesture hint appended to every chip tooltip of a strip.
 _CHIP_GESTURE_HINT = (
     "Click to view this series · Shift+click to overlay it with the selected series."
 )
@@ -89,7 +89,7 @@ def format_series_chip_tooltip(
     *,
     section_title: str = "",
     section_tooltip: str | None = None,
-    include_gesture_hint: bool = True,
+    gesture_hint: str = "",
 ) -> str:
     """Build the hover tooltip carrying full name, group, model, fit range, and runs."""
     lines: list[str] = []
@@ -119,8 +119,8 @@ def format_series_chip_tooltip(
         lines.append(f"Sources: {spec.run_count}")
     if section_tooltip:
         lines.append(section_tooltip)
-    if include_gesture_hint:
-        lines.append(_CHIP_GESTURE_HINT)
+    if gesture_hint:
+        lines.append(gesture_hint)
     return "\n".join(lines)
 
 
@@ -218,8 +218,11 @@ class SeriesChipStrip(QScrollArea):
     chip_double_clicked = Signal(str)
     chip_context_menu_requested = Signal(str, object, QPoint)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, gesture_hint: str = _CHIP_GESTURE_HINT
+    ) -> None:
         super().__init__(parent)
+        self._gesture_hint = gesture_hint
         self.setObjectName("seriesChipStrip")
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setWidgetResizable(True)
@@ -527,6 +530,7 @@ class SeriesChipStrip(QScrollArea):
                 spec,
                 section_title=section_title,
                 section_tooltip=section_tooltip,
+                gesture_hint=self._gesture_hint,
             )
         )
         button.setCheckable(True)
