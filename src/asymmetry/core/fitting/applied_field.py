@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Iterator, Sequence
-from itertools import count, islice
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from itertools import count, islice, permutations
+from types import MappingProxyType
 
 from asymmetry.core.fitting.component_tags import FieldGeometry
 from asymmetry.core.fitting.composite import CompositeModel
+from asymmetry.core.fitting.expression_tree import ExprProduct, ExprSum, iter_nodes, leaf_indices
 from asymmetry.core.fitting.models import field_decoupling_threshold_gauss
-from asymmetry.core.fitting.parameters import Parameter, split_parameter_name
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet, split_parameter_name
 from asymmetry.core.fitting.spectral import (
     field_gauss_to_frequency_mhz,
     frequency_mhz_to_field_gauss,
@@ -19,6 +21,15 @@ from asymmetry.core.fitting.spectral import (
 #: The scope tolerance (2 G) offers ZF families; this tighter 0.1 G metadata
 #: tolerance represents a nulled magnet. It does not switch the Gaussian kernel.
 ZERO_LONGITUDINAL_FIELD_MAX_GAUSS: float = 0.1
+
+#: Two detected lines closer than this many resolution elements are one line.
+_SEPARATE_LINES: float = 0.5
+
+#: Starts closer than this many resolution elements are as good as equal.
+_DISTINCT_STARTS: float = 0.1
+
+#: Every other pairing of three terms; each one costs a further fit.
+_MAX_OTHER_PAIRINGS: int = 5
 
 #: A positive field seed avoids the zero derivative at B_L=0 of either KT family.
 _FREE_B_L_SEED_DECOUPLING_FACTOR: float = 2.0
@@ -108,59 +119,174 @@ def applied_field_names(model: CompositeModel, *base_names: str) -> frozenset[st
     ) - set(precession_field_names(model))
 
 
+def line_names(model: CompositeModel) -> tuple[str, ...]:
+    """The frequencies and precession fields that each stand for one spectral line."""
+    return tuple(model.knight_observable_params())
+
+
+def beating_line_names(model: CompositeModel) -> frozenset[str]:
+    """The ``line_names`` multiplied by another oscillation.
+
+    ``cos(a)·cos(b)`` shows lines at the sum and difference of its frequencies,
+    so neither parameter is where a line is.
+    """
+    observables = model.knight_observable_params()
+    names: set[str] = set()
+    for node in iter_nodes(model.expression_tree()):
+        if not isinstance(node, ExprProduct):
+            continue
+        lines_by_factor = [
+            {
+                name
+                for index in leaf_indices(factor)
+                for name in model.parameter_mapping()[index].values()
+                if name in observables
+            }
+            for factor in node.factors
+        ]
+        if sum(map(bool, lines_by_factor)) > 1:
+            names.update(*lines_by_factor)
+    return frozenset(names)
+
+
 def assign_lines(
-    parameters: Sequence[Parameter],
-    lines_mhz: Iterable[float],
+    model: CompositeModel,
+    parameters: ParameterSet,
+    names: Collection[str],
+    lines_mhz: Sequence[float],
     *,
     chosen: Collection[str] = (),
-    occupied_mhz: Iterable[float] = (),
+    fitted_mhz: Mapping[str, float] = MappingProxyType({}),
     resolution_mhz: float,
 ) -> None:
-    """Start each precession field on a line of its own, inside its bounds.
+    """Start each free line parameter in ``names`` on a line of its own, inside its bounds.
 
-    ``lines_mhz`` come strongest first; ``occupied_mhz`` are lines that other
-    terms already start on. A ``chosen`` parameter takes the line nearest its
-    value: that value is one number for a whole series, and a cosine fit finds
-    its line only from within about one resolution element, so the start itself
-    comes from the run. The rest take the strongest lines left. A parameter
-    without a line keeps its value, moved by whole resolution elements until it
-    is clear of the others: two cosines started at the same frequency are
+    ``lines_mhz`` come strongest first; the model's other terms keep the lines
+    they start on. A cosine fit finds its line only from within about one
+    resolution element, and two cosines started at the same frequency are
     interchangeable, so the fit has no gradient that separates them.
+
+    * A ``chosen`` parameter takes the line nearest its value, because one number
+      for a whole series cannot start every run. Chosen values closer than one
+      resolution element share a line and keep their spacing: the spectrum shows
+      such a pair as a single peak.
+    * A parameter in ``fitted_mhz`` starts where that fit left it.
+    * The rest take the strongest lines left, in rising frequency. Strengths
+      change order along a series, and a term must stay on one line.
+    * A parameter without a line keeps its value, moved by whole resolution
+      elements if another term already starts there.
     """
-    resolution = frequency_mhz_to_field_gauss(resolution_mhz)
-    lines = [frequency_mhz_to_field_gauss(line) for line in lines_mhz]
-    taken = [frequency_mhz_to_field_gauss(line) for line in occupied_mhz]
+    fields = precession_field_names(model)
+    started = {
+        parameter.name: frequency for parameter, frequency in precession_lines(model, parameters)
+    }
+    # In the model's order, which the rising frequencies follow.
+    waiting = [name for name in started if name in names and not parameters[name].fixed]
+    taken = {name: frequency for name, frequency in started.items() if name not in waiting}
 
-    def allowed(parameter: Parameter, value: float) -> bool:
-        return parameter.min <= value <= parameter.max and all(
-            abs(value - other) >= 0.5 * resolution for other in taken
-        )
+    def in_fitted_unit(name: str, frequency: float) -> float:
+        return frequency_mhz_to_field_gauss(frequency) if name in fields else frequency
 
-    waiting = {parameter.name: parameter for parameter in parameters}
+    def in_bounds(name: str, frequency: float) -> bool:
+        return parameters[name].min <= in_fitted_unit(name, frequency) <= parameters[name].max
 
-    def start(parameter: Parameter, value: float) -> None:
-        parameter.value = value
-        taken.append(value)
-        del waiting[parameter.name]
+    def clear(frequency: float, elements: float, others: Iterable[float]) -> bool:
+        return all(abs(frequency - other) >= elements * resolution_mhz for other in others)
+
+    def start(name: str, frequency: float) -> None:
+        if frequency != started[name]:
+            parameters[name].value = in_fitted_unit(name, frequency)
+        taken[name] = frequency
+        waiting.remove(name)
 
     nearest_first = sorted(
-        (abs(line - parameter.value), parameter.name, line)
-        for parameter in parameters
-        if parameter.name in chosen
-        for line in lines
+        (abs(line - started[name]), name, line)
+        for name in waiting
+        if name in chosen
+        for line in lines_mhz
     )
     for _distance, name, line in nearest_first:
-        if name in waiting and allowed(waiting[name], line):
-            start(waiting[name], line)
-    for parameter in [p for p in parameters if p.name not in chosen]:
-        line = next((line for line in lines if allowed(parameter, line)), None)
-        if line is not None:
-            start(parameter, line)
-    for parameter in list(waiting.values()):
-        steps = (parameter.value + sign * n * resolution for n in count() for sign in (1, -1))
+        if name not in waiting:
+            continue
+        if clear(line, _SEPARATE_LINES, taken.values()):
+            if in_bounds(name, line):
+                start(name, line)
+            continue
+        for other in [other for other in taken if other in chosen and other in names]:
+            spacing = started[name] - started[other]
+            beside = taken[other] + spacing
+            if (
+                abs(taken[other] - line) < _SEPARATE_LINES * resolution_mhz
+                and abs(spacing) < resolution_mhz
+                and in_bounds(name, beside)
+                and clear(beside, _DISTINCT_STARTS, taken.values())
+            ):
+                start(name, beside)
+                break
+    for name, frequency in fitted_mhz.items():
+        if (
+            name in waiting
+            and name not in chosen
+            and in_bounds(name, frequency)
+            and clear(frequency, _DISTINCT_STARTS, taken.values())
+        ):
+            start(name, frequency)
+    picked: dict[str, float] = {}
+    for name in [name for name in waiting if name not in chosen]:
+        others = [*taken.values(), *picked.values()]
+        for line in lines_mhz:
+            if in_bounds(name, line) and clear(line, _SEPARATE_LINES, others):
+                picked[name] = line
+                break
+    rising = dict(zip(picked, sorted(picked.values()), strict=True))
+    if all(in_bounds(name, line) for name, line in rising.items()):
+        picked = rising
+    for name, line in picked.items():
+        start(name, line)
+    for name in list(waiting):
+        own = started[name]
+        steps = (own + sign * n * resolution_mhz for n in count(1) for sign in (1, -1))
         # Each start already taken can block two steps on either side.
-        tried = islice(steps, 4 * len(taken) + 2)
-        start(parameter, next((v for v in tried if allowed(parameter, v)), parameter.value))
+        free = (
+            step
+            for step in islice(steps, 4 * len(taken) + 2)
+            if in_bounds(name, step) and clear(step, _SEPARATE_LINES, taken.values())
+        )
+        start(name, own if clear(own, _DISTINCT_STARTS, taken.values()) else next(free, own))
+
+
+def other_line_pairings(
+    model: CompositeModel, parameters: ParameterSet
+) -> Iterator[dict[str, float]]:
+    """The other ways (MHz) to give the free line terms the lines they start on.
+
+    Only terms of different shape are exchanged: neither the height nor the
+    position of a line tells which shape made it, while exchanging like terms
+    changes nothing but their labels. At most ``_MAX_OTHER_PAIRINGS`` are given.
+    """
+    tree = model.expression_tree()
+    terms = tree.terms if isinstance(tree, ExprSum) else (tree,)
+    observables = model.knight_observable_params()
+    shapes = {
+        name: (model.component_names[index], *(model.component_names[i] for i in indices))
+        for indices in map(leaf_indices, terms)
+        for index in indices
+        for name in model.parameter_mapping()[index].values()
+        if name in observables and not parameters[name].fixed
+    }
+    starts = {
+        parameter.name: frequency
+        for parameter, frequency in precession_lines(model, parameters)
+        if parameter.name in shapes
+    }
+    seen = {frozenset(zip(shapes.values(), (starts[name] for name in shapes), strict=True))}
+    for order in permutations(starts[name] for name in shapes):
+        pairing = frozenset(zip(shapes.values(), order, strict=True))
+        if len(seen) > _MAX_OTHER_PAIRINGS:
+            return
+        if pairing not in seen:
+            seen.add(pairing)
+            yield dict(zip(shapes, order, strict=True))
 
 
 def precession_lines(

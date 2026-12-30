@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QTableWidget
 
-from asymmetry.core.fitting.applied_field import precession_field_names
+from asymmetry.core.fitting.applied_field import line_names
 from asymmetry.core.fitting.composite import CompositeModel
 
 from .tab_base import SEEDED, _iter_named_parameter_rows, _value_provenance
@@ -13,16 +13,16 @@ from .tab_base import SEEDED, _iter_named_parameter_rows, _value_provenance
 def chosen_values(
     table: QTableWidget, model: CompositeModel, parsed: dict[str, object]
 ) -> dict[str, float]:
-    """The parsed values, less precession fields that the form filled in itself.
+    """The parsed values, less frequencies and precession fields that the form filled in itself.
 
-    An entered precession field picks which of the run's lines to fit. The form's
-    own number is the recorded field or a default, which picks nothing.
+    An entered one picks which of the run's lines to fit. The form's own number is
+    the recorded field or a default, which picks nothing.
     """
-    fields = precession_field_names(model)
+    lines = line_names(model)
     unchosen = {
         name
         for row, name in _iter_named_parameter_rows(table)
-        if name in fields
+        if name in lines
         and parsed["types"][name] != "Fixed"
         and _value_provenance(table.item(row, 1)) == SEEDED
     }

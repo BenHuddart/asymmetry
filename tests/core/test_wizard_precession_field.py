@@ -8,7 +8,7 @@ import pytest
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting import global_fit_wizard as wizard
 from asymmetry.core.fitting.applied_field import precession_field_names
-from asymmetry.core.fitting.component_tags import FieldGeometry
+from asymmetry.core.fitting.component_tags import FieldGeometry, PhysicsClass
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.fit_wizard import (
     CandidateTemplate,
@@ -24,6 +24,7 @@ from asymmetry.core.fitting.spectral import (
     field_gauss_to_frequency_mhz,
     frequency_mhz_to_field_gauss,
 )
+from asymmetry.core.fitting.wizard_scope import WizardScope
 
 ONE_LINE = CompositeModel.from_expression("OscillatoryField + Constant")
 TWO_LINES = CompositeModel.from_expression("OscillatoryField + OscillatoryField + Constant")
@@ -66,8 +67,14 @@ def _seeded(expression: str, field_gauss: float | None, geometry: FieldGeometry 
     )
 
 
+#: The wizard always fits the current model; the other families only cost time here.
+SCOPE = WizardScope(physics=frozenset({PhysicsClass.GENERIC_RELAXATION}))
+
+
 def _fitted_baseline(dataset: MuonDataset, model: CompositeModel):
-    recommendation = build_fit_wizard_recommendation(dataset, current_model=model, max_workers=1)
+    recommendation = build_fit_wizard_recommendation(
+        dataset, current_model=model, scope=SCOPE, max_workers=1
+    )
     (baseline,) = [
         row for row in recommendation.assessments if row.template.is_current_model_baseline
     ]

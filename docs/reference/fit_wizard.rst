@@ -408,6 +408,30 @@ family, seeded from the match (a hyperfine constant from a muonium pair, a
 detected, the wizard also constructs multi-cosine candidates with one damped
 oscillator per line, up to three.
 
+Where a precession line starts
+------------------------------
+
+A cosine fit finds its line only from within about one resolution element, the
+inverse of the record length. Two terms started at the same frequency never
+separate, because swapping them changes nothing. So when your current model
+carries ``Oscillatory``, ``Bessel`` or ``OscillatoryField`` terms, each term
+starts on its own detected line. The strongest lines are used, and the terms take
+them in order of rising frequency, so a term follows the same line along a
+series. When the terms differ in shape, such as ``Oscillatory`` beside
+``Bessel``, the Fit Wizard also tries the other pairings of terms and lines and
+keeps the best fit. Frequencies you declared count as lines. A term left without a line starts from the strongest line, or from the
+recorded field when no line was detected, clear of the other terms.
+
+In the Global Fit Wizard, a frequency or precession field that you type in the
+fit tab picks the line nearest to it in each run, within the limits you set. It
+is the starting value only when no line is available. Two values closer than one
+resolution element share a line and keep their spacing, because the spectrum
+shows such a pair as one peak. Frequencies that you type for two oscillations
+multiplied together are used as typed: the lines lie at their sum and
+difference. A value that the fit tab
+filled in itself is not used. One set to **Fixed** is held at the value in the
+fit tab.
+
 .. _fit-wizard-applied-field:
 
 The applied field is not a fitted parameter
@@ -424,17 +448,11 @@ measured on the magnet costs a degree of freedom in every information criterion
 and buys nothing.
 
 The ``field`` of ``OscillatoryField`` is different: it is the local field the
-muon precesses in, which the fit is there to measure. The wizard fits it. Each
-term starts on its own detected line, strongest first. A term left without a
-line starts from the recorded field, clear of the other terms. The field is
-bounded and checked like the frequency of an ``Oscillatory`` term: it must
-complete at least one cycle in the fitted window, stay below the Nyquist
-frequency and have a supporting spectral line.
-
-In the Global Fit Wizard, a field that you type in the fit tab picks the line
-nearest to it in each run, within the limits you set. It is the starting value
-only when no line is available. A field set to **Fixed** is held at the value in
-the fit tab, and one set to **File** at each run's recorded field.
+muon precesses in, which the fit is there to measure. The wizard fits it. The
+field is bounded and checked like the frequency of an ``Oscillatory`` term: it
+must complete at least one cycle in the fitted window, stay below the Nyquist
+frequency and have a supporting spectral line. In the Global Fit Wizard, a field
+set to **File** is held at each run's recorded field.
 
 For ``B_L`` the rule follows the recorded geometry, because a magnitude alone
 does not say how much of the field lies along the muon spin:

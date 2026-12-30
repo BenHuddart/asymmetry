@@ -8,7 +8,7 @@ import os
 import re
 import time
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Executor, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from dataclasses import dataclass, replace
@@ -24,6 +24,8 @@ from asymmetry.core.fitting.applied_field import (
     applied_field_names,
     assign_lines,
     free_longitudinal_field_seed,
+    line_names,
+    other_line_pairings,
     pinned_longitudinal_field,
     precession_field_names,
     precession_lines,
@@ -55,10 +57,10 @@ from asymmetry.core.fitting.likelihood import (
     gaussian_selection,
 )
 from asymmetry.core.fitting.model_comparison import bound_side
+from asymmetry.core.fitting.parameter_bounds import default_parameter_bounds
 from asymmetry.core.fitting.parameters import (
     Parameter,
     ParameterSet,
-    get_param_info,
     split_parameter_name,
 )
 from asymmetry.core.fitting.peak_detection import (
@@ -4291,6 +4293,8 @@ def _assess_candidate_template(
         if variant_budget > 0
         else ()
     )
+    if ladder and template.is_current_model_baseline:
+        ladder = (ladder[0], *_other_line_starts(template.model, seeded), *ladder[1:])
     if warm_start is None:
         attempts = ladder
         deferred_rungs: tuple[ParameterSet, ...] = ()
@@ -4671,7 +4675,13 @@ def _initial_parameters_for_template(
     fingerprint: SpectrumFingerprint,
     template: CandidateTemplate,
     seed_context: TemplateSeedContext | None = None,
+    open_lines: Collection[str] = (),
 ) -> ParameterSet:
+    """``template``'s starting values on ``dataset``.
+
+    ``open_lines`` are line parameters the caller places itself: they may start
+    anywhere resolvable, not only near the strongest line.
+    """
     t = np.asarray(dataset.time, dtype=float)
     y = np.asarray(dataset.asymmetry, dtype=float)
     duration = max(float(t[-1] - t[0]), _EPS) if t.size > 1 else 1.0
@@ -4993,7 +5003,7 @@ def _initial_parameters_for_template(
             rate_seed = max(lambda_guess, _RELAX_RATE_SEED_WINDOWS / duration)
             rate_name = _pname("Lambda", relax)
             overrides[rate_name] = rate_seed
-            _upper = _parameter_bounds(
+            _upper = default_parameter_bounds(
                 "Lambda",
                 rate_seed,
                 data_min=data_min,
@@ -5115,10 +5125,18 @@ def _initial_parameters_for_template(
     # A precession field is a line position in gauss, bounded like a frequency.
     line_fields = precession_field_names(template.model)
     overrides |= dict.fromkeys(line_fields, frequency_mhz_to_field_gauss(frequency_guess))
-    resolvable = tuple(
-        frequency_mhz_to_field_gauss(limit) for limit in (1.0 / spectral_duration, 0.98 * nyquist)
+    resolvable = (1.0 / spectral_duration, 0.98 * nyquist)
+    bounds_overrides |= dict.fromkeys(
+        line_fields, tuple(frequency_mhz_to_field_gauss(limit) for limit in resolvable)
     )
-    bounds_overrides |= dict.fromkeys(line_fields, resolvable)
+    # The wizards' own multiplets place their terms above. The user's model can
+    # carry several too, which must not all sit in one box around one line.
+    placed_here = set(line_fields)
+    if template.is_current_model_baseline and len(line_names(template.model)) > 1:
+        placed_here |= set(line_names(template.model))
+    bounds_overrides |= dict.fromkeys(
+        (placed_here | set(open_lines)) - set(line_fields), resolvable
+    )
     if "B_L" in model_bases:
         recorded_b_l = recorded_longitudinal_field(field_gauss, geometry)
         if recorded_b_l is not None:
@@ -5164,7 +5182,7 @@ def _initial_parameters_for_template(
         if bounds is not None:
             p_min, p_max = bounds
         else:
-            p_min, p_max = _parameter_bounds(
+            p_min, p_max = default_parameter_bounds(
                 base_name,
                 value,
                 data_min=data_min,
@@ -5183,16 +5201,28 @@ def _initial_parameters_for_template(
             )
         )
     assign_lines(
-        [parameters[name] for name in line_fields],
+        template.model,
+        parameters,
+        placed_here,
         [peak.frequency_mhz for peak in seed_peaks],
-        occupied_mhz=[
-            parameter.value
-            for parameter in parameters
-            if split_parameter_name(parameter.name)[0] == "frequency"
-        ],
         resolution_mhz=1.0 / spectral_duration,
     )
     return parameters
+
+
+def _other_line_starts(model: CompositeModel, seeded: ParameterSet) -> Iterator[ParameterSet]:
+    """``seeded`` with its lines exchanged between terms of different shape."""
+    fields = precession_field_names(model)
+    for pairing in other_line_pairings(model, seeded):
+        values = {
+            name: frequency_mhz_to_field_gauss(frequency) if name in fields else frequency
+            for name, frequency in pairing.items()
+        }
+        if all(seeded[name].min <= value <= seeded[name].max for name, value in values.items()):
+            exchanged = _clone_parameter_set(seeded)
+            for name, value in values.items():
+                exchanged[name].value = value
+            yield exchanged
 
 
 def _linear_slope(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:
@@ -5203,76 +5233,6 @@ def _linear_slope(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:
     except (TypeError, ValueError, np.linalg.LinAlgError):
         return 0.0
     return float(coeffs[0])
-
-
-def _parameter_bounds(
-    base_name: str,
-    value: float,
-    *,
-    data_min: float,
-    data_max: float,
-    data_span: float,
-    duration: float,
-    nyquist: float,
-) -> tuple[float, float]:
-    if base_name == "A":
-        return 0.0, max(4.0 * abs(value), 4.0 * data_span, 1.0)
-    if base_name == "A_bg":
-        lower = min(data_min - data_span, value - data_span)
-        upper = max(data_max + data_span, value + data_span)
-        return lower, upper
-    if base_name in {"Lambda", "sigma", "Delta"}:
-        # INVARIANT the damped-line seeding relies on: the interval must always
-        # contain [seed/4, 4·seed]. A measured envelope rate is a seed, not a
-        # certainty (the scan's λ is good to tens of percent), and a bound that
-        # pinches it would turn a good seed into a railed fit — the same failure
-        # the crop-derived seed hit from the other side, when 8×lambda_guess put
-        # the true rate outside the bounds entirely. ``8·|value|`` clears 4× and
-        # ``0.0`` clears seed/4 by construction; the ``20/T`` and ``1.0`` floors
-        # only ever widen it further.
-        upper = max(8.0 * abs(value), 20.0 / max(duration, _EPS), 1.0)
-        return 0.0, upper
-    if base_name == "frequency":
-        upper = max(min(0.98 * nyquist, max(8.0 * abs(value), 0.5)), 0.5)
-        # An oscillation must complete at least one cycle in the observation
-        # window (the spectral resolution limit): below 1/T a free-phase cosine
-        # degenerates into a smooth envelope and lets oscillatory templates
-        # "cheat" on non-oscillatory data. Peak-derived bounds bypass this via
-        # bounds_overrides.
-        lower = min(1.0 / max(duration, _EPS), 0.5 * upper)
-        return lower, upper
-    if base_name == "phase":
-        return -math.pi, math.pi
-    if base_name == "ratio":
-        # B_min/B_max: r = 0 is a single cut-off, r = 1 a sharp line.
-        return 0.0, 1.0
-    if base_name == "beta":
-        return 0.1, 3.0
-    if base_name in {"r_muF", "r1", "r2"}:
-        return 0.0, max(10.0, 4.0 * abs(value))
-    if base_name == "theta":
-        return 0.0, 180.0
-    if base_name in {"theta_h", "phi_h"}:
-        # Only the squared direction cosines enter HelicalCrystal, so [0°, 90°]
-        # covers every orientation once.
-        return 0.0, 90.0
-    if base_name == "Gamma":
-        # Risch-Kehr 1D-diffusion rate (>= 0); a finite cap keeps the fit and
-        # the χ²-quality verdict away from the degenerate Gamma -> 0 plateau.
-        return 0.0, max(8.0 * abs(value), 20.0 / max(duration, _EPS), 1.0)
-    if base_name == "B_L":
-        # Longitudinal field magnitude (Gauss) >= 0; an unbounded-negative B_L
-        # lets a Gaussian-broadened-KT candidate wander into a spurious
-        # alternate minimum with structured residuals.
-        return 0.0, max(8.0 * abs(value), 1000.0)
-    if base_name == "w_rel":
-        # Relative width of the Δ distribution (dimensionless, >= 0).
-        return 0.0, max(4.0 * abs(value), 2.0)
-
-    info = get_param_info(base_name)
-    lower = float(info.default_min) if info.default_min is not None else -float("inf")
-    upper = float("inf")
-    return lower, upper
 
 
 def _parameter_variants(
