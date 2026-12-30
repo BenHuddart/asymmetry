@@ -33,8 +33,6 @@ from asymmetry.core.fitting.fit_wizard import CandidateTemplate, SelectionMetric
 from asymmetry.core.fitting.global_fit_wizard import (
     _assessment_chi2,
     _fit_separable_flip_neighbourhoods,
-    _fixed_param_names,
-    _initial_parameter_sets_for_candidate,
     _local_names_for,
     _run_separable_anchor_task,
     _separable_backward_elimination,
@@ -47,6 +45,10 @@ from asymmetry.core.fitting.global_fit_wizard import (
 from asymmetry.core.fitting.global_search.trend_objective import SelectionObjective
 from asymmetry.core.fitting.models import dynamic_gaussian_kt, longitudinal_field_kubo_toyabe
 from asymmetry.core.fitting.parameters import ParameterSet
+from asymmetry.core.fitting.series_start_values import (
+    declared_fixed_names,
+    initial_parameter_sets_for_candidate,
+)
 from asymmetry.core.fitting.wizard_scope import WizardScope
 
 # Every test here drives the real wizard end to end over a synthetic series.
@@ -205,8 +207,8 @@ def _anchor_task(
         int(dataset.run_number): global_fit_wizard_module.fingerprint_spectrum(dataset)
         for dataset in datasets
     }
-    fixed_param_names = _fixed_param_names(template, {})
-    base_by_run = _initial_parameter_sets_for_candidate(
+    fixed_param_names = declared_fixed_names(template, {})
+    base_by_run = initial_parameter_sets_for_candidate(
         datasets,
         fingerprints,
         template,

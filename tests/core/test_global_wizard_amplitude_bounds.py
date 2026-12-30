@@ -6,9 +6,11 @@ from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.fit_wizard import CandidateTemplate
 from asymmetry.core.fitting.global_fit_wizard import (
-    _configured_single_fit_parameter_set,
-    _initial_parameter_sets_for_candidate,
     fingerprint_spectrum,
+)
+from asymmetry.core.fitting.series_start_values import (
+    configured_single_fit_parameter_set,
+    initial_parameter_sets_for_candidate,
 )
 from tests.core.sharing_series import glassy_series
 
@@ -24,7 +26,7 @@ def glassy_context():
 def test_series_envelope_contains_an_amplitude_excluded_by_a_weak_member(glassy_context):
     datasets, fingerprints, template = glassy_context
     defaults = {
-        int(ds.run_number): _configured_single_fit_parameter_set(
+        int(ds.run_number): configured_single_fit_parameter_set(
             ds,
             fingerprints[int(ds.run_number)],
             template,
@@ -34,7 +36,7 @@ def test_series_envelope_contains_an_amplitude_excluded_by_a_weak_member(glassy_
         )
         for ds in datasets
     }
-    result = _initial_parameter_sets_for_candidate(
+    result = initial_parameter_sets_for_candidate(
         datasets,
         fingerprints,
         template,
@@ -67,9 +69,9 @@ def test_authored_amplitude_bounds_and_fixed_values_keep_their_authority(glassy_
         parameter_bounds={} if fixed else {"A_1": (2.0, 19.5)},
         fixed_param_names=("A_1",) if fixed else (),
     )
-    result = _initial_parameter_sets_for_candidate(datasets, fingerprints, template, **options)
+    result = initial_parameter_sets_for_candidate(datasets, fingerprints, template, **options)
     for ds in datasets:
-        original = _configured_single_fit_parameter_set(
+        original = configured_single_fit_parameter_set(
             ds,
             fingerprints[int(ds.run_number)],
             template,
@@ -87,7 +89,7 @@ def test_authored_fraction_limits_remain_bounded_under_a_group_amplitude(glassy_
     ]
     assert fractions
     bounds = {name: (0.2, 0.8) for name in fractions}
-    result = _initial_parameter_sets_for_candidate(
+    result = initial_parameter_sets_for_candidate(
         datasets,
         fingerprints,
         template,

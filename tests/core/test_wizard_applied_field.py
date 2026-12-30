@@ -422,10 +422,10 @@ def test_global_wizard_candidate_sets_follow_the_same_policy() -> None:
     # The series candidates are built from the same seeding function; without a
     # field seed context a zero-field series would carry a free B_L per run
     # that each run's own screening had already pinned.
-    from asymmetry.core.fitting.global_fit_wizard import _configured_single_fit_parameter_set
+    from asymmetry.core.fitting.series_start_values import configured_single_fit_parameter_set
 
     dataset = _record(metadata={"field": 0.0, "field_direction": "ZF"})
-    parameters = _configured_single_fit_parameter_set(
+    parameters = configured_single_fit_parameter_set(
         dataset,
         fingerprint_spectrum(dataset),
         _lkt_template(),

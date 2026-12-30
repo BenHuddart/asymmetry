@@ -627,7 +627,7 @@
     "src/asymmetry/core/fitting/damped_line_scan.py": 1635,
     "src/asymmetry/core/fitting/engine.py": 2721,
     "src/asymmetry/core/fitting/fit_wizard.py": 6258,
-    "src/asymmetry/core/fitting/global_fit_wizard.py": 11054,
+    "src/asymmetry/core/fitting/global_fit_wizard.py": 10931,
     "src/asymmetry/core/fitting/grouped_time_domain.py": 1925,
     "src/asymmetry/core/fitting/knight_analysis.py": 1345,
     "src/asymmetry/core/fitting/parameter_models.py": 4326,
