@@ -394,6 +394,7 @@ class GroupedFitPreparation:
                 + g.counts.nbytes
                 + g.error.nbytes
                 + (g.detector_counts.nbytes if g.detector_counts is not None else 0)
+                + (g.raw_counts.nbytes if g.raw_counts is not None else 0)
                 + _grouped_metadata_bytes(g.metadata)
                 for groups in prepared.members.values()
                 for g in groups

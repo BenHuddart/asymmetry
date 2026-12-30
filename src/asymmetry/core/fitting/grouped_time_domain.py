@@ -7,20 +7,20 @@ import math
 from collections.abc import Callable, Hashable, Sequence
 from concurrent.futures import BrokenExecutor, ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
-from typing import Any
 
 import numpy as np
-from numpy.typing import NDArray
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.component_tags import ParameterKind
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.count_inputs import (
+    GroupedTimeDomainGroup,
     _build_one_count_group,
     _count_group_context,
     _count_group_setup,
     _resolve_group_indices,
     build_count_groups,
+    group_observations,
 )
 from asymmetry.core.fitting.count_inputs import (
     grouped_time_domain_available as grouped_time_domain_available,
@@ -36,19 +36,12 @@ from asymmetry.core.fitting.engine import (
 )
 from asymmetry.core.fitting.fit_quality import reduced_statistic
 from asymmetry.core.fitting.likelihood import (
-    CountSource,
-    GaussianObservations,
     Objective,
-    PoissonCounts,
 )
 from asymmetry.core.fitting.member_quality import MemberQuality, assess_member_quality
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet, split_parameter_name
 from asymmetry.core.fitting.process_pool import map_when_a_pool_pays, open_spawn_pool
 from asymmetry.core.fitting.series_seeding import recommend_series_seeding
-from asymmetry.core.transform.corrections import (
-    CorrectionOutcome,
-    CorrectionStatus,
-)
 from asymmetry.core.utils.constants import MUON_LIFETIME_US
 from asymmetry.core.utils.perf import perf_timer
 
@@ -143,30 +136,6 @@ def normalize_to_grouped_contract(
         elif kind is ParameterKind.BACKGROUND:
             values[name] = 0.0
     return values
-
-
-@dataclass
-class GroupedTimeDomainGroup:
-    """One grouped-count domain."""
-
-    group_id: Hashable
-    group_name: str
-    time: NDArray[np.float64]
-    counts: NDArray[np.float64]
-    error: NDArray[np.float64]
-    source_run_number: int | None = None
-    metadata: dict[str, Any] = field(default_factory=dict)
-    detector_counts: NDArray[np.float64] | None = None
-    deadtime: CorrectionOutcome = CorrectionOutcome("deadtime", "off", CorrectionStatus.OFF)
-    detector_indices: tuple[int, ...] = ()
-
-    @property
-    def count_source(self) -> CountSource:
-        if self.deadtime.status is CorrectionStatus.APPLIED:
-            return CountSource.DEADTIME_CORRECTED
-        if self.metadata.get("grouped_time_domain_lifetime_corrected", False):
-            return CountSource.LIFETIME_CORRECTED
-        return CountSource(self.metadata.get("count_variance_source", CountSource.RAW))
 
 
 @dataclass
@@ -346,24 +315,6 @@ def _raw_count_model(model_fn):
     return raw
 
 
-def group_observations(
-    group: GroupedTimeDomainGroup, objective: Objective, *, t_min=None, t_max=None
-):
-    """Validate grouped count data under the requested likelihood once."""
-    if objective is Objective.POISSON:
-        return PoissonCounts(
-            group.time,
-            group.counts,
-            group.count_source,
-            group.source_run_number,
-            t_min=t_min,
-            t_max=t_max,
-        )
-    return GaussianObservations(
-        group.time, group.counts, group.error, group.source_run_number, t_min=t_min, t_max=t_max
-    )
-
-
 def fit_grouped_time_domain(
     groups: list[GroupedTimeDomainGroup],
     polarization_model_fn,
@@ -491,7 +442,7 @@ def fit_grouped_time_domain(
             raise ValueError(
                 f"Grouped time-domain arrays for {group.group_id!r} must share one shape"
             )
-        metadata = dict(group.metadata)
+        metadata = group.fit_metadata(objective)
         observations[internal_id] = group_observations(group, objective, t_min=t_min, t_max=t_max)
         metadata.update(
             {
@@ -1193,7 +1144,7 @@ def _fit_grouped_series_global(
                     f"Grouped-series arrays for run {run} group {group.group_id!r} "
                     "must share one shape"
                 )
-            metadata = dict(group.metadata)
+            metadata = group.fit_metadata(objective)
             observations[key] = group_observations(group, objective, t_min=t_min, t_max=t_max)
             metadata.update(
                 {

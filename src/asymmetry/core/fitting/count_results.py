@@ -174,11 +174,7 @@ def count_bank_view(result: FitResult, observations, model_values, *, omit: str,
     covariance = (
         result.covariance[np.ix_(indices, indices)] if result.covariance is not None else None
     )
-    counts = (
-        observations.values
-        if isinstance(observations, GaussianObservations)
-        else observations.counts
-    )
+    counts = observations.observed
     nfree = result.residuals.size - result.dof - (omit in result.covariance_parameters)
     dof = counts.size - nfree
     return replace(
@@ -242,11 +238,7 @@ def _result_from_minuit(
         cov = np.asarray(m.covariance, dtype=float)
         covariance = cov.copy()
 
-    counts = (
-        observations.values
-        if isinstance(observations, GaussianObservations)
-        else observations.counts
-    )
+    counts = observations.observed
     objective = (
         Objective.GAUSSIAN if isinstance(observations, GaussianObservations) else Objective.POISSON
     )
