@@ -322,11 +322,17 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
 
     yield "Restoring saved panels…"
 
-    # A time view opens on its results; a frequency view keeps its spectrum controls in front.
+    # A view opens on its default tab; a time view then shows its restored results.
+    window._apply_inspector_for_domain(window._plot_workspace.active_view())
     if window._plot_workspace.active_domain() == "time":
-        if _has_recorded_fit(window._project_model, window._active_representation_type()):
+        rep_type = window._active_representation_type()
+        if _has_recorded_fit(window._project_model, rep_type):
             window._show_panel("fit")
-        if _has_saved_fit_parameters_results(fit_parameters_state):
+        if any(
+            window._build_series_rows(series)
+            for series in window._project_model.batches.values()
+            if series.rep_type == rep_type
+        ):
             window._show_panel("fit_parameters")
 
     yield "Restoring Integral scan…"
@@ -352,14 +358,8 @@ def _has_recorded_fit(model: ProjectModel, rep_type: RepresentationType) -> bool
         if (representation := container.get(rep_type)) is not None
         for _projection, slot in representation.iter_fit_slots()
     ) or any(
-        series.rep_type == rep_type and series.canonical_model is not None
+        series.rep_type == rep_type
+        and series.canonical_model is not None
+        and bool(series.results_by_run)
         for series in model.batches.values()
     )
-
-
-def _has_saved_fit_parameters_results(fit_parameters_state: dict | None) -> bool:
-    """Return True when project state contains persisted fitted-parameter rows."""
-    if not isinstance(fit_parameters_state, dict):
-        return False
-    rows = fit_parameters_state.get("rows", [])
-    return isinstance(rows, list) and len(rows) > 0

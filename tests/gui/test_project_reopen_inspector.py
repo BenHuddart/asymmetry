@@ -157,14 +157,14 @@ def test_time_project_opens_on_its_saved_results(
     assert _front_tabs(reopened) == [front]
 
 
-@pytest.mark.parametrize("with_results", [False, True])
+@pytest.mark.parametrize("record", [None, _record_fit, _record_series])
 def test_only_recorded_results_bring_back_closed_tabs(
-    qapp, make_window, monkeypatch, tmp_path, with_results
+    qapp, make_window, monkeypatch, tmp_path, record
 ) -> None:
     saved = make_window()
     run = _saved_run(saved, tmp_path, monkeypatch)
-    if with_results:
-        _record_series(saved, run, RepresentationType.TIME_FB_ASYMMETRY)
+    if record is not None:
+        record(saved, run, RepresentationType.TIME_FB_ASYMMETRY)
     state = saved.collect_project_state()
 
     reopened = make_window()
@@ -173,5 +173,78 @@ def test_only_recorded_results_bring_back_closed_tabs(
     reopened.restore_project_state(state, str(tmp_path / "saved.asymp"))
     _settle(qapp)
 
-    assert reopened._dock_fit.isHidden() is not with_results
-    assert reopened._dock_fit_parameters.isHidden() is not with_results
+    assert reopened._dock_fit.isHidden() is (record is None)
+    assert reopened._dock_fit_parameters.isHidden() is (record is not _record_series)
+
+
+def test_series_without_results_is_not_a_recorded_fit(
+    qapp, make_window, monkeypatch, tmp_path
+) -> None:
+    saved = make_window()
+    run = _saved_run(saved, tmp_path, monkeypatch)
+    _record_series(saved, run, RepresentationType.TIME_FB_ASYMMETRY)
+    (series,) = saved._project_model.batches.values()
+    series.remove_member(run)
+    state = saved.collect_project_state()
+
+    reopened = make_window()
+    reopened._dock_fit.close()
+    reopened.restore_project_state(state, str(tmp_path / "saved.asymp"))
+    _settle(qapp)
+
+    assert reopened._dock_fit.isHidden()
+
+
+@pytest.mark.parametrize(("has_trend", "front"), [(True, "fit_parameters"), (False, "fit")])
+def test_front_tab_follows_the_restored_trends_not_the_saved_table(
+    qapp, make_window, monkeypatch, tmp_path, has_trend, front
+) -> None:
+    saved = make_window()
+    run = _saved_run(saved, tmp_path, monkeypatch)
+    _record_series(saved, run, RepresentationType.TIME_FB_ASYMMETRY)
+    state = saved.collect_project_state()
+    if has_trend:
+        state["fit_parameters_state"] = None
+    else:
+        state["batches"], state["active_series"] = [], {}
+
+    reopened = make_window()
+    reopened.restore_project_state(state, str(tmp_path / "saved.asymp"))
+    _settle(qapp)
+
+    assert _front_tabs(reopened) == [front]
+
+
+@pytest.mark.parametrize(
+    ("view", "left_in_front", "front"),
+    [("fb_asymmetry", "fit_parameters", "fit"), ("frequency", "fit", "fourier")],
+)
+def test_project_without_results_replaces_the_tab_left_in_front(
+    qapp, make_window, tmp_path, view, left_in_front, front
+) -> None:
+    window = make_window()
+    window._plot_workspace.set_active_view(view)
+    state = window.collect_project_state()
+    window._inspector_dock_map()[left_in_front].raise_()
+    _settle(qapp)
+    assert _front_tabs(window) == [left_in_front]
+
+    window.restore_project_state(state, str(tmp_path / "empty.asymp"))
+    _settle(qapp)
+
+    assert _front_tabs(window) == [front]
+
+
+def test_switching_view_after_opening_still_shows_its_trends(
+    qapp, make_window, monkeypatch, tmp_path
+) -> None:
+    saved = make_window()
+    run = _saved_run(saved, tmp_path, monkeypatch)
+    _record_series(saved, run, RepresentationType.FREQ_FFT)
+    reopened = _reopen(qapp, make_window, saved, tmp_path)
+    assert _front_tabs(reopened) == ["fit"]
+
+    reopened._plot_workspace.set_active_view("frequency")
+    _settle(qapp)
+
+    assert _front_tabs(reopened) == ["fit_parameters"]
