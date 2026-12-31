@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -178,27 +179,23 @@ def test_unmaximising_waits_for_the_desktop_to_deliver_the_normal_size(
     assert shell.close()
 
 
-def test_inspector_takes_its_default_width_from_the_maximised_size(
+def test_inspector_takes_its_default_width_from_a_late_maximised_size(
     qapp: QApplication, desktop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    probe = _launch()
-    normal = QRect(QPoint(40, 60), probe.minimumSize())
-    assert probe.close()
-    _store(normal, maximised=True)
-    shell = _launch()
-    page = shell.current_page()
-
-    # The desktop can deliver the maximised size after the first layout. Unlike the desktop,
-    # resize() also ends the maximised state.
-    with monkeypatch.context() as maximised:
-        maximised.setattr(shell, "isMaximized", lambda: True)
-        # Showing the window can first widen it to a larger minimum.
-        shell.setMinimumWidth(shell.width() + 3)
-        QTest.qWait(40)
-        shell.resize(_WORK_AREA.size())
+    shell = ProjectShell()
+    page = shell.add_project()
+    _store(QRect(40, 60, 1200, 760))
+    # Report the state alone, so the test and not the platform delivers the maximised size.
+    monkeypatch.setattr(shell, "isMaximized", lambda: True)
+    shell.restore_window()
+    shell.show()
     QTest.qWait(40)
-    assert page.width() == _WORK_AREA.width()
-    width = page._dock_fit.width()
+    shell.resize(_WORK_AREA.size())
+    for _ in range(100):
+        QTest.qWait(40)
+        width = page._dock_fit.width()
+        if width == page._inspector_default_width():
+            break
     assert width == page._inspector_default_width()
 
     # Later size changes leave the panels as the user has them.
@@ -255,7 +252,7 @@ assert Path(user.fileName()).read_bytes() == before
     assert not os.path.exists(path), "The temporary settings outlived the smoke test"
 
 
-def test_geometry_survives_a_real_restart(tmp_path) -> None:
+def test_geometry_and_panel_widths_survive_a_real_restart(tmp_path) -> None:
     script = """
 import json
 import sys
@@ -272,40 +269,57 @@ app_data.redirect_settings(test_dir / "settings")
 class Observed(shell.ProjectShell):
     def show(self):
         super().show()
-        QTimer.singleShot(50, self, self.check)
+        QTimer.singleShot(0, self, self.check)
+
+    def settle(self, done):
+        for _ in range(200):
+            if done():
+                break
+            QTest.qWait(25)
+        QTest.qWait(100)
+
     def check(self):
+        page = self.current_page()
+        report = {}
         if first_launch:
-            # The offscreen screen is no wider than the minimum, so only the height can vary.
-            self.resize(self.minimumWidth(), self.minimumHeight() + 20)
-            QTest.qWait(50)
-            size = self.size().toTuple()
+            self.settle(lambda: self.isVisible())
+            self.setGeometry(150, 120, 1200, 760)
+            self.settle(lambda: self.width() == 1200)
+            report["normal"] = self.geometry().getRect()
             self.showMaximized()
+            self.settle(lambda: self.width() > 1800)
         else:
-            assert self.isMaximized()
-            maximised = self.size()
+            self.settle(lambda: self.width() > 1800)
+            report["maximised"] = self.isMaximized()
+            report["inspector"] = page._dock_fit.width()
+            report["default"] = page._inspector_default_width()
             self.showNormal()
-            for _ in range(100):
-                if self.size() != maximised:
-                    break
-                QTest.qWait(50)
-            size = self.size().toTuple()
-        print(json.dumps(size), flush=True)
-        QTimer.singleShot(50, self, self.close)
+            self.settle(lambda: self.width() < 1800)
+            report["normal"] = self.geometry().getRect()
+        print(json.dumps(report), flush=True)
+        self.close()
 
 shell.ProjectShell = Observed
 first_launch = sys.argv[2] == "first"
 sys.argv = ["asymmetry-gui"]
 app.main()
 """
-    sizes = []
+    screen = {"name": "desktop", "x": 0, "y": 0, "width": 1920, "height": 1080}
+    screen |= {"logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}
+    config = tmp_path / "screens.json"
+    config.write_text(json.dumps({"screens": [screen]}))
+    reports = []
     for launch in ("first", "second"):
         result = subprocess.run(
             [sys.executable, "-c", script, str(tmp_path), launch],
-            env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+            env={**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={config}"},
             capture_output=True,
             text=True,
             timeout=30,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        sizes.append(result.stdout.splitlines()[-1])
-    assert sizes[0] == sizes[1]
+        reports.append(json.loads(result.stdout.splitlines()[-1]))
+    first, second = reports
+    assert second["maximised"]
+    assert second["normal"] == first["normal"] == [150, 120, 1200, 760]
+    assert second["inspector"] == second["default"]

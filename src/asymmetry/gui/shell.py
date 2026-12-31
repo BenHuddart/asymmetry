@@ -317,10 +317,7 @@ class ProjectShell(QWidget):
         """Fit the panels once to the maximised size, which can arrive after the first layout."""
         super().resizeEvent(event)
         opened_width = self._width_before_maximise
-        if opened_width is None or not self.isVisible():
-            return
-        # Showing the window can first widen it to its final minimum.
-        if event.size().width() in (opened_width, self.minimumWidth()):
+        if opened_width is None or not self.isVisible() or event.size().width() == opened_width:
             return
         self._width_before_maximise = None
         if self.isMaximized():
