@@ -1598,19 +1598,16 @@ class FitEngine:
             from iminuit.cost import LeastSquares
         except ImportError as e:
             error_msg = str(e)
-            if "numba" in error_msg.lower() or "numpy" in error_msg.lower():
-                return FitResult.from_computation(
-                    objective=Objective.GAUSSIAN
-                    if cost_factory is None
-                    else cost_factory.objective,
-                    success=False,
-                    message=f"iminuit import error: {error_msg}\n"
-                    "Try: pip install 'numpy<2.3' to fix numpy/numba compatibility.",
-                )
+            # iminuit imports Numba when present, and Numba rejects newer NumPy.
+            advice = (
+                "Upgrade Numba, or remove it with: pip uninstall numba"
+                if "numba" in error_msg.lower()
+                else "Install it with: pip install iminuit"
+            )
             return FitResult.from_computation(
                 objective=Objective.GAUSSIAN if cost_factory is None else cost_factory.objective,
                 success=False,
-                message=f"iminuit import error: {error_msg}\nInstall it with: pip install iminuit",
+                message=f"iminuit import error: {error_msg}\n{advice}",
             )
 
         free = parameters.free_parameters

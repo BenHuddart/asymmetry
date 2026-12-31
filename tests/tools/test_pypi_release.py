@@ -100,7 +100,7 @@ def test_matrix_requires_same_bytes_and_all_supported_targets(candidate, tmp_pat
                 for name, (_, modules) in publication.INSTALL_PROFILES.items()
             ],
         }
-        if python == "3.13" and resolution == "unconstrained":
+        if python == "3.14" and resolution == "unconstrained":
             if defect == "commit":
                 manifest["source_head"] = "b" * 40
             elif defect == "artifact":

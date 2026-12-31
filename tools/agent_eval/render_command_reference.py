@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
+import textwrap
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -65,9 +67,31 @@ def _subparser_actions(parser: argparse.ArgumentParser) -> list[argparse._SubPar
     ]
 
 
+def _help_text(parser: argparse.ArgumentParser) -> str:
+    """*parser*'s help, with its usage wrapped the same way on every Python version.
+
+    argparse breaks a long usage line at different points before and after 3.13.
+    """
+    parser.color = False  # Python 3.14 colours help on a terminal.
+    os.environ["COLUMNS"] = "100000"
+    unwrapped = parser.format_usage()
+    os.environ["COLUMNS"] = str(WIDTH)
+    # A no-break space keeps each option on one line with its value.
+    usage = textwrap.fill(
+        re.sub(r"(--[\w-]+) (?=[^\s\[|)-])", "\\1\N{NO-BREAK SPACE}", unwrapped),
+        WIDTH,
+        subsequent_indent=" " * 4,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    return parser.format_help().replace(
+        parser.format_usage(), usage.replace("\N{NO-BREAK SPACE}", " ") + "\n", 1
+    )
+
+
 def _walk(parser: argparse.ArgumentParser, prefix: str) -> list[tuple[str, str]]:
     """``(command path, help text)`` for *parser* and every subcommand under it."""
-    sections = [(prefix, parser.format_help())]
+    sections = [(prefix, _help_text(parser))]
     for action in _subparser_actions(parser):
         for name, subparser in action.choices.items():
             sections.extend(_walk(subparser, f"{prefix} {name}"))
@@ -76,7 +100,6 @@ def _walk(parser: argparse.ArgumentParser, prefix: str) -> list[tuple[str, str]]
 
 def render() -> str:
     """The full reference text."""
-    os.environ["COLUMNS"] = str(WIDTH)
     sections = _walk(build_parser(), "asymmetry")
     parts = [_HEADER]
     for path, help_text in sections:

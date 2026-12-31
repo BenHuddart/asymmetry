@@ -23,8 +23,7 @@ Five scenarios, matched to the ground truth (``GROUND_TRUTH.md``):
   against temperature.
 
 ``requires_fit = True`` on every scenario that runs a real iminuit fit at
-capture time (iminuit/numba trips on numpy ≥ 2.3 in dev environments; CI pins
-numpy < 2.3).
+capture time.
 """
 
 from __future__ import annotations

@@ -449,7 +449,7 @@ def test_wheel_job_is_always_required_and_separate_from_editable_tests() -> None
     assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
     job = workflow["jobs"]["install-smoke"]
     assert "if" not in job
-    assert job["strategy"]["matrix"]["python"] == ["3.11", "3.12", "3.13"]
+    assert job["strategy"]["matrix"]["python"] == ["3.11", "3.12", "3.13", "3.14"]
     assert job["strategy"]["matrix"]["resolution"] == ["constrained", "unconstrained"]
     assert not job.get("continue-on-error", False)
     runs = [step["run"] for step in job["steps"] if "run" in step]

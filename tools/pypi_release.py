@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from distribution_smoke import INSTALL_PROFILES, artifact_contract
 from release_environment import verify_source
 
-PYTHONS = ("3.11", "3.12", "3.13")
+PYTHONS = ("3.11", "3.12", "3.13", "3.14")
 RESOLUTIONS = ("constrained", "unconstrained")
 
 

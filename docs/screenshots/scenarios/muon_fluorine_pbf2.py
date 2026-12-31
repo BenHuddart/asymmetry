@@ -12,8 +12,8 @@ switches the fit panel to the wizard-recommended
 so the converged parameters and fit overlay are visible over the first
 10 μs, where the beats (and the damping) are clearly resolved.
 
-Marked ``requires_fit = True`` because the underlying iminuit-based fit
-trips on numpy ≥ 2.3 in dev environments; CI keeps numpy < 2.3.
+Marked ``requires_fit = True`` because it runs a real iminuit fit at capture
+time.
 """
 
 from __future__ import annotations

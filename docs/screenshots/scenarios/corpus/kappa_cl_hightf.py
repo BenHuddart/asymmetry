@@ -38,7 +38,7 @@ Scenarios registered:
   field-driven upward shift of the transition (28 → 30 K, GT §6b point iii).
 
 ``requires_fit = True`` where a real iminuit/MaxEnt computation runs at capture
-time (numba-backed; CI pins numpy < 2.3).
+time.
 """
 
 from __future__ import annotations
@@ -363,7 +363,7 @@ class KappaClMaxEntScenario(CorpusScenario):
     )
     example = EXAMPLE
     size = (1500, 920)
-    requires_fit = True  # numba-backed MaxEnt solver (numpy < 2.3)
+    requires_fit = True
 
     def build(self) -> QWidget:
         import time

@@ -111,8 +111,8 @@ long descriptions. The release record binds their SHA256 hashes, metadata name,
 version, and README to the clean triggering commit; a rendered README is retained
 for review. This includes the public logo URL used by the shared README.
 
-Six fresh Linux jobs use those exact downloaded files: Python 3.11, 3.12, and
-3.13, each with constrained and ordinary dependency resolution. Each exercises
+Eight fresh Linux jobs use those exact downloaded files: Python 3.11, 3.12,
+3.13, and 3.14, each with constrained and ordinary dependency resolution. Each exercises
 core, `gui,hdf5,root`, `agent`, and `all` in separate outside-checkout environments.
 The probes check installed bytes and resources, the API cookbook's array fit, CLI help,
 requested readers/plots/GLE generation, and installed GUI startup. They do not
@@ -126,7 +126,7 @@ native artifact verification, both native acceptance outcomes, and Python
 candidate verification must all succeed before upload. Failure, skip,
 cancellation, or an unfinished prerequisite cannot publish.
 
-The `python-candidate`, six `python-installs-*`, and `python-verified` Actions
+The `python-candidate`, eight `python-installs-*`, and `python-verified` Actions
 artifacts retain candidate files, portable identity/checksum records, README
 preview, and installation evidence for one day. Save required evidence before
 expiry. Successful complete publication deletes workflow artifacts; public

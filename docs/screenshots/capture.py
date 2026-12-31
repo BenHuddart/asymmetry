@@ -447,7 +447,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=(
             "Skip scenarios that require a working fit backend "
             "(``Scenario.requires_fit = True``). Useful on dev environments "
-            "where numpy>=2.3 breaks iminuit/numba — CI does not need this."
+            "where an installed Numba rejects the NumPy version — CI does not need this."
         ),
     )
     return parser.parse_args(argv)
