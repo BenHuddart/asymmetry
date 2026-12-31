@@ -1,7 +1,7 @@
 """Decorate fit series with their trend provenance."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -11,7 +11,11 @@ from asymmetry.core.project.grouping_timing import normalize_grouping_axis
 from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.representation.series import PARAM_ROLES, FitSeries
 from asymmetry.core.transform.preparation import wizard_observation_identity
+from asymmetry.core.transform.rotating_frame import FrameSnapshot
 from asymmetry.core.workflow.scan_trends import PEAK_TREND_KIND, peak_fit_publication
+
+#: Gives a run's temperature, field and source run as the Data Browser shows them.
+RunCoordinates = Callable[[MuonDataset], Mapping[str, float | None]]
 
 
 def batch_parameter_roles(state: dict) -> dict[str, str]:
@@ -47,6 +51,37 @@ class BatchEditorIdentity:
     open_series_id: str | None
     recipe_key: str
     inputs: Mapping[int, tuple[str | None, str]]
+    #: ``{run: set key}`` while a parameter is shared within sets of runs.
+    run_sets: Mapping[int, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class GlobalFitLaunch:
+    """Fit ownership, projection frames and member fields at Batch launch."""
+
+    editor: BatchEditorIdentity | None = None
+    projection: str | None = None
+    member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
+    member_fields_gauss: Mapping[int, float | None] = field(default_factory=dict)
+    member_setpoints_k: Mapping[int, float | None] = field(default_factory=dict)
+    member_sources: Mapping[int, tuple] = field(default_factory=dict)
+    model: dict | None = None
+    roles: dict[str, str] = field(default_factory=dict)
+    recipe: dict = field(default_factory=dict)
+    range_label: str = ""
+    formula: str | None = None
+    bound_group: str | None = None
+    group_members: frozenset[int] = frozenset()
+    prior_series: tuple[str | None, str | None] = (None, None)
+
+    @property
+    def rep_type(self) -> RepresentationType | None:
+        return self.editor.representation if self.editor is not None else None
+
+    @property
+    def is_frequency(self) -> bool:
+        """Whether the fit was launched against the frequency domain."""
+        return self.editor is not None and self.editor.domain == "frequency"
 
 
 def _peak_change(scan: FitSeries | None, label: str, peak: str, publication: str | None) -> str:

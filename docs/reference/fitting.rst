@@ -478,16 +478,36 @@ all runs) or local (independent per run):
        print(f"run {run_number}: χ²ᵣ = {run_result.reduced_chi_squared:.3f}")
 
 The GUI **Batch** tab automates the same workflow: select multiple
-datasets, mark parameters as **Global** (shared across runs) or **Local**
+datasets, mark parameters as **Global** (shared across runs), **Per set**
+(shared by similar runs, see :ref:`per-set-parameters`) or **Local**
 (per-run) in the parameter table, and click **Run series**. A fit where
-at least one parameter is **Global** is a global fit; otherwise each run is
-fitted independently but the results are collected into one trendable series.
+at least one parameter is **Global** is a global fit; otherwise each run, or
+each set of runs, is fitted independently but the results are collected into one trendable series.
 The classification table's **Min** and **Max** columns — the same pair the
 Single tab shows — are hidden until the **Bounds** rail chip above the table
 is switched on; the **↗** button pops the table out with every column shown.
 Results land in the **Fit Parameters** panel where they can be browsed,
 exported to TSV, or passed into the parameter-trending fit framework documented
 in :doc:`parameter_trending`.
+
+To share a value within sets of runs in a script, group the runs with
+:func:`~asymmetry.core.fitting.run_sets.group_runs` and pass the result for each
+such Local parameter:
+
+.. code-block:: python
+
+   from asymmetry.core.fitting.run_sets import group_runs, recorded_coordinates
+
+   coordinates = {ds.run_number: recorded_coordinates(ds) for ds in datasets}
+   sets = group_runs("temperature", 0.5, coordinates)  # kelvin
+   results_dict, _ = engine.global_fit(
+       datasets=datasets,
+       model_fn=model.function,
+       global_params=[],
+       local_params=["A0", "Lambda", "baseline"],
+       initial_params=initial_params,
+       local_param_groups={"A0": sets},
+   )
 
 The same engine is also used in the Frequency workspace for displayed Fourier
 spectra.  In that mode the Fit dock switches labels from ``A(t)`` to

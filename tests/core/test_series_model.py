@@ -139,6 +139,7 @@ def test_recipe_defaults_and_round_trip():
         "fit_range": {"min": None, "max": None},
         "seeding": "auto",
         "coadd": {"mode": "off", "window": 2},
+        "sets": None,
     }
     series = _batch(
         recipe={

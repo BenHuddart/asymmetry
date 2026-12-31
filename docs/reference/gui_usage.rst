@@ -1449,6 +1449,8 @@ was fitted on.
 4. **Set parameter type** in the table for each parameter:
 
    * **Global**: shared value across all selected datasets
+   * **Per set**: one value for each set of similar runs
+     (see :ref:`per-set-parameters`)
    * **Local**: separate value per dataset
    * **Fixed**: held constant at the specified value
    * **File**: fixed at the per-dataset value read from the run metadata
@@ -1457,9 +1459,9 @@ was fitted on.
      differs automatically for each selected dataset.
 
    The **ⓘ** button beside the **Parameter Classification** title ("What
-   Global, Local, Fixed and File mean") opens a small window naming the same
-   four roles at a glance: "Global — one value shared by every run", "Local —
-   fitted separately for each run", "Fixed — held at its seed value", "File —
+   Global, Per set, Local, Fixed and File mean") opens a small window naming the
+   same roles at a glance: "Global — one value shared by every run", "Per set —
+   one value shared by each set of similar runs", "Local — fitted separately for each run", "Fixed — held at its seed value", "File —
    taken from each run's metadata (field, temperature)". Clicking anywhere
    else closes it again. A **Bounds** chip beside it (off by default) shows
    the same **Min**/**Max** pair the Single tab has; the **↗** button pops the
@@ -1474,7 +1476,8 @@ was fitted on.
 6. **Click "Run series"**
 
    The Results card updates to "Fitting run n of N" after each run finishes
-   when its parameters are fitted separately. A fit with a free **Global**
+   when its parameters are fitted separately, and after each set when some are
+   **Per set**. A fit with a free **Global**
    parameter uses one shared minimisation and shows
    "Fitting… This may take a moment for many datasets." throughout.
 
@@ -1597,6 +1600,53 @@ differs" hint described above instead.
 *replaying the recorded outcome. Re-running this same setup unchanged*
 *would instead replace it in place; see* :ref:`group-bound-series-staleness`
 *in* :doc:`parameter_trending`.
+
+.. _per-set-parameters:
+
+Sharing a value within sets of runs
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Some parameters should agree between a few runs but differ across the series:
+the amplitude of the Red and Green periods of one run, or the damping of
+several fields measured at each temperature. Set such a parameter's type to
+**Per set**. A line under the parameter table then says which runs belong
+together, and every **Per set** parameter in the series uses it:
+
+* **Per set: runs with the same** **run number** shares a value between the
+  period rows of each run (see :ref:`selecting-periods`).
+* **temperature** and **field** share a value between runs measured at the same
+  temperature or field, **within** a tolerance that starts at 0.5 K or 1 G.
+  The highest and lowest values in a set never differ by more than the
+  tolerance, so a slow drift through a long scan cannot join everything into
+  one set. Asymmetry uses the values shown in the Data Browser, whether logged
+  or recorded.
+
+.. image:: /_generated/screenshots/batch_tab_per_set.png
+   :alt: Batch tab with A_1 set to Per set, runs grouped by temperature within
+      0.5 K, and a summary reading 4 sets of 3 runs
+   :width: 100%
+
+*Twelve synthetic runs at four temperatures and three fields. The temperature*
+*drifts slightly between fields, and the amplitude is shared within 0.5 K. In*
+**Fit Parameters** *the amplitude has one point per temperature, and the*
+*relaxation rate has one per run.*
+
+The text below the line counts the sets, for example "4 sets of 3 runs". Hover
+over it to list the runs in each, and check them before fitting. "No two runs
+share a value." means that the choice joins nothing. If a run has no recorded
+temperature or field, the text names it and the fit does not start: untick the
+run, or group by something else.
+
+Each set is fitted together, so the shared value and its error use all of the
+set's runs. Without a **Global** parameter the sets are independent of each
+other, and **Seeding** applies from set to set: a chained set starts from the
+previous set's shared values, and each run from the run at the same field or
+temperature, or the same period, in the previous set. In **Fit Parameters**, a **Per set** parameter has one point per set
+(see :ref:`per-set-trends`). A :doc:`joint fit <joint_fit>` keeps the sets of
+each of its series.
+
+**Per set** is available for ordinary **Batch** fits, not for **Individual
+groups**.
 
 **Grouped time-domain fitting**
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

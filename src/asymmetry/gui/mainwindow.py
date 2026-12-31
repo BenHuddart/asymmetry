@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from datetime import datetime
 from functools import cache, partial
 from itertools import chain
@@ -370,7 +370,7 @@ from asymmetry.gui.utils.scientific_input import (
     search_t0_with_progress,
 )
 from asymmetry.gui.utils.series_trends import (
-    BatchEditorIdentity,
+    GlobalFitLaunch,
     batch_input_key,
     batch_parameter_roles,
     fraction_weights_for_series,
@@ -420,35 +420,6 @@ _NO_FRAME_MEMBER = "No rotating frame — set ν_RF in the rotating view"
 _FRAME_STALE = "Fitted in a different rotating frame — re-run the fit to update it."
 #: A group-bound series whose live membership left its last run (series D1).
 _MEMBERSHIP_STALE = "Membership changed since last fit — re-run to refresh."
-
-
-@dataclass(frozen=True)
-class _GlobalFitLaunch:
-    """Fit ownership, projection frames and member fields at Batch launch."""
-
-    editor: BatchEditorIdentity | None = None
-    projection: str | None = None
-    member_frames: Mapping[int, FrameSnapshot] = field(default_factory=dict)
-    member_fields_gauss: Mapping[int, float | None] = field(default_factory=dict)
-    member_setpoints_k: Mapping[int, float | None] = field(default_factory=dict)
-    member_sources: Mapping[int, tuple] = field(default_factory=dict)
-    model: dict | None = None
-    roles: dict[str, str] = field(default_factory=dict)
-    recipe: dict = field(default_factory=dict)
-    range_label: str = ""
-    formula: str | None = None
-    bound_group: str | None = None
-    group_members: frozenset[int] = frozenset()
-    prior_series: tuple[str | None, str | None] = (None, None)
-
-    @property
-    def rep_type(self) -> RepresentationType | None:
-        return self.editor.representation if self.editor is not None else None
-
-    @property
-    def is_frequency(self) -> bool:
-        """Whether the fit was launched against the frequency domain."""
-        return self.editor is not None and self.editor.domain == "frequency"
 
 
 _MAX_RECENT_PROJECTS = 10
@@ -846,7 +817,7 @@ class MainWindow(QMainWindow):
         # launch.  The async completion handler reads the LAUNCH snapshot: the
         # collection pin and the active view are refreshed by view/selection
         # changes and would otherwise drift mid-fit.
-        self._global_fit_launch = _GlobalFitLaunch()
+        self._global_fit_launch = GlobalFitLaunch()
         self._fourier_group_phase_state_by_run: dict[int, dict[str, object]] = {}
         # Runs whose FFT group inclusion has been seeded from the grouping
         # default (e.g. HAL-9500 MV excluded). Seeding happens once per run so
@@ -1779,7 +1750,10 @@ class MainWindow(QMainWindow):
         # resolves ids into members, groups and results.
         self._fit_panel.set_series_catalogue_provider(self._batch_series_catalogue)
         if isinstance(self._fit_panel, fit_panel_module.FitPanel):
-            self._fit_panel.set_batch_representation_provider(self._active_representation_type)
+            self._fit_panel.set_batch_providers(
+                self._active_representation_type,
+                lambda dataset: self._dataset_trend_coords(dataset.run_number),
+            )
         self._fit_panel.series_open_requested.connect(self._open_series_in_batch_tab)
         self._fit_panel.series_new_from_selection_requested.connect(
             self._on_new_series_from_selection
@@ -9092,6 +9066,8 @@ class MainWindow(QMainWindow):
                     "run_number": row_run_number,
                     "run_label": run_label,
                     "recorded_run": summary.get("recorded_run"),
+                    "run_set": summary.get("run_set"),
+                    "set_parameters": series.set_params(),
                     "field": float(field),
                     "temperature": float(temperature),
                     "values": values,
@@ -10418,7 +10394,7 @@ class MainWindow(QMainWindow):
         self,
         normalized_payloads: dict,
         global_params,
-        launch: _GlobalFitLaunch,
+        launch: GlobalFitLaunch,
         editor_recipe: dict | None = None,
         *,
         activate: bool = True,
@@ -10450,6 +10426,7 @@ class MainWindow(QMainWindow):
             )
             summary.update(self._dataset_trend_coords(int(run)))
             summary["producing_field_gauss"] = launch.member_fields_gauss.get(run)
+            summary["run_set"] = launch.editor.run_sets.get(int(run))
             if launch.is_frequency:
                 summary["spectrum_source_projection"] = launch.editor.inputs[run][0]
             if provenance == "global" and run in launch.member_setpoints_k:
@@ -11441,7 +11418,7 @@ class MainWindow(QMainWindow):
         rotated = [dataset for dataset in pool if FRAME_METADATA_KEY in dataset.metadata]
         editor = self._fit_panel.batch_editor_identity()
         rep_type = editor.representation
-        self._global_fit_launch = _GlobalFitLaunch(
+        self._global_fit_launch = GlobalFitLaunch(
             editor=editor,
             projection=None
             if editor.domain == "frequency"
@@ -12443,7 +12420,11 @@ class MainWindow(QMainWindow):
         """The one joint-fit window, built and wired on first use (D11)."""
         if self._joint_fit_window is None:
             window = JointFitWindow(self)
-            window.set_providers(self._joint_series_entries, self._joint_series_datasets)
+            window.set_providers(
+                self._joint_series_entries,
+                self._joint_series_datasets,
+                lambda dataset: self._dataset_trend_coords(dataset.run_number),
+            )
             window.joint_fit_completed.connect(self._on_joint_fit_completed)
             window.open_series_requested.connect(self._on_series_open_requested)
             window.joint_fit_delete_requested.connect(self._on_joint_fit_delete_requested)
@@ -12649,6 +12630,7 @@ class MainWindow(QMainWindow):
                     timestamp=timestamp,
                 )
                 summary.update(self._dataset_trend_coords(int(run)))
+                summary["run_set"] = launch.run_sets[batch_id].get(int(run))
                 results_by_run[int(run)] = summary
             from asymmetry.core.fitting.analysis_history import published_analysis_history
 

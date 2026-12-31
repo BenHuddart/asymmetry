@@ -12,7 +12,9 @@ The *relationship* between members follows the existing ``global`` / ``local`` /
 * every (physics) parameter ``local``/``fixed`` → a *batch* fit (N independent
   fits, one per member);
 * one or more parameter ``global``              → a *global* fit (shared across
-  members).
+  members);
+* a ``per set`` parameter takes one value in each set of runs that the recipe's
+  ``sets`` block defines, which each result records as ``run_set``.
 
 So a global fit is derived from the classifier, not a separate object.  For
 group series the per-group **nuisance** block (:attr:`FitSeries.nuisance_params`)
@@ -38,7 +40,10 @@ from asymmetry.core.transform.rotating_frame import FrameSnapshot
 from asymmetry.core.utils.constants import ORDER_KEYS
 
 #: Allowed per-parameter classification roles.
-PARAM_ROLES = ("global", "local", "fixed")
+PARAM_ROLES = ("global", "per set", "local", "fixed")
+
+#: The Batch tab's Type entry for a parameter shared within sets of runs.
+PER_SET_TYPE = "Per set"
 
 #: Allowed member kinds.
 MEMBER_KINDS = ("runs", "groups", "trend")
@@ -74,6 +79,7 @@ def default_recipe() -> dict[str, Any]:
         "fit_range": {"min": None, "max": None},
         "seeding": DEFAULT_SEEDING,
         "coadd": dict(DEFAULT_COADD),
+        "sets": None,
     }
 
 
@@ -104,8 +110,15 @@ def normalise_recipe(recipe: dict | None) -> dict[str, Any]:
     source = recipe or {}
     fit_range = source.get("fit_range") or {}
     coadd = source.get("coadd") or {}
+    parameters = [_recipe_parameter_row(entry) for entry in source.get("parameters") or []]
+    # The sets describe the analysis only while a parameter is shared within them.
+    sets = (
+        {"by": str(source["sets"]["by"]), "tolerance": float(source["sets"]["tolerance"])}
+        if any(row["type"] == PER_SET_TYPE for row in parameters)
+        else None
+    )
     return {
-        "parameters": [_recipe_parameter_row(entry) for entry in source.get("parameters") or []],
+        "parameters": parameters,
         "fit_range": {
             "min": _optional_float(fit_range.get("min")),
             "max": _optional_float(fit_range.get("max")),
@@ -115,6 +128,7 @@ def normalise_recipe(recipe: dict | None) -> dict[str, Any]:
             "mode": str(coadd.get("mode") or DEFAULT_COADD["mode"]),
             "window": int(coadd.get("window") or DEFAULT_COADD["window"]),
         },
+        "sets": sets,
     }
 
 
@@ -303,6 +317,9 @@ class FitSeries:
 
     def local_params(self) -> list[str]:
         return self.params_with_role("local")
+
+    def set_params(self) -> list[str]:
+        return self.params_with_role("per set")
 
     def fixed_params(self) -> list[str]:
         return self.params_with_role("fixed")
@@ -513,7 +530,7 @@ class FitSeries:
         :attr:`canonical_model`, :attr:`param_roles`, :attr:`order_key`,
         :attr:`excluded_run_numbers`, the effective member set (the sorted
         :attr:`last_fitted_members`, so member *ordering* is not identity), and
-        the whole :attr:`recipe` (parameter rows, fit range, seeding, co-add).
+        the whole :attr:`recipe` (parameter rows, fit range, seeding, co-add, sets).
 
         Excluded: :attr:`label` (renaming never changes identity),
         :attr:`batch_id`, :attr:`group_id`, every recorded result, and the

@@ -138,16 +138,24 @@ class _FitRow:
     is_acquisition: bool = True
     #: The run that a Red or Green row was cut from; ``None`` for every other row.
     recorded_run: int | None = None
+    #: The set of runs that this row shares the values of ``set_parameters`` with.
+    run_set: int | None = None
+    set_parameters: frozenset[str] = frozenset()
+    #: For a row that stands for a whole set: its runs and their mean run coordinate.
+    set_members: tuple[_FitRow, ...] = ()
+    mean_run: float | None = None
 
     @property
-    def run_coordinate(self) -> int:
+    def run_coordinate(self) -> float:
         """Position on a run axis; both periods of a run sit at the run's own number."""
+        if self.mean_run is not None:
+            return self.mean_run
         return self.run_number if self.recorded_run is None else self.recorded_run
 
     @property
     def identity(self) -> str:
         """The text that names this row alone in an exported table."""
-        own_number = self.is_acquisition and self.recorded_run is None
+        own_number = self.is_acquisition and self.recorded_run is None and not self.set_members
         return str(self.run_number) if own_number else self.run_label
 
     @property
@@ -667,7 +675,7 @@ class ParameterExportData:
                     self.check_cancelled()
                     combined_label = " + ".join(str(v) for v in row.combined_from or [])
                     f.write(f"!   {row.run_number} = {combined_label}\n")
-            if any(row.recorded_run is not None for row in rows):
+            if any(row.recorded_run is not None or row.set_members for row in rows):
                 f.write("!\n! Row labels, in order: " + ", ".join(r.run_label for r in rows) + "\n")
             f.write("!\n")
             f.write("! " + " ".join(f"{h:>16}" for h in headers) + "\n")

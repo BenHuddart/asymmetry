@@ -41,6 +41,7 @@ from asymmetry.core.fitting.joint import (
     suggest_shared_parameters,
 )
 from asymmetry.core.fitting.recipe_inputs import build_recipe_engine_inputs
+from asymmetry.core.fitting.run_sets import recorded_coordinates
 from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.representation.joint_fit import JointFit
 from asymmetry.core.representation.naming import default_joint_fit_label, fit_window_label
@@ -49,9 +50,11 @@ from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import apply_param_table_style
 from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.series_trends import RunCoordinates
 from asymmetry.gui.widgets.fit_results_card import FitCardSummary, FitResultsCard
 from asymmetry.gui.widgets.fit_run_controls import FitRunControls
 from asymmetry.gui.widgets.panel_section import PanelSection
+from asymmetry.gui.windows.joint_fit_types import JointFitLaunch, JointSeriesEntry
 
 __all__ = ["JointFitLaunch", "JointFitRun", "JointFitWindow", "JointSeriesEntry"]
 
@@ -68,65 +71,12 @@ _SHARED_COLUMNS = ("Shared", "Value", "Min", "Max")
 FREQUENCY_NOTICE = "Joint fits are available for time-domain series only."
 
 
-@dataclass(frozen=True)
-class JointSeriesEntry:
-    """One recorded series, as the joint-fit window lists it.
-
-    Built by the host from the :class:`~asymmetry.core.representation.project_model.ProjectModel`
-    so the window never holds it. ``members`` is the series' *live* effective
-    membership (group members minus its own exclusions), which is what the
-    overlap rule must be decided on — a stale snapshot would let two series
-    that now share a run be ticked together. ``blocked_reason`` carries the
-    reasons the host can see on its own (a detector-group series, a computed
-    series with no model); the overlap reason is the window's to compute,
-    because it depends on what is ticked.
-    """
-
-    batch_id: str
-    label: str
-    rep_type: RepresentationType
-    model_text: str
-    members: tuple[int, ...]
-    status: str
-    blocked_reason: str
-    model: CompositeModel | None
-    #: ``{parameter: "global"|"local"|"fixed"}`` — this series' roles (D4).
-    roles: Mapping[str, str]
-    #: This series' :attr:`FitSeries.recipe` (seeds, bounds, window) — D6.
-    recipe: Mapping[str, Any]
-    #: The short name ``naming.joint_member_name`` resolves for this series
-    #: (its own label, else its data group's name, else its model label) —
-    #: what the joint fit's default label is built from, instead of
-    #: *label*'s full ``"<model> · <fit-range>[ · <group>]"`` form (D11). Not
-    #: collision-resolved on its own: :func:`_member_default_labels` falls
-    #: back to *label* for any two ticked entries that share a short_label.
-    short_label: str
-
-    def global_params(self) -> list[str]:
-        """The parameters this series may contribute to a shared row (D4)."""
-        return [name for name, role in self.roles.items() if role == "global"]
-
-
 def _member_default_labels(entries: Sequence[JointSeriesEntry]) -> list[str]:
     """Resolve colliding short labels against the complete member selection."""
     counts = Counter(entry.short_label for entry in entries)
     return [
         entry.short_label if counts[entry.short_label] == 1 else entry.label for entry in entries
     ]
-
-
-@dataclass(frozen=True)
-class JointFitLaunch:
-    """Frozen members, models and constraints used to interpret completion."""
-
-    joint_id: str | None
-    label: str
-    rep_type: RepresentationType
-    member_batch_ids: tuple[str, ...]
-    #: Shared rows carry the launch-time constraints.
-    shared_rows: tuple[dict[str, Any], ...]
-    models: Mapping[str, CompositeModel]
-    global_params: Mapping[str, tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -245,6 +195,7 @@ class JointFitWindow(QMainWindow):
 
         self._series_provider: Callable[[], list[JointSeriesEntry]] = list
         self._datasets_provider: Callable[[str], list[MuonDataset]] = lambda _bid: []
+        self._coordinate_provider: RunCoordinates = recorded_coordinates
 
         self._entries: list[JointSeriesEntry] = []
         #: Ticked member ids in tick order — the joint fit's member order (D6).
@@ -387,8 +338,10 @@ class JointFitWindow(QMainWindow):
         self,
         series_provider: Callable[[], list[JointSeriesEntry]],
         datasets_provider: Callable[[str], list[MuonDataset]],
+        coordinates: RunCoordinates = recorded_coordinates,
     ) -> None:
-        """Bind the host's series listing and per-series dataset crop."""
+        """Bind the host's series listing, per-series dataset crop and displayed coordinates."""
+        self._coordinate_provider = coordinates
         self._series_provider = series_provider
         self._datasets_provider = datasets_provider
 
@@ -825,9 +778,18 @@ class JointFitWindow(QMainWindow):
             self._results_card.set_message(reason, tag="Stale", tone="warn")
             return
         problems: list[JointSeriesProblem] = []
+        run_sets: dict[str, dict[int, int]] = {}
         for entry in entries:
             datasets = list(self._datasets_provider(entry.batch_id))
-            inputs = build_recipe_engine_inputs(entry.recipe, entry.model, datasets)
+            coordinates = {int(ds.run_number): self._coordinate_provider(ds) for ds in datasets}
+            try:
+                inputs = build_recipe_engine_inputs(
+                    entry.recipe, entry.model, datasets, coordinates=coordinates
+                )
+            except ValueError as exc:
+                self._results_card.set_message(f"{entry.label}: {exc}.", tag="Error", tone="error")
+                return
+            run_sets[entry.batch_id] = inputs.run_sets
             problems.append(
                 JointSeriesProblem(
                     key=entry.batch_id,
@@ -838,6 +800,7 @@ class JointFitWindow(QMainWindow):
                     initial_params=inputs.initial_params,
                     t_min=inputs.t_min,
                     t_max=inputs.t_max,
+                    local_param_groups=inputs.local_param_groups,
                 )
             )
         shared = [
@@ -878,6 +841,7 @@ class JointFitWindow(QMainWindow):
                 entry.batch_id: tuple(problem.global_params)
                 for entry, problem in zip(entries, problems, strict=True)
             },
+            run_sets=run_sets,
         )
         self._launch = launch
         self._results_card.set_message("Fitting… coupled over the ticked series.", tag="Fitting")

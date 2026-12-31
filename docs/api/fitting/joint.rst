@@ -27,3 +27,12 @@ Series-recipe inputs
    :members:
 
 .. autofunction:: asymmetry.core.fitting.recipe_inputs.build_recipe_engine_inputs
+
+Sets of runs
+------------
+
+.. autofunction:: asymmetry.core.fitting.run_sets.group_runs
+
+.. autofunction:: asymmetry.core.fitting.run_sets.recorded_coordinates
+
+.. autofunction:: asymmetry.core.fitting.run_sets.fit_run_sets

@@ -264,7 +264,7 @@ def test_computed_scan_series_gets_an_empty_recipe():
 
     model = ProjectModel.from_project_state(result)
     assert model.batch("scan-1").is_computed
-    assert model.batch("scan-1").recipe == recipe
+    assert model.batch("scan-1").recipe == recipe | {"sets": None}
 
 
 def test_computed_scan_never_becomes_the_active_series():

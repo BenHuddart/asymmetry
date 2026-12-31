@@ -22,3 +22,4 @@ from .archetypes import (  # noqa: F401
     make_ybco_vortex_lattice,
 )
 from .dynamic_kt import make_generic_dynamic_rate_scan  # noqa: F401
+from .run_sets import make_temperature_field_grid  # noqa: F401

@@ -38,7 +38,7 @@ from asymmetry.core.fitting.result_summary import fit_result_summary
 from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.transform.rebin import BINNING_POLICY
-from asymmetry.gui.utils.series_trends import BatchEditorIdentity
+from asymmetry.gui.utils.series_trends import BatchEditorIdentity, RunCoordinates
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 
 from .carry_forward import CarrySource, carry_tag
@@ -541,10 +541,10 @@ class FitPanel(QWidget):
         """``True`` when the Batch tab is the page the user is looking at."""
         return self._tabs.currentWidget() is self._global_tab
 
-    def set_batch_representation_provider(
-        self, provider: Callable[[], RepresentationType | None]
+    def set_batch_providers(
+        self, representation: Callable[[], RepresentationType | None], coordinates: RunCoordinates
     ) -> None:
-        self._global_tab.set_batch_representation_provider(provider)
+        self._global_tab.set_batch_providers(representation, coordinates)
 
     def batch_editor_identity(self) -> BatchEditorIdentity:
         return self._global_tab.batch_editor_identity()
@@ -553,29 +553,17 @@ class FitPanel(QWidget):
         """The Batch tab's window as ``(min, max)``, ``(None, None)`` when unset."""
         return self._global_tab.fit_range_bounds()
 
-    def single_fit_formula_string(self) -> str | None:
-        """Return the active single-fit formula string, if available."""
-        model = getattr(self._single_tab, "_composite_model", None)
-        if model is None:
-            return None
-        try:
-            return str(model.formula_string())
-        except Exception:
-            return None
+    def single_fit_formula_string(self) -> str:
+        """Return the active single-fit formula string."""
+        return self._single_tab._composite_model.formula_string()
 
     def single_fit_model_and_seed(self) -> tuple[CompositeModel, ParameterSet]:
         """Return the active single-fit model and seed (for headless re-fits)."""
         return self._single_tab.model_and_seed()
 
-    def global_fit_formula_string(self) -> str | None:
-        """Return the active global-fit formula string, if available."""
-        model = getattr(self._global_tab, "_composite_model", None)
-        if model is None:
-            return None
-        try:
-            return str(model.formula_string())
-        except Exception:
-            return None
+    def global_fit_formula_string(self) -> str:
+        """Return the active global-fit formula string."""
+        return self._global_tab._composite_model.formula_string()
 
     def get_single_state_for_run(self, run_number: int) -> dict | None:
         """Return current single-fit state for one run, if available."""

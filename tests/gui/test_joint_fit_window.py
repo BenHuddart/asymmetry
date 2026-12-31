@@ -879,3 +879,24 @@ def test_joint_completion_preserves_changed_source_member_and_joint_history(mw, 
 
         series.extra["owned_history"]["marker"] = 2
     assert all(mw._project_model.batch(key).to_dict() == saved for key, saved in originals.items())
+
+
+def test_a_joint_fit_keeps_a_series_sets_of_runs(mw, app) -> None:
+    """A Per set row stays tied within its sets when its series joins a joint fit."""
+    _load_project(mw)
+    series_a, _series_b = _record_two_series(mw)
+    recipe = {**series_a.recipe, "sets": {"by": "temperature", "tolerance": 0.5}}
+    recipe["parameters"] = [
+        {**row, "type": "Per set"} if row["type"] == "Local" else row
+        for row in recipe["parameters"]
+    ]
+    series_a.recipe = recipe
+    tied = [row["name"] for row in recipe["parameters"] if row["type"] == "Per set"]
+    assert tied
+
+    _run_joint_fit(mw, app)
+
+    first, second = (series_a.results_by_run[run] for run in (1001, 1002))
+    assert first["run_set"] == second["run_set"] == 1001
+    for name in tied:
+        assert first["parameters"][name] == second["parameters"][name]

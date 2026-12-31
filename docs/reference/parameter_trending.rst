@@ -63,6 +63,27 @@ publications. The trend becomes stale if a source fit is replaced or its
 inputs become unavailable. Collect the trend again to use the new fit
 results. Run an older Batch series again to capture file setpoints.
 
+.. _per-set-trends:
+
+Trend a value shared within sets of runs
+----------------------------------------
+
+A **Per set** Batch parameter (see :ref:`per-set-parameters`) has one fitted
+value for several runs, so its card shows **one point per set**. The point sits
+at the mean temperature, field, run number or custom-column value of the set's
+runs that have one, and a trend model counts it once. The other cards keep one point per run.
+
+* If a **Per set** parameter is plotted against a parameter fitted for each run,
+  the point uses the mean of that parameter, with the error of the mean.
+* A derived parameter also has one point per set if it depends only on values
+  that the whole set shares.
+* **Exclude from trend** on a shared point excludes every run in its set.
+  Excluding a single run on another card moves the shared point to the mean of
+  the runs that remain; its fitted value does not change.
+* **Table** and ``Export TSV…`` keep one row per run and repeat the shared
+  value. The TSV names the shared parameters and lists the sets in a comment.
+  ``Export GLE (PDF)…`` and ``Export GLE (EPS)…`` plot each shared value once.
+
 .. _trend-panel-layout:
 
 Panel layout

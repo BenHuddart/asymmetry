@@ -81,6 +81,7 @@ from asymmetry.core.fitting.recipe_inputs import (
     split_bounds_text,
 )
 from asymmetry.core.fitting.result_summary import reduced_statistic_label, reduced_statistic_summary
+from asymmetry.core.fitting.run_sets import fit_run_sets, recorded_coordinates
 from asymmetry.core.fitting.seeding import Seed, SeedContext, seed_parameters
 from asymmetry.core.fitting.series import fit_asymmetry_series
 from asymmetry.core.fitting.series_seeding import (
@@ -96,7 +97,7 @@ from asymmetry.core.fitting.spectral_weights import spectral_weighting_detail
 from asymmetry.core.fitting.strong_collision import EvaluationWorkLimitError
 from asymmetry.core.representation.base import RepresentationType
 from asymmetry.core.representation.naming import format_run_range
-from asymmetry.core.representation.series import FitSeries, normalise_recipe
+from asymmetry.core.representation.series import PER_SET_TYPE, FitSeries, normalise_recipe
 from asymmetry.core.transform.preparation import wizard_observation_identity
 from asymmetry.core.transform.rebin import BINNING_POLICY
 from asymmetry.gui.panels.fit.grouped_preparation import (
@@ -131,7 +132,7 @@ from asymmetry.gui.utils.count_results import count_result_rows
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
 from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
 from asymmetry.gui.utils.reduction_cache import ReductionCache
-from asymmetry.gui.utils.series_trends import BatchEditorIdentity, batch_input_key
+from asymmetry.gui.utils.series_trends import BatchEditorIdentity, RunCoordinates, batch_input_key
 from asymmetry.gui.widgets.fit_results_card import (
     TONE_COLOURS,
     FitCardSummary,
@@ -146,7 +147,17 @@ from asymmetry.gui.widgets.series_dialogs import SERIES, confirm_delete, prompt_
 from asymmetry.gui.windows.fit_results_window import FitResults, FitResultsWindow
 from asymmetry.gui.windows.global_fit_wizard_window import GlobalFitWizardWindow
 
+from .bounds_cells import (
+    _BOUNDS_COL_CHARS,
+    _COL_MAX,
+    _COL_MIN,
+    _joined_bounds_text,
+    _read_bounds_cells,
+    _write_bounds_cells,
+)
 from .chosen_values import chosen_values
+from .run_set_row import RunSetRow
+from .series_catalogue import SeriesCatalogue, SeriesMenuEntry
 from .tab_base import (
     RESTORED_TAG,
     SEEDED,
@@ -206,12 +217,6 @@ COLUMN_GROUPS_SETTINGS_KEY = "fit/batch/columns"
 
 _COLUMN_GROUP_CHIPS = (("Bounds", "bounds", False, "Show the Min and Max columns."),)
 
-#: Bound columns in the classification and grouped-physics tables.
-_COL_MIN = 3
-_COL_MAX = 4
-
-_BOUNDS_COL_CHARS = 7
-
 #: Limit the member filter to three visible rows.
 _MEMBERS_LIST_MAX_ROWS = 3
 
@@ -235,53 +240,11 @@ SEND_TO_BATCH_ACTION = "Send to Batch →"
 #: the docs.
 PARAMETER_ROLE_ROWS = [
     ("Global", "one value shared by every run"),
+    (PER_SET_TYPE, "one value shared by each set of similar runs"),
     ("Local", "fitted separately for each run"),
     ("Fixed", "held at its seed value"),
     ("File", "taken from each run's metadata (field, temperature)"),
 ]
-
-
-def _read_bounds_cells(
-    table: QTableWidget, row: int, *, min_column: int = _COL_MIN
-) -> tuple[float, float]:
-    """Read one row's Min/Max cells as floats, unbounded where they do not parse.
-
-    A half-typed or blank limit is a real "no bound" case mid-edit, so it reads
-    as ±inf rather than refusing the fit.
-    """
-    bounds: list[float] = []
-    for column, unbounded in ((min_column, -float("inf")), (min_column + 1, float("inf"))):
-        item = table.item(row, column)
-        try:
-            bounds.append(float(item.text()))
-        except (AttributeError, ValueError):
-            bounds.append(unbounded)
-    return bounds[0], bounds[1]
-
-
-def _write_bounds_cells(
-    table: QTableWidget, row: int, minimum: float, maximum: float, *, min_column: int = _COL_MIN
-) -> None:
-    """Write a fitted parameter's limits into one row's Min/Max cells."""
-    for column, value, open_text in (
-        (min_column, minimum, "-inf"),
-        (min_column + 1, maximum, "inf"),
-    ):
-        text = open_text if not np.isfinite(value) else f"{float(value):g}"
-        table.item(row, column).setText(text)
-
-
-def _joined_bounds_text(table: QTableWidget, row: int, *, min_column: int = _COL_MIN) -> str:
-    """One row's Min/Max cells as the ``"<min>, <max>"`` string state is kept in.
-
-    The saved project shape and the carried row state describe limits as one
-    string — shared with :class:`FitParameterTable`'s own state — so the split
-    into two cells stops at the table.
-    """
-    cells = [table.item(row, column) for column in (min_column, min_column + 1)]
-    minimum = cells[0].text() if cells[0] is not None else "-inf"
-    maximum = cells[1].text() if cells[1] is not None else "inf"
-    return f"{minimum}, {maximum}"
 
 
 def _fit_table_restore_entries(
@@ -342,40 +305,6 @@ class FitLaunch:
     run_number: int | None = None
     batch_editor: BatchEditorIdentity | None = None
     editor_pool: list[MuonDataset] | None = None  # Repooling replaces this list.
-
-
-@dataclasses.dataclass(frozen=True)
-class SeriesMenuEntry:
-    """One recorded series, as the Batch tab's series menu lists it (D1).
-
-    The tab neither holds the project model nor the browser, so the host
-    resolves everything a menu line needs: which data group owns the series and
-    in which colour that group reads, the ``model · range · status`` line, and
-    the members the "Open a series for these runs" filter matches against.
-    """
-
-    batch_id: str
-    #: Owning data group's name, or ``"Standalone"`` for a group-less series.
-    group_name: str
-    #: The owning group's kind colour (a ``styles.tokens`` value).
-    group_colour: str
-    #: ``"<model> · <range> · <status>"``, already rendered by the host.
-    text: str
-    members: tuple[int, ...]
-
-
-@dataclasses.dataclass(frozen=True)
-class SeriesCatalogue:
-    """What the Batch tab's series menus can offer right now.
-
-    Pulled from the host on every menu popup (see
-    :meth:`GlobalFitTab.set_series_catalogue_provider`) rather than pushed on
-    every project change: a menu is opened rarely and the answer is cheap.
-    """
-
-    series: tuple[SeriesMenuEntry, ...] = ()
-    #: ``(group_id, name)`` for every data group a new series could be built on.
-    groups: tuple[tuple[str, str], ...] = ()
 
 
 class GlobalFitTab(FitTabBase):
@@ -496,6 +425,8 @@ class GlobalFitTab(FitTabBase):
         # Batch-series seeding mode (menu-bar "Batch seeding"); "auto" picks
         # chain-from-previous for ordered scans, else independent seeds.
         self._batch_seeding_mode = "auto"
+        #: The values that define sets of runs; a host supplies the displayed ones.
+        self._coordinate_provider: RunCoordinates = recorded_coordinates
         # Seeding metadata from the last block-separable F-B series fit (resolved
         # mode + reason + reseeded runs), surfaced in the results box.
         self._series_seeding_meta: dict[str, object] | None = None
@@ -629,9 +560,11 @@ class GlobalFitTab(FitTabBase):
             self._role_help_btn = QToolButton()
             self._role_help_btn.setText("ⓘ")
             self._role_help_btn.setAutoRaise(True)
-            self._role_help_btn.setToolTip("What Global, Local, Fixed and File mean")
+            self._role_help_btn.setToolTip("What Global, Per set, Local, Fixed and File mean")
             self._role_help_btn.clicked.connect(self._show_parameter_role_help)
 
+        self._run_set_row = RunSetRow()
+        self._run_set_row.changed.connect(self._refresh_series_row)
         self._param_table = ElasticTable(0, 5)
         # "Seed" (not "Value"): this column is the shared initial value applied to
         # every run in the batch, not a per-run fitted result. Per-run fitted
@@ -645,7 +578,7 @@ class GlobalFitTab(FitTabBase):
             "after the batch fit completes."
         )
         self._param_table.setColumnWidth(0, param_name_col_width())  # Parameter name
-        self._param_table.setColumnWidth(2, char_width(12))  # Type (dropdown), 86 px
+        self._param_table.setColumnWidth(2, char_width(14))  # Type (dropdown)
         # Seed is this table's value column: it takes the dock's leftover width.
         elastic_value_columns(self._param_table, (1,), chars=VALUE_COL_CHARS)
         # Same character budget as the Single tab's pair so the two surfaces
@@ -747,6 +680,7 @@ class GlobalFitTab(FitTabBase):
         if grouped:
             self._param_group.addWidget(self._param_table)
         else:
+            self._param_group.addWidget(self._run_set_row)
             self._group_model_group.addWidget(self._group_model_table)
 
         # In-batch co-add (WiMDA BatchFit Smooth/Bin): co-add successive members
@@ -1215,10 +1149,23 @@ class GlobalFitTab(FitTabBase):
             signature["members"] = sorted(int(ds.run_number) for ds in self._datasets)
         return json.dumps(signature, sort_keys=True, default=str)
 
-    def set_batch_representation_provider(
-        self, provider: Callable[[], RepresentationType | None]
+    def set_batch_providers(
+        self, representation: Callable[[], RepresentationType | None], coordinates: RunCoordinates
     ) -> None:
-        self._batch_representation_provider = provider
+        """Install the host's active representation and the coordinates it displays per run."""
+        self._batch_representation_provider = representation
+        self._coordinate_provider = coordinates
+
+    def _run_coordinates(self) -> dict[int, Mapping[str, float | None]]:
+        return {int(ds.run_number): self._coordinate_provider(ds) for ds in self._datasets}
+
+    def _refresh_run_sets(self) -> None:
+        """Show the sets that the members form while a parameter is shared within them."""
+        if PER_SET_TYPE not in {row["type"] for row in self._parameter_rows_state()}:
+            self._run_set_row.clear()
+            return
+        labels = {int(ds.run_number): ds.run_label for ds in self._datasets}
+        self._run_set_row.preview(self._run_coordinates(), labels)
 
     def batch_editor_identity(self) -> BatchEditorIdentity:
         return BatchEditorIdentity(
@@ -1227,6 +1174,7 @@ class GlobalFitTab(FitTabBase):
             self._open_series_id,
             self._tab_signature(include_members=False),
             {int(ds.run_number): batch_input_key(ds) for ds in self._datasets},
+            self._run_set_row.run_sets(),
         )
 
     def is_series_edited(self) -> bool:
@@ -1390,6 +1338,7 @@ class GlobalFitTab(FitTabBase):
             model = CompositeModel.from_dict(canonical_model, allow_missing=True)
             self._set_composite_model(model, seed_from_record=False)
         self._apply_parameter_rows(recipe["parameters"])
+        self._run_set_row.set_sets(recipe["sets"])
         self._apply_recipe_fit_range(recipe["fit_range"])
         self.set_batch_seeding_mode(str(recipe["seeding"]))
         self._apply_coadd(recipe["coadd"])
@@ -1529,6 +1478,7 @@ class GlobalFitTab(FitTabBase):
         """
         if self._series_group is None or self._updating_fraction_values:
             return
+        self._refresh_run_sets()
         # The selector is a handle capped at a character count (the chip rail's
         # rule): a series named after its model and window would otherwise set
         # the dock's width. The full name lives on the tooltip.
@@ -2477,7 +2427,7 @@ class GlobalFitTab(FitTabBase):
 
             # Type selection (Global/Local/Fixed/File dropdown)
             type_combo = QComboBox()
-            type_combo.addItems(["Global", "Local", "Fixed"])
+            type_combo.addItems(["Global", PER_SET_TYPE, "Local", "Fixed"])
             # Check if this parameter has file-specific defaults
             base_name, _index = split_parameter_name(pname)
             if base_name in {"field", "B_L"}:
@@ -2584,7 +2534,7 @@ class GlobalFitTab(FitTabBase):
                 continue
             combo = self._param_table.cellWidget(row, 2)
             role = combo.currentText().strip().lower() if isinstance(combo, QComboBox) else ""
-            if role in ("global", "local", "fixed", "file"):
+            if role in ("global", "per set", "local", "fixed", "file"):
                 roles[name] = role
         return roles
 
@@ -2863,7 +2813,7 @@ class GlobalFitTab(FitTabBase):
                 local_params.append(pname)
             elif type_text == "File":
                 file_params.append(pname)
-            else:  # Fixed
+            elif type_text == "Fixed":
                 fixed_params[pname] = value
 
         return {
@@ -3005,8 +2955,8 @@ class GlobalFitTab(FitTabBase):
             raw_type = str(types.get(pname, "Local")).lower()
             if raw_type == "local":
                 role = "local"
-            elif raw_type == "global":
-                role = "global"
+            elif raw_type in ("global", "per set"):
+                role = raw_type
             else:  # Fixed / File
                 role = "fixed"
             params.append((pname, format_param_label(pname), role))
@@ -3096,9 +3046,18 @@ class GlobalFitTab(FitTabBase):
         effective_values = self._effective_initial_values_by_run(parsed)
 
         # The committed recipe and per-run overrides share the joint-fit resolver.
-        engine_inputs = build_recipe_engine_inputs(
-            self.current_recipe(), model, self._datasets, values_by_run=effective_values
-        )
+        try:
+            engine_inputs = build_recipe_engine_inputs(
+                self.current_recipe(),
+                model,
+                self._datasets,
+                values_by_run=effective_values,
+                coordinates=self._run_coordinates(),
+            )
+        except ValueError as exc:
+            self._results_card.set_message(f"Error: {exc}", tag="Error", tone="error")
+            return
+        self._refresh_run_sets()
         global_params = engine_inputs.global_params
         local_params = engine_inputs.local_params
         fixed_params = set(engine_inputs.fixed_params)
@@ -3136,20 +3095,21 @@ class GlobalFitTab(FitTabBase):
         if oversampling > 1.0:
             fit_kwargs["error_oversampling"] = oversampling
         args = (list(launch.datasets), model.function, global_params, local_params, initial_params)
-        if not free_global_params:
+        if engine_inputs.set_params or not free_global_params:
             amplitude_param, frequency_param = resolve_series_params(model)
-            call = functools.partial(
-                fit_asymmetry_series,
-                *args,
-                fit_engine=self._fit_engine,
-                minos=self._minos_checkbox.isChecked(),
-                seeding=self._batch_seeding_mode,
-                order_key=self._asymmetry_series_order_key(launch.datasets),
-                amplitude_param=amplitude_param,
-                frequency_param=frequency_param,
-                max_workers=os.cpu_count(),
-                **fit_kwargs,
-            )
+            fit_kwargs |= {
+                "minos": self._minos_checkbox.isChecked(),
+                "seeding": self._batch_seeding_mode,
+                "order_key": self._asymmetry_series_order_key(launch.datasets),
+                "amplitude_param": amplitude_param,
+                "frequency_param": frequency_param,
+            }
+            if engine_inputs.set_params:
+                args = (self._fit_engine, launch.datasets, model.function, engine_inputs)
+                call = functools.partial(fit_run_sets, *args, **fit_kwargs)
+            else:
+                fit_kwargs |= {"fit_engine": self._fit_engine, "max_workers": os.cpu_count()}
+                call = functools.partial(fit_asymmetry_series, *args, **fit_kwargs)
             on_finished = functools.partial(self._on_asymmetry_series_finished, launch)
             on_progress = functools.partial(self._on_series_fit_progress, launch)
         else:
@@ -5137,6 +5097,7 @@ class GlobalFitTab(FitTabBase):
                 "fit_range": {"min": low, "max": high},
                 "seeding": self._batch_seeding_mode,
                 "coadd": {"mode": self._coadd_mode, "window": self._coadd_window},
+                "sets": self._run_set_row.sets(),
             }
         )
 
@@ -5173,6 +5134,7 @@ class GlobalFitTab(FitTabBase):
                 {**entry, "value": normalized_values.get(str(entry["name"]), entry["value"])}
                 for entry in params
             ],
+            "sets": self._run_set_row.sets(),
             "result_html": self._results_card.content_html(),
             # The tag travels with the line so a replayed read-out still says how
             # the fit went instead of reading as "No fit yet".
