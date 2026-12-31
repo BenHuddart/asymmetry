@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import numpy as np
 from numpy.typing import NDArray
 from PySide6.QtCore import Qt, Signal
@@ -235,7 +237,7 @@ class IntegralScanPanel(QWidget):
     """Central workspace page for the integral-scan (ALC) representation.
 
     A chip per retained scan sits at the top: the filled one is active, and
-    clicking another activates it.
+    clicking another activates it, and Shift+click overlays it.
 
     Hosts the scan view's plot section (the ALC curve with its view controls
     and draggable baseline/peak handles) above a slim, collapsible time strip
@@ -250,7 +252,8 @@ class IntegralScanPanel(QWidget):
         self._time_strip = IntegralTimeStrip()
         self.scan_chips = SeriesChipStrip(
             self,
-            gesture_hint="Click to make this the active scan · Right-click to rename or delete it.",
+            gesture_hint="Click to make this the active scan · Shift+click to overlay it · "
+            "Right-click to rename or delete it.",
         )
         self.scan_chips.hide()
         layout = QVBoxLayout(self)
@@ -263,23 +266,33 @@ class IntegralScanPanel(QWidget):
         """The integration-window strip (the main window wires and feeds it)."""
         return self._time_strip
 
-    def show_scans(self, scans: list[FitSeries], active_id: str | None) -> None:
-        """Offer *scans* as chips in creation order, with *active_id* filled."""
-        chips = tuple(self._chip(scan) for scan in scans)
+    def show_scans(
+        self, scans: list[FitSeries], active_id: str | None, colours: Mapping[str, str]
+    ) -> None:
+        """Offer *scans* as chips in creation order, with *active_id* filled.
+
+        *colours* holds the plot colour of each scan drawn together with others.
+        """
+        chips = tuple(self._chip(scan, colours.get(scan.batch_id)) for scan in scans)
         self.scan_chips.set_sections([SeriesChipSection("Standalone", None, chips)])
-        self.scan_chips.set_selection(active_id, set())
+        self.scan_chips.set_selection(active_id, set(colours))
 
     @staticmethod
-    def _chip(scan: FitSeries) -> SeriesChipSpec:
+    def _chip(scan: FitSeries, colour: str | None) -> SeriesChipSpec:
         name = scan.display_name(scan.batch_id)
         runs = scan.member_run_numbers
         return SeriesChipSpec(
-            scan.batch_id, name, name, run_range=compact_run_range(runs), run_count=len(runs)
+            scan.batch_id,
+            name,
+            name,
+            run_range=compact_run_range(runs),
+            run_count=len(runs),
+            phase_color=colour,
         )
 
     def clear(self) -> None:
         """Clear the scan and the strips (PlotWorkspacePanel.clear calls this)."""
-        self.show_scans([], None)
+        self.show_scans([], None, {})
         self._scan_view.clear()
         self._time_strip.clear()
 

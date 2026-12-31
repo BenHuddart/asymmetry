@@ -40,6 +40,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+import numpy as np
 from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QDoubleValidator, QKeyEvent
 from PySide6.QtWidgets import (
@@ -289,6 +290,28 @@ class FloatLimitField(QLineEdit):
 
     def setRange(self, minimum: float, maximum: float) -> None:  # noqa: N802 — spinbox-API shim
         self._validator.setRange(minimum, maximum, self._decimals)
+
+
+def finite_bounds(xs, lows, highs) -> tuple[float, float, float, float] | None:
+    """``(xmin, xmax, ymin, ymax)`` over the finite values of parallel lists of arrays."""
+    x, lo, hi = (values[np.isfinite(values)] for values in map(np.concatenate, (xs, lows, highs)))
+    if x.size == 0 or lo.size == 0 or hi.size == 0:
+        return None
+    return float(x.min()), float(x.max()), float(lo.min()), float(hi.max())
+
+
+def padded_range(lo: float, hi: float, frac: float = 0.05) -> tuple[float, float]:
+    """Return ``(lo, hi)`` widened by *frac* of the span (both sides).
+
+    A degenerate range (``hi <= lo``, e.g. a single point or a manual
+    min==max) is expanded to a small window around the value so the axis is
+    valid and the point/line is visible rather than collapsed to a hairline.
+    """
+    if hi <= lo:
+        pad = max(abs(lo), 1.0) * frac  # unit-scale floor for lo≈0
+        return lo - pad, hi + pad
+    pad = (hi - lo) * frac
+    return lo - pad, hi + pad
 
 
 class AxisLimitControls(QWidget):

@@ -157,6 +157,35 @@ class AlcRetainedScansScenario(AlcFieldScanScenario):
 register(AlcRetainedScansScenario())
 
 
+class AlcScanTrendScenario(AlcRetainedScansScenario):
+    name = "alc_scan_trend"
+    description = "Two overlaid integral scans and the trend of their shared peak."
+
+    def build(self) -> QWidget:
+        window = super().build()
+        window._scan.overlaid = {"scan-1", "scan-2"}
+        window._scan.activate("scan-1")
+        view = window._alc_scan_view
+        view._regions_table.item(0, 1).setText("2200")
+        view._regions_table.item(1, 0).setText("4000")
+        view.baseline_fit_requested.emit()
+        pump_until(lambda: window._scan_fits.idle)
+        view.peaks_fit_requested.emit()
+        pump_until(lambda: window._scan_fits.idle)
+        window._scan_trends.collect_button.click()
+        chips = window._fit_parameters_panel._y_chips
+        chips["B0 (G)"].setChecked(True)
+        chips["Amplitude (%)"].setChecked(False)
+        window._show_panel("fit_parameters")
+        _process_events_for(milliseconds=600)
+        (trend,) = [s for s in window._project_model.batches.values() if s.member_kind == "trend"]
+        assert trend.label == "D1 vs temperature" and len(trend.results_by_run) == 2
+        return window
+
+
+register(AlcScanTrendScenario())
+
+
 class AlcLegacyFitHistoryScenario(AlcFieldScanScenario):
     name = "alc_legacy_fit_history"
     description = "Restored settings-only scan with explicit missing-result guidance."

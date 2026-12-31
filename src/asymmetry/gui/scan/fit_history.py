@@ -4,7 +4,6 @@ from html import escape
 
 import numpy as np
 
-from asymmetry.core.fitting.parameter_models import ParameterCompositeModel
 from asymmetry.core.fitting.scan_history import ScanFitHistory
 
 MISSING_RESULT = (
@@ -50,28 +49,20 @@ def present_fit(window, record):
         view._peaks_results.setText("")
         view.set_rf_results(summary)
     else:
-        model = ParameterCompositeModel.from_dict(record.model)
-        names, covariance = record.covariance
-        uncertainties = dict(zip(names, np.sqrt(np.diag(covariance)), strict=True))
         results, lines = [], []
-        for i, component in enumerate(model.component_names):
-            values = {
-                key: fit.parameters[model.component_param_name(i, key)].value
-                for key in ("f", "B0", "Bwid")
-            }
-            values["Bwid"] = abs(values["Bwid"])
-            errors = {
-                key: uncertainties[model.component_param_name(i, key)]
-                for key in ("f", "B0", "Bwid")
-            }
-            factor = model.components[i].fwhm_factor
-            assert factor is not None, "ALC peak models must define an FWHM factor"
-            label = {"GaussianLCR": "Gaussian", "LorentzianLCR": "Lorentzian"}[component]
-            results.append(values)
+        for i, peak in enumerate(record.peak_estimates()):
+            (b0, b0_error), (fwhm, fwhm_error), (amp, amp_error) = (
+                peak.centre,
+                peak.fwhm,
+                peak.amplitude,
+            )
+            label = {"GaussianLCR": "Gaussian", "LorentzianLCR": "Lorentzian"}[peak.component]
+            results.append({"f": amp, "B0": b0, "Bwid": peak.width[0]})
             lines.append(
-                f"{escape(view._peaks_table.peak_name(i))} ({label}): B₀ = {values['B0']:.4g} ± {errors['B0']:.2g} G, "
-                f"FWHM = {factor * values['Bwid']:.4g} ± {factor * errors['Bwid']:.2g} G, "
-                f"amp = {values['f']:.3g} ± {errors['f']:.2g} %"
+                f"{escape(view._peaks_table.peak_name(i))} ({label}): "
+                f"B₀ = {b0:.4g} ± {b0_error:.2g} G, "
+                f"FWHM = {fwhm:.4g} ± {fwhm_error:.2g} G, "
+                f"amp = {amp:.3g} ± {amp_error:.2g} %"
             )
         lines.append("Uncertainties include the fitted baseline.")
         view.set_peak_results(results, "\n".join(lines))

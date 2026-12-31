@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep several integral scans in one project. **New Scan** builds another from the selected runs with the active scan's
   baseline and peak settings, and chips above the plot switch, rename and delete scans.
 - Name integral-scan peaks. Names are kept when another peak is removed, and renaming a peak keeps its fit.
+- Overlay integral scans with Shift+click on their chips, and trend their fitted peaks against temperature with
+  **Trend peaks**. Peaks are matched by name, and the trend is marked when a source scan changes.
 - Mark the project as changed when a fit series is renamed or deleted, so the change is not lost on closing.
 - Fit the precession field of `OscillatoryField` in both fit wizards. It was held at the run's recorded field, or in the
   Global Fit Wizard at the value entered in the fit tab. Saved wizard results are marked historical.

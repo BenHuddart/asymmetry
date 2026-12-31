@@ -51,13 +51,20 @@ from asymmetry.gui.styles.widgets import (
     info_html,
     make_provenance_label,
 )
-from asymmetry.gui.widgets.axis_limits import AxisLimitControls, AxisLimitPolicy
+from asymmetry.gui.widgets.axis_limits import (
+    AxisLimitControls,
+    AxisLimitPolicy,
+    finite_bounds,
+    padded_range,
+)
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.widgets.no_scroll_spin import NoScrollDoubleSpinBox
 from asymmetry.gui.widgets.panel_section import PanelSection
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
+
+    from asymmetry.gui.scan.overlays import ScanOverlay
 
 
 class ALCFitPanel(QWidget):
@@ -218,6 +225,9 @@ class ALCScanView(QWidget):
         #: so an overlay's x can be a subset of the rendered scan's.
         self._baseline_curve: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None
         self._fit_curve: tuple[NDArray[np.float64], NDArray[np.float64]] | None = None
+        #: Other scans on the plot, and the active one's ``(name, colour)`` beside them.
+        self._overlays: list[ScanOverlay] = []
+        self._overlay_identity: tuple[str, str] | None = None
         self._data_dialog: QDialog | None = None
         self._data_table: QTableWidget | None = None
         #: Active plot drag, as ("region", row, col) or ("peak", row, 1).
@@ -384,14 +394,14 @@ class ALCScanView(QWidget):
 
     def _on_x_limit_edited(self) -> None:
         lo, hi = sorted((self._x_min.value(), self._x_max.value()))
-        self._limits.set_manual("x", *(self._padded(lo, hi) if lo == hi else (lo, hi)))
+        self._limits.set_manual("x", *(padded_range(lo, hi) if lo == hi else (lo, hi)))
         with QSignalBlocker(self._auto_x_btn):
             self._auto_x_btn.setChecked(False)
         self._render_plot()
 
     def _on_y_limit_edited(self) -> None:
         lo, hi = sorted((self._y_min.value(), self._y_max.value()))
-        self._limits.set_manual("y", *(self._padded(lo, hi) if lo == hi else (lo, hi)))
+        self._limits.set_manual("y", *(padded_range(lo, hi) if lo == hi else (lo, hi)))
         with QSignalBlocker(self._auto_y_btn):
             self._auto_y_btn.setChecked(False)
         self._render_plot()
@@ -423,6 +433,9 @@ class ALCScanView(QWidget):
         xs = [plot["x"]]  # x-frame keeps every point (see docstring)
         y_lo = [plot["value"][included] - plot["error"][included]]
         y_hi = [plot["value"][included] + plot["error"][included]]
+        xs += [other.x for other in self._overlays]
+        y_lo += [other.value - other.error for other in self._overlays]
+        y_hi += [other.value + other.error for other in self._overlays]
         for curve in (self._baseline_curve, self._fit_curve):
             if curve is not None:
                 cx, cy = curve
@@ -437,29 +450,7 @@ class ALCScanView(QWidget):
         handle_x += [b0 for _row, b0 in self._peak_centres()]
         if handle_x:
             xs.append(np.asarray(handle_x, dtype=float))
-        x = np.concatenate(xs)
-        lo = np.concatenate(y_lo)
-        hi = np.concatenate(y_hi)
-        x = x[np.isfinite(x)]
-        lo = lo[np.isfinite(lo)]
-        hi = hi[np.isfinite(hi)]
-        if x.size == 0 or lo.size == 0 or hi.size == 0:
-            return None
-        return float(x.min()), float(x.max()), float(lo.min()), float(hi.max())
-
-    @staticmethod
-    def _padded(lo: float, hi: float, frac: float = 0.05) -> tuple[float, float]:
-        """Return ``(lo, hi)`` widened by *frac* of the span (both sides).
-
-        A degenerate range (``hi <= lo``, e.g. a single point or a manual
-        min==max) is expanded to a small window around the value so the axis is
-        valid and the point/line is visible rather than collapsed to a hairline.
-        """
-        if hi <= lo:
-            pad = max(abs(lo), 1.0) * frac  # unit-scale floor for lo≈0
-            return lo - pad, hi + pad
-        pad = (hi - lo) * frac
-        return lo - pad, hi + pad
+        return finite_bounds(xs, y_lo, y_hi)
 
     def _apply_axis_limits(self) -> None:
         """Resolve x/y through the policy, apply them, and sync the fields.
@@ -468,8 +459,8 @@ class ALCScanView(QWidget):
         the limits it writes back are the ones the canvas will show.
         """
         bounds = self._auto_data_bounds()
-        x_range = None if bounds is None else self._padded(bounds[0], bounds[1])
-        y_range = None if bounds is None else self._padded(bounds[2], bounds[3])
+        x_range = None if bounds is None else padded_range(bounds[0], bounds[1])
+        y_range = None if bounds is None else padded_range(bounds[2], bounds[3])
         limits = self._limits.resolve({"x": x_range, "y": y_range})
         if "x" in limits:
             self._ax.set_xlim(*limits["x"])
@@ -739,8 +730,8 @@ class ALCScanView(QWidget):
 
     def _invalidate_peaks(self, *_: object) -> None:
         """A peak change makes the peak fit stale (the baseline still holds)."""
-        self.fit_invalidated.emit("peaks")
         self.fit_history.invalidate("peaks")
+        self.fit_invalidated.emit("peaks")
         if "rf" not in self.fit_history.active:
             self._fit_curve = None
         self._peaks_results.setText("")
@@ -1016,6 +1007,11 @@ class ALCScanView(QWidget):
         self._fit_curve = (np.asarray(x, dtype=float), np.asarray(fit_curve, dtype=float))
         self._render_plot()
 
+    def show_overlays(self, overlays: list[ScanOverlay], active: tuple[str, str] | None) -> None:
+        """Draw other scans too, giving the active one its *active* name and colour."""
+        self._overlays, self._overlay_identity = overlays, active
+        self._render_plot()
+
     # --- data-table dialog ---------------------------------------------------
 
     def point_count(self) -> int:
@@ -1095,6 +1091,7 @@ class ALCScanView(QWidget):
         choice. ``clear`` deliberately leaves both alone because the empty-axis
         re-render paths reuse them; only New Project should wipe them.
         """
+        self._overlays, self._overlay_identity = [], None
         self.clear()
         from asymmetry.core.fitting.scan_history import ScanFitHistory
 
@@ -1193,6 +1190,9 @@ class ALCScanView(QWidget):
         # and hollow so they stay visible (and clickable to restore).
         excluded = plot["excluded"]
         included = ~excluded
+        name, colour = self._overlay_identity or (None, None)
+        for overlay in self._overlays:
+            overlay.draw(self._ax)
         if np.any(included):
             self._ax.errorbar(
                 plot["x"][included],
@@ -1201,6 +1201,8 @@ class ALCScanView(QWidget):
                 fmt="o",
                 markersize=4,
                 capsize=2,
+                color=colour,
+                label=name,
             )
         if np.any(excluded):
             self._ax.errorbar(
@@ -1215,18 +1217,15 @@ class ALCScanView(QWidget):
                 alpha=0.8,
                 label="excluded",
             )
-        has_overlay = bool(np.any(excluded))
         if self._baseline_curve is not None:
             bx, by = self._baseline_curve
             if bx.size and bx.shape == by.shape:
                 self._ax.plot(bx, by, color=tokens.ACCENT_RED, linewidth=1.2, label="baseline")
-                has_overlay = True
         if self._fit_curve is not None:
             fx, fy = self._fit_curve
             if fx.size and fx.shape == fy.shape:
-                self._ax.plot(fx, fy, color=tokens.ACCENT, linewidth=1.4, label="fit")
-                has_overlay = True
-        if has_overlay:
+                self._ax.plot(fx, fy, color=colour or tokens.ACCENT, linewidth=1.4, label="fit")
+        if self._ax.get_legend_handles_labels()[0]:
             self._ax.legend(loc="best", fontsize=8)
         self._ax.set_xlabel(plot["x_label"])
         self._ax.set_ylabel(plot["y_label"])

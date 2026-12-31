@@ -252,8 +252,54 @@ exclusions act on.
 * **Right-click** a chip for **Rename…** and **Delete scan…**. Deleting the
   active scan activates the most recent one left.
 
+* **Shift+click** another chip to overlay that scan, and again to remove it. See
+  :ref:`alc-scan-trends`.
+
 Scans are named ``Integral scan 1``, ``Integral scan 2`` and so on (``RF scan``
 in RF mode) until you rename them. **Build Scan** keeps the active scan's name.
+
+.. _alc-scan-trends:
+
+Overlaying scans and trending their peaks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Shift+click** scan chips to draw several scans on the same axes. Each overlaid
+scan shows its included points and its current fitted curve. The chips carry the
+plot colours, in order of temperature. The active scan stays the one you edit, and
+clicking another chip keeps the overlay while changing which scan is active.
+Click the active chip to show it alone. Overlays use the active scan's x-axis,
+are not drawn in the derivative view, and are not saved with the project.
+
+To see how a resonance moves and broadens with temperature, fit the peaks of each
+scan against **B (G)** and press **Trend peaks** at the top of the **Parameters**
+tab. The **Analysis** and **Trends** buttons beside it switch the tab between the
+scan's own analysis and the :doc:`trend panel <parameter_trending>`.
+
+.. image:: /_generated/screenshots/alc_scan_trend.png
+   :alt: Two overlaid scans beside the trend of peak D1's field with temperature
+   :width: 100%
+
+* Peaks are matched **by name**, not by row or position, because lines can cross
+  or vanish. Give the same resonance the same name in every scan before you
+  press **Trend peaks**.
+* Each name gives one trend, such as ``Peak 1 vs temperature``, with one point per
+  scan that has that peak: ``B0 (G)``, ``FWHM (G)`` and ``Amplitude (%)``. FWHM
+  makes Gaussian and Lorentzian widths comparable. The errors include the fitted
+  baseline, as in the **Peaks** readout.
+* When scans are overlaid, only those are used. Otherwise every scan is. Scans
+  without a current peak fit, fitted against another axis, or with a run that has
+  no recorded temperature are left out and named in the log. Two scans that share
+  a run are refused, because their points are not independent.
+* A scan's temperature is the recorded temperature of its included runs. If they
+  differ, the point is drawn at their mean and its label gives the range.
+
+A trend is a snapshot. It keeps its values, and its chip is marked **⚠** with the
+reason, when a source scan is deleted or refitted, its peaks are renamed, or its
+fit is dropped. Changing exclusions, regions, peak values, the x-axis or the
+derivative view drops the fit. Fit the scan's peaks if needed, then press **Trend
+peaks** again. This replaces the trend of each peak, keeping its name and the
+points you excluded from it. If you rename a peak in every scan, delete the trend
+of the old name.
 
 Step 2 — Choose the x-axis and (optionally) the differential view
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

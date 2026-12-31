@@ -14,7 +14,7 @@ Spec: `GROUND_TRUTH.md` (guide `ALC in TCNQ 2026.docx`).
 |---|---|---|
 | `corpus_tcnq_integral_scan` | 350 K scan (31 runs) built as **integral asymmetry vs field** in the integral-scan view; the D1 ALC dip near ~3.1 kG stands clear of a flat ~25 % baseline. No fit — Baseline/Peaks panel awaiting input. | "Field-domain / integral-scan (ALC) mode" data-handling step; the model-free observable. |
 | `corpus_tcnq_alc_fit` | **Converged** Cubic-background + Lorentzian fit on the 350 K scan, driven through the real Baseline→Peaks buttons. Green centre line + panel read-out: **B₀ = 3104 ± 0.88 G, FWHM = 325.2 G, amp = −6.01 %**. | Core ALC analysis step; the headline resonance-field result → A_µ. `requires_fit`. |
-| `corpus_tcnq_temperature` | All four T scans (350/100/50/10 K) overlaid, each with its fitted Lorentzian+cubic curve; legend carries FWHM + dip depth. The dip **deepens and narrows as T rises** (motional narrowing). | Distinctive multi-scan overlay; the qualitative dynamics story (GT Q2/Q5). `requires_fit`. |
+| `corpus_tcnq_temperature` | All four T scans (350/100/50/10 K) retained and overlaid in the Integral scan view, beside the **Trend peaks** result (B0, FWHM, amplitude vs T). The dip **deepens and narrows as T rises** (motional narrowing). | Multi-scan overlay and peak trend; the qualitative dynamics story (GT Q2/Q5). `requires_fit`. |
 | `corpus_tcnq_dmu_trend` | **Headline deliverable.** Two stacked panels: A_µ(T) (≈82–85 MHz, near the ≈80 MHz target) and D_µ(T)=FWHM/68 from the four fitted resonances; D_µ falls as T rises. | Hyperfine-extraction workflow (GT §4D); the A_µ(T)/D_µ(T) deliverable. `requires_fit`. |
 
 ## Run selection & workflow (GROUND_TRUTH refs)
