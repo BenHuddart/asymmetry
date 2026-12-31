@@ -112,14 +112,40 @@ spectral-density expression above gives the field-dependent rate
 spin-chain relaxation by Pratt *et al.* [6]_ (for 1D diffusive relaxation in
 the time domain, see also Risch and Kehr [5]_ and :ref:`fit-risch-kehr`).
 
-Numerically, the one-sided cosine transform :math:`J(\omega)` is evaluated by
-a vectorised piecewise-linear Filon quadrature on a 1,600-point log-spaced
-time grid up to an adaptive upper limit :math:`t_{\max}` determined by the
-smallest active diffusion rate and oscillation period, integrating the
-oscillatory :math:`\cos(\omega t)` factor analytically on each segment. When
-the smallest active diffusion rate falls below 0.2 μs⁻¹ (or when
-``ASYMMETRY_DIFFUSION_QUAD`` is set), evaluation automatically falls back to
-scalar cosine-weighted ``scipy.integrate.quad`` integration.
+Numerically, the cosine transform is evaluated along a ray in the complex time
+plane. :math:`S_{nD}(t)` falls only as :math:`t^{-n/2}` when
+:math:`D_\perp = 0`, so an integral stopped at a finite time would carry an
+oscillating error that can exceed :math:`J(\omega)` itself. Because
+:math:`e^{-z} I_0(z)` is analytic and bounded for :math:`\mathrm{Re}\,z \ge 0`,
+the same integral can be taken along :math:`t = r\,e^{i\pi/4}`,
+
+.. math::
+
+   J(\omega) \;=\; 2\,\mathrm{Re}\int_0^{\infty} S(t)\,e^{i\omega t}\,dt
+             \;=\; 2\,\mathrm{Re}\left[e^{i\pi/4}\int_0^{\infty}
+                 S(r e^{i\pi/4})\,e^{i\omega r e^{i\pi/4}}\,dr\right],
+
+where the integrand decays exponentially and does not oscillate rapidly. The
+integral uses the trapezoidal rule in :math:`\ln r`, after an exponential with
+the same initial slope as :math:`S(t)` has been transformed exactly.
+
+The result is checked against two references that contain no time integral: the
+one-dimensional closed form
+
+.. math::
+
+   J_{1D}(\omega) \;=\; 2\,\mathrm{Re}\,\frac{1}{\sqrt{s}\,\sqrt{s + 4 D_{1D}}},
+   \qquad s = i\omega,\quad D_\perp = 0,
+
+and, for every dimensionality with and without :math:`D_\perp`, the
+Brillouin-zone average of the lattice modes. The relative error in
+:math:`J(\omega)` is below :math:`10^{-8}` for fields from 1 G to 10 kG at rates
+from 0.1 to 1000 μs⁻¹, and for :math:`\omega/D_{1D}` from :math:`10^{-8}` to
+:math:`10^{6}` in the one-dimensional closed form. At larger ratios the rounding
+error grows in proportion to :math:`\omega/D`. The rate is positive and falls
+monotonically with field, as the average over decaying modes requires.
+:math:`J(0)` is reported as infinite for every dimensionality, so leave a
+zero-field point out of a ``DiffusionLF_*`` fit.
 
 Building on the two-term (:math:`\lambda_{2D} + \lambda_{0D}`) analysis of
 Pratt *et al.* [1]_, the full parameter-trending expression introduced by
