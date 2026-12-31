@@ -7,9 +7,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6.QtWidgets import QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
-from asymmetry.core.fitting.parameter_models import CrossGroupFitResult, ParameterGroupData
+from asymmetry.core.fitting.parameter_models import (
+    CrossGroupFitResult,
+    ParameterCompositeModel,
+    ParameterGroupData,
+)
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, _FitRow
 from asymmetry.gui.panels.plot_panel import PlotPanel
@@ -231,6 +236,60 @@ def test_a_named_projection_exports_its_own_limits(qapp) -> None:
     panel.close()
 
 
+@pytest.mark.parametrize("x_key", ["field", "temperature"])
+def test_an_uncached_fit_curve_uses_the_displayed_samples(qapp, x_key) -> None:
+    window = _window([("one", 5.0)], x_key)
+    window._model = ParameterCompositeModel(["Linear"])
+    window._result.global_parameters = ParameterSet([Parameter("m", 2.0), Parameter("b", 1.0)])
+    group = window._groups[0]
+    displayed = window._compute_group_fit_curve(
+        group,
+        False,
+        result=window._result,
+        model=window._model,
+        fit_x_min=np.nan,
+        fit_x_max=np.nan,
+        x_key=x_key,
+        windows=None,
+    )
+    exported_x, exported_y = window._gle_snapshot()._sample_group_fit_curve(group)
+    np.testing.assert_array_equal(exported_x, displayed["xx"])
+    np.testing.assert_array_equal(exported_y, displayed["yy"])
+    steps = np.diff(np.log(exported_x) if x_key == "field" else exported_x)
+    np.testing.assert_allclose(steps, steps[0])
+    window.close()
+
+
+def test_similar_group_names_keep_their_own_component_curves(qapp, tmp_path) -> None:
+    glp = pytest.importorskip("gleplot")
+    window = _window([("A/B", 5.0), ("A B", 6.0)], "temperature")
+    window._model = ParameterCompositeModel(["Linear", "Constant"], ["+"])
+    window._result.global_parameters = ParameterSet(
+        [Parameter(name, 1.0) for name in window._model.param_names if name != "c"]
+    )
+    window._show_components_check.setChecked(True)
+    window._curve_cache = {
+        True: {
+            group.group_id: window._compute_group_fit_curve(
+                group,
+                True,
+                result=window._result,
+                model=window._model,
+                fit_x_min=np.nan,
+                fit_x_max=np.nan,
+                x_key="temperature",
+                windows=None,
+            )
+            for group in window._groups
+        }
+    }
+    window._gle_snapshot().build_fits(glp, tmp_path / "out.gle", tmp_path)
+    tables = list(tmp_path.glob("component_*"))
+    assert len({path.name.casefold() for path in tables}) == len(tables) > 0
+    assert len({path.read_bytes() for path in tables}) == len(tables)
+    window.close()
+
+
 def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> None:
     glp = pytest.importorskip("gleplot")
     window = _window([("one", 1.0), ("two", 2.0)], "field")
@@ -247,4 +306,11 @@ def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> 
     assert not (tmp_path / "out_one_data.dat").exists()
     assert (tmp_path / "out_two_data.dat").exists()
     assert len(_numbers(tmp_path / "out_local_parameters.dat")) == 2
+
+    window._group_visibility = {"g0": False, "g1": False}
+    messages = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[1]))
+    window._export_btn.click()
+    assert messages == ["No groups shown"]
+    assert len(builders) == 2
     window.close()

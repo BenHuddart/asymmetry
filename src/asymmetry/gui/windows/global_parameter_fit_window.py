@@ -64,7 +64,11 @@ from asymmetry.gui.utils.formatting import (
 from asymmetry.gui.utils.gle_export import (
     run_gle_export,
 )
-from asymmetry.gui.utils.global_export_data import GlobalExportData, resolve_model_param_info
+from asymmetry.gui.utils.global_export_data import (
+    GlobalExportData,
+    resolve_model_param_info,
+    scan_samples,
+)
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
@@ -1411,9 +1415,6 @@ class GlobalParameterFitWindow(QMainWindow):
         contexts = [g.width_context for g in self._groups]
         return resolve_width_context_param_info(name, contexts).latex_label()
 
-    def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
-        return GlobalExportData._parameter_label_gle(self, name, model_param=model_param)
-
     @staticmethod
     def _model_kwargs(result, model, group_id: str) -> dict[str, float]:
         return GlobalExportData._model_kwargs(result, model, group_id)
@@ -1685,10 +1686,7 @@ class GlobalParameterFitWindow(QMainWindow):
         if xx.size >= 2:
             x_min = float(np.nanmin(xx))
             x_max = float(np.nanmax(xx))
-            if x_key == "field" and x_min > 0.0 and x_max > 0.0:
-                xx = np.geomspace(x_min, x_max, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
-            else:
-                xx = np.linspace(x_min, x_max, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
+            xx = scan_samples(x_min, x_max, x_key, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
 
         try:
             components = (
@@ -2381,6 +2379,7 @@ class GlobalParameterFitWindow(QMainWindow):
 
         return GlobalGleSnapshot(
             _groups=deepcopy(self._groups if groups is None else groups),
+            _width_contexts=[group.width_context for group in self._groups],
             _result=deepcopy(self._result),
             _model=deepcopy(self._model),
             _curve_cache=deepcopy(self._curve_cache),
@@ -2412,6 +2411,9 @@ class GlobalParameterFitWindow(QMainWindow):
         )
 
     def _export_fit_subplot_gle(self) -> None:
+        if self._groups and not self._shown_groups():
+            QMessageBox.information(self, "No groups shown", "Show at least one group to export.")
+            return
         self._export_plot_gle(
             title="Export Fit Subplots to GLE",
             default_name="global_parameter_fit_subplots.gleplot",

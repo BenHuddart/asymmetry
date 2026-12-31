@@ -32,6 +32,13 @@ __all__ = ["GlobalExportData", "ParameterGroupData", "resolve_model_param_info"]
 GLE_AXIS_LABELS = {"B (G)": "{\\it B} (G)", "T (K)": "{\\it T} (K)"}
 
 
+def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.ndarray:
+    """Sample a fit curve along its scan axis, geometrically over positive fields."""
+    if scan_key == "field" and x_min > 0.0 and x_max > 0.0:
+        return np.geomspace(x_min, x_max, count)
+    return np.linspace(x_min, x_max, count)
+
+
 def _error_or_nan(error: float | None) -> float:
     return float(error) if error is not None and np.isfinite(error) and error >= 0 else np.nan
 
@@ -47,6 +54,8 @@ class GlobalExportData:
             raise TaskCancelledError
 
     _groups: Any
+    #: From every fitted group, as in the window, even when only some are exported.
+    _width_contexts: Any
     _result: Any
     _model: Any
     _curve_cache: Any
@@ -334,10 +343,7 @@ class GlobalExportData:
 
         x_min = float(np.nanmin(xx))
         x_max = float(np.nanmax(xx))
-        if self._local_group_x_key() == "field" and x_min > 0.0 and x_max > 0.0:
-            xs = np.geomspace(x_min, x_max, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
-        else:
-            xs = np.linspace(x_min, x_max, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
+        xs = scan_samples(x_min, x_max, self._x_key, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
         try:
             ys = np.asarray(self._model.function(xs, **kwargs), dtype=float)
         except KeyError:
@@ -425,5 +431,4 @@ class GlobalExportData:
             return "y"
         if model_param:
             return resolve_model_param_info(self._model, name).gle_label()
-        contexts = [g.width_context for g in self._groups]
-        return resolve_width_context_param_info(name, contexts).gle_label()
+        return resolve_width_context_param_info(name, self._width_contexts).gle_label()

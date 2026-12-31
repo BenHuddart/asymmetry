@@ -109,13 +109,16 @@ def prune_stale_sidecars(export_dir: Path, gle_path: Path, kept: list[Path]) -> 
     referenced.add(gle_path.name)
     referenced.update(gle_path.with_suffix(f".{fmt}").name for fmt in _KNOWN_COMPILED_SUFFIXES)
 
+    # A case-insensitive disk can hold a referenced file under another spelling.
+    live = [export_dir / name for name in referenced if (export_dir / name).exists()]
+
     removed: list[str] = []
     for entry in export_dir.iterdir():
         if not entry.is_file():
             continue
         if entry.suffix not in _STALE_SIDECAR_SUFFIXES:
             continue
-        if entry.name in referenced:
+        if any(entry.samefile(path) for path in live):
             continue
         try:
             entry.unlink()

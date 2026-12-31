@@ -47,6 +47,7 @@ from asymmetry.core.fitting.cross_group_roles import (
 from asymmetry.core.fitting.information_criteria import SelectionMetric
 from asymmetry.gui.styles.widgets import make_warning_banner
 from asymmetry.gui.utils.formatting import resolve_model_param_info
+from asymmetry.gui.utils.global_export_data import scan_samples
 from asymmetry.gui.utils.information_criteria import criterion_item
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
 from asymmetry.gui.windows.global_fit_window_helpers import (
@@ -64,20 +65,6 @@ _CURVE_COLOR_B = "#d62728"  # matplotlib C3
 
 #: Light warning background for a >2σ parameter discrepancy cell.
 _DISCREPANCY_BG = QColor(255, 236, 179)
-
-
-def _local_group_x_key(x_key: str) -> str:
-    """Return the per-panel abscissa key (mirrors the results window).
-
-    A field-series study plots each group's data against temperature and vice
-    versa; anything else is a plain run axis. Only ``"field"`` selects the
-    geomspace sampling convention below.
-    """
-    if x_key == "field":
-        return "temperature"
-    if x_key == "temperature":
-        return "field"
-    return "run"
 
 
 def _model_kwargs(result, model, group_id: str) -> dict[str, float]:
@@ -106,9 +93,8 @@ def _sample_group_curve(study, group_id: str) -> tuple[np.ndarray, np.ndarray] |
 
     Mirrors ``GlobalParameterFitWindow._sample_group_fit_curve``: sort the
     finite x, clip to the study's ``fit_x_min/max`` window when set, then sample
-    ``_CURVE_SAMPLE_COUNT`` points geometrically for a field abscissa or
-    linearly otherwise. Returns ``None`` when the group is absent, the model is
-    missing, or fewer than two finite x remain.
+    ``_CURVE_SAMPLE_COUNT`` points with :func:`scan_samples`. Returns ``None``
+    when the group is absent, the model is missing, or fewer than two finite x remain.
     """
     if study.model is None or study.result is None:
         return None
@@ -136,10 +122,7 @@ def _sample_group_curve(study, group_id: str) -> tuple[np.ndarray, np.ndarray] |
 
     x_min = float(np.nanmin(xx))
     x_max = float(np.nanmax(xx))
-    if _local_group_x_key(study.x_key) == "field" and x_min > 0.0 and x_max > 0.0:
-        xs = np.geomspace(x_min, x_max, _CURVE_SAMPLE_COUNT)
-    else:
-        xs = np.linspace(x_min, x_max, _CURVE_SAMPLE_COUNT)
+    xs = scan_samples(x_min, x_max, study.x_key, _CURVE_SAMPLE_COUNT)
     try:
         ys = np.asarray(study.model.function(xs, **kwargs), dtype=float)
     except KeyError:

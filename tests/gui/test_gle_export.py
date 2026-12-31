@@ -9,6 +9,7 @@ for tests to observe the flow.
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -90,6 +91,18 @@ def test_prune_stale_sidecars_removes_unreferenced_dat_and_fit(tmp_path):
     assert (export_dir / "used.dat").exists()
     assert not (export_dir / "orphan.dat").exists()
     assert not (export_dir / "orphan.fit").exists()
+
+
+def test_prune_stale_sidecars_keeps_a_referenced_file_under_another_spelling(tmp_path):
+    """A hard link stands in for the second spelling a case-insensitive disk accepts."""
+    export_dir = tmp_path / "figure.gleplot"
+    export_dir.mkdir()
+    gle_path = export_dir / "figure.gle"
+    gle_path.write_text('begin graph\n  data "sample.dat"\nend graph\n')
+    (export_dir / "sample.dat").write_text("1 2\n")
+    os.link(export_dir / "sample.dat", export_dir / "Sample.dat")
+
+    assert prune_stale_sidecars(export_dir, gle_path, kept=[gle_path]) == []
 
 
 def test_prune_stale_sidecars_keeps_files_referenced_via_kept_list(tmp_path):

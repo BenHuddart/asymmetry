@@ -84,7 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reopen the main window at the size, maximised state and, where the desktop allows, position it had when you last quit.
 - Correct exports from the Global Parameter Fit window. Per-group files named the wrong x quantity, groups at the same
   temperature or field were merged into one row, similarly named groups overwrote each other's files, and a custom
-  group variable was labelled as temperature or field. Hidden groups were exported too. Export affected fits again.
+  group variable was labelled as temperature or field. Hidden groups were exported too, and fit curves could have the wrong
+  point spacing, as in the study comparison. Export affected fits again.
 - Correct GLE exports of a single projection and of the rotating frame. They were labelled `Asymmetry (%)`, and a
   single projection could be drawn with the wrong y limits.
 - Stop a line break in a run title, comment or label from adding false data rows to exported tables.
