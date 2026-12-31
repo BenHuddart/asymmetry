@@ -12,7 +12,7 @@ import pytest
 pytestmark = [pytest.mark.gui, pytest.mark.styled]
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QRect, QSettings  # noqa: E402
+from PySide6.QtCore import QPoint, QRect, QSettings  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
@@ -60,6 +60,34 @@ def test_main_window_reopens_as_it_was_closed(qapp: QApplication, desktop, maxim
         reopened.showNormal()
         QTest.qWait(40)
     assert reopened.geometry() == normal
+    assert reopened.close()
+
+
+def test_window_maximised_on_another_monitor_reopens_there(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = _WORK_AREA.translated(_WORK_AREA.width(), 0)
+
+    def screen_at(_window, *, position=None):
+        area = second if position is not None and second.contains(position) else _WORK_AREA
+        return SimpleNamespace(availableGeometry=lambda: area)
+
+    monkeypatch.setattr(screen_sizing, "screen_for", screen_at)
+    first = _launch()
+    normal = QRect(QPoint(40, 60), first.minimumSize())
+    first.setGeometry(normal)
+    QTest.qWait(40)
+    first.showMaximized()
+    QTest.qWait(40)
+    # The desktop can move a maximised window to another monitor without un-maximising it.
+    monkeypatch.setattr(first, "geometry", lambda: second)
+    assert first.close()
+
+    reopened = _launch()
+    assert reopened.isMaximized()
+    reopened.showNormal()
+    QTest.qWait(40)
+    assert reopened.geometry() == normal.translated(second.topLeft())
     assert reopened.close()
 
 
@@ -172,3 +200,55 @@ assert Path(user.fileName()).read_bytes() == before
     assert result.returncode == 0, result.stdout + result.stderr
     path = result.stdout.split("smoke settings:", 1)[1].splitlines()[0].strip()
     assert not os.path.exists(path), "The temporary settings outlived the smoke test"
+
+
+def test_geometry_survives_a_real_restart(tmp_path) -> None:
+    script = """
+import json
+import sys
+from pathlib import Path
+from PySide6.QtCore import QTimer
+from PySide6.QtTest import QTest
+from asymmetry.gui import app, shell
+from asymmetry.gui.utils import app_data
+
+test_dir = Path(sys.argv[1])
+app_data.app_data_dir = lambda *, local=False: test_dir / ("local-data" if local else "data")
+app_data.redirect_settings(test_dir / "settings")
+
+class Observed(shell.ProjectShell):
+    def show(self):
+        super().show()
+        QTimer.singleShot(50, self, self.check)
+    def check(self):
+        if first_launch:
+            # The offscreen screen is no wider than the minimum, so only the height can vary.
+            self.resize(self.minimumWidth(), self.minimumHeight() + 20)
+            QTest.qWait(50)
+            size = self.size().toTuple()
+            self.showMaximized()
+        else:
+            assert self.isMaximized()
+            self.showNormal()
+            QTest.qWait(50)
+            size = self.size().toTuple()
+        print(json.dumps(size), flush=True)
+        QTimer.singleShot(50, self, self.close)
+
+shell.ProjectShell = Observed
+first_launch = sys.argv[2] == "first"
+sys.argv = ["asymmetry-gui"]
+app.main()
+"""
+    sizes = []
+    for launch in ("first", "second"):
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(tmp_path), launch],
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        sizes.append(result.stdout.splitlines()[-1])
+    assert sizes[0] == sizes[1]

@@ -110,8 +110,11 @@ class WindowGeometry(QObject):
         """Store normal geometry and the maximise state under one key."""
         window = self._window
         self._record_geometry()
+        normal = self._normal
+        if window.isMaximized():
+            normal = _on_screen_of(window, normal)
         QSettings().setValue(
-            self._settings_key, {"normal": self._normal, "maximised": window.isMaximized()}
+            self._settings_key, {"normal": normal, "maximised": window.isMaximized()}
         )
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
@@ -137,6 +140,17 @@ class WindowGeometry(QObject):
             # Until the native configure arrives, showNormal still returns the maximised rect.
             self._normal = rectangle
             self._non_normal = None
+
+
+def _on_screen_of(window: QWidget, normal: QRect) -> QRect:
+    """Carry *normal* to the monitor a maximised window was moved to, at the same offset."""
+    current = screen_for(window, position=window.geometry().center())
+    previous = screen_for(window, position=normal.center())
+    if current is None or previous is None:
+        return normal
+    return normal.translated(
+        current.availableGeometry().topLeft() - previous.availableGeometry().topLeft()
+    )
 
 
 def _clamp_client_geometry(
