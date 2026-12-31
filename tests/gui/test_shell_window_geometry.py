@@ -178,6 +178,33 @@ def test_unmaximising_waits_for_the_desktop_to_deliver_the_normal_size(
     assert shell.close()
 
 
+def test_inspector_takes_its_default_width_from_the_maximised_size(
+    qapp: QApplication, desktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probe = _launch()
+    normal = QRect(QPoint(40, 60), probe.minimumSize())
+    assert probe.close()
+    _store(normal, maximised=True)
+    shell = _launch()
+    page = shell.current_page()
+
+    # The desktop can deliver the maximised size after the first layout. Unlike the desktop,
+    # resize() also ends the maximised state.
+    with monkeypatch.context() as maximised:
+        maximised.setattr(shell, "isMaximized", lambda: True)
+        shell.resize(_WORK_AREA.size())
+    QTest.qWait(40)
+    assert page.width() == _WORK_AREA.width()
+    width = page._dock_fit.width()
+    assert width == page._inspector_default_width()
+
+    # Later size changes leave the panels as the user has them.
+    shell.resize(_WORK_AREA.width() - 400, _WORK_AREA.height())
+    QTest.qWait(40)
+    assert page._dock_fit.width() == width != page._inspector_default_width()
+    assert shell.close()
+
+
 def test_smoke_test_leaves_the_users_settings_unchanged(tmp_path) -> None:
     script = """
 import sys
@@ -254,8 +281,10 @@ class Observed(shell.ProjectShell):
             assert self.isMaximized()
             maximised = self.size()
             self.showNormal()
-            assert QTest.qWaitFor(lambda: self.size() != maximised, 5000)
-            QTest.qWait(300)
+            for _ in range(100):
+                if self.size() != maximised:
+                    break
+                QTest.qWait(50)
             size = self.size().toTuple()
         print(json.dumps(size), flush=True)
         QTimer.singleShot(50, self, self.close)

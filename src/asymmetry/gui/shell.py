@@ -24,6 +24,7 @@ from PySide6.QtCore import (
     QThread,
     Slot,
 )
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -193,6 +194,7 @@ class ProjectShell(QWidget):
             self.setWindowIcon(icon)
         place_window_on_screen(self)
         self._window_geometry = WindowGeometry(self, _SHELL_WINDOW_GEOMETRY)
+        self._width_before_maximise: int | None = None
 
         # Cache entries are keyed on id(run) and released by finalizers, so
         # nothing crosses projects; sharing one cache shares its memory budget
@@ -308,6 +310,19 @@ class ProjectShell(QWidget):
         # The hidden layout has not yet given the window its minimum size.
         self.layout().activate()
         self._window_geometry.restore(lambda _available: None)
+        if self.isMaximized():
+            self._width_before_maximise = self.width()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 — Qt override
+        """Fit the panels once to the maximised size, which can arrive after the first layout."""
+        super().resizeEvent(event)
+        opened_width = self._width_before_maximise
+        if opened_width is None or not self.isVisible() or event.size().width() == opened_width:
+            return
+        self._width_before_maximise = None
+        if self.isMaximized():
+            page = self.current_page()
+            call_soon(page, page._apply_default_dock_sizes)
 
     def _dispatch_file_action(self, command: ProjectFileCommand, targets_project: bool) -> None:
         if QApplication.activeModalWidget() is not None:
