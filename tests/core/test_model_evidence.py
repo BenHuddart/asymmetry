@@ -546,9 +546,9 @@ PARAMETER_EVIDENCE = {
             "Defined separable coherent-hopping return probability and cosine spectral density.",
             (
                 "tests/core/test_derived_model_definitions.py::test_transport_returns_are_independent_brillouin_zone_averages",
-                "tests/gui/test_ballistic.py::test_spectral_density_1d_matches_log_reference_at_low_frequency",
+                "tests/core/test_ballistic_spectral_density.py::test_spectral_density_matches_the_untruncated_time_integral",
             ),
-            "Independent Brillouin-zone return probability; low-frequency spectral asymptote only, not every transport process.",
+            "Independent Brillouin-zone return probability and untruncated time integral for omega/D_hop=0 through 13; not every transport process.",
         ),
     ),
     "Lambda_bg": Evidence(
