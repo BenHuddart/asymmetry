@@ -1467,7 +1467,8 @@ was fitted on.
    run is seeded — independent seeds for every run, or each run chained from
    the previous one's converged fit, which suits an ordered temperature or
    field scan — and **Per-run seeds…** opens a dialog to edit individual
-   runs' values directly.
+   runs' values of the **Local** parameters. A **Global** or
+   **Fixed** parameter starts at, or is held at, its table value for every run.
 6. **Click "Run series"**
 
    The Results card updates to "Fitting run n of N" after each run finishes
