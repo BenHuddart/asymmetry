@@ -54,7 +54,9 @@ from asymmetry.gui.utils.untitled_autosave import (
     recoverable_autosaves,
     untitled_autosave_directory,
 )
+from asymmetry.gui.widgets.screen_sizing import WindowGeometry
 
+_SHELL_WINDOW_GEOMETRY = "shell/window_geometry"
 _AutosaveScan = tuple[list[RecoverableAutosave], list[str]]
 
 # The row draws the single separator under the menu bar and tab strip, so the
@@ -190,6 +192,7 @@ class ProjectShell(QWidget):
         if icon is not None:
             self.setWindowIcon(icon)
         place_window_on_screen(self)
+        self._window_geometry = WindowGeometry(self, _SHELL_WINDOW_GEOMETRY)
 
         # Cache entries are keyed on id(run) and released by finalizers, so
         # nothing crosses projects; sharing one cache shares its memory budget
@@ -299,6 +302,12 @@ class ProjectShell(QWidget):
         self._tabs.setCurrentIndex(index)
         self._refresh_tab(page)
         return page
+
+    def restore_window(self) -> None:
+        """Reopen as last closed; call once the first page is added and styled, before showing."""
+        # The hidden layout has not yet given the window its minimum size.
+        self.layout().activate()
+        self._window_geometry.restore(lambda _available: None)
 
     def _dispatch_file_action(self, command: ProjectFileCommand, targets_project: bool) -> None:
         if QApplication.activeModalWidget() is not None:
@@ -678,6 +687,7 @@ class ProjectShell(QWidget):
             if page._defer_project_change_while_saving():
                 event.ignore()
                 return
+        self._window_geometry.save()
         self._closed = True
         self._pending_project_opens.clear()
         self._startup_tasks.shutdown()

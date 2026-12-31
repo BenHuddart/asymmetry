@@ -93,7 +93,7 @@ import json
 import sys
 
 from pathlib import Path
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtWidgets import QApplication
 from asymmetry.gui import app, shell
 from asymmetry.gui.utils import app_data
@@ -136,9 +136,10 @@ class InspectingShell(shell.ProjectShell):
             "stylesheet": qapp.styleSheet(),
             "tabs": len(self.pages()),
         }))
+        QTimer.singleShot(0, self.close)
 
 shell.ProjectShell = InspectingShell
-sys.argv = ["asymmetry-gui", "--smoke-test"]
+sys.argv = ["asymmetry-gui"]
 app.main()
 """
     results = []

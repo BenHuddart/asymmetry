@@ -1,0 +1,174 @@
+"""The main window reopens at the size, state and position it was closed with."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+pytestmark = [pytest.mark.gui, pytest.mark.styled]
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import QRect, QSettings  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+from asymmetry.gui.shell import _SHELL_WINDOW_GEOMETRY, ProjectShell  # noqa: E402
+from asymmetry.gui.widgets import screen_sizing  # noqa: E402
+
+_WORK_AREA = QRect(0, 0, 1920, 1080)
+
+
+@pytest.fixture
+def desktop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Restore onto a desktop screen; the offscreen one is narrower than the window's minimum."""
+    screen = SimpleNamespace(availableGeometry=lambda: _WORK_AREA)
+    monkeypatch.setattr(screen_sizing, "screen_for", lambda *args, **kwargs: screen)
+
+
+def _launch() -> ProjectShell:
+    """Open a shell in the order the application does."""
+    shell = ProjectShell()
+    shell.add_project()
+    shell.restore_window()
+    shell.show()
+    QTest.qWait(40)
+    return shell
+
+
+def _store(normal: QRect, *, maximised: bool = False) -> None:
+    QSettings().setValue(_SHELL_WINDOW_GEOMETRY, {"normal": normal, "maximised": maximised})
+
+
+@pytest.mark.parametrize("maximised", [False, True])
+def test_main_window_reopens_as_it_was_closed(qapp: QApplication, desktop, maximised: bool) -> None:
+    first = _launch()
+    normal = QRect(first.pos(), first.minimumSize()).adjusted(5, 3, 25, 13)
+    first.setGeometry(normal)
+    QTest.qWait(40)
+    if maximised:
+        first.showMaximized()
+        QTest.qWait(40)
+    assert first.close()
+
+    reopened = _launch()
+    assert reopened.isMaximized() is maximised
+    if maximised:
+        reopened.showNormal()
+        QTest.qWait(40)
+    assert reopened.geometry() == normal
+    assert reopened.close()
+
+
+def test_window_saved_on_a_missing_monitor_opens_on_an_available_screen(
+    qapp: QApplication, desktop
+) -> None:
+    probe = _launch()
+    size = probe.minimumSize()
+    assert probe.close()
+    _store(QRect(20000, 9000, size.width(), size.height()))
+
+    shell = _launch()
+    assert _WORK_AREA.contains(shell.frameGeometry())
+    assert shell.size() == size
+    assert shell.close()
+
+
+def test_saved_size_below_the_minimum_opens_at_the_minimum(qapp: QApplication, desktop) -> None:
+    _store(QRect(0, 0, 50, 40))
+    shell = ProjectShell()
+    shell.add_project()
+    shell.restore_window()
+    before_show = shell.size()
+    shell.show()
+    QTest.qWait(40)
+    assert shell.minimumWidth() > 50 and shell.minimumHeight() > 40
+    assert before_show == shell.size() == shell.minimumSize()
+    assert shell.close()
+
+
+@pytest.mark.parametrize("stored", [None, "not a rectangle", {"normal": QRect()}])
+def test_missing_or_unreadable_geometry_uses_the_default_placement(
+    qapp: QApplication, stored: object
+) -> None:
+    default = ProjectShell()
+    default.add_project()
+    default.show()
+    if stored is not None:
+        QSettings().setValue(_SHELL_WINDOW_GEOMETRY, stored)
+    shell = ProjectShell()
+    shell.add_project()
+    shell.restore_window()
+    shell.show()
+    assert shell.geometry() == default.geometry()
+    assert not shell.isMaximized()
+
+
+@pytest.mark.real_save_guard
+def test_cancelled_quit_does_not_save_geometry(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shell = _launch()
+    page = shell.current_page()
+    page._mark_dirty()
+
+    def cancel(box: QMessageBox) -> int:
+        box.button(QMessageBox.StandardButton.Cancel).click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", cancel)
+    assert not shell.close()
+    assert not QSettings().contains(_SHELL_WINDOW_GEOMETRY)
+    page._clear_dirty()
+    assert shell.close()
+    assert QSettings().contains(_SHELL_WINDOW_GEOMETRY)
+
+
+def test_smoke_test_leaves_the_users_settings_unchanged(tmp_path) -> None:
+    script = """
+import sys
+from pathlib import Path
+from PySide6.QtCore import QSettings
+from asymmetry.gui import app, shell
+from asymmetry.gui.utils import app_data
+
+test_dir = Path(sys.argv[1])
+app_data.app_data_dir = lambda *, local=False: test_dir / "data"
+QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
+    QSettings.setPath(QSettings.Format.IniFormat, scope, str(test_dir / "settings"))
+user = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "Asymmetry", "Asymmetry")
+user.setValue("sentinel", "kept")
+user.sync()
+before = Path(user.fileName()).read_bytes()
+
+class Checked(shell.ProjectShell):
+    def closeEvent(self, event):
+        super().closeEvent(event)
+        smoke = QSettings()
+        assert smoke.contains(shell._SHELL_WINDOW_GEOMETRY)
+        assert not smoke.contains("sentinel")
+        smoke.sync()
+        print("smoke settings:", smoke.fileName(), flush=True)
+
+shell.ProjectShell = Checked
+sys.argv = ["asymmetry-gui", "--smoke-test"]
+try:
+    app.main()
+except SystemExit as exc:
+    assert exc.code == 0
+assert Path(user.fileName()).read_bytes() == before
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)],
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    path = result.stdout.split("smoke settings:", 1)[1].splitlines()[0].strip()
+    assert not os.path.exists(path), "The temporary settings outlived the smoke test"

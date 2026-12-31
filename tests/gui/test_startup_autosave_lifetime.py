@@ -4,9 +4,10 @@ from threading import Event
 
 import pytest
 from PySide6.QtCore import QAbstractEventDispatcher, QEventLoop, QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from asymmetry.core.project.schema import save_project
+from asymmetry.gui import app as app_module
 from asymmetry.gui import shell as shell_module
 from asymmetry.gui.utils import project_preparation
 from tests._qt_helpers import wait_for
@@ -158,3 +159,41 @@ def test_discovery_waits_for_delayed_project_preparation(startup, tmp_path, monk
         "recovery offered",
     ]
     assert page._current_project_path == str(project)
+
+
+@pytest.mark.parametrize("smoke", [False, True])
+def test_startup_recovery_runs_once_after_first_paint(qapp, monkeypatch, smoke):
+    splash = app_module._create_splash_screen(qapp)
+    observed = []
+
+    class Window(QWidget):
+        def add_project(self):
+            observed.append("project")
+
+        def restore_window(self):
+            observed.append("restore")
+
+        def paintEvent(self, event):  # noqa: N802 — Qt override
+            observed.append("paint")
+            super().paintEvent(event)
+
+        def recover_untitled_autosaves(self):
+            observed.append("recovery while splash visible" if splash.isVisible() else "recovery")
+            self.close()
+
+    monkeypatch.setattr(app_module, "_prepare_startup", lambda worker: (Window, ""))
+    timeout = QTimer(splash)
+    timeout.setSingleShot(True)
+    timeout.timeout.connect(lambda: qapp.exit(2))
+    timeout.start(5000)
+    try:
+        assert app_module._start_project_window(qapp, splash, smoke_test=smoke) == 0
+    finally:
+        timeout.stop()
+    assert observed[:2] == ["project", "restore"]
+    if smoke:
+        assert "recovery" not in observed
+        assert "recovery while splash visible" not in observed
+    else:
+        assert observed.count("recovery") == 1
+        assert observed.index("paint") < observed.index("recovery")

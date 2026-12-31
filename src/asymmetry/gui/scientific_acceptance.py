@@ -41,9 +41,7 @@ def establish_state(root: Path) -> dict:
 
     QCoreApplication.setOrganizationName("Asymmetry")
     QCoreApplication.setApplicationName("Asymmetry")
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
-        QSettings.setPath(QSettings.Format.IniFormat, scope, str(root / "config"))
+    app_data.redirect_settings(root / "config")
     app_data.app_data_dir = lambda: root / "app-data"
     plugins.USER_FUNCTIONS_DIR = root / "plugins"
     settings = QSettings()

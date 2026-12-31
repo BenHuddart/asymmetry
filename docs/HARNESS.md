@@ -34,7 +34,7 @@ boundary, touches shared behavior, or changes user-visible workflows.
 | `python tools/harness.py test --no-parallel -- tests/<layer>/test_name.py` | Focused serial pytest run. |
 | `python tools/harness.py test --tier fast` | Inner-loop suite of unit checks. |
 | `python tools/harness.py test` | Standard tier (default), excluding `slow` and `integration`. |
-| `python tools/harness.py gui-smoke` | Headless GUI startup check using the app's `--smoke-test` path. |
+| `python tools/harness.py gui-smoke` | Headless GUI startup check using the app's `--smoke-test` path, with temporary settings. |
 | `python3 tools/harness.py docs --mode source` | Fresh offline source documentation gate. |
 | `python3 tools/harness.py docs --mode publish` | Local preview with complete ordinary screenshots and optional corpus placeholders. |
 | `python3 tools/harness.py docs --mode pages` | Publication gate with complete ordinary screenshots and verified corpus captures. |
