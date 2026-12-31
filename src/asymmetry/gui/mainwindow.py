@@ -826,7 +826,7 @@ class MainWindow(QMainWindow):
         # stores its panel state before each re-sync, so it needs no such guard.)
         self._fourier_included_seeded: set[int] = set()
         #: Global Parameter Fit window (lazy), a loaded project's view settings until it
-        #: is opened, and an older project's decorations whose fit recorded no series.
+        #: is opened, and the decorations of fits that recorded no series.
         self._global_parameter_fit_window: GlobalParameterFitWindow | None = None
         self._global_fit_window_state: dict | None = None
         self._unattached_fit_decorations: dict[str, dict] = {}
@@ -12132,7 +12132,8 @@ class MainWindow(QMainWindow):
         return (False, "")
 
     def _refresh_global_fit_study_staleness(self) -> None:
-        """Recompute the displayed study's stale banner, if the window is open."""
+        """Recompute the submenu's stale marks and, if the window exists, its banner."""
+        self._rebuild_global_fit_studies_menu()
         window = self._global_parameter_fit_window
         if window is None:
             return
@@ -12145,7 +12146,6 @@ class MainWindow(QMainWindow):
         stale, reason = self._study_staleness(study)
         if hasattr(window, "set_stale"):
             window.set_stale(stale, reason)
-        self._rebuild_global_fit_studies_menu()
         self._refresh_global_fit_sidebar()
 
     def _on_global_fit_refit_requested(self, study_id: str) -> None:
@@ -12292,6 +12292,7 @@ class MainWindow(QMainWindow):
         )
         del self._global_fit_studies[sid]
         self._study_staleness_cache.pop(sid, None)
+        self._unattached_fit_decorations.pop(sid, None)
         self._mark_dirty()
         if not was_displayed:
             self._rebuild_global_fit_studies_menu()
@@ -12799,6 +12800,11 @@ class MainWindow(QMainWindow):
         """Adopt prepared studies and any legacy panel record, leaving the window unopened."""
         self._global_fit_studies = studies
         self._study_staleness_cache = {}
+        self._unattached_fit_decorations = {}
+        window_state = state.get("global_parameter_fit_window_state") or {}
+        self._global_fit_window_state = {
+            key: value for key, value in window_state.items() if key not in _DECORATION_STATE_KEYS
+        } or None
 
         # Legacy migration: lift the single-slot payload from the panel state.
         legacy_payload = None
@@ -12850,22 +12856,15 @@ class MainWindow(QMainWindow):
             self._rebuild_global_fit_studies_menu()
             return
 
-        window_state = state.get("global_parameter_fit_window_state")
-        if isinstance(window_state, dict):
-            self._global_fit_window_state = {
-                key: value
-                for key, value in window_state.items()
-                if key not in _DECORATION_STATE_KEYS
-            }
-            # Projects with inline decorations predate the registry, so hold one study.
-            inline = {k: window_state[k] for k in _DECORATION_STATE_KEYS if k in window_state}
-            if inline:
-                study_id = self._latest_global_fit_study().study_id
-                series = self._project_model.batch(study_id)
-                if series is None:
-                    self._unattached_fit_decorations[study_id] = inline
-                else:
-                    series.extra.setdefault(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY, inline)
+        # Projects with inline decorations predate the registry, so hold one study.
+        inline = {k: window_state[k] for k in _DECORATION_STATE_KEYS if k in window_state}
+        if inline:
+            study_id = self._latest_global_fit_study().study_id
+            series = self._project_model.batch(study_id)
+            if series is None:
+                self._unattached_fit_decorations[study_id] = inline
+            else:
+                series.extra.setdefault(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY, inline)
         self._update_global_parameter_fit_menu_style(True)
         self._rebuild_global_fit_studies_menu()
 
@@ -14371,7 +14370,8 @@ class MainWindow(QMainWindow):
         Decorations persist only when a backing series exists. A cross-group fit
         that did not produce one — e.g. an unsuccessful fit the user chose to
         "use anyway", which :meth:`_record_model_fit_results_series` does not
-        record — has no series to attach to, so its decorations are not saved.
+        record — has no series to attach to, so its decorations are kept for the
+        session but not saved.
         This is deliberate: decorations belong to a trendable result, and a
         standalone home for series-less decorations is exactly the orphan this
         move removes.
@@ -14384,6 +14384,8 @@ class MainWindow(QMainWindow):
             return
         series = self._project_model.batch(batch_id)
         if series is None:
+            if batch_id in self._global_fit_studies:
+                self._unattached_fit_decorations[batch_id] = window.get_decorations()
             return
         extra = dict(series.extra)
         if window.has_decorations():

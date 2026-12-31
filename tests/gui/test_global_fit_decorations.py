@@ -319,8 +319,19 @@ def test_inline_decorations_without_a_series_stay_with_their_fit(mainwindow: Mai
     window = restored._global_parameter_fit_window
     assert not window._local_model_fits
 
+    new_id = window.batch_id()
     restored._display_global_fit_study(study_id)
     assert "b" in window._local_model_fits
+
+    # An edit made to them also survives viewing another fit.
+    window._local_model_fits = {}
+    restored._display_global_fit_study(new_id)
+    restored._display_global_fit_study(study_id)
+    assert not window._local_model_fits
+    assert any(a.get("text") == "note" for a in window._plot_annotations)
+
+    restored._on_global_fit_study_delete_requested(study_id)
+    assert study_id not in restored._unattached_fit_decorations
 
 
 def test_rerun_fit_preserves_decorations(mainwindow: MainWindow) -> None:

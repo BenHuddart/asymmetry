@@ -220,13 +220,39 @@ def test_display_settings_survive_a_save_with_the_window_unopened(mainwindow: Ma
     _wait_idle(reopened)
 
 
+def test_display_settings_are_kept_with_no_studies_left(mainwindow: MainWindow) -> None:
+    state = _project_with_two_studies(mainwindow)
+    state["global_fit_studies"] = []
+    settings = state["global_parameter_fit_window_state"]
+    settings["local_log_x"] = True
+    restored = MainWindow()
+
+    restored.restore_project_state(state, "")
+
+    assert restored.collect_project_state()["global_parameter_fit_window_state"] == settings
+
+
+def test_submenu_marks_a_study_stale_before_the_window_is_opened(
+    mainwindow: MainWindow, monkeypatch
+) -> None:
+    state = _project_with_two_studies(mainwindow)
+    restored = MainWindow()
+    monkeypatch.setattr(restored, "_study_staleness", lambda study: (False, ""))
+    restored.restore_project_state(state, "")
+    monkeypatch.setattr(restored, "_study_staleness", lambda study: (True, "trend data changed"))
+
+    restored._refresh_global_fit_study_staleness()
+
+    studies = restored._global_fit_studies_menu.actions()[:2]
+    assert all(action.text().endswith(" (stale)") for action in studies)
+
+
 def test_another_project_does_not_inherit_the_window_settings(mainwindow: MainWindow) -> None:
     empty = MainWindow().collect_project_state()
     state = _project_with_two_studies(mainwindow)
     window = MainWindow()
     window.restore_project_state(state, "")
 
-    window._clear_all_state()
     window.restore_project_state(empty, "")
 
     assert window.collect_project_state()["global_parameter_fit_window_state"] is None
