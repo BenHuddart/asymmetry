@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import chain
 
 import numpy as np
 from PySide6.QtCore import (
@@ -2383,14 +2384,8 @@ class DataBrowserPanel(QWidget):
 
     def _purge_custom_column_values(self, column_id: str) -> None:
         """Remove a custom column's per-run value from every dataset's metadata."""
-        for dataset in self._datasets.values():
-            existing = dataset.metadata.get(CUSTOM_FIELDS_METADATA_KEY)
-            if isinstance(existing, dict) and column_id in existing:
-                # Copy-on-write: the dict can be shared across dataset/run clones
-                # (mirrors _set_custom_column_value), so rebind rather than mutate.
-                fields = dict(existing)
-                fields.pop(column_id, None)
-                dataset.metadata[CUSTOM_FIELDS_METADATA_KEY] = fields
+        for dataset in chain(self._datasets.values(), *self._combined_source_datasets.values()):
+            self._set_custom_column_value(dataset, column_id, "")
 
     def get_extra_columns(self) -> list[str]:
         """Return the metadata source keys currently shown (for inclusion tracking).
@@ -2820,6 +2815,11 @@ class DataBrowserPanel(QWidget):
                 _add(rn)
         return out
 
+    def _row_run_number(self, row: int) -> int | None:
+        """The run a table row draws, including a repeated row; ``None`` for a header."""
+        key = self._table.item(row, 0).data(self._GROUP_ROLE)
+        return None if self._is_group_key(key) else self._dataset_run_numbers_from_keys([key])[0]
+
     def _get_selected_run_numbers(self) -> list[int]:
         # Only visible rows count: a run hidden by a column filter (or any
         # row-visibility rule) must never be silently fed to a batch fit or a
@@ -3031,6 +3031,8 @@ class DataBrowserPanel(QWidget):
         self._period_rows.expanded.update(run_numbers)
         self._rebuild_table()
         self._resize_columns_to_content()
+        if missing:
+            self._notify_extra_columns_changed()
         return True
 
     def begin_file_update(self, run_numbers: list[int]) -> list[CutPeriod]:
@@ -3054,6 +3056,7 @@ class DataBrowserPanel(QWidget):
             if run_number not in self._datasets:
                 self._leave_groups(run_number)
         self._rebuild_table()
+        self._notify_extra_columns_changed()
 
     def release_period_numbers(self, incoming: Iterable[MuonDataset]) -> dict[int, MuonDataset]:
         """Renumber the period rows holding *incoming* run numbers; return them by old number.
@@ -3081,6 +3084,8 @@ class DataBrowserPanel(QWidget):
                     keyed[derived] = keyed.pop(number)
             self._display_order[self._display_order.index(number)] = derived
             moved[number] = row
+        if moved:
+            self._notify_extra_columns_changed()
         return moved
 
     def _add_periods(self, requests: list[PeriodRequest]) -> bool:
@@ -3096,7 +3101,6 @@ class DataBrowserPanel(QWidget):
         with self.batch_updates():
             for entry in entries:
                 self.add_dataset(entry)
-        self._notify_extra_columns_changed()
         return True
 
     def _toggle_periods(self, run_number: int) -> None:
@@ -3484,15 +3488,7 @@ class DataBrowserPanel(QWidget):
 
     def _on_custom_column_edited(self, item: QTableWidgetItem, column_id: str) -> None:
         """Persist a user edit to a custom-column cell into the dataset metadata."""
-        run_item = self._table.item(item.row(), 0)
-        if run_item is None:
-            return
-        run_number = run_item.data(self._GROUP_ROLE)
-        if not isinstance(run_number, int):
-            return
-        dataset = self._datasets.get(run_number)
-        if dataset is None:
-            return
+        dataset = self._datasets[self._row_run_number(item.row())]
         text = item.text().strip()
         # The Angle field is numeric degrees: reject a non-numeric (non-blank)
         # entry, reverting the cell to its stored value with a brief warning.
@@ -3523,9 +3519,8 @@ class DataBrowserPanel(QWidget):
         """Redraw one custom column: a run's value also shows on its period rows."""
         with QSignalBlocker(self._table):
             for row in range(self._table.rowCount()):
-                dataset = self._datasets.get(self._table.item(row, 0).data(self._GROUP_ROLE))
-                if dataset is not None:
-                    text = self.custom_column_value(dataset, column_id)
+                if (run_number := self._row_run_number(row)) is not None:
+                    text = self.custom_column_value(self._datasets[run_number], column_id)
                     self._table.item(row, table_column).setText(text)
 
     def _remove_run_number(self, run_number: int) -> None:
@@ -3573,6 +3568,7 @@ class DataBrowserPanel(QWidget):
                 *self._period_rows.set_aside(combination),
             ):
                 self._remove_run_number(period_run)
+            self._period_rows.keep_values_of(run_number)
             self._remove_run_number(run_number)
 
         self._rebuild_table()
@@ -3923,8 +3919,7 @@ class DataBrowserPanel(QWidget):
         except ValueError as exc:
             QMessageBox.warning(self, "Degrade Statistics", str(exc))
             return None
-        if values := self._period_rows.custom_values(dataset):
-            reduced.metadata[CUSTOM_FIELDS_METADATA_KEY] = values
+        reduced.metadata[CUSTOM_FIELDS_METADATA_KEY] = self._period_rows.custom_values(dataset)
         self.add_dataset(reduced)
         return reduced
 

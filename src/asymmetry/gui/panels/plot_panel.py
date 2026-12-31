@@ -2341,24 +2341,12 @@ class PlotPanel(QWidget):
     def _custom_field_value(self, dataset: MuonDataset, field: str) -> str | None:
         """Resolve a ``custom:<id>`` label key to a dataset's stored text.
 
-        Prefers the dataset's own inline ``custom_fields`` and falls back to the
-        host-provided per-run map (:meth:`set_custom_values_by_run`) so derived
-        datasets that carry no inline custom fields — e.g. averaged FFT spectra —
-        still resolve the column by run number.
+        The host's live values (:meth:`set_custom_values_by_run`) win for a run they
+        cover: a derived curve can hold none, or ones edited since it was computed.
         """
-        fields = dataset.metadata.get("custom_fields")
-        if isinstance(fields, dict):
-            value = fields.get(field)
-            if value is not None and str(value) != "":
-                return str(value)
-        run_number = getattr(dataset, "run_number", None)
-        if run_number is not None:
-            mapped = self._custom_values_by_run.get(int(run_number))
-            if isinstance(mapped, dict):
-                value = mapped.get(field)
-                if value is not None and str(value) != "":
-                    return str(value)
-        return None
+        inline = dataset.metadata.get("custom_fields", {})
+        values = self._custom_values_by_run.get(int(dataset.run_number), inline)
+        return str(values[field]) if values.get(field) else None
 
     def _dataset_label_for(self, dataset: MuonDataset) -> str:
         """Return the legend label: the selected label field, and a period row's period."""

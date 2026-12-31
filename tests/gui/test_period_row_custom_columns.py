@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -35,6 +37,23 @@ def _cells(panel) -> dict[str, object]:
 
 def _texts(panel) -> dict[str, str]:
     return {label: item.text() for label, item in _cells(panel).items()}
+
+
+def _repeated_cells(panel, run_number: int) -> list:
+    """Every custom-column cell of a run that groups show more than once."""
+    return [
+        panel._table.item(row, len(panel._COLUMNS))
+        for row in range(panel._table.rowCount())
+        if panel._row_run_number(row) == run_number
+    ]
+
+
+@pytest.fixture
+def window():
+    opened = mw_module.MainWindow()
+    yield opened
+    opened._clear_dirty()
+    opened.close()
 
 
 @pytest.mark.parametrize("entered_first", [True, False])
@@ -80,6 +99,47 @@ def test_a_rejected_angle_on_a_period_row_returns_to_the_run_value():
     assert _texts(panel)["101/1"] == "30"
 
 
+def test_repeated_rows_of_a_grouped_period_agree_and_accept_edits():
+    panel, column = _panel(101, 102)
+    panel.select_periods([101, 102], (1, 2))
+    panel.create_data_group([101001, 102001], name="Red")
+    _cells(panel)["101"].setText("3.0")
+    cells = _repeated_cells(panel, 101001)
+    assert [cell.text() for cell in cells] == ["3.0", "3.0"]
+    for text, cell in zip(("4.0", "6.0"), cells, strict=True):
+        cell.setText(text)
+        assert [cell.text() for cell in cells] == [text, text]
+        assert panel.custom_values_by_run()[101001] == {column: text}
+
+
+def test_removing_a_column_clears_rows_set_aside_by_a_combination():
+    panel = DataBrowserPanel()
+    for run in (101, 102):
+        panel.add_dataset(two_period_run(run))
+    panel.add_angle_column()
+    panel.select_periods([101], (1,))
+    _cells(panel)["101"].setText("30")
+    combined = panel.add_combined_dataset([101, 102], combined_run_number=-1)
+    panel.remove_extra_column("angle")
+    assert panel.custom_values_by_run()[101001] == {}
+    panel.add_angle_column()
+    panel.select_runs([combined])
+    panel._separate_combined()
+    assert set(_texts(panel).values()) == {""}
+
+
+def test_a_row_cut_under_another_mapping_keeps_its_value_when_the_run_goes():
+    panel, column = _panel(101)
+    panel.select_periods([101], (1, 2))
+    _cells(panel)["101"].setText("3.0")
+    panel.get_dataset(101).run.grouping["period_mapping"] = {"1": "green", "2": "red"}
+    assert panel._period_rows.parent_of(101001) is None
+    panel._rebuild_table()
+    panel.select_runs([101])
+    panel._remove_selected_entries()
+    assert panel.custom_values_by_run()[101001] == {column: "3.0"}
+
+
 def test_rows_set_aside_by_a_combination_keep_their_run_values():
     panel, column = _panel(101, 102)
     panel.select_periods([101], (1, 2))
@@ -99,6 +159,14 @@ def test_a_degraded_period_row_carries_the_value_it_showed():
     _cells(panel)["101"].setText("3.0")
     derived = panel.apply_degrade_statistics(101001, 0.5, seed=1)
     assert derived.metadata[CUSTOM_FIELDS_METADATA_KEY] == {column: "3.0"}
+
+    # A reopened project also holds the saved values on the acquisition.
+    source = panel.get_dataset(101001)
+    source.run.metadata = source.run.metadata | {CUSTOM_FIELDS_METADATA_KEY: {column: "4.0"}}
+    source.metadata = dict(source.metadata)
+    _cells(panel)["101"].setText("")
+    derived = panel.apply_degrade_statistics(101001, 0.5, seed=1)
+    assert panel.custom_column_value(derived, column) == ""
 
 
 def test_trends_and_projects_follow_the_run_value(monkeypatch, tmp_path):
@@ -162,15 +230,40 @@ def test_trends_and_projects_follow_the_run_value(monkeypatch, tmp_path):
             opened.close()
 
 
-def test_plot_labels_use_the_run_value_for_a_newly_shown_period():
-    window = mw_module.MainWindow()
-    try:
-        browser, plot = window._data_browser, window._plot_panel
-        browser.add_dataset(two_period_run(42))
-        column = browser.add_custom_column("Laser delay").id
-        _cells(browser)["42"].setText("3.0")
-        browser.select_periods([42], (1,))
-        assert plot._custom_field_value(browser.get_dataset(42001), column) == "3.0"
-    finally:
-        window._clear_dirty()
-        window.close()
+def test_plot_labels_follow_the_run_value(window):
+    browser, plot = window._data_browser, window._plot_panel
+    browser.add_dataset(two_period_run(42))
+    column = browser.add_custom_column("Laser delay").id
+    _cells(browser)["42"].setText("3.0")
+    browser.select_periods([42], (1,))
+    red = browser.get_dataset(42001)
+    assert plot._custom_field_value(red, column) == "3.0"
+
+    # A derived curve can hold a value that its row no longer shows.
+    held = {CUSTOM_FIELDS_METADATA_KEY: {column: "4.0"}}
+    derived = replace(red, metadata=red.metadata | held)
+    assert plot._custom_field_value(derived, column) == "3.0"
+
+
+def test_a_renumbered_period_row_keeps_its_plot_label(window):
+    browser, plot = window._data_browser, window._plot_panel
+    browser.add_dataset(two_period_run(42))
+    column = browser.add_custom_column("Laser delay").id
+    _cells(browser)["42"].setText("3.0")
+    browser.select_periods([42], (1,))
+    red, incoming = browser.get_dataset(42001), two_period_run(42001)
+    window._project_model.datasets.pop(42001, None)
+    browser.release_period_numbers([incoming])
+    browser.add_dataset(incoming)
+    assert red.run_number != 42001
+    assert plot._custom_field_value(red, column) == "3.0"
+    assert plot._custom_field_value(incoming, column) is None
+
+
+def test_selecting_shown_periods_leaves_the_project_clean(window):
+    browser = window._data_browser
+    browser.add_dataset(two_period_run(42))
+    browser.select_periods([42], (1, 2))
+    window._clear_dirty()
+    browser.select_periods([42], (1,))
+    assert not window._dirty

@@ -102,6 +102,12 @@ class PeriodRows:
             values |= holder.metadata.get(CUSTOM_FIELDS_METADATA_KEY, {})
         return {str(key): str(value) for key, value in values.items()}
 
+    def keep_values_of(self, run_number: int) -> None:
+        """Before a run is removed, give the rows cut from it the values they show."""
+        for dataset in self._datasets.values():
+            if recorded_run_number(dataset.run) == run_number:
+                dataset.metadata[CUSTOM_FIELDS_METADATA_KEY] = self.custom_values(dataset)
+
     def entries(self) -> dict[int, dict[int, int]]:
         """Run numbers of the nested rows, by parent run and then by period."""
         nested: dict[int, dict[int, int]] = {}
