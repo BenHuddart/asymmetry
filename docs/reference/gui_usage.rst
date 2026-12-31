@@ -1808,7 +1808,8 @@ Global-fit GLE exports
 
 The Global Parameter Fit window provides two dedicated GLE export buttons:
 
-* **Export fits to GLE** (left pane): exports the per-dataset fit overlays
+* **Export fits to GLE** (left pane): exports the per-dataset fit overlays of the
+  groups that are shown
 * **Export plot(s) to GLE** (right pane): exports local-parameter trend plots
 
 Both buttons show the compiled figure in **GLE Plot Preview**.

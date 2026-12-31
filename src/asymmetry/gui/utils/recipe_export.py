@@ -113,7 +113,7 @@ def _reduction_summary(record, scope=(), *, parent_instrument=None, aligned_t0=N
             facts.append(f"curve bunch ×{factor}")
     if facts:
         qualifier = f" ({' / '.join(scope)})" if scope else ""
-        yield f"! Effective reduction{qualifier}: {' | '.join(facts)}"
+        yield f" Effective reduction{qualifier}: {' | '.join(facts)}"
 
     children = [
         *((name.capitalize(), record.get(name)) for name in ("input", "prepared", "recipe")),
@@ -132,21 +132,26 @@ def _reduction_summary(record, scope=(), *, parent_instrument=None, aligned_t0=N
         )
 
 
+def comment_line(text, marker="!"):
+    """Return one physical line; a line break inside *text* would start a data row."""
+    return marker + " ".join(text.splitlines()) + "\n"
+
+
 def write_comment(stream, text=""):
-    """Write one ``!`` line; a line break inside *text* would start a data row."""
-    stream.write("!" + " ".join(text.splitlines()) + "\n")
+    stream.write(comment_line(text))
 
 
 def write_recipe_header(stream, payload, *, x_range=None, bake_waterfall_offset=True):
     """Keep the header bound to the actual writer's row selection and offset."""
     recipe = exported_recipe(payload, x_range=x_range, bake_waterfall_offset=bake_waterfall_offset)
     if recipe is not None:
-        stream.writelines(" ".join(line.splitlines()) + "\n" for line in _reduction_summary(recipe))
-    stream.write(
-        "! computation_revision: " + json.dumps(payload.get("computation_revision")) + "\n"
+        for line in _reduction_summary(recipe):
+            write_comment(stream, line)
+    write_comment(
+        stream, " computation_revision: " + json.dumps(payload.get("computation_revision"))
     )
-    stream.write(
-        "! effective_recipe: " + json.dumps(recipe, sort_keys=True, allow_nan=False) + "\n"
+    write_comment(
+        stream, " effective_recipe: " + json.dumps(recipe, sort_keys=True, allow_nan=False)
     )
     display = {
         key: value
@@ -155,6 +160,6 @@ def write_recipe_header(stream, payload, *, x_range=None, bake_waterfall_offset=
         in {"rrf_frame", "rrf_frequency_mhz", "rrf_phase_deg", "rrf_bandwidth_mhz", "rrf_trim"}
     }
     if display:
-        stream.write(
-            "! display_transform: " + json.dumps(display, sort_keys=True, allow_nan=False) + "\n"
+        write_comment(
+            stream, " display_transform: " + json.dumps(display, sort_keys=True, allow_nan=False)
         )

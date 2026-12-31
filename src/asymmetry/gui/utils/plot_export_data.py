@@ -13,10 +13,11 @@ from asymmetry.core.transform.grouping import (
     grouping_balances,
 )
 from asymmetry.core.transform.rebin import binning_spec
-from asymmetry.core.transform.rotating_frame import ROTATED_LABELS
+from asymmetry.core.transform.rotating_frame import ROTATED_LABELS, ROTATED_PROJECTIONS
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.gle_export import dedup_export_token, safe_file_token
 from asymmetry.gui.utils.recipe_export import write_comment, write_recipe_header
+from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY, rotated_ylabel
 
 _DENSITY_COLUMN_NAME = {
     "mhz": "density_per_MHz",
@@ -335,6 +336,9 @@ class PlotExportData:
             elif axis_key in PROJECTION_SUFFIXES:
                 datarow_label = f"a_0 {axis_key}(t)"
                 ylabel = f"{datarow_label} (%)"
+                if axis_key in ROTATED_PROJECTIONS:
+                    frame = run_metadata[FRAME_METADATA_KEY].frame
+                    ylabel = rotated_ylabel(axis_key, [frame], plain=True)
             else:
                 datarow_label = "FB asymmetry"
                 ylabel = "% Asymmetry"

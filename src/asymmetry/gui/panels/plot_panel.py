@@ -7596,7 +7596,8 @@ class PlotPanel(QWidget):
                 return groups
         payloads = self._collect_export_payloads()
         axis = self._current_polarization_axis
-        return [(axis if axis in PROJECTION_SUFFIXES else None, payloads)] if payloads else []
+        key = axis if axis in self._displayed_projection_labels() else None
+        return [(key, payloads)] if payloads else []
 
     def _prompt_text_export_options(self) -> tuple[str, bool] | None:
         """Ask for the data-only export content and x-range option.

@@ -154,6 +154,8 @@ def test_line_breaks_in_trend_text_add_no_data_rows(qapp, tmp_path) -> None:
     panel = FitParametersPanel()
     panel._rows = [_FitRow(1, HOSTILE, 100.0, 10.0, {"Lambda": 0.2}, {"Lambda": 0.01})]
     panel._rows[0].set_members = (1, 2)
+    panel._rows[0].warnings = [HOSTILE]
+    panel._rows[0].quality_flags = [HOSTILE]
     panel._varying_params = ["Lambda"]
     snapshot = panel._gle_snapshot()
     snapshot._write_gle_data_file(tmp_path / "trend.dat")
@@ -202,4 +204,47 @@ def test_projection_exports_keep_the_displayed_label_and_limits(
     for key, payloads in panel._export_axis_groups():
         path = tmp_path / "text.dat"
         panel._write_data_file(path, payloads[0], axis_key=key)
-        assert f"!  Projection: {key}\n" in path.read_text(encoding="utf-8")
+        header = path.read_text(encoding="utf-8")
+        assert f"!  Projection: {key}\n" in header
+        relation = {"P′_x": " ∥ B₁", "P′_y": " ⊥ B₁"}.get(key, "")
+        assert f"!  Ylabel: a_0 {key}(t){relation} (%)\n" in header
+
+
+def test_a_named_projection_exports_its_own_limits(qapp) -> None:
+    panel = PlotPanel()
+    time = np.linspace(0.0, 4.0, 5)
+
+    def show(scale: float) -> None:
+        panel.plot_dataset(
+            MuonDataset(
+                time=time, asymmetry=scale * time, error=np.ones(5), metadata={"run_number": 7}
+            )
+        )
+
+    show(1.0)
+    panel.set_projections([{"label": "Left-Right"}, {"label": "Top-Bottom"}], ["Left-Right"])
+    show(50.0)
+    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    ((key, _, _),) = snapshot.axes
+    assert key == "Left-Right"
+    assert snapshot.y_limits[key] == pytest.approx(panel._ax.get_ylim())
+    panel.close()
+
+
+def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> None:
+    glp = pytest.importorskip("gleplot")
+    window = _window([("one", 1.0), ("two", 2.0)], "field")
+    window._group_visibility = {"g0": False}
+    builders = []
+    monkeypatch.setattr(
+        "asymmetry.gui.windows.global_parameter_fit_window.run_gle_export",
+        lambda *args, prepare, **kwargs: builders.append(prepare()),
+    )
+    window._export_btn.click()
+    window._export_local_btn.click()
+    for build in builders:
+        build(glp, tmp_path / "out.gle", tmp_path)
+    assert not (tmp_path / "out_one_data.dat").exists()
+    assert (tmp_path / "out_two_data.dat").exists()
+    assert len(_numbers(tmp_path / "out_local_parameters.dat")) == 2
+    window.close()

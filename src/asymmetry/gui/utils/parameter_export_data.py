@@ -30,7 +30,7 @@ from asymmetry.gui.utils.formatting import (
     split_axis_label,
     trend_coefficient_axis_unit,
 )
-from asymmetry.gui.utils.recipe_export import write_comment
+from asymmetry.gui.utils.recipe_export import comment_line, write_comment
 
 _PARAMETER_FIT_CURVE_SAMPLE_COUNT = 800
 
@@ -238,10 +238,10 @@ def recorded_fit_comments(rows, prefix):
     """Export the warnings and quality flags associated with each fitted member."""
     for row in rows:
         for warning in row.warnings:
-            message = " ".join(warning.splitlines())
-            yield f"{prefix} Warning [{row.source_label}]: {message}\n"
+            yield comment_line(f" Warning [{row.source_label}]: {warning}", prefix)
         if row.quality_flags:
-            yield f"{prefix} Quality flags [{row.source_label}]: {', '.join(row.quality_flags)}\n"
+            flags = ", ".join(row.quality_flags)
+            yield comment_line(f" Quality flags [{row.source_label}]: {flags}", prefix)
 
 
 def _coerce_abscissa(raw: object) -> float:

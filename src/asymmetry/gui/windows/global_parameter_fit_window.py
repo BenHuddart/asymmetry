@@ -2350,7 +2350,7 @@ class GlobalParameterFitWindow(QMainWindow):
         return GlobalGleSnapshot._fit_subplot_layout_params(self, subplot_aspect)
 
     def _build_fit_subplot_gle_figure(self, glp, gle_path: Path):
-        return self._gle_snapshot()._build_fit_subplot_gle_figure(glp, gle_path)
+        return self._gle_snapshot(self._shown_groups())._build_fit_subplot_gle_figure(glp, gle_path)
 
     def _build_local_parameter_gle_figure(self, glp, gle_path: Path):
         return self._gle_snapshot()._build_local_parameter_gle_figure(glp, gle_path)
@@ -2368,17 +2368,19 @@ class GlobalParameterFitWindow(QMainWindow):
             default_name=default_name,
             output_format=output_format,
             prepare=lambda: (
-                self._gle_snapshot().build_local if local else self._gle_snapshot().build_fits
+                self._gle_snapshot().build_local
+                if local
+                else self._gle_snapshot(self._shown_groups()).build_fits
             ),
         )
 
-    def _gle_snapshot(self):
+    def _gle_snapshot(self, groups: list[ParameterGroupData] | None = None):
         from copy import deepcopy
 
         from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
 
         return GlobalGleSnapshot(
-            _groups=deepcopy(self._groups),
+            _groups=deepcopy(self._groups if groups is None else groups),
             _result=deepcopy(self._result),
             _model=deepcopy(self._model),
             _curve_cache=deepcopy(self._curve_cache),
