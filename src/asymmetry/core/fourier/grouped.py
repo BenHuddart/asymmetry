@@ -111,7 +111,11 @@ def build_group_signal_dataset(
     signal = trimmed_counts * scale
     if center_signal and signal.size > 0:
         signal -= float(np.mean(signal))
-    error = np.sqrt(variance if group.variance is not None else np.maximum(variance, 1.0)) * scale
+    # Corrections record the counts as their own variance, so only the source
+    # observation decides whether an empty bin keeps the one-count² minimum.
+    # Without it σ → 0 and the 1/σ-weighted mean follows the emptiest bins.
+    supplied = prepared.sample.has_supplied_variance(indices)
+    error = np.sqrt(variance if supplied else np.maximum(variance, 1.0)) * scale
 
     group_names = grouping.get("group_names") if isinstance(grouping, dict) else None
     group_name = None

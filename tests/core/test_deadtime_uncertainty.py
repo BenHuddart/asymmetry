@@ -6,6 +6,7 @@ import pytest
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.grouped_time_domain import build_grouped_time_domain_groups
 from asymmetry.core.fourier.grouped import build_group_signal_dataset
+from asymmetry.core.fourier.spectrum import GroupSpectrumConfig, compute_average_group_spectrum
 from asymmetry.core.maxent import MaxEntConfig, build_maxent_input
 from asymmetry.core.transform.asymmetry import estimate_alpha_detailed
 from asymmetry.core.transform.background import fit_tail_background
@@ -263,3 +264,66 @@ def test_tail_fit_rejects_zero_propagated_uncertainty():
     )
     assert not result.ok
     assert "variance" in result.message
+
+
+@pytest.mark.parametrize("correction", ["range", "fixed", "tail_fit", "deadtime"])
+def test_corrected_empty_bins_keep_the_one_count_minimum_in_spectral_inputs(correction):
+    run = _constant_run(coefficient=1e-4)
+    late = np.tile([0.0, 0.0, 1.0, 3.0], 16)
+    run.histograms = [Histogram(np.r_[np.ones(8), late], 0.05, t0_bin=8)] * 2
+    run.metadata["facility"] = "PSI"
+    run.grouping.update(first_good_bin=8, last_good_bin=71)
+    if correction != "deadtime":
+        run.grouping.update(
+            deadtime_correction=False,
+            background_correction=True,
+            background_mode=correction,
+            background_range=[0, 7],
+            background_fixed_values=[0.5, 0.5],
+        )
+    signal = build_group_signal_dataset(
+        run, 1, center_signal=False, apply_lifetime_correction=False
+    )
+    outcomes = signal.metadata["correction_outcomes"]["1"]
+    applied = "deadtime" if correction == "deadtime" else "background"
+    assert outcomes[applied]["status"] == "applied"
+    # A level estimated from these same bins is correlated with them, so a tail
+    # fit changes the variance of a populated bin but not the minimum.
+    assert signal.error.min() == 1.0
+    assert np.all(signal.error[late < 1] >= 1.0)
+    assert signal.error.max() > 1.0
+
+
+def test_low_count_background_subtraction_does_not_shift_the_automatic_phase():
+    """A flat rate far below the signal carries no phase; empty bins must not add one."""
+    dt, t0, phase = 0.005, 400, 0.7
+    time = (np.arange(2000) - t0) * dt
+    oscillation = 0.8 * np.exp(-0.05 * time) * np.cos(2 * np.pi * 30 * time + phase)
+    rate = 0.05 + np.where(time >= 0, 60 * np.exp(-time / MUON_LIFETIME_US) * (1 + oscillation), 0)
+    counts = np.random.default_rng(4).poisson(rate).astype(float)
+    fits = []
+    for background in (False, True):
+        run = Run(
+            histograms=[Histogram(counts, dt, t0_bin=t0)],
+            metadata={"facility": "PSI"},
+            grouping={
+                "groups": {1: [1]},
+                "forward_group": 1,
+                "backward_group": 1,
+                "t0_bin": t0,
+                "first_good_bin": t0,
+                "last_good_bin": 1999,
+                "background_correction": background,
+                "background_mode": "range",
+                "background_range": [0, 350],
+            },
+        )
+        config = GroupSpectrumConfig(
+            display="phaseOptReal", selected_group_ids=[1], t_max_us=6.0, window="lorentzian"
+        )
+        spectrum = compute_average_group_spectrum(run, config)
+        fits.append(spectrum.metadata["fourier_phase_fit"]["groups"]["1"])
+    plain, subtracted = fits
+    tolerance = 0.05 * plain["standard_error_radians"]
+    assert subtracted["phase_radians"] == pytest.approx(plain["phase_radians"], abs=tolerance)
+    assert abs(subtracted["phase_radians"] - phase) < 3 * subtracted["standard_error_radians"]

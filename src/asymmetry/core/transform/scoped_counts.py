@@ -142,6 +142,15 @@ class ScopedCounts:
                 "Prepared grouped counts do not match the requested source observations"
             )
 
+    def has_supplied_variance(self, indices) -> bool:
+        """Whether noise in these detectors is not a unit-weight Poisson count.
+
+        Only an acquired count bounds its own variance scale: a bin that recorded
+        nothing still has an uncertainty of order one count². Supplied variances
+        carry their own scale, so consumers apply no one-count minimum to them.
+        """
+        return any(self.histograms[i].count_variance is not None for i in indices)
+
     def aligned(
         self, indices: list[int], alignment: AlignmentCrop, *, retain_variance: bool = False
     ) -> GroupCounts:

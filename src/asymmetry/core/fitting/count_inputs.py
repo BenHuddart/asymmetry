@@ -439,10 +439,7 @@ def _build_one_count_group(
         cancel_check()
     scale = np.exp(time / MUON_LIFETIME_US) if lifetime_corrected else 1.0
     out_counts = trimmed_counts * scale
-    retained_noise = any(run.histograms[i].count_variance is not None for i in indices) or (
-        isinstance(ctx.prepared, PreparedConstituents)
-        and any(member.coefficient != 1 for member in ctx.prepared.observation.members)
-    )
+    retained_noise = ctx.prepared.has_supplied_variance(indices)
     corrected = ctx.prepared.outcome.status is CorrectionStatus.APPLIED
     # Without retained noise the counting variance is the recorded count itself.
     raw_counts = variance if corrected and not (retained_noise or lifetime_corrected) else None

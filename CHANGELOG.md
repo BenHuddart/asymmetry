@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Stop late bins with few or no counts from distorting grouped FFTs, **Auto Phase** and MaxEnt after a background or
+  deadtime correction. **Auto Phase** could be shifted, or reject high-field runs such as those from HAL-9500. Saved
+  results are marked historical.
 - Correct the relaxation rates of `DiffusionLF_1D`, `DiffusionLF_2D` and `DiffusionLF_3D`. At slow diffusion or high
   field they could be too small, too large or negative, most of all in 1D; refit trends that used these models.
   Saved results are marked historical. The `ASYMMETRY_DIFFUSION_QUAD` environment variable is removed.
