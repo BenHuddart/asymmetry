@@ -132,6 +132,11 @@ def _reduction_summary(record, scope=(), *, parent_instrument=None, aligned_t0=N
         )
 
 
+def write_comment(stream, text=""):
+    """Write one ``!`` line; a line break inside *text* would start a data row."""
+    stream.write("!" + " ".join(text.splitlines()) + "\n")
+
+
 def write_recipe_header(stream, payload, *, x_range=None, bake_waterfall_offset=True):
     """Keep the header bound to the actual writer's row selection and offset."""
     recipe = exported_recipe(payload, x_range=x_range, bake_waterfall_offset=bake_waterfall_offset)

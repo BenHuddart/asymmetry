@@ -435,15 +435,7 @@ def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports
     assert "nu (MHz)" in header_text
     assert "nu (µs⁻¹)" not in header_text
 
-    traces = [
-        (
-            "nu",
-            np.array([100.0, 200.0]),
-            np.array([10.0, 15.0]),
-            np.array([0.5, 0.6]),
-        )
-    ]
-    data_path, _ = export._write_local_parameter_data_file(tmp_path / "redfield.gle", traces)
+    data_path, _ = export._write_local_parameter_data_file(tmp_path / "redfield.gle", ["nu"])
     data_text = data_path.read_text(encoding="utf-8")
     assert "nu (MHz)" in data_text
     assert "err_nu (MHz)" in data_text

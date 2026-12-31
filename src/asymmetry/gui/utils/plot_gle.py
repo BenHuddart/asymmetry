@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from asymmetry.core.transform.rotating_frame import ROTATED_PROJECTIONS
 from asymmetry.gui.utils.connector_geometry import ConnectorGeometry
 from asymmetry.gui.utils.gle_export import (
     GleExportBuild,
@@ -15,7 +16,12 @@ from asymmetry.gui.utils.gle_export import (
     safe_file_token,
 )
 from asymmetry.gui.utils.gle_figure import gle_figure, gle_subplots, save_gle_figure
-from asymmetry.gui.utils.plot_export_data import PlotExportData, fit_sidecar_stems
+from asymmetry.gui.utils.plot_export_data import (
+    PROJECTION_SUFFIXES,
+    PlotExportData,
+    fit_sidecar_stems,
+)
+from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY, rotated_ylabel
 
 
 @dataclass(frozen=True)
@@ -134,7 +140,7 @@ class PlotGleSnapshot(PlotExportData):
         if used_tokens is None:
             used_tokens = set()
         is_multi = len(payloads) > 1
-        axis_suffix = self._export_axis_suffix(axis_key)
+        axis_suffix = PROJECTION_SUFFIXES.get(axis_key, "main")
         for i, payload in enumerate(payloads):
             label_text = payload.get("label", f"dataset_{i}")
             safe_label = self._sanitize_gle_text(
@@ -149,7 +155,7 @@ class PlotGleSnapshot(PlotExportData):
             token = dedup_export_token(raw_token, used_tokens)
             style = payload["style"]
             data_color = style.color if is_multi else "black"
-            suppress_subplot_labels = axis_key in {"P_x", "P_y", "P_z"} and not show_legend
+            suppress_subplot_labels = axis_key in PROJECTION_SUFFIXES and not show_legend
             data_label = None if suppress_subplot_labels else safe_label
 
             data = payload.get("data") or {}
@@ -276,7 +282,7 @@ class PlotGleSnapshot(PlotExportData):
         elif "group_id" in payloads[0]:
             ax.set_ylabel(self._sanitize_gle_text(payloads[0]["y_label"]))
         else:
-            ax.set_ylabel(self._export_axis_ylabel(axis_key))
+            ax.set_ylabel(self._export_axis_ylabel(axis_key, payloads))
         ax.set_xlim(*self.x_limits)
         ax.set_ylim(*self.y_limits[axis_key])
 
@@ -360,15 +366,13 @@ class PlotGleSnapshot(PlotExportData):
         text = text.replace("{", "").replace("}", "")
         return text
 
-    def _export_axis_suffix(self, axis_key: str | None) -> str:
-        """Return filename-safe suffix for per-axis exports."""
-        if axis_key in {"P_x", "P_y", "P_z"}:
-            return axis_key.lower().replace("_", "")
-        return "main"
-
-    def _export_axis_ylabel(self, axis_key: str | None) -> str:
-        """Return plain-text y-axis label for plot exports."""
-        if axis_key in {"P_x", "P_y", "P_z"}:
+    @staticmethod
+    def _export_axis_ylabel(axis_key: str | None, payloads: list[dict]) -> str:
+        """Return the displayed y-axis label; gleplot translates its mathtext."""
+        if axis_key in ROTATED_PROJECTIONS:
+            frames = [payload["run_metadata"][FRAME_METADATA_KEY].frame for payload in payloads]
+            return rotated_ylabel(axis_key, frames)
+        if axis_key in PROJECTION_SUFFIXES:
             suffix = axis_key.split("_", 1)[1]
             return f"a_{{0}} P_{{{suffix}}}(t) (%)"
         return "Asymmetry (%)"

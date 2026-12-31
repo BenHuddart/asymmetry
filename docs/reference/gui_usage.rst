@@ -1016,7 +1016,11 @@ Output files and naming inside ``<name>.gleplot``:
 * ``<label>.fit`` for each exported fit curve when present
 * file stems use the detector group name for grouped counts and the selected
   **Label** field value for other plots. The stems are sanitised, lowercased,
-  and given distinct suffixes for duplicates.
+  and given distinct suffixes for duplicates. Projections add ``_px``, ``_py``
+  or ``_pz``, and rotated ones ``_px_rotated`` or ``_py_rotated``.
+
+A projection keeps its y label and limits from the plot, whether it is shown
+alone or with others, in the laboratory or the rotating frame.
 
 The ``.dat`` sidecar includes structured comment headers describing the run
 and source settings captured for export, including run number,
@@ -1811,8 +1815,13 @@ Both buttons show the compiled figure in **GLE Plot Preview**.
 
 For local-parameter exports, Asymmetry also writes:
 
-* A ``*_local_parameters.dat`` table with units and an explicit column map
+* A ``*_local_parameters.dat`` table with units and an explicit column map. It
+  has one row per group, including groups at the same temperature or field. The
+  last column numbers the groups, and the header lists their names.
 * Optional ``*_local_<parameter>.fit`` files for any active local model fit overlays
+
+Axis labels in these files match the window, including a custom group variable.
+Groups with similar names, such as ``A/B`` and ``A B``, get separate files.
 
 Both global-fit export buttons use the same foldered layout, so the exported
 ``.gle`` file, compiled output, and sidecars stay together in one bundle.

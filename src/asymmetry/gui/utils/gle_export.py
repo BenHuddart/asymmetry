@@ -58,17 +58,17 @@ def safe_file_token(value: str, fallback: str = "dataset") -> str:
 def dedup_export_token(base: str, used: set[str] | None) -> str:
     """Return a token unique within *used*, suffixing ``_2``, ``_3`` on clash.
 
-    Guards against two exported series whose labels sanitize to the same
+    Tokens differing only in case clash: Windows and macOS disks fold it. Guards against two exported series whose labels sanitize to the same
     token silently overwriting each other's ``.dat``/``.fit`` files.
     """
     if used is None:
         return base
     token = base
     n = 2
-    while token in used:
+    while token.casefold() in used:
         token = f"{base}_{n}"
         n += 1
-    used.add(token)
+    used.add(token.casefold())
     return token
 
 

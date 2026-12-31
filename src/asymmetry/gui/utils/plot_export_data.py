@@ -8,13 +8,15 @@ from pathlib import Path
 
 import numpy as np
 
+from asymmetry.core.instrument import CANONICAL_VECTOR_AXES
 from asymmetry.core.transform.grouping import (
     grouping_balances,
 )
 from asymmetry.core.transform.rebin import binning_spec
+from asymmetry.core.transform.rotating_frame import ROTATED_LABELS
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.gle_export import dedup_export_token, safe_file_token
-from asymmetry.gui.utils.recipe_export import write_recipe_header
+from asymmetry.gui.utils.recipe_export import write_comment, write_recipe_header
 
 _DENSITY_COLUMN_NAME = {
     "mhz": "density_per_MHz",
@@ -30,6 +32,12 @@ _FREQUENCY_SHIFT_X_COLUMN_NAME = {
     "frequency_mhz": "shift_MHz",
     "field_gauss": "shift_G",
     "field_tesla": "shift_T",
+}
+
+#: File-name suffix of each projection, lab and rotated.
+PROJECTION_SUFFIXES = {axis: axis.lower().replace("_", "") for axis in CANONICAL_VECTOR_AXES}
+PROJECTION_SUFFIXES |= {
+    rotated: f"{PROJECTION_SUFFIXES[lab]}_rotated" for lab, rotated in ROTATED_LABELS.items()
 }
 
 
@@ -207,53 +215,56 @@ class PlotExportData:
         is_grouped = "group_id" in payload
 
         with open(dat_path, "w", encoding="utf-8") as f:
-            f.write("! START OF RUN INFORMATION\n")
+            write_comment(f, " START OF RUN INFORMATION")
             write_recipe_header(
                 f, payload, x_range=x_range, bake_waterfall_offset=bake_waterfall_offset
             )
-            f.write(f"!  Run number  : {payload.get('run_number', '')}\n")
+            write_comment(f, f"  Run number  : {payload.get('run_number', '')}")
             if is_grouped:
-                f.write(f"!  Detector group: {payload['label']} (ID {payload['group_id']})\n")
+                write_comment(f, f"  Detector group: {payload['label']} (ID {payload['group_id']})")
             if title:
-                f.write(f"!  Title       : {title}\n")
+                write_comment(f, f"  Title       : {title}")
             if temperature:
                 if temperature_label:
-                    f.write(f"!  Temperature : {temperature} K (label {temperature_label})\n")
+                    write_comment(f, f"  Temperature : {temperature} K (label {temperature_label})")
                 else:
-                    f.write(f"!  Temperature : {temperature} K\n")
+                    write_comment(f, f"  Temperature : {temperature} K")
             if field:
-                f.write(f"!  Field       : {field} G\n")
+                write_comment(f, f"  Field       : {field} G")
             if comment:
-                f.write(f"!  Comment     : {comment}\n")
+                write_comment(f, f"  Comment     : {comment}")
             if started:
-                f.write(f"!  Started     : {started}\n")
+                write_comment(f, f"  Started     : {started}")
             if stopped:
-                f.write(f"!  Stopped     : {stopped}\n")
+                write_comment(f, f"  Stopped     : {stopped}")
             if (
                 n_hist is not None
                 and n_bins is not None
                 and bin_width_ps_text
                 and bin_width_us_text
             ):
-                f.write(
-                    "!  Histograms  : "
-                    f"{n_hist} ({n_bins} bins of {bin_width_ps_text} ps = {bin_width_us_text} us)\n"
+                write_comment(
+                    f,
+                    "  Histograms  : "
+                    f"{n_hist} ({n_bins} bins of {bin_width_ps_text} ps = {bin_width_us_text} us)",
                 )
             if events_grouped and events_raw:
-                f.write(
-                    f"!  Events      : {events_grouped} MEv grouped in range (raw = {events_raw})\n"
+                write_comment(
+                    f, f"  Events      : {events_grouped} MEv grouped in range (raw = {events_raw})"
                 )
             elif events_raw:
-                f.write(f"!  Events      : {events_raw} MEv\n")
-            f.write("! END OF RUN INFORMATION\n")
-            f.write("!\n")
+                write_comment(f, f"  Events      : {events_raw} MEv")
+            write_comment(f, " END OF RUN INFORMATION")
+            write_comment(f)
 
-            f.write("! START OF GROUPING INFORMATION\n")
-            f.write("!  Context: source settings at export capture\n")
-            f.write(
-                "!  Captured result settings: "
-                + ("effective_recipe" if payload.get("effective_recipe") is not None else "unknown")
-                + "\n"
+            write_comment(f, " START OF GROUPING INFORMATION")
+            write_comment(f, "  Context: source settings at export capture")
+            write_comment(
+                f,
+                "  Captured result settings: "
+                + (
+                    "effective_recipe" if payload.get("effective_recipe") is not None else "unknown"
+                ),
             )
             for gid in sorted(groups):
                 self.check_cancelled()
@@ -265,39 +276,44 @@ class PlotExportData:
                         det_tokens.append(f"{det:02d}({int(t0_bins[idx])})")
                     else:
                         det_tokens.append(f"{det:02d}")
-                f.write(f"!  Group#{gid:02d}  Hist(t0): {', '.join(det_tokens)}\n")
+                write_comment(f, f"  Group#{gid:02d}  Hist(t0): {', '.join(det_tokens)}")
 
             if forward_group is not None or backward_group is not None:
                 fwd_text = "" if forward_group is None else str(forward_group)
                 bwd_text = "" if backward_group is None else str(backward_group)
-                f.write(
-                    f"!  Forward Group = {fwd_text}, Backward Group = {bwd_text}, Alpha = {alpha}\n"
+                write_comment(
+                    f, f"  Forward Group = {fwd_text}, Backward Group = {bwd_text}, Alpha = {alpha}"
                 )
             elif isinstance(grouping.get("forward"), list) or isinstance(
                 grouping.get("backward"), list
             ):
-                f.write(f"!  Forward Group = forward, Backward Group = backward, Alpha = {alpha}\n")
+                write_comment(
+                    f, f"  Forward Group = forward, Backward Group = backward, Alpha = {alpha}"
+                )
             if t_good_offset is not None or last_good_bin is not None:
                 fg_text = "" if t_good_offset is None else str(t_good_offset)
                 lg_text = "" if last_good_bin is None else str(last_good_bin)
-                f.write(f"!  Offset to first good bin = {fg_text}, Last good bin = {lg_text}\n")
+                write_comment(
+                    f, f"  Offset to first good bin = {fg_text}, Last good bin = {lg_text}"
+                )
             binning_mode = binning.mode
             if binning_mode == "variable":
-                f.write(
-                    f"!  Variable binning, initial bin = {binning.bin0_us} us, "
-                    f"bin at 10 us = {binning.bin10_us} us\n"
+                write_comment(
+                    f,
+                    f"  Variable binning, initial bin = {binning.bin0_us} us, "
+                    f"bin at 10 us = {binning.bin10_us} us",
                 )
             elif binning_mode == "constant_error":
-                f.write(f"!  Constant-error binning, initial bin = {binning.bin0_us} us\n")
+                write_comment(f, f"  Constant-error binning, initial bin = {binning.bin0_us} us")
             elif bunching_factor is not None and (grouping or not is_grouped):
-                f.write(f"!  Fixed binning, bunching factor = {bunching_factor}\n")
+                write_comment(f, f"  Fixed binning, bunching factor = {bunching_factor}")
             if is_grouped:
                 outcome = run_metadata.get("deadtime_outcome") or {}
-                f.write(f"!  Deadtime correction {outcome.get('status', 'unknown')}\n")
+                write_comment(f, f"  Deadtime correction {outcome.get('status', 'unknown')}")
             else:
-                f.write(f"!  Deadtime correction {'on' if deadtime_correction else 'off'}\n")
-            f.write("! END OF GROUPING INFORMATION\n")
-            f.write("!\n")
+                write_comment(f, f"  Deadtime correction {'on' if deadtime_correction else 'off'}")
+            write_comment(f, " END OF GROUPING INFORMATION")
+            write_comment(f)
 
             if payload.get("domain") == "frequency":
                 self._write_frequency_data_body(
@@ -316,27 +332,26 @@ class PlotExportData:
             if is_grouped:
                 datarow_label = ylabel = payload["y_label"]
                 column_name = ylabel.lower().replace(" ", "_")
-            elif axis_key in {"P_x", "P_y", "P_z"}:
-                suffix = axis_key.split("_", 1)[1]
-                datarow_label = f"a_0 P_{suffix}(t)"
-                ylabel = f"a_0 P_{suffix}(t) (%)"
+            elif axis_key in PROJECTION_SUFFIXES:
+                datarow_label = f"a_0 {axis_key}(t)"
+                ylabel = f"{datarow_label} (%)"
             else:
                 datarow_label = "FB asymmetry"
                 ylabel = "% Asymmetry"
 
-            f.write("! START OF DATA SET INFORMATION\n")
-            f.write(f"!  Datarow: (Time) ({datarow_label}) (Error)\n")
-            if axis_key in {"P_x", "P_y", "P_z"}:
-                f.write(f"!  Projection: {axis_key}\n")
-            f.write(f"!  Title: {display_label}\n")
-            f.write("!  Xlabel: Time in microseconds\n")
-            f.write(f"!  Ylabel: {ylabel}\n")
+            write_comment(f, " START OF DATA SET INFORMATION")
+            write_comment(f, f"  Datarow: (Time) ({datarow_label}) (Error)")
+            if axis_key in PROJECTION_SUFFIXES:
+                write_comment(f, f"  Projection: {axis_key}")
+            write_comment(f, f"  Title: {display_label}")
+            write_comment(f, "  Xlabel: Time in microseconds")
+            write_comment(f, f"  Ylabel: {ylabel}")
             if is_grouped:
-                f.write(f"!  Display bunching factor: {payload['display_bunch_factor']}\n")
+                write_comment(f, f"  Display bunching factor: {payload['display_bunch_factor']}")
             if waterfall_offset:
-                f.write(f"!  waterfall offset: {waterfall_offset:.10g}\n")
-            f.write("! END OF DATA SET INFORMATION\n")
-            f.write(f"! time  {column_name}  error\n")
+                write_comment(f, f"  waterfall offset: {waterfall_offset:.10g}")
+            write_comment(f, " END OF DATA SET INFORMATION")
+            write_comment(f, f" time  {column_name}  error")
             err_arr = y_err if y_err is not None else np.zeros_like(y_data)
             lo, hi = (None, None) if x_range is None else (min(x_range), max(x_range))
             for t_val, y_val, e_val in zip(t_data, y_data, err_arr):
@@ -402,10 +417,10 @@ class PlotExportData:
 
         meta = fit["metadata"]
         with open(fit_path, "w", encoding="utf-8") as f:
-            f.write(f"! Fit curve for {payload.get('label', 'dataset')}\n")
-            f.write(f"! run_number: {payload.get('run_number', '')}\n")
-            f.write(f"! fit_id: {fit['id']}\n")
-            f.write(f"! fit_label: {fit['label']}\n")
+            write_comment(f, f" Fit curve for {payload.get('label', 'dataset')}")
+            write_comment(f, f" run_number: {payload.get('run_number', '')}")
+            write_comment(f, f" fit_id: {fit['id']}")
+            write_comment(f, f" fit_label: {fit['label']}")
             source_factor = meta.get("grouped_bunch_factor")
             display_factor = payload.get("display_bunch_factor")
             if (
@@ -413,30 +428,30 @@ class PlotExportData:
                 and display_factor is not None
                 and source_factor != display_factor
             ):
-                f.write(
-                    "! Count overlay: linear interpolation at fitted-bin centres before summing\n"
+                write_comment(
+                    f, " Count overlay: linear interpolation at fitted-bin centres before summing"
                 )
             if waterfall_offset:
-                f.write(f"! waterfall offset: {waterfall_offset:.10g}\n")
+                write_comment(f, f" waterfall offset: {waterfall_offset:.10g}")
             fit_function = meta.get("fit_function") or fit.get("label") or "Fit"
-            f.write(f"! fit_function: {fit_function}\n")
+            write_comment(f, f" fit_function: {fit_function}")
             chi2 = meta.get("chi_squared")
             red_chi2 = meta.get("reduced_chi_squared")
             if chi2 is not None:
-                f.write(f"! chi_squared: {chi2:.8g}\n")
+                write_comment(f, f" chi_squared: {chi2:.8g}")
             if red_chi2 is not None:
-                f.write(f"! reduced_chi_squared: {red_chi2:.8g}\n")
+                write_comment(f, f" reduced_chi_squared: {red_chi2:.8g}")
             params = meta.get("parameters")
             if params:
-                f.write("! fitted_parameters:\n")
+                write_comment(f, " fitted_parameters:")
                 for p in params:
                     self.check_cancelled()
                     err = p.get("error", float("nan"))
                     if np.isfinite(err):
-                        f.write(f"!   {p['name']} = {p['value']:.8g} +/- {err:.4g}\n")
+                        write_comment(f, f"   {p['name']} = {p['value']:.8g} +/- {err:.4g}")
                     else:
-                        f.write(f"!   {p['name']} = {p['value']:.8g}\n")
-            f.write("!\n")
+                        write_comment(f, f"   {p['name']} = {p['value']:.8g}")
+            write_comment(f)
             if payload.get("domain") == "frequency":
                 x_unit = str(payload.get("x_unit", "frequency_mhz"))
                 x_column = self._frequency_x_column_name(
@@ -456,7 +471,7 @@ class PlotExportData:
                     if density_unit is not None
                     else "amplitude_fit"
                 )
-                f.write(f"! {x_column}  {y_fit_column}\n")
+                write_comment(f, f" {x_column}  {y_fit_column}")
             else:
                 x_fit = t_fit
                 quantity = (
@@ -464,7 +479,7 @@ class PlotExportData:
                     if "group_id" in payload
                     else "asymmetry"
                 )
-                f.write(f"! time  {quantity}_fit\n")
+                write_comment(f, f" time  {quantity}_fit")
             lo, hi = (None, None) if x_range is None else (min(x_range), max(x_range))
             for t_val, y_val in zip(x_fit, y_fit):
                 self.check_cancelled()
@@ -532,38 +547,39 @@ class PlotExportData:
             else "amplitude"
         )
 
-        f.write("! START OF DATA SET INFORMATION\n")
-        f.write(f"!  Datarow: ({x_label}) (Amplitude) (Error)\n")
-        f.write(f"!  Title: {display_label}\n")
-        f.write(f"!  Xlabel: {x_label}\n")
-        f.write(f"!  Ylabel: {y_label}\n")
+        write_comment(f, " START OF DATA SET INFORMATION")
+        write_comment(f, f"  Datarow: ({x_label}) (Amplitude) (Error)")
+        write_comment(f, f"  Title: {display_label}")
+        write_comment(f, f"  Xlabel: {x_label}")
+        write_comment(f, f"  Ylabel: {y_label}")
         if waterfall_offset:
-            f.write(f"!  waterfall offset: {waterfall_offset:.10g}\n")
-        f.write("! END OF DATA SET INFORMATION\n")
-        f.write("!\n")
+            write_comment(f, f"  waterfall offset: {waterfall_offset:.10g}")
+        write_comment(f, " END OF DATA SET INFORMATION")
+        write_comment(f)
 
-        f.write("! START OF FOURIER INFORMATION\n")
+        write_comment(f, " START OF FOURIER INFORMATION")
         fourier_metadata = payload.get("fourier_metadata")
         if isinstance(fourier_metadata, dict):
             for key in sorted(fourier_metadata):
                 self.check_cancelled()
-                f.write(f"!  {key}: {fourier_metadata[key]}\n")
-        f.write(f"!  Display mode: {y_label}\n")
-        f.write(f"!  X unit: {x_unit}\n")
-        f.write(f"!  Axis mode: {axis_mode}\n")
+                write_comment(f, f"  {key}: {fourier_metadata[key]}")
+        write_comment(f, f"  Display mode: {y_label}")
+        write_comment(f, f"  X unit: {x_unit}")
+        write_comment(f, f"  Axis mode: {axis_mode}")
         if density_unit is not None:
-            f.write(
-                f"!  Density unit: {_DENSITY_COLUMN_NAME.get(str(density_unit), str(density_unit))}\n"
+            write_comment(
+                f,
+                f"  Density unit: {_DENSITY_COLUMN_NAME.get(str(density_unit), str(density_unit))}",
             )
         reference_gauss = payload.get("reference_field_gauss")
         if reference_gauss is not None:
-            f.write(f"!  Reference field: {float(reference_gauss):.4g} G\n")
-        f.write("! END OF FOURIER INFORMATION\n")
+            write_comment(f, f"  Reference field: {float(reference_gauss):.4g} G")
+        write_comment(f, " END OF FOURIER INFORMATION")
 
         column_names = [x_column, amplitude_column, "error"]
         if include_mhz:
             column_names.append("frequency_MHz")
-        f.write("! " + "  ".join(column_names) + "\n")
+        write_comment(f, " " + "  ".join(column_names) + "")
 
         err_arr = y_err if y_err is not None else np.zeros_like(y_data)
         lo, hi = (None, None) if x_range is None else (min(x_range), max(x_range))

@@ -64,7 +64,7 @@ from asymmetry.gui.utils.formatting import (
 from asymmetry.gui.utils.gle_export import (
     run_gle_export,
 )
-from asymmetry.gui.utils.global_export_data import resolve_model_param_info
+from asymmetry.gui.utils.global_export_data import GlobalExportData, resolve_model_param_info
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
@@ -1005,8 +1005,6 @@ class GlobalParameterFitWindow(QMainWindow):
         return self._local_param_log_y.get(param_name, False)
 
     def _local_group_x_key(self) -> str:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
         return GlobalExportData._local_group_x_key(self)
 
     def _open_local_model_fit_dialog(self, param_name: str) -> None:
@@ -1043,7 +1041,7 @@ class GlobalParameterFitWindow(QMainWindow):
             x_values=x_arr,
             y_values=y_arr,
             y_errors=e_arr,
-            x_label=self._group_variable_label_override or self._local_group_axis_label_plain(),
+            x_label=GlobalExportData._group_axis_label(self),
             existing_fit=self._local_model_fits.get(param_name),
             parent=self,
             model_memory=self._local_trend_model_memory,
@@ -1396,13 +1394,6 @@ class GlobalParameterFitWindow(QMainWindow):
             "run": "Run Number",
         }.get(self._x_key, "x")
 
-    def _x_label_gle(self) -> str:
-        # Known keys keep the {\it B}/{\it T} classics; a custom study label is
-        # rendered as plain text (GLE-safe) since it carries no math markup.
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._x_label_gle(self)
-
     def _local_group_axis_label(self) -> str:
         if self._group_variable_label_override:
             return self._group_variable_label_override
@@ -1411,16 +1402,6 @@ class GlobalParameterFitWindow(QMainWindow):
             "temperature": "$B$ (G)",
             "run": "Group variable",
         }.get(self._x_key, "Group variable")
-
-    def _local_group_axis_label_gle(self) -> str:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._local_group_axis_label_gle(self)
-
-    def _local_group_axis_label_plain(self) -> str:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._local_group_axis_label_plain(self)
 
     def _parameter_label(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
@@ -1431,36 +1412,16 @@ class GlobalParameterFitWindow(QMainWindow):
         return resolve_width_context_param_info(name, contexts).latex_label()
 
     def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
         return GlobalExportData._parameter_label_gle(self, name, model_param=model_param)
-
-    def _safe_file_token(self, value: str) -> str:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._safe_file_token(self, value)
-
-    def _safe_data_name(self, value: str) -> str:
-        # Unlike filename tokens, data names feed gleplot ``data_name=``
-        # identifiers: keep the historical strictness (no hyphens, lowercase).
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._safe_data_name(self, value)
 
     @staticmethod
     def _model_kwargs(result, model, group_id: str) -> dict[str, float]:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
         return GlobalExportData._model_kwargs(result, model, group_id)
 
     def _model_kwargs_for_group(self, group_id: str) -> dict[str, float]:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
         return GlobalExportData._model_kwargs_for_group(self, group_id)
 
     def _cached_group_total_curve(self, group_id: str) -> tuple[np.ndarray, np.ndarray] | None:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
         return GlobalExportData._cached_group_total_curve(self, group_id)
 
     def _sample_group_fit_curve(
@@ -1468,24 +1429,7 @@ class GlobalParameterFitWindow(QMainWindow):
     ) -> tuple[np.ndarray, np.ndarray] | None:
         # Reuse the warm curve cache when present (post-display it always is);
         # only fall back to an inline evaluation when the cache is cold.
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
         return GlobalExportData._sample_group_fit_curve(self, group)
-
-    @staticmethod
-    def _global_parameter_table_lines(result, model=None) -> list[str]:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._global_parameter_table_lines(result, model=model)
-
-    def _fit_metadata_header_lines(self) -> list[str]:
-        from asymmetry.gui.utils.global_export_data import GlobalExportData
-
-        return GlobalExportData._fit_metadata_header_lines(self)
-
-    def _write_fit_subplot_files(self, gle_path: Path) -> dict[str, dict[str, object]]:
-
-        return self._gle_snapshot()._write_fit_subplot_files(gle_path)
 
     def _apply_fit_axis_scales(self, ax) -> None:
         if self._fit_log_x_check.isChecked():
@@ -2217,22 +2161,6 @@ class GlobalParameterFitWindow(QMainWindow):
 
         self._local_figure.tight_layout()
         self._local_canvas.draw_idle()
-
-    def _write_local_parameter_data_file(
-        self,
-        gle_path: Path,
-        traces: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]],
-    ) -> tuple[Path, dict[str, tuple[int, int]]]:
-
-        return self._gle_snapshot()._write_local_parameter_data_file(gle_path, traces)
-
-    def _write_local_parameter_fit_files(
-        self,
-        gle_path: Path,
-        traces: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]],
-    ) -> dict[str, Path]:
-
-        return self._gle_snapshot()._write_local_parameter_fit_files(gle_path, traces)
 
     def _ordered_components_for_stacking(
         self, components: list[tuple[str, np.ndarray]]

@@ -87,6 +87,7 @@ from asymmetry.gui.utils.gle_export import (
     show_export_result_dialog,
 )
 from asymmetry.gui.utils.overlay_styles import TraceStyle, name_period, overlay_styles, period_color
+from asymmetry.gui.utils.plot_export_data import PROJECTION_SUFFIXES
 from asymmetry.gui.utils.time_plot_view import (
     TimePlotView,
     draw_masked_errorbar,
@@ -7578,12 +7579,11 @@ class PlotPanel(QWidget):
     def _export_axis_groups(self) -> list[tuple[str | None, list[dict]]]:
         """Return ``(axis_key, payloads)`` groups covering every series in view.
 
-        In vector "ALL" mode this yields one entry per projection so multi-series
-        views export *all* components — not just the first, which is all that
-        ``_current_datasets`` (and hence ``_collect_export_payloads``) holds.
-        Every other view yields a single ``(None, payloads)`` entry.
+        Projection subplots yield one entry each, because ``_current_datasets``
+        holds only the first. Every other view yields one entry, keyed by its
+        projection if it shows one.
         """
-        if self._current_polarization_axis == "ALL" and self._vector_subplot_datasets:
+        if self._vector_subplot_datasets:
             order = self._projection_subplot_order(self._vector_subplot_datasets)
             groups: list[tuple[str | None, list[dict]]] = []
             for axis_key in order:
@@ -7595,7 +7595,8 @@ class PlotPanel(QWidget):
             if groups:
                 return groups
         payloads = self._collect_export_payloads()
-        return [(None, payloads)] if payloads else []
+        axis = self._current_polarization_axis
+        return [(axis if axis in PROJECTION_SUFFIXES else None, payloads)] if payloads else []
 
     def _prompt_text_export_options(self) -> tuple[str, bool] | None:
         """Ask for the data-only export content and x-range option.
@@ -7714,9 +7715,7 @@ class PlotPanel(QWidget):
             written = []
             used_tokens: set[str] = set()
             for axis_key, payloads in axis_groups:
-                suffix = (
-                    axis_key.lower().replace("_", "") if axis_key in {"P_x", "P_y", "P_z"} else ""
-                )
+                suffix = PROJECTION_SUFFIXES.get(axis_key)
                 for i, payload in enumerate(payloads):
                     label = str(payload.get("label", f"dataset_{i}"))
                     name = f"{label}_{suffix}" if suffix else label
@@ -7778,15 +7777,13 @@ class PlotPanel(QWidget):
 
         axes = []
         grouped_limits = {}
-        if self._current_polarization_axis == "ALL" and self._vector_subplot_datasets:
-            axes.extend((key, group, "") for key, group in self._export_axis_groups())
-        elif self._grouped_time_subplot_datasets:
+        if self._grouped_time_subplot_datasets:
             for dataset, payload in zip(self._grouped_time_subplot_datasets, payloads, strict=True):
                 key = self._grouped_subplot_axis_key(dataset)
                 axes.append((key, [payload], dataset.run_label))
                 grouped_limits[key] = tuple(self._subplot_axes_by_polarization[key].get_ylim())
         else:
-            axes.append((None, payloads, ""))
+            axes.extend((key, group, "") for key, group in self._export_axis_groups())
         context = self._plot_export_context()
         return PlotGleSnapshot(
             context.frequency_unit,
