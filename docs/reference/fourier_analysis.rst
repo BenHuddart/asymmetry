@@ -940,6 +940,14 @@ The same estimate is shared between the time-domain reduction and the FFT
 input, so the value the grouping dialog previews is exactly what the transform
 subtracts.
 
+Each FFT input bin carries its Poisson counting error, with a variance of at
+least one count squared after bunching and before the lifetime correction. The
+minimum applies with or without background and deadtime corrections, so late bins
+that recorded nothing do not dominate the error-weighted mean or the automatic
+phase. Runs combined with weights other than one, and histograms that carry their
+own variance, use that variance without a minimum. :doc:`maxent` count inputs
+follow the same rule.
+
 .. _fourier-phase-estimation:
 
 FFT phase modes

@@ -158,6 +158,12 @@ class PreparedConstituents:
         for source in self.sources:
             source.require_source()
 
+    def has_supplied_variance(self, indices) -> bool:
+        """Whether supplied variance or a non-unit weight replaces the Poisson scale."""
+        return any(self.histograms[i].count_variance is not None for i in indices) or any(
+            member.coefficient != 1 for member in self.observation.members
+        )
+
     @classmethod
     def prepare(cls, observation, inputs, domains, *, use_deadtime, mode=None, cancel_check=None):
         from asymmetry.core.transform.scoped_counts import ScopedCounts, require_independent_noise

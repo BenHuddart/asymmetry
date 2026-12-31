@@ -13,6 +13,7 @@ from asymmetry.core.fourier.spectrum import GroupSpectrumConfig, compute_average
 from asymmetry.core.fourier.units import gauss_to_mhz
 from asymmetry.core.io import load
 from asymmetry.core.transform.grouping import group_forward_backward
+from asymmetry.core.transform.t0 import effective_detector_t0_bins
 from asymmetry.core.workflow.reduction import ReductionSettings, resolve_reduction_grouping
 from tests.corpus import corpus_path, requires_corpus
 
@@ -74,14 +75,20 @@ def test_high_field_afm_grouped_fft_preserves_reduction_window(run_number, pair,
         ),
     )
     reduced = group_forward_backward(run.histograms, run.grouping)
-    first, last = (run.grouping[key] for key in ("first_good_bin", "last_good_bin"))
-    expected_time = (np.arange(first, last + 1) - reduced.common_t0) * run.histograms[0].bin_width
+    detector_t0 = effective_detector_t0_bins(run.histograms, run.grouping)
+    first = run.grouping["first_good_bin"] - run.grouping["t0_bin"]
     for gid, counts in zip(pair, (reduced.forward, reduced.backward)):
         signal = build_group_signal_dataset(
             run, int(gid), center_signal=False, apply_lifetime_correction=False
         )
-        np.testing.assert_array_equal(signal.asymmetry, counts[first : last + 1])
-        np.testing.assert_allclose(signal.time, expected_time, atol=1e-14)
+        # Bins are counted from t0. Each group is one detector and ends on that
+        # detector's recorded last good bin, at or after the shared reduction window.
+        (channel,) = run.grouping["groups"][int(gid)]
+        last = run.histograms[channel - 1].good_bin_end - detector_t0[channel - 1]
+        assert last >= run.grouping["last_good_bin"] - run.grouping["t0_bin"]
+        bins = np.arange(first, last + 1)
+        np.testing.assert_array_equal(signal.asymmetry, counts[bins + reduced.common_t0])
+        np.testing.assert_allclose(signal.time, bins * run.histograms[0].bin_width, atol=1e-14)
 
 
 @requires_corpus(_GLASS)
