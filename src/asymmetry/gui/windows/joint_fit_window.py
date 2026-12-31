@@ -995,19 +995,6 @@ class JointFitWindow(QMainWindow):
         )
         self._stale_banner.setVisible(bool(stale))
 
-    # ── Persistence ─────────────────────────────────────────────────────────
-
-    def get_state(self) -> dict[str, object]:
-        """Only the open joint id: everything else lives on the record itself."""
-        return {"joint_id": self._joint_id}
-
-    def restore_state(self, state: object) -> None:
-        """Take the saved joint id; the host loads that record into the window."""
-        if not isinstance(state, dict):
-            return
-        joint_id = state.get("joint_id")
-        self._joint_id = str(joint_id) if joint_id else None
-
     def closeEvent(self, event) -> None:  # noqa: N802 — Qt override
         self._tasks.shutdown()
         super().closeEvent(event)

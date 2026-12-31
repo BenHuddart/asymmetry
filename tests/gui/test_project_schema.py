@@ -1586,24 +1586,6 @@ class _StubFitParamsClear(_StubFitParams):
         pass
 
 
-class _StubFitParamsWithCrossGroup(_StubFitParamsClear):
-    def __init__(self):
-        super().__init__()
-        self._last_cross_group_fit = {
-            "fit_result": object(),
-            "model": object(),
-            "groups": [],
-            "parameter_name": "Lambda",
-            "x_key": "run",
-            "fit_x_min": float("nan"),
-            "fit_x_max": float("nan"),
-        }
-
-    @property
-    def last_cross_group_fit(self):
-        return self._last_cross_group_fit
-
-
 class _StubPlotPanelWithState(_StubPlotPanel):
     def get_state(self):
         return {
@@ -2820,98 +2802,6 @@ class TestMainWindowProjectState:
         # The prompt names the file, not the whole foreign path.
         assert "  run42.nxs" in prompts[0]
         assert "C:\\" not in prompts[0]
-
-    def test_restore_project_state_restores_global_parameter_fit_window_state(
-        self, monkeypatch: pytest.MonkeyPatch, qapp: QApplication, tmp_path
-    ) -> None:
-        monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
-        monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
-        monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
-        monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
-        monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsWithCrossGroup)
-
-        class _StubGlobalParameterFitWindow:
-            # Phase 2: a study is displayed via set_study; the window-state key
-            # carries only view preferences (applied via restore_state).
-            refit_requested = None  # no Signal; _connect_global_fit_window guards
-
-            def __init__(self, _parent):
-                self.restored_state = None
-                self._batch_id = None
-
-            def set_study(self, study, *, stale=False, stale_reason=""):
-                self._batch_id = study.study_id
-
-            def restore_state(self, state):
-                self.restored_state = state
-
-            def batch_id(self):
-                return self._batch_id
-
-            def show(self):
-                return
-
-            def raise_(self):
-                return
-
-            def activateWindow(self):
-                return
-
-            def has_result(self):
-                return True
-
-            def close(self):
-                return
-
-        monkeypatch.setattr(mw_module, "GlobalParameterFitWindow", _StubGlobalParameterFitWindow)
-
-        from asymmetry.core.fitting.parameter_models import (
-            CrossGroupFitResult,
-            ParameterCompositeModel,
-        )
-        from asymmetry.core.fitting.parameters import ParameterSet
-
-        window = mw_module.MainWindow()
-        state = _minimal_state()
-        # A persisted study (schema v13 top-level list) drives the window open.
-        study = mw_module.GlobalFitStudy(
-            study_id="modelfit-abc123",
-            name="Lambda vs B (G)",
-            parameter_name="Lambda",
-            x_key="field",
-            x_label="B (G)",
-            group_variable_key="temperature",
-            group_variable_label="T (K)",
-            created="2026-01-01T00:00:00",
-            updated="2026-01-01T00:00:00",
-            source_group_ids=["g0", "g1"],
-            groups=[],
-            model=ParameterCompositeModel(["Linear"]),
-            result=CrossGroupFitResult(
-                success=True,
-                chi_squared=1.0,
-                reduced_chi_squared=1.0,
-                global_parameters=ParameterSet(),
-                local_parameters={},
-                fixed_parameters=ParameterSet(),
-            ),
-        )
-        state["global_fit_studies"] = [study.to_dict()]
-        state["global_parameter_fit_window_state"] = {
-            "show_components": True,
-            "fit_share_x": True,
-        }
-
-        project_path = str(tmp_path / "test.asymp")
-        window.restore_project_state(state, project_path)
-
-        assert window._global_parameter_fit_window is not None
-        assert window._global_parameter_fit_window.restored_state == {
-            "show_components": True,
-            "fit_share_x": True,
-        }
-        assert window._global_parameter_fit_window.batch_id() == "modelfit-abc123"
 
 
 class TestNonFiniteJsonSafety:

@@ -259,9 +259,9 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     yield "Restoring fit studies…"
 
     window._restore_global_fit_studies(state, fit_parameters_state, prepared.studies)
-    # Joint fits: the records came back with the project model; re-arm the
-    # id counter, the submenu, and the window's open record (D11).
-    window._restore_joint_fits(state)
+    # The joint-fit records came back with the project model.
+    window._reseed_joint_index()
+    window._rebuild_joint_fits_menu()
 
     # Knight shift analysis window: cache the saved state (applied when the
     # window opens). Projects saved before the window existed migrate their

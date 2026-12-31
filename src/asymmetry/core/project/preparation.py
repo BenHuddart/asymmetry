@@ -526,7 +526,6 @@ def _ui_shape(state):
             "maxent_state",
             "maxent_state_by_run",
             "view_modes_state",
-            "joint_fit_window_state",
             "global_parameter_fit_window_state",
             "knight_shift_analysis_state",
         ),
