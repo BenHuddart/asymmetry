@@ -29,7 +29,7 @@ in time is a convolution in frequency:
 
     G_n(kappa) = (1 / pi) * integral G_(n-1)(s) G_1(kappa - s) ds,
 
-which vanishes for kappa >= 2 n, i.e. omega >= 4 n D_hop. G_2 and G_3 are
+which vanishes for kappa > 2 n, i.e. omega > 4 n D_hop. G_2 and G_3 are
 tabulated once per process and interpolated monotonically.
 """
 
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 # Double-exponential abscissa limit: it leaves a fraction 1e-13 of an interval
 # beyond the outermost points.
 _TAU_MAX = 2.95
-_QUADRATURE_POINTS = 80
+_QUADRATURE_POINTS = 48
 _TABLE_STEPS_PER_INTERVAL = 800
 # (kappa / 2)^2 is still a normal floating-point number here.
 _MIN_KAPPA = 1e-150
@@ -88,8 +88,10 @@ def _scaled_spectrum(kappa: ArrayLikeFloat, n: int) -> ArrayLikeFloat:
         interval = np.clip(np.floor(kappa / 2.0), 0, n - 1)
         fraction = np.clip(kappa / 2.0 - interval, 0.0, 1.0)
         tau = np.clip(np.arcsinh(logit(fraction) / math.pi), -_TAU_MAX, _TAU_MAX)
-        in_band = _spectrum_table(n)(interval + (tau / _TAU_MAX + 1.0) / 2.0)
-    return np.where(kappa >= 2 * n, 0.0, in_band)
+        # Rounding in the last table step can fall just below zero.
+        in_band = np.maximum(_spectrum_table(n)(interval + (tau / _TAU_MAX + 1.0) / 2.0), 0.0)
+    # At a step, which only n = 1 has, the Fourier integral is the mean of both sides.
+    return in_band * np.heaviside(2 * n - kappa, 0.5)
 
 
 @lru_cache(maxsize=2)
@@ -172,11 +174,11 @@ def spectral_density(
     """Return one-sided cosine spectral density J(omega), elementwise.
 
     Uses the convention J(omega) = 2 * integral_0^inf S(t) cos(omega t) dt.
-    J is zero from the band edge omega = 4 n D_hop upwards; for n = 1 it falls to
-    zero there in a step of 1 / (2 D_hop). For n = 1 and omega = 0, the integral
-    diverges logarithmically, so this function returns +inf. For D_hop = 0 and
-    omega > 0, the transform tends to zero in the distributional sense, which is
-    the value returned here.
+    J is zero above the band edge omega = 4 n D_hop; for n = 1 it falls to zero
+    there in a step of 1 / (2 D_hop) and takes half that value at the edge. For
+    n = 1 and omega = 0, the integral diverges logarithmically, so this function
+    returns +inf. For D_hop = 0 and omega > 0, the transform tends to zero in the
+    distributional sense, which is the value returned here.
     """
     _validate_dimension(n)
     _validate_non_negative("D_hop", D_hop)

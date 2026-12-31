@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correct the relaxation rates of `DiffusionLF_1D`, `DiffusionLF_2D` and `DiffusionLF_3D`. At slow diffusion or high
   field they could be too small, too large or negative, most of all in 1D; refit trends that used these models.
   Saved results are marked historical. The `ASYMMETRY_DIFFUSION_QUAD` environment variable is removed.
-- Correct `BallisticLF_1D`, `BallisticLF_2D` and `BallisticLF_3D` rates. The 1D rate was up to 3.5% low and stepped up
-  at ω = 2 `D_hop`; rates are now zero above the band edge. Saved results are marked historical; refit those trends.
+- Correct `BallisticLF_1D`, `BallisticLF_2D` and `BallisticLF_3D` rates. The 1D rate was up to 3.6% low below
+  ω = 2 `D_hop`, stepped up there, and was up to 50% low just below the band edge. Rates are now zero above the edge.
+  Saved results are marked historical; refit those trends.
 - Share a Batch parameter within sets of similar runs with the new **Per set** type: the Red and Green periods of a run,
   or runs at the same temperature or field. Its trend has one point per set.
 - Show the Red and Green periods of a two-period run as rows of their own in the Data Browser, so both can be

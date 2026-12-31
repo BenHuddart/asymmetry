@@ -548,7 +548,7 @@ PARAMETER_EVIDENCE = {
                 "tests/core/test_derived_model_definitions.py::test_transport_returns_are_independent_brillouin_zone_averages",
                 "tests/core/test_ballistic_spectral_density.py::test_spectral_density_matches_the_untruncated_time_integral",
             ),
-            "Independent Brillouin-zone return probability and untruncated time integral for omega/D_hop=0 through 13; not every transport process.",
+            "Independent Brillouin-zone return probability and untruncated time integral for omega/D_hop=1e-6 through 13, and zero in 2D/3D; not every transport process.",
         ),
     ),
     "Lambda_bg": Evidence(

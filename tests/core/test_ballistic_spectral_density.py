@@ -16,6 +16,8 @@ from asymmetry.core.utils.constants import ELECTRON_GYROMAGNETIC_RATIO_RAD_PER_U
 # low-frequency logarithm.
 RATIOS = [1e-6, 0.002, 0.01, 0.2, 1.0, 1.99, 2.01, 3.9, 3.99, 3.99999]
 RATIOS += [4.00001, 4.01, 5.0, 6.6, 7.9, 7.9999, 8.0001, 8.1, 10.0, 11.9, 11.999, 12.001, 13.0]
+# Between them, clear of the exact 1D edge, where the contour below misses a half-residue.
+RATIOS += list(np.linspace(0.033, 12.97, 80))
 
 
 def _time_domain_reference(ratio: float, n: int) -> float:
@@ -74,6 +76,31 @@ def test_1d_low_frequency_logarithm_and_band_edge_step() -> None:
         1.0 / (2.0 * d_hop), rel=1e-10
     )
     assert spectral_density(0.0, d_hop, 1) == np.inf
+    # A Fourier integral takes the mean of the two sides of a step.
+    assert spectral_density(4.0 * d_hop, d_hop, 1) == pytest.approx(1.0 / (4.0 * d_hop), rel=1e-12)
+
+
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_spectral_weight_is_the_equal_time_correlation(n: int) -> None:
+    # Fourier inversion at t = 0: the integral of J over omega > 0 is pi S(0) = pi.
+    d_hop = 2.0
+    weight = sum(
+        quad(
+            lambda x, low=low: 4.0 * d_hop * spectral_density(4.0 * d_hop * (low + x), d_hop, n),
+            0.0,
+            1.0,
+            epsabs=1e-9,
+            limit=200,
+        )[0]
+        for low in range(n)
+    )
+    assert weight == pytest.approx(np.pi, abs=1e-7)
+
+
+def test_rate_has_the_documented_units_and_prefactor() -> None:
+    # g_e mu_B / hbar = 17.60859630 rad/us/G (CODATA 2018), so this field gives omega = D_hop.
+    rate = lambda_ball(1.0 / 17.6085963023, C=0.8, D_hop=1.0, n=3)
+    assert rate == pytest.approx(0.8**2 / 4.0 * _time_domain_reference(1.0, 3), abs=1e-8)
 
 
 @pytest.mark.parametrize("n", [1, 2, 3])
@@ -83,6 +110,8 @@ def test_rate_is_non_negative_and_never_rises_with_field(n: int, d_hop: float) -
     fields = edge_field * np.concatenate(
         [np.geomspace(1e-16, 1e-3, 2000), np.linspace(1e-3, 1.1, 20001)]
     )
+    just_below = edge_field * (1.0 - np.geomspace(1e-3, 2e-16, 2000))
+    fields = np.sort(np.concatenate([fields, just_below]))
     rate = lambda_ball(fields, C=0.8, D_hop=d_hop, n=n)
     assert np.all(rate >= 0.0)
     assert np.all(rate[fields < 0.9999 * edge_field] > 0.0)

@@ -229,7 +229,7 @@ At low frequency it has the logarithmic asymptotic form
 
 so that :math:`\lambda` plotted against :math:`\log B_{LF}` is expected to
 be close to linear over the low-frequency window. The logarithm alone is 1.0%
-below the exact value at :math:`\omega = D_{\mathrm{hop}}` and 3.5% below at
+below the exact value at :math:`\omega = D_{\mathrm{hop}}` and 3.6% below at
 :math:`\omega = 2 D_{\mathrm{hop}}`. Curvature relative
 to that prediction is usually the cleanest indicator that motion is not
 strictly one-dimensional or not strictly ballistic.
@@ -254,8 +254,8 @@ fit from more than one starting value if the edge lies within the data.
 Asymmetry evaluates the 1D formula directly. For 2D and 3D it tabulates
 :math:`D_{\mathrm{hop}} J`, which depends only on
 :math:`\omega_e / D_{\mathrm{hop}}`, once per session and interpolates it. For
-:math:`\omega_e / D_{\mathrm{hop}}` from 0 to 13, tests compare
-:math:`D_{\mathrm{hop}} J` with an independent evaluation of the time integral
+:math:`\omega_e / D_{\mathrm{hop}}` from :math:`10^{-6}` to 13, and at zero field in
+2D and 3D, tests compare :math:`D_{\mathrm{hop}} J` with an independent evaluation of the time integral
 that does not truncate it, and require agreement within :math:`2\times10^{-8}`
 in every dimension. The rate is never negative and never rises with field. At
 zero field the 1D rate is infinite.
