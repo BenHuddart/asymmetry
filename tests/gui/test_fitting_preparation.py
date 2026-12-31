@@ -63,6 +63,44 @@ def test_batch_launch_uses_core_recipe_values(qapp, monkeypatch):
     assert _parameter_snapshots(call.args[4]) == _parameter_snapshots(expected.initial_params)
 
 
+@pytest.mark.parametrize("role", ["Fixed", "Global"])
+def test_batch_launch_ignores_per_run_seeds_of_a_parameter_no_longer_local(qapp, monkeypatch, role):
+    datasets = [_trace(1), _trace(2), _trace(3)]
+    tab = GlobalFitTab(member_kind="runs")
+    tab.set_datasets(datasets)
+    tab._set_composite_model(CompositeModel.from_expression("Exponential + Constant"))
+    rows = {name: row for row, name in batch_module._iter_named_parameter_rows(tab._param_table)}
+    for name in ("A_1", "Lambda"):
+        tab._param_table.cellWidget(rows[name], 2).setCurrentText("Local")
+    tab._user_initial_values_by_run = {
+        1: {"A_1": 15.543, "Lambda": 0.61},
+        2: {"A_1": 14.987, "Lambda": 0.72},
+    }
+    tab._param_table.cellWidget(rows["A_1"], 2).setCurrentText(role)
+    tab._param_table.item(rows["A_1"], 1).setText("10")
+    table_lambda = float(tab._param_table.item(rows["Lambda"], 1).text())
+    captured = []
+    monkeypatch.setattr(
+        batch_module, "_start_fit_call", lambda panel, call, **callbacks: captured.append(call)
+    )
+
+    tab._run_global_fit()
+
+    initial_params = captured[0].args[4]
+    assert {run: params["A_1"].value for run, params in initial_params.items()} == {
+        1: 10.0,
+        2: 10.0,
+        3: 10.0,
+    }
+    assert all(params["A_1"].fixed == (role == "Fixed") for params in initial_params.values())
+    # A parameter that is still Local keeps its per-run seeds.
+    assert {run: params["Lambda"].value for run, params in initial_params.items()} == {
+        1: 0.61,
+        2: 0.72,
+        3: table_lambda,
+    }
+
+
 def test_joint_launch_uses_each_core_recipe_without_batch_overrides(qapp, monkeypatch):
     model = CompositeModel.from_expression("Exponential + Constant")
     recipe = {

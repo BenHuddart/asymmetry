@@ -2902,7 +2902,7 @@ class GlobalFitTab(FitTabBase):
         )
 
     def _effective_initial_values_by_run(self, parsed: dict) -> dict[int, dict[str, float]]:
-        """Resolve table, inherited local, then explicit per-run initial values."""
+        """Resolve each run's values: Local parameters take per-run seeds, others the table."""
         model = self._composite_model
         if model is None:
             return {}
@@ -2913,25 +2913,23 @@ class GlobalFitTab(FitTabBase):
         if self._inherited_model_dict == model.to_dict() and self._inherited_seed_by_run:
             selected_runs = {int(ds.run_number) for ds in self._datasets}
             if selected_runs.issubset(self._inherited_seed_by_run):
-                inherited_seed_by_run = {
-                    run_number: self._inherited_seed_by_run[run_number]
-                    for run_number in selected_runs
-                }
+                inherited_seed_by_run = self._inherited_seed_by_run
 
         result: dict[int, dict[str, float]] = {}
         for ds in self._datasets:
             run_number = int(ds.run_number)
-            local_seed_values = inherited_seed_by_run.get(run_number, {})
-            user_values = self._user_initial_values_by_run.get(run_number, {})
-            run_values: dict[str, float] = {}
-            for pname in model.param_names:
-                value = float(param_values.get(pname, 0.0))
-                if pname in local_params and pname in local_seed_values:
-                    value = float(local_seed_values[pname])
-                if pname in user_values:
-                    value = float(user_values[pname])
-                run_values[pname] = value
-            result[run_number] = run_values
+            run_seeds = {
+                **inherited_seed_by_run.get(run_number, {}),
+                **self._user_initial_values_by_run.get(run_number, {}),
+            }
+            result[run_number] = {
+                pname: float(
+                    run_seeds[pname]
+                    if pname in local_params and pname in run_seeds
+                    else param_values.get(pname, 0.0)
+                )
+                for pname in model.param_names
+            }
         return result
 
     def _grouped_member_specs(self) -> list[tuple[int, str, int, object]]:
@@ -3092,7 +3090,7 @@ class GlobalFitTab(FitTabBase):
             return
 
         # Per-run initial values: parameter table → inherited single-fit seeds →
-        # explicit Initial-values dialog entries (highest precedence). Live form
+        # explicit Per-run seeds entries, the last two for Local rows only. Live form
         # state, not recipe — which is why it is passed *into* the shared
         # resolver rather than living inside it (a joint run omits it, D6).
         effective_values = self._effective_initial_values_by_run(parsed)
