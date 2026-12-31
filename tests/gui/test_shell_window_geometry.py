@@ -155,6 +155,29 @@ def test_cancelled_quit_does_not_save_geometry(
     assert QSettings().contains(_SHELL_WINDOW_GEOMETRY)
 
 
+def test_unmaximising_waits_for_the_desktop_to_deliver_the_normal_size(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Shorter than the offscreen screen, so clamping the maximised rectangle would change it.
+    screen = SimpleNamespace(availableGeometry=lambda: QRect(0, 0, 1920, 700))
+    monkeypatch.setattr(screen_sizing, "screen_for", lambda *args, **kwargs: screen)
+    first = _launch()
+    normal = QRect(QPoint(40, 60), first.minimumSize())
+    assert first.close()
+    _store(normal, maximised=True)
+    shell = _launch()
+    maximised = shell.geometry()
+
+    # Report the old rectangle for longer than the clamp's first check, as a slow desktop does.
+    with monkeypatch.context() as late:
+        late.setattr(shell, "geometry", lambda: maximised)
+        shell.showNormal()
+        QTest.qWait(60)
+    QTest.qWait(300)
+    assert shell.geometry() == normal
+    assert shell.close()
+
+
 def test_smoke_test_leaves_the_users_settings_unchanged(tmp_path) -> None:
     script = """
 import sys
@@ -229,8 +252,10 @@ class Observed(shell.ProjectShell):
             self.showMaximized()
         else:
             assert self.isMaximized()
+            maximised = self.size()
             self.showNormal()
-            QTest.qWait(50)
+            assert QTest.qWaitFor(lambda: self.size() != maximised, 5000)
+            QTest.qWait(300)
             size = self.size().toTuple()
         print(json.dumps(size), flush=True)
         QTimer.singleShot(50, self, self.close)

@@ -181,6 +181,7 @@ class _ClampDecoratedWindow(QObject):
         self._window = window
         self._adapt_layout = adapt_layout
         self._previous_margins = QMargins()
+        self._undelivered: QRect | None = None
         self._frame_deadline = QDeadlineTimer()
         self._timer = QTimer(self)
         self._timer.setInterval(16)
@@ -198,6 +199,7 @@ class _ClampDecoratedWindow(QObject):
             handle = window.windowHandle()
             if handle is not None:
                 self._previous_margins = handle.frameMargins()
+            self._undelivered = window.geometry()
         else:
             return False
         if not window.windowState() & _NON_NORMAL:
@@ -210,6 +212,10 @@ class _ClampDecoratedWindow(QObject):
         window = self._window
         if not window.isVisible() or window.windowState() & _NON_NORMAL:
             self._timer.stop()
+            return
+        # Until the native configure arrives this is still the maximised rectangle, and
+        # clamping it would replace the normal size on its way.
+        if window.geometry() == self._undelivered and not self._frame_deadline.hasExpired():
             return
         margins = window.windowHandle().frameMargins()
         # X11's window manager may publish frame extents after the first event pass.
