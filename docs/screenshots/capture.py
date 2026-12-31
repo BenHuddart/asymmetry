@@ -305,6 +305,7 @@ def _import_scenarios() -> None:
         apodisation_comparison,
         background_binned_uncertainty,
         batch_tab_group_binding,
+        batch_tab_per_set,
         batch_tab_series_menu,
         beta_calibration_dialog,
         bunching_comparison,

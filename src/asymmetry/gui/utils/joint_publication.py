@@ -28,6 +28,7 @@ def joint_source_publication(parent, launch, result, curves):
         shared_rows=tuple(dict(row, members=keys(row["members"])) for row in launch.shared_rows),
         models=keys(launch.models),
         global_params=keys(launch.global_params),
+        run_sets=keys(launch.run_sets),
     )
     result = replace(
         result,

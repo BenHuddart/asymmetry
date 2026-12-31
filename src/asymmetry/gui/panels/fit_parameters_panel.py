@@ -163,6 +163,12 @@ from asymmetry.gui.utils.parameter_export_data import (
     recorded_fit_comments,
     varying_fit_parameters,
 )
+from asymmetry.gui.utils.run_set_trends import (
+    plot_file_rows,
+    set_comments,
+    share_derived,
+    trend_rows,
+)
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
@@ -896,9 +902,38 @@ class FitParametersPanel(QWidget):
         self._rebuild_y_controls()
         self._refresh_plot()
 
+    def _restored_row(self, entry: dict) -> _FitRow:
+        """Rebuild a row from the facts that :meth:`_row_state` saved."""
+        return _FitRow(
+            run_number=int(entry.get("run_number", 0)),
+            is_acquisition=bool(entry.get("is_acquisition", True)),
+            recorded_run=entry.get("recorded_run"),
+            computation_revision=entry.get("computation_revision"),
+            parameter_sources=dict(entry.get("parameter_sources", {})),
+            fixed_parameters=frozenset(entry.get("fixed_parameters") or ()),
+            warnings=list(entry.get("warnings", [])),
+            run_label=str(entry.get("run_label") or entry.get("run_number", 0)),
+            field=float(entry.get("field", 0.0)),
+            temperature=float(entry.get("temperature", 0.0)),
+            values={str(k): float(v) for k, v in dict(entry.get("values", {})).items()},
+            errors=recorded_fit_uncertainties(entry.get("errors")),
+            run_set=entry.get("run_set"),
+            set_parameters=frozenset(entry.get("set_parameters") or ()),
+            combined_from=[int(v) for v in entry.get("combined_from", [])]
+            if entry.get("combined_from")
+            else None,
+            covariance=self._deserialize_row_covariance(entry.get("covariance")),
+            custom_values=_custom_values_from_row_dict(entry),
+            model_name=str(entry.get("model_name") or ""),
+            chi_squared=optional_float(entry.get("chi_squared")),
+            reduced_chi_squared=optional_float(entry.get("reduced_chi_squared")),
+        )
+
     def _row_state(self, row: _FitRow) -> dict:
         """The saved facts that a row carries in every trend group."""
         recorded = {} if row.recorded_run is None else {"recorded_run": row.recorded_run}
+        if row.run_set is not None:
+            recorded |= {"run_set": row.run_set, "set_parameters": sorted(row.set_parameters)}
         return {
             "run_number": int(row.run_number),
             **({"is_acquisition": False} if not row.is_acquisition else {}),
@@ -1107,32 +1142,7 @@ class FitParametersPanel(QWidget):
                 if not isinstance(entry, dict):
                     continue
                 try:
-                    restored_rows.append(
-                        _FitRow(
-                            run_number=int(entry.get("run_number", 0)),
-                            is_acquisition=bool(entry.get("is_acquisition", True)),
-                            recorded_run=entry.get("recorded_run"),
-                            computation_revision=entry.get("computation_revision"),
-                            parameter_sources=dict(entry.get("parameter_sources", {})),
-                            fixed_parameters=frozenset(entry.get("fixed_parameters") or ()),
-                            warnings=list(entry.get("warnings", [])),
-                            run_label=str(entry.get("run_label") or entry.get("run_number", 0)),
-                            field=float(entry.get("field", 0.0)),
-                            temperature=float(entry.get("temperature", 0.0)),
-                            values={
-                                str(k): float(v) for k, v in dict(entry.get("values", {})).items()
-                            },
-                            errors=recorded_fit_uncertainties(entry.get("errors")),
-                            combined_from=[int(v) for v in entry.get("combined_from", [])]
-                            if entry.get("combined_from")
-                            else None,
-                            covariance=self._deserialize_row_covariance(entry.get("covariance")),
-                            custom_values=_custom_values_from_row_dict(entry),
-                            model_name=str(entry.get("model_name") or ""),
-                            chi_squared=optional_float(entry.get("chi_squared")),
-                            reduced_chi_squared=optional_float(entry.get("reduced_chi_squared")),
-                        )
-                    )
+                    restored_rows.append(self._restored_row(entry))
                 except Exception:
                     continue
 
@@ -1484,6 +1494,8 @@ class FitParametersPanel(QWidget):
                             run_number=int(rd["run_number"]),
                             is_acquisition=bool(rd.get("is_acquisition", True)),
                             recorded_run=rd.get("recorded_run"),
+                            run_set=rd.get("run_set"),
+                            set_parameters=frozenset(rd.get("set_parameters") or ()),
                             computation_revision=rd.get("computation_revision"),
                             parameter_sources=dict(rd.get("parameter_sources", {})),
                             fixed_parameters=frozenset(rd.get("fixed_parameters") or ()),
@@ -2090,34 +2102,7 @@ class FitParametersPanel(QWidget):
                 if not isinstance(row_entry, dict):
                     continue
                 try:
-                    rows.append(
-                        _FitRow(
-                            run_number=int(row_entry.get("run_number", 0)),
-                            is_acquisition=bool(row_entry.get("is_acquisition", True)),
-                            recorded_run=row_entry.get("recorded_run"),
-                            computation_revision=row_entry.get("computation_revision"),
-                            parameter_sources=dict(row_entry.get("parameter_sources", {})),
-                            fixed_parameters=frozenset(row_entry.get("fixed_parameters") or ()),
-                            warnings=list(row_entry.get("warnings", [])),
-                            run_label=str(
-                                row_entry.get("run_label", row_entry.get("run_number", ""))
-                            ),
-                            field=float(row_entry.get("field", 0.0)),
-                            temperature=float(row_entry.get("temperature", 0.0)),
-                            values={
-                                str(k): float(v)
-                                for k, v in dict(row_entry.get("values", {})).items()
-                            },
-                            errors=recorded_fit_uncertainties(row_entry.get("errors")),
-                            combined_from=[int(v) for v in row_entry.get("combined_from", [])]
-                            if row_entry.get("combined_from")
-                            else None,
-                            covariance=self._deserialize_row_covariance(
-                                row_entry.get("covariance")
-                            ),
-                            custom_values=_custom_values_from_row_dict(row_entry),
-                        )
-                    )
+                    rows.append(self._restored_row(row_entry))
                 except Exception:
                     continue
 
@@ -2303,6 +2288,7 @@ class FitParametersPanel(QWidget):
                     row.errors.pop(name, None)
                     row.parameter_sources.pop(name, None)
 
+        inputs: dict[str, tuple[str, ...]] = {}
         if definitions:
             for row in rows:
                 symbol_values = dict(row.values)
@@ -2326,6 +2312,7 @@ class FitParametersPanel(QWidget):
                         row.values[definition.name] = float("nan")
                         row.errors[definition.name] = float("nan")
                     else:
+                        inputs[definition.name] = evaluation.referenced_symbols
                         source = derived_width_source(
                             definition.expression,
                             evaluation.referenced_symbols,
@@ -2333,6 +2320,9 @@ class FitParametersPanel(QWidget):
                         )
                         if source is not None:
                             row.parameter_sources[definition.name] = source.to_dict()
+
+        for name, symbols in inputs.items():
+            share_derived(rows, name, symbols)
 
         # Knight-shift quantities are derived from the (just-applied) frequencies
         # the same way composites are, so apply them through the same chokepoint.
@@ -2494,6 +2484,7 @@ class FitParametersPanel(QWidget):
             for row, k, sigma_k in shifts[comp]:
                 row.values[kname] = k * scale
                 row.errors[kname] = sigma_k * scale
+            share_derived(rows, kname, (comp, ref_name))
 
         # Flag component crossings/degeneracies across the scan (detection only;
         # the K traces still follow the raw component labels). Only the active
@@ -2678,22 +2669,22 @@ class FitParametersPanel(QWidget):
         locates a run, so excluded and flagged points are ringed like any other.
         """
         run_number = self._hovered_row.run_number
-        members = [
-            member
-            for series in self._series_to_plot()
-            for member in series.rows
-            if member.run_number == run_number
-        ]
         x_key = self._effective_x_key()
-        x_vals, _ = self._apply_x_transform(
-            np.array([self._x_value(member, x_key) for member in members], dtype=float), None
-        )
         selected = self._selected_y_parameters()
         for ax_id, ring in self._hover_rings.items():
             tag = self._axes_tag_map[ax_id]
             xs: list[float] = []
             ys: list[float] = []
             for param in selected if tag == "main" else [tag]:
+                members = [
+                    row
+                    for series in self._series_to_plot()
+                    for row in trend_rows(series.rows, param)
+                    if run_number in {member.run_number for member in row.set_members or (row,)}
+                ]
+                x_vals, _ = self._apply_x_transform(
+                    np.array([self._x_value(row, x_key) for row in members], dtype=float), None
+                )
                 y_vals, _ = self._series_y_arrays(members, param)
                 finite = np.isfinite(x_vals) & np.isfinite(y_vals)
                 xs.extend(x_vals[finite].tolist())
@@ -2757,9 +2748,9 @@ class FitParametersPanel(QWidget):
                 offsets = scatter.get_offset_transform().transform(scatter.get_offsets())
                 distances = np.sum((offsets - cursor) ** 2, axis=1)
                 if active_rows is not None:
-                    distances = np.where(
-                        [id(row) in active_rows for row in rows], distances, np.inf
-                    )
+                    # A shared point is a merged row; the runs behind it are the active rows.
+                    editable = [id((row.set_members or (row,))[0]) in active_rows for row in rows]
+                    distances = np.where(editable, distances, np.inf)
                 distance = float(distances.min())
                 if not distance <= distance_limit:
                     continue
@@ -2822,9 +2813,10 @@ class FitParametersPanel(QWidget):
         elif chosen is clear_action:
             self._clear_plot_labels()
         elif chosen is toggle_action:
-            self.member_trend_inclusion_changed.emit(
-                str(row.batch_id), int(row.trend_member_key), not row.include_in_trend
-            )
+            for member in row.set_members or (row,):
+                self.member_trend_inclusion_changed.emit(
+                    str(member.batch_id), int(member.trend_member_key), not row.include_in_trend
+                )
 
     def _on_plot_motion(self, event) -> None:
         """Show flags under the pointer or drag the active label."""
@@ -3018,7 +3010,7 @@ class FitParametersPanel(QWidget):
         self, axis: str, name: str | None = None
     ) -> tuple[float | None, float | None]:
         """A representative (value, error) for the custom-transform preview."""
-        rows = self._included_trend_rows(self._effective_x_key())
+        rows = self._included_trend_rows(self._effective_x_key(), name)
         if not rows:
             rows = list(self._rows)
         if not rows:
@@ -3601,7 +3593,7 @@ class FitParametersPanel(QWidget):
         """Return ``(x_label, x_unit, y_unit)`` in *fit*'s recorded transform coordinates."""
         if fit.axis_transforms is None:
             return "Unknown fitted coordinate", None, None
-        included_rows = self._included_trend_rows(fit.x_key)
+        included_rows = self._included_trend_rows(fit.x_key, name)
         observable = (
             resolve_fit_range_observable_info(name, fit_range, included_rows)
             if fit_range is not None
@@ -3628,7 +3620,7 @@ class FitParametersPanel(QWidget):
     def _fit_results(self, name: str) -> FitResults:
         """Snapshot *name*'s model fit for its :class:`FitResultsWindow`."""
         fit = self._model_fits[name]
-        included_rows = self._included_trend_rows(fit.x_key)
+        included_rows = self._included_trend_rows(fit.x_key, name)
         x_label, _, _ = self._fitted_axis_context(name, fit)
         ranges = []
         contexts = []
@@ -3942,7 +3934,7 @@ class FitParametersPanel(QWidget):
             return
 
         x_key = self._effective_x_key()
-        rows = self._included_trend_rows(x_key)
+        rows = self._included_trend_rows(x_key, param_name)
         if not rows:
             return
 
@@ -4070,7 +4062,7 @@ class FitParametersPanel(QWidget):
         group_payload: list[ParameterGroupData] = []
         for group in groups:
             rows = sorted(
-                (r for r in group.rows if r.include_in_trend),
+                trend_rows((r for r in group.rows if r.include_in_trend), param_name),
                 key=lambda r: self._x_value(r, x_key),
             )
             if len(rows) < 2:
@@ -4798,15 +4790,15 @@ class FitParametersPanel(QWidget):
         self._table_fraction_note.setText(fraction_note)
         self._table_fraction_note.setVisible(bool(fraction_note))
 
-    def _included_trend_rows(self, x_key: str) -> list[_FitRow]:
-        """Rows currently included in the trend, in ascending-x order.
+    def _included_trend_rows(self, x_key: str, name: str | None = None) -> list[_FitRow]:
+        """Rows currently included in *name*'s trend, one per fitted value, by ascending x.
 
         The per-member ``include_in_trend`` gate (written by the Trend checkbox /
         context menu) is the single source of truth for what a trend model fit
         consumes; excluded rows stay in ``self._rows`` so they still plot.
         """
         return sorted(
-            (r for r in self._rows if r.include_in_trend),
+            trend_rows((r for r in self._rows if r.include_in_trend), name),
             key=lambda r: self._x_value(r, x_key),
         )
 
@@ -4819,7 +4811,7 @@ class FitParametersPanel(QWidget):
         # Workers consume captured arrays and source context, never live widgets.
         jobs = {}
         for name, fit in self._model_fits.items():
-            rows = self._included_trend_rows(fit.x_key)
+            rows = self._included_trend_rows(fit.x_key, name)
             if not rows or not fit.ranges or self._overlay_suppressed_for_transform(name):
                 continue
             x_vals, x_err = self._apply_x_transform(
@@ -5243,10 +5235,10 @@ class FitParametersPanel(QWidget):
         self._canvas.draw_idle()
 
     def _sorted_transformed_x(
-        self, source_rows: list[_FitRow], x_key: str
+        self, source_rows: list[_FitRow], x_key: str, y_name: str
     ) -> tuple[list[_FitRow], np.ndarray, np.ndarray | None]:
-        """Return *source_rows* ordered by *x_key* with transformed x values and errors."""
-        rows = sorted(source_rows, key=lambda r: self._x_value(r, x_key))
+        """Return *y_name*'s trend rows ordered by *x_key*, with transformed x and errors."""
+        rows = sorted(trend_rows(source_rows, y_name), key=lambda r: self._x_value(r, x_key))
         raw_x = np.array([self._x_value(r, x_key) for r in rows], dtype=float)
         x_vals, x_err = self._apply_x_transform(raw_x, self._x_error_array(rows, x_key))
         return rows, x_vals, x_err
@@ -5255,8 +5247,6 @@ class FitParametersPanel(QWidget):
         self,
         card: ParameterCard,
         x_key: str,
-        rows: list[_FitRow],
-        x_vals: np.ndarray,
         series: list[_PlotSeries],
         color: str,
         expanded: list[ParameterCard],
@@ -5265,6 +5255,7 @@ class FitParametersPanel(QWidget):
         card.set_swatch(color)
         card.figure.clear()
         if not card.is_expanded():
+            rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key, card.name)
             card.set_sparkline(x_vals, self._series_y_arrays(rows, card.name)[0], color)
             return None
         ax = card.figure.add_subplot(111)
@@ -5281,9 +5272,8 @@ class FitParametersPanel(QWidget):
         color = self._card_series_color()
         cards = self._card_stack.cards()
         expanded = [card for card in cards if card.is_expanded()]
-        rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key)
         for card in cards:
-            ax = self._render_card_body(card, x_key, rows, x_vals, series, color, expanded)
+            ax = self._render_card_body(card, x_key, series, color, expanded)
             if ax is not None:
                 axes_by_tag[card.name] = ax
 
@@ -5295,7 +5285,6 @@ class FitParametersPanel(QWidget):
         """
         card = self._card_stack.card(name)
         x_key = self._effective_x_key()
-        rows, x_vals, _ = self._sorted_transformed_x(self._rows, x_key)
         stale_axes = {k for k, v in self._axes_tag_map.items() if v == name}
         self._axes_tag_map = {k: v for k, v in self._axes_tag_map.items() if v != name}
         self._hover_rings = {k: v for k, v in self._hover_rings.items() if k not in stale_axes}
@@ -5303,9 +5292,7 @@ class FitParametersPanel(QWidget):
         expanded = [c for c in self._card_stack.cards() if c.is_expanded()]
         series = self._series_to_plot()
         self._update_legend_strip(series, self._selected_y_parameters())
-        ax = self._render_card_body(
-            card, x_key, rows, x_vals, series, self._card_series_color(), expanded
-        )
+        ax = self._render_card_body(card, x_key, series, self._card_series_color(), expanded)
         if ax is not None:
             self._draw_plot_annotations({name: ax}, keep_missing=True)
         card.canvas.draw_idle()
@@ -5332,7 +5319,7 @@ class FitParametersPanel(QWidget):
                 next((s.phase for s in series if s.is_active), None), x_key
             )
         else:
-            rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key)
+            rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key, y_name)
             y_vals, y_err = self._series_y_arrays(rows, y_name)
             self._draw_model_overlay_mpl(ax, y_name)
             series_color = self._single_series_color()
@@ -5473,7 +5460,6 @@ class FitParametersPanel(QWidget):
         self, y_params: list[str], x_key: str, axes_by_tag: dict[str, object]
     ) -> None:
         """Draw one series onto the Overlay canvas (twin y axis for two params)."""
-        rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key)
         x_label = self._transformed_x_axis_label(x_key)
         phase = self._active_phase_decoration_for_axis(x_key)
 
@@ -5485,9 +5471,6 @@ class FitParametersPanel(QWidget):
 
         if len(y_params) == 2:
             left_name, right_name = y_params
-            left_vals, left_err = self._series_y_arrays(rows, left_name)
-            right_vals, right_err = self._series_y_arrays(rows, right_name)
-
             ax2 = ax.twinx()
             self._axes_tag_map[id(ax)] = left_name
             self._axes_tag_map[id(ax2)] = right_name
@@ -5501,10 +5484,12 @@ class FitParametersPanel(QWidget):
                 ax, log_x=self._log_x_check.isChecked(), log_y=self._trend_log_y([left_name])
             )
             set_trend_scales(ax2, log_x=False, log_y=self._trend_log_y([right_name]))
-            for target, name, values, errors, color in (
-                (ax, left_name, left_vals, left_err, left_color),
-                (ax2, right_name, right_vals, right_err, right_color),
+            for target, name, color in (
+                (ax, left_name, left_color),
+                (ax2, right_name, right_color),
             ):
+                rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key, name)
+                values, errors = self._series_y_arrays(rows, name)
                 self._draw_model_overlay_mpl(target, name, color=color)
                 self._draw_trend_points(target, rows, x_vals, values, x_err, errors, color=color)
 
@@ -5526,6 +5511,7 @@ class FitParametersPanel(QWidget):
             )
             for idx, y_name in enumerate(y_params):
                 color = self._overlay_param_color(idx, len(y_params))
+                rows, x_vals, x_err = self._sorted_transformed_x(self._rows, x_key, y_name)
                 y_vals, y_err = self._series_y_arrays(rows, y_name)
                 self._draw_model_overlay_mpl(ax, y_name, color=color)
                 self._draw_trend_points(ax, rows, x_vals, y_vals, x_err, y_err, color=color)
@@ -5636,7 +5622,7 @@ class FitParametersPanel(QWidget):
         marker: str,
     ) -> None:
         """Scatter one (series, parameter) pair with transformed coords + errors."""
-        rows, x_vals, x_err = self._sorted_transformed_x(series.rows, x_key)
+        rows, x_vals, x_err = self._sorted_transformed_x(series.rows, x_key, y_name)
         y_vals, y_err = self._series_y_arrays(rows, y_name)
         if series.is_active:
             self._draw_model_overlay_mpl(ax, y_name, color=series.color)
@@ -5958,6 +5944,8 @@ class FitParametersPanel(QWidget):
                     self, x_key, y_params, self._x_axis_display_label(x_key), active_series
                 )
             )
+            for plot_series in series:
+                tsvfile.writelines(set_comments(plot_series.rows))
             writer = csv.writer(tsvfile, delimiter="\t")
             writer.writerow(headers)
             fmt = self._export_float
@@ -6375,7 +6363,7 @@ class FitParametersPanel(QWidget):
         label_names = set(display) | set(self._model_fits)
         active_group = self._group_fit_results.get(self._active_group_id)
         return ParameterGleSnapshot(
-            _rows=deepcopy(self._rows),
+            _rows=plot_file_rows(deepcopy(self._rows), x_key),
             _model_fits=deepcopy(self._model_fits),
             _x_transform=self._x_transform,
             _y_transforms=dict(self._y_transforms),

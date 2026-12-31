@@ -12,11 +12,10 @@ from .global_tab import (
     BATCH_SEEDING_MODES,
     BATCH_SEEDING_TOOLTIP,
     GlobalFitTab,
-    SeriesCatalogue,
-    SeriesMenuEntry,
 )
 from .panel import FitPanel
 from .saved_fit_catalogue import SavedFitCatalogue, SavedFitEntry
+from .series_catalogue import SeriesCatalogue, SeriesMenuEntry
 from .single_tab import SingleFitTab
 from .tab_base import (
     _PARAM_BATCH_ROLE_DATA,

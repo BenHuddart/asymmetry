@@ -75,7 +75,7 @@ def restore_single_state(self, state: dict) -> None:
 def restore_global_state(self, state: dict) -> None:
     """Restore global-fit tab state from a saved dict."""
     from asymmetry.core.fitting.composite import CompositeModel
-    from asymmetry.gui.panels.fit.global_tab import _COL_MAX, _COL_MIN
+    from asymmetry.gui.panels.fit.bounds_cells import _COL_MAX, _COL_MIN
     from asymmetry.gui.panels.fit.tab_base import (
         RESTORED_TAG,
         TONE_BY_TAG,
@@ -105,6 +105,7 @@ def restore_global_state(self, state: dict) -> None:
             )
 
     self._apply_parameter_rows(state.get("parameters", []))
+    self._run_set_row.set_sets(state.get("sets"))
 
     self._restore_group_param_table_state(state.get("group_parameters"))
     self._restore_table_state(self._group_model_table, state.get("group_model_parameters"))

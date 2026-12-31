@@ -480,13 +480,18 @@ Every ``batches`` entry carries the setup that produced it as a
 
 ``recipe``
     ``{"parameters": [...], "fit_range": {"min": ..., "max": ...}, "seeding":
-    "auto"|..., "coadd": {"mode": "off"|..., "window": 2}}``. ``parameters``
+    "auto"|..., "coadd": {"mode": "off"|..., "window": 2}, "sets": {"by": "temperature",
+    "tolerance": 0.5} | null}``. ``parameters``
     is the Batch tab's table at record time — one entry per physics
-    parameter with ``name``, ``value``, ``type`` (``Global``/``Local``/
-    ``Fixed``/``File``), ``bounds``, and ``seeded``; ``fit_range`` is the
+    parameter with ``name``, ``value``, ``type`` (``Global``/``Per set``/
+    ``Local``/``Fixed``/``File``), ``bounds``, and ``seeded``; ``fit_range`` is the
     window the series was cropped to, in the representation's own unit,
     with either bound ``null`` for unbounded; ``seeding`` is the Batch tab's
-    per-run seeding mode; ``coadd`` is the co-add mode and window. This is
+    per-run seeding mode; ``coadd`` is the co-add mode and window; ``sets`` says
+    which runs share a ``Per set`` value: ``by`` is ``run``, ``temperature`` or
+    ``field``, and ``tolerance`` is in kelvin or gauss. It is ``null`` when no
+    parameter is ``Per set``. Each run's entry in ``results_by_run`` then
+    records its set as ``run_set``, the number of the set's first run. This is
     the whole recipe a re-run compares for identity (below), and what the
     Batch tab restores when you reopen the series.
 

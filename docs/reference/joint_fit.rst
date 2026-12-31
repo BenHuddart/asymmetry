@@ -47,20 +47,21 @@ parameters and its own label. If you need to change a member's model, seeds,
 bounds, or fit range, edit that series on the Batch tab as you always would;
 the joint-fit window itself edits no recipe.
 
-The three scopes
------------------
+The scopes
+----------
 
-Asymmetry now has three, deliberately distinct, notions of "one value shared
-across several things":
+Asymmetry has several, deliberately distinct, scopes for a fitted value:
 
 * **Local** — one fitted value per run. The Batch tab's default classification
   for every parameter.
+* **Per set** — one fitted value for each set of similar runs in a series (see
+  :ref:`per-set-parameters`). A joint fit keeps each series' sets.
 * **Global** — one fitted value per *series*, shared across every run that
   series covers. Set in the Batch tab's parameter table; unchanged by
   anything below.
 * **Shared** — one fitted value across *two or more series*, set up in the
   joint-fit window. A shared parameter must be a **Global** parameter of every
-  series that contributes to it — Local and Fixed rows are never offered,
+  series that contributes to it — Local, Per set and Fixed rows are never offered,
   because they do not denote "one value for this series" in the first place.
 
 Two older words keep their existing meanings and are **not** reused here.

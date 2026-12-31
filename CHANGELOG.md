@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Share a Batch parameter within sets of similar runs with the new **Per set** type: the Red and Green periods of a run,
+  or runs at the same temperature or field. Its trend has one point per set.
 - Show the Red and Green periods of a two-period run as rows of their own in the Data Browser, so both can be
   selected, overlaid and fitted. Saved projects reopen each row on its period.
 - Apply a custom-column value typed on a two-period run to its Red and Green rows, so trends of either period can use
