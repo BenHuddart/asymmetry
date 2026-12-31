@@ -18,6 +18,9 @@ from asymmetry.core.io.periods import (
     source_run_of,
 )
 
+#: Dataset-metadata key of the values typed in custom columns, by column id.
+CUSTOM_FIELDS_METADATA_KEY = "custom_fields"
+
 
 def bound_period_mode(run: Run | None) -> str | None:
     """``"red"`` or ``"green"`` for a run cut from one period of a two-period run.
@@ -44,13 +47,16 @@ def period_entry(dataset: MuonDataset, period: int, run_number: int | None = Non
     """Cut *period* (1 = red, 2 = green) from a two-period dataset.
 
     The entry keeps the parent's displayed conditions and authored settings and
-    shares no mutable state with it. *run_number* replaces the encoded number
+    shares no mutable state with it. Custom-column values stay on the parent: an
+    entry holds only values of its own. *run_number* replaces the encoded number
     where another dataset already holds that number.
     """
     run = dataset.run
     if held_period_count(run) != 2:
         raise ValueError(f"Run {dataset.run_label} does not hold two periods")
-    displayed = replace(run, metadata=run.metadata | dataset.metadata)
+    metadata = run.metadata | dataset.metadata
+    metadata.pop(CUSTOM_FIELDS_METADATA_KEY, None)
+    displayed = replace(run, metadata=metadata)
     entry = select_period(replace(dataset, run=displayed), period)
     entry.run.metadata = deepcopy(entry.run.metadata)
     # Acquired originals can hold many detector arrays; they are read, never edited.

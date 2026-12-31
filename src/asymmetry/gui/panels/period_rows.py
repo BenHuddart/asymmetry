@@ -12,7 +12,12 @@ from itertools import chain
 from typing import NamedTuple
 
 from asymmetry.core.data.dataset import MuonDataset
-from asymmetry.core.io.period_entries import PeriodSelection, period_entry
+from asymmetry.core.io.period_entries import (
+    CUSTOM_FIELDS_METADATA_KEY,
+    PeriodSelection,
+    period_entry,
+    recorded_run_number,
+)
 from asymmetry.core.io.periods import (
     encode_period_run_number,
     held_period_count,
@@ -54,10 +59,14 @@ class PeriodRows:
     """Expansion state over the browser's live datasets, keyed by run number."""
 
     def __init__(
-        self, datasets: Mapping[int, MuonDataset], combined: Mapping[int, Sequence[int]]
+        self,
+        datasets: Mapping[int, MuonDataset],
+        combined: Mapping[int, Sequence[int]],
+        combined_sources: Mapping[int, Sequence[MuonDataset]],
     ) -> None:
         self._datasets = datasets
         self._combined = combined
+        self._combined_sources = combined_sources
         self.expanded: set[int] = set()
 
     def expandable(self, run_number: int) -> bool:
@@ -79,6 +88,25 @@ class PeriodRows:
         mapping = self._datasets[selection.source_run_number].run.grouping.get("period_mapping")
         current = mapping if reference_mapping_requires_replay(mapping) else None
         return selection.source_run_number if selection.mapping == current else None
+
+    def custom_values(self, dataset: MuonDataset) -> dict[str, str]:
+        """Custom-column values by column id; a period row's own override its run's."""
+        source = recorded_run_number(dataset.run)
+        if source in self._datasets:
+            runs = [self._datasets[source]]
+        else:
+            combined = chain.from_iterable(self._combined_sources.values())
+            runs = [run for run in combined if run.run_number == source]
+        values: dict[str, str] = {}
+        for holder in (*runs, dataset):
+            values |= holder.metadata.get(CUSTOM_FIELDS_METADATA_KEY, {})
+        return {str(key): str(value) for key, value in values.items()}
+
+    def keep_values_of(self, run_number: int) -> None:
+        """Before a run is removed, give the rows cut from it the values they show."""
+        for dataset in self._datasets.values():
+            if recorded_run_number(dataset.run) == run_number:
+                dataset.metadata[CUSTOM_FIELDS_METADATA_KEY] = self.custom_values(dataset)
 
     def entries(self) -> dict[int, dict[int, int]]:
         """Run numbers of the nested rows, by parent run and then by period."""

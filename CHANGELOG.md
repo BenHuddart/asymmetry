@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Show the Red and Green periods of a two-period run as rows of their own in the Data Browser, so both can be
   selected, overlaid and fitted. Saved projects reopen each row on its period.
+- Apply a custom-column value typed on a two-period run to its Red and Green rows, so trends of either period can use
+  it. A period row can hold its own value instead, and clearing it returns the run's.
 - Give every run in an overlay its own colour, and mark Red with filled and Green with open circles when an overlay
   shows both. GLE exports use the same colours and markers.
 - Fit the silicon photo-μSR walkthrough with two Batch series, holding one amplitude shared by all the dark periods.

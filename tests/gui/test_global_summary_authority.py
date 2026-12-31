@@ -75,7 +75,9 @@ def test_mutable_series_roles_cannot_relabel_missing_historical_errors(qapp):
             }
         },
     )
-    window = SimpleNamespace(_data_browser=SimpleNamespace(get_dataset=lambda run: None))
+    window = SimpleNamespace(
+        _data_browser=SimpleNamespace(get_dataset=lambda run: None, custom_values_by_run=dict)
+    )
     for role in ("local", "fixed"):
         series.param_roles["a"] = role
         row = MainWindow._build_series_rows(window, series)[0]

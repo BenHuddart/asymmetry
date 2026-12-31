@@ -53,6 +53,12 @@ blank to clear) and rejects non-numeric input. Double-click any cell to type a
 value for that run; all custom-column values are empty by default, entered per
 run, and saved with the project.
 
+The :ref:`Red and Green rows <period-rows>` of a two-period run show the values
+entered on the run itself, whether you typed them before or after showing the
+periods. Type in a period row's own cell where a quantity differs between the
+periods; that value then stays when the run's changes. Clear the cell to return
+to the run's value.
+
 Pinned Run column while scrolling
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
