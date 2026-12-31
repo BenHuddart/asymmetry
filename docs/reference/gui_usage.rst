@@ -1907,6 +1907,13 @@ tab when that tab is an untouched, empty project — no datasets loaded, no
 unsaved changes, never saved — and into a new tab when the current tab has
 existing work, leaving that tab untouched.
 
+The project opens in its saved view. The F-B asymmetry and individual-groups
+views show the **Parameters** tab in front when they have fitted trends, and
+otherwise the **Fit** tab, titled **Multi-Group Fit** for individual groups.
+Frequency views show their **Fourier** or **MaxEnt** tab. A **Fit** or
+**Parameters** tab closed beforehand reappears only if the view has results to
+show in it. See :doc:`alc_mode` for integral scans.
+
 Export save dialogs start in the last export folder, and **Open Project…** and
 **Save Project As…** start in the last folder where you opened or saved a project.
 

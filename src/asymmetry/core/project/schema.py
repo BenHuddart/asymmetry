@@ -1532,16 +1532,12 @@ def _single_state_to_fit_slot(state: object) -> dict | None:
     parameters = (
         [dict(p) for p in raw_params if isinstance(p, dict)] if isinstance(raw_params, list) else []
     )
-    result_html = state.get("result_html")
-    result = (
-        {"result_html": result_html}
-        if isinstance(result_html, str) and result_html.strip()
-        else None
-    )
+    read_out = state.get("result_html")
+    has_result = isinstance(read_out, str) and read_out.strip() not in ("", "No fit performed yet")
     return {
         "model": dict(model),
         "parameters": parameters,
-        "result": result,
+        "result": {"result_html": read_out} if has_result else None,
         "provenance": "single",
         "batch_id": None,
         "diverged": False,

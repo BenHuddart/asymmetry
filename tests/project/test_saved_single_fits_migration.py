@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import copy
 
+import pytest
+
 from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, migrate_to_current, validate
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.project_model import ProjectModel
@@ -75,3 +77,24 @@ def test_migrated_project_loads_with_one_open_fit_per_projection():
     assert [len(rep.fit_set(key).fits) for key in (None, "P_x", "P_y")] == [1, 1, 0]
     # A migrated fit recorded no window, so it has no data key and is never ranked.
     assert rep.fit.fit_range is None and rep.fit.data_key() is None
+
+
+@pytest.mark.parametrize(
+    ("read_out", "recorded"), [("No fit performed yet", False), ("χ²/ν = 1.1", True)]
+)
+def test_v5_read_out_placeholder_is_not_a_result(read_out: str, recorded: bool) -> None:
+    state = {
+        "schema_version": 5,
+        "datasets": [{"run_number": 1}],
+        "single_fit_state": {
+            "active_run_number": 1,
+            "composite_model": {"component_names": ["Exponential"], "operators": []},
+            "parameters": [],
+            "result_html": read_out,
+        },
+    }
+
+    (dataset,) = migrate_to_current(state)["datasets"]
+
+    fit = open_fit(dataset["representations"]["time_fb_asymmetry"])
+    assert (fit["result"] is not None) is recorded
