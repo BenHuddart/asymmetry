@@ -1746,7 +1746,9 @@ therefore travel with the data they annotate and reappear whenever the window
 shows that fit again, including across a project save/reload, and can no longer
 be orphaned when the fit is re-run. View *preferences* (log axes, plot mode,
 show-components) are not decorations: they are remembered per window, not per
-fit. Projects saved by earlier releases keep loading transparently.
+fit. Opening a project restores both without opening the window; open a study from
+**Analysis ▸ Global parameter fits**. Projects saved by earlier releases keep
+loading transparently.
 
 .. _group-bound-series-staleness:
 

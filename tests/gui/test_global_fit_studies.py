@@ -114,7 +114,7 @@ def _wait_idle(window: MainWindow, timeout_s: float = 10.0) -> None:
 # ── tests ────────────────────────────────────────────────────────────────────
 
 
-def test_two_studies_persist_and_most_recent_displayed(mainwindow: MainWindow) -> None:
+def test_two_studies_persist(mainwindow: MainWindow) -> None:
     g_a = _groups("A")
     g_b = _groups("D_2D")
     mainwindow._on_cross_group_fit_completed("A", g_a, _output("A", "field", g_a))
@@ -143,9 +143,120 @@ def test_two_studies_persist_and_most_recent_displayed(mainwindow: MainWindow) -
     # Both studies carry a readable name and their x-label.
     names = {s.name for s in restored._global_fit_studies.values()}
     assert any("A vs" in n for n in names)
-    # Most-recently-updated study displayed after load.
-    assert restored._global_parameter_fit_window is not None
-    assert restored._global_parameter_fit_window.batch_id() in {id_a, id_b}
+
+
+def _project_with_two_studies(window: MainWindow) -> dict:
+    for name in ("A", "D_2D"):
+        groups = _groups(name)
+        window._on_cross_group_fit_completed(name, groups, _output(name, "field", groups))
+    _wait_idle(window)
+    older, newer = window._global_fit_studies.values()
+    older.updated, newer.updated = "2026-01-02T00:00:00", "2026-01-01T00:00:00"
+    return window.collect_project_state()
+
+
+def test_opening_a_project_shows_only_the_main_window(mainwindow: MainWindow) -> None:
+    state = _project_with_two_studies(mainwindow)
+    restored = MainWindow()
+    restored.show()
+
+    restored.restore_project_state(state, "")
+    QApplication.processEvents()
+
+    assert restored._global_parameter_fit_window is None
+    assert restored._joint_fit_window is None
+    assert restored._global_parameter_fit_action.isEnabled()
+
+
+def test_every_study_opens_from_its_submenu_after_loading(mainwindow: MainWindow) -> None:
+    state = _project_with_two_studies(mainwindow)
+    for index, study_id in enumerate(mainwindow._global_fit_studies):
+        restored = MainWindow()
+        restored.restore_project_state(state, "")
+
+        restored._global_fit_studies_menu.actions()[index].trigger()
+
+        assert restored._global_parameter_fit_window.isVisible()
+        assert restored._global_parameter_fit_window.batch_id() == study_id
+        _wait_idle(restored)
+
+
+def test_show_window_opens_the_latest_study_after_loading(mainwindow: MainWindow) -> None:
+    state = _project_with_two_studies(mainwindow)
+    latest = next(iter(mainwindow._global_fit_studies))
+    restored = MainWindow()
+    restored.restore_project_state(state, "")
+
+    show_window = restored._global_fit_studies_menu.actions()[-1]
+    assert show_window.text() == "Show window"
+    show_window.trigger()
+
+    assert restored._global_parameter_fit_window.isVisible()
+    assert restored._global_parameter_fit_window.batch_id() == latest
+    _wait_idle(restored)
+
+
+def test_display_settings_survive_a_save_with_the_window_unopened(mainwindow: MainWindow) -> None:
+    groups = _groups("A")
+    mainwindow._on_cross_group_fit_completed("A", groups, _output("A", "field", groups))
+    mainwindow._global_parameter_fit_window._local_log_x_check.setChecked(True)
+    mainwindow._global_parameter_fit_window._fit_columns_combo.setCurrentText("3")
+    _wait_idle(mainwindow)
+    state = mainwindow.collect_project_state()
+
+    unopened = MainWindow()
+    unopened.restore_project_state(state, "")
+    resaved = unopened.collect_project_state()
+    assert (
+        resaved["global_parameter_fit_window_state"] == state["global_parameter_fit_window_state"]
+    )
+
+    reopened = MainWindow()
+    reopened.restore_project_state(resaved, "")
+    reopened._on_global_parameter_fit()
+    window = reopened._global_parameter_fit_window
+    assert window._local_log_x_check.isChecked()
+    assert window._fit_columns_combo.currentText() == "3"
+    _wait_idle(reopened)
+
+
+def test_display_settings_are_kept_with_no_studies_left(mainwindow: MainWindow) -> None:
+    state = _project_with_two_studies(mainwindow)
+    state["global_fit_studies"] = []
+    settings = state["global_parameter_fit_window_state"]
+    settings["local_log_x"] = True
+    restored = MainWindow()
+
+    restored.restore_project_state(state, "")
+
+    assert restored.collect_project_state()["global_parameter_fit_window_state"] == settings
+
+
+def test_submenu_marks_a_study_stale_before_the_window_is_opened(
+    mainwindow: MainWindow, monkeypatch
+) -> None:
+    state = _project_with_two_studies(mainwindow)
+    restored = MainWindow()
+    monkeypatch.setattr(restored, "_study_staleness", lambda study: (False, ""))
+    restored.restore_project_state(state, "")
+    monkeypatch.setattr(restored, "_study_staleness", lambda study: (True, "trend data changed"))
+
+    restored._refresh_global_fit_study_staleness()
+
+    studies = restored._global_fit_studies_menu.actions()[:2]
+    assert all(action.text().endswith(" (stale)") for action in studies)
+
+
+def test_another_project_does_not_inherit_the_window_settings(mainwindow: MainWindow) -> None:
+    empty = MainWindow().collect_project_state()
+    state = _project_with_two_studies(mainwindow)
+    window = MainWindow()
+    window.restore_project_state(state, "")
+
+    window.restore_project_state(empty, "")
+
+    assert window.collect_project_state()["global_parameter_fit_window_state"] is None
+    assert not window._global_parameter_fit_action.isEnabled()
 
 
 def test_rerun_same_fit_updates_study_in_place(mainwindow: MainWindow) -> None:
@@ -255,8 +366,7 @@ def test_legacy_project_migrates_to_one_study(mainwindow: MainWindow) -> None:
     assert study.parameter_name == "Lambda"
     assert study.x_key == "field"
     assert len(study.groups) == 2
-    # Window shows the migrated study.
-    assert restored._global_parameter_fit_window is not None
+    restored._on_global_parameter_fit()
     assert restored._global_parameter_fit_window.batch_id() == study.study_id
 
 

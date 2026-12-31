@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the **Fourier** or **MaxEnt** tab in front when a project saved in a frequency view is reopened. **Fit** or
+  **Parameters** covered it, even in a project with no fits.
 - Stop late bins with few or no counts from distorting grouped FFTs, **Auto Phase** and MaxEnt after a background or
   deadtime correction. **Auto Phase** could be shifted, or reject high-field runs such as those from HAL-9500. Saved
   results are marked historical.
@@ -63,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installed application and on PySide6 6.8.3 to 6.10.1.
 - Open the installed desktop application faster by keeping the plot font list between launches.
 - Open the first project sooner by loading SciPy, h5py and iminuit in the background after the window appears.
+- Open a project without also opening its Global Parameter Fit and joint-fit windows. Open them from the **Analysis**
+  menu; their results, display settings and annotations are kept.
 - Free a project's memory when its tab closes instead of at the next load in another tab.
 - Speed up the fast test tier by reserving 21 expensive regressions for standard, full and focused runs.
 

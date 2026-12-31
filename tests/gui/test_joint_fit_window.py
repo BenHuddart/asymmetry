@@ -643,7 +643,9 @@ def test_solo_rerun_of_a_member_detaches_it_and_marks_the_joint_fit_stale(mw, ap
 # ── D11: the record round-trips through a project file ──────────────────────
 
 
-def test_project_save_and_load_reopens_the_joint_fit(mw, app, tmp_path, monkeypatch) -> None:
+def test_project_save_and_load_keeps_the_joint_fit_in_its_submenu(
+    mw, app, tmp_path, monkeypatch
+) -> None:
     _load_project(mw)
     _record_two_series(mw)
     _run_joint_fit(mw, app)
@@ -670,13 +672,13 @@ def test_project_save_and_load_reopens_the_joint_fit(mw, app, tmp_path, monkeypa
     for batch_id in ("batch-a", "batch-b"):
         assert reopened._project_model.batch(batch_id).joint_fit_id == joint_id
 
-    # The submenu lists it, and the window reopens on the saved record with its
-    # members ticked and its shared table loaded.
-    assert [action.text() for action in reopened._joint_fits_menu.actions()] == [
-        "Joint: Ordered + Para"
-    ]
+    # Only the submenu lists it; picking it loads its members and shared table.
+    assert reopened._joint_fit_window is None
+    (action,) = reopened._joint_fits_menu.actions()
+    assert action.text() == "Joint: Ordered + Para"
+    action.trigger()
     window = reopened._joint_fit_window
-    assert window is not None
+    assert window.isVisible()
     assert window.open_joint_id() == joint_id
     assert [entry.batch_id for entry in window.checked_series()] == ["batch-a", "batch-b"]
     assert list(_shared_row_names(window)) == ["A_bg"]
