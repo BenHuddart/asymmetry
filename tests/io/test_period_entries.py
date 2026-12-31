@@ -57,6 +57,15 @@ def test_entries_hold_their_own_period_and_name_their_parent():
     assert PeriodSelection.of(parent.run) is None
 
 
+def test_custom_column_values_stay_on_the_parent():
+    parent = two_period_run(42)
+    parent.metadata["custom_fields"] = {"angle": "30"}
+    entry = period_entry(parent, 1)
+    assert "custom_fields" not in entry.metadata
+    assert "custom_fields" not in entry.run.metadata
+    assert parent.metadata["custom_fields"] == {"angle": "30"}
+
+
 def test_editing_an_entry_leaves_the_parent_alone():
     parent = two_period_run(42)
     entry = period_entry(parent, 2, run_number=90001)

@@ -457,7 +457,8 @@ it is first shown. It can then be fitted, grouped and exported like any other
 row. Changing **RG Mode** changes only the run's own row, and editing the
 grouping from a period row leaves the profile's **RG Mode** as it was. On a trend
 or integral scan plotted against run number, both periods sit at the run's own
-number.
+number. A value typed on the run in a :doc:`custom column <logbook>` also applies
+to both period rows, unless a period row has its own.
 
 Removing the run removes its period rows. Loading its file again cuts them
 from the new counts and keeps them in their groups. Combining the run with others sets its period rows aside

@@ -8981,6 +8981,10 @@ class MainWindow(QMainWindow):
         )
         # Scientific parameters are shared within a run; group nuisances are not trendable.
         collapse_groups = series.member_kind == "groups"
+        # Trend members are numbered by position, so they match no browser row.
+        live_custom_values = (
+            {} if series.member_kind == "trend" else self._data_browser.custom_values_by_run()
+        )
         seen_source_runs: set[int] = set()
         for member_key in series.member_run_numbers:
             summary = series.results_by_run.get(member_key)
@@ -9063,16 +9067,10 @@ class MainWindow(QMainWindow):
             field = _coord("field")
             temperature = _coord("temperature")
 
-            # Custom data-browser column values for this member, read live from the
-            # backing dataset's metadata so an edited custom value re-plots at the
-            # right abscissa. Stored as raw text; the trend panel coerces to a
-            # numeric x and drops empty/non-numeric runs (with a note).
-            raw_custom = meta.get("custom_fields") if isinstance(meta, dict) else None
-            custom_values = (
-                {str(k): str(v) for k, v in raw_custom.items()}
-                if isinstance(raw_custom, dict)
-                else {}
-            )
+            # Raw text from the live browser row, which includes a run's values on its
+            # period rows; the trend panel coerces to a numeric x and drops
+            # empty/non-numeric runs (with a note).
+            custom_values = live_custom_values.get(row_run_number, {})
 
             values = dict(summary.get("parameters", {}))
             errors = recorded_fit_uncertainties(summary.get("uncertainties"), values)
