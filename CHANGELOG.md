@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Keep the **Fourier** or **MaxEnt** tab in front when a project saved in a frequency view is reopened. **Fit** or
+  **Parameters** covered it, even in a project with no fits.
 - Stop late bins with few or no counts from distorting grouped FFTs, **Auto Phase** and MaxEnt after a background or
   deadtime correction. **Auto Phase** could be shifted, or reject high-field runs such as those from HAL-9500. Saved
   results are marked historical.

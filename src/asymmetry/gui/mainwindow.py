@@ -8606,8 +8606,7 @@ class MainWindow(QMainWindow):
         if getattr(self._plot_panel, "_rrf_controls", None) is not None:
             self._plot_panel._rrf_controls.set_active_view_token(view)
         self._sync_spectrum_panel_for_view(view)
-        if hasattr(self._maxent_panel, "set_show_reconstruction"):
-            self._maxent_panel.set_show_reconstruction(view == "reconstruction")
+        self._maxent_panel.set_show_reconstruction(view == "reconstruction")
         if view == "reconstruction":
             self._render_maxent_reconstruction_plot()
         elif view == "integral_scan":
@@ -8645,8 +8644,8 @@ class MainWindow(QMainWindow):
         # active_domain_changed), so re-evaluate the MaxEnt button here too or it
         # stays stale-disabled when the dataset actually supports MaxEnt.
         self._refresh_maxent_domain_enabled()
-        # Refresh the trend panel for the newly-active representation.
-        self._refresh_trend_panel()
+        # Opening a project chooses its own front tab once its results are restored.
+        self._refresh_trend_panel(surface=not self._restoring_project)
 
     def _sync_workspace_view(self) -> None:
         """Derive view controls, inspector and status from the current workspace."""

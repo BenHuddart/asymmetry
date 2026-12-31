@@ -2803,38 +2803,6 @@ class TestMainWindowProjectState:
         assert "  run42.nxs" in prompts[0]
         assert "C:\\" not in prompts[0]
 
-    def test_restore_project_state_opens_fit_and_params_docks_when_results_exist(
-        self, monkeypatch: pytest.MonkeyPatch, qapp: QApplication, tmp_path
-    ) -> None:
-        monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
-        monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
-        monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
-        monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
-        monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
-
-        window = mw_module.MainWindow()
-        # The inspector deck is visible by default; close both docks so the
-        # restore path's re-show is observable.
-        window._dock_fit.close()
-        window._dock_fit_parameters.close()
-        assert window._dock_fit.isHidden()
-        assert window._dock_fit_parameters.isHidden()
-
-        state = _minimal_state()
-        state["single_fit_state"]["result_html"] = "<b>Saved fit result</b>"
-        state["fit_parameters_state"] = {
-            "rows": [
-                {"run_number": 1, "field": 100.0, "temperature": 5.0, "values": {}, "errors": {}}
-            ]
-        }
-
-        project_path = str(tmp_path / "test.asymp")
-        window.restore_project_state(state, project_path)
-
-        assert not window._dock_fit.isHidden()
-        assert not window._dock_fit_parameters.isHidden()
-
 
 class TestNonFiniteJsonSafety:
     """Non-finite floats (NaN / ±Infinity) must round-trip through the project

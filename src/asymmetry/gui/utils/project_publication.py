@@ -9,6 +9,8 @@ from asymmetry.core.fitting.knight_analysis import (
 )
 from asymmetry.core.project.restore import combination_operation
 from asymmetry.core.project.view_migration import VIEW_MODE_COUNT
+from asymmetry.core.representation.base import RepresentationType
+from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 
@@ -171,6 +173,8 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     window._plot_workspace.restore_state(plot_state.get("workspace_state"))
     view = window._plot_workspace.active_view()
     window._sync_saved_view_toolbar(view)
+    # This rebinds the fit forms, so it precedes the restore of their saved contents.
+    window._apply_inspector_for_domain(view)
     if view == "fb_asymmetry" and window._activate_saved_fb_view():
         window._render_current_selection_plot()
     yield "Restoring frequency results…"
@@ -218,11 +222,6 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     frequency_fit_state = fit_states.get("frequency")
     if not isinstance(frequency_fit_state, dict):
         frequency_fit_state = state.get("frequency_fit_state")
-
-    # Time-domain single/global blobs drive the "open fit dock on load"
-    # heuristic below (``_has_saved_fit_results``).
-    single_fit_state = time_fit_state.get("single_fit_state")
-    global_fit_state = time_fit_state.get("global_fit_state")
 
     window._fit_panel.restore_domain_state("time", time_fit_state)
 
@@ -325,13 +324,17 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
 
     yield "Restoring saved panels…"
 
-    # Open fit-related docks automatically when project contains saved
-    # results/state for those panes.
-    if _has_saved_fit_results(single_fit_state, global_fit_state):
-        window._show_panel("fit")
-
-    if _has_saved_fit_parameters_results(fit_parameters_state):
-        window._show_panel("fit_parameters")
+    # The Fit and Parameters tabs show fits and trends only in these views.
+    if window._plot_workspace.active_view() in {"fb_asymmetry", "groups", "raw_counts"}:
+        rep_type = window._active_representation_type()
+        if _has_recorded_fit(window._project_model, rep_type):
+            window._show_panel("fit")
+        if any(
+            window._build_series_rows(series)
+            for series in window._project_model.batches.values()
+            if series.rep_type == rep_type
+        ):
+            window._show_panel("fit_parameters")
 
     yield "Restoring Integral scan…"
 
@@ -348,27 +351,16 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     window.statusBar().showMessage(f"Opened project — {n_loaded} run(s) loaded")
 
 
-def _has_saved_fit_results(single_fit_state: dict | None, global_fit_state: dict | None) -> bool:
-    """Return True when project state contains persisted fit result text."""
-    default_single = "No fit performed yet"
-    single_html = ""
-    if isinstance(single_fit_state, dict):
-        single_html = str(single_fit_state.get("result_html", "")).strip()
-    if single_html and single_html != default_single:
-        return True
-
-    global_html = ""
-    if isinstance(global_fit_state, dict):
-        global_html = str(global_fit_state.get("result_html", "")).strip()
-    if global_html and "No fit performed yet" not in global_html:
-        return True
-
-    return False
-
-
-def _has_saved_fit_parameters_results(fit_parameters_state: dict | None) -> bool:
-    """Return True when project state contains persisted fitted-parameter rows."""
-    if not isinstance(fit_parameters_state, dict):
-        return False
-    rows = fit_parameters_state.get("rows", [])
-    return isinstance(rows, list) and len(rows) > 0
+def _has_recorded_fit(model: ProjectModel, rep_type: RepresentationType) -> bool:
+    """Return True when a single fit or fitted series is recorded on *rep_type*."""
+    return any(
+        slot.result is not None
+        for container in model.datasets.values()
+        if (representation := container.get(rep_type)) is not None
+        for _projection, slot in representation.iter_fit_slots()
+    ) or any(
+        series.rep_type == rep_type
+        and series.canonical_model is not None
+        and bool(series.results_by_run)
+        for series in model.batches.values()
+    )
