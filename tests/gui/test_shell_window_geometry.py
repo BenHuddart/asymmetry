@@ -192,6 +192,9 @@ def test_inspector_takes_its_default_width_from_the_maximised_size(
     # resize() also ends the maximised state.
     with monkeypatch.context() as maximised:
         maximised.setattr(shell, "isMaximized", lambda: True)
+        # Showing the window can first widen it to a larger minimum.
+        shell.setMinimumWidth(shell.width() + 3)
+        QTest.qWait(40)
         shell.resize(_WORK_AREA.size())
     QTest.qWait(40)
     assert page.width() == _WORK_AREA.width()
