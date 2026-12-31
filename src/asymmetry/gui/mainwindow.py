@@ -3351,11 +3351,10 @@ class MainWindow(QMainWindow):
                     failed += 1
                     continue
 
-                replaced, cut_periods = [], []
+                update = None
                 if path in overwrite_paths:
-                    loaded_datasets = self._data_browser.get_all_datasets()
-                    replaced = run_numbers_from_source(loaded_datasets, path)
-                    cut_periods = self._data_browser.begin_file_update(replaced)
+                    replaced = run_numbers_from_source(self._data_browser.get_all_datasets(), path)
+                    update = self._data_browser.begin_file_update(replaced)
                     self._log_panel.log(
                         f"Updated file {path} (replaced {len(replaced)} existing dataset(s))."
                     )
@@ -3408,12 +3407,12 @@ class MainWindow(QMainWindow):
                             loaded_run_numbers.add(int(dataset.run_number))
                 else:
                     self._log_panel.log(f"Loaded {path}", tag="load")
-                    if replaced:
-                        self._data_browser.finish_file_update(replaced, cut_periods)
+                    if update is not None:
+                        self._data_browser.finish_file_update(update)
                     continue
 
-                if replaced:
-                    self._data_browser.finish_file_update(replaced, cut_periods)
+                if update is not None:
+                    self._data_browser.finish_file_update(update)
                 break
 
         # Contiguous browser selections follow run order unless the user chose a sort.

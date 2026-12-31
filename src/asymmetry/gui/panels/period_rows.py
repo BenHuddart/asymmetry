@@ -23,6 +23,7 @@ from asymmetry.core.io.periods import (
     held_period_count,
     reference_mapping_requires_replay,
 )
+from asymmetry.gui.utils.run_sources import dataset_source_file, normalise_source_path
 
 
 class PeriodRequest(NamedTuple):
@@ -44,6 +45,16 @@ class CutPeriod(NamedTuple):
     period: int
     run_number: int
     shown: bool
+    custom_values: dict[str, str]
+
+
+class FileUpdate(NamedTuple):
+    """What the runs of one file hold that reading the file again cannot supply."""
+
+    run_numbers: list[int]
+    periods: list[CutPeriod]
+    #: Custom-column values by run number; a period row's own stay in *periods*.
+    custom_values: dict[int, dict[str, str]]
 
 
 #: Reduces requested periods with their runs' settings; ``None`` when cancelled.
@@ -53,6 +64,15 @@ PeriodEntryBuilder = Callable[[list[PeriodRequest]], list[MuonDataset] | None]
 def cut_periods(requests: list[PeriodRequest]) -> list[MuonDataset]:
     """Cut periods without applying grouping corrections, for a standalone browser."""
     return [period_entry(*request) for request in requests]
+
+
+def _held_values(dataset: MuonDataset) -> dict[str, str]:
+    """A copy of the custom-column values that *dataset* holds itself, by column id."""
+    return dict(dataset.metadata.get(CUSTOM_FIELDS_METADATA_KEY, {}))
+
+
+def _source_path(dataset: MuonDataset) -> str:
+    return normalise_source_path(dataset_source_file(dataset))
 
 
 class PeriodRows:
@@ -99,7 +119,7 @@ class PeriodRows:
             runs = [run for run in combined if run.run_number == source]
         values: dict[str, str] = {}
         for holder in (*runs, dataset):
-            values |= holder.metadata.get(CUSTOM_FIELDS_METADATA_KEY, {})
+            values |= _held_values(holder)
         return {str(key): str(value) for key, value in values.items()}
 
     def keep_values_of(self, run_number: int) -> None:
@@ -137,16 +157,50 @@ class PeriodRows:
             return []
         return [number for _, number in sorted(entries.get(run_number, {}).items())]
 
-    def cut_from_file(self, run_numbers: Iterable[int]) -> list[CutPeriod]:
-        """The period rows among one file's *run_numbers*; mapped sets are not in the file."""
-        return [
-            CutPeriod(source, selection.period_number, number, shown)
+    def before_file_update(self, run_numbers: list[int]) -> FileUpdate:
+        """Record what one file's *run_numbers* hold; mapped sets are not in the file."""
+        periods = [
+            CutPeriod(source, selection.period_number, number, shown, _held_values(dataset))
             for number in run_numbers
-            if (selection := PeriodSelection.of(self._datasets[number].run)) is not None
+            for dataset in (self._datasets[number],)
+            if (selection := PeriodSelection.of(dataset.run)) is not None
             and selection.mapping is None
             for source in (selection.source_run_number,)
             for shown in (source in self.expanded or source not in self._datasets,)
         ]
+        # A run can be loaded only as part of a combination, with its period rows set aside.
+        sources = {_source_path(self._datasets[number]) for number in run_numbers}
+        custom_values = {
+            run.run_number: _held_values(run)
+            for run in chain.from_iterable(self._combined_sources.values())
+            if run.run_number not in self._datasets and _source_path(run) in sources
+        } | {
+            number: _held_values(self._datasets[number])
+            for number in run_numbers
+            if recorded_run_number(self._datasets[number].run) is None
+        }
+        return FileUpdate(run_numbers, periods, custom_values)
+
+    def cut_again(self, update: FileUpdate) -> list[PeriodRequest]:
+        """Requests for an updated file's period rows, under the numbers their fits use."""
+        rows = [row for row in update.periods if self.expandable(row.source_run_number)]
+        self.expanded.update(row.source_run_number for row in rows if row.shown)
+        return [
+            PeriodRequest(self._datasets[row.source_run_number], row.period, row.run_number)
+            for row in rows
+        ]
+
+    def restore_custom_values(self, update: FileUpdate) -> None:
+        """Give the runs and period rows read again the values they held themselves."""
+        # A number can pass between a period row and an acquired run when the file changes.
+        held = [(number, None, values) for number, values in update.custom_values.items()]
+        held += [
+            (row.run_number, row.source_run_number, row.custom_values) for row in update.periods
+        ]
+        for run_number, source, values in held:
+            dataset = self._datasets.get(run_number)
+            if dataset is not None and recorded_run_number(dataset.run) == source:
+                dataset.metadata[CUSTOM_FIELDS_METADATA_KEY] = values
 
     def missing(
         self, run_numbers: Iterable[int], claim_number: Callable[[int], int]

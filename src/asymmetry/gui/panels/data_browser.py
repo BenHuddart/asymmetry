@@ -83,7 +83,7 @@ from asymmetry.core.transform.corrections import correction_warnings
 from asymmetry.core.transform.grouping import good_event_count, good_frames
 from asymmetry.core.utils.constants import CELSIUS_ZERO_K
 from asymmetry.gui.panels.period_rows import (
-    CutPeriod,
+    FileUpdate,
     PeriodEntryBuilder,
     PeriodRequest,
     PeriodRows,
@@ -3035,24 +3035,18 @@ class DataBrowserPanel(QWidget):
             self._notify_extra_columns_changed()
         return True
 
-    def begin_file_update(self, run_numbers: list[int]) -> list[CutPeriod]:
-        """Take out one file's rows, keeping their groups; return the period rows to cut again."""
-        rows = self._period_rows.cut_from_file(run_numbers)
+    def begin_file_update(self, run_numbers: list[int]) -> FileUpdate:
+        """Take out one file's rows, keeping their groups; return what they held."""
+        update = self._period_rows.before_file_update(run_numbers)
         for run_number in run_numbers:
             self._take_out_dataset(run_number)
-        return rows
+        return update
 
-    def finish_file_update(self, run_numbers: list[int], rows: list[CutPeriod]) -> None:
-        """Cut *rows* again under the numbers their fits use; runs that are gone leave their groups."""
-        rows = [row for row in rows if self._period_rows.expandable(row.source_run_number)]
-        self._period_rows.expanded.update(row.source_run_number for row in rows if row.shown)
-        self._add_periods(
-            [
-                PeriodRequest(self._datasets[row.source_run_number], row.period, row.run_number)
-                for row in rows
-            ]
-        )
-        for run_number in run_numbers:
+    def finish_file_update(self, update: FileUpdate) -> None:
+        """Restore the period rows and custom values; runs that are gone leave their groups."""
+        self._add_periods(self._period_rows.cut_again(update))
+        self._period_rows.restore_custom_values(update)
+        for run_number in update.run_numbers:
             if run_number not in self._datasets:
                 self._leave_groups(run_number)
         self._rebuild_table()
