@@ -211,12 +211,16 @@ rate is again
    \;=\; \frac{A^2}{4}\,J(\omega_e),
    \quad \omega_e = \gamma_e B_{LF}.
 
-In one dimension, the exact infinite-time cosine transform of
-:math:`[J_0(2 D_{\mathrm{hop}} t)]^2` has compact support on the two-particle
-bandwidth and vanishes identically above the band-edge cutoff
-:math:`\omega_e = 4 D_{\mathrm{hop}}` (:math:`J_{1D}(\omega_e) = 0` for
-:math:`\omega_e > 4 D_{\mathrm{hop}}`). At low frequency it has the
-logarithmic asymptotic form
+In one dimension the transform is a complete elliptic integral of the first
+kind :math:`K(m)`, with parameter :math:`m`:
+
+.. math::
+
+   J_{1D}(\omega) \;=\; \frac{1}{\pi D_{\mathrm{hop}}}\,
+      K\!\left[1 - \left(\frac{\omega}{4 D_{\mathrm{hop}}}\right)^{2}\right],
+   \quad 0 < \omega < 4 D_{\mathrm{hop}}.
+
+At low frequency it has the logarithmic asymptotic form
 
 .. math::
 
@@ -224,18 +228,37 @@ logarithmic asymptotic form
                          \,\ln\!\left(\frac{16 D_{\mathrm{hop}}}{\omega}\right),
 
 so that :math:`\lambda` plotted against :math:`\log B_{LF}` is expected to
-be close to linear over the low-frequency window. Curvature relative
+be close to linear over the low-frequency window. The logarithm alone is 1.0%
+below the exact value at :math:`\omega = D_{\mathrm{hop}}` and 3.6% below at
+:math:`\omega = 2 D_{\mathrm{hop}}`. Curvature relative
 to that prediction is usually the cleanest indicator that motion is not
-strictly one-dimensional or not strictly ballistic. Numerically,
-``BallisticLF_1D`` switches directly from this asymptotic expression for
-:math:`\omega_e / D_{\mathrm{hop}} \le 2.0` to bounded finite-interval
-cosine-weighted ``scipy.integrate.quad`` integration in
-:math:`u = 2 D_{\mathrm{hop}} t` for :math:`\omega_e / D_{\mathrm{hop}} > 2.0`
-(clamping negative quadrature results to zero). This hard branch switch
-introduces a 3.6% step discontinuity at :math:`\omega_e / D_{\mathrm{hop}} = 2.0`,
-and because the high-frequency branch evaluates a finite-:math:`u` integral
-without enforcing an explicit cutoff at :math:`4 D_{\mathrm{hop}}`, residual
-finite-window quadrature leakage remains above the theoretical band edge.
+strictly one-dimensional or not strictly ballistic.
+
+In two and three dimensions the spectrum follows from the one-dimensional one by
+convolution, because :math:`S_{nD}` is a product of one-dimensional factors:
+
+.. math::
+
+   J_{nD}(\omega) \;=\; \frac{1}{2\pi}\int_{-\infty}^{\infty}
+      J_{(n-1)D}(\omega')\,J_{1D}(\omega - \omega')\,d\omega'.
+
+The spectrum has a sharp upper limit, the band edge at
+:math:`\omega_e = 4 n D_{\mathrm{hop}}`, and the rate is exactly zero at higher
+fields. In 1D it falls to zero in a step from
+:math:`J = 1/(2 D_{\mathrm{hop}})`; in 2D and 3D it reaches zero continuously. A
+measured rate above the band edge therefore needs another term, such as
+``Lambda_bg``. In a 1D fit, :math:`\chi^2` jumps whenever a change in
+:math:`D_{\mathrm{hop}}` moves the band edge past a measured field, so check the
+fit from more than one starting value if the edge lies within the data.
+
+Asymmetry evaluates the 1D formula directly. For 2D and 3D it tabulates
+:math:`D_{\mathrm{hop}} J`, which depends only on
+:math:`\omega_e / D_{\mathrm{hop}}`, once per session and interpolates it. For
+:math:`\omega_e / D_{\mathrm{hop}}` from :math:`10^{-6}` to 13, and at zero field in
+2D and 3D, tests compare :math:`D_{\mathrm{hop}} J` with an independent evaluation of the time integral
+that does not truncate it, and require agreement within :math:`2\times10^{-8}`
+in every dimension. The rate is never negative and never rises with field. At
+zero field the 1D rate is infinite.
 
 Parameters
 ~~~~~~~~~~
@@ -291,7 +314,7 @@ evaluation is
    lam_diff = diff.function(b_lf, A=0.8, D_2D=2.0, D_perp=0.0)
 
    ball = PARAMETER_MODEL_COMPONENTS["BallisticLF_1D"]
-   lam_ball = ball.function(b_lf, A=0.8, D_hop=3.0)
+   lam_ball = ball.function(b_lf, A=80.0, D_hop=2.0e4)  # band edge at 4543 G
 
 In a composite parameter model, combine the transport term with the
 field-independent background and (if needed) the level-crossing-resonance
@@ -338,8 +361,8 @@ should be read with the following caveats in mind:
   crystallography.
 - **The 1D ballistic log-form is a low-frequency approximation.** The
   :math:`\lambda \propto \ln B_{LF}` linearity holds only over the field window
-  where :math:`\omega \ll 16 D_{\mathrm{hop}}`; outside it the full spectral
-  density must be used.
+  where :math:`\omega \ll 16 D_{\mathrm{hop}}`; ``BallisticLF_1D`` uses the full
+  spectral density at every field.
 
 .. rubric:: References
 
