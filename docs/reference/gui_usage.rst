@@ -1670,6 +1670,12 @@ grouped and raw-count fitting workflows.
 Global parameter fit window
 ---------------------------
 
+Running a global parameter fit opens this window. Opening a project does not: its
+fits are listed under **Analysis ▸ Global parameter fits**, where picking one
+shows it and **Show window** brings back the window, on the most recently updated
+fit if it has not been opened yet. The window's display settings are saved in the
+project.
+
 .. image:: /_generated/screenshots/global_fit_lfkt.png
    :alt: Batch Results card showing all four LF fits converged with warnings,
       beside the notice that a new series was saved
@@ -1719,9 +1725,9 @@ Joint fits
 already-recorded series — potentially carrying different models — by holding
 named parameters equal across them. **Analysis ▸ Joint fits** is a submenu
 listing every recorded joint fit (a stale one suffixed " (stale)"); picking
-one reopens it in the same window. See :doc:`joint_fit` for the full
-walk-through — setting up the shared table, reading the results, staleness,
-and deleting.
+one reopens it in the same window. Opening a project lists its joint fits there
+without opening the window. See :doc:`joint_fit` for the full walk-through —
+setting up the shared table, reading the results, staleness, and deleting.
 
 Fit Parameters panel
 --------------------

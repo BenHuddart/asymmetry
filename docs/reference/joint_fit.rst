@@ -211,6 +211,9 @@ anatomy of the chip-rail section and the hint.
 Staleness and detaching
 -------------------------
 
+Joint fits saved in a project are listed under **Analysis ▸ Joint fits** when it
+is opened; pick one to open its window.
+
 A joint fit's staleness is never stored — it is computed from the live
 project every time you open the window, and shown as a banner across the
 top ("This joint fit is out of date: *<reason>*.") with a **Refit** button

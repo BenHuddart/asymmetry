@@ -181,8 +181,8 @@ def test_decorations_round_trip_attached_to_batch(
     restored = _new_window()
     restored.restore_project_state(loaded, str(project_path))
 
+    restored._on_global_parameter_fit()
     window = restored._global_parameter_fit_window
-    assert window is not None
     assert "b" in window._local_model_fits
     fit = window._local_model_fits["b"]
     assert fit.parameter_name == "b"
@@ -257,8 +257,8 @@ def test_legacy_window_state_migrates_to_series_extra(mainwindow: MainWindow, tm
     restored.restore_project_state(loaded, str(legacy_path))
 
     # Decorations are visible after loading the legacy project.
+    restored._on_global_parameter_fit()
     window = restored._global_parameter_fit_window
-    assert window is not None
     assert "b" in window._local_model_fits
     assert any(a.get("text") == "note" for a in window._plot_annotations)
 
@@ -266,6 +266,61 @@ def test_legacy_window_state_migrates_to_series_extra(mainwindow: MainWindow, tm
     resaved = restored.collect_project_state()
     assert _GLOBAL_FIT_DECORATIONS_EXTRA_KEY in _modelfit_batch(resaved)["extra"]
     assert "local_model_fits" not in resaved["global_parameter_fit_window_state"]
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["on_series", "legacy_inline"])
+def test_decorations_survive_a_save_with_the_window_unopened(
+    mainwindow: MainWindow, inline: bool
+) -> None:
+    from asymmetry.gui.mainwindow import _GLOBAL_FIT_DECORATIONS_EXTRA_KEY
+
+    _drive_cross_group_fit(mainwindow)
+    _add_decorations(mainwindow)
+    state = copy.deepcopy(mainwindow.collect_project_state())
+    if inline:
+        extra = _modelfit_batch(state)["extra"]
+        state["global_parameter_fit_window_state"].update(
+            extra.pop(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY)
+        )
+
+    unopened = _new_window()
+    unopened.restore_project_state(state, "")
+    resaved = unopened.collect_project_state()
+    assert "local_model_fits" not in resaved["global_parameter_fit_window_state"]
+
+    reopened = _new_window()
+    reopened.restore_project_state(resaved, "")
+    reopened._on_global_parameter_fit()
+    window = reopened._global_parameter_fit_window
+    assert "b" in window._local_model_fits
+    assert any(a.get("text") == "note" for a in window._plot_annotations)
+
+
+def test_inline_decorations_without_a_series_stay_with_their_fit(mainwindow: MainWindow) -> None:
+    """An older fit that recorded no series still shows its annotations, and only it does."""
+    from asymmetry.gui.mainwindow import _GLOBAL_FIT_DECORATIONS_EXTRA_KEY
+
+    _drive_cross_group_fit(mainwindow)
+    _add_decorations(mainwindow)
+    state = copy.deepcopy(mainwindow.collect_project_state())
+    batch = _modelfit_batch(state)
+    state["global_parameter_fit_window_state"].update(
+        batch["extra"].pop(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY)
+    )
+    state["batches"].remove(batch)
+    restored = _new_window()
+    restored.restore_project_state(state, "")
+    (study_id,) = restored._global_fit_studies
+
+    output = SimpleNamespace(
+        fit_result=_result(), model=ParameterCompositeModel(["Linear"], []), x_key="field"
+    )
+    restored._on_cross_group_fit_completed("sigma", _groups(), output)
+    window = restored._global_parameter_fit_window
+    assert not window._local_model_fits
+
+    restored._display_global_fit_study(study_id)
+    assert "b" in window._local_model_fits
 
 
 def test_rerun_fit_preserves_decorations(mainwindow: MainWindow) -> None:

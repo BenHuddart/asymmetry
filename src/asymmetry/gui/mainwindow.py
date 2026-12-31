@@ -389,6 +389,7 @@ from asymmetry.gui.widgets.toolbar_cluster import toolbar_cluster
 from asymmetry.gui.windows.gle_preview import close_gle_previews
 from asymmetry.gui.windows.global_fit_compare_dialog import GlobalFitCompareDialog
 from asymmetry.gui.windows.global_parameter_fit_window import (
+    _DECORATION_STATE_KEYS,
     GlobalParameterFitWindow,
     StudySidebarEntry,
 )
@@ -824,7 +825,11 @@ class MainWindow(QMainWindow):
         # later panel syncs preserve the user's live checkbox edits. (MaxEnt
         # stores its panel state before each re-sync, so it needs no such guard.)
         self._fourier_included_seeded: set[int] = set()
+        #: Global Parameter Fit window (lazy), a loaded project's view settings until it
+        #: is opened, and an older project's decorations whose fit recorded no series.
         self._global_parameter_fit_window: GlobalParameterFitWindow | None = None
+        self._global_fit_window_state: dict | None = None
+        self._unattached_fit_decorations: dict[str, dict] = {}
         #: The single joint-fit window (lazy, D11), and the counter that mints
         #: ``joint-N`` record ids — reseeded past a loaded project's ids exactly
         #: as ``_next_batch_index`` is, so a joint fit recorded this session can
@@ -8333,15 +8338,20 @@ class MainWindow(QMainWindow):
         self.compact_mode = False
 
     def _on_global_parameter_fit(self) -> None:
-        """Show the Global Parameter Fit window if cross-group results exist."""
-        if (
-            self._global_parameter_fit_window is None
-            or not self._global_parameter_fit_window.has_result()
-        ):
-            return
-        self._global_parameter_fit_window.show()
-        self._global_parameter_fit_window.raise_()
-        self._global_parameter_fit_window.activateWindow()
+        """Show the Global Parameter Fit window, on the latest study when first opened."""
+        window = self._global_parameter_fit_window
+        if window is not None and window.has_result():
+            window.show()
+            window.raise_()
+            window.activateWindow()
+        elif self._global_fit_studies:
+            self._display_global_fit_study(self._latest_global_fit_study().study_id)
+
+    def _latest_global_fit_study(self) -> GlobalFitStudy:
+        """The most recently updated study; the registry must not be empty."""
+        return max(
+            self._global_fit_studies.values(), key=lambda s: (s.updated or "", s.created or "")
+        )
 
     def _on_new_global_parameter_fit(self) -> None:
         """Open the explicit global-fit setup dialog with nothing preselected.
@@ -11787,7 +11797,8 @@ class MainWindow(QMainWindow):
         study = self._global_fit_studies.get(study_id)
         if study is None or study.result is None or study.model is None:
             return
-        if self._global_parameter_fit_window is None:
+        first_open = self._global_parameter_fit_window is None
+        if first_open:
             self._global_parameter_fit_window = GlobalParameterFitWindow(self)
             self._connect_global_fit_window()
         window = self._global_parameter_fit_window
@@ -11800,6 +11811,8 @@ class MainWindow(QMainWindow):
 
         stale, stale_reason = self._study_staleness(study)
         window.set_study(study, stale=stale, stale_reason=stale_reason)
+        if first_open and self._global_fit_window_state is not None:
+            window.restore_state(self._global_fit_window_state)
         # Then load any decorations previously stamped on the incoming fit's
         # series; a re-run of the same fit keeps the window's live decorations
         # (set_study leaves them untouched when the batch matches).
@@ -12285,11 +12298,7 @@ class MainWindow(QMainWindow):
             self._refresh_global_fit_sidebar()
             return
         if self._global_fit_studies:
-            latest = max(
-                self._global_fit_studies.values(),
-                key=lambda s: (s.updated or "", s.created or ""),
-            )
-            self._display_global_fit_study(latest.study_id)
+            self._display_global_fit_study(self._latest_global_fit_study().study_id)
         else:
             window = self._global_parameter_fit_window
             if window is not None and hasattr(window, "clear_display"):
@@ -12784,28 +12793,10 @@ class MainWindow(QMainWindow):
         window.refresh_series()
         window.set_stale(bool(reason), reason)
 
-    def _restore_joint_fits(self, state: dict) -> None:
-        """Re-arm the joint-fit surfaces after the project model is restored.
-
-        The records themselves ride in ``ProjectModel.from_project_state``; what
-        is left is the id counter, the submenu, and reopening the window on the
-        joint fit that was on show when the project was saved.
-        """
-        self._reseed_joint_index()
-        self._rebuild_joint_fits_menu()
-        window_state = state.get("joint_fit_window_state")
-        if not isinstance(window_state, dict):
-            return
-        window = self._ensure_joint_fit_window()
-        window.restore_state(window_state)
-        joint_id = window.open_joint_id()
-        if joint_id and joint_id in self._project_model.joint_fits:
-            self._display_joint_fit(joint_id)
-
     def _restore_global_fit_studies(
         self, state: dict, fit_parameters_state: object, studies: dict[str, GlobalFitStudy]
     ) -> None:
-        """Adopt prepared studies, lift a supported legacy panel record, and show the latest."""
+        """Adopt prepared studies and any legacy panel record, leaving the window unopened."""
         self._global_fit_studies = studies
         self._study_staleness_cache = {}
 
@@ -12859,29 +12850,24 @@ class MainWindow(QMainWindow):
             self._rebuild_global_fit_studies_menu()
             return
 
-        # Display the most-recently-updated study (reopens the window).
-        latest = max(
-            self._global_fit_studies.values(),
-            key=lambda s: (s.updated or "", s.created or ""),
-        )
-        global_parameter_fit_window_state = state.get("global_parameter_fit_window_state")
-        if self._global_parameter_fit_window is None:
-            self._global_parameter_fit_window = GlobalParameterFitWindow(self)
-            self._connect_global_fit_window()
-        stale, stale_reason = self._study_staleness(latest)
-        self._global_parameter_fit_window.set_study(latest, stale=stale, stale_reason=stale_reason)
-        # View preferences (and, for legacy projects, inline decorations) come
-        # from the window-state key; series-attached decorations applied
-        # afterwards win when present.
-        if isinstance(global_parameter_fit_window_state, dict):
-            self._global_parameter_fit_window.restore_state(global_parameter_fit_window_state)
-        self._restore_global_fit_decorations(latest.study_id)
-        self._global_parameter_fit_window.show()
-        self._global_parameter_fit_window.raise_()
-        self._global_parameter_fit_window.activateWindow()
+        window_state = state.get("global_parameter_fit_window_state")
+        if isinstance(window_state, dict):
+            self._global_fit_window_state = {
+                key: value
+                for key, value in window_state.items()
+                if key not in _DECORATION_STATE_KEYS
+            }
+            # Projects with inline decorations predate the registry, so hold one study.
+            inline = {k: window_state[k] for k in _DECORATION_STATE_KEYS if k in window_state}
+            if inline:
+                study_id = self._latest_global_fit_study().study_id
+                series = self._project_model.batch(study_id)
+                if series is None:
+                    self._unattached_fit_decorations[study_id] = inline
+                else:
+                    series.extra.setdefault(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY, inline)
         self._update_global_parameter_fit_menu_style(True)
         self._rebuild_global_fit_studies_menu()
-        self._refresh_global_fit_sidebar()
 
     def _record_model_fit_results_series(
         self, parameter_name: str, groups: object, output: object
@@ -14340,12 +14326,7 @@ class MainWindow(QMainWindow):
             "global_parameter_fit_window_state": (
                 self._global_parameter_fit_window.get_view_state()
                 if self._global_parameter_fit_window is not None
-                else None
-            ),
-            # Only which joint fit is on show: the record itself (members,
-            # shared table, last result) rides in ``ProjectModel.joint_fits``.
-            "joint_fit_window_state": (
-                self._joint_fit_window.get_state() if self._joint_fit_window is not None else None
+                else self._global_fit_window_state
             ),
             "fourier_state": {
                 **self._fourier_panel.get_state(),
@@ -14412,14 +14393,15 @@ class MainWindow(QMainWindow):
         series.extra = extra
 
     def _restore_global_fit_decorations(self, batch_id: str | None) -> None:
-        """Apply decorations stored on *batch_id*'s series into the window."""
+        """Apply *batch_id*'s stored decorations into the window."""
         window = self._global_parameter_fit_window
         if window is None or not batch_id:
             return
         series = self._project_model.batch(batch_id)
         if series is None:
-            return
-        deco = series.extra.get(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY)
+            deco = self._unattached_fit_decorations.get(batch_id)
+        else:
+            deco = series.extra.get(_GLOBAL_FIT_DECORATIONS_EXTRA_KEY)
         if isinstance(deco, dict):
             window.restore_decorations(deco)
 
@@ -14576,6 +14558,8 @@ class MainWindow(QMainWindow):
         if self._global_parameter_fit_window is not None:
             self._global_parameter_fit_window.close()
             self._global_parameter_fit_window = None
+        self._global_fit_window_state = None
+        self._unattached_fit_decorations = {}
         self._global_fit_studies = {}
         self._update_global_parameter_fit_menu_style(False)
         self._rebuild_global_fit_studies_menu()

@@ -2906,7 +2906,7 @@ class TestMainWindowProjectState:
 
         window = mw_module.MainWindow()
         state = _minimal_state()
-        # A persisted study (schema v13 top-level list) drives the window open.
+        # The window applies the saved view preferences when the study is opened.
         study = mw_module.GlobalFitStudy(
             study_id="modelfit-abc123",
             name="Lambda vs B (G)",
@@ -2938,7 +2938,7 @@ class TestMainWindowProjectState:
         project_path = str(tmp_path / "test.asymp")
         window.restore_project_state(state, project_path)
 
-        assert window._global_parameter_fit_window is not None
+        window._on_global_parameter_fit()
         assert window._global_parameter_fit_window.restored_state == {
             "show_components": True,
             "fit_share_x": True,
