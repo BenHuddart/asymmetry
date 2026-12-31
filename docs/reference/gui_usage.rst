@@ -461,7 +461,8 @@ number. A value typed on the run in a :doc:`custom column <logbook>` also applie
 to both period rows, unless a period row has its own.
 
 Removing the run removes its period rows. Loading its file again cuts them
-from the new counts and keeps them in their groups. Combining the run with others sets its period rows aside
+from the new counts and keeps them in their groups, with any custom-column values
+of their own. Combining the run with others sets its period rows aside
 until **Separate Combined** restores the run. A row records its original run and
 period, so a saved project reopens each row on the same period.
 

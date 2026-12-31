@@ -53,6 +53,11 @@ blank to clear) and rejects non-numeric input. Double-click any cell to type a
 value for that run; all custom-column values are empty by default, entered per
 run, and saved with the project.
 
+Loading a file that is already open and answering **Yes** or **Yes to All** to
+the **Data File Already Loaded** prompt replaces its counts and keeps the values
+typed for its runs, matched by run number. A run that the file no longer holds is
+removed along with its values.
+
 The :ref:`Red and Green rows <period-rows>` of a two-period run show the values
 entered on the run itself, whether you typed them before or after showing the
 periods. Type in a period row's own cell where a quantity differs between the
