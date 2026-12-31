@@ -5,7 +5,7 @@
 #   pip install -c constraints.txt -r docs/requirements.txt
 
 # Core scientific stack
-numpy>=1.24,<2.3
+numpy>=1.24,<2.6
 scipy>=1.10,<1.18
 iminuit>=2.0,<3
 lmfit>=1.2,<2

@@ -31,7 +31,7 @@ class MaxEntYbcoScenario(Scenario):
     name = "maxent_ybco"
     description = "MaxEnt reconstruction of a YBCO vortex-lattice TF μSR signal."
     size = (1500, 920)
-    requires_fit = True  # MaxEnt uses the numba-backed solver (numpy < 2.3)
+    requires_fit = True
     show_time_domain = False
 
     def build(self) -> QWidget:

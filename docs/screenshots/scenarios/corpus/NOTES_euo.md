@@ -127,8 +127,7 @@ the fit regime.
   large constant offset; harmless (absorbed by the `Constant`) but it dominates
   the y-scale, so the ZF-fit and waterfall renders are zoomed in time and the
   fit plot is Y-framed to the oscillation window.
-- **No numpy ≥ 2.3 issue observed** here, but the two fit-running scenarios are
-  flagged `requires_fit = True` per house rules (real iminuit fits at capture).
+- The two fit-running scenarios are flagged `requires_fit = True` per house rules (real iminuit fits at capture).
 
 ## Top pick for the docs
 

@@ -3,8 +3,8 @@
 The static Gaussian Kubo–Toyabe uses an illustrative Δ=0.39 μs⁻¹.
 The width is chosen for teaching, without a material attribution.
 
-Marked as ``requires_fit = True`` because iminuit/numba breaks on
-numpy ≥ 2.3 on dev environments; CI keeps numpy < 2.3 via constraints.txt.
+Marked as ``requires_fit = True`` because it runs a real iminuit fit at capture
+time.
 """
 
 from __future__ import annotations

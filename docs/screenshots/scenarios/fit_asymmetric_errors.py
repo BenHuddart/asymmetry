@@ -10,9 +10,8 @@ present the parameter table renders each fitted value inline as
 ``value +σ₊ / −σ₋`` in place of ``± σ`` — exactly the display the page
 describes.
 
-Marked ``requires_fit = True`` because the underlying iminuit-based fit (and
-the MINOS profile scan) trips on numpy ≥ 2.3 in dev environments; CI keeps
-numpy < 2.3.
+Marked ``requires_fit = True`` because it runs a real iminuit fit and MINOS
+profile scan at capture time.
 """
 
 from __future__ import annotations

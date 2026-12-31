@@ -30,7 +30,7 @@ Linux and Intel Mac users can use a Python installation.
 ### Python installation
 
 Asymmetry requires Python 3.11 or later; clean installations are checked on Python 3.11,
-3.12, and 3.13. Use a virtual environment as described in the
+3.12, 3.13, and 3.14. Use a virtual environment as described in the
 [installation guide](https://benhuddart.github.io/asymmetry/getting_started/installation.html).
 For a version published on PyPI, install the full end-user Python feature set and launch:
 

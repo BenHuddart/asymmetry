@@ -145,6 +145,27 @@ def test_fit_import_error_returns_failure(
     assert "iminuit import error" in result.message
 
 
+def test_fit_numba_import_error_advises_on_numba(
+    dataset: MuonDataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    numba = ModuleType("numba")
+
+    def reject_numpy(name: str) -> None:
+        raise ImportError("Numba needs NumPy 2.2 or less. Got NumPy 2.5.")
+
+    numba.__getattr__ = reject_numpy
+    monkeypatch.setitem(sys.modules, "numba", numba)
+    monkeypatch.delitem(sys.modules, "iminuit.cost", raising=False)
+
+    params = ParameterSet([Parameter("A0", value=0.2), Parameter("Lambda", value=0.4)])
+    result = FitEngine().fit(dataset, _exp_model, params)
+
+    assert result.success is False
+    assert "Numba needs NumPy 2.2 or less" in result.message
+    assert "pip uninstall numba" in result.message
+    assert "numpy<" not in result.message
+
+
 def test_fit_migrad_kwargs_caps_iterations_without_raising(dataset: MuonDataset) -> None:
     # A real (non-faked) drive: an aggressively low ncall may not converge, but
     # migrad_kwargs must reach drive_minuit and never raise — a wizard screening

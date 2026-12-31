@@ -25,8 +25,8 @@ Python installation
 -------------------
 
 Asymmetry requires Python 3.11 or later. Clean Linux wheel installations are
-checked on Python 3.11, 3.12, and 3.13 with constrained and ordinary dependency
-resolution. The checks exercise core, GUI with HDF5/ROOT, headless agent, and
+checked on Python 3.11, 3.12, 3.13, and 3.14 with constrained and ordinary
+dependency resolution. The checks exercise core, GUI with HDF5/ROOT, headless agent, and
 full end-user profiles; they do not certify every platform, optional runtime,
 or newer interpreter.
 
@@ -88,7 +88,8 @@ and < 6.13. Qt 6.12 supports Windows 10 version 1809 or later and Windows 11
 on x64 (`Qt platform support <https://doc.qt.io/qt-6.12/windows.html>`_).
 On Linux, PySide6 6.10 and later binary wheels require glibc 2.34 or later
 on ``x86_64``, such as Ubuntu 22.04, and glibc 2.39 or later on ``aarch64``.
-Older compatible ``x86_64`` systems resolve an earlier wheel in the range.
+Older compatible ``x86_64`` systems resolve an earlier wheel in the range on
+Python 3.13 or earlier; Python 3.14 needs the glibc versions above.
 
 .. list-table:: Installation extras
    :class: installation-extras
@@ -127,10 +128,12 @@ Older compatible ``x86_64`` systems resolve an earlier wheel in the range.
      - Tests, lint, and documentation tools
      - pytest, Ruff, Sphinx, and supporting tools
 
-The core dependencies are NumPy >= 1.24, < 2.3; SciPy >= 1.10, < 1.18;
-and iminuit >= 2.0, < 3. Minimum dependency versions are distinct from the
-versions exercised by clean-install checks. Format support also depends on the
-acquisition layout described in :doc:`/reference/loading_data`.
+The core dependencies are NumPy >= 1.24, < 2.6; SciPy >= 1.10, < 1.18;
+and iminuit >= 2.0, < 3. iminuit uses Numba if you install it yourself; if fits
+then fail with ``iminuit import error: Numba needs NumPy ...``, upgrade Numba or
+remove it with ``python -m pip uninstall numba``. Minimum dependency versions are
+distinct from the versions exercised by clean-install checks. Format support also
+depends on the acquisition layout described in :doc:`/reference/loading_data`.
 
 .. _external-programs-and-runtimes:
 
@@ -150,6 +153,10 @@ Binary-wheel availability depends on the Python version, operating system, and
 architecture. If pip needs to build pyhdf from source, its HDF4 libraries and
 build dependencies must be installed; see the
 `pyhdf installation guide <https://fhs.github.io/pyhdf/install.html>`__.
+On macOS, the pyhdf versions selected by ``constraints.txt`` have no Python 3.14
+wheel, and pyhdf has no Linux ``aarch64`` wheels. Without a build, use
+Python 3.13 or earlier on macOS, or install ``asymmetry[gui,hdf5,root]``,
+which omits the HDF4 reader.
 
 The pyhdf 0.11.7 wheels for Windows x64 bundle the HDF4 runtime. If your
 Windows build of pyhdf needs external DLLs, install conda-forge's ``hdf4``

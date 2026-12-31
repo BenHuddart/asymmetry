@@ -48,9 +48,9 @@ class Scenario:
 
     Scenarios that perform a fit at capture time should set
     :attr:`requires_fit` to ``True`` so they can be filtered out by the
-    ``--skip-fits`` CLI flag. The fit backend (iminuit/numba) is
-    incompatible with numpy ≥ 2.3, which trips dev environments; CI keeps
-    numpy < 2.3 via ``constraints.txt`` so fit-bearing scenarios run there.
+    ``--skip-fits`` CLI flag. iminuit fails to import when an
+    installed Numba does not support the installed NumPy; the flag still
+    allows the other scenarios to be captured there.
     """
 
     name: ClassVar[str] = ""

@@ -55,7 +55,7 @@ def test_release_checks_same_candidate_matrix_and_dispatches_docs_after_publicat
     jobs = _workflow("release.yml")["jobs"]
     installs = jobs["install-python"]
     assert installs["strategy"]["matrix"] == {
-        "python": ["3.11", "3.12", "3.13"],
+        "python": ["3.11", "3.12", "3.13", "3.14"],
         "resolution": ["constrained", "unconstrained"],
     }
     assert installs["needs"] == "build-python" and "if" not in installs

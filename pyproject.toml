@@ -22,11 +22,12 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Physics",
     "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
-    "numpy>=1.24,<2.3",  # <2.3 for numba compatibility (used by iminuit)
+    "numpy>=1.24,<2.6",  # iminuit imports Numba when present; Numba 0.68 rejects NumPy 2.6.
     "iminuit>=2.0,<3",
     "scipy>=1.10,<1.18",
 ]

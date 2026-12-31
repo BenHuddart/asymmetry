@@ -22,8 +22,7 @@ the canonical workflow for extracting the muon Knight shift in the
 normal state of a superconductor (Sonier RMP 72, 769, 2000).
 
 Marked ``requires_fit = True`` because it runs the real grouped time-domain
-fit (see :mod:`asymmetry.core.fitting.grouped_time_domain`), which trips on
-numpy ≥ 2.3 in dev environments; CI keeps numpy < 2.3.
+fit (see :mod:`asymmetry.core.fitting.grouped_time_domain`).
 """
 
 from __future__ import annotations

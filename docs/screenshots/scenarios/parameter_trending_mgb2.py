@@ -14,8 +14,7 @@ recorded), then the trend curve is produced by running the real core
 ``fit_parameter_model`` machinery — the exact minimiser the panel's Model Fit
 dialog calls — synchronously and injecting the resulting ``ParameterModelFit``,
 so the overlay is a genuine fit rather than an analytic curve. Marked
-``requires_fit = True`` because that iminuit fit runs at capture time (it trips
-numpy ≥ 2.3 in dev environments; CI keeps numpy < 2.3). The shared image is
+``requires_fit = True`` because that iminuit fit runs at capture time. The shared image is
 referenced from ``parameter_trending.rst``, ``sc_penetration_depth.rst``, and
 ``workflows/superconductor_penetration_depth.rst``.
 """

@@ -23,8 +23,8 @@ Exit codes: 0 success, 1 user error (one line on stderr), 2 internal error
 
 ```
 usage: asymmetry [-h] [--version] [--verbose]
-                 {survey,alpha,reduce,integral-scan,wizard,recipe,fit,fit-global,fit-series,trend,fourier,audit,skill,info,project-sources}
-                 ...
+    {survey,alpha,reduce,integral-scan,wizard,recipe,fit,fit-global,fit-series,trend,fourier,audit,skill,info,project-sources}
+    ...
 
 Asymmetry — μSR data analysis
 
@@ -65,8 +65,7 @@ options:
 
 ```
 usage: asymmetry survey [-h] [--pair FWD/BWD] [--json] [--workdir WORKDIR]
-                        [--instrument NAME]
-                        folder
+    [--instrument NAME] folder
 
 positional arguments:
   folder             Directory holding the run files
@@ -88,16 +87,13 @@ options:
 
 ```
 usage: asymmetry alpha [-h] --run RUN [--deadtime {off,from_file}]
-                       [--calibration-method {diamagnetic,general,ratio,tf_calibration_fit,automatic}]
-                       [--fit-beta]
-                       [--calibration-envelope {undamped,exponential,gaussian,stretched}]
-                       [--calibration-period RED|GREEN|N]
-                       [--calibration-frequency MHZ]
-                       [--calibration-pulse-separation US] [--pair FWD/BWD]
-                       [--background none|tail_fit|range[:FIRST:LAST]]
-                       [--t0-offset BINS] [--t-good-offset BINS]
-                       [--period RED|GREEN|N|green-red] [--instrument NAME] [--json]
-                       folder
+    [--calibration-method {diamagnetic,general,ratio,tf_calibration_fit,automatic}]
+    [--fit-beta] [--calibration-envelope {undamped,exponential,gaussian,stretched}]
+    [--calibration-period RED|GREEN|N] [--calibration-frequency MHZ]
+    [--calibration-pulse-separation US] [--pair FWD/BWD]
+    [--background none|tail_fit|range[:FIRST:LAST]] [--t0-offset BINS]
+    [--t-good-offset BINS] [--period RED|GREEN|N|green-red] [--instrument NAME] [--json]
+    folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -148,19 +144,15 @@ options:
 
 ```
 usage: asymmetry reduce [-h] --runs RUNS [--coadd] [--alpha ALPHA]
-                        [--alpha-from ALPHA_FROM] [--deadtime {off,from_file}]
-                        [--calibration-method {diamagnetic,general,ratio,tf_calibration_fit,automatic}]
-                        [--fit-beta]
-                        [--calibration-envelope {undamped,exponential,gaussian,stretched}]
-                        [--calibration-period RED|GREEN|N]
-                        [--calibration-frequency MHZ]
-                        [--calibration-pulse-separation US] [--pair FWD/BWD]
-                        [--background none|tail_fit|range[:FIRST:LAST]]
-                        [--t0-offset BINS] [--t-good-offset BINS]
-                        [--period RED|GREEN|N|green-red] [--rebin REBIN] [--tmin TMIN]
-                        [--tmax TMAX] [--plot-tmax PLOT_TMAX] [--plot] [--json]
-                        [--workdir WORKDIR] [--instrument NAME]
-                        folder
+    [--alpha-from ALPHA_FROM] [--deadtime {off,from_file}]
+    [--calibration-method {diamagnetic,general,ratio,tf_calibration_fit,automatic}]
+    [--fit-beta] [--calibration-envelope {undamped,exponential,gaussian,stretched}]
+    [--calibration-period RED|GREEN|N] [--calibration-frequency MHZ]
+    [--calibration-pulse-separation US] [--pair FWD/BWD]
+    [--background none|tail_fit|range[:FIRST:LAST]] [--t0-offset BINS]
+    [--t-good-offset BINS] [--period RED|GREEN|N|green-red] [--rebin REBIN]
+    [--tmin TMIN] [--tmax TMAX] [--plot-tmax PLOT_TMAX] [--plot] [--json]
+    [--workdir WORKDIR] [--instrument NAME] folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -230,23 +222,17 @@ options:
 
 ```
 usage: asymmetry integral-scan [-h] --runs RUNS [--name NAME] [--alpha ALPHA]
-                               [--alpha-from ALPHA_FROM] [--deadtime {off,from_file}]
-                               [--calibration-method {diamagnetic,general,ratio,tf_calibration_fit,automatic}]
-                               [--fit-beta]
-                               [--calibration-envelope {undamped,exponential,gaussian,stretched}]
-                               [--calibration-period RED|GREEN|N]
-                               [--calibration-frequency MHZ]
-                               [--calibration-pulse-separation US] [--pair FWD/BWD]
-                               [--background none|tail_fit|range[:FIRST:LAST]]
-                               [--t0-offset BINS] [--t-good-offset BINS]
-                               [--period RED|GREEN|N|green-red] [--tmin TMIN]
-                               [--tmax TMAX] [--method {integral,differential}]
-                               [--order {field,temperature,run}] [--model MODEL]
-                               [--initial NAME=VALUE] [--fix NAME=VALUE] [--xmin XMIN]
-                               [--bound NAME=LO:HI] [--xmax XMAX] [--baseline MODEL]
-                               [--baseline-regions LO:HI,...] [--plot] [--json]
-                               [--workdir WORKDIR] [--instrument NAME]
-                               folder
+    [--alpha-from ALPHA_FROM] [--deadtime {off,from_file}]
+    [--calibration-method {diamagnetic,general,ratio,tf_calibration_fit,automatic}]
+    [--fit-beta] [--calibration-envelope {undamped,exponential,gaussian,stretched}]
+    [--calibration-period RED|GREEN|N] [--calibration-frequency MHZ]
+    [--calibration-pulse-separation US] [--pair FWD/BWD]
+    [--background none|tail_fit|range[:FIRST:LAST]] [--t0-offset BINS]
+    [--t-good-offset BINS] [--period RED|GREEN|N|green-red] [--tmin TMIN] [--tmax TMAX]
+    [--method {integral,differential}] [--order {field,temperature,run}] [--model MODEL]
+    [--initial NAME=VALUE] [--fix NAME=VALUE] [--xmin XMIN] [--bound NAME=LO:HI]
+    [--xmax XMAX] [--baseline MODEL] [--baseline-regions LO:HI,...] [--plot] [--json]
+    [--workdir WORKDIR] [--instrument NAME] folder
 
 Build a condition scan and fit original scalar observations. Green − Red is a period
 contrast: missing logs do not establish RF switching or geometry. Choose physical
@@ -325,10 +311,8 @@ options:
 
 ```
 usage: asymmetry wizard [-h] --run RUN [--geometry {ZF,TF,LF}] [--scope NAME]
-                        [--include C,D] [--exclude C,D] [--tmin TMIN]
-                        [--workers WORKERS] [--tmax TMAX] [--plot] [--json]
-                        [--workdir WORKDIR] [--instrument NAME]
-                        folder
+    [--include C,D] [--exclude C,D] [--tmin TMIN] [--workers WORKERS] [--tmax TMAX]
+    [--plot] [--json] [--workdir WORKDIR] [--instrument NAME] folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -363,9 +347,8 @@ options:
 
 ```
 usage: asymmetry recipe [-h] --expression EXPRESSION --name NAME [--run RUN]
-                        [--initial NAME=VALUE] [--fix NAME=VALUE] [--tmin TMIN]
-                        [--tmax TMAX] [--json] [--workdir WORKDIR] [--instrument NAME]
-                        folder
+    [--initial NAME=VALUE] [--fix NAME=VALUE] [--tmin TMIN] [--tmax TMAX] [--json]
+    [--workdir WORKDIR] [--instrument NAME] folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -392,9 +375,8 @@ options:
 
 ```
 usage: asymmetry fit [-h] --run RUN --recipe RECIPE [--fix NAME=VALUE] [--free NAME]
-                     [--tmin TMIN] [--tmax TMAX] [--plot] [--json] [--workdir WORKDIR]
-                     [--instrument NAME]
-                     folder
+    [--tmin TMIN] [--tmax TMAX] [--plot] [--json] [--workdir WORKDIR]
+    [--instrument NAME] folder
 
 positional arguments:
   folder             Directory holding the run files
@@ -418,15 +400,11 @@ options:
 ## `asymmetry fit-global`
 
 ```
-usage: asymmetry fit-global [-h] (--runs RUNS | --groups RUNS;RUNS;...) --recipe
-                            RECIPE [--fix NAME=VALUE] [--free NAME] --shared P,Q
-                            [--field-param NAME]
-                            [--strategy {joint,profiled,least_squares}]
-                            [--order QUANTITY] [--x RUN=VALUE,...]
-                            [--group-order QUANTITY] [--group-x GROUP=VALUE,...]
-                            [--name NAME] [--plot] [--json] [--workdir WORKDIR]
-                            [--instrument NAME]
-                            folder
+usage: asymmetry fit-global [-h] (--runs RUNS | --groups RUNS;RUNS;...) --recipe RECIPE
+    [--fix NAME=VALUE] [--free NAME] --shared P,Q [--field-param NAME]
+    [--strategy {joint,profiled,least_squares}] [--order QUANTITY] [--x RUN=VALUE,...]
+    [--group-order QUANTITY] [--group-x GROUP=VALUE,...] [--name NAME] [--plot] [--json]
+    [--workdir WORKDIR] [--instrument NAME] folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -475,10 +453,9 @@ options:
 
 ```
 usage: asymmetry fit-series [-h] --runs RUNS --recipe RECIPE [--fix NAME=VALUE]
-                            --order QUANTITY [--x RUN=VALUE,...] [--tmin TMIN]
-                            [--tmax TMAX] [--global P,Q] [--start RUN] [--name NAME]
-                            [--plot] [--json] [--workdir WORKDIR] [--instrument NAME]
-                            folder
+    --order QUANTITY [--x RUN=VALUE,...] [--tmin TMIN] [--tmax TMAX] [--global P,Q]
+    [--start RUN] [--name NAME] [--plot] [--json] [--workdir WORKDIR]
+    [--instrument NAME] folder
 
 positional arguments:
   folder             Directory holding the run files
@@ -518,12 +495,10 @@ options:
 
 ```
 usage: asymmetry trend [-h] --series SERIES [--from-fits SERIES,...]
-                       [--fit PARAM[:EXPR]] [--order QUANTITY] [--x SERIES=VALUE,...]
-                       [--csv CSV] [--plot] [--model EXPR] [--y-transform Y_TRANSFORM]
-                       [--param PARAM] [--xmin XMIN] [--xmax XMAX]
-                       [--initial NAME=VALUE] [--fix NAME=VALUE] [--exclude KEYS]
-                       [--json] [--workdir WORKDIR] [--instrument NAME]
-                       folder
+    [--fit PARAM[:EXPR]] [--order QUANTITY] [--x SERIES=VALUE,...] [--csv CSV] [--plot]
+    [--model EXPR] [--y-transform Y_TRANSFORM] [--param PARAM] [--xmin XMIN]
+    [--xmax XMAX] [--initial NAME=VALUE] [--fix NAME=VALUE] [--exclude KEYS] [--json]
+    [--workdir WORKDIR] [--instrument NAME] folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -576,14 +551,10 @@ options:
 
 ```
 usage: asymmetry fourier [-h] --run RUN [--name NAME] [--correlation]
-                         [--correlation-field GAUSS]
-                         [--correlation-order CORRELATION_ORDER]
-                         [--window {none,hann,cosine,gaussian,lorentzian}]
-                         [--padding PADDING] [--tmin TMIN] [--tmax TMAX]
-                         [--phase PHASE] [--filter-tau FILTER_TAU] [--fmin FMIN]
-                         [--fmax FMAX] [--peaks PEAKS] [--plot] [--json]
-                         [--workdir WORKDIR] [--instrument NAME]
-                         folder
+    [--correlation-field GAUSS] [--correlation-order CORRELATION_ORDER]
+    [--window {none,hann,cosine,gaussian,lorentzian}] [--padding PADDING] [--tmin TMIN]
+    [--tmax TMAX] [--phase PHASE] [--filter-tau FILTER_TAU] [--fmin FMIN] [--fmax FMAX]
+    [--peaks PEAKS] [--plot] [--json] [--workdir WORKDIR] [--instrument NAME] folder
 
 positional arguments:
   folder                Directory holding the run files
@@ -659,7 +630,7 @@ options:
 
 ```
 usage: asymmetry skill install [-h] [--agent {claude,codex}] [--project] [--into INTO]
-                               [--link] [--force] [--json]
+    [--link] [--force] [--json]
 
 options:
   -h, --help            show this help message and exit
@@ -693,8 +664,8 @@ options:
 ## `asymmetry skill uninstall`
 
 ```
-usage: asymmetry skill uninstall [-h] [--agent {claude,codex}] [--project]
-                                 [--into INTO] [--json]
+usage: asymmetry skill uninstall [-h] [--agent {claude,codex}] [--project] [--into INTO]
+    [--json]
 
 options:
   -h, --help            show this help message and exit
@@ -727,8 +698,7 @@ options:
 
 ```
 usage: asymmetry project-sources [-h] [--candidate INDEX=PATH] [--replace INDEX]
-                                 [--output OUTPUT] [--json]
-                                 project
+    [--output OUTPUT] [--json] project
 
 positional arguments:
   project               Project to inspect

@@ -92,7 +92,7 @@ Installation
 The CLI ships as part of the ``asymmetry`` package; the ``agent`` extra adds
 the two optional dependencies the workflow needs for headless plots and NeXus
 loading (Matplotlib and h5py). For a version published on PyPI, install with
-pipx using Python 3.11, 3.12, or 3.13:
+pipx using Python 3.11, 3.12, 3.13, or 3.14:
 
 .. code-block:: bash
 

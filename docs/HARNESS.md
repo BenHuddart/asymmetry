@@ -355,8 +355,9 @@ CI validation uses the passing baseline: structural checks, Ruff, and pytest.
 
 When a local `.venv` exists, `tools/harness.py` re-executes itself with that
 interpreter. This keeps local agent runs on the project dependency set instead
-of the ambient Python environment, which matters for fitting: the project pins
-numpy 2.2.x and a working iminuit, and numpy ≥ 2.3 breaks fitting.
+of the ambient Python environment, which matters for fitting: iminuit
+imports Numba when it is installed, and a Numba release that does not support the
+installed NumPy makes that import fail.
 
 A per-test timeout (`--timeout=120`) makes a hung test fail rather than stall
 the run. Standard CI also passes `--time-limit=20`, which lets a slow test finish and
@@ -455,7 +456,7 @@ for a privileged test process. Reproduce both checks with
 
 ## Installed distribution smoke
 
-CI always runs separate wheel jobs on Python 3.11, 3.12, and 3.13, with
+CI always runs separate wheel jobs on Python 3.11, 3.12, 3.13, and 3.14, with
 constrained and unconstrained dependency resolution. Their failure,
 cancellation, or skip fails `CI success`, including changes to metadata, resources,
 entrypoints, build tooling, and workflows. Editable test shards and their optional
@@ -482,7 +483,7 @@ after their evidence is recorded; failed targets remain available for diagnosis.
 `--build-only` creates the sdist and wheel without target installations.
 `--artifacts DIRECTORY` probes an existing directory containing exactly one
 sdist and wheel, with no rebuild. The release workflow uses one candidate across
-its six Python/resolution jobs, then rejects missing profiles or evidence for
+its eight Python/resolution jobs, then rejects missing profiles or evidence for
 another commit or artifact hash. Each fresh installation also executes the
 API cookbook's `fit_arrays.py` example. The distribution contract verifies
 that the source archive contains the same script. Release upload authority is
