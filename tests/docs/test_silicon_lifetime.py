@@ -3,12 +3,16 @@
 import numpy as np
 import pytest
 
+from asymmetry.core.data.dataset import MuonDataset
 from docs.workflows.silicon_lifetime import (
     CALIBRATION_MODEL,
     DENSITY_UNIT_CM3,
+    RATE_MODEL,
     REFERENCE_DENSITY_CM3,
     fit_calibration,
     fit_carrier_decay,
+    fit_dark_amplitude,
+    fit_illuminated_rate,
 )
 
 
@@ -59,3 +63,26 @@ def test_missing_rate_error_cannot_be_used_as_a_weight():
 
     with pytest.raises(ValueError, match="positive finite rate standard errors"):
         fit_calibration(density, rate, error)
+
+
+def _period(run: int, amplitude: float, rate: float) -> MuonDataset:
+    time = np.linspace(0.05, 2.0, 80)
+    asymmetry = RATE_MODEL.function(time, A_1=amplitude, Lambda=rate)
+    # Beyond the first microsecond the synthetic signal leaves the model.
+    asymmetry[time > 1.0] = 0.0
+    return MuonDataset(time, asymmetry, np.full_like(time, 0.3), {"run_number": run})
+
+
+def test_illuminated_rates_use_one_amplitude_from_the_dark_periods():
+    dark = [_period(run, 15.5, rate) for run, rate in ((1, 0.08), (2, 0.1), (3, 0.09))]
+    amplitude, error = fit_dark_amplitude(dark)
+    _, single_error = fit_dark_amplitude(dark[:1])
+
+    assert amplitude == pytest.approx(15.5, rel=1e-4)
+    # Three equally precise runs determine the shared amplitude √3 better than one.
+    assert error == pytest.approx(single_error / np.sqrt(3), rel=0.02)
+
+    for rate in (1.3, 0.2):
+        fitted, rate_error = fit_illuminated_rate(_period(4, 15.5, rate), amplitude)
+        assert fitted == pytest.approx(rate, rel=1e-3)
+        assert rate_error > 0

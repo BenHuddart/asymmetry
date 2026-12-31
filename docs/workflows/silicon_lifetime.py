@@ -1,7 +1,8 @@
 """Fit and replay the school silicon example.
 
 Usage: python silicon_lifetime.py school-rates.tsv [--data-dir DATA] [--plots DIRECTORY]
-With --data-dir, fit the NeXus periods and write the rates TSV before replaying it.
+With --data-dir, fit one amplitude shared by the dark periods, hold it in each illuminated
+period's fit, and write the rates TSV before replaying it.
 Columns: run, lambda_per_us, sigma_lambda_per_us (with a header).
 Method: Yokoyama et al., Phys. Rev. Lett. 119, 226601 (2017), Fig. 1(d,e).
 """
@@ -9,6 +10,7 @@ Method: Yokoyama et al., Phys. Rev. Lett. 119, 226601 (2017), Fig. 1(d,e).
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,6 +18,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from asymmetry.core.fitting import CompositeModel, FitEngine
+from asymmetry.core.fitting.asymmetry_global import fit_global
 from asymmetry.core.fitting.parameter_models import (
     ParameterCompositeModel,
     ParameterModelFitResult,
@@ -28,7 +31,6 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
     from asymmetry.core.data.dataset import MuonDataset
-    from asymmetry.core.fitting.engine import FitResult
 
 # Run coordinates from the Rigi school Carrier Recombination in Silicon guide.
 CALIBRATION_RUNS = {
@@ -84,38 +86,48 @@ def load_periods(data_dir: Path, run: int) -> tuple[MuonDataset, MuonDataset]:
     return select_period(combined, "green"), select_period(combined, "red")
 
 
-def fit_exponential(dataset: MuonDataset, amplitude: float | None = None) -> FitResult:
-    """Fit the first microsecond, holding the amplitude fixed if supplied."""
-    params = ParameterSet(
-        [
-            Parameter(
-                "A_1",
-                15.0 if amplitude is None else amplitude,
-                min=0.0,
-                fixed=amplitude is not None,
-            ),
-            Parameter("Lambda", 0.3, min=0.0),
-        ]
+def fit_dark_amplitude(dark: Sequence[MuonDataset]) -> tuple[float, float]:
+    """Fit one amplitude shared by the dark periods, each with its own rate."""
+    result = fit_global(
+        dark,
+        RATE_MODEL.function,
+        global_params=["A_1"],
+        local_params=["Lambda"],
+        initial_params=ParameterSet(
+            [Parameter("A_1", 15.0, min=0.0), Parameter("Lambda", 0.3, min=0.0)]
+        ),
+        t_min=0.0,
+        t_max=RATE_FIT_END_US,
     )
-    result = FitEngine().fit(dataset, RATE_MODEL.function, params, t_min=0.0, t_max=RATE_FIT_END_US)
     if not result.success:
-        raise RuntimeError(f"Run {dataset.run_number} exponential fit failed ({result.message})")
-    return result
+        raise RuntimeError(f"The shared dark-amplitude fit failed ({result.message})")
+    return result.global_parameters["A_1"].value, result.global_uncertainties["A_1"]
 
 
-def fit_school_rates(data_dir: Path) -> dict[int, tuple[float, float]]:
-    """Return the illuminated rate and conditional standard error for each run."""
-    rates = {}
-    for run in CALIBRATION_RUNS.keys() | DELAY_RUNS.keys():
-        dark, light = load_periods(data_dir, run)
-        dark_fit = fit_exponential(dark)
-        light_fit = fit_exponential(light, amplitude=dark_fit.parameters["A_1"].value)
-        rate = light_fit.parameters["Lambda"].value
-        error = light_fit.uncertainties.get("Lambda", np.nan)
-        if not np.isfinite(error) or error <= 0:
-            raise RuntimeError(f"Run {run} illuminated rate standard error is unavailable")
-        rates[run] = (rate, error)
-    return rates
+def fit_illuminated_rate(light: MuonDataset, amplitude: float) -> tuple[float, float]:
+    """Fit the first microsecond with the amplitude held, returning the rate and its error."""
+    params = ParameterSet(
+        [Parameter("A_1", amplitude, fixed=True), Parameter("Lambda", 0.3, min=0.0)]
+    )
+    result = FitEngine().fit(light, RATE_MODEL.function, params, t_min=0.0, t_max=RATE_FIT_END_US)
+    if not result.success:
+        raise RuntimeError(f"Run {light.run_label} exponential fit failed ({result.message})")
+    error = result.uncertainties.get("Lambda", np.nan)
+    if not np.isfinite(error) or error <= 0:
+        raise RuntimeError(f"Run {light.run_label} rate standard error is unavailable")
+    return result.parameters["Lambda"].value, error
+
+
+def fit_school_rates(
+    data_dir: Path,
+) -> tuple[tuple[float, float], dict[int, tuple[float, float]]]:
+    """Return the shared dark amplitude, and each run's illuminated rate at that amplitude."""
+    periods = {run: load_periods(data_dir, run) for run in (*CALIBRATION_RUNS, *DELAY_RUNS)}
+    dark_amplitude = fit_dark_amplitude([dark for dark, _ in periods.values()])
+    rates = {
+        run: fit_illuminated_rate(light, dark_amplitude[0]) for run, (_, light) in periods.items()
+    }
+    return dark_amplitude, rates
 
 
 def _require_rate_errors(rate_error: np.ndarray) -> None:
@@ -300,7 +312,9 @@ def main() -> None:
     parser.add_argument("--plots", type=Path, help="Directory for PNG figures.")
     args = parser.parse_args()
     if args.data_dir is not None:
-        rates = fit_school_rates(args.data_dir)
+        dark_amplitude, rates = fit_school_rates(args.data_dir)
+        print("Shared dark amplitude and standard error (%):")
+        print(*dark_amplitude)
         np.savetxt(
             args.rates_tsv,
             [(run, *rates[run]) for run in sorted(rates)],

@@ -50,7 +50,8 @@ Quick chooser
      - DynamicGaussianKT, fixed Δ / floated ν, motional narrowing
    * - :doc:`photomusr_silicon_periods`
      - Compare light-ON vs light-OFF muonium dynamics in a photo-μSR run
-     - Red/green RG box, ``select_period`` / ``load(period=…)`` API
+     - Red and Green period rows, Batch fits with a shared then fixed
+       amplitude, trend transforms
    * - :doc:`alc_scan_tcnq`
      - Locate an ALC resonance from a field-stepped scan
      - ALC mode, Build Scan, baseline + peak fit, integral asymmetry

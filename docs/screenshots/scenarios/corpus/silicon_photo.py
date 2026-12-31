@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from io import BytesIO
 from typing import TYPE_CHECKING, ClassVar, Literal
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QWidget
+from PySide6.QtWidgets import QLabel, QWidget
 
 from docs.workflows.silicon_lifetime import (
+    CALIBRATION_RUNS,
+    DELAY_RUNS,
     EXAMPLE_RUN,
     RATE_FIT_END_US,
     RATE_MODEL,
@@ -24,6 +27,7 @@ from ._corpus import CorpusScenario, _process_events_for, corpus_path, register
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
+    from asymmetry.core.representation import FitSeries
     from asymmetry.gui.mainwindow import MainWindow
 
 EXAMPLE = "Semiconductors/Photo-muSR in silicon"
@@ -56,100 +60,68 @@ class SiGroupingScenario(CorpusScenario):
 
 class SiLambdaFitScenario(CorpusScenario):
     name = "corpus_si_lambda_fit"
-    description = "The Red Single fit after fixing its amplitude to the Green fit of run 103277."
+    description = "The Red Batch series held at the amplitude shared by the Green periods."
     example = EXAMPLE
     size = (1500, 920)
     requires_fit = True
 
     def build(self) -> QWidget:
-        window = _open_example_run()
+        runs = [*CALIBRATION_RUNS, *DELAY_RUNS]
+        window = _open_runs(runs)
         window._on_fit()
         window.resizeDocks([window._dock_data_browser], [300], Qt.Orientation.Horizontal)
-        single_tab = window._fit_panel._single_tab
+        panel = window._fit_panel
+        batch = panel._global_tab
+        panel._tabs.setCurrentWidget(batch)
 
-        _apply_period(window, "green")
-        single_tab._set_composite_model(RATE_MODEL)
-        single_tab._fit_range_min_spin.setValue(0.0)
-        single_tab._fit_range_max_spin.setValue(RATE_FIT_END_US)
-        single_tab._fit_btn.click()
-        single_tab.wait_for_fit()
-        dark = single_tab._last_fit_result
-        if dark is None or not dark.success:
-            raise RuntimeError("Run 103277 Green Single fit failed")
-        amplitude = dark.parameters["A_1"].value
+        window._data_browser.select_periods(runs, (2,))
+        batch._set_composite_model(RATE_MODEL)
+        dark = _run_batch(window, "Global")
 
-        _apply_period(window, "red")
-        single_tab._fit_range_min_spin.setValue(0.0)
-        single_tab._fit_range_max_spin.setValue(RATE_FIT_END_US)
-        table = single_tab._param_table
-        rows = {name: row for row, name in table._iter_parameter_rows()}
-        table.item(rows["A_1"], table.COL_VALUE).setText(str(amplitude))
-        table.cellWidget(rows["A_1"], table.COL_FIX).findChild(QCheckBox).setChecked(True)
-        table.item(rows["Lambda"], table.COL_VALUE).setText("0.3")
-        single_tab._fit_btn.click()
-        single_tab.wait_for_fit()
-        light = single_tab._last_fit_result
-        if (
-            light is None
-            or not light.success
-            or not light.parameters["A_1"].fixed
-            or light.parameters["A_1"].value != amplitude
-        ):
-            raise RuntimeError("Run 103277 Red Single fit did not retain the Green amplitude")
+        window._data_browser.select_periods(runs, (1,))
+        batch._request_series_from_selection()
+        light = _run_batch(window, "Fixed")
+        shared = dark.shared_parameters()["A_1"]["value"]
+        held = {result["parameters"]["A_1"] for result in light.results_by_run.values()}
+        if len(held) != 1 or abs(held.pop() - shared) > 1e-3:
+            raise RuntimeError("The Red series did not hold the shared Green amplitude")
 
-        from asymmetry.core.fitting.fit_log import FitLog
-
-        blocks = [
-            FitLog().format_record(record, title=title)
-            for title, record, _ in window._collect_latest_fit_records()
-        ]
-        green_blocks = [b for b in blocks if "Period green (coefficient 1):" in b]
-        red_blocks = [b for b in blocks if "Period red (coefficient 1):" in b]
-        if (
-            len(green_blocks) != 1
-            or "    Data period: 2\n    DAE period: 2\n" not in green_blocks[0]
-            or "Data period: 1" in green_blocks[0]
-        ):
-            raise RuntimeError("Run 103277 Green fit report did not identify Data/DAE period 2")
-        if (
-            len(red_blocks) != 1
-            or "    Data period: 1\n    DAE period: 1\n" not in red_blocks[0]
-            or "Data period: 2" in red_blocks[0]
-        ):
-            raise RuntimeError("Run 103277 Red fit report did not identify Data/DAE period 1")
-
+        example = window._data_browser.get_dataset(light.member_run_numbers[0])
+        if example.run_label != f"{EXAMPLE_RUN}/1":
+            raise RuntimeError(f"Expected the Red period of {EXAMPLE_RUN}, got {example.run_label}")
+        window._data_browser.select_runs([example.run_number])
+        batch._hide_selection_hint()
         window._plot_panel.set_view_limits(0.0, 2.5, -2.0, 18.0)
         _process_events_for(milliseconds=80)
         return window
 
 
-def _open_example_run() -> MainWindow:
+def _run_batch(window: MainWindow, amplitude_type: str) -> FitSeries:
+    """Run the open Batch draft over the first microsecond with ``A_1`` in the given role."""
+    batch = window._fit_panel._global_tab
+    batch._fit_range_min_spin.setValue(0.0)
+    batch._fit_range_max_spin.setValue(RATE_FIT_END_US)
+    rows = batch._parameter_rows_state()
+    for row in rows:
+        row["type"] = amplitude_type if row["name"] == "A_1" else "Local"
+    batch._apply_parameter_rows(rows)
+    batch._fit_btn.click()
+    if not batch.wait_for_fit(timeout_ms=120_000):
+        raise RuntimeError("Timed out waiting for the silicon Batch fit")
+    _wait_until(lambda: batch.open_series_id() is not None, "the recorded silicon series")
+    series = window._project_model.batches[batch.open_series_id()]
+    if len(series.results_by_run) != len(CALIBRATION_RUNS) + len(DELAY_RUNS):
+        raise RuntimeError("The Batch fit did not converge for every silicon run")
+    return series
+
+
+def _open_runs(runs: Sequence[int]) -> MainWindow:
     from asymmetry.gui.mainwindow import MainWindow
 
     window = MainWindow()
-    window._load_files([str(corpus_path(_RUN_FILE))])
+    window._load_files([str(corpus_path(f"{_DATA}/HIFI00{run}.nxs")) for run in runs])
     _wait_until(lambda: window._current_dataset is not None, "silicon run load")
     return window
-
-
-def _apply_period(window: MainWindow, period: str) -> None:
-    """Switch the loaded file using the Grouping dialog's RG Mode controls."""
-    from asymmetry.gui.windows.grouping.dialog import GroupingDialog
-
-    def select() -> None:
-        dialog = window.findChildren(GroupingDialog)[-1]
-        try:
-            dialog._period_mode_buttons[period].click()
-            _settle_grouping(dialog)
-            dialog._apply_btn.click()
-        finally:
-            if dialog.isVisible():
-                dialog.done(QDialog.DialogCode.Rejected)
-
-    QTimer.singleShot(0, select)
-    window._on_grouping_current()
-    if window._current_dataset.run.grouping["period_mode"] != period:
-        raise RuntimeError(f"Could not apply the {period} reduction to run 103277")
 
 
 class _SiPlotScenario(CorpusScenario):
@@ -162,7 +134,7 @@ class _SiPlotScenario(CorpusScenario):
     plot: ClassVar[Literal["calibration", "decay"]]
 
     def build(self) -> QWidget:
-        rates = fit_school_rates(corpus_path(_DATA))
+        _, rates = fit_school_rates(corpus_path(_DATA))
         calibration, decay = analyze_rates(rates)
         figure = (
             plot_calibration(rates, calibration)
@@ -179,7 +151,7 @@ class SiOnOffOverlayScenario(CorpusScenario):
     size = (1500, 920)
 
     def build(self) -> QWidget:
-        window = _open_example_run()
+        window = _open_runs([EXAMPLE_RUN])
         window.resizeDocks([window._dock_data_browser], [400], Qt.Orientation.Horizontal)
         window._plot_panel.set_overlay_enabled(True, emit_signal=True)
         window._data_browser.select_periods([EXAMPLE_RUN], (1, 2))
