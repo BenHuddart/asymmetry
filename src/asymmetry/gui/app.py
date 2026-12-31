@@ -13,10 +13,12 @@ import multiprocessing as mp
 import os
 import stat
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -428,6 +430,17 @@ def _prepare_startup(worker):
     return ProjectShell, _load_bench_stylesheet()
 
 
+@contextmanager
+def _smoke_settings() -> Iterator[None]:
+    """Let a smoke test save its window and preferences without touching the user's."""
+    from asymmetry.gui.utils.app_data import redirect_settings
+
+    # Windows can still hold the settings file open when the test ends.
+    with TemporaryDirectory(prefix="asymmetry-smoke-", ignore_cleanup_errors=True) as directory:
+        redirect_settings(Path(directory))
+        yield
+
+
 def _start_project_window(
     app,
     splash,
@@ -492,6 +505,7 @@ def _start_project_window(
             # Applying the stylesheet after building the first page avoids
             # polishing each subtree as it is attached to the window.
             app.setStyleSheet(stylesheet)
+            shell.restore_window()
             open_projects = not smoke_test and (bool(project_paths) or instance is not None)
             if open_projects:
                 shell.defer_project_opens(project_paths)
@@ -626,13 +640,14 @@ def main() -> None:
         from asymmetry.gui.styles.fonts import register_bundled_fonts
 
         register_bundled_fonts()
-        exit_code = _start_project_window(
-            app,
-            splash,
-            smoke_test=smoke_test,
-            instance=instance,
-            project_paths=project_paths,
-        )
+        with _smoke_settings() if smoke_test else nullcontext():
+            exit_code = _start_project_window(
+                app,
+                splash,
+                smoke_test=smoke_test,
+                instance=instance,
+                project_paths=project_paths,
+            )
     finally:
         if instance is not None:
             instance.release()

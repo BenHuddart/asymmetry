@@ -110,8 +110,11 @@ class WindowGeometry(QObject):
         """Store normal geometry and the maximise state under one key."""
         window = self._window
         self._record_geometry()
+        normal = self._normal
+        if window.isMaximized():
+            normal = _on_screen_of(window, normal)
         QSettings().setValue(
-            self._settings_key, {"normal": self._normal, "maximised": window.isMaximized()}
+            self._settings_key, {"normal": normal, "maximised": window.isMaximized()}
         )
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
@@ -137,6 +140,17 @@ class WindowGeometry(QObject):
             # Until the native configure arrives, showNormal still returns the maximised rect.
             self._normal = rectangle
             self._non_normal = None
+
+
+def _on_screen_of(window: QWidget, normal: QRect) -> QRect:
+    """Carry *normal* to the monitor a maximised window was moved to, at the same offset."""
+    current = screen_for(window, position=window.geometry().center())
+    previous = screen_for(window, position=normal.center())
+    if current is None or previous is None:
+        return normal
+    return normal.translated(
+        current.availableGeometry().topLeft() - previous.availableGeometry().topLeft()
+    )
 
 
 def _clamp_client_geometry(
@@ -167,6 +181,7 @@ class _ClampDecoratedWindow(QObject):
         self._window = window
         self._adapt_layout = adapt_layout
         self._previous_margins = QMargins()
+        self._undelivered: QRect | None = None
         self._frame_deadline = QDeadlineTimer()
         self._timer = QTimer(self)
         self._timer.setInterval(16)
@@ -184,6 +199,7 @@ class _ClampDecoratedWindow(QObject):
             handle = window.windowHandle()
             if handle is not None:
                 self._previous_margins = handle.frameMargins()
+            self._undelivered = window.geometry()
         else:
             return False
         if not window.windowState() & _NON_NORMAL:
@@ -196,6 +212,10 @@ class _ClampDecoratedWindow(QObject):
         window = self._window
         if not window.isVisible() or window.windowState() & _NON_NORMAL:
             self._timer.stop()
+            return
+        # Until the native configure arrives this is still the maximised rectangle, and
+        # clamping it would replace the normal size on its way.
+        if window.geometry() == self._undelivered and not self._frame_deadline.hasExpired():
             return
         margins = window.windowHandle().frameMargins()
         # X11's window manager may publish frame extents after the first event pass.

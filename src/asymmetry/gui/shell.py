@@ -24,6 +24,7 @@ from PySide6.QtCore import (
     QThread,
     Slot,
 )
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -54,7 +55,9 @@ from asymmetry.gui.utils.untitled_autosave import (
     recoverable_autosaves,
     untitled_autosave_directory,
 )
+from asymmetry.gui.widgets.screen_sizing import WindowGeometry
 
+_SHELL_WINDOW_GEOMETRY = "shell/window_geometry"
 _AutosaveScan = tuple[list[RecoverableAutosave], list[str]]
 
 # The row draws the single separator under the menu bar and tab strip, so the
@@ -190,6 +193,8 @@ class ProjectShell(QWidget):
         if icon is not None:
             self.setWindowIcon(icon)
         place_window_on_screen(self)
+        self._window_geometry = WindowGeometry(self, _SHELL_WINDOW_GEOMETRY)
+        self._width_before_maximise: int | None = None
 
         # Cache entries are keyed on id(run) and released by finalizers, so
         # nothing crosses projects; sharing one cache shares its memory budget
@@ -299,6 +304,25 @@ class ProjectShell(QWidget):
         self._tabs.setCurrentIndex(index)
         self._refresh_tab(page)
         return page
+
+    def restore_window(self) -> None:
+        """Reopen as last closed; call once the first page is added and styled, before showing."""
+        # The hidden layout has not yet given the window its minimum size.
+        self.layout().activate()
+        self._window_geometry.restore(lambda _available: None)
+        if self.isMaximized():
+            self._width_before_maximise = self.width()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 — Qt override
+        """Fit the panels once to the maximised size, which can arrive after the first layout."""
+        super().resizeEvent(event)
+        opened_width = self._width_before_maximise
+        if opened_width is None or not self.isVisible() or event.size().width() == opened_width:
+            return
+        self._width_before_maximise = None
+        if self.isMaximized():
+            page = self.current_page()
+            call_soon(page, page._apply_default_dock_sizes)
 
     def _dispatch_file_action(self, command: ProjectFileCommand, targets_project: bool) -> None:
         if QApplication.activeModalWidget() is not None:
@@ -678,6 +702,7 @@ class ProjectShell(QWidget):
             if page._defer_project_change_while_saving():
                 event.ignore()
                 return
+        self._window_geometry.save()
         self._closed = True
         self._pending_project_opens.clear()
         self._startup_tasks.shutdown()

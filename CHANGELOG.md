@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `candidate_template_keys` and `recommendation_template_keys`.
 
 - Keep the locked Asymmetry version in sync with each release so `uv sync --locked` accepts the tagged checkout.
+- Reopen the main window at the size, maximised state and, where the desktop allows, position it had when you last quit.
 
 ## [0.30.0] - 2026-12-07
 

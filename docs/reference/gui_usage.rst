@@ -118,6 +118,13 @@ The main window has four main areas:
    sources also get an individual message with their role and any known run
    number.
 
+The main window reopens at the size it had when you last quit, maximised if it
+was maximised, and in the same position where the desktop allows applications to
+place their windows. Most Wayland desktops do not. A window last used on a
+screen that is no longer connected opens on an available one. The size and
+position are a personal preference and are not saved in projects. Panel sizes
+are not remembered.
+
 **View → Reset layout** re-docks every panel and restores the default sizes.
 A panel's **↗** button floats it or docks it again. Drag the divider above
 the **Log Panel** to adjust its height.
