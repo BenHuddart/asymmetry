@@ -120,7 +120,7 @@ def test_scans_that_cannot_contribute_are_explained():
     (trend,), skipped = _collect(good, other, bare, axis, unfitted)
     assert len(trend.results_by_run) == 2
     assert skipped == [
-        "bare has runs with no recorded temperature",
+        "bare has runs with no recorded temperature (rebuild an older scan to record it)",
         "axis was not fitted against B (G)",
         "raw has no current peak fit",
     ]

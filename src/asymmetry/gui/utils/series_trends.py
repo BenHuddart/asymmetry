@@ -49,6 +49,15 @@ class BatchEditorIdentity:
     inputs: Mapping[int, tuple[str | None, str]]
 
 
+def _peak_change(scan: FitSeries | None, label: str, peak: str, publication: str | None) -> str:
+    """Say what brings a peak trend up to date after *scan* changed."""
+    if scan is not None and peak not in {row[4] for row in scan.extra["peaks"]}:
+        return f"{label} no longer has a peak named {peak}. Delete this trend or restore the name."
+    if publication is None:
+        return f"{label} has no current peak fit. Fit its peaks, then press Trend peaks again."
+    return f"The peak fit or peak names of {label} changed. Press Trend peaks again."
+
+
 def shared_parameter_trend_stale_reason(
     series: FitSeries,
     sources: Mapping[str, FitSeries],
@@ -65,7 +74,7 @@ def shared_parameter_trend_stale_reason(
             label = series.results_by_run[row]["run_label"]
             subject = f"Source scan {label}"
             current = peak_fit_publication(source) if source is not None else None
-            changed = f"The peak fit or peak names of {label} changed. Press Trend peaks again."
+            changed = _peak_change(source, label, series.extra["peak"], current)
         else:
             label = label_for(reference.series_id)
             subject = f"Source Batch series {label}"

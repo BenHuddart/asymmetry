@@ -34,7 +34,8 @@ def restore_analysis_state(self, state: dict) -> None:
     """Restore view options + region/peak tables from :meth:`analysis_state`.
 
     Does not re-render or re-fit (the caller drives that); signals are
-    blocked so setting the x-axis does not wipe the tables it just filled.
+    blocked because a restored value is not an edit: it must neither wipe the
+    tables just filled nor detach the fits about to be restored.
     """
     x_key = state.get("x_key", "field")
     with QSignalBlocker(self._x_combo):
@@ -45,7 +46,8 @@ def restore_analysis_state(self, state: dict) -> None:
         self._derivative_check.setChecked(bool(state.get("derivative", False)))
     model_idx = self._baseline_model_combo.findText(str(state.get("baseline_model", "Linear")))
     if model_idx >= 0:
-        self._baseline_model_combo.setCurrentIndex(model_idx)
+        with QSignalBlocker(self._baseline_model_combo):
+            self._baseline_model_combo.setCurrentIndex(model_idx)
 
     for key, spin in (
         ("rf_nu", self._rf_nu_spin),
@@ -54,7 +56,8 @@ def restore_analysis_state(self, state: dict) -> None:
     ):
         if key in state:
             try:
-                spin.setValue(float(state[key]))
+                with QSignalBlocker(spin):
+                    spin.setValue(float(state[key]))
             except (TypeError, ValueError):
                 pass
 

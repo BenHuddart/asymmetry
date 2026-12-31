@@ -174,7 +174,7 @@ class AlcScanTrendScenario(AlcRetainedScansScenario):
         pump_until(lambda: window._scan_fits.idle)
         window._scan_trends.collect_button.click()
         chips = window._fit_parameters_panel._y_chips
-        chips["FWHM (G)"].setChecked(True)
+        chips["B0 (G)"].setChecked(True)
         chips["Amplitude (%)"].setChecked(False)
         window._show_panel("fit_parameters")
         _process_events_for(milliseconds=600)

@@ -730,8 +730,8 @@ class ALCScanView(QWidget):
 
     def _invalidate_peaks(self, *_: object) -> None:
         """A peak change makes the peak fit stale (the baseline still holds)."""
-        self.fit_invalidated.emit("peaks")
         self.fit_history.invalidate("peaks")
+        self.fit_invalidated.emit("peaks")
         if "rf" not in self.fit_history.active:
             self._fit_curve = None
         self._peaks_results.setText("")
@@ -1091,6 +1091,7 @@ class ALCScanView(QWidget):
         choice. ``clear`` deliberately leaves both alone because the empty-axis
         re-render paths reuse them; only New Project should wipe them.
         """
+        self._overlays, self._overlay_identity = [], None
         self.clear()
         from asymmetry.core.fitting.scan_history import ScanFitHistory
 

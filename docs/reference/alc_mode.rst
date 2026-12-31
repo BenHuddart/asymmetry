@@ -276,7 +276,7 @@ tab. The **Analysis** and **Trends** buttons beside it switch the tab between th
 scan's own analysis and the :doc:`trend panel <parameter_trending>`.
 
 .. image:: /_generated/screenshots/alc_scan_trend.png
-   :alt: Two overlaid scans beside the trend of peak D1's width with temperature
+   :alt: Two overlaid scans beside the trend of peak D1's field with temperature
    :width: 100%
 
 * Peaks are matched **by name**, not by row or position, because lines can cross
@@ -293,9 +293,13 @@ scan's own analysis and the :doc:`trend panel <parameter_trending>`.
 * A scan's temperature is the recorded temperature of its included runs. If they
   differ, the point is drawn at their mean and its label gives the range.
 
-A trend is a snapshot. If you refit a scan, change its exclusions, rename a peak
-or delete the scan, the trend keeps its values and its chip is marked **⚠** with
-the reason. Press **Trend peaks** again to replace it.
+A trend is a snapshot. It keeps its values, and its chip is marked **⚠** with the
+reason, when a source scan is deleted or refitted, its peaks are renamed, or its
+fit is dropped. Changing exclusions, regions, peak values, the x-axis or the
+derivative view drops the fit. Fit the scan's peaks if needed, then press **Trend
+peaks** again. This replaces the trend of each peak, keeping its name and the
+points you excluded from it. If you rename a peak in every scan, delete the trend
+of the old name.
 
 Step 2 — Choose the x-axis and (optionally) the differential view
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

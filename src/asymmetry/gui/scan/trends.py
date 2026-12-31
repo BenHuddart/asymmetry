@@ -37,7 +37,7 @@ class ScanTrendPages(QWidget):
         self.collect_button.setToolTip(
             "Plot each named peak's B0, FWHM and amplitude against temperature. "
             "Uses the scans drawn on the plot when others are overlaid, otherwise every scan "
-            "with a current peak fit. Pressing it again replaces the earlier peak trends."
+            "with a current peak fit. Pressing it again replaces the trends of the same peaks."
         )
         row.addWidget(self.collect_button)
         self._switch.hide()
@@ -91,8 +91,15 @@ class ScanTrendPages(QWidget):
             window._alc_notify("Trend peaks", str(exc))
             return
         for trend in trends:
-            if trend.extra["peak"] in earlier:
-                trend.label = earlier[trend.extra["peak"]].label
+            if (previous := earlier.get(trend.extra["peak"])) is not None:
+                trend.label = previous.label
+                sources = previous.shared_trend_sources
+                excluded = {sources[row].series_id for row in previous.trend_excluded_runs}
+                trend.trend_excluded_runs = [
+                    row
+                    for row, source in trend.shared_trend_sources.items()
+                    if source.series_id in excluded
+                ]
             project.add_batch(trend)
         for reason in skipped:
             window._log_panel.log(f"Trend peaks: left out {reason}.")

@@ -1,6 +1,7 @@
 """Overlaying retained integral scans and trending their fitted peaks."""
 
 import pytest
+from matplotlib.backend_bases import MouseEvent
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
@@ -15,6 +16,7 @@ from tests.gui.retained_scan_helpers import (
     reopen,
     scan_chips,
     scan_window,
+    shown_state,
     two_fitted_scans,
 )
 from tests.gui.scan_fit_helpers import wait_for_fit
@@ -125,7 +127,7 @@ def test_refit_exclusion_and_rename_mark_the_trend_until_collected_again(two_sca
     window._on_series_rename_requested(trend.batch_id, "D1")
 
     window._scan.toggle_point(31)
-    assert "Integral scan 2 changed" in _stale(window, trend)
+    assert "Integral scan 2 has no current peak fit" in _stale(window, trend)
     fit_scan(window, 240.0)
     assert "Integral scan 2 changed" in _stale(window, trend)
     trends.collect()
@@ -134,7 +136,7 @@ def test_refit_exclusion_and_rename_mark_the_trend_until_collected_again(two_sca
     assert _stale(window, again) == ""
 
     window._alc_scan_view._peaks_table.item(0, NAME_COLUMN).setText("R3")
-    assert "Integral scan 2 changed" in _stale(window, again)
+    assert "Integral scan 2 no longer has a peak named Peak 1" in _stale(window, again)
     trends.collect()
     assert {t.extra["peak"]: len(t.results_by_run) for t in _trends(window)} == {
         "Peak 1": 1,
@@ -210,7 +212,7 @@ def test_building_with_an_overlay_replaces_the_fit_and_draws_the_new_scan(two_sc
     assert window._alc_scan_view.fit_history.active == {}
     assert window._project_model.batch(built).extra["fit_history"]["active"] == {}
     assert built in window._scan.overlaid
-    assert ("Integral scan 2 changed" in _stale(window, trend)) is not new
+    assert ("Integral scan 2 has no current peak fit" in _stale(window, trend)) is not new
 
 
 def test_a_fit_finishing_beside_the_trends_marks_them(two_scans):
@@ -222,4 +224,72 @@ def test_a_fit_finishing_beside_the_trends_marks_them(two_scans):
     window._alc_scan_view._baseline_model_combo.setCurrentText("Linear")
     window._on_fit_baseline()
     wait_for_fit(window)
-    assert "changed" in window._fit_parameters_panel._stale_series_reasons[trend.batch_id]
+    reason = window._fit_parameters_panel._stale_series_reasons[trend.batch_id]
+    assert "Integral scan 2 has no current peak fit" in reason
+
+
+@pytest.mark.parametrize("handle", [("region", 0, 1), ("peak", 0, 1)])
+def test_dragging_a_handle_beside_the_trends_marks_them(two_scans, handle):
+    window, _cold, _warm = two_scans
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    view = window._alc_scan_view
+    x = view._handle_artists[handle].get_xdata()[0]
+    pixel, _ = view._ax.transData.transform((x, 0.0))
+    _left, y = view._ax.transAxes.transform((0.0, 0.5))
+    canvas = view._canvas
+    canvas.callbacks.process(
+        "button_press_event", MouseEvent("button_press_event", canvas, pixel, y, 1)
+    )
+    canvas.callbacks.process(
+        "motion_notify_event", MouseEvent("motion_notify_event", canvas, pixel + 9, y, 1)
+    )
+    canvas.callbacks.process(
+        "button_release_event", MouseEvent("button_release_event", canvas, pixel + 9, y, 1)
+    )
+    reason = window._fit_parameters_panel._stale_series_reasons[trend.batch_id]
+    assert "Integral scan 2 has no current peak fit" in reason
+
+
+def test_restoring_a_scan_is_not_an_edit(two_scans):
+    window, cold, _warm = two_scans
+    view = window._alc_scan_view
+    window._scan_trends.collect()
+    # Every control restored here differs from the one on show.
+    extra = window._project_model.batch("scan-1").extra
+    extra |= {"rf_nu": 100.0, "rf_a_mu": 400.0, "rf_a_p": 50.0}
+    view._baseline_model_combo.setCurrentText("Linear")
+    edits = []
+    view.fit_invalidated.connect(edits.append)
+    view.baseline_invalidated.connect(lambda: edits.append("baseline"))
+    window._scan.activate("scan-1")
+    assert edits == []
+    assert shown_state(window)["readout"] == cold["readout"]
+
+
+def test_trend_of_a_peak_renamed_everywhere_asks_to_be_deleted(two_scans):
+    window, _cold, _warm = two_scans
+    window._scan_trends.collect()
+    for scan_id in ("scan-1", "scan-2"):
+        window._scan.activate(scan_id)
+        window._alc_scan_view._peaks_table.item(0, NAME_COLUMN).setText("D1")
+    window._scan_trends.collect()
+    old, new = _trends(window)
+    assert (old.extra["peak"], new.extra["peak"]) == ("Peak 1", "D1")
+    assert "no longer has a peak named Peak 1. Delete this trend" in _stale(window, old)
+    assert _stale(window, new) == ""
+
+
+def test_replacing_a_trend_keeps_the_scans_excluded_from_it(two_scans):
+    window, _cold, _warm = two_scans
+    window._scan_trends.collect()
+    (trend,) = _trends(window)
+    row = next(k for k, ref in trend.shared_trend_sources.items() if ref.series_id == "scan-2")
+    trend.trend_excluded_runs = [row]
+    # The warm scan becomes the coldest, so its row moves.
+    for result in window._project_model.batch("scan-2").results_by_run.values():
+        result["coordinates"]["temperature"] = 5.0
+    window._scan_trends.collect()
+    (again,) = _trends(window)
+    (excluded,) = again.trend_excluded_runs
+    assert excluded != row and again.shared_trend_sources[excluded].series_id == "scan-2"

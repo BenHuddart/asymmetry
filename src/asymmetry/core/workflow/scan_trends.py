@@ -54,7 +54,7 @@ def _peak_rows(scan: FitSeries, label: str) -> dict[str, dict] | str:
         return "was not fitted against B (G)"
     temperatures = scan_temperatures(scan)
     if None in temperatures:
-        return "has runs with no recorded temperature"
+        return "has runs with no recorded temperature (rebuild an older scan to record it)"
     low, high = min(temperatures), max(temperatures)
     fit = record.fit_result()
     rows = {}

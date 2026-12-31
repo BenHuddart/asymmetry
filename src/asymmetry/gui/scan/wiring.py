@@ -28,6 +28,8 @@ def connect_scan(window) -> None:
     window._alc_scan_view.baseline_invalidated.connect(window._scan.invalidate_baseline)
     window._alc_scan_view.point_toggled.connect(window._scan.toggle_point)
     window._alc_scan_view.point_toggled.connect(window._scan_trends.refresh)
+    window._alc_scan_view.baseline_invalidated.connect(window._scan_trends.refresh)
+    window._alc_scan_view.fit_invalidated.connect(window._scan_trends.refresh)
     # Dragging the strip's window edges routes through the time plot panel,
     # which stays the canonical fit-range owner; fit_range_changed then
     # echoes back into the strip and the build panel's spinboxes.
