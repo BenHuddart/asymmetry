@@ -1907,6 +1907,10 @@ tab when that tab is an untouched, empty project — no datasets loaded, no
 unsaved changes, never saved — and into a new tab when the current tab has
 existing work, leaving that tab untouched.
 
+The project opens in its saved view. A time-domain view shows the **Parameters**
+tab in front when the project has fitted trends, and the **Fit** tab otherwise.
+A frequency view shows its **Fourier** or **MaxEnt** tab.
+
 Export save dialogs start in the last export folder, and **Open Project…** and
 **Save Project As…** start in the last folder where you opened or saved a project.
 
