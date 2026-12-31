@@ -534,9 +534,9 @@ PARAMETER_EVIDENCE = {
             "Classical lattice random-walk return correlation and cosine spectral density.",
             (
                 "tests/core/test_derived_model_definitions.py::test_transport_returns_are_independent_brillouin_zone_averages",
-                "tests/core/test_diffusion.py::test_fast_path_matches_quad_reference_mixed_tol",
+                "tests/core/test_diffusion.py::test_rate_matches_independent_brillouin_zone_average",
             ),
-            "Independent Brillouin-zone return probability and adaptive spectral quadrature; lattice and coupling assumptions remain.",
+            "Independent Brillouin-zone return probability and spectral density; lattice and coupling assumptions remain.",
         ),
     ),
     **dict.fromkeys(

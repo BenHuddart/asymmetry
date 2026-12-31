@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Correct the relaxation rates of `DiffusionLF_1D`, `DiffusionLF_2D` and `DiffusionLF_3D`. At slow diffusion or high
+  field they could be too small, too large or negative, most of all in 1D; refit trends that used these models.
+  Saved results are marked historical. The `ASYMMETRY_DIFFUSION_QUAD` environment variable is removed.
 - Share a Batch parameter within sets of similar runs with the new **Per set** type: the Red and Green periods of a run,
   or runs at the same temperature or field. Its trend has one point per set.
 - Show the Red and Green periods of a two-period run as rows of their own in the Data Browser, so both can be
