@@ -173,6 +173,8 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     window._plot_workspace.restore_state(plot_state.get("workspace_state"))
     view = window._plot_workspace.active_view()
     window._sync_saved_view_toolbar(view)
+    # This rebinds the fit forms, so it precedes the restore of their saved contents.
+    window._apply_inspector_for_domain(view)
     if view == "fb_asymmetry" and window._activate_saved_fb_view():
         window._render_current_selection_plot()
     yield "Restoring frequency results…"
@@ -322,9 +324,8 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
 
     yield "Restoring saved panels…"
 
-    # A view opens on its default tab; a time view then shows its restored results.
-    window._apply_inspector_for_domain(window._plot_workspace.active_view())
-    if window._plot_workspace.active_domain() == "time":
+    # The Fit and Parameters tabs show fits and trends only in these views.
+    if window._plot_workspace.active_view() in {"fb_asymmetry", "groups", "raw_counts"}:
         rep_type = window._active_representation_type()
         if _has_recorded_fit(window._project_model, rep_type):
             window._show_panel("fit")

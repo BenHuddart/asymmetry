@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 from PySide6.QtWidgets import QApplication
 
@@ -248,3 +250,46 @@ def test_switching_view_after_opening_still_shows_its_trends(
     _settle(qapp)
 
     assert _front_tabs(reopened) == ["fit_parameters"]
+
+
+def test_opening_keeps_grouped_form_edits_made_after_the_fit(
+    qapp, make_window, monkeypatch, tmp_path
+) -> None:
+    saved = make_window()
+    run = _saved_run(saved, tmp_path, monkeypatch)
+    saved._plot_workspace.set_active_view("groups")
+    _settle(qapp)
+    form = saved._multi_group_fit_window.get_state()
+    fitted = copy.deepcopy(form["single"])
+    saved._project_model.ensure_dataset(run).ensure(RepresentationType.TIME_GROUPS).fit = FitSlot(
+        model=fitted["composite_model"],
+        parameters=fitted["parameters"],
+        result={"success": True},
+        provenance="single",
+        fit_id="fit-1",
+        ui_state=fitted,
+    )
+    form["single"]["parameters"][0]["value"] = 0.777
+    saved._multi_group_fit_window.restore_state(form)
+
+    reopened = _reopen(qapp, make_window, saved, tmp_path)
+
+    assert reopened._plot_workspace.active_view() == "groups"
+    parameters = reopened._multi_group_fit_window.get_state()["single"]["parameters"]
+    assert parameters[0]["value"] == pytest.approx(0.777)
+
+
+def test_fits_do_not_choose_the_tab_of_an_integral_scan_view(
+    qapp, make_window, monkeypatch, tmp_path
+) -> None:
+    saved = make_window()
+    run = _saved_run(saved, tmp_path, monkeypatch)
+    _record_fit(saved, run, RepresentationType.TIME_FB_ASYMMETRY)
+    _record_series(saved, run, RepresentationType.TIME_FB_ASYMMETRY)
+    saved._plot_workspace.set_active_view("integral_scan")
+    _settle(qapp)
+
+    reopened = _reopen(qapp, make_window, saved, tmp_path)
+
+    assert reopened._plot_workspace.active_view() == "integral_scan"
+    assert _front_tabs(reopened) == ["fit"]
