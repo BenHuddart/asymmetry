@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -256,6 +257,18 @@ def test_non_finite_field_or_rate_gives_nan() -> None:
     lam = lambda_diff([10.0, np.nan, np.inf], C=1.0, D_nD=1.0, n=2)
     np.testing.assert_array_equal(np.isnan(lam), [False, True, True])
     assert np.all(np.isnan(lambda_diff([10.0, 20.0], C=1.0, D_nD=np.nan, n=2)))
+
+
+def test_long_field_sweep_uses_bounded_memory() -> None:
+    b = np.linspace(1.0, 5000.0, 20_000)
+    tracemalloc.start()
+    try:
+        lam = lambda_diff(b, C=1.0, D_nD=2.0, D_perp=0.1, n=2)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 30e6
+    assert np.all(np.diff(lam) < 0.0)
 
 
 def test_800_point_sweep_is_fast() -> None:

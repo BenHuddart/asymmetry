@@ -47,6 +47,8 @@ _LATEST_SCALED_TIME = 50.0
 # Modulus above which the eight-term large-argument series for exp(-z) I0(z) is
 # accurate to rounding error; the Bessel routine loses digits at large modulus.
 _LARGE_BESSEL_ARGUMENT = 100.0
+# Frequencies transformed together, which bounds the working memory to about 10 MB.
+_OMEGA_BATCH = 2048
 
 
 ArrayLikeFloat = NDArray[np.float64]
@@ -156,8 +158,14 @@ def _spectral_density_array(
 
     correlation = _scaled_i0(2.0 * D_nD * t) ** n * _scaled_i0(2.0 * D_perp * t) ** (3 - n)
     remainder = _LOG_TIME_STEP * t * (correlation - np.exp(-initial_slope * t))
-    transform = np.exp(1j * np.multiply.outer(w, t)) @ remainder
-    out[evaluated] = 2.0 * (1.0 / (initial_slope - 1j * w) + transform).real
+    transform = np.empty(w.size)
+    for start in range(0, w.size, _OMEGA_BATCH):
+        batch = slice(start, start + _OMEGA_BATCH)
+        kernel = np.exp(1j * np.multiply.outer(w[batch], t))
+        # einsum stays on this thread. A threaded BLAS product costs far more in
+        # synchronisation than it saves on matrices this small.
+        transform[batch] = np.einsum("jk,k->j", kernel, remainder).real
+    out[evaluated] = 2.0 * ((1.0 / (initial_slope - 1j * w)).real + transform)
     return out
 
 
