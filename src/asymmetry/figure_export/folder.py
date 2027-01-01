@@ -45,33 +45,34 @@ _MODULE_NAMES = {name.casefold() for name in sys.stdlib_module_names} | {
 
 @dataclass(frozen=True)
 class ExportedFolder:
-    """A finished export and its figure as PDF bytes."""
+    """A finished export, its figure as PDF bytes, and where the folder it replaced now is."""
 
     path: Path
     files: tuple[Path, ...]
     preview: bytes
+    replaced: Path | None
 
 
-def _publish(staged: Path, destination: Path, discard: Callable[[Path], None] | None) -> None:
-    """Move *staged* to *destination*, putting back whatever was there if any step fails."""
+def _publish(staged: Path, destination: Path, replace: bool) -> Path | None:
+    """Move *staged* to *destination* and return the new path of whatever was there."""
     if not os.path.lexists(destination):
         os.rename(staged, destination)
-        return
-    if destination.is_dir() and not destination.is_symlink() and not any(destination.iterdir()):
-        discard = Path.rmdir
-    if discard is None:
+        return None
+    empty = destination.is_dir() and not destination.is_symlink() and not any(destination.iterdir())
+    if not (replace or empty):
         raise FileExistsError(f"{destination} already exists")
     names = (f"{destination.stem} (replaced {n}){destination.suffix}" for n in count(1))
     earlier = next(path for path in map(destination.with_name, names) if not os.path.lexists(path))
     os.rename(destination, earlier)
     try:
         os.rename(staged, destination)
-        discard(earlier)
     except BaseException:
-        if os.path.lexists(destination):
-            os.rename(destination, staged)
         os.rename(earlier, destination)
         raise
+    if empty:
+        earlier.rmdir()
+        return None
+    return earlier
 
 
 def export_folder(
@@ -81,16 +82,15 @@ def export_folder(
     *,
     output_format: str,
     poll: Callable[[], None] = lambda: None,
-    discard: Callable[[Path], None] | None = None,
+    replace: bool = False,
 ) -> ExportedFolder:
     """Write *figure* and its data to a new folder at *destination*, and draw it.
 
     ``write_data`` fills the folder it is given with the data files the figure names. ``poll``
     raises to cancel. The work happens in a private folder that is moved into place once the
     figure has been drawn, so a failed or cancelled export changes nothing at *destination*.
-    ``discard`` removes what was there before, which has by then been renamed beside the new
-    folder; if it fails, the earlier one returns. Without it, a destination with any contents
-    raises :class:`FileExistsError`.
+    With ``replace``, what was there is renamed beside the new folder and never deleted; without
+    it, a destination with any contents raises :class:`FileExistsError`.
     """
     if output_format not in FORMATS:
         raise ValueError(f"unknown figure format {output_format!r}")
@@ -113,5 +113,5 @@ def export_folder(
         pdf = preview.read_bytes()
         files = tuple(destination / path.name for path in sorted(staged.iterdir()))
         poll()
-        _publish(staged, destination, discard)
-    return ExportedFolder(destination, files, pdf)
+        replaced = _publish(staged, destination, replace)
+    return ExportedFolder(destination, files, pdf, replaced)

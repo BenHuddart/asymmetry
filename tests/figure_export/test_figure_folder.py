@@ -310,30 +310,32 @@ def test_a_failed_or_cancelled_export_keeps_the_earlier_folder(tmp_path, write, 
             write,
             output_format="pdf",
             poll=poll,
-            discard=shutil.rmtree,
+            replace=True,
         )
     assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
     assert [path.name for path in destination.iterdir()] == ["mine.txt"]
 
 
-def test_an_existing_folder_is_replaced_only_through_discard(tmp_path):
+def test_a_replaced_folder_is_kept_beside_the_new_one(tmp_path):
     destination = tmp_path / "plot.mplplot"
     destination.mkdir()
-    export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
+
+    def export(**options):
+        return export_folder(
+            destination, panel(OBSERVATIONS), one_table, output_format="pdf", **options
+        )
+
+    assert export().replaced is None
+    assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
     (destination / "mine.txt").write_text("edited")
     with pytest.raises(FileExistsError):
-        export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
+        export()
     assert (destination / "mine.txt").read_text() == "edited"
-    moved = tmp_path / "trash"
-    export_folder(
-        destination,
-        panel(OBSERVATIONS),
-        one_table,
-        output_format="pdf",
-        discard=lambda path: path.rename(moved),
-    )
-    assert (moved / "mine.txt").read_text() == "edited"
-    assert not (destination / "mine.txt").exists()
+    for number in (1, 2):
+        replaced = export(replace=True).replaced
+        assert replaced == tmp_path / f"plot (replaced {number}).mplplot"
+        assert (replaced / "mine.txt").exists() == (number == 1)
+        assert not (destination / "mine.txt").exists()
 
 
 @pytest.mark.parametrize("contents", [[], ["mine.txt"]])
@@ -352,34 +354,16 @@ def test_a_folder_that_cannot_be_moved_into_place_leaves_the_earlier_one(
         rename(source, target)
 
     monkeypatch.setattr(os, "rename", locked)
-    discarded = []
     with pytest.raises(PermissionError):
         export_folder(
             destination,
             panel(OBSERVATIONS),
             one_table,
             output_format="pdf",
-            discard=discarded.append,
+            replace=True,
         )
-    assert discarded == []
     assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
     assert [path.name for path in destination.iterdir()] == contents
-
-
-def test_a_folder_that_cannot_be_discarded_stays_in_place(tmp_path):
-    destination = tmp_path / "plot.mplplot"
-    destination.mkdir()
-    (destination / "mine.txt").write_text("kept")
-
-    def no_trash(path):
-        raise OSError("no trash")
-
-    with pytest.raises(OSError, match="no trash"):
-        export_folder(
-            destination, panel(OBSERVATIONS), one_table, output_format="pdf", discard=no_trash
-        )
-    assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
-    assert [path.name for path in destination.iterdir()] == ["mine.txt"]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="links need a privilege on Windows")
@@ -390,13 +374,10 @@ def test_a_link_at_the_destination_is_replaced_and_its_target_kept(tmp_path, tar
     destination.symlink_to(tmp_path / target)
     with pytest.raises(FileExistsError):
         export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
-    export_folder(
-        destination,
-        panel(OBSERVATIONS),
-        one_table,
-        output_format="pdf",
-        discard=lambda path: path.unlink(),
+    exported = export_folder(
+        destination, panel(OBSERVATIONS), one_table, output_format="pdf", replace=True
     )
+    assert exported.replaced.is_symlink()
     assert destination.is_dir() and not destination.is_symlink()
     assert list((tmp_path / "empty").iterdir()) == []
 
