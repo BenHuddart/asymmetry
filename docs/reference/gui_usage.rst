@@ -1691,7 +1691,9 @@ After a batch or global fit completes:
   how the series is fitted. Flagged runs still count as converged. A series of
   more than 12 runs shows the first 12 chips, and **Show all** *N* opens the
   rest. The card counts failures by reason and spells out the three commonest.
-  Hover over a failed run's chip for its reason, or click a converged run's chip to open its fitted-parameter window.
+  Long lists of run numbers are cut short, with every run on the hover text or
+  its own chip. Hover over a failed run's chip for its reason, or click a
+  converged run's chip to open its fitted-parameter window.
 * The card keeps this outcome beside **Saved as a new series:**
   after a first recording, or **Re-ran** *<name>* **— results replaced.**
   after an identical rerun. If every run fails, the card shows **0 of**

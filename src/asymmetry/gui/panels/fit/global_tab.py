@@ -87,6 +87,7 @@ from asymmetry.core.fitting.series import fit_asymmetry_series
 from asymmetry.core.fitting.series_seeding import (
     SeriesPoint,
     diagnose_series,
+    format_runs,
     resolve_series_params,
 )
 from asymmetry.core.fitting.spectral import (
@@ -218,6 +219,9 @@ BATCH_SEEDING_TOOLTIP = (
 COLUMN_GROUPS_SETTINGS_KEY = "fit/batch/columns"
 
 _COLUMN_GROUP_CHIPS = (("Bounds", "bounds", False, "Show the Min and Max columns."),)
+
+#: Runs a batch's card names in each line of its text before it counts the rest.
+_CARD_RUNS_NAMED = 6
 
 #: Distinct failure reasons a batch's card spells out.
 _FAILURE_REASONS_SHOWN = 3
@@ -436,6 +440,8 @@ class GlobalFitTab(FitTabBase):
         # Suggested per-run descending-frequency seeds from the last batch's
         # diagnostics, applied by the "Use suggested per-run seeds" signpost button.
         self._suggested_series_seeds: dict[int, dict[str, float]] = {}
+        #: Every run the seeding advice is about; the card's text names only some.
+        self._trend_diagnosis = ""
         # In-batch co-add of successive grouped-series members before fitting
         # (WiMDA BatchFit Smooth/Bin). "off" disables; "bin"/"smooth" co-add
         # ``_coadd_window`` successive members per fit via combine_runs.
@@ -892,6 +898,7 @@ class GlobalFitTab(FitTabBase):
         *,
         tag_prefix: str,
         detail_html: str,
+        detail_tooltip: str = "",
     ) -> None:
         self._member_results = dict(results_by_member)
         member_flags = self.last_batch_member_flags()
@@ -937,6 +944,7 @@ class GlobalFitTab(FitTabBase):
                 headline=f"{n_converged} of {total} converged",
                 meta=meta,
                 detail_html=detail_html,
+                detail_tooltip=detail_tooltip,
                 members=tuple(chain.from_iterable(chips.values())),
             )
         )
@@ -4324,7 +4332,12 @@ class GlobalFitTab(FitTabBase):
         show_outcome: bool = True,
     ) -> None:
         if show_outcome:
-            self._render_fit_summary(results_dict, tag_prefix="Batch", detail_html=detail_html)
+            self._render_fit_summary(
+                results_dict,
+                tag_prefix="Batch",
+                detail_html=detail_html,
+                detail_tooltip=self._trend_diagnosis,
+            )
         emitted_results = successful
         emitted_global = fitted_global
         domain = launch.batch_editor.domain if launch.batch_editor is not None else self._domain
@@ -4661,7 +4674,7 @@ class GlobalFitTab(FitTabBase):
             notes.append(info_html(f"Seeding: {reason}"))
         reseeded = meta.get("reseeded_runs") or ()
         if reseeded:
-            runs = ", ".join(str(r) for r in reseeded)
+            runs = format_runs(reseeded, _CARD_RUNS_NAMED)
             notes.append(
                 info_html(f"Reseeded {len(reseeded)} run(s) off the spurious branch: {runs}")
             )
@@ -4677,6 +4690,7 @@ class GlobalFitTab(FitTabBase):
         the results card; otherwise there is nothing to say.
         """
         self._suggested_series_seeds = {}
+        self._trend_diagnosis = ""
         if len(results_dict) < 3:
             return ""
         amplitude_param, frequency_param = resolve_series_params(launch.model)
@@ -4702,11 +4716,13 @@ class GlobalFitTab(FitTabBase):
         if not diagnostics.has_issues:
             return ""
         self._suggested_series_seeds = dict(diagnostics.suggested_seeds)
+        self._trend_diagnosis = diagnostics.reason
+        summary = diagnostics.describe(_CARD_RUNS_NAMED)
         # The trend is named for whichever oscillatory parameter leads the model.
         axis_label = "frequency" if frequency_param else "amplitude"
         return info_html(
             f"<b>The {axis_label} trend has outliers.</b> "
-            f"{diagnostics.reason[:1].upper() + diagnostics.reason[1:]}. "
+            f"{summary[:1].upper() + summary[1:]}. "
             "Near-transition oscillatory fits are bistable — a per-run warm-start "
             "fixes it."
         )
