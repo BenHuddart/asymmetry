@@ -9,10 +9,10 @@ from typing import Any
 
 from asymmetry.core.fitting.parameter_models import CrossGroupFitResult, ModelFitRange
 from asymmetry.core.fitting.parameters import ParameterSet, get_param_info
-from asymmetry.core.fitting.result_summary import fit_statistic_labels
+from asymmetry.core.fitting.result_summary import fit_statistic_labels, recorded_reduced_statistic
 from asymmetry.core.fitting.trend_result import (
-    ColumnErrorSource,
     ParameterModelFitResult,
+    joint_effective_error_mode,
     trend_statistic_labels,
 )
 
@@ -131,7 +131,7 @@ def summary_record(
             label,
             summary["chi_squared"],
             reduced_label,
-            summary.get("reduced_chi_squared", summary.get("historical_reduced_chi_squared")),
+            recorded_reduced_statistic(summary),
             summary.get("ndof"),
             summary.get("quality_reason"),
         )
@@ -205,11 +205,11 @@ def cross_group_record(
     result: CrossGroupFitResult, model, group_id: str, *, fit_range: str | None
 ) -> CurveRecord:
     """Adapt one group's curve of a cross-group fit, with its shared and own values."""
-    sources = set(result.column_error_sources.values())
+    effective_mode = joint_effective_error_mode(
+        result.error_mode, result.column_error_sources.values(), result.uses_effective_variance
+    )
     label, reduced_label = trend_statistic_labels(
-        result.error_mode,
-        ColumnErrorSource.ASSUMED_UNIT if ColumnErrorSource.ASSUMED_UNIT in sources else None,
-        result.uses_effective_variance,
+        effective_mode, None, result.uses_effective_variance
     )
 
     def unit_for(name: str) -> str | None:

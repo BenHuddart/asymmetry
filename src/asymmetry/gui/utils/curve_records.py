@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
+from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.curve_record import CurveRecord, fitted_range_text, summary_record
 from asymmetry.core.fitting.fit_log import FitLog
 from asymmetry.core.fitting.result_summary import fit_result_summary
@@ -20,12 +22,10 @@ from asymmetry.gui.utils.recipe_export import write_comment
 SINGLE_FIT_ID = "single"
 SAVED_FIT_ID_PREFIX = "single:"
 
-#: A preview shares its run's single-fit key, so only its label tells them apart.
-PREVIEW_LABEL = "Preview"
-GROUPED_PREVIEW_LABEL = "Grouped Preview"
-
-#: Marks a completed fit that the project could not record.
+#: Instead of a place in the project: a completed fit it could not record, and a
+#: curve drawn from the form without fitting.
 UNSAVED = ""
+PREVIEW = "preview"
 
 CurveKey = tuple[int, str | None, str]
 SavedFitRecord = Callable[[CurveKey, str | None], CurveRecord | None]
@@ -46,7 +46,7 @@ def curve_metadata(
 
     *saved_in* is where the project holds the fit when the curve's key does not
     settle it: a series id, the representation type of a single fit (one frequency
-    plot shows FFT and MaxEnt fits) or :data:`UNSAVED`.
+    plot shows FFT and MaxEnt fits), :data:`UNSAVED` or :data:`PREVIEW`.
     """
     meta: dict[str, Any] = {} if saved_in is None else {"saved_in": saved_in}
     if grouped_bunch_factor is not None:
@@ -76,9 +76,11 @@ def displayed_curve_record(
     if "record" in metadata:
         return CurveRecord.from_dict(metadata["record"])
     formula = metadata.get("fit_function")
-    if label in (PREVIEW_LABEL, GROUPED_PREVIEW_LABEL):
-        return CurveRecord(model=formula, fitted=False)
     saved_in = metadata.get("saved_in")
+    # Older projects mark a preview only by its label, which a renamed fit can share.
+    unmarked_preview = saved_in is None and key[2] == SINGLE_FIT_ID and label == "Preview"
+    if saved_in == PREVIEW or unmarked_preview:
+        return CurveRecord(model=formula, fitted=False)
     record = None if saved_in == UNSAVED else saved(key, saved_in)
     if record is not None:
         return record
@@ -92,27 +94,39 @@ def displayed_curve_record(
     return summary_record(summary, model=formula, fit_range=None)
 
 
-def count_curve_records(
-    results: dict[int, Any],
-    model,
-    window: tuple[float | None, float | None],
-    exclude: tuple[float, float] | None,
-    shared: tuple[str, ...] = (),
-) -> dict[int, CurveRecord]:
-    """Describe a count fit per detector group, naming what both groups *shared*."""
-    return {
-        group_id: summary_record(
-            fit_result_summary(result),
-            model=model.formula_string(),
-            fit_range=fitted_range_text([window], "µs", exclude=exclude),
-            roles={
-                name: "global" if name in shared else "local" for name in result.parameters.names
-            }
-            if shared
-            else None,
-        )
-        for group_id, result in results.items()
-    }
+@dataclass(frozen=True)
+class CountFitSelection:
+    """What a count fit was launched with; the controls may change while it runs."""
+
+    model: CompositeModel
+    t_min: float | None
+    t_max: float | None
+    exclude: tuple[float, float] | None
+
+    def overlays(self, build, *fit) -> dict:
+        """Curves that *build* samples over the fitted selection (empty on failure)."""
+        try:
+            return build(*fit, t_min=self.t_min, t_max=self.t_max, exclude=self.exclude)
+        except ValueError:
+            return {}
+
+    def records(self, results: dict[int, Any], shared: tuple[str, ...] = ()) -> dict:
+        """Describe the fit per detector group, naming what both groups *shared*."""
+        window = fitted_range_text([(self.t_min, self.t_max)], "µs", exclude=self.exclude)
+        return {
+            group_id: summary_record(
+                fit_result_summary(result),
+                model=self.model.formula_string(),
+                fit_range=window,
+                roles={
+                    name: "global" if name in shared else "local"
+                    for name in result.parameters.names
+                }
+                if shared
+                else None,
+            )
+            for group_id, result in results.items()
+        }
 
 
 def _grouped_record(project, member: int, saved_in: str | None) -> CurveRecord | None:

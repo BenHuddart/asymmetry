@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -228,6 +229,12 @@ def recorded_fit_uncertainties(
         str(name): math.nan if (value := errors.get(name)) is None else float(value)
         for name in (errors if names is None else names)
     }
+
+
+def recorded_reduced_statistic(summary: Mapping[str, Any]) -> float | None:
+    """The reduced statistic, or the one a fit without a point count recorded."""
+    reduced = summary.get("reduced_chi_squared")
+    return summary.get("historical_reduced_chi_squared") if reduced is None else reduced
 
 
 def fit_result_summary(

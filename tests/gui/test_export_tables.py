@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform
+from asymmetry.core.fitting.composite_parameters import CompositeParameterDefinition
 from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
@@ -379,6 +380,47 @@ def test_a_trend_range_is_stated_in_the_coordinate_it_was_fitted_in(
     text = path.read_text(encoding="utf-8")
     assert f"! Fitted range: 0.1 to 0.5{unit}\n" in text
     panel.close()
+
+
+def test_a_cross_group_curve_states_every_fitted_window(qapp, tmp_path) -> None:
+    window = _window([("one", 5.0)], "temperature")
+    window._model = ParameterCompositeModel(["Constant"])
+    window._result.global_parameters = ParameterSet()
+    window._fit_windows = [(1.0, 3.0), (5.0, 9.0)]
+    files = window._gle_snapshot()._write_fit_subplot_files(tmp_path / "out.gle")
+    text = files["g0"]["fit_path"].read_text(encoding="utf-8")
+    assert "! Fitted range: 1 to 3 K, 5 to 9 K\n" in text
+    window.close()
+
+
+def test_a_custom_axis_does_not_take_the_recorded_coordinates_unit(qapp, tmp_path) -> None:
+    window = _window([("one", 5.0), ("two", 9.0)], "field")
+    window._group_variable_label_override = "Pressure (GPa)"
+    window._local_model_fits["c"] = _line_fit("temperature")
+    paths = window._gle_snapshot()._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])
+    assert "! Fitted range: 0.1 to 0.5\n" in paths["c"].read_text(encoding="utf-8")
+    window.close()
+
+
+def test_loaded_trend_rows_keep_the_fitting_version_and_derived_roles(qapp, tmp_path) -> None:
+    rows = [
+        {"run_number": n, "values": {"A": n, "B": 1.0}, "errors": {}, "producing_version": "0.30.0"}
+        for n in (1, 2)
+    ]
+    panel = FitParametersPanel()
+    panel.load_representation_series([("s", "S", rows)])
+    panel._composite_parameters = [CompositeParameterDefinition("total", "A + B")]
+    panel._apply_composite_parameters_to_rows(panel._rows, panel._composite_parameters)
+    reopened = FitParametersPanel()
+    reopened.restore_state(panel.get_state())
+    for index, source in enumerate((panel, reopened)):
+        snapshot = replace(source._gle_snapshot(), display_params=("A", "total"))
+        path = tmp_path / f"trend{index}.dat"
+        snapshot._write_gle_data_file(path)
+        text = path.read_text(encoding="utf-8")
+        assert text.count("fitted by Asymmetry 0.30.0") == 2
+        assert "!   A: local\n!   total: derived\n" in text
+        source.close()
 
 
 @pytest.mark.parametrize(

@@ -22,7 +22,11 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterCompositeModel,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
-from asymmetry.core.fitting.trend_result import ErrorMode, ParameterModelFitResult
+from asymmetry.core.fitting.trend_result import (
+    ColumnErrorSource,
+    ErrorMode,
+    ParameterModelFitResult,
+)
 from asymmetry.core.representation import FitSlot, RepresentationType
 from asymmetry.core.representation.curve_records import (
     grouped_slot_record,
@@ -210,3 +214,37 @@ def test_a_record_survives_the_project_file():
         {**_SUMMARY, "parameters": {"Lambda": np.float64(0.5)}}, model="A", fit_range="all data"
     )
     assert CurveRecord.from_dict(json.loads(json.dumps(record.to_dict()))) == record
+
+
+@pytest.mark.parametrize(
+    ("sources", "effective_variance", "label"),
+    [
+        (("supplied", "supplied"), False, "Chi-squared"),
+        (("assumed", "assumed"), False, "Residual sum of squares"),
+        (("supplied", "assumed"), False, "Fit objective"),
+        ((), False, "Fit objective"),
+        (("supplied", "assumed"), True, "Effective-variance objective"),
+    ],
+)
+def test_a_cross_group_statistic_is_named_from_its_actual_weights(
+    sources, effective_variance, label
+):
+    kinds = {"supplied": ColumnErrorSource.SUPPLIED, "assumed": ColumnErrorSource.ASSUMED_UNIT}
+    result = CrossGroupFitResult(
+        success=True,
+        chi_squared=4.0,
+        reduced_chi_squared=1.0,
+        uses_effective_variance=effective_variance,
+        column_error_sources={str(i): kinds[name] for i, name in enumerate(sources)},
+    )
+    record = cross_group_record(
+        result, ParameterCompositeModel(["Constant"]), "0", fit_range="all data"
+    )
+    assert record.statistics[0] == f"{label} (all groups) = 4"
+
+
+def test_a_fit_without_a_point_count_gives_its_recorded_reduced_statistic():
+    summary = {**_SUMMARY, "reduced_chi_squared": None, "historical_reduced_chi_squared": 1.25}
+    summary["ndof"] = None
+    record = summary_record(summary, model="A", fit_range=None)
+    assert record.statistics[1] == "chi^2/nu = 1.25"

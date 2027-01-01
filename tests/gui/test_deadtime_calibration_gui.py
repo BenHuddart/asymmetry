@@ -9,6 +9,7 @@ from asymmetry.core.fitting.engine import FitResult
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.transform.deadtime import DeadtimeCalibration
+from asymmetry.gui.utils.curve_records import CountFitSelection
 from asymmetry.gui.windows.grouping import deadtime_section
 from asymmetry.gui.windows.grouping.dialog import GroupingDialog
 from asymmetry.gui.windows.multi_group_fit_window import MultiGroupFitWindow
@@ -108,7 +109,8 @@ def test_successful_scoped_fit_explains_withheld_promotion(qapp, coefficients, r
     window = MultiGroupFitWindow()
     window.set_dataset(dataset)
     tab = window._single_fit_tab
-    tab._render_count_single_result(dataset, result, 1)
+    selection = CountFitSelection(tab._composite_model, None, None, None)
+    tab._render_count_single_result(dataset, result, 1, selection)
     assert result.success and tab._last_count_deadtime is None
     assert "Deadtime promotion unavailable" in tab._results_card.content_html()
     assert reason in tab._results_card.content_html()

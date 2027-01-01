@@ -11413,8 +11413,9 @@ class MainWindow(QMainWindow):
         panel.plot_fit(
             t_fit,
             y_fit,
-            label=curve_records.PREVIEW_LABEL,
+            label="Preview",
             component_curves=component_curves,
+            saved_in=curve_records.PREVIEW,
             fit_result=None,
             fit_function=fit_function,
             run_number=self._single_fit_run_number(),
@@ -11675,13 +11676,13 @@ class MainWindow(QMainWindow):
         if not isinstance(grouped_datasets, list) or not isinstance(preview_curves, dict):
             return
 
-        fit_payloads = grouped_overlay_curves(
-            preview_curves, curve_records.GROUPED_PREVIEW_LABEL, fit_function
+        fit_payloads = grouped_overlay_curves(preview_curves, "Grouped Preview", fit_function)
+        self._set_grouped_fit_overlays(
+            fit_payloads, grouped_datasets, saved_in=curve_records.PREVIEW
         )
-        self._set_grouped_fit_overlays(fit_payloads, grouped_datasets)
 
     def _set_grouped_fit_overlays(
-        self, curves: dict, members: list[MuonDataset], *, saved_in: str | None = None
+        self, curves: dict, members: list[MuonDataset], *, saved_in: str
     ) -> None:
         """Store the fit's producing bin factors and redraw the current observations."""
         self._plot_panel.set_global_fits(

@@ -48,6 +48,11 @@ def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.nd
     return np.linspace(x_min, x_max, count)
 
 
+def _axis_unit(x_key: str, label_override: str | None) -> str:
+    """A custom axis is not the recorded coordinate, so it has no known unit."""
+    return "" if label_override else ABSCISSA_UNITS.get(x_key, "")
+
+
 def _error_or_nan(error: float | None) -> float:
     return float(error) if error is not None and np.isfinite(error) and error >= 0 else np.nan
 
@@ -75,6 +80,8 @@ class GlobalExportData:
     _local_model_fits: Any
     _fit_x_min: float
     _fit_x_max: float
+    #: The windows that were fitted together; they replace the two bounds.
+    _fit_windows: list[tuple[float, float]] | None
 
     def _write_local_parameter_fit_files(
         self,
@@ -101,7 +108,7 @@ class GlobalExportData:
                 write_export_version(f)
                 write_comment(f, f" parameter: {info.plain_label()}")
                 write_comment(f, f" x-axis: {self._group_axis_label()}")
-                unit = ABSCISSA_UNITS.get(self._local_group_x_key(), "")
+                unit = _axis_unit(self._local_group_x_key(), self._group_variable_label_override)
                 for fit_range in fit.ranges:
                     if fit_range.result is not None and fit_range.result.success:
                         write_curve_record(f, trend_record(fit_range, fit_range.result, unit))
@@ -180,7 +187,8 @@ class GlobalExportData:
         header_lines = self._fit_metadata_header_lines()
         quality_lines = self._fit_quality_lines()
         fitted_range = fitted_range_text(
-            [(self._fit_x_min, self._fit_x_max)], ABSCISSA_UNITS.get(self._x_key, "")
+            self._fit_windows or [(self._fit_x_min, self._fit_x_max)],
+            _axis_unit(self._x_key, self._x_label_override),
         )
         x_axis_label = self._scan_axis_label()
         used: set[str] = set()

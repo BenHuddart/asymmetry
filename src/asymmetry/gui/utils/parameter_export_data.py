@@ -396,6 +396,8 @@ class ParameterExportData:
     _angle_x_field: Any
     _angle_wrap_period: Any
     display_params: Any
+    #: Composite parameters and Knight shifts, calculated from the fitted ones.
+    derived_params: Any
     selected_params: Any
     x_key: str
     abscissa: Any
@@ -567,14 +569,16 @@ class ParameterExportData:
 
     def _parameter_role(self, name: str, rows: list[_FitRow]) -> str:
         """How the run fits treated *name*, or that it is derived from them."""
+        if name in self.derived_params:
+            return "derived"
         fitted = [row for row in rows if name in row.values]
         if fitted and all(name in row.fixed_parameters for row in fitted):
             return "fixed"
         if any(parameter.name == name for parameter in self._global_params or ()):
             return "global"
-        if any(name in row.set_parameters for row in fitted):
+        if any(name in row.set_parameters for row in rows):
             return "per set"
-        return "local" if fitted else "derived"
+        return "local"
 
     def _write_gle_data_file(self, data_path: Path) -> None:
         x_key = self._effective_x_key()

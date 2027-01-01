@@ -10,11 +10,12 @@ from asymmetry.core.fitting.fit_log import FitLog
 from asymmetry.core.io.nexus_writer import write_nexus_v1
 from asymmetry.core.project import load_project, save_project
 from asymmetry.core.representation import RepresentationType
+from asymmetry.core.representation.curve_records import slot_record
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.core.simulate import build_builtin_template, simulate_run
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.utils.curve_records import (
-    PREVIEW_LABEL,
+    PREVIEW,
     SAVED_FIT_ID_PREFIX,
     SINGLE_FIT_ID,
     UNSAVED,
@@ -194,8 +195,15 @@ def test_a_preview_or_unsaved_fit_never_borrows_the_saved_one(mw):  # noqa: F811
     lookup = mw._plot_panel.saved_fit_record
     key = (_RUN, None, SINGLE_FIT_ID)
 
-    preview = displayed_curve_record(key, PREVIEW_LABEL, {"fit_function": "A"}, lookup)
-    assert (preview.model, preview.fitted, preview.parameters) == ("A", False, ())
+    for label, metadata in (("Any name", {"saved_in": PREVIEW}), ("Preview", {})):
+        preview = displayed_curve_record(key, label, {"fit_function": "A", **metadata}, lookup)
+        assert (preview.model, preview.fitted, preview.parameters) == ("A", False, ())
+    # A saved fit that the user named "Preview" is still a fit.
+    saved = mw._project_model.representation(_RUN, _FB).fit
+    named = displayed_curve_record(key, "Preview", {"saved_in": _FB}, lookup)
+    assert named == slot_record(saved, "time") and named.parameters
+    other = (_RUN, None, SAVED_FIT_ID_PREFIX + saved.fit_id)
+    assert displayed_curve_record(other, "Preview", {}, lookup) == named
     unsaved = displayed_curve_record(key, "Fit", {"fit_function": "A", "saved_in": UNSAVED}, lookup)
     assert (unsaved.model, unsaved.parameters) == ("A", ())
 
@@ -239,3 +247,33 @@ def test_an_older_projects_plot_copy_supplies_what_it_recorded():
 def test_released_projects_still_load():
     for name in ("released-v0.5.0", "released-v0.17.1"):
         assert load_project(f"tests/fixtures/projects/{name}.asymp")
+
+
+def test_a_preview_from_either_fit_form_is_marked(window, tmp_path):
+    tab = window._fit_panel._single_tab
+    tab._set_composite_model(_EXP)
+    tab._on_preview()
+    (text,) = exported(window, tmp_path, "single").values()
+    assert "! Preview: not fitted\n" in text
+
+
+def test_a_grouped_preview_is_marked_on_every_group(window, tmp_path):
+    window._domain_buttons_by_token["groups"].click()
+    tab = window._multi_group_fit_window._single_fit_tab
+    tab._on_preview_requested()
+    assert tab.wait_for_fit()
+    texts = exported(window, tmp_path, "groups").values()
+    assert len(texts) == 2 and all("! Preview: not fitted\n" in text for text in texts)
+
+
+def test_a_count_fit_states_the_selection_it_was_launched_with(window, tmp_path):
+    window._domain_buttons_by_token["groups"].click()
+    window._multi_group_fit_window._target_combo.setCurrentIndex(1)
+    tab = window._multi_group_fit_window._single_fit_tab
+    tab.set_count_exclude((1.0, 2.0))
+    tab._run_count_domain_fit()
+    tab.set_count_exclude((3.0, 4.0))
+    assert tab.wait_for_fit()
+    curves = exported(window, tmp_path, "count").values()
+    stated = "! Fitted range: 0 to 6.2 µs, excluding 1 to 2 µs\n"
+    assert len(curves) == 2 and all(stated in text for text in curves)

@@ -129,7 +129,7 @@ from asymmetry.gui.styles.widgets import (
 )
 from asymmetry.gui.tasks import TaskRunner, TaskWorker
 from asymmetry.gui.utils.count_results import count_result_rows
-from asymmetry.gui.utils.curve_records import count_curve_records
+from asymmetry.gui.utils.curve_records import CountFitSelection
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
 from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
 from asymmetry.gui.utils.reduction_cache import ReductionCache
@@ -3481,7 +3481,7 @@ class GlobalFitTab(FitTabBase):
             self._results_card.set_message(str(exc), tag="Error", tone="error")
             return
 
-        t_min, t_max = self._count_fit_range()
+        selection = CountFitSelection(model, *self._count_fit_range(), self._count_exclude)
         cost = self._count_fit_cost
         forward, backward = self._count_fb_groups(dataset)
 
@@ -3502,16 +3502,16 @@ class GlobalFitTab(FitTabBase):
                 model.function,
                 params,
                 cost=cost,
-                t_min=t_min,
-                t_max=t_max,
-                exclude=self._count_exclude,
+                t_min=selection.t_min,
+                t_max=selection.t_max,
+                exclude=selection.exclude,
                 minos=minos,
             )
 
             def on_finished(result, d=dataset, f=forward, b=backward):
                 self._count_fit_worker = None
                 self._set_series_busy(False)
-                self._render_count_fb_result(d, result, f, b)
+                self._render_count_fb_result(d, result, f, b, selection)
 
         else:
             target = backward if self._count_single_side == "backward" else forward
@@ -3524,16 +3524,16 @@ class GlobalFitTab(FitTabBase):
                 params,
                 side=side,
                 cost=cost,
-                t_min=t_min,
-                t_max=t_max,
-                exclude=self._count_exclude,
+                t_min=selection.t_min,
+                t_max=selection.t_max,
+                exclude=selection.exclude,
                 minos=minos,
             )
 
             def on_finished(result, d=dataset, t=target, s=side):
                 self._count_fit_worker = None
                 self._set_series_busy(False)
-                self._render_count_single_result(d, result, t, side=s)
+                self._render_count_single_result(d, result, t, selection, side=s)
 
         self._count_fit_worker = _start_fit_call(
             self,
@@ -3556,7 +3556,9 @@ class GlobalFitTab(FitTabBase):
         self._count_fit_worker = None
         self._on_series_fit_cancelled()
 
-    def _render_count_fb_result(self, dataset, result, forward: int, backward: int) -> None:
+    def _render_count_fb_result(
+        self, dataset, result, forward: int, backward: int, selection: CountFitSelection
+    ) -> None:
         if not result.success:
             self._results_card.set_message(
                 error_html(result.message or "Forward/backward fit failed"),
@@ -3591,10 +3593,10 @@ class GlobalFitTab(FitTabBase):
                 dataset,
                 {
                     "result": result,
-                    "overlays": self._count_overlays(
+                    "overlays": selection.overlays(
                         fb_overlay_curves, dataset, forward, backward, result
                     ),
-                    "records": self._count_records(
+                    "records": selection.records(
                         result.group_results, tuple(result.shared_parameters.names)
                     ),
                 },
@@ -3605,6 +3607,7 @@ class GlobalFitTab(FitTabBase):
         dataset,
         result,
         group_id: int,
+        selection: CountFitSelection,
         *,
         side: str | None = None,
     ) -> None:
@@ -3640,29 +3643,12 @@ class GlobalFitTab(FitTabBase):
                 dataset,
                 {
                     "result": result,
-                    "overlays": self._count_overlays(
+                    "overlays": selection.overlays(
                         single_histogram_overlay, dataset, group_id, result
                     ),
-                    "records": self._count_records({group_id: result}),
+                    "records": selection.records({group_id: result}),
                 },
             )
-
-    def _count_overlays(self, build, dataset, *fit) -> dict:
-        """Overlay curves that *build* samples over the fitted window (empty on failure)."""
-        t_min, t_max = self._count_fit_range()
-        try:
-            return build(dataset, *fit, t_min=t_min, t_max=t_max, exclude=self._count_exclude)
-        except ValueError:
-            return {}
-
-    def _count_records(self, results: dict[int, FitResult], shared: tuple[str, ...] = ()) -> dict:
-        return count_curve_records(
-            results,
-            self._grouped_fit_model(),
-            self._count_fit_range(),
-            self._count_exclude,
-            shared,
-        )
 
     def _store_count_deadtime(self, fit_result: FitResult, group_id: int | str) -> None:
         """Retain the fitted result's immutable total table for explicit promotion."""
