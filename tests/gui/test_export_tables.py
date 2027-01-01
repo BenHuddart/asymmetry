@@ -23,7 +23,8 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterModelFit,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
-from asymmetry.core.fitting.trend_result import ParameterModelFitResult
+from asymmetry.core.fitting.trend_result import ColumnErrorSource, ParameterModelFitResult
+from asymmetry.core.representation.global_fit_study import GlobalFitStudy
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, _FitRow
 from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.utils.gle_export import dedup_export_token
@@ -382,23 +383,47 @@ def test_a_trend_range_is_stated_in_the_coordinate_it_was_fitted_in(
     panel.close()
 
 
-def test_a_cross_group_curve_states_every_fitted_window(qapp, tmp_path) -> None:
-    window = _window([("one", 5.0)], "temperature")
-    window._model = ParameterCompositeModel(["Constant"])
-    window._result.global_parameters = ParameterSet()
-    window._fit_windows = [(1.0, 3.0), (5.0, 9.0)]
-    files = window._gle_snapshot()._write_fit_subplot_files(tmp_path / "out.gle")
-    text = files["g0"]["fit_path"].read_text(encoding="utf-8")
-    assert "! Fitted range: 1 to 3 K, 5 to 9 K\n" in text
-    window.close()
-
-
-def test_a_custom_axis_does_not_take_the_recorded_coordinates_unit(qapp, tmp_path) -> None:
-    window = _window([("one", 5.0), ("two", 9.0)], "field")
-    window._group_variable_label_override = "Pressure (GPa)"
-    window._local_model_fits["c"] = _line_fit("temperature")
-    paths = window._gle_snapshot()._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])
-    assert "! Fitted range: 0.1 to 0.5\n" in paths["c"].read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    ("x_label", "group_label", "scan_unit", "group_unit"),
+    [("T (K)", "B (G)", " K", " G"), ("Angle (°)", "Pressure (GPa)", "", "")],
+)
+def test_a_displayed_study_states_its_windows_units_and_weighting(
+    qapp, tmp_path, x_label, group_label, scan_unit, group_unit
+) -> None:
+    source = _window([("one", 5.0), ("two", 9.0)], "temperature")
+    source._result.global_parameters = ParameterSet()
+    source._result.column_error_sources = dict.fromkeys(
+        ("g0", "g1"), ColumnErrorSource.ASSUMED_UNIT
+    )
+    source._result.per_group_chi_squared = {"g0": 0.4, "g1": 0.6}
+    study = GlobalFitStudy(
+        study_id="s",
+        name="Study",
+        parameter_name="Lambda",
+        x_key="temperature",
+        x_label=x_label,
+        group_variable_key="field",
+        group_variable_label=group_label,
+        created="",
+        updated="",
+        groups=source._groups,
+        model=ParameterCompositeModel(["Constant"]),
+        config={"windows": [[1.0, 3.0], [5.0, 9.0]]},
+        result=source._result,
+    )
+    window = GlobalParameterFitWindow()
+    window.set_study(study, stale=False)
+    window._local_model_fits["c"] = _line_fit("field")
+    snapshot = window._gle_snapshot()
+    files = snapshot._write_fit_subplot_files(tmp_path / "out.gle")["g0"]
+    curve, data = (files[key].read_text(encoding="utf-8") for key in ("fit_path", "data_path"))
+    assert f"! Fitted range: 1 to 3{scan_unit}, 5 to 9{scan_unit}\n" in curve
+    for text in (curve, data):
+        assert "! Residual sum of squares (all groups) = 1\n" in text
+        assert "chi-squared" not in text.lower() and "chi_squared" not in text
+    local = snapshot._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])["c"]
+    assert f"! Fitted range: 0.1 to 0.5{group_unit}\n" in local.read_text(encoding="utf-8")
+    source.close()
     window.close()
 
 

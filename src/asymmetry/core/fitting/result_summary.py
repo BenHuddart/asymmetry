@@ -234,7 +234,9 @@ def recorded_fit_uncertainties(
 def recorded_reduced_statistic(summary: Mapping[str, Any]) -> float | None:
     """The reduced statistic, or the one a fit without a point count recorded."""
     reduced = summary.get("reduced_chi_squared")
-    return summary.get("historical_reduced_chi_squared") if reduced is None else reduced
+    if reduced is None and summary.get("ndof") is None:
+        return summary.get("historical_reduced_chi_squared")
+    return reduced
 
 
 def fit_result_summary(

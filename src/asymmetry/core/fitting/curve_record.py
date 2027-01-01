@@ -201,16 +201,28 @@ def trend_record(
     )
 
 
-def cross_group_record(
-    result: CrossGroupFitResult, model, group_id: str, *, fit_range: str | None
-) -> CurveRecord:
-    """Adapt one group's curve of a cross-group fit, with its shared and own values."""
+def cross_group_statistics(result: CrossGroupFitResult) -> tuple[str, ...]:
+    """Name and state the joint statistic from the weights that were used."""
     effective_mode = joint_effective_error_mode(
         result.error_mode, result.column_error_sources.values(), result.uses_effective_variance
     )
     label, reduced_label = trend_statistic_labels(
         effective_mode, None, result.uses_effective_variance
     )
+    return _statistics(
+        f"{label} (all groups)",
+        result.chi_squared,
+        f"{reduced_label} (all groups)",
+        result.reduced_chi_squared,
+        result.dof,
+        result.quality_reason,
+    )
+
+
+def cross_group_record(
+    result: CrossGroupFitResult, model, group_id: str, *, fit_range: str | None
+) -> CurveRecord:
+    """Adapt one group's curve of a cross-group fit, with its shared and own values."""
 
     def unit_for(name: str) -> str | None:
         return model.param_info[name].unit
@@ -219,14 +231,7 @@ def cross_group_record(
         model=model.formula_string(),
         fit_range=fit_range,
         computation_revision=result.computation_revision,
-        statistics=_statistics(
-            f"{label} (all groups)",
-            result.chi_squared,
-            f"{reduced_label} (all groups)",
-            result.reduced_chi_squared,
-            result.dof,
-            result.quality_reason,
-        ),
+        statistics=cross_group_statistics(result),
         parameters=(
             *_set_parameters(
                 result.global_parameters, result.global_uncertainties, unit_for, "global"

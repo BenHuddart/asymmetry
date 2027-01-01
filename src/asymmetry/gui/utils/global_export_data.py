@@ -11,6 +11,7 @@ import numpy as np
 
 from asymmetry.core.fitting.curve_record import (
     cross_group_record,
+    cross_group_statistics,
     fitted_range_text,
     trend_record,
 )
@@ -21,7 +22,6 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
-    format_fit_statistic,
     resolve_model_param_info,
     resolve_width_context_param_info,
 )
@@ -31,7 +31,6 @@ from asymmetry.gui.utils.gle_export import (
 )
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
-    ABSCISSA_UNITS,
 )
 from asymmetry.gui.utils.recipe_export import write_comment, write_export_version
 
@@ -39,6 +38,8 @@ __all__ = ["GlobalExportData", "ParameterGroupData", "resolve_model_param_info"]
 
 #: Acquisition coordinates have italic symbols in GLE; other labels are plain text.
 GLE_AXIS_LABELS = {"B (G)": "{\\it B} (G)", "T (K)": "{\\it T} (K)"}
+#: Units of the recorded coordinates, by axis label. A custom axis has none here.
+_AXIS_UNITS = {"B (G)": "G", "T (K)": "K"}
 
 
 def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.ndarray:
@@ -46,11 +47,6 @@ def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.nd
     if scan_key == "field" and x_min > 0.0 and x_max > 0.0:
         return np.geomspace(x_min, x_max, count)
     return np.linspace(x_min, x_max, count)
-
-
-def _axis_unit(x_key: str, label_override: str | None) -> str:
-    """A custom axis is not the recorded coordinate, so it has no known unit."""
-    return "" if label_override else ABSCISSA_UNITS.get(x_key, "")
 
 
 def _error_or_nan(error: float | None) -> float:
@@ -108,7 +104,7 @@ class GlobalExportData:
                 write_export_version(f)
                 write_comment(f, f" parameter: {info.plain_label()}")
                 write_comment(f, f" x-axis: {self._group_axis_label()}")
-                unit = _axis_unit(self._local_group_x_key(), self._group_variable_label_override)
+                unit = _AXIS_UNITS.get(self._group_axis_label(), "")
                 for fit_range in fit.ranges:
                     if fit_range.result is not None and fit_range.result.success:
                         write_curve_record(f, trend_record(fit_range, fit_range.result, unit))
@@ -188,7 +184,7 @@ class GlobalExportData:
         quality_lines = self._fit_quality_lines()
         fitted_range = fitted_range_text(
             self._fit_windows or [(self._fit_x_min, self._fit_x_max)],
-            _axis_unit(self._x_key, self._x_label_override),
+            _AXIS_UNITS.get(self._scan_axis_label(), ""),
         )
         x_axis_label = self._scan_axis_label()
         used: set[str] = set()
@@ -284,15 +280,7 @@ class GlobalExportData:
         result = self._result
         if result is not None:
             lines.extend(self._global_parameter_table_lines(result, model=self._model))
-            if np.isfinite(result.chi_squared):
-                lines.append(f" chi_squared: {float(result.chi_squared):.8g}")
-            lines.append(
-                f" reduced_chi_squared: {format_fit_statistic(result.reduced_chi_squared, '.8g')}"
-            )
-            if result.dof is not None:
-                lines.append(f" residual_degrees_of_freedom: {result.dof}")
-            if result.quality_reason:
-                lines.append(f" quality_reason: {result.quality_reason}")
+            lines.extend(f" {line}" for line in cross_group_statistics(result))
         return [*lines, *self._fit_quality_lines()]
 
     def _fit_quality_lines(self) -> list[str]:
@@ -309,7 +297,7 @@ class GlobalExportData:
             if result.n_points:
                 lines.append(f" n_points: {int(result.n_points)}")
             if result.per_group_chi_squared:
-                lines.append(" Per-group chi-squared:")
+                lines.append(" Per-group contributions to the statistic:")
                 for gid in sorted(result.per_group_chi_squared):
                     chi = result.per_group_chi_squared[gid]
                     npts = result.per_group_n_points.get(gid)

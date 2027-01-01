@@ -243,8 +243,8 @@ def test_a_cross_group_statistic_is_named_from_its_actual_weights(
     assert record.statistics[0] == f"{label} (all groups) = 4"
 
 
-def test_a_fit_without_a_point_count_gives_its_recorded_reduced_statistic():
-    summary = {**_SUMMARY, "reduced_chi_squared": None, "historical_reduced_chi_squared": 1.25}
-    summary["ndof"] = None
-    record = summary_record(summary, model="A", fit_range=None)
-    assert record.statistics[1] == "chi^2/nu = 1.25"
+@pytest.mark.parametrize(("dof", "stated"), [(None, "1.25"), (0, "unavailable (nu = 0)")])
+def test_only_a_fit_without_a_point_count_gives_its_historical_statistic(dof, stated):
+    historical = {"reduced_chi_squared": None, "historical_reduced_chi_squared": 1.25, "ndof": dof}
+    record = summary_record({**_SUMMARY, **historical}, model="A", fit_range=None)
+    assert record.statistics[1] == f"chi^2/nu = {stated}"

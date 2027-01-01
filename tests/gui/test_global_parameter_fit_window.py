@@ -812,8 +812,8 @@ def test_fit_subplot_export_embeds_model_and_global_params(
     assert "! model:" in data_text
     assert "! Global parameter table:" in data_text
     assert "0.137" in data_text
-    assert "! chi_squared: 4.2" in data_text
-    assert "! reduced_chi_squared: 1.05" in data_text
+    assert "! Fit objective (all groups) = 4.2" in data_text
+    assert "! Reduced fit objective (all groups) = 1.05 (nu = 7)" in data_text
     # The model curve file carries the same provenance header.
     fit_text = fit_path.read_text(encoding="utf-8")
     assert "! Model: c" in fit_text
