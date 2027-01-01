@@ -18,12 +18,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from asymmetry.gui.styles import metrics
+from asymmetry.gui.styles import metrics, tokens
+from asymmetry.gui.styles.typography import footer_font
 from asymmetry.gui.styles.widgets import build_segmented_button_qss
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.panel_section import PanelSection
-
-_GROUP_NAME_MAX_CHARS = 24
 
 
 class BatchMembersSection(PanelSection):
@@ -33,6 +32,13 @@ class BatchMembersSection(PanelSection):
 
     def __init__(self) -> None:
         super().__init__("Batch members")
+        # Elided to the room the heading leaves, so a long name never widens the page.
+        self.group = ElidedLabel()
+        self.group.setTextFormat(Qt.TextFormat.PlainText)
+        self.group.setFont(footer_font())
+        self.group.set_pen_color(tokens.TEXT_MUTED)
+        self.group.hide()
+        self._header_row.layout().addWidget(self.group)
         row = QWidget()
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -59,10 +65,11 @@ class BatchMembersSection(PanelSection):
 
     def show_group(self, name: str | None) -> None:
         """Name the data group being fitted beside the heading."""
-        width = metrics.char_width(_GROUP_NAME_MAX_CHARS)
-        elided = self.fontMetrics().elidedText(name or "", Qt.TextElideMode.ElideRight, width)
-        self.set_title_suffix(html.escape(elided))
-        self.setToolTip(f"<span>Fitting group: {html.escape(name)}</span>" if name else "")
+        self.group.setText(name or "")
+        self.group.set_hover_text(
+            f"<span>Fitting group: {html.escape(name)}</span>" if name else ""
+        )
+        self.group.setVisible(name is not None)
 
 
 class MemberChooser(QDialog):

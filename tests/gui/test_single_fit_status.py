@@ -7,13 +7,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.project import save_project
 from asymmetry.gui.mainwindow import MainWindow
 from tests.gui.bunch_helpers import histogram_run_dataset
-from tests.gui.test_saved_single_fits import _fit, _fit_set, _hint, _tab
+from tests.gui.test_saved_single_fits import _EXP, _fit, _fit_set, _hint, _tab
 from tests.gui.test_saved_single_fits import mw as mw
 from tests.gui.test_saved_single_fits import unprofiled_run as unprofiled_run
 
@@ -193,3 +194,14 @@ def test_late_fit_completion_leaves_the_current_runs_statistic(mw, qapp: QApplic
     qapp.processEvents()
     assert not tab._chi2_chip.isHidden()
     assert mw._status_chi2_label.text() == "χ²/ν = 1.20"
+
+
+def test_the_menu_buttons_hold_the_other_actions_and_take_the_keyboard(mw) -> None:
+    _fit(mw, _EXP)
+    for button, labels in (
+        (_tab(mw)._fit_menu_btn, ["Rename…", "Compare…", "", "Delete…"]),
+        (mw._fit_panel._global_tab._series_menu_btn, ["Duplicate", "Rename…", "", "Delete…"]),
+    ):
+        assert button.isEnabled()
+        assert button.focusPolicy() & Qt.FocusPolicy.TabFocus
+        assert [action.text() for action in button.menu().actions()] == labels

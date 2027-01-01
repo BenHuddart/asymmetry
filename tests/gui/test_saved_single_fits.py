@@ -439,6 +439,7 @@ def test_rename_then_delete_down_to_no_fit(mw) -> None:
     assert SINGLE_FIT_ID not in mw._plot_panel.stored_fit_ids(_RUN)
     assert _count(mw) == ""
     assert not _tab(mw)._delete_fit_action.isEnabled()
+    assert not _tab(mw)._fit_menu_btn.isEnabled()
 
 
 # ── the Compare window (D2, D7–D9) ──────────────────────────────────────────

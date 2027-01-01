@@ -1625,7 +1625,7 @@ A draft fits what the plot's fit target shows. On a grouping with several
 projections, clicking another subplot moves the draft's members to that
 projection — including the rotated ``P′_x`` and ``P′_y`` of the
 :doc:`rotating-frame projection <rotating_frame_projection>`, where runs
-without a frame are listed disabled. A recorded series keeps the projection it
+without a frame count as unavailable. A recorded series keeps the projection it
 was fitted on.
 
 1. **Select multiple datasets** in the data browser (Ctrl+Click or Shift+Click)
@@ -1690,8 +1690,8 @@ After a batch or global fit completes:
   come first, then flagged runs (⚠), then the rest; this order does not affect
   how the series is fitted. Flagged runs still count as converged. A series of
   more than 12 runs shows the first 12 chips, and **Show all** *N* opens the
-  rest. Hover over a failed run's chip for its reason,
-  or click a converged run's chip to open its fitted-parameter window.
+  rest. The card counts failures by reason and spells out the three commonest.
+  Hover over a failed run's chip for its reason, or click a converged run's chip to open its fitted-parameter window.
 * The card keeps this outcome beside **Saved as a new series:**
   after a first recording, or **Re-ran** *<name>* **— results replaced.**
   after an identical rerun. If every run fails, the card shows **0 of**

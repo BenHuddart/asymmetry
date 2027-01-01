@@ -6,6 +6,7 @@ import functools
 import html
 import json
 import os
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from itertools import chain
@@ -117,6 +118,7 @@ from asymmetry.gui.styles.widgets import (
     fit_quality_chip_html,
     fit_quality_tooltip,
     info_html,
+    make_menu_button,
     make_record_actions,
     make_section_header,
     make_warning_banner,
@@ -216,6 +218,9 @@ BATCH_SEEDING_TOOLTIP = (
 COLUMN_GROUPS_SETTINGS_KEY = "fit/batch/columns"
 
 _COLUMN_GROUP_CHIPS = (("Bounds", "bounds", False, "Show the Min and Max columns."),)
+
+#: Distinct failure reasons a batch's card spells out.
+_FAILURE_REASONS_SHOWN = 3
 
 #: Widest the series selector's label gets before it elides (the chip rail's
 #: rule): the full ``<group> · <model> · <range>`` is on the tooltip, and a
@@ -1039,9 +1044,8 @@ class GlobalFitTab(FitTabBase):
         self._rename_series_action = menu.addAction("Rename…", self._rename_open_series)
         menu.addSeparator()
         self._delete_series_action = menu.addAction("Delete…", self._delete_open_series)
-        section.addWidget(
-            make_record_actions(self._new_series_btn, "Duplicate, rename or delete", menu)
-        )
+        self._series_menu_btn = make_menu_button("⋯", "Duplicate, rename or delete", menu)
+        section.addWidget(make_record_actions(self._new_series_btn, self._series_menu_btn))
 
         self._selection_hint = QWidget()
         hint_layout = QVBoxLayout(self._selection_hint)
@@ -4232,6 +4236,25 @@ class GlobalFitTab(FitTabBase):
 
         return preview_curves
 
+    def _failure_lines(self, results_by_run: Mapping[int, FitResult]) -> list[str]:
+        """Count the failed runs by reason, the commonest first, in a few lines.
+
+        Each run's own reason is on its chip and in the log.
+        """
+        reasons = Counter(
+            result.message for result in results_by_run.values() if not result.success
+        )
+        shown = reasons.most_common(_FAILURE_REASONS_SHOWN)
+        lines = [
+            f"{count} run(s) failed to converge" + (f": {reason}" if reason else "")
+            for reason, count in shown
+        ]
+        if rest := reasons.total() - sum(count for _, count in shown):
+            lines.append(
+                f"{rest} more failed for other reasons. Hover over a run below for its reason."
+            )
+        return lines
+
     def _batch_detail_html(
         self,
         results_dict: dict[int, FitResult],
@@ -4251,10 +4274,7 @@ class GlobalFitTab(FitTabBase):
         lines.extend(warning_html("⚠ " + html.escape(message)) for message in warnings)
         if summary_line := self._batch_outcome_summary_line(results_dict, run_label_by_number):
             lines.append(info_html(summary_line))
-        failed = [run for run, result in results_dict.items() if not result.success]
-        if failed:
-            labels = [run_label_by_number.get(run, str(run)) for run in failed]
-            lines.append(warning_html(f"{len(failed)} run(s) failed to converge: {labels}"))
+        lines.extend(warning_html(html.escape(line)) for line in self._failure_lines(results_dict))
         lines.extend(self._series_seeding_notes())
         if advice_html:
             lines.append(advice_html)
@@ -4564,10 +4584,11 @@ class GlobalFitTab(FitTabBase):
             )
         else:
             if show_outcome:
+                lines = self._failure_lines(results_dict) or ["Batch fit failed"]
                 self._render_fit_summary(
                     results_dict,
                     tag_prefix="Batch",
-                    detail_html=warning_html(html.escape(failure_summary or "Batch fit failed")),
+                    detail_html="<br>".join(warning_html(html.escape(line)) for line in lines),
                 )
             if failure_summary:
                 self.global_fit_completed.emit({}, fitted_global, failure_summary)

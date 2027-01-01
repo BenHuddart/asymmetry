@@ -7,6 +7,7 @@ the windows they open, and the ``seeded from <run>`` tag.
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -347,10 +348,63 @@ def test_a_bound_group_is_named_as_plain_text(qapp, settings) -> None:
         tab.set_datasets([_dataset(3001), _dataset(3002)])
         tab.set_bound_group("g1", "T < 5 K")
         section = tab._members_section
-        assert section._suffix_label.text() == "T &lt; 5 K"
-        assert section.toolTip() == "<span>Fitting group: T &lt; 5 K</span>"
+        assert section.group.text() == "T < 5 K"
+        assert section.group.toolTip() == "<span>Fitting group: T &lt; 5 K</span>"
         tab.clear_bound_group()
-        assert section._suffix_label.isHidden() and not section.toolTip()
+        assert section.group.isHidden()
+    finally:
+        tab.close()
+        tab.deleteLater()
+
+
+@pytest.mark.styled
+def test_a_long_group_name_never_widens_the_page(qapp, settings) -> None:
+    tab = GlobalFitTab(member_kind="runs", settings=settings)
+    try:
+        tab.set_datasets([_dataset(3001), _dataset(3002)])
+        tab.resize(char_width(_DOCK_CHARS), 800)
+        tab.show()
+        tab.set_bound_group("g1", "Transverse field scan at 5 K on the second sample")
+        qapp.processEvents()
+        assert tab._page.scroll.horizontalScrollBar().maximum() == 0
+    finally:
+        tab.close()
+        tab.deleteLater()
+
+
+@pytest.mark.parametrize("failed", [30, 50], ids=["some", "all"])
+def test_many_failures_are_summed_by_reason(qapp, settings, failed) -> None:
+    tab = GlobalFitTab(member_kind="runs", settings=settings)
+    try:
+        results = {3001 + i: _result(1.0) for i in range(50)}
+        for index in range(failed):
+            reason = "No minimum" if index > 4 else f"Bound {index}"
+            results[3001 + index] = replace(_result(1.0, success=False), message=reason)
+        lines = tab._failure_lines(results)
+        assert lines == [
+            f"{failed - 5} run(s) failed to converge: No minimum",
+            "1 run(s) failed to converge: Bound 0",
+            "1 run(s) failed to converge: Bound 1",
+            "3 more failed for other reasons. Hover over a run below for its reason.",
+        ]
+    finally:
+        tab.close()
+        tab.deleteLater()
+
+
+def test_the_chooser_selects_only_runs_that_can_be_fitted(qapp, settings) -> None:
+    tab = GlobalFitTab(member_kind="runs", settings=settings)
+    try:
+        tab.set_datasets([_dataset(3001), _dataset(3002)], {3009: "No spectrum"})
+        chooser = tab.member_chooser()
+        buttons = {button.text(): button for button in chooser.findChildren(QPushButton)}
+        unavailable = chooser._list.item(2)
+        buttons["Select none"].click()
+        assert chooser.excluded() == {3001, 3002}
+        buttons["Select all"].click()
+        assert chooser.excluded() == set()
+        assert unavailable.checkState() == Qt.CheckState.Unchecked
+        assert not unavailable.flags() & Qt.ItemFlag.ItemIsEnabled
     finally:
         tab.close()
         tab.deleteLater()

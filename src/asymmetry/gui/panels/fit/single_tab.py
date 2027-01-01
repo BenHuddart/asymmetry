@@ -58,6 +58,7 @@ from asymmetry.gui.styles.widgets import (
     build_primary_button_qss,
     build_segmented_button_qss,
     fit_quality_chip_html,
+    make_menu_button,
     make_record_actions,
     make_section_header,
     verdict_chip_qss,
@@ -347,7 +348,8 @@ class SingleFitTab(FitTabBase):
         )
         menu.addSeparator()
         self._delete_fit_action = menu.addAction("Delete…", self._delete_open_fit)
-        section.addWidget(make_record_actions(self._new_fit_btn, "Rename, compare or delete", menu))
+        self._fit_menu_btn = make_menu_button("⋯", "Rename, compare or delete", menu)
+        section.addWidget(make_record_actions(self._new_fit_btn, self._fit_menu_btn))
         return section
 
     def set_saved_fit_catalogue_provider(self, provider: Callable[[], SavedFitCatalogue]) -> None:
@@ -416,6 +418,7 @@ class SingleFitTab(FitTabBase):
             stale_reason = open_entry.stale_reason if open_entry is not None else ""
             self._footer.set_setup_status("Historical" if stale_reason else "", stale_reason)
         self._new_fit_btn.setEnabled(open_entry is not None and not self._records_new_fit)
+        self._fit_menu_btn.setEnabled(open_entry is not None)
         self._rename_fit_action.setEnabled(open_entry is not None)
         self._delete_fit_action.setEnabled(open_entry is not None)
         self._compare_fits_action.setEnabled(len(catalogue.entries) > 1)

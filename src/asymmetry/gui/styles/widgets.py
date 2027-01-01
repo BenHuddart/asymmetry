@@ -483,9 +483,8 @@ def make_menu_button(glyph: str, tooltip: str, menu: QMenu) -> QToolButton:
     return button
 
 
-def make_record_actions(new_button: QPushButton, tooltip: str, menu: QMenu) -> QWidget:
-    """Return a row with *new_button* and a **⋯** button for a record's other actions."""
-    more = make_menu_button("⋯", tooltip, menu)
+def make_record_actions(new_button: QPushButton, more: QToolButton) -> QWidget:
+    """Return a row with *new_button* and *more*, the menu of a record's other actions."""
     # The glyph can come from a fallback font with taller metrics than the row.
     more.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
     row = QWidget()
