@@ -4163,9 +4163,8 @@ class TestMainWindowBasic:
         )
         x, y, yerr = np.array([1.0, 2.0]), np.array([0.1, 0.2]), np.array([0.01, 0.01])
         groups = [ParameterGroupData("g0", "G0", x, y, yerr, 1.0)]
-        output = SimpleNamespace(
-            model=model, fit_result=fit_result, axis_transforms=None, x_fold_deg=None
-        )
+        axis = {"axis_transforms": None, "x_label": "B (G)", "x_fold_deg": None}
+        output = SimpleNamespace(model=model, fit_result=fit_result, **axis)
 
         mainwindow._on_cross_group_fit_completed("Lambda", groups, output)
 

@@ -72,6 +72,8 @@ class CrossGroupDialogOutput:
     config: dict[str, object]
     #: The transforms the groups were taken through; ``None`` if they were not recorded.
     axis_transforms: tuple[AxisTransform, AxisTransform] | None = (AxisTransform(), AxisTransform())
+    #: The untransformed abscissa label, without any fold note.
+    x_label: str = ""
     #: The period an Angle abscissa was folded into.
     x_fold_deg: float | None = None
 
@@ -100,6 +102,7 @@ class CrossGroupFitDialog(ModelFitDialog):
     ) -> None:
         self._axis_transforms = axis_transforms
         self._x_fold_deg = x_fold_deg
+        self._base_x_label = x_label or ""
         transforms = axis_transforms or (AxisTransform(), AxisTransform())
         observable_info = resolve_width_context_param_info(
             parameter_name, [group.width_context for group in groups]
@@ -972,5 +975,6 @@ class CrossGroupFitDialog(ModelFitDialog):
             fit_x_max=float(upper) if upper is not None else float("nan"),
             config=config,
             axis_transforms=self._axis_transforms,
+            x_label=self._base_x_label,
             x_fold_deg=self._x_fold_deg,
         )

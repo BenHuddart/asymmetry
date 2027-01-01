@@ -116,7 +116,7 @@ from asymmetry.core.fitting.sc.trend_width import (
 from asymmetry.core.fitting.trend_result import refit_weighting
 from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.representation import compact_run_range
-from asymmetry.core.utils.angles import fold_note, split_fold_note, wrap_angle_deg
+from asymmetry.core.utils.angles import fold_note, wrap_angle_deg
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.gui.exports.trend import TrendExports
 from asymmetry.gui.fit_settings import fit_quality_confidence
@@ -3285,19 +3285,14 @@ class FitParametersPanel(QWidget):
             self._refresh_plot()
 
     def _angle_x_key(self) -> str | None:
-        return ParameterExportData._angle_x_key(
-            self,
-        )
-
-    def _angle_fold_suffix(self) -> str:
-        """Axis-label suffix noting the active angle fold (empty when off)."""
-        return fold_note(self._angle_wrap_period)
+        return ParameterExportData._angle_x_key(self)
 
     def _custom_x_labels(self) -> dict[str, str]:
         """Label free-text axes and include the displayed Angle fold."""
         labels = {key: label for label, key in self._custom_x_fields}
         if self._angle_x_field is not None:
-            labels[self._angle_x_field[1]] = self._angle_x_field[0] + self._angle_fold_suffix()
+            label, key = self._angle_x_field
+            labels[key] = label + fold_note(self._angle_wrap_period)
         return labels
 
     def _export_abscissa_key(self) -> str | None:
@@ -3991,8 +3986,11 @@ class FitParametersPanel(QWidget):
     ) -> list[ParameterGroupData] | None:
         """Assemble captured, included rows for live cross-group fitting and study staleness.
 
-        Missing sources/parameters return None; groups with fewer than two points are dropped.
+        Missing sources, parameters or x columns return None; groups under two points are dropped.
         Authored group-variable overrides and ordering take precedence over inference."""
+        fixed_axis = x_key in ("field", "temperature", "run") or _x_param_name(x_key) is not None
+        if not fixed_axis and x_key not in self._custom_x_labels():
+            return None
         groups: list[_GroupFitData] = []
         for gid in group_ids:
             group = self._group_fit_results.get(str(gid))
@@ -4149,7 +4147,7 @@ class FitParametersPanel(QWidget):
 
         x_key = x_key_override if x_key_override is not None else self._effective_x_key()
         axis_transforms = self._transform_signature(param_name)
-        x_fold_deg = self._angle_wrap_period if x_key == self._angle_x_key() else None
+        x_label, x_fold_deg = self.trend_axis(x_key)
         # Setup-dialog choices replace the inferred group order and group variable.
         group_payload = self._assemble_cross_group_from_data(
             param_name,
@@ -4188,7 +4186,7 @@ class FitParametersPanel(QWidget):
             groups=group_payload,
             existing_config=existing_config,
             parent=self,
-            x_label=split_fold_note(self._x_axis_display_label(x_key))[0],
+            x_label=x_label,
             axis_transforms=axis_transforms,
             x_fold_deg=x_fold_deg,
         )
@@ -5649,15 +5647,16 @@ class FitParametersPanel(QWidget):
         return transform.describe_with_unit(symbol, unit)
 
     def _model_fit_x_labels(self, x_key: str) -> tuple[str, str, str]:
-        base = self._x_axis_display_label(x_key)
-        symbol, unit = ParameterExportData._trend_x_axis_terms(self, x_key, base)
-        note = self._angle_fold_suffix() if x_key == self._angle_x_key() else ""
-        label = (
-            base.removesuffix(note)
-            if self._x_transform.is_identity
-            else self._x_transform.describe(symbol)
-        )
-        return label, "run" if x_key == "run" else unit, note
+        label, fold = self.trend_axis(x_key)
+        symbol, unit = ParameterExportData._trend_x_axis_terms(self, x_key, label)
+        if not self._x_transform.is_identity:
+            label = self._x_transform.describe(symbol)
+        return label, "run" if x_key == "run" else unit, fold_note(fold)
+
+    def trend_axis(self, x_key: str) -> tuple[str, float | None]:
+        """Return an abscissa's label without its fold note, and the fold it is shown under."""
+        fold = self._angle_wrap_period if x_key == self._angle_x_key() else None
+        return self._x_axis_display_label(x_key).removesuffix(fold_note(fold)), fold
 
     def _x_axis_display_label(self, x_key: str) -> str:
         """Plain-text quantity and unit for a trend abscissa."""

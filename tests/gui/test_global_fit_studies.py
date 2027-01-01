@@ -98,6 +98,7 @@ def _output(param: str, x_key: str, groups: list[ParameterGroupData]) -> SimpleN
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
         config=_config(param),
     )
@@ -639,6 +640,7 @@ def test_edit_fit_routes_through_fresh_fit_path(
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
         config=_config("A"),
         groups=live,
@@ -691,6 +693,7 @@ def _output_with_group_variable(x_key: str, groups: list[ParameterGroupData]) ->
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
         config=_config_with_group_variable(),
     )

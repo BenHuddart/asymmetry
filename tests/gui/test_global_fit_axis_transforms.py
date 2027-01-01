@@ -49,7 +49,7 @@ def _rows(first_run: int, field: float) -> list[dict]:
             "temperature": 10.0 * n,
             "values": {"Lambda": 0.1 * n + first_run * 0.01},
             "errors": {"Lambda": 0.01},
-            "custom_values": {"angle": str(90 * n)},
+            "custom_values": {"angle": str(90 * n), "custom:tilt": str(90 * n)},
             "computation_revision": computation.COMPUTATION_REVISION,
         }
         for n in range(1, 6)
@@ -357,3 +357,28 @@ def test_an_unfolded_fit_stays_unfolded(mainwindow, monkeypatch) -> None:
     groups, _transforms = mainwindow._reassemble_study_groups(study)
     np.testing.assert_array_equal(groups[0].x, fitted)
     assert study.x_fold_deg is None
+
+
+def test_a_removed_angle_column_leaves_only_the_stored_data(mainwindow, monkeypatch) -> None:
+    study = _folded_study(mainwindow, monkeypatch)
+    fitted, updated = study.groups[0].x.copy(), study.updated
+    mainwindow._fit_parameters_panel.set_angle_x_field(None)
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[1]))
+
+    mainwindow._on_global_fit_refit_requested(study.study_id)
+    _idle(mainwindow)
+    assert (warnings, study.updated) == (["Refit not possible"], updated)
+
+    mainwindow._on_global_fit_edit_requested(study.study_id)
+    _idle(mainwindow)
+    assert warnings[1:] == ["Editing from stored data"]
+    np.testing.assert_array_equal(study.groups[0].x, fitted)
+    assert mainwindow._global_parameter_fit_window._x_label() == "Angle (°) (folded 360°)"
+
+
+def test_a_custom_column_name_is_not_read_as_a_fold(mainwindow, monkeypatch) -> None:
+    panel = mainwindow._fit_parameters_panel
+    panel.set_custom_x_fields([("Tilt (folded 180°)", "custom:tilt")])
+    study, _dialog = _fit(mainwindow, monkeypatch, x_key="custom:tilt", x=IDENTITY)
+    assert (study.axis_label, study.x_fold_deg) == ("Tilt (folded 180°)", None)

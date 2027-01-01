@@ -257,7 +257,6 @@ from asymmetry.core.transform.rotating_frame import (
     estimate_frame,
     run_period_weights,
 )
-from asymmetry.core.utils.angles import split_fold_note
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
@@ -11756,6 +11755,7 @@ class MainWindow(QMainWindow):
             fit_x_min=float(fit_x_min) if fit_x_min is not None else float("nan"),
             fit_x_max=float(fit_x_max) if fit_x_max is not None else float("nan"),
             axis_transforms=output.axis_transforms,
+            x_label=output.x_label,
             x_fold_deg=output.x_fold_deg,
         )
 
@@ -11945,6 +11945,7 @@ class MainWindow(QMainWindow):
         fit_x_min: float,
         fit_x_max: float,
         axis_transforms: tuple[AxisTransform, AxisTransform] | None,
+        x_label: str,
         x_fold_deg: float | None,
     ) -> GlobalFitStudy:
         """Create a study, or update the existing one with *study_id* in place.
@@ -11954,8 +11955,6 @@ class MainWindow(QMainWindow):
         fitted axis. A re-run keeps the study's position in the registry.
         """
         now = datetime.now().isoformat()
-        # The trend may now show another fold than the one that was fitted.
-        x_label, _shown = split_fold_note(self._fit_parameters_panel._x_axis_display_label(x_key))
         # The setup dialog's choice, when the config carries one, replaces the T↔B inference.
         gv_key, gv_label = self._group_variable_for_x_key(x_key)
         gv_block = config.get("group_variable") if isinstance(config, dict) else None
@@ -12132,7 +12131,7 @@ class MainWindow(QMainWindow):
                 self,
                 "Refit not possible",
                 "The trend series this fit was built from are no longer available "
-                "(deleted, or missing the fitted parameter). Re-run the fit from the "
+                "(deleted, or missing the fitted parameter or x column). Re-run the fit from the "
                 "Fit Parameters panel instead.",
             )
             return
@@ -12173,6 +12172,7 @@ class MainWindow(QMainWindow):
             fit_x_min=run.fit_x_min,
             fit_x_max=run.fit_x_max,
             axis_transforms=axis_transforms,
+            x_label=study.x_label,
             x_fold_deg=x_fold_deg,
         )
         # Re-record the trendable results series so the refit's outputs replace
@@ -12806,8 +12806,7 @@ class MainWindow(QMainWindow):
                     migrated.group_variable_key = gv_key
                     migrated.group_variable_label = gv_label
                     panel = self._fit_parameters_panel
-                    x_label = panel._x_axis_display_label(migrated.x_key)
-                    migrated.x_label, migrated.x_fold_deg = split_fold_note(x_label)
+                    migrated.x_label, migrated.x_fold_deg = panel.trend_axis(migrated.x_key)
                     self._global_fit_studies[migrated.study_id] = migrated
 
         if not self._global_fit_studies:

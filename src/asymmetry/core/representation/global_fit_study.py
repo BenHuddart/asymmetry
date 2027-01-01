@@ -186,7 +186,11 @@ class GlobalFitStudy:
                 AxisTransform.from_dict(y_transform),
             )
 
-        raw_fold = data.get("x_fold_deg")
+        x_fold_deg = data.get("x_fold_deg")
+        if x_fold_deg is not None and not (
+            type(x_fold_deg) in (int, float) and 0 < x_fold_deg < float("inf")
+        ):
+            raise ValueError(f"x_fold_deg must be a positive period, not {x_fold_deg!r}")
 
         return cls(
             study_id=str(data.get("study_id", "")),
@@ -207,7 +211,7 @@ class GlobalFitStudy:
             fit_x_max=fit_x_max,
             input_digest=str(data.get("input_digest", "")),
             axis_transforms=axis_transforms,
-            x_fold_deg=None if raw_fold is None else float(raw_fold),
+            x_fold_deg=x_fold_deg,
         )
 
 

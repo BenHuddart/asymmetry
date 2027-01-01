@@ -138,6 +138,7 @@ def _drive_cross_group_fit(win: MainWindow) -> None:
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
     )
     win._on_cross_group_fit_completed("lambda", _groups(), output)
@@ -320,6 +321,7 @@ def test_inline_decorations_without_a_series_stay_with_their_fit(mainwindow: Mai
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
     )
     restored._on_cross_group_fit_completed("sigma", _groups(), output)
@@ -360,6 +362,7 @@ def test_rerun_fit_preserves_decorations(mainwindow: MainWindow) -> None:
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
     )
     mainwindow._on_cross_group_fit_completed("lambda", _groups(), output)
@@ -390,6 +393,7 @@ def test_switching_fits_does_not_orphan_or_bleed_decorations(
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
     )
     mainwindow._on_cross_group_fit_completed("nu", _groups(), output_b)
@@ -405,6 +409,7 @@ def test_switching_fits_does_not_orphan_or_bleed_decorations(
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_label="B (G)",
         x_fold_deg=None,
     )
     mainwindow._on_cross_group_fit_completed("lambda", _groups(), output_a)
