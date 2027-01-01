@@ -228,6 +228,18 @@ def test_another_fits_statistic_does_not_hide_a_warning(settings) -> None:
         tab.deleteLater()
 
 
+def test_a_flagged_fit_is_also_marked_as_historical(settings) -> None:
+    tab = SingleFitTab(settings=settings)
+    try:
+        tab._results_card.set_message("At a bound", tag="Fit ⚠", tone="warn")
+        tab._footer.set_setup_status("Historical", "The data have changed")
+        assert not tab._footer.card_status.isHidden()
+        assert not tab._footer.setup_status.isHidden()
+    finally:
+        tab.close()
+        tab.deleteLater()
+
+
 def test_an_edited_setup_replaces_the_statistic_and_still_opens_its_results(settings) -> None:
     tab = SingleFitTab(settings=settings)
     try:

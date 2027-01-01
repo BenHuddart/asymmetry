@@ -17,6 +17,8 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
+from dataclasses import replace
+
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
@@ -297,6 +299,23 @@ def test_the_edited_tag_flips_on_a_row_edit_and_clears_on_reopen(mw):
     mw._open_series_in_batch_tab(batch_id)
     assert _status_tag(mw).startswith("Fitted ")
     assert edited.isHidden()
+
+
+def test_a_failed_rerun_of_an_edited_series_shows_its_own_tally(mw):
+    _group_over(mw, _RUNS, "Scan A")
+    _run(mw, _RUNS)
+    tab = _tab(mw)
+    footer = tab._footer
+    tab._param_table.item(0, 1).setText("0.123")
+
+    failed = {run: replace(_result(), success=False, message="No minimum") for run in _RUNS}
+    tab._render_fit_summary(failed, tag_prefix="Batch", detail_html="")
+    assert not tab._outcome_chip.isHidden() and footer.setup_status.isHidden()
+
+    tab._param_table.item(0, 1).setText("0.456")
+    assert footer.setup_status.text() == "Edited" and not footer.setup_status.isHidden()
+    tab._param_table.item(0, 1).setText("0.123")
+    assert not tab._outcome_chip.isHidden() and footer.setup_status.isHidden()
 
 
 # ── D3: a run either replaces the open series or moves the tab onto a new one ─

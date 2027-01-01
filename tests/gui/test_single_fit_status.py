@@ -76,6 +76,27 @@ def test_single_fit_status_follows_open_and_deleted_saved_fits(mw):
     assert not mw._status_chi2_label.text()
 
 
+def test_new_fit_keeps_the_open_fits_verdict_marked_as_outdated(unprofiled_run):
+    _, window, dataset = unprofiled_run
+    window._data_browser.select_runs({dataset.run_number})
+    _fit(window, CompositeModel(["Constant"]), chi_squared=72.0)
+    tab = _tab(window)
+    status = tab._footer.setup_status
+
+    window._view_bunch_spin.setValue(4)
+    tab._new_fit_btn.click()
+    assert status.text() == "Historical" and not status.isHidden()
+    assert tab._footer.card_status.isHidden()
+
+    window._view_bunch_spin.setValue(1)
+    tab._new_fit_btn.click()
+    assert status.isHidden() and not tab._chi2_chip.isHidden()
+    tab._set_composite_model(CompositeModel(["Exponential"]))
+    assert tab.records_new_fit()
+    assert status.text() == "Edited" and not status.isHidden()
+    assert tab._chi2_chip.isHidden()
+
+
 @pytest.mark.parametrize("factor", [1, 4], ids=["matching", "historical"])
 def test_single_fit_status_tracks_bunch_rebind_and_project_reset(unprofiled_run, tmp_path, factor):
     _, window, dataset = unprofiled_run

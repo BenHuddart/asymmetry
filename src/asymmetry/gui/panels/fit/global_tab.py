@@ -490,6 +490,8 @@ class GlobalFitTab(FitTabBase):
         self._open_series_id: str | None = None
         self._open_series_name = ""
         self._open_series_signature: str | None = None
+        #: The form behind the tally on show, whether or not that run was recorded.
+        self._tally_signature: str | None = None
         self._open_series_status = ""
         #: The open series id the last ``restore_state`` carried, for the host
         #: to reopen once the project model is loaded.
@@ -950,6 +952,8 @@ class GlobalFitTab(FitTabBase):
         noun = "groups" if self._member_kind == "groups" else "runs"
         self._outcome_chip.set_tally(noun, clean=n_clean, converged=n_converged, total=total)
         self._footer.set_verdict_visible(True)
+        self._tally_signature = self._tab_signature()
+        self._refresh_series_row()
         self._refresh_member_results_windows()
 
     def _member_snapshot(self, member: int) -> FitResults:
@@ -1242,6 +1246,7 @@ class GlobalFitTab(FitTabBase):
         self._open_series_name = display_name
         self._open_series_status = self._recorded_status(series)
         self._open_series_signature = self._tab_signature()
+        self._tally_signature = None
         self._results_card.set_notice(
             f"Re-ran {display_name} — results replaced."
             if replaced
@@ -1480,7 +1485,11 @@ class GlobalFitTab(FitTabBase):
         else:
             tag = self._open_series_status or "Draft"
         self._series_group.set_title_suffix(html.escape(tag))
-        self._footer.set_setup_status("Edited" if tag.startswith("Edited") else "", tag)
+        ran_with = self._tally_signature or self._open_series_signature
+        edited = ran_with is not None and self._tab_signature() != ran_with
+        self._footer.set_setup_status(
+            "Edited" if edited else "", "The setup has changed since this run."
+        )
         recorded = self._open_series_id is not None
         self._rename_series_btn.setEnabled(recorded)
         self._delete_series_btn.setEnabled(recorded)
@@ -3909,6 +3918,7 @@ class GlobalFitTab(FitTabBase):
         self._refresh_series_row()
 
     def _hide_outcome_chip(self) -> None:
+        self._tally_signature = None
         self._footer.set_verdict_visible(False)
 
     def _set_form_enabled(self, enabled: bool) -> None:

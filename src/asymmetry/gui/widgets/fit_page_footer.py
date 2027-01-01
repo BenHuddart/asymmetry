@@ -129,7 +129,8 @@ class FitPageFooter(ActionFooter):
     def _sync_chips(self) -> None:
         tag = self._card.tag_text()
         recorded = tag in _RECORDED_TAGS
-        outdated = self._setup_moved_on and (self._has_verdict or recorded)
+        reports_fit = self._has_verdict or recorded or tag == "Fit ⚠"
+        outdated = self._setup_moved_on and reports_fit
         self._verdict_stack.setCurrentWidget(self.setup_status if outdated else self._verdict)
         self.setup_status.setVisible(outdated)
         self._verdict.setVisible(self._has_verdict and not outdated)
