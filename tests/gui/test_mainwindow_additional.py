@@ -4159,7 +4159,6 @@ class TestMainWindowBasic:
             success=True,
             chi_squared=1.0,
             reduced_chi_squared=1.0,
-            message="Fit successful",
             computation_revision=computation.COMPUTATION_REVISION,
         )
         groups = [
@@ -4172,7 +4171,7 @@ class TestMainWindowBasic:
                 group_variable_value=1.0,
             )
         ]
-        output = SimpleNamespace(model=model, fit_result=fit_result)
+        output = SimpleNamespace(model=model, fit_result=fit_result, axis_transforms=None)
 
         mainwindow._on_cross_group_fit_completed("Lambda", groups, output)
 

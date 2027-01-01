@@ -167,6 +167,28 @@ def split_axis_label(label: str) -> tuple[str, str]:
     return text, ""
 
 
+def split_trend_x_label(label: str) -> tuple[str, str]:
+    """Split a trend abscissa label, such as ``Angle (°) (folded 180°)``, without its fold note."""
+    return split_axis_label(re.sub(r" \(folded [^()]*\)$", "", label))
+
+
+def fitted_axis_label(label: str, transform: AxisTransform) -> tuple[str, str]:
+    """Name a trend abscissa, and give its unit, in the coordinate *transform* produced."""
+    symbol, unit = split_trend_x_label(label)
+    if transform.is_identity:
+        return label, unit
+    return transform.describe_with_unit(symbol, unit), transform.transformed_unit(unit) or ""
+
+
+def fitted_observable_label(
+    info: ParamInfo, axis_transforms: tuple[AxisTransform, AxisTransform] | None, plain: str
+) -> str:
+    """Name a fitted trend parameter under its y transform, or *plain* when it has none."""
+    if axis_transforms is None or axis_transforms[1].is_identity:
+        return plain
+    return axis_transforms[1].describe_with_unit(*split_axis_label(info.unicode_label()))
+
+
 def trend_coefficient_axis_unit(
     model: ParameterCompositeModel,
     name: str,

@@ -29,6 +29,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform  # noqa: E402
 from asymmetry.core.fitting.parameter_models import (  # noqa: E402
     CrossGroupFitResult,
     ModelFitRange,
@@ -136,6 +137,7 @@ def _drive_cross_group_fit(win: MainWindow) -> None:
         fit_result=_result(),
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
+        axis_transforms=(AxisTransform(), AxisTransform()),
     )
     win._on_cross_group_fit_completed("lambda", _groups(), output)
     # The panel payload is what survives a save and rebuilds the window on load.
@@ -313,7 +315,10 @@ def test_inline_decorations_without_a_series_stay_with_their_fit(mainwindow: Mai
     (study_id,) = restored._global_fit_studies
 
     output = SimpleNamespace(
-        fit_result=_result(), model=ParameterCompositeModel(["Linear"], []), x_key="field"
+        fit_result=_result(),
+        model=ParameterCompositeModel(["Linear"], []),
+        x_key="field",
+        axis_transforms=(AxisTransform(), AxisTransform()),
     )
     restored._on_cross_group_fit_completed("sigma", _groups(), output)
     window = restored._global_parameter_fit_window
@@ -352,6 +357,7 @@ def test_rerun_fit_preserves_decorations(mainwindow: MainWindow) -> None:
         fit_result=_result(),
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
+        axis_transforms=(AxisTransform(), AxisTransform()),
     )
     mainwindow._on_cross_group_fit_completed("lambda", _groups(), output)
 
@@ -380,6 +386,7 @@ def test_switching_fits_does_not_orphan_or_bleed_decorations(
         fit_result=_result(),
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
+        axis_transforms=(AxisTransform(), AxisTransform()),
     )
     mainwindow._on_cross_group_fit_completed("nu", _groups(), output_b)
     second_id = window.batch_id()
@@ -393,6 +400,7 @@ def test_switching_fits_does_not_orphan_or_bleed_decorations(
         fit_result=_result(),
         model=ParameterCompositeModel(["Linear"], []),
         x_key="field",
+        axis_transforms=(AxisTransform(), AxisTransform()),
     )
     mainwindow._on_cross_group_fit_completed("lambda", _groups(), output_a)
     assert window.batch_id() == first_id

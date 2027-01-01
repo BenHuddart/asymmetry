@@ -826,20 +826,26 @@ class ParameterExportData:
         return self._angle_x_field[1] if self._angle_x_field is not None else None
 
     def _apply_x_transform(
-        self, x_vals: np.ndarray, x_err: np.ndarray | None
+        self,
+        x_vals: np.ndarray,
+        x_err: np.ndarray | None,
+        transform: AxisTransform | None = None,
     ) -> tuple[np.ndarray, np.ndarray | None]:
-        """Transform an abscissa array (and its optional per-point error)."""
-        if self._x_transform.is_identity:
+        """Transform an abscissa array (and its optional per-point error), by default as plotted."""
+        transform = transform or self._x_transform
+        if transform.is_identity:
             return x_vals, x_err
-        vals, errs = self._x_transform.apply(x_vals, x_err if x_err is not None else None)
+        vals, errs = transform.apply(x_vals, x_err if x_err is not None else None)
         # Run-level axes carry no uncertainty; keep it absent after transform.
         return vals, (errs if x_err is not None else None)
 
-    def _series_y_arrays(self, rows: list[_FitRow], y_name: str) -> tuple[np.ndarray, np.ndarray]:
-        """Build (and transform) one parameter's value/error arrays for *rows*."""
+    def _series_y_arrays(
+        self, rows: list[_FitRow], y_name: str, transform: AxisTransform | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Build (and transform, by default as plotted) one parameter's values and errors."""
         y_vals = np.array([r.values.get(y_name, np.nan) for r in rows], dtype=float)
         y_err = np.array([r.errors.get(y_name, np.nan) for r in rows], dtype=float)
-        transform = self._y_transform_for(y_name)
+        transform = transform or self._y_transform_for(y_name)
         if transform.is_identity:
             return y_vals, y_err
         return transform.apply(y_vals, y_err)

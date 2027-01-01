@@ -1774,7 +1774,13 @@ third container. Each cross-group fit is a named **study** (a
 side — rename, duplicate, or delete them from the window's studies sidebar, and
 select one to display it. A study records the group snapshot it was fit against
 and detects when the live trend data has drifted from it (a *stale* badge, with
-a **Refit** action). The window's *decorations* (the per-parameter local model
+a **Refit** action). It also records the :ref:`axis transforms <trend-axis-transforms>`
+it was fitted through. Its labels name the fitted coordinate, such as
+**1/T (K⁻¹)**, and a refit uses the same transforms even if the trend now shows
+others. The group variable is never transformed. A study from a project that did
+not record its transforms shows *axis transforms not recorded* beside its
+statistics; refitting it uses and records the transforms the trend shows.
+The window's *decorations* (the per-parameter local model
 fits and free-floating plot annotations you add in the window) are stored inside
 the FitSeries it is viewing — keyed by batch id, in the series' ``extra`` —
 rather than under a separate project key. They

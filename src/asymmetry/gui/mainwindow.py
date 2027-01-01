@@ -78,6 +78,7 @@ from asymmetry.core.fitting import (
     fit_result_summary,
     grouped_time_domain_available,
 )
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.component_tags import FieldGeometry
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.cross_group import CrossGroupFitRun, run_cross_group_fit_from_config
@@ -324,7 +325,7 @@ from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
 from asymmetry.gui.ui_manager import UIManager
 from asymmetry.gui.utils import curve_records, fit_inputs, fit_report
 from asymmetry.gui.utils.call_soon import call_soon
-from asymmetry.gui.utils.formatting import format_fit_statistic
+from asymmetry.gui.utils.formatting import fitted_axis_label, format_fit_statistic
 from asymmetry.gui.utils.grouped_display import (
     GroupedDisplay,
     grouped_bunch_factors,
@@ -11753,6 +11754,7 @@ class MainWindow(QMainWindow):
             config=dict(config) if isinstance(config, dict) else {},
             fit_x_min=float(fit_x_min) if fit_x_min is not None else float("nan"),
             fit_x_max=float(fit_x_max) if fit_x_max is not None else float("nan"),
+            axis_transforms=output.axis_transforms,
         )
 
         # Item 3: record the per-group local + global outputs as a trendable
@@ -11920,6 +11922,17 @@ class MainWindow(QMainWindow):
             n += 1
         return f"{base_name} ({n})"
 
+    @staticmethod
+    def _default_study_name(
+        parameter_name: str,
+        x_label: str,
+        axis_transforms: tuple[AxisTransform, AxisTransform] | None,
+    ) -> str:
+        """Name a study by its parameter and fitted abscissa."""
+        if axis_transforms is not None:
+            x_label, _unit = fitted_axis_label(x_label, axis_transforms[0])
+        return f"{parameter_name} vs {x_label}"
+
     def _upsert_global_fit_study(
         self,
         *,
@@ -11932,19 +11945,16 @@ class MainWindow(QMainWindow):
         config: dict,
         fit_x_min: float,
         fit_x_max: float,
+        axis_transforms: tuple[AxisTransform, AxisTransform] | None,
     ) -> GlobalFitStudy:
         """Create a study, or update the existing one with *study_id* in place.
 
-        On update the user-assigned ``name`` and original ``created`` timestamp
-        are preserved; ``updated``, ``result``, ``groups`` snapshot, ``config``
-        and ``input_digest`` are refreshed. Insertion order is preserved (a
-        re-run keeps the study's position in the registry).
+        On update the original ``created`` timestamp and a user-assigned ``name``
+        are preserved; everything else is refreshed, and a default name follows the
+        fitted axis. A re-run keeps the study's position in the registry.
         """
         now = datetime.now().isoformat()
-        try:
-            x_label = self._fit_parameters_panel._x_axis_display_label(x_key)
-        except Exception:
-            x_label = x_key
+        x_label = self._fit_parameters_panel._x_axis_display_label(x_key)
         # Phase 4: an explicit setup-dialog choice, carried in the config under
         # "group_variable", replaces the T↔B inference for the group-variable key
         # and axis label. A config without it (legacy quick path / pre-Phase-4
@@ -11960,45 +11970,37 @@ class MainWindow(QMainWindow):
                 gv_label = label
         source_group_ids = [str(getattr(g, "group_id", "")) for g in groups]
         group_snapshot = [g for g in groups if isinstance(g, ParameterGroupData)]
-        digest = compute_group_input_digest(group_snapshot)
-
+        fields = {
+            "parameter_name": parameter_name,
+            "x_key": x_key,
+            "x_label": x_label,
+            "group_variable_key": gv_key,
+            "group_variable_label": gv_label,
+            "updated": now,
+            "source_group_ids": source_group_ids,
+            "groups": group_snapshot,
+            "model": model,
+            "config": dict(config),
+            "result": result,
+            "fit_x_min": fit_x_min,
+            "fit_x_max": fit_x_max,
+            "input_digest": compute_group_input_digest(group_snapshot),
+            "axis_transforms": axis_transforms,
+        }
+        default_name = self._default_study_name(parameter_name, x_label, axis_transforms)
         existing = self._global_fit_studies.get(study_id)
         if existing is not None:
-            existing.parameter_name = parameter_name
-            existing.x_key = x_key
-            existing.x_label = x_label
-            existing.group_variable_key = gv_key
-            existing.group_variable_label = gv_label
-            existing.updated = now
-            existing.source_group_ids = source_group_ids
-            existing.groups = group_snapshot
-            existing.model = model
-            existing.result = result
-            existing.config = dict(config)
-            existing.fit_x_min = fit_x_min
-            existing.fit_x_max = fit_x_max
-            existing.input_digest = digest
+            old_default = self._default_study_name(
+                existing.parameter_name, existing.x_label, existing.axis_transforms
+            )
+            if existing.name == old_default != default_name:
+                existing.name = self._unique_study_name(default_name)
+            for name, value in fields.items():
+                setattr(existing, name, value)
             return existing
 
-        default_name = f"{parameter_name} vs {x_label}"
         study = GlobalFitStudy(
-            study_id=study_id,
-            name=self._unique_study_name(default_name),
-            parameter_name=parameter_name,
-            x_key=x_key,
-            x_label=x_label,
-            group_variable_key=gv_key,
-            group_variable_label=gv_label,
-            created=now,
-            updated=now,
-            source_group_ids=source_group_ids,
-            groups=group_snapshot,
-            model=model,
-            config=dict(config),
-            result=result,
-            fit_x_min=fit_x_min,
-            fit_x_max=fit_x_max,
-            input_digest=digest,
+            study_id=study_id, name=self._unique_study_name(default_name), created=now, **fields
         )
         self._global_fit_studies[study_id] = study
         return study
@@ -12075,23 +12077,33 @@ class MainWindow(QMainWindow):
         self._study_staleness_cache[study.study_id] = (cache_key, result)
         return result
 
+    def _reassemble_study_groups(
+        self, study: GlobalFitStudy
+    ) -> tuple[list[ParameterGroupData] | None, tuple[AxisTransform, AxisTransform]]:
+        """Return *study*'s groups from live data, and the transforms they were taken through.
+
+        A study that did not record its transforms takes the ones the trend now shows.
+        """
+        panel = self._fit_parameters_panel
+        transforms = study.axis_transforms or panel._transform_signature(study.parameter_name)
+        overrides, order = self._study_group_variable_overrides(study)
+        groups = panel.assemble_cross_group_groups(
+            study.parameter_name,
+            study.x_key,
+            list(study.source_group_ids),
+            group_variable_overrides=overrides,
+            group_order=order,
+            axis_transforms=transforms,
+        )
+        return groups, transforms
+
     def _compute_study_staleness(self, study: GlobalFitStudy) -> tuple[bool, str]:
         """Reassemble *study*'s groups from live data and return ``(stale, reason)``.
 
         The uncached core of :meth:`_study_staleness` — assembles the groups the
         study would be built from now and compares the digest with the snapshot's.
         """
-        panel = self._fit_parameters_panel
-        if not hasattr(panel, "assemble_cross_group_groups"):
-            return (False, "")
-        overrides, order = self._study_group_variable_overrides(study)
-        current = panel.assemble_cross_group_groups(
-            study.parameter_name,
-            study.x_key,
-            list(study.source_group_ids),
-            group_variable_overrides=overrides,
-            group_order=order,
-        )
+        current, _transforms = self._reassemble_study_groups(study)
         if current is None:
             return (True, "source series missing")
         if len(current) < 2:
@@ -12123,15 +12135,7 @@ class MainWindow(QMainWindow):
         study = self._global_fit_studies.get(str(study_id))
         if study is None:
             return
-        panel = self._fit_parameters_panel
-        overrides, order = self._study_group_variable_overrides(study)
-        groups = panel.assemble_cross_group_groups(
-            study.parameter_name,
-            study.x_key,
-            list(study.source_group_ids),
-            group_variable_overrides=overrides,
-            group_order=order,
-        )
+        groups, axis_transforms = self._reassemble_study_groups(study)
         if groups is None or len(groups) < 2:
             QMessageBox.warning(
                 self,
@@ -12148,11 +12152,18 @@ class MainWindow(QMainWindow):
 
         self._tasks.start(
             _task,
-            on_finished=lambda run, sid=str(study_id): self._on_global_fit_refit_done(sid, run),
+            on_finished=lambda run, sid=str(study_id): self._on_global_fit_refit_done(
+                sid, run, axis_transforms
+            ),
             on_error=lambda message: self._on_global_fit_refit_error(message),
         )
 
-    def _on_global_fit_refit_done(self, study_id: str, run: CrossGroupFitRun) -> None:
+    def _on_global_fit_refit_done(
+        self,
+        study_id: str,
+        run: CrossGroupFitRun,
+        axis_transforms: tuple[AxisTransform, AxisTransform],
+    ) -> None:
         """Fold a completed refit back into the study and re-display it."""
         study = self._global_fit_studies.get(study_id)
         if study is None:
@@ -12168,6 +12179,7 @@ class MainWindow(QMainWindow):
             config=config,
             fit_x_min=run.fit_x_min,
             fit_x_max=run.fit_x_max,
+            axis_transforms=axis_transforms,
         )
         # Re-record the trendable results series so the refit's outputs replace
         # the stale ones, then re-display (which clears the stale banner).
@@ -12223,23 +12235,15 @@ class MainWindow(QMainWindow):
             return
         new_id = self._duplicate_study_id(source.study_id)
         now = datetime.now().isoformat()
-        copy = GlobalFitStudy(
+        copy = replace(
+            source,
             study_id=new_id,
             name=self._unique_study_name(f"{source.name} (copy)"),
-            parameter_name=source.parameter_name,
-            x_key=source.x_key,
-            x_label=source.x_label,
-            group_variable_key=source.group_variable_key,
-            group_variable_label=source.group_variable_label,
             created=now,
             updated=now,
             source_group_ids=list(source.source_group_ids),
             groups=list(source.groups),
-            model=source.model,
             config=dict(source.config),
-            result=source.result,
-            fit_x_min=source.fit_x_min,
-            fit_x_max=source.fit_x_max,
             # A deliberately mismatched digest so the copy reads as stale until
             # the user refits it (the banner then offers Refit).
             input_digest="duplicated",
@@ -12316,15 +12320,7 @@ class MainWindow(QMainWindow):
         study = self._global_fit_studies.get(str(study_id))
         if study is None:
             return
-        panel = self._fit_parameters_panel
-        overrides, order = self._study_group_variable_overrides(study)
-        groups = panel.assemble_cross_group_groups(
-            study.parameter_name,
-            study.x_key,
-            list(study.source_group_ids),
-            group_variable_overrides=overrides,
-            group_order=order,
-        )
+        groups, axis_transforms = self._reassemble_study_groups(study)
         if groups is None or len(groups) < 2:
             QMessageBox.warning(
                 self,
@@ -12332,7 +12328,7 @@ class MainWindow(QMainWindow):
                 "The trend series this fit was built from are no longer fully "
                 "available; editing against the stored snapshot instead.",
             )
-            groups = list(study.groups)
+            groups, axis_transforms = list(study.groups), study.axis_transforms
         if len(groups) < 2:
             QMessageBox.warning(
                 self,
@@ -12349,6 +12345,7 @@ class MainWindow(QMainWindow):
             groups=groups,
             existing_config=dict(study.config),
             x_label=study.x_label or None,
+            axis_transforms=axis_transforms,
             parent=self,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -12813,12 +12810,8 @@ class MainWindow(QMainWindow):
                     gv_key, gv_label = self._group_variable_for_x_key(migrated.x_key)
                     migrated.group_variable_key = gv_key
                     migrated.group_variable_label = gv_label
-                    try:
-                        migrated.x_label = self._fit_parameters_panel._x_axis_display_label(
-                            migrated.x_key
-                        )
-                    except Exception:
-                        pass
+                    panel = self._fit_parameters_panel
+                    migrated.x_label = panel._x_axis_display_label(migrated.x_key)
                     self._global_fit_studies[migrated.study_id] = migrated
 
         if not self._global_fit_studies:

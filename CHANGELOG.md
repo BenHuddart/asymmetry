@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and **Export plot(s)** are now menus with **Export figure…** and **Export to GLE…**.
 - Give the fitted range its unit in exported trend curves for every x axis, such as Angle or another parameter, and
   mark which coefficients of a cross-group fit were shared. Only field and temperature had units.
+- Name the fitted coordinate, such as 1/T (K⁻¹), for a cross-group fit made on transformed trend axes, in the
+  **Global Parameter Fit** window, its dialog and its exports. They named the untransformed axis, and a group field or
+  temperature could be transformed too. A refit now keeps the transforms of the original fit.
 - Draw the fit to a spectrum in the right place when the frequency axis shows field, a shift or ppm. It stayed at its
   position in MHz on screen; exports were correct.
 - Name the **Common** reference in the `Reference field:` header of exported spectra when the axis is shifted by it. The

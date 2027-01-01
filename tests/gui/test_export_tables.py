@@ -419,7 +419,7 @@ def test_a_trend_range_is_stated_in_the_coordinate_it_was_fitted_in(
 
 @pytest.mark.parametrize(
     ("x_label", "group_label", "scan_unit", "group_unit"),
-    [("T (K)", "B (G)", " K", " G"), ("Angle (°)", "Pressure (GPa)", "", "")],
+    [("T (K)", "B (G)", " K", " G"), ("Angle (°)", "Pressure (GPa)", " °", " GPa")],
 )
 def test_a_displayed_study_states_its_windows_units_and_weighting(
     qapp, tmp_path, x_label, group_label, scan_unit, group_unit
@@ -441,6 +441,7 @@ def test_a_displayed_study_states_its_windows_units_and_weighting(
         group_variable_label=group_label,
         created="",
         updated="",
+        axis_transforms=(AxisTransform(), AxisTransform()),
         groups=source._groups,
         model=ParameterCompositeModel(["Constant"]),
         config={"windows": [[1.0, 3.0], [5.0, 9.0]]},

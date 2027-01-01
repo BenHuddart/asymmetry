@@ -18,6 +18,7 @@ pyside6 = pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication, QMessageBox  # type: ignore  # noqa: E402
 
 from asymmetry.core import computation  # noqa: E402
+from asymmetry.core.fitting.axis_transforms import AxisTransform  # noqa: E402
 from asymmetry.core.fitting.parameter_models import (  # noqa: E402
     CrossGroupFitResult,
     ParameterCompositeModel,
@@ -96,6 +97,7 @@ def _output(param: str, x_key: str, groups: list[ParameterGroupData]) -> SimpleN
         x_key=x_key,
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
+        axis_transforms=(AxisTransform(), AxisTransform()),
         config=_config(param),
     )
 
@@ -464,7 +466,7 @@ def test_refit_done_persists_healed_config_not_stale_one(mainwindow: MainWindow)
         config=healed_config,
     )
 
-    mainwindow._on_global_fit_refit_done(study_id, stub_run)
+    mainwindow._on_global_fit_refit_done(study_id, stub_run, (AxisTransform(), AxisTransform()))
     _wait_idle(mainwindow)
 
     updated = mainwindow._global_fit_studies[study_id]
@@ -633,6 +635,7 @@ def test_edit_fit_routes_through_fresh_fit_path(
         x_key="field",
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
+        axis_transforms=(AxisTransform(), AxisTransform()),
         config=_config("A"),
         groups=live,
     )
@@ -683,6 +686,7 @@ def _output_with_group_variable(x_key: str, groups: list[ParameterGroupData]) ->
         x_key=x_key,
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
+        axis_transforms=(AxisTransform(), AxisTransform()),
         config=_config_with_group_variable(),
     )
 
@@ -737,7 +741,9 @@ def test_setup_group_variable_flows_into_study_and_survives_refit(
     # assembly (stubbed here) must receive the overrides and honour them.
     captured: dict = {}
 
-    def _assemble(param, x_key, group_ids, *, group_variable_overrides=None, group_order=None):
+    def _assemble(
+        param, x_key, group_ids, *, group_variable_overrides, group_order, axis_transforms
+    ):
         captured["overrides"] = group_variable_overrides
         captured["order"] = group_order
         # Rebuild groups carrying the overridden group-variable value so the

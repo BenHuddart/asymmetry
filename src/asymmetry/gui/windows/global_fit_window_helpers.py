@@ -23,8 +23,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from asymmetry.core.fitting.parameter_models import CrossGroupFitResult
 from asymmetry.core.fitting.parameters import get_param_info
-from asymmetry.gui.utils.formatting import resolve_model_param_info
+from asymmetry.gui.styles import tokens
+from asymmetry.gui.utils.formatting import format_fit_statistic, resolve_model_param_info
 
 __all__ = [
     "format_value_with_error",
@@ -33,6 +35,7 @@ __all__ = [
     "global_table_tsv",
     "global_table_csv",
     "global_table_latex",
+    "fit_quality_html",
     "CorrelationMatrixDialog",
 ]
 
@@ -259,6 +262,41 @@ def global_table_latex(result, *, parameter_name: str | None = None, model: Any 
     lines.append("\\end{tabular}")
     lines.append(f"% global parameter fit: {caption}")
     return "\n".join(lines) + "\n"
+
+
+def fit_quality_html(result: CrossGroupFitResult, *, transforms_recorded: bool) -> str:
+    """Return a fit's statistics, error mode and any missing provenance as rich text."""
+    parts: list[str] = []
+    if np.isfinite(result.chi_squared):
+        parts.append(f"χ²={result.chi_squared:.4g}")
+
+    reason = result.quality_reason
+    chi_r = f"χ²ᵣ={format_fit_statistic(result.reduced_chi_squared)}"
+    parts.append(f"<span style='color:{tokens.TEXT_DIM}'>{chi_r}</span>" if reason else chi_r)
+    if result.n_points:
+        parts.append(f"n={int(result.n_points)}")
+    # Error-mode chip.
+    mode_text = {
+        "column": "column σ",
+        "column_stabilized": "stabilised column σ",
+        "percent": "percent σ",
+        "absolute": "absolute σ",
+        "none": "no errors",
+        "scatter": "scatter σ",
+    }.get(str(result.error_mode).lower(), str(result.error_mode))
+    parts.append(
+        f"<span style='background:{tokens.SURFACE_HI};padding:1px 5px;"
+        f"border-radius:3px'>{mode_text}</span>"
+    )
+
+    if not transforms_recorded:
+        parts.append(f"<span style='color:{tokens.TEXT_DIM}'>axis transforms not recorded</span>")
+    text = " &nbsp; ".join(parts)
+    if not result.success and result.message:
+        text += (
+            f" &nbsp; <span style='color:{tokens.ERROR};font-weight:bold'>{result.message}</span>"
+        )
+    return text
 
 
 class CorrelationMatrixDialog(QDialog):

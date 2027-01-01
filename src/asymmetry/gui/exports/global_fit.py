@@ -82,6 +82,7 @@ class GlobalFitExports:
             _parameter_name=self._window._parameter_name,
             _x_key=self._window._x_key,
             _x_label_override=self._window._x_label_override,
+            _axis_transforms=self._window._axis_transforms,
             _group_variable_label_override=self._window._group_variable_label_override,
             _local_model_fits=deepcopy(self._window._local_model_fits),
             _fit_x_min=self._window._fit_x_min,

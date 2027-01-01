@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.cross_group import (
     CrossGroupFitInputError,
     CrossGroupFitRun,
@@ -52,6 +53,7 @@ from asymmetry.gui.styles.widgets import error_html, info_html, success_html
 from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
     resolve_width_context_param_info,
+    split_trend_x_label,
 )
 from asymmetry.gui.widgets.trend_preview import PreviewSeries
 
@@ -65,6 +67,8 @@ class CrossGroupDialogOutput:
     fit_x_min: float
     fit_x_max: float
     config: dict[str, object]
+    #: The transforms the groups were taken through; ``None`` if they were not recorded.
+    axis_transforms: tuple[AxisTransform, AxisTransform] | None = (AxisTransform(), AxisTransform())
 
 
 class CrossGroupFitDialog(ModelFitDialog):
@@ -83,7 +87,17 @@ class CrossGroupFitDialog(ModelFitDialog):
         existing_config: dict[str, object] | None = None,
         parent=None,
         x_label: str | None = None,
+        axis_transforms: tuple[AxisTransform, AxisTransform] | None = (
+            AxisTransform(),
+            AxisTransform(),
+        ),
     ) -> None:
+        self._axis_transforms = axis_transforms
+        x_unit = None
+        if x_label is not None and axis_transforms is not None:
+            symbol, x_unit = split_trend_x_label(x_label)
+            if not axis_transforms[0].is_identity:
+                x_label = axis_transforms[0].describe(symbol)
         self._parameter_name = parameter_name
         self._x_key = x_key
         self._groups = groups
@@ -134,6 +148,8 @@ class CrossGroupFitDialog(ModelFitDialog):
             parent=parent,
             x_errors=all_xe,
             x_label=x_label,
+            x_unit=x_unit,
+            axis_transforms=axis_transforms or (AxisTransform(), AxisTransform()),
             observable_info=resolve_width_context_param_info(
                 parameter_name, [group.width_context for group in groups]
             ),
@@ -936,4 +952,5 @@ class CrossGroupFitDialog(ModelFitDialog):
             fit_x_min=float(lower) if lower is not None else float("nan"),
             fit_x_max=float(upper) if upper is not None else float("nan"),
             config=config,
+            axis_transforms=self._axis_transforms,
         )
