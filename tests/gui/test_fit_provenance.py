@@ -271,3 +271,21 @@ def test_a_count_fit_states_the_selection_it_was_launched_with(window, tmp_path)
     curves = exported(window, tmp_path, "count").values()
     stated = "! Fitted range: 0 to 6.2 µs, excluding 1 to 2 µs\n"
     assert len(curves) == 2 and all(stated in text for text in curves)
+
+
+def test_a_combined_runs_curves_find_their_saved_fits(mw, window):  # noqa: F811
+    """A combined run has a negative number, like a detector group's key."""
+    _fit(mw)
+    project = mw._project_model
+    project.datasets[-1] = project.datasets.pop(_RUN)
+    lookup = mw._plot_panel.saved_fit_record
+    saved = slot_record(project.representation(-1, _FB).fit, "time")
+    assert lookup((-1, None, SINGLE_FIT_ID), _FB) == saved is not None
+
+    _grouped_fit(window)
+    project = window._project_model
+    key = (-(_FILE_RUN * 1000 + 1), None, SINGLE_FIT_ID)
+    lookup = window._plot_panel.saved_fit_record
+    saved = lookup(key, RepresentationType.TIME_GROUPS)
+    project.datasets[-_FILE_RUN] = project.datasets.pop(_FILE_RUN)
+    assert lookup(key, RepresentationType.TIME_GROUPS) == saved is not None

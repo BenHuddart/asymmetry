@@ -316,6 +316,7 @@ def _plot_shape(plot, path):
     for identity, meta in (plot.get("fit_metadata_by_key") or {}).items():
         meta_path = f"{path}.fit_metadata_by_key[{identity!r}]"
         _shape(meta, dict, meta_path)
+        _fields(meta, ("saved_in",), str, meta_path, nullable=False)
         if "record" in meta:
             record = _shape(meta["record"], dict, f"{meta_path}.record")
             _construct(CurveRecord.from_dict, record, f"{meta_path}.record")

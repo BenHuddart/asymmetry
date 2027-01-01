@@ -1,5 +1,7 @@
 """Point each stored fit curve at its saved fit instead of a second copy of it."""
 
+import math
+
 from asymmetry.core.fitting.curve_record import CurveRecord, summary_record
 from asymmetry.core.representation.base import DOMAIN_OF
 
@@ -48,26 +50,41 @@ def _saved_slots(data: dict, run: str, axis: str, fit_id: str, domain: str) -> d
     return found
 
 
-def _location(data: dict, key: str, meta: dict, values: dict, domain: str) -> dict | None:
+def _agrees(result: dict, meta: dict) -> bool:
+    """Whether a saved result states every value, error and statistic copied with the curve."""
+    parameters = meta.get("parameters")
+    if parameters is None:
+        return True
+    values, errors = result.get("parameters") or {}, result.get("uncertainties") or {}
+    copied = [(values.get(entry["name"]), entry["value"]) for entry in parameters]
+    copied += [(errors.get(entry["name"]), entry["error"]) for entry in parameters]
+    copied.append((result.get("chi_squared"), meta.get("chi_squared")))
+    return len(parameters) == len(values) and all(
+        saved == value for saved, value in copied if value is not None and math.isfinite(value)
+    )
+
+
+def _location(data: dict, key: str, meta: dict, domain: str) -> dict | None:
     """Where the project holds the curve's fit; ``None`` when no saved fit agrees with it."""
     run, axis, fit_id = key.split("|", 2)
     if fit_id != _SINGLE and not fit_id.startswith(f"{_SINGLE}:"):
         for series in data.get("batches") or ():
             result = (series.get("results_by_run") or {}).get(run)
             if str(series.get("batch_id")) == fit_id and result is not None:
-                return {} if not values or result.get("parameters") == values else None
+                return {} if _agrees(result, meta) else None
         return None
     # Both spectra of a run share one plot, so only equal values settle whose fit this is.
     owners = [
         rep_type
         for rep_type, result in _saved_slots(data, run, axis, fit_id, domain).items()
-        if not values or result["parameters"] == values
+        if _agrees(result, meta)
     ]
-    if meta.get("saved_in") in owners:
-        return {"saved_in": meta["saved_in"]}
+    saved_in = meta.get("saved_in")
+    if saved_in is not None:
+        return {"saved_in": saved_in} if saved_in in owners else None
     if len(owners) == 1:
         return {"saved_in": owners[0]}
-    return {} if owners and not values else None
+    return {} if owners and meta.get("parameters") is None else None
 
 
 def _attribution(data: dict, key: str, label: str, meta: dict, domain: str) -> dict:
@@ -81,15 +98,14 @@ def _attribution(data: dict, key: str, label: str, meta: dict, domain: str) -> d
     ):
         return kept | {"record": CurveRecord(model=formula, fitted=False).to_dict()}
     parameters = meta.get("parameters") or ()
-    values = {entry["name"]: entry["value"] for entry in parameters}
     # An empty marker is a fit that the project could not record.
-    location = None if marker == "" else _location(data, key, meta, values, domain)
+    location = None if marker == "" else _location(data, key, meta, domain)
     if location is not None:
         return kept | location
     summary = {
         "chi_squared": meta.get("chi_squared"),
         "reduced_chi_squared": meta.get("reduced_chi_squared"),
-        "parameters": values,
+        "parameters": {entry["name"]: entry["value"] for entry in parameters},
         "uncertainties": {entry["name"]: entry["error"] for entry in parameters},
     }
     return kept | {"record": summary_record(summary, model=formula, fit_range=None).to_dict()}

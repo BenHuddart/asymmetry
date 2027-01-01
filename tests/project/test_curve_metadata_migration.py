@@ -20,11 +20,15 @@ def _metadata(values=VALUES, **extra):
     }
 
 
+def _result(values):
+    return {"parameters": values, "uncertainties": dict.fromkeys(values, 0.1), "chi_squared": 12.0}
+
+
 def _slot(values, fit_id="fit-1"):
     return {
         "fit_id": fit_id,
         "model": {"component_names": ["Exponential"], "operators": []},
-        "result": {"parameters": values},
+        "result": _result(values),
     }
 
 
@@ -99,7 +103,7 @@ def test_a_series_curve_needs_no_copy_while_its_series_holds_the_member():
     series = {
         "batch_id": "batch-1",
         "rep_type": "freq_fft",
-        "results_by_run": {"7": {"parameters": VALUES}},
+        "results_by_run": {"7": _result(VALUES)},
     }
     panel = {"fit_metadata_by_key": {"7||batch-1": _metadata(), "7||gone": _metadata()}}
     migrated = _migrated(panel, batches=[series])
@@ -133,7 +137,36 @@ def test_a_recorded_location_settles_equal_fits():
     assert migrated == {"7||single": {"saved_in": "freq_maxent"}}
 
 
-@pytest.mark.parametrize("meta", ["text", {"record": {}}, {"record": "text"}])
+@pytest.mark.parametrize("other", [{}, {"freq_maxent": _fits(_slot(VALUES))}])
+def test_a_curve_whose_recorded_fit_changed_keeps_its_own_values(other):
+    representations = {"freq_fft": _fits(_slot({"A": 1.0, "Lambda": 2.0}))} | other
+    panel = {"fit_metadata_by_key": {"7||single": _metadata(saved_in="freq_fft")}}
+    migrated = _migrated(panel, representations=representations, version=51)
+    assert set(migrated["7||single"]) == {"record"}
+
+
+@pytest.mark.parametrize("changed", [{"chi_squared": 24.0}, {"uncertainties": {"A": 0.3}}])
+def test_equal_values_with_another_statistic_or_error_are_another_fit(changed):
+    slot = _slot(VALUES)
+    slot["result"] |= changed
+    migrated = _migrated(
+        {"fit_metadata_by_key": {"7||single": _metadata()}},
+        representations={"freq_fft": _fits(slot)},
+    )
+    assert set(migrated["7||single"]) == {"record"}
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        "text",
+        {"saved_in": ["freq_fft"]},
+        {"record": {}},
+        {"record": "text"},
+        {"record": {"statistics": "text", "parameters": []}},
+        {"record": {"statistics": [], "parameters": [{"name": "A", "value": "bad"}]}},
+    ],
+)
 def test_a_malformed_curve_description_is_refused_at_the_project_boundary(meta):
     state = {
         "schema_version": CURRENT_SCHEMA_VERSION,

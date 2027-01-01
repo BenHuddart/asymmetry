@@ -108,17 +108,18 @@ class CountFitSelection:
 
 def _grouped_record(project, member: int, saved_in: str | None) -> CurveRecord | None:
     """One detector group's fit; an older curve is attributed only when one fit matches."""
-    # A group's synthetic key is -(1000 * source run + group).
-    representation = project.representation(abs(member) // 1000, RepresentationType.TIME_GROUPS)
     records = {
         batch_id: series_record(series, member)
         for batch_id, series in project.batches.items()
         if series.member_kind == "groups"
     }
-    if representation is not None:
-        records[RepresentationType.TIME_GROUPS.value] = grouped_slot_record(
-            representation.fit, member
-        )
+    # A group's synthetic key is -(1000 * |source run| + group), and a combined run is negative.
+    source = abs(member) // 1000
+    for run_number in (source, -source):
+        representation = project.representation(run_number, RepresentationType.TIME_GROUPS)
+        record = representation and grouped_slot_record(representation.fit, member)
+        if record is not None:
+            records[RepresentationType.TIME_GROUPS.value] = record
     if saved_in is not None:
         return records.get(saved_in)
     found = [record for record in records.values() if record is not None]
@@ -132,7 +133,7 @@ def saved_fit_record(window, panel, key: CurveKey, saved_in: str | None) -> Curv
     if fit_id != SINGLE_FIT_ID and not fit_id.startswith(SAVED_FIT_ID_PREFIX):
         series = project.batch(fit_id)
         return series_record(series, run_number) if series is not None else None
-    if run_number < 0:
+    if run_number < 0 and run_number not in project.datasets:
         return _grouped_record(project, run_number, saved_in)
     for rep_type in RepresentationType:
         representation = project.representation(run_number, rep_type)
