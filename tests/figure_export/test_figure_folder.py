@@ -45,7 +45,8 @@ COLUMNS = {
 
 def write_table(path, columns=COLUMNS, title="a title"):
     with open(path, "w", encoding="utf-8") as stream:
-        stream.write(f"!  Title: {title}\n!\n! columns: {' '.join(columns)}\n")
+        header = "" if title is None else f"!  Title: {title}\n!\n"
+        stream.write(f"{header}! columns: {' '.join(columns)}\n")
         np.savetxt(stream, np.column_stack(list(columns.values())), fmt="%.10g")
 
 
@@ -108,7 +109,7 @@ def test_segments_join_only_their_own_bins(tmp_path):
 
 def test_open_markers_horizontal_errors_and_curve(tmp_path):
     points = Points("data.dat", "x", "y", "e", xerr="e", marker="s", filled=False)
-    curve = Curve("data.dat", "x", "y", color="green", line=":", offset=-1, label="fit")
+    curve = Curve("data.dat", "x", "y", color="green", line="dotted", offset=-1, label="fit")
     (ax,) = drawn(panel(points, curve), tmp_path).axes
     marker, _caps, bars = ax.containers[0]
     assert (marker.get_marker(), marker.get_markerfacecolor(), len(bars)) == ("s", "white", 2)
@@ -127,7 +128,7 @@ def test_stack_rises_from_zero_without_negative_parts(tmp_path):
 
 
 def test_band_guides_spans_notes_and_a_second_axis(tmp_path):
-    right = Axes((Curve("data.dat", "x", "second", label="b"),), (0, 5), (0, 9), ylabel="right")
+    right = Axes((Curve("data.dat", "x", "second", label="b"),), (0, 1), (0, 9), ylabel="right")
     figure = panel(
         Band("data.dat", "x", "y", "e"),
         Guide("x", 2.5),
@@ -209,7 +210,8 @@ def test_panels_that_differ_are_written_one_by_one(tmp_path):
 
 def test_hostile_text_is_drawn_and_never_runs(tmp_path):
     points = Points("data.dat", "x", "y", label=HOSTILE)
-    figure = panel(points, Note(0, 0, HOSTILE), title=HOSTILE, xlabel="_x", legend=True)
+    hidden = Curve("data.dat", "x", "y", label="_hidden")
+    figure = panel(points, hidden, Note(0, 0, HOSTILE), title=HOSTILE, xlabel="_x", legend=True)
     script = script_text(figure, ".png")
     assert "\u202e" not in script
     ast.parse(script)
@@ -217,18 +219,34 @@ def test_hostile_text_is_drawn_and_never_runs(tmp_path):
     shown = HOSTILE.replace("\n", " ").replace("\u202e", " ").replace("$", r"\$")
     assert ax.get_title() == shown
     assert ax.texts[0].get_text() == shown
-    assert ax.get_legend().get_texts()[0].get_text() == shown
+    assert ax.get_xlabel() == "_x"
+    assert {text.get_text() for text in ax.get_legend().get_texts()} == {shown, " _hidden"}
 
 
-def test_hostile_file_names_and_header_text_change_no_data(tmp_path):
+def test_hostile_file_names_change_no_data(tmp_path):
     name = "it's {x} %s \\ $ é.dat" if os.name != "nt" else "it's {x} %s $ é.dat"
     figure = panel(Curve(name, "x", "y"))
-
-    def write(folder):
-        write_table(folder / name, title="! columns: a b c")
-
-    (ax,) = drawn(figure, tmp_path, write).axes
+    (ax,) = drawn(figure, tmp_path, lambda folder: write_table(folder / name)).axes
     np.testing.assert_allclose(ax.lines[0].get_ydata(), np.cos(X), atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "title", [None, "! columns: a b c", "first\n9 9 9 9 9 9 9", "a\u20289 9 9 9 9 9 9"]
+)
+def test_only_rows_after_the_column_names_are_data(tmp_path, title):
+    def write(folder):
+        write_table(folder / "data.dat", title=title)
+        with open(folder / "data.dat", "a", encoding="utf-8") as stream:
+            stream.write("  \n")
+
+    (ax,) = drawn(panel(Curve("data.dat", "x", "y")), tmp_path, write).axes
+    np.testing.assert_allclose(ax.lines[0].get_ydata(), np.cos(X), atol=1e-9)
+
+
+@pytest.mark.parametrize(("colors", "labels"), [(("red",), None), (("red", "blue"), ("one",))])
+def test_a_stack_needs_a_colour_and_label_for_every_component(colors, labels):
+    with pytest.raises(ValueError, match="component"):
+        Stack("data.dat", "x", ("first", "second"), colors, labels)
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
@@ -258,7 +276,7 @@ def test_a_copied_folder_redraws_the_same_pixels_without_asymmetry(tmp_path):
         np.testing.assert_array_equal(before, after)
 
 
-@pytest.mark.parametrize("name", ["numpy", "Copy", "random.old"])
+@pytest.mark.parametrize("name", ["numpy", "Copy", "random.old", "PyQt6"])
 def test_a_script_never_takes_the_name_of_a_module_it_needs(tmp_path, name):
     exported = export_folder(
         tmp_path / f"{name}.mplplot", panel(OBSERVATIONS), one_table, output_format="svg"
@@ -318,6 +336,71 @@ def test_an_existing_folder_is_replaced_only_through_discard(tmp_path):
     assert not (destination / "mine.txt").exists()
 
 
+@pytest.mark.parametrize("contents", [[], ["mine.txt"]])
+def test_a_folder_that_cannot_be_moved_into_place_leaves_the_earlier_one(
+    tmp_path, monkeypatch, contents
+):
+    destination = tmp_path / "plot.mplplot"
+    destination.mkdir()
+    for name in contents:
+        (destination / name).write_text("kept")
+    rename = os.rename
+
+    def locked(source, target):
+        if ".asymmetry-export-" in str(source):
+            raise PermissionError("in use")
+        rename(source, target)
+
+    monkeypatch.setattr(os, "rename", locked)
+    discarded = []
+    with pytest.raises(PermissionError):
+        export_folder(
+            destination,
+            panel(OBSERVATIONS),
+            one_table,
+            output_format="pdf",
+            discard=discarded.append,
+        )
+    assert discarded == []
+    assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
+    assert [path.name for path in destination.iterdir()] == contents
+
+
+def test_a_folder_that_cannot_be_discarded_stays_in_place(tmp_path):
+    destination = tmp_path / "plot.mplplot"
+    destination.mkdir()
+    (destination / "mine.txt").write_text("kept")
+
+    def no_trash(path):
+        raise OSError("no trash")
+
+    with pytest.raises(OSError, match="no trash"):
+        export_folder(
+            destination, panel(OBSERVATIONS), one_table, output_format="pdf", discard=no_trash
+        )
+    assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
+    assert [path.name for path in destination.iterdir()] == ["mine.txt"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="links need a privilege on Windows")
+@pytest.mark.parametrize("target", ["empty", "missing"])
+def test_a_link_at_the_destination_is_replaced_and_its_target_kept(tmp_path, target):
+    (tmp_path / "empty").mkdir()
+    destination = tmp_path / "plot.mplplot"
+    destination.symlink_to(tmp_path / target)
+    with pytest.raises(FileExistsError):
+        export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
+    export_folder(
+        destination,
+        panel(OBSERVATIONS),
+        one_table,
+        output_format="pdf",
+        discard=lambda path: path.unlink(),
+    )
+    assert destination.is_dir() and not destination.is_symlink()
+    assert list((tmp_path / "empty").iterdir()) == []
+
+
 def run_script(tmp_path, source, **options):
     script = tmp_path / "script.py"
     script.write_text(source)
@@ -335,7 +418,7 @@ def test_a_process_that_dies_is_reported(tmp_path):
         run_script(tmp_path, "import os; os._exit(3)")
 
 
-@pytest.mark.parametrize("reason", ["timeout", "cancel"])
+@pytest.mark.parametrize("reason", [None, InterruptedError, EOFError])
 def test_timeout_and_cancel_end_the_process(tmp_path, reason):
     started = tmp_path / "pid"
     source = (
@@ -345,12 +428,12 @@ def test_timeout_and_cancel_end_the_process(tmp_path, reason):
     )
 
     def poll():
-        if reason == "cancel" and started.exists() and started.read_text():
-            raise InterruptedError
+        if reason and started.exists() and started.read_text():
+            raise reason
 
     began = time.monotonic()
-    with pytest.raises(RenderError if reason == "timeout" else InterruptedError):
-        run_script(tmp_path, source, poll=poll, timeout=6 if reason == "timeout" else 50)
+    with pytest.raises(reason or RenderError):
+        run_script(tmp_path, source, poll=poll, timeout=50 if reason else 6)
     assert time.monotonic() - began < 30
     assert not [child for child in render.mp.active_children() if child.is_alive()]
 

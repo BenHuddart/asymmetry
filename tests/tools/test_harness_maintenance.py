@@ -429,6 +429,7 @@ def test_actual_structural_command_rejects_new_debt(tmp_path: Path) -> None:
         "harness_maintenance.py",
         "harness_retired_docs.py",
         "harness_test_markers.py",
+        "harness_test_placement.py",
     ):
         target = tmp_path / "tools" / name
         target.parent.mkdir(exist_ok=True)

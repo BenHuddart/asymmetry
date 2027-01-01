@@ -8,6 +8,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import count
 from pathlib import Path
 
 from asymmetry.figure_export.figure import Figure
@@ -24,6 +25,7 @@ _MODULE_NAMES = {name.casefold() for name in sys.stdlib_module_names} | {
     "cycler",
     "dateutil",
     "fonttools",
+    "gi",
     "kiwisolver",
     "matplotlib",
     "mpl_toolkits",
@@ -32,7 +34,12 @@ _MODULE_NAMES = {name.casefold() for name in sys.stdlib_module_names} | {
     "pil",
     "pylab",
     "pyparsing",
+    "pyqt5",
+    "pyqt6",
+    "pyside2",
+    "pyside6",
     "six",
+    "wx",
 }
 
 
@@ -43,6 +50,28 @@ class ExportedFolder:
     path: Path
     files: tuple[Path, ...]
     preview: bytes
+
+
+def _publish(staged: Path, destination: Path, discard: Callable[[Path], None] | None) -> None:
+    """Move *staged* to *destination*, putting back whatever was there if any step fails."""
+    if not os.path.lexists(destination):
+        os.rename(staged, destination)
+        return
+    if destination.is_dir() and not destination.is_symlink() and not any(destination.iterdir()):
+        discard = Path.rmdir
+    if discard is None:
+        raise FileExistsError(f"{destination} already exists")
+    names = (f"{destination.stem} (replaced {n}){destination.suffix}" for n in count(1))
+    earlier = next(path for path in map(destination.with_name, names) if not os.path.lexists(path))
+    os.rename(destination, earlier)
+    try:
+        os.rename(staged, destination)
+        discard(earlier)
+    except BaseException:
+        if os.path.lexists(destination):
+            os.rename(destination, staged)
+        os.rename(earlier, destination)
+        raise
 
 
 def export_folder(
@@ -59,8 +88,9 @@ def export_folder(
     ``write_data`` fills the folder it is given with the data files the figure names. ``poll``
     raises to cancel. The work happens in a private folder that is moved into place once the
     figure has been drawn, so a failed or cancelled export changes nothing at *destination*.
-    ``discard`` removes what is already there, and is called only then; without it an existing
-    destination with any contents raises :class:`FileExistsError`.
+    ``discard`` removes what was there before, which has by then been renamed beside the new
+    folder; if it fails, the earlier one returns. Without it, a destination with any contents
+    raises :class:`FileExistsError`.
     """
     if output_format not in FORMATS:
         raise ValueError(f"unknown figure format {output_format!r}")
@@ -83,11 +113,5 @@ def export_folder(
         pdf = preview.read_bytes()
         files = tuple(destination / path.name for path in sorted(staged.iterdir()))
         poll()
-        if destination.is_dir() and not any(destination.iterdir()):
-            destination.rmdir()
-        if destination.exists():
-            if discard is None:
-                raise FileExistsError(f"{destination} already exists")
-            discard(destination)
-        os.rename(staged, destination)
+        _publish(staged, destination, discard)
     return ExportedFolder(destination, files, pdf)

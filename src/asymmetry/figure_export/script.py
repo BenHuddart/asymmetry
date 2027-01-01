@@ -46,11 +46,11 @@ plt.rcParams.update(
 _LOAD = '''\
 @lru_cache
 def load(file):
-    """Return the columns of a data file by name."""
-    path = Path(__file__).resolve().parent / file
-    lines = path.read_text(encoding="utf-8").splitlines()
-    names = [line for line in lines if line.startswith("! columns:")][-1].split()[2:]
-    rows = [line.split() for line in lines if line and not line.startswith("!")]
+    """Return the columns of a data file by name. Rows follow the line that names them."""
+    text = (Path(__file__).resolve().parent / file).read_text(encoding="utf-8")
+    names, *lines = f"\\n{text}".rpartition("\\n! columns:")[2].split("\\n")
+    names = names.split()
+    rows = [line.split() for line in lines if line.strip() and not line.startswith("!")]
     return dict(zip(names, np.array(rows, dtype=float).reshape(-1, len(names)).T))
 '''
 
@@ -88,7 +88,8 @@ def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=No
     """Draw a sampled line."""
     data = load(file)
     ax.plot(
-        data[x], data[y] + offset, line, color=color, linewidth=width, label=label, zorder=4
+        data[x], data[y] + offset, linestyle=line, color=color, linewidth=width, label=label,
+        zorder=4,
     )
 ''',
     "band": '''\
@@ -134,12 +135,17 @@ def legend(ax, right):
 def _text(value: str) -> str:
     """Return *value* so that matplotlib draws its characters, on one line.
 
-    An escaped ``$`` is literal in every matplotlib text. A legend leaves out labels that begin
-    with an underscore, so those gain a leading space.
+    An escaped ``$`` is literal in every matplotlib text.
     """
     line = "".join(character if character.isprintable() else " " for character in value)
     if not isinstance(value, MathText):
         line = line.replace("$", r"\$")
+    return line
+
+
+def _legend_text(value: str) -> str:
+    """Return :func:`_text` for a label. A legend leaves out those that begin with ``_``."""
+    line = _text(value)
     return f" {line}" if line.startswith("_") else line
 
 
@@ -173,7 +179,8 @@ class _Call:
 def _artist_call(target: str, artist: Artist) -> _Call:
     match artist:
         case Guide(axis, at, color, line, width):
-            function = f"{target}.ax{'v' if axis == 'x' else 'h'}line"
+            crossing = {"x": "v", "y": "h"}[axis]
+            function = f"{target}.ax{crossing}line"
             style = {"color": color, "linestyle": line, "linewidth": width, "zorder": 2}
             return _Call(function, {"at": at, **style}, dict.fromkeys(style))
         case Span(low, high, color, alpha):
@@ -186,26 +193,30 @@ def _artist_call(target: str, artist: Artist) -> _Call:
             return _Call(f"{target}.annotate", arguments, {"ha": "left", "xycoords": "data"})
     arguments = {field.name: getattr(artist, field.name) for field in fields(artist)}
     if arguments.get("label") is not None:
-        arguments["label"] = _text(artist.label)
+        arguments["label"] = _legend_text(artist.label)
     if arguments.get("labels") is not None:
-        arguments["labels"] = tuple(map(_text, artist.labels))
+        arguments["labels"] = tuple(map(_legend_text, artist.labels))
     defaults = {f.name: f.default for f in fields(artist) if f.default is not MISSING}
     return _Call(type(artist).__name__.lower(), arguments, defaults, on=target)
 
 
-def _panel_calls(axes: Axes, target: str = "ax") -> list[_Call]:
-    calls = [_artist_call(target, artist) for artist in axes.artists]
-    limits = {"xlim": tuple(axes.xlim), "ylim": tuple(axes.ylim)}
+def _panel_calls(axes: Axes) -> list[_Call]:
+    defaults = {"xscale": "linear", "yscale": "linear", "xlim": None, "ylim": None}
+    defaults |= {"xlabel": "", "ylabel": "", "title": ""}
     texts = {name: _text(getattr(axes, name)) for name in ("xlabel", "ylabel", "title")}
-    scales = {"xscale": axes.xscale, "yscale": axes.yscale}
-    defaults = dict.fromkeys(limits) | dict.fromkeys(texts, "") | dict.fromkeys(scales, "linear")
-    calls.append(_Call(f"{target}.set", scales | limits | texts, defaults))
-    if axes.right is not None:
-        calls += [_Call("right = right_axis", {}, {}, on="ax"), *_panel_calls(axes.right, "right")]
-    if axes.legend and axes.right is not None:
+    settings = {"xscale": axes.xscale, "yscale": axes.yscale}
+    settings |= {"xlim": tuple(axes.xlim), "ylim": tuple(axes.ylim)} | texts
+    calls = [_artist_call("ax", artist) for artist in axes.artists]
+    calls.append(_Call("ax.set", settings, defaults))
+    if (right := axes.right) is not None:
+        calls.append(_Call("right = right_axis", {}, {}, on="ax"))
+        calls += [_artist_call("right", artist) for artist in right.artists]
+        settings = {"yscale": right.yscale, "ylim": tuple(right.ylim)}
+        calls.append(_Call("right.set", settings | {"ylabel": _text(right.ylabel)}, defaults))
+    if axes.legend and right is not None:
         calls.append(_Call("legend", {}, {}, on="ax, right"))
     elif axes.legend:
-        calls.append(_Call(f"{target}.legend", {}, {}))
+        calls.append(_Call("ax.legend", {}, {}))
     return calls
 
 

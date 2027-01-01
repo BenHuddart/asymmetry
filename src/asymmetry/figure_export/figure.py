@@ -73,6 +73,11 @@ class Stack:
     colors: tuple[str, ...]
     labels: tuple[str, ...] | None = None
 
+    def __post_init__(self) -> None:
+        for names in (self.colors, self.labels):
+            if names is not None and len(names) != len(self.components):
+                raise ValueError("a stack needs one colour and one label for each component")
+
 
 @dataclass(frozen=True)
 class Guide:
@@ -111,7 +116,10 @@ Artist = Points | Curve | Band | Stack | Guide | Span | Note
 
 @dataclass(frozen=True)
 class Axes:
-    """One panel. ``right`` holds artists drawn against a second y axis."""
+    """One panel. ``right`` holds artists drawn against a second y axis.
+
+    The second axis shares x, so only the y settings of ``right`` are used.
+    """
 
     artists: tuple[Artist, ...]
     xlim: tuple[float, float]

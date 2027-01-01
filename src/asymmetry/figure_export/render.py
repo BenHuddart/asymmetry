@@ -12,6 +12,8 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 
 _POLL_SECONDS = 0.05
+_EXIT_SECONDS = 1
+_DRAWN = "drawn"
 
 
 class RenderError(RuntimeError):
@@ -19,7 +21,7 @@ class RenderError(RuntimeError):
 
 
 def _draw(script: str, preview: str, config: str | None, status: Connection) -> None:
-    """Run *script* in this process, save a PDF preview, and report a traceback or ``None``."""
+    """Run *script* in this process, save a PDF preview, and report ``_DRAWN`` or a traceback."""
     # PyInstaller's start-up hook gives each process an empty matplotlib folder, so the parent's
     # is restored before matplotlib is imported. Its font list then needs building only once.
     if config is not None:
@@ -33,7 +35,7 @@ def _draw(script: str, preview: str, config: str | None, status: Connection) -> 
     except Exception:
         status.send(traceback.format_exc())
     else:
-        status.send(None)
+        status.send(_DRAWN)
 
 
 def render(script: Path, preview: Path, *, poll: Callable[[], None], timeout: float = 120) -> None:
@@ -47,23 +49,27 @@ def render(script: Path, preview: Path, *, poll: Callable[[], None], timeout: fl
     arguments = (str(script), str(preview), os.environ.get("MPLCONFIGDIR"), sender)
     process = context.Process(target=_draw, args=arguments, daemon=True)
     deadline = time.monotonic() + timeout
+    answer = None
     with receiver:
-        process.start()
-        sender.close()
         try:
-            while not receiver.poll(_POLL_SECONDS):
+            with sender:
+                process.start()
+            while answer is None:
                 poll()
                 if time.monotonic() > deadline:
                     raise RenderError(f"The figure was not drawn within {timeout:g} s.")
-            failure = receiver.recv()
-            process.join(_POLL_SECONDS * 20)
-        except (EOFError, BrokenPipeError):  # Windows reports a closed pipe as broken
-            process.join()
-            raise RenderError(
-                f"Drawing the figure stopped unexpectedly (exit code {process.exitcode})."
-            ) from None
+                try:
+                    if receiver.poll(_POLL_SECONDS):
+                        answer = receiver.recv()
+                except (EOFError, BrokenPipeError):  # Windows reports a closed pipe as broken
+                    process.join(_EXIT_SECONDS)
+                    raise RenderError(
+                        f"Drawing the figure stopped unexpectedly (exit code {process.exitcode})."
+                    ) from None
+            process.join(_EXIT_SECONDS)
         finally:
-            process.kill()
-            process.join()
-    if failure is not None:
-        raise RenderError(f"The figure could not be drawn.\n\n{failure}")
+            if process.pid is not None:
+                process.kill()
+                process.join()
+    if answer != _DRAWN:
+        raise RenderError(f"The figure could not be drawn.\n\n{answer}")
