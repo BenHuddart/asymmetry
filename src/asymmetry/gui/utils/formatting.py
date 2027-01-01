@@ -12,6 +12,7 @@ from asymmetry.core.fitting.composite import COMPONENTS
 from asymmetry.core.fitting.parameter_models import PARAMETER_MODEL_COMPONENTS
 from asymmetry.core.fitting.parameters import ParamInfo, get_param_info, split_parameter_name
 from asymmetry.core.fitting.polynomial_extrema import POLYNOMIAL_TREND_COMPONENTS
+from asymmetry.core.fitting.trend_result import ParameterModelFitResult, trend_statistic_labels
 from asymmetry.core.utils.angles import fold_note, split_fold_note
 
 if TYPE_CHECKING:
@@ -297,3 +298,25 @@ def format_reduced_chi_squared(value: float) -> str:
 def format_fit_statistic(value: float | None, spec: str = ".4g") -> str:
     """Format a fit statistic with an explicit label for unavailable values."""
     return format(value, spec) if value is not None and math.isfinite(value) else "unavailable"
+
+
+def format_fitted_coefficient(label: str, value: float, error: float | None) -> str:
+    """Return ``label = value +/- error`` for an export comment."""
+    uncertainty = f" +/- {error:.4g}" if error is not None and math.isfinite(error) else ""
+    return f"{label} = {value:.8g}{uncertainty}"
+
+
+def trend_statistic_comments(result: ParameterModelFitResult) -> tuple[str, str, str]:
+    """Name a trend fit's statistics by the weighting that produced them."""
+    effective_mode = result.effective_error_mode
+    raw_label, reduced_label = trend_statistic_labels(
+        effective_mode, result.column_error_source, result.uses_effective_variance
+    )
+    if result.shares_joint_parameters:
+        raw_label += " (group contribution to joint fit)"
+    reduced = None if result.shares_joint_parameters else result.reduced_chi_squared
+    return (
+        f"  {raw_label}: {format_fit_statistic(result.chi_squared, '.8g')}",
+        f"  {reduced_label}: {format_fit_statistic(reduced, '.8g')}",
+        f"  Effective y-error mode: {effective_mode or 'unknown'}",
+    )

@@ -20,21 +20,18 @@ from asymmetry.core.fitting.parameter_models import (
 )
 from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
-from asymmetry.core.fitting.trend_result import (
-    ParameterModelFitResult,
-    trend_statistic_labels,
-)
 from asymmetry.core.utils.angles import AngleFold, wrap_angle_deg
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
     fitted_trend_axis_context,
-    format_fit_statistic,
+    format_fitted_coefficient,
     resolve_fit_range_observable_info,
     resolve_model_param_info,
     resolve_row_param_info,
     split_axis_label,
     trend_coefficient_axis_unit,
+    trend_statistic_comments,
 )
 from asymmetry.gui.utils.plot_export import dedup_export_token, safe_file_token
 from asymmetry.gui.utils.recipe_export import comment_line, write_comment, write_export_version
@@ -260,26 +257,6 @@ def execution_revision_comments(series_name: str, rows: list[_FitRow]):
         yield f"Computation revision {source}: {revision}{release}"
 
 
-def _format_fitted_coefficient(label: str, value: float, error: float | None) -> str:
-    uncertainty = f" +/- {error:.4g}" if error is not None and np.isfinite(error) else ""
-    return f"{label} = {value:.8g}{uncertainty}"
-
-
-def _trend_statistic_comments(result: ParameterModelFitResult) -> tuple[str, str, str]:
-    effective_mode = result.effective_error_mode
-    raw_label, reduced_label = trend_statistic_labels(
-        effective_mode, result.column_error_source, result.uses_effective_variance
-    )
-    if result.shares_joint_parameters:
-        raw_label += " (group contribution to joint fit)"
-    reduced = None if result.shares_joint_parameters else result.reduced_chi_squared
-    return (
-        f"  {raw_label}: {format_fit_statistic(result.chi_squared, '.8g')}",
-        f"  {reduced_label}: {format_fit_statistic(reduced, '.8g')}",
-        f"  Effective y-error mode: {effective_mode or 'unknown'}",
-    )
-
-
 @dataclass(frozen=True)
 class PhaseDecoration:
     """Identity of the phase (Global Fit Wizard transitions) a series belongs to.
@@ -454,7 +431,7 @@ class ParameterExportData:
                 f"  Fit range: {bounds}",
                 *model_lines,
                 f"  {FitLog.producer_line(result.producing_version, result.computation_revision)}",
-                *_trend_statistic_comments(result),
+                *trend_statistic_comments(result),
             )
             for comment in comments:
                 yield "# " + " ".join(comment.splitlines()) + "\n"
@@ -467,7 +444,7 @@ class ParameterExportData:
                     model, parameter.name, fitted_x_unit, fitted_y_unit
                 )
                 label = f"{parameter.name} ({unit})" if unit else parameter.name
-                coefficient = _format_fitted_coefficient(
+                coefficient = format_fitted_coefficient(
                     label, parameter.value, result.uncertainties.get(parameter.name)
                 )
                 yield "#   " + " ".join(coefficient.splitlines()) + "\n"
