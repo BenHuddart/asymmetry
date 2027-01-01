@@ -62,6 +62,7 @@ from asymmetry.core.fitting.trend_result import (
 from asymmetry.core.fitting.trend_result import ErrorMode as ErrorMode
 from asymmetry.core.fitting.trend_result import ParameterModelFitResult as ParameterModelFitResult
 from asymmetry.core.fitting.trend_result import apply_error_mode as apply_error_mode
+from asymmetry.core.utils.angles import AngleFold
 from asymmetry.core.utils.constants import (
     BOLTZMANN_CONSTANT_MEV_PER_K,
     ELECTRON_GYROMAGNETIC_RATIO_RAD_PER_US_PER_G,
@@ -2966,14 +2967,8 @@ def carve_window_gap(
 def included_intervals(fit_range: ModelFitRange) -> list[tuple[float, float]]:
     """The range's fit region as an explicit list of included intervals.
 
-    Returns the ``windows`` list if present, else a single ``[(x_min,
-    x_max)]`` interval. Never empty for a valid range. Mirrors
-    :func:`windows_mask`/:func:`effective_range_bounds` semantics so the
-    displayed intervals are exactly what the fit uses. Pure (no I/O).
-
-    ``x_min``/``x_max`` of ``None`` are reported here as ``-inf``/``+inf``
-    respectively; the GUI is responsible for resolving an open bound to the
-    data extent before display, not this function.
+    These are the ``windows`` if present, else the single ``(x_min, x_max)``, exactly as
+    the fit uses them. An open bound is reported as ``-inf`` or ``+inf``.
     """
     if windows := validate_fit_windows(fit_range.windows):
         return windows
@@ -3015,6 +3010,7 @@ class ParameterModelFit:
     active: bool = True
     use_x_errors: bool = False  #: Effective-variance weighting for ``param:<name>`` axes.
     axis_transforms: tuple[AxisTransform, AxisTransform] | None = (AxisTransform(), AxisTransform())
+    x_fold: AngleFold | None = AngleFold()  #: Fold of an Angle x; ``None`` if not recorded.
 
 
 @dataclass

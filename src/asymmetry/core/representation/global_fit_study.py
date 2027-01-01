@@ -25,7 +25,7 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterCompositeModel,
     ParameterGroupData,
 )
-from asymmetry.core.utils.angles import fold_note
+from asymmetry.core.utils.angles import AngleFold, fold_note
 
 __all__ = [
     "GlobalFitStudy",
@@ -186,12 +186,6 @@ class GlobalFitStudy:
                 AxisTransform.from_dict(y_transform),
             )
 
-        x_fold_deg = data.get("x_fold_deg")
-        if x_fold_deg is not None and not (
-            type(x_fold_deg) in (int, float) and 0 < x_fold_deg < float("inf")
-        ):
-            raise ValueError(f"x_fold_deg must be a positive period, not {x_fold_deg!r}")
-
         return cls(
             study_id=str(data.get("study_id", "")),
             name=str(data.get("name", "")),
@@ -211,7 +205,7 @@ class GlobalFitStudy:
             fit_x_max=fit_x_max,
             input_digest=str(data.get("input_digest", "")),
             axis_transforms=axis_transforms,
-            x_fold_deg=x_fold_deg,
+            x_fold_deg=AngleFold(data.get("x_fold_deg")).period_deg,
         )
 
 

@@ -113,10 +113,10 @@ from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     derived_width_source,
 )
-from asymmetry.core.fitting.trend_result import refit_weighting
+from asymmetry.core.fitting.trend_result import fold_of_solved_ranges, refit_weighting
 from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.representation import compact_run_range
-from asymmetry.core.utils.angles import fold_note, wrap_angle_deg
+from asymmetry.core.utils.angles import AngleFold, fold_note, wrap_angle_deg
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.gui.exports.trend import TrendExports
 from asymmetry.gui.fit_settings import fit_quality_confidence
@@ -862,7 +862,7 @@ class FitParametersPanel(QWidget):
         self._knight_shift_names = {}
         self._knight_observables = {}
         self._unregister_knight_labels()
-        self._reset_angle_fold()
+        self._restore_angle_fold(None)
         self._knight_shift_crossings = []
         self._knight_shift_crossing_x_key = None
         self._fraction_weights_by_id = {}
@@ -1215,10 +1215,7 @@ class FitParametersPanel(QWidget):
         self._cross_group_fit_configs = self._deserialize_cross_group_fit_configs(
             state.get("cross_group_fit_configs", {})
         )
-        # Project-scoped trend Model Fit "remember last model" memory (see
-        # ``_trend_model_memory``). Defensive: accept only a dict of str -> str,
-        # otherwise default to an empty memory — a garbled/missing entry must
-        # never break project load, it just means nothing is remembered yet.
+        # A missing or malformed memory of the last trend model means none is remembered.
         raw_model_memory = state.get("trend_model_memory")
         if isinstance(raw_model_memory, dict) and all(
             isinstance(k, str) and isinstance(v, str) for k, v in raw_model_memory.items()
@@ -1235,11 +1232,8 @@ class FitParametersPanel(QWidget):
         elif self._active_group_id and self._active_group_id in self._group_fit_results:
             self._set_selected_group_ids([self._active_group_id], emit=False)
             self._apply_group_selection_to_view(sync_active=False)
-        self._refresh_model_fit_button_labels()
 
-        # Prefer the resolved x-axis key so a param:<name> or custom:<id> selection
-        # survives label collisions / renames; fall back to the legacy combo-text
-        # match for the fixed run-level axes.
+        # A param: or custom: key survives a renamed label; the fixed axes match by their text.
         restored_x = False
         x_axis_key = state.get("x_axis_key")
         if isinstance(x_axis_key, str) and (
@@ -1268,6 +1262,7 @@ class FitParametersPanel(QWidget):
 
         self._update_x_axis_auto_hint()
         self._sync_transform_buttons()
+        self._refresh_model_fit_button_labels()
 
     def set_fit_results(
         self,
@@ -1972,6 +1967,7 @@ class FitParametersPanel(QWidget):
         selected_groups: list[_GroupFitData],
         output: CrossGroupDialogOutput,
         axis_transforms: tuple[AxisTransform, AxisTransform],
+        x_fold_deg: float | None,
     ) -> None:
         fit_result = output.fit_result
         if not fit_result.success:
@@ -1999,6 +1995,7 @@ class FitParametersPanel(QWidget):
                 use_x_errors=use_x_errors,
             )
             group_fit.axis_transforms = axis_transforms
+            group_fit.x_fold = AngleFold(x_fold_deg)
             next_model_fits = dict(existing.model_fits)
             next_model_fits[parameter_name] = group_fit
             self._group_fit_results[group.group_id] = _GroupFitData(
@@ -3019,9 +3016,7 @@ class FitParametersPanel(QWidget):
     def _transform_changed(self) -> None:
         """Re-label the lens buttons, re-apply the log guard and redraw.
 
-        The redraw is whole-plot even for a single parameter's lens: the lens is
-        part of that parameter's overlay-cache signature, so its curves have to
-        be re-sampled off-thread before anything is drawn.
+        A lens is part of its parameter's overlay-cache signature, so the whole plot is redrawn.
         """
         self._sync_transform_buttons()
         self._apply_transform_log_guard()
@@ -3094,11 +3089,8 @@ class FitParametersPanel(QWidget):
         period = self._angle_fold_combo.currentData()
         self._angle_wrap_period = float(period) if period is not None else None
         if self._angle_axis_active():
+            self._refresh_model_fit_button_labels()
             self._refresh_views()
-
-    def _reset_angle_fold(self) -> None:
-        """Clear angle folding (combo + attribute) — used on New Project."""
-        self._restore_angle_fold(None)
 
     def _restore_angle_fold(self, period: object) -> None:
         """Restore the angle-fold period from saved state (combo + attribute)."""
@@ -3501,10 +3493,7 @@ class FitParametersPanel(QWidget):
 
     def _refresh_model_fit_button_labels(self) -> None:
         """Relabel every card's Fit button, χ²ᵣ chip and open results window."""
-        # When ≥2 series pills are selected the card's button drives a
-        # cross-group *global* fit instead of a single-series model fit, so it
-        # relabels to make that mode obvious. One (or zero) selected keeps the
-        # single-series labels.
+        # With two or more series pills selected, the button opens a joint fit instead.
         n_groups = len(self._selected_group_ids_from_buttons())
         x_key = self._effective_x_key()
         for card in self._card_stack.cards():
@@ -3518,7 +3507,11 @@ class FitParametersPanel(QWidget):
                 )
             elif solved is not None:
                 if fit.x_key != x_key or self._overlay_suppressed_for_transform(card.name):
-                    changed = "x-axis quantity" if fit.x_key != x_key else "axis transform"
+                    changed = "axis transform"
+                    if fit.x_key != x_key:
+                        changed = "x-axis quantity"
+                    elif ParameterExportData._angle_fold_changed(self, fit):
+                        changed = "Angle fold"
                     card.set_fit_label(
                         "Fit ⚠",
                         f"This fit was computed under a different {changed} — "
@@ -3614,7 +3607,7 @@ class FitParametersPanel(QWidget):
         return FitResults(
             title=f"Fit results — {title_info.unicode_label()}",
             parameter_name=name,
-            x_label=x_label,
+            x_label=x_label + fold_note(fit.x_fold.period_deg if fit.x_fold else None),
             runs=f"{len(included_rows)} / {len(self._rows)} runs · {len(fit.ranges)} range(s)",
             ranges=tuple(ranges),
         )
@@ -3916,6 +3909,7 @@ class FitParametersPanel(QWidget):
             source_fit.x_key != x_key
             or source_fit.axis_transforms is None
             or source_fit.axis_transforms[0] != transforms[0]
+            or ParameterExportData._angle_fold_changed(self, source_fit)
         )
         stale_fit = changed_x or self._overlay_suppressed_for_transform(param_name)
         if existing_fit is not None and stale_fit:
@@ -3926,6 +3920,7 @@ class FitParametersPanel(QWidget):
                 if changed_x:
                     set_included_intervals(fit_range, [bounds])
 
+        earlier = [rng.result for rng in existing_fit.ranges] if existing_fit is not None else []
         x_label, x_unit, x_note = self._model_fit_x_labels(x_key)
         dialog = ModelFitDialog(
             parameter_name=param_name,
@@ -3967,6 +3962,7 @@ class FitParametersPanel(QWidget):
                 return
             fit.x_key = x_key
             fit.axis_transforms = transforms
+            fit.x_fold = fold_of_solved_ranges(fit, earlier, AngleFold(self.trend_axis(x_key)[1]))
             source_fits[param_name] = fit
             self.model_fit_completed.emit(param_name, x_key, fit)
 
@@ -4205,6 +4201,7 @@ class FitParametersPanel(QWidget):
             selected_groups=selected_groups,
             output=output,
             axis_transforms=axis_transforms,
+            x_fold_deg=x_fold_deg,
         )
 
         fitted_groups = output.groups if output.groups else group_payload
@@ -4782,7 +4779,9 @@ class FitParametersPanel(QWidget):
                 self._x_error_array(rows, fit.x_key) if fit.use_x_errors else None,
             )
             y_vals, y_err = self._series_y_arrays(rows, name)
-            jobs[name] = (x_vals, y_vals, y_err, x_err, fit, self._trend_width_context(rows, name))
+            fold = AngleFold(self.trend_axis(fit.x_key)[1])
+            context = self._trend_width_context(rows, name)
+            jobs[name] = (x_vals, y_vals, y_err, x_err, fit, context, fold)
         if not jobs:
             return
 
@@ -4793,7 +4792,7 @@ class FitParametersPanel(QWidget):
 
         def _run(_worker) -> dict[str, tuple[ParameterModelFit, ParameterModelFit]]:
             updated: dict[str, tuple[ParameterModelFit, ParameterModelFit]] = {}
-            for name, (x_vals, y_vals, y_err, x_err, fit, width_context) in jobs.items():
+            for name, (x_vals, y_vals, y_err, x_err, fit, width_context, fold) in jobs.items():
                 new_ranges: list[ModelFitRange] = []
                 for rng in fit.ranges:
                     weighting = refit_weighting(rng.result)
@@ -4825,7 +4824,10 @@ class FitParametersPanel(QWidget):
                         if result.success
                         else rng
                     )
-                updated[name] = (fit, replace(fit, ranges=new_ranges))
+                refitted = replace(fit, ranges=new_ranges)
+                earlier = [rng.result for rng in fit.ranges]
+                refitted.x_fold = fold_of_solved_ranges(refitted, earlier, fold)
+                updated[name] = (fit, refitted)
             return updated
 
         def _on_done(updated: dict[str, tuple[ParameterModelFit, ParameterModelFit]]) -> None:
@@ -4844,11 +4846,7 @@ class FitParametersPanel(QWidget):
             self._refresh_plot()
 
         def _on_error(_trace: str) -> None:
-            # Per-range failures are already caught inside _run (a range keeps
-            # its previous result rather than vanishing); this only fires for a
-            # genuine bug in this method, in which case leaving _model_fits
-            # untouched is the safe fallback — there is no dialog to attach a
-            # message to on a background exclude-toggle refresh.
+            # _run keeps a failed range's previous result, so the stored fits stand.
             self._refit_in_progress = False
 
         self._tasks.start(_run, on_finished=_on_done, on_error=_on_error)
@@ -5837,6 +5835,8 @@ class FitParametersPanel(QWidget):
                 "use_x_errors": bool(model_fit.use_x_errors),
                 "ranges": ranges_data,
             }
+            if model_fit.x_fold is not None:
+                payload[param_name]["x_fold_deg"] = model_fit.x_fold.period_deg
             if model_fit.axis_transforms is not None:
                 payload[param_name]["axis_transforms"] = [
                     transform.to_dict() for transform in model_fit.axis_transforms
@@ -5902,14 +5902,11 @@ class FitParametersPanel(QWidget):
                         result_state, legacy_diffusion_name=uses_diffusion_component
                     )
 
+                x_min, x_max = range_state.get("x_min"), range_state.get("x_max")
                 ranges.append(
                     ModelFitRange(
-                        x_min=float(range_state.get("x_min"))
-                        if range_state.get("x_min") is not None
-                        else None,
-                        x_max=float(range_state.get("x_max"))
-                        if range_state.get("x_max") is not None
-                        else None,
+                        x_min=None if x_min is None else float(x_min),
+                        x_max=None if x_max is None else float(x_max),
                         model=model,
                         parameters=params,
                         result=result_obj,
@@ -5936,6 +5933,7 @@ class FitParametersPanel(QWidget):
                 use_x_errors=bool(entry.get("use_x_errors", False)),
                 ranges=ranges,
                 axis_transforms=transforms,
+                x_fold=AngleFold(entry["x_fold_deg"]) if "x_fold_deg" in entry else None,
             )
 
         return restored

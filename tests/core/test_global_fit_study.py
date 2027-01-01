@@ -283,7 +283,7 @@ def test_from_dict_defaults_missing_fit_x_bounds_to_nan() -> None:
 
 @pytest.mark.parametrize("fold", [0.0, -180.0, float("nan"), float("inf"), True, "360"])
 def test_from_dict_rejects_a_fold_that_is_not_a_period(fold) -> None:
-    with pytest.raises(ValueError, match="x_fold_deg"):
+    with pytest.raises(ValueError, match="positive period"):
         GlobalFitStudy.from_dict(_study().to_dict() | {"x_fold_deg": fold})
 
 

@@ -13,24 +13,25 @@ import numpy as np
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.curve_record import trend_record
 from asymmetry.core.fitting.fit_log import FitLog
-from asymmetry.core.fitting.parameter_models import ModelFitRange, effective_range_bounds
+from asymmetry.core.fitting.parameter_models import (
+    ModelFitRange,
+    ParameterModelFit,
+    effective_range_bounds,
+)
 from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
-from asymmetry.core.fitting.trend_result import (
-    ParameterModelFitResult,
-    trend_statistic_labels,
-)
-from asymmetry.core.utils.angles import wrap_angle_deg
+from asymmetry.core.utils.angles import AngleFold, wrap_angle_deg
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
     fitted_trend_axis_context,
-    format_fit_statistic,
+    format_fitted_coefficient,
     resolve_fit_range_observable_info,
     resolve_model_param_info,
     resolve_row_param_info,
     split_axis_label,
     trend_coefficient_axis_unit,
+    trend_statistic_comments,
 )
 from asymmetry.gui.utils.plot_export import dedup_export_token, safe_file_token
 from asymmetry.gui.utils.recipe_export import comment_line, write_comment, write_export_version
@@ -256,26 +257,6 @@ def execution_revision_comments(series_name: str, rows: list[_FitRow]):
         yield f"Computation revision {source}: {revision}{release}"
 
 
-def _format_fitted_coefficient(label: str, value: float, error: float | None) -> str:
-    uncertainty = f" +/- {error:.4g}" if error is not None and np.isfinite(error) else ""
-    return f"{label} = {value:.8g}{uncertainty}"
-
-
-def _trend_statistic_comments(result: ParameterModelFitResult) -> tuple[str, str, str]:
-    effective_mode = result.effective_error_mode
-    raw_label, reduced_label = trend_statistic_labels(
-        effective_mode, result.column_error_source, result.uses_effective_variance
-    )
-    if result.shares_joint_parameters:
-        raw_label += " (group contribution to joint fit)"
-    reduced = None if result.shares_joint_parameters else result.reduced_chi_squared
-    return (
-        f"  {raw_label}: {format_fit_statistic(result.chi_squared, '.8g')}",
-        f"  {reduced_label}: {format_fit_statistic(reduced, '.8g')}",
-        f"  Effective y-error mode: {effective_mode or 'unknown'}",
-    )
-
-
 @dataclass(frozen=True)
 class PhaseDecoration:
     """Identity of the phase (Global Fit Wizard transitions) a series belongs to.
@@ -450,12 +431,12 @@ class ParameterExportData:
                 f"  Fit range: {bounds}",
                 *model_lines,
                 f"  {FitLog.producer_line(result.producing_version, result.computation_revision)}",
-                *_trend_statistic_comments(result),
+                *trend_statistic_comments(result),
             )
             for comment in comments:
                 yield "# " + " ".join(comment.splitlines()) + "\n"
             if x_key == angle_x_key:
-                yield "#   X angle fold: unknown\n"
+                yield f"#   X angle fold: {ParameterExportData._fitted_fold(self, name)}\n"
             for parameter in result.parameters:
                 info = resolve_model_param_info(model, parameter.name)
                 unit = None if info.unit in (None, "dimensionless") else info.unit
@@ -463,7 +444,7 @@ class ParameterExportData:
                     model, parameter.name, fitted_x_unit, fitted_y_unit
                 )
                 label = f"{parameter.name} ({unit})" if unit else parameter.name
-                coefficient = _format_fitted_coefficient(
+                coefficient = format_fitted_coefficient(
                     label, parameter.value, result.uncertainties.get(parameter.name)
                 )
                 yield "#   " + " ".join(coefficient.splitlines()) + "\n"
@@ -522,6 +503,8 @@ class ParameterExportData:
                 write_export_version(f)
                 write_comment(f, f" parameter: {pname}")
                 write_comment(f, f" x_variable: {x_key}")
+                if x_key == self._angle_x_key():
+                    write_comment(f, f" x_angle_fold: {self._fitted_fold(pname)}")
                 if fit_range.windows:
                     windows_text = " ".join(f"[{lo:g}, {hi:g}]" for lo, hi in fit_range.windows)
                     write_comment(f, f" fit_windows: {windows_text}")
@@ -554,6 +537,13 @@ class ParameterExportData:
             written[(pname, r_idx)] = fit_path
 
         return written
+
+    def _fitted_fold(self, pname: str) -> str:
+        """The fold *pname*'s Angle values were fitted under, in words."""
+        fold = self._model_fits[pname].x_fold
+        if fold is None:
+            return "unknown"
+        return "none" if fold.period_deg is None else f"{fold.period_deg:g}°"
 
     def _fitted_x_unit(self, pname: str) -> str:
         """Unit of the coordinate *pname*'s ranges were fitted in; empty when unknown."""
@@ -815,7 +805,9 @@ class ParameterExportData:
             return row.field
         if x_key == "temperature":
             return row.temperature
-        return float(row.run_coordinate) if row.is_acquisition else float("nan")
+        if x_key == "run" and row.is_acquisition:
+            return float(row.run_coordinate)
+        return float("nan")
 
     def _trend_x_axis_terms(self, x_key: str, label: str) -> tuple[str, str]:
         """Return quantity and base unit without the Angle fold annotation."""
@@ -986,7 +978,16 @@ class ParameterExportData:
             )
             if context is not None and context.transform != self._y_transform_for(param_name):
                 return True
-        return fit is not None and fit.axis_transforms != self._transform_signature(param_name)
+        return fit is not None and (
+            fit.axis_transforms != self._transform_signature(param_name)
+            or ParameterExportData._angle_fold_changed(self, fit)
+        )
+
+    def _angle_fold_changed(self, fit: ParameterModelFit) -> bool:
+        """Whether the trend shows *fit*'s Angle axis under another fold than it was fitted with."""
+        if fit.x_key != self._angle_x_key() or fit.x_fold is None:
+            return False
+        return fit.x_fold != AngleFold(self._angle_wrap_period)
 
     def _transform_signature(self, name: str) -> tuple[AxisTransform, AxisTransform]:
         """The transforms one parameter is plotted under."""

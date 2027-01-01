@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -23,7 +23,8 @@ from asymmetry.core.fitting.result_payload import (
 )
 
 if TYPE_CHECKING:
-    from asymmetry.core.fitting.parameter_models import CrossGroupFitResult
+    from asymmetry.core.fitting.parameter_models import CrossGroupFitResult, ParameterModelFit
+    from asymmetry.core.utils.angles import AngleFold
 
 
 class ErrorMode(str, Enum):
@@ -389,6 +390,14 @@ def refit_weighting(
     ):
         return None
     return mode, previous.error_value
+
+
+def fold_of_solved_ranges(
+    fit: ParameterModelFit, earlier: Sequence[ParameterModelFitResult | None], shown: AngleFold
+) -> AngleFold | None:
+    """The fold of *fit* once solved under *shown*; its own while it keeps an *earlier* result."""
+    results = [fit_range.result for fit_range in fit.ranges if fit_range.result is not None]
+    return fit.x_fold if any(new is old for new in results for old in earlier) else shown
 
 
 def trend_weighting_reason(
