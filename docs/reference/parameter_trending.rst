@@ -128,26 +128,29 @@ only that series and its trend — other series and single fits on the same runs
 are untouched.
 
 .. image:: /_generated/screenshots/parameter_trending_narrow_strip.png
-   :alt: Default-width Parameters inspector with 13 series in a single horizontally scrollable chip row and actions and plot visible
+   :alt: Default-width Parameters inspector with 13 series in a single horizontally scrollable chip row, and five y choices wrapping above the actions and plot
    :width: 340px
 
 The **x rail** carries the abscissa: the **x** picker (temperature, field,
 run number, angle, a fitted parameter, or a custom logbook column), an
 auto-axis / skipped-row note that elides when space is tight, the **ƒ**
-transform button (`Axis Transforms`_), a **log** axis-scale checkbox, and, on
-the right, **Table** (opens the pop-out below) and **⋯** (``Export figure…``, ``Export TSV…``,
-``Export GLE (PDF)…``, ``Export GLE (EPS)…``, checkable ``Show components``,
-and the unconditional ``Knight shift window…``). When Angle is the x-axis,
-**Fold:** appears on its own compact row directly below the x rail.
+transform button (`Axis Transforms`_), and a **log** axis-scale checkbox. When
+Angle is the x-axis, **Fold:** appears on its own compact row directly below
+the x rail.
 
 The **y rail** carries one checkable chip per trendable parameter — checking
-one opens that parameter's card — the **+** menu (``Derived parameter…``,
-``Trend shared Batch parameter…``, and ``Knight shift window…`` when the
-active series has a Knight-convertible component), and the
-**Subplots │ Overlay** toggle. The chip row wraps as it overflows. When two or
+one opens that parameter's card — and ends with the **+** menu (``Derived
+parameter…``, ``Trend shared Batch parameter…``, and ``Knight shift window…``
+when the active series has a Knight-convertible component). The chips have the
+width of the panel to themselves and wrap as they overflow.
+
+The row below holds the **Subplots │ Overlay** toggle and, on the right,
+**Table** (opens the pop-out below) and **⋯** (``Export figure…``,
+``Export TSV…``, ``Export GLE (PDF)…``, ``Export GLE (EPS)…``, checkable
+``Show components``, and the unconditional ``Knight shift window…``). When two or
 more series are overlaid, or when three or more parameters share a single
 *Overlay* axis, a compact wrapping **legend strip** appears directly beneath
-the y rail above the plot area so legends never obscure plotted points or
+that row above the plot area so legends never obscure plotted points or
 compress the axes.
 
 *Subplots* (the default) stacks one **card** per checked chip. Each card's

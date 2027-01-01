@@ -176,8 +176,7 @@ Bounds, fixing, and initial values are set on individual
 In the GUI parameter table, the **Fix** checkbox does the same job; bounds
 are entered directly in the **Min** and **Max** columns. On the Single and
 Batch tabs those two columns are shown or hidden together by the **Bounds**
-chip above the table (on by default on the Single tab, off by default on the
-Batch tab; each column is narrow, holding ``-inf``, ``1e6`` or the ±∞ glyphs),
+chip above the table (off by default; each column is narrow, holding ``-inf``, ``1e6`` or the ±∞ glyphs),
 and the **↗** button beside the rail pops the whole table — every column,
 whatever the chips show — into its own window. Parameter metadata — symbol, unit, default lower bound, and physical
 description — comes from the built-in parameter metadata table; symbols

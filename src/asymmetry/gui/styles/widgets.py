@@ -13,10 +13,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
     QLabel,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -464,6 +466,20 @@ def build_nav_button_qss() -> str:
 
 #: objectName used to scope context-chip QSS without touching other labels.
 CONTEXT_CHIP_OBJECT_NAME = "benchContextChip"
+
+
+def make_menu_button(glyph: str, tooltip: str, menu: QMenu) -> QToolButton:
+    """Return a button showing only *glyph* that opens *menu* on a press."""
+    button = QToolButton()
+    button.setText(glyph)
+    button.setToolTip(tooltip)
+    button.setMenu(menu)
+    button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    # Qt's menu-indicator arrow would sit beside the glyph.
+    button.setStyleSheet(
+        "QToolButton { padding: 4px 5px; } QToolButton::menu-indicator { image: none; width: 0px; }"
+    )
+    return button
 
 
 def make_context_chip(text: str) -> QLabel:

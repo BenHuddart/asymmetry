@@ -52,7 +52,7 @@ class CurrentPageSizingMixin:
         return super().eventFilter(watched, event)
 
     def _page_extra(self) -> QSize:
-        """Extra size added around the current page (e.g. a tab bar). Default none."""
+        """Height added to the current page (e.g. a tab bar) and the least width. Default none."""
         return QSize(0, 0)
 
     def _current_page_hint(self, *, minimum: bool) -> QSize:

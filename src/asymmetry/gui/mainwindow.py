@@ -4917,10 +4917,9 @@ class MainWindow(QMainWindow):
         display to give the FFT and MaxEnt controls more room.
 
         The floor is raised again to what the Parameters panel itself needs plus
-        the dock scroll area's vertical scrollbar: it is the widest pane in the
-        deck (its x rail carries the abscissa picker, ``Table`` and ``⋯`` on one
-        line), and a 13-inch window's fraction lands under that, opening the deck
-        with a horizontal scrollbar. ``resizeDocks`` still caps the result to the
+        the dock scroll area's vertical scrollbar: its trend plots make it the
+        widest pane in the deck, and a 13-inch window's fraction can land under
+        that. ``resizeDocks`` still caps the result to the
         room the plot and left dock can yield, so this is an upper request, not a
         guarantee.
         """

@@ -146,7 +146,7 @@ class ParameterTrendingNarrowStripScenario(Scenario):
     name = "parameter_trending_narrow_strip"
     description = (
         "Default-width Parameters inspector showing 13 series in a single "
-        "horizontally scrollable chip row while actions and plot stay in view."
+        "horizontally scrollable chip row, and y choices wrapping above the actions and plot."
     )
     size = (340, 560)
     requires_fit = False
@@ -158,10 +158,16 @@ class ParameterTrendingNarrowStripScenario(Scenario):
             runs_per_series=3,
             field_step=10.0,
             id_prefix="scan",
-            model_name="Exponential + Constant",
+            model_name="Oscillatory * Exponential + Constant",
             row_values=lambda idx, offset: (
-                {"Lambda": 0.15 + 0.05 * offset + 0.02 * idx},
-                {"Lambda": 0.01},
+                {
+                    "Lambda": 0.15 + 0.05 * offset + 0.02 * idx,
+                    "A_1": 18.2 - 0.1 * offset,
+                    "frequency": 5.5 - 0.1 * offset - 0.2 * idx,
+                    "phase": 0.02 * offset,
+                    "A_bg": 0.3 + 0.01 * offset,
+                },
+                {"Lambda": 0.01, "A_1": 0.1, "frequency": 0.02, "phase": 0.01, "A_bg": 0.02},
             ),
         )
 

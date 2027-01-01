@@ -110,9 +110,8 @@ logger = logging.getLogger(__name__)
 #: QSettings prefix for the parameter-column chips.
 COLUMN_GROUPS_SETTINGS_KEY = "fit/single/columns"
 
-#: Label, table column group, initial visibility, and tooltip.
 _COLUMN_GROUP_CHIPS = (
-    ("Bounds", "bounds", True, "Show the Min and Max columns."),
+    ("Bounds", "bounds", False, "Show the Min and Max columns."),
     ("Links", "links", False, "Show the Link and Tie columns."),
     ("Batch", "batch", False, "Show the Batch-role column."),
 )
