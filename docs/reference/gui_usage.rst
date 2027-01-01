@@ -699,7 +699,8 @@ zoom in to inspect them. Disabling **Options → Enable plot decimation** draws
 the full visible source path as well as all visible markers and error bars.
 
 Raster figure exports select connector geometry at the output pixel resolution.
-Vector and GLE figure exports draw the full visible connector path. All keep the
+Vector and GLE figure exports draw the full visible connector path. **Export figure…**
+joins every bin in the exported data, in each of its formats. All keep the
 selected short-dashed style, with points, error bars, and solid fits; numerical
 exports add no interpolated samples. GLE uses its native short-dash pattern
 and opaque strokes, with a combined line/marker legend glyph; error bars remain
@@ -749,7 +750,7 @@ Waterfall stacking
 *longitudinal-field decoupling regime explored on real data in*
 :doc:`/workflows/lf_decoupling_dynamics` *), with*
 **Waterfall** *enabled. Each field's trace sits on its own shifted baseline.*
-*Plain-text and GLE exports reproduce these vertical offsets.*
+*Every export reproduces these vertical offsets.*
 
 An overlay of several runs is easiest to compare when every trace shares one
 baseline, but that is exactly what makes closely-spaced curves hard to read
@@ -789,9 +790,12 @@ vertical offset to the data and fit values. With **Data + fit**, the
 time coordinates and uncertainties retain their original values. **Limit to
 current x-range** selects rows within the visible window.
 
+**Export figure…** applies the vertical offsets in its Python script and draws
+each trace's shifted zero. Its ``.dat`` and ``.fit`` files hold the unshifted values.
+
 **Export to GLE…** applies the vertical offsets in the script with GLE
 ``let`` statements. The ``.dat`` and ``.fit`` sidecars hold the unshifted
-values. In either export, the ``waterfall offset:`` header records each
+values. In every export, the ``waterfall offset:`` header records each
 nonzero shift.
 
 The waterfall setting — on/off and the manual Δ (or automatic, if left
@@ -958,7 +962,7 @@ Colour names the run and the marker names the period:
   Frequency spectra and fit curves use a solid line for **Red**, a dashed line
   for **Green** and a dotted line for the two combinations.
 
-GLE exports of an overlay use the same colours, markers and line styles.
+Exported figures of an overlay use the same colours, markers and line styles.
 
 Low-count tail display
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -974,8 +978,8 @@ expected for low-statistics tails.
 Main plot labels and export
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The main plot now supports interactive labels and direct GLE export for the
-currently displayed dataset or dataset overlay.
+The main plot supports interactive labels, and exports the displayed dataset or
+overlay as a figure or as text.
 
 For full detector schematics and vector grouping reference material, see
 :doc:`detector_grouping` and :doc:`vector_polarization`.
@@ -992,8 +996,54 @@ For full detector schematics and vector grouping reference material, see
 
 Main-plot export is driven directly from the plot toolbar, using:
 
-* **Export…** menu button offering **Export to GLE…** and **Export plotted data (text)…**
-* **Format:** dropdown (``PDF`` or ``EPS``) for compiled GLE output
+* **Export…** menu button offering **Export figure…**, **Export to GLE…** and
+  **Export plotted data (text)…**
+* **Format:** dropdown (``PDF`` or ``EPS``) for compiled GLE output only
+
+.. _export-figure:
+
+**Export figure…** draws the plot with matplotlib and writes a ``<name>.mplplot``
+folder that redraws it. Nothing else needs to be installed. Choose PDF, SVG or PNG
+in the save dialog's list of file types.
+
+.. code-block:: text
+
+   lf_series.mplplot/
+     lf_series.py          the script that draws the figure
+     run_5201_main.dat     observations, with their reduction header
+     run_5201_main.fit     the fit curve, with its fit record
+     lf_series.pdf         the figure
+
+To change the figure, edit the script and run it with Python. It needs only
+matplotlib 3.8 or later and NumPy, so the folder can be sent to someone who does not
+have Asymmetry. The settings at the top of the script control fonts, ticks and line
+widths, and there is one line for each series below them.
+
+The figure shows what the plot shows: single runs, overlays, **Waterfall** stacks,
+projections, **Raw counts** with **Log scale**, **Individual groups**, spectra with
+their uncertainty bands, the fits chosen in the **Fits** menu, and annotations. Axis
+limits and labels are those of the plot. A single run is drawn in black with a red
+fit. The fit-range shading and the field marker of a spectrum are left out.
+
+The ``! columns:`` line of each data file names its columns. Two are added when the
+figure needs them:
+
+* ``low_count`` is 1 for bins drawn in grey because they hold few counts.
+* ``segment`` numbers the runs of bins that **Connect data points** joins. It is -1
+  for a bin that is not joined to others.
+
+If the folder already exists and is not empty, **Replace figure folder?** asks before
+replacing it. The earlier folder moves to the system trash once the new one is
+complete. If it cannot be moved there, it is kept beside the new one and the
+preview names it. A failed or cancelled export leaves the earlier folder as it was.
+
+The **Figure Preview** window shows the result. It has the same controls as the
+**GLE Plot Preview** described below. If the figure could not be drawn, **Details**
+shows why.
+
+.. image:: /_generated/screenshots/figure_preview.png
+   :alt: Figure Preview window with a waterfall of four synthetic runs and their fits
+   :width: 100%
 
 **Export to GLE…** writes a self-contained ``<name>.gleplot`` folder by default. That
 folder contains the ``.gle`` script plus the per-dataset sidecar files for the
@@ -1022,7 +1072,8 @@ Output files and naming inside ``<name>.gleplot``:
 A projection keeps its y label and limits from the plot, whether it is shown
 alone or with others, in the laboratory or the rotating frame.
 
-The ``.dat`` sidecar includes structured comment headers describing the run
+The data and fit files of **Export figure…** use the same names and headers, with names
+shortened if the label is very long. The ``.dat`` sidecar includes structured comment headers describing the run
 and source settings captured for export, including run number,
 title/comment timestamps when available, histogram/binning information,
 forward/backward grouping, alpha, good-bin limits, bunching, and deadtime

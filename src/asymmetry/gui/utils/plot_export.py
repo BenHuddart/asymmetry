@@ -102,15 +102,16 @@ def start_export(
     resolve_paths: Callable[[Path], tuple[Path, Path]],
     preview_title: str,
     script_label: str,
-    prepare: Callable[[Path, Path], Callable[[TaskWorker], ExportResult | None]],
+    prepare: Callable[[Path, Path, str], Callable[[TaskWorker], ExportResult | None] | None],
 ) -> None:
     """Choose a destination, capture widget state, then export on the preview's worker.
 
     ``resolve_paths`` turns the chosen path into the script and its folder. ``prepare`` receives
-    both on the GUI thread; the callable it returns runs on the worker and must retain no widgets,
-    artists or panel callbacks. An export already writing to the folder is shown instead.
+    both and the chosen filter on the GUI thread, and returns ``None`` to cancel. The callable it
+    returns runs on the worker and must retain no widgets, artists or panel callbacks. An export
+    already writing to the folder is shown instead.
     """
-    path, _ = QFileDialog.getSaveFileName(
+    path, chosen_filter = QFileDialog.getSaveFileName(
         parent, dialog_title, default_export_path(default_name), file_filter
     )
     if not path:
@@ -128,6 +129,9 @@ def start_export(
             active.raise_()
             active.activateWindow()
             return
+    export = prepare(script, folder, chosen_filter)
+    if export is None:
+        return
     owner = parent
     while not isinstance(owner, QMainWindow) and owner.parentWidget() is not None:
         owner = owner.parentWidget()
@@ -135,7 +139,7 @@ def start_export(
     preview.details.setPlainText(f"{script_label}: {script}")
     preview.show()
     preview.tasks.start(
-        prepare(script, folder),
+        export,
         on_finished=preview.export_finished,
         on_error=preview.export_failed,
         on_progress=preview.export_progress,

@@ -26,6 +26,7 @@ from asymmetry.figure_export import (
     render,
     script_text,
 )
+from tests.figure_scripts import run_figure_script
 
 matplotlib = pytest.importorskip("matplotlib")
 image = pytest.importorskip("matplotlib.image")
@@ -58,21 +59,20 @@ def panel(*artists, **settings):
     return Figure((Axes(artists, (0, 5), (-2, 2), **settings),))
 
 
+def export(destination, figure, write, **options):
+    def build(folder):
+        write(folder)
+        return figure
+
+    return export_folder(destination, build, **options)
+
+
 OBSERVATIONS = Points("data.dat", "x", "y", "e", label="run")
 
 
 def drawn(figure, tmp_path, write=one_table):
-    """Run the script of *figure* here and return the matplotlib figure it makes."""
-    import matplotlib.pyplot as plt
-
     write(tmp_path)
-    source = script_text(figure, ".png").rpartition("fig.savefig")[0]
-    with matplotlib.rc_context():
-        scope = {"__file__": str(tmp_path / "script.py")}
-        exec(compile(source, "script.py", "exec"), scope)
-        scope["fig"].canvas.draw()
-    plt.close(scope["fig"])
-    return scope["fig"]
+    return run_figure_script(script_text(figure, ".png"), tmp_path)
 
 
 def test_importing_the_package_loads_neither_qt_nor_matplotlib():
@@ -257,7 +257,7 @@ def test_a_limit_that_is_not_finite_is_refused(value):
 
 def test_a_copied_folder_redraws_the_same_pixels_without_asymmetry(tmp_path):
     figure = panel(OBSERVATIONS, title="µs⁻¹ χ² Å⁻² λ σ ν Δ ½", legend=True)
-    exported = export_folder(tmp_path / "plot.mplplot", figure, one_table, output_format="png")
+    exported = export(tmp_path / "plot.mplplot", figure, one_table, output_format="png")
     assert [path.name for path in exported.files] == ["data.dat", "plot.png", "plot.py"]
     assert exported.preview.startswith(b"%PDF")
     copy = tmp_path / "elsewhere"
@@ -278,7 +278,7 @@ def test_a_copied_folder_redraws_the_same_pixels_without_asymmetry(tmp_path):
 
 @pytest.mark.parametrize("name", ["numpy", "Copy", "random.old", "PyQt6"])
 def test_a_script_never_takes_the_name_of_a_module_it_needs(tmp_path, name):
-    exported = export_folder(
+    exported = export(
         tmp_path / f"{name}.mplplot", panel(OBSERVATIONS), one_table, output_format="svg"
     )
     script = exported.path / f"{name}_figure.py"
@@ -304,7 +304,7 @@ def test_a_failed_or_cancelled_export_keeps_the_earlier_folder(tmp_path, write, 
     destination.mkdir()
     (destination / "mine.txt").write_text("kept")
     with pytest.raises(error):
-        export_folder(
+        export(
             destination,
             panel(OBSERVATIONS),
             write,
@@ -320,19 +320,17 @@ def test_a_replaced_folder_is_kept_beside_the_new_one(tmp_path):
     destination = tmp_path / "plot.mplplot"
     destination.mkdir()
 
-    def export(**options):
-        return export_folder(
-            destination, panel(OBSERVATIONS), one_table, output_format="pdf", **options
-        )
+    def again(**options):
+        return export(destination, panel(OBSERVATIONS), one_table, output_format="pdf", **options)
 
-    assert export().replaced is None
+    assert again().replaced is None
     assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
     (destination / "mine.txt").write_text("edited")
     with pytest.raises(FileExistsError):
-        export()
+        again()
     assert (destination / "mine.txt").read_text() == "edited"
     for number in (1, 2):
-        replaced = export(replace=True).replaced
+        replaced = again(replace=True).replaced
         assert replaced == tmp_path / f"plot (replaced {number}).mplplot"
         assert (replaced / "mine.txt").exists() == (number == 1)
         assert not (destination / "mine.txt").exists()
@@ -355,7 +353,7 @@ def test_a_folder_that_cannot_be_moved_into_place_leaves_the_earlier_one(
 
     monkeypatch.setattr(os, "rename", locked)
     with pytest.raises(PermissionError):
-        export_folder(
+        export(
             destination,
             panel(OBSERVATIONS),
             one_table,
@@ -373,8 +371,8 @@ def test_a_link_at_the_destination_is_replaced_and_its_target_kept(tmp_path, tar
     destination = tmp_path / "plot.mplplot"
     destination.symlink_to(tmp_path / target)
     with pytest.raises(FileExistsError):
-        export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
-    exported = export_folder(
+        export(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
+    exported = export(
         destination, panel(OBSERVATIONS), one_table, output_format="pdf", replace=True
     )
     assert exported.replaced.is_symlink()

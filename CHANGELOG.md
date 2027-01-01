@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Export the main plot as a PDF, SVG or PNG figure with the matplotlib script and data that draw it, using
+  **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
 - Support Python 3.14 for the library, CLI and Python extras, and allow NumPy up to 2.5. On macOS and Linux `aarch64`,
   the `hdf4` and `all` extras have no Python 3.14 wheels; the installation guide lists alternatives.
 - Advise upgrading or removing Numba when fits fail because it does not support the installed NumPy. The message

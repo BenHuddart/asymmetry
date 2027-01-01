@@ -77,16 +77,15 @@ def _publish(staged: Path, destination: Path, replace: bool) -> Path | None:
 
 def export_folder(
     destination: Path,
-    figure: Figure,
-    write_data: Callable[[Path], None],
+    build: Callable[[Path], Figure],
     *,
     output_format: str,
     poll: Callable[[], None] = lambda: None,
     replace: bool = False,
 ) -> ExportedFolder:
-    """Write *figure* and its data to a new folder at *destination*, and draw it.
+    """Write a figure and its data to a new folder at *destination*, and draw it.
 
-    ``write_data`` fills the folder it is given with the data files the figure names. ``poll``
+    ``build`` writes the data files to the folder it is given and returns the figure. ``poll``
     raises to cancel. The work happens in a private folder that is moved into place once the
     figure has been drawn, so a failed or cancelled export changes nothing at *destination*.
     With ``replace``, what was there is renamed beside the new folder and never deleted; without
@@ -101,7 +100,7 @@ def export_folder(
     with tempfile.TemporaryDirectory(prefix=".asymmetry-export-", dir=destination.parent) as work:
         staged = Path(work) / destination.name
         staged.mkdir()
-        write_data(staged)
+        figure = build(staged)
         script = staged / f"{name}.py"
         if script.exists() or (staged / f"{name}.{output_format}").exists():
             raise FileExistsError(f"a data file has the name of the script or figure: {name}")

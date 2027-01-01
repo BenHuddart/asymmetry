@@ -1,4 +1,4 @@
-"""Text and GLE exports of the main plot."""
+"""Figure, text and GLE exports of the main plot."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from asymmetry.core.fourier.spectrum import reference_field_gauss
 from asymmetry.core.transform.grouping import good_event_count
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID, displayed_curve_record
+from asymmetry.gui.utils.figure_export import run_figure_export
 from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.plot_export import (
     dedup_export_token,
@@ -30,6 +31,7 @@ from asymmetry.gui.utils.plot_export import (
     show_export_result_dialog,
 )
 from asymmetry.gui.utils.plot_export_data import PROJECTION_SUFFIXES, PlotExportData
+from asymmetry.gui.utils.plot_figure import PlotFigure, PlotFigurePanel
 from asymmetry.gui.widgets.rrf_controls import rrf_display_dataset, rrf_display_fit_curve
 
 if TYPE_CHECKING:
@@ -161,8 +163,8 @@ class MainPlotExports:
                     y_label=group["y_label"],
                     display_bunch_factor=group["grouped_time_domain_bunch_factor"],
                 )
-            if self._panel._connect_points and self._panel._time_view is not None:
-                payload["connector_low_mask"] = self._panel._low_count_mask_for_dataset(
+            if not is_frequency:
+                payload["low_count"] = self._panel._low_count_mask_for_dataset(
                     analysis, source_dataset=dataset
                 )
 
@@ -247,7 +249,7 @@ class MainPlotExports:
         height = 4.2 + min(3.0, 0.55 * float(series_count - 1))
         height = max(height, width * 0.85)
         height = min(height, 7.2)
-        return width, height
+        return width, round(height, 2)
 
     def view_payloads(self) -> list[dict] | None:
         """Collect the shared GLE/text payloads, including vector projections."""
@@ -429,10 +431,10 @@ class MainPlotExports:
             files_text,
         )
 
-    def export_gle(self) -> None:
-        """Export the visible curves as GLE with their plotted errors and bands."""
+    def _ready_payloads(self) -> list[dict] | None:
+        """Return the payloads in view, or ``None`` after saying why there are none."""
         if not self._corrections_ready():
-            return
+            return None
         payloads = self.view_payloads()
         if not payloads:
             QMessageBox.warning(
@@ -440,8 +442,23 @@ class MainPlotExports:
                 "Export unavailable",
                 "No plotted data is available to export.",
             )
-            return
+        return payloads or None
 
+    def export_figure(self) -> None:
+        """Export the visible plot as a matplotlib script, its data and the figure."""
+        payloads = self._ready_payloads()
+        if payloads is not None:
+            run_figure_export(
+                self._panel,
+                default_name="asymmetry_plot",
+                prepare=lambda: self.plot_figure(payloads).build,
+            )
+
+    def export_gle(self) -> None:
+        """Export the visible curves as GLE with their plotted errors and bands."""
+        payloads = self._ready_payloads()
+        if payloads is None:
+            return
         run_gle_export(
             self._panel,
             dialog_title="Export Plot(s) to GLE",
@@ -460,22 +477,62 @@ class MainPlotExports:
             self._panel._display_x_label(),
         )
 
+    def _subplots(self, payloads: list[dict]) -> list[tuple[str | None, list[dict], str]]:
+        """Return the key, payloads and title of each subplot in view."""
+        if self._panel._grouped_time_subplot_datasets:
+            return [
+                (self._panel._grouped_subplot_axis_key(dataset), [payload], dataset.run_label)
+                for dataset, payload in zip(
+                    self._panel._grouped_time_subplot_datasets, payloads, strict=True
+                )
+            ]
+        return [(key, group, "") for key, group in self.axis_groups()]
+
+    def _view_size(self, subplots: int, payloads: list[dict]) -> tuple[float, float]:
+        return (6.4, 2.8 * subplots) if subplots > 1 else self._figure_size(len(payloads))
+
+    def _connected(self) -> bool:
+        view = self._panel._time_view
+        return bool(self._panel._connect_points and view and view.traces)
+
+    def plot_figure(self, payloads: list[dict]) -> PlotFigure:
+        """Capture the drawn axes: their limits, scales and text, with the data they show."""
+        panels = []
+        for key, group, title in self._subplots(payloads):
+            ax = self._panel._subplot_axes_by_polarization.get(key, self._panel._ax)
+            panels.append(
+                PlotFigurePanel(
+                    key,
+                    deepcopy(group),
+                    ax.get_xlim(),
+                    ax.get_ylim(),
+                    ax.get_yscale(),
+                    ax.get_xlabel(),
+                    ax.get_ylabel(),
+                    title,
+                    [
+                        {name: note[name] for name in ("x", "y", "text")}
+                        for note in self._panel._annotations
+                        if note["text"].strip() and note.get("artist") in ax.texts
+                    ],
+                )
+            )
+        return PlotFigure(
+            **vars(self.context()),
+            panels=tuple(panels),
+            size=self._view_size(len(panels), payloads),
+            connect_points=self._connected(),
+        )
+
     def gle_snapshot(self, payloads):
         from asymmetry.gui.utils.plot_gle import PlotGleSnapshot
 
-        axes = []
-        grouped_limits = {}
-        if self._panel._grouped_time_subplot_datasets:
-            for dataset, payload in zip(
-                self._panel._grouped_time_subplot_datasets, payloads, strict=True
-            ):
-                key = self._panel._grouped_subplot_axis_key(dataset)
-                axes.append((key, [payload], dataset.run_label))
-                grouped_limits[key] = tuple(
-                    self._panel._subplot_axes_by_polarization[key].get_ylim()
-                )
-        else:
-            axes.extend((key, group, "") for key, group in self.axis_groups())
+        axes = self._subplots(payloads)
+        grouped_limits = {
+            key: tuple(self._panel._subplot_axes_by_polarization[key].get_ylim())
+            for key, _, title in axes
+            if self._panel._grouped_time_subplot_datasets
+        }
         context = self.context()
         return PlotGleSnapshot(
             context.frequency_unit,
@@ -492,8 +549,7 @@ class MainPlotExports:
                 or (float(self._panel._y_min.value()), float(self._panel._y_max.value()))
                 for key, _, _ in axes
             },
-            (6.4, 2.8 * len(axes)) if len(axes) > 1 else self._figure_size(len(payloads)),
+            self._view_size(len(axes), payloads),
             len(axes) > 1,
-            connect_points=self._panel._connect_points
-            and bool(self._panel._time_view and self._panel._time_view.traces),
+            connect_points=self._connected(),
         )

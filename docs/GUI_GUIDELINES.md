@@ -442,8 +442,10 @@ data to the writers. Add export controls there, not to the panel.
 Exports of a figure as an editable folder go through `start_export`
 (`utils/plot_export.py`), which owns the save dialog, the destination check, the
 preview window and its worker; the exporter supplies how to capture plain data and what to write. File-name helpers
-and the results dialog live there too. `utils/gle_export.py` adds the GLE build
-and compile. `gui.utils.gle_figure` constructs independent gleplot figures
+and the results dialog live there too. `utils/figure_export.py` adds the
+format choice, the replacement question and the trash for matplotlib folders; a snapshot
+such as `utils/plot_figure.py` writes the data and returns a `figure_export.Figure`.
+`utils/gle_export.py` adds the GLE build and compile. `gui.utils.gle_figure` constructs independent gleplot figures
 with copied configurations; workers never use gleplot's current-figure API.
 `ExportPreview` (`windows/export_preview.py`) owns the export task and PDF
 buffer. Closing a project closes its previews and cancels their tasks through

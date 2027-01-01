@@ -28,7 +28,7 @@ def connector_snapshot(*, stacked=False, offset=False):
             "label": f"Run {run}",
             "style": TraceStyle("#0072b2"),
             "data": {"t": time, "y": values + run, "err": error},
-            "connector_low_mask": np.arange(12) < 2,
+            "low_count": np.arange(12) < 2,
             "fits": [
                 {
                     "id": "single",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -103,18 +103,20 @@ class PlotExportData:
         x_range: tuple[float, float] | None = None,
         axis_key: str | None = None,
         bake_waterfall_offset: bool = True,
-    ) -> None:
-        """Write a .dat file with spectra data and metadata header.
+        extra_columns: Mapping[str, np.ndarray] | None = None,
+    ) -> tuple[str, ...]:
+        """Write a .dat file with spectra data and metadata header; return its column names.
 
         Row selection and baked display offsets are recorded with the captured
         effective recipe; GLE script offsets leave the written values unchanged.
+        ``extra_columns`` follow the others and, even when empty, add a ``columns:`` line.
         """
         data = payload.get("data") or {}
         t_data = data.get("t")
         y_data = data.get("y")
         y_err = data.get("err")
         if t_data is None or y_data is None:
-            return
+            return ()
 
         # Only baked offsets change the written values.
         waterfall_offset = float(payload.get("waterfall_offset", 0.0))
@@ -323,7 +325,7 @@ class PlotExportData:
             write_comment(f)
 
             if payload.get("domain") == "frequency":
-                self._write_frequency_data_body(
+                return self._write_frequency_data_body(
                     f,
                     payload,
                     t_data,
@@ -332,8 +334,8 @@ class PlotExportData:
                     display_label=display_label,
                     waterfall_offset=waterfall_offset,
                     x_range=x_range,
+                    extra_columns=extra_columns,
                 )
-                return
 
             column_name = "asymmetry"
             if is_grouped:
@@ -361,15 +363,30 @@ class PlotExportData:
             if waterfall_offset:
                 write_comment(f, f"  waterfall offset: {waterfall_offset:.10g}")
             write_comment(f, " END OF DATA SET INFORMATION")
-            write_comment(f, f" time  {column_name}  error")
             err_arr = y_err if y_err is not None else np.zeros_like(y_data)
-            lo, hi = (None, None) if x_range is None else (min(x_range), max(x_range))
-            for t_val, y_val, e_val in zip(t_data, y_data, err_arr):
-                self.check_cancelled()
-                tf = float(t_val)
-                if lo is not None and (tf < lo or tf > hi):
-                    continue
-                f.write(f"{tf:.10g} {float(y_val):.10g} {float(e_val):.10g}\n")
+            columns = {"time": t_data, column_name: y_data, "error": err_arr}
+            return self._write_rows(f, columns, x_range, extra_columns)
+
+    def _write_rows(
+        self,
+        f,
+        columns: dict[str, np.ndarray],
+        x_range: tuple[float, float] | None,
+        extra_columns: Mapping[str, np.ndarray] | None,
+    ) -> tuple[str, ...]:
+        """Write the column names, then the rows whose first value lies in *x_range*."""
+        if extra_columns is None:
+            write_comment(f, " " + "  ".join(columns))
+        else:
+            columns = {**columns, **extra_columns}
+            write_comment(f, f" columns: {' '.join(columns)}")
+        for row in zip(*columns.values()):
+            self.check_cancelled()
+            x = float(row[0])
+            if x_range is not None and (x < min(x_range) or x > max(x_range)):
+                continue
+            f.write(" ".join(f"{float(value):.10g}" for value in row) + "\n")
+        return tuple(columns)
 
     def write_text_files(
         self,
@@ -407,8 +424,9 @@ class PlotExportData:
         axis_key: str | None,
         x_range: tuple[float, float] | None = None,
         bake_waterfall_offset: bool = True,
-    ) -> None:
-        """Write a .fit file with fit-curve data and metadata header.
+        extra_columns: Mapping[str, np.ndarray] | None = None,
+    ) -> tuple[str, ...]:
+        """Write a .fit file with fit-curve data and metadata header; return its column names.
 
         ``x_range`` optionally restricts the written rows to ``[lo, hi]``;
         ``None`` (the GLE-export default) writes the whole curve.
@@ -468,22 +486,16 @@ class PlotExportData:
                     if density_unit is not None
                     else "amplitude_fit"
                 )
-                write_comment(f, f" {x_column}  {y_fit_column}")
             else:
-                x_fit = t_fit
+                x_fit, x_column = t_fit, "time"
                 quantity = (
                     payload["y_label"].lower().replace(" ", "_")
                     if "group_id" in payload
                     else "asymmetry"
                 )
-                write_comment(f, f" time  {quantity}_fit")
-            lo, hi = (None, None) if x_range is None else (min(x_range), max(x_range))
-            for t_val, y_val in zip(x_fit, y_fit):
-                self.check_cancelled()
-                tf = float(t_val)
-                if lo is not None and (tf < lo or tf > hi):
-                    continue
-                f.write(f"{tf:.10g} {float(y_val):.10g}\n")
+                y_fit_column = f"{quantity}_fit"
+            columns = {x_column: x_fit, y_fit_column: y_fit}
+            return self._write_rows(f, columns, x_range, extra_columns)
 
     def _write_frequency_data_body(
         self,
@@ -496,7 +508,8 @@ class PlotExportData:
         display_label: object,
         waterfall_offset: float,
         x_range: tuple[float, float] | None,
-    ) -> None:
+        extra_columns: Mapping[str, np.ndarray] | None,
+    ) -> tuple[str, ...]:
         """Write the frequency-view DATA SET / FOURIER header and data rows.
 
         Columns are ``c1`` = x in the current display unit, ``c2`` = amplitude,
@@ -573,24 +586,11 @@ class PlotExportData:
             write_comment(f, f"  Reference field: {float(reference_gauss):.4g} G")
         write_comment(f, " END OF FOURIER INFORMATION")
 
-        column_names = [x_column, amplitude_column, "error"]
-        if include_mhz:
-            column_names.append("frequency_MHz")
-        write_comment(f, " " + "  ".join(column_names) + "")
-
         err_arr = y_err if y_err is not None else np.zeros_like(y_data)
-        lo, hi = (None, None) if x_range is None else (min(x_range), max(x_range))
-        for x_val, y_val, e_val, mhz_val in zip(x_disp_arr, y_data, err_arr, mhz_arr):
-            self.check_cancelled()
-            xf = float(x_val)
-            if lo is not None and (xf < lo or xf > hi):
-                continue
-            if include_mhz:
-                f.write(
-                    f"{xf:.10g} {float(y_val):.10g} {float(e_val):.10g} {float(mhz_val):.10g}\n"
-                )
-            else:
-                f.write(f"{xf:.10g} {float(y_val):.10g} {float(e_val):.10g}\n")
+        columns = {x_column: x_disp_arr, amplitude_column: y_data, "error": err_arr}
+        if include_mhz:
+            columns["frequency_MHz"] = mhz_arr
+        return self._write_rows(f, columns, x_range, extra_columns)
 
     @staticmethod
     def _frequency_x_column_name(x_unit: str, axis_mode: str, is_correlation: bool) -> str:

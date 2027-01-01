@@ -300,7 +300,7 @@ class PlotGleSnapshot(PlotExportData):
         data = payload["data"]
         time, values = np.asarray(data["t"]), np.asarray(data["y"])
         error = np.zeros_like(values) if data["err"] is None else np.asarray(data["err"])
-        low = np.asarray(payload.get("connector_low_mask", np.zeros_like(values, dtype=bool)))
+        low = payload["low_count"]
         for mask, colour, name in [(~low, color, token), (low, "gray", f"{token}_low")]:
             geometry = ConnectorGeometry(time, values, error, mask)
             vertices = geometry.vertices(self.x_limits, None)

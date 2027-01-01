@@ -332,9 +332,10 @@ the tick labels, and the x-limit boxes all share one reference-shifted scale.
 Exporting the spectrum
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-The plot toolbar's ``Export…`` menu offers ``Export to GLE…`` (a compiled
+The plot toolbar's ``Export…`` menu offers ``Export figure…`` (a figure with the
+matplotlib script and data files that draw it), ``Export to GLE…`` (a compiled
 figure with editable ``.gle`` script and data sidecars) and ``Export plotted
-data (text)…`` (the sidecar files alone). On the frequency tab both mirror what
+data (text)…`` (the sidecar files alone). On the frequency tab all three mirror what
 is on screen rather than the time-domain idiom:
 
 - **Display units and window.** The x column and the exported axis window are
@@ -343,8 +344,8 @@ is on screen rather than the time-domain idiom:
   example ``Field shift B − B₀ (G)`` and ``FFT Magnitude (a.u.)``) replace the
   time-domain labels.
 - **Line and band.** A spectrum draws as a solid piecewise-linear line plus a
-  light shaded ±1σ band behind it, matching the screen (GLE has no fill
-  transparency, so the band compiles as a light tint of the series colour);
+  light shaded ±1σ band behind it, matching the screen (a single band in a GLE
+  export is a light tint of the series colour instead of transparent);
   the band is omitted when the spectrum carries no per-point errors.
 - **Self-describing sidecars.** Each ``.dat`` names its columns in the header
   (for example ``shift_G  amplitude  error  frequency_MHz``) and keeps the

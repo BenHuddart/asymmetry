@@ -96,7 +96,7 @@ def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=No
 def band(ax, file, x, y, error, color="black", alpha=0.25, offset=0.0):
     """Shade y plus or minus its error."""
     data = load(file)
-    middle, error = data[y] + offset, np.nan_to_num(data[error])
+    middle, error = data[y] + offset, np.nan_to_num(data[error], posinf=0)
     ax.fill_between(
         data[x], middle - error, middle + error, color=color, alpha=alpha, linewidth=0, zorder=1
     )
