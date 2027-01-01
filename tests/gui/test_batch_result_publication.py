@@ -60,7 +60,7 @@ def batch_editor(qapp):
 def _export_runs(trend, tmp_path, monkeypatch):
     path = tmp_path / "fit.tsv"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(path), ""))
-    trend._export_tsv()
+    trend.exports.export_tsv()
     lines = path.read_text(encoding="utf-8").splitlines()
     rows = csv.DictReader((line for line in lines if not line.startswith("#")), delimiter="\t")
     return {int(row["Run"]) for row in rows}, set(lines)

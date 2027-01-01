@@ -39,14 +39,16 @@ def test_plot_payload_and_text_writer_use_captured_recipe(qapp, tmp_path):
     )
     panel = PlotPanel()
     panel._current_datasets = [dataset]
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     assert payload["effective_recipe"] is not None
     captured = json.dumps(payload["effective_recipe"], sort_keys=True)
     dataset.run.grouping["alpha"] = 3.0
     payload["waterfall_offset"] = 2.0
     for bake in (True, False):
         path = tmp_path / f"{bake}.dat"
-        panel._write_data_file(path, payload, x_range=(0.3, 0.5), bake_waterfall_offset=bake)
+        panel.exports.context()._write_data_file(
+            path, payload, x_range=(0.3, 0.5), bake_waterfall_offset=bake
+        )
         header = _recipe_header(path)
         exported = json.loads(header["effective_recipe"])
         assert json.loads(header["computation_revision"]) == payload["computation_revision"]
@@ -74,10 +76,10 @@ def test_plot_payload_and_text_writer_use_captured_recipe(qapp, tmp_path):
         assert "instrument" not in summary
     assert json.dumps(payload["effective_recipe"], sort_keys=True) == captured
     _enable_rrf(panel, component="magnitude")
-    transformed = panel.get_current_plot_export_data()[0]
+    transformed = panel.exports.dataset_payloads()[0]
     assert transformed["effective_recipe"] is None
     path = tmp_path / "rrf.dat"
-    panel._write_data_file(path, transformed)
+    panel.exports.context()._write_data_file(path, transformed)
     header = _recipe_header(path)
     assert header[" Captured result settings"] == "unknown"
     assert json.loads(header["effective_recipe"]) is None
@@ -103,7 +105,7 @@ def test_text_recipe_identifies_nested_prepared_and_correction_facts(qapp, tmp_p
     dataset = load(acquisition)
     panel = PlotPanel()
     panel._current_datasets = [dataset]
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     captured = dataset.effective_recipe.to_dict()
     payload["effective_recipe"] = (
         EffectiveReductionRecipe.from_dict(
@@ -118,7 +120,7 @@ def test_text_recipe_identifies_nested_prepared_and_correction_facts(qapp, tmp_p
         .to_dict()
     )
     path = tmp_path / "nested.dat"
-    panel._write_data_file(path, payload)
+    panel.exports.context()._write_data_file(path, payload)
     header = _recipe_header(path)
     exported = json.loads(header["effective_recipe"])
     assert exported["input"]["prepared"]["source"]["source_assessment"]["profile_key"] == "isis.emu"
@@ -146,7 +148,7 @@ def test_export_retains_grouping_profile_of_direct_nexus_acquisition(qapp, tmp_p
     panel = PlotPanel()
     panel._current_datasets = [dataset]
     path = tmp_path / "direct.dat"
-    panel._write_data_file(path, panel.get_current_plot_export_data()[0])
+    panel.exports.context()._write_data_file(path, panel.exports.dataset_payloads()[0])
     header = _recipe_header(path)
     recipe = json.loads(header["effective_recipe"])
     (member,) = recipe["constituents"]
@@ -182,9 +184,9 @@ def test_export_labels_distinct_period_and_constituent_facts(qapp, tmp_path, mod
     run.grouping["period_mode"] = mode
     panel = PlotPanel()
     panel._current_datasets = [reduce_run_to_dataset(run)]
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     path = tmp_path / "periods.dat"
-    panel._write_data_file(path, payload)
+    panel.exports.context()._write_data_file(path, payload)
     header = _recipe_header(path)
     exported = json.loads(header["effective_recipe"])
     assert set(exported["periods"]) == ({"red", "green"} if mode == "green_minus_red" else {mode})
@@ -208,7 +210,7 @@ def test_export_retains_each_recorded_bunch_selection(qapp, tmp_path):
     panel = PlotPanel()
     panel._current_datasets = [result]
     path = tmp_path / "selections.dat"
-    panel._write_data_file(path, panel.get_current_plot_export_data()[0])
+    panel.exports.context()._write_data_file(path, panel.exports.dataset_payloads()[0])
     header = _recipe_header(path)
     binning = json.loads(header["effective_recipe"])["periods"]["red"]["binning"]
     assert binning["selections"] == [
@@ -239,7 +241,7 @@ def test_export_omits_absent_facts_and_scopes_incomplete_instruments(
     panel = PlotPanel()
     dataset = reduce_run(_continuous_run(0), ReductionSettings(t_max=0.1))
     panel._current_datasets = [dataset]
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     raw_period = "green\nlegacy period" if mismatched_parent else "red\nlegacy period"
     raw_instrument = "isis.emu\r\nlegacy instrument"
     source_instrument = "isis.musr\nrecorded source" if mismatched_parent else raw_instrument
@@ -256,7 +258,7 @@ def test_export_omits_absent_facts_and_scopes_incomplete_instruments(
         {"operation": "mean_curve_bins", "factor": None},
     ]
     path = tmp_path / "archived.dat"
-    panel._write_data_file(path, payload)
+    panel.exports.context()._write_data_file(path, payload)
     header = _recipe_header(path)
     exported = json.loads(header["effective_recipe"])["periods"][raw_period]
     assert exported["source"] == source(source_instrument)
@@ -296,7 +298,7 @@ def test_gle_referenced_sidecars_retain_each_captured_recipe(qapp, tmp_path, lab
     try:
         panel.plot_datasets(datasets)
         path = tmp_path / "owned.gle"
-        panel._gle_snapshot(panel.get_current_plot_export_data()).build(glp, path, tmp_path)
+        panel.exports.gle_snapshot(panel.exports.dataset_payloads()).build(glp, path, tmp_path)
         dependencies = extract_gle_data_dependencies(path)
         assert len(dependencies) == 2
         assert len(set(dependencies)) == 2

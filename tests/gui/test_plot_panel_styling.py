@@ -247,6 +247,16 @@ class TestPlotFooter:
         assert "Export to GLE…" in action_texts
         assert "Export plotted data (text)…" in action_texts
 
+    def test_export_menu_reaches_each_exporter(self, panel, monkeypatch) -> None:
+        reached = []
+        monkeypatch.setattr(panel.exports, "_corrections_ready", lambda: True)
+        monkeypatch.setattr(panel.exports, "view_payloads", lambda: reached.append("gle") or [])
+        monkeypatch.setattr(panel.exports, "axis_groups", lambda: reached.append("text") or [])
+        monkeypatch.setattr("PySide6.QtWidgets.QMessageBox.warning", lambda *_args: None)
+        for action in panel._export_gle_btn.menu().actions():
+            action.trigger()
+        assert reached == ["gle", "text"]
+
     def test_format_combo_exists_in_footer(self, panel) -> None:
         assert hasattr(panel, "_gle_format_combo"), "_gle_format_combo missing"
         footer = panel._plot_footer

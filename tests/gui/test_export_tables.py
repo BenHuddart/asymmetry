@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform
@@ -80,7 +80,7 @@ def test_global_fit_files_name_the_axis_they_tabulate(
     qapp, tmp_path, x_key, scan_axis, group_axis
 ) -> None:
     window = _window([("one", 5.0)], x_key)
-    snapshot = window._gle_snapshot()
+    snapshot = window.exports.gle_snapshot()
     files = snapshot._write_fit_subplot_files(tmp_path / "out.gle")
     assert f"! x-axis: {scan_axis}\n" in files["g0"]["data_path"].read_text(encoding="utf-8")
     table, _ = snapshot._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
@@ -91,7 +91,9 @@ def test_global_fit_files_name_the_axis_they_tabulate(
 def test_a_custom_group_variable_keeps_its_displayed_label(qapp, tmp_path) -> None:
     window = _window([("one", 5.0)], "field")
     window._group_variable_label_override = "Pressure (kbar)"
-    path, _ = window._gle_snapshot()._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
+    path, _ = window.exports.gle_snapshot()._write_local_parameter_data_file(
+        tmp_path / "out.gle", ["c"]
+    )
     assert window._local_group_axis_label() == "Pressure (kbar)"
     assert "!   c 1 = Pressure (kbar)\n" in path.read_text(encoding="utf-8")
     window.close()
@@ -99,7 +101,7 @@ def test_a_custom_group_variable_keeps_its_displayed_label(qapp, tmp_path) -> No
 
 def test_groups_at_one_temperature_keep_their_own_rows(qapp, tmp_path) -> None:
     window = _window([("late", 20.0), ("first", 5.0), ("second\n9 9 9", 5.0)], "field")
-    path, columns = window._gle_snapshot()._write_local_parameter_data_file(
+    path, columns = window.exports.gle_snapshot()._write_local_parameter_data_file(
         tmp_path / "out.gle", ["c"]
     )
     rows = _numbers(path)
@@ -117,7 +119,7 @@ def test_groups_at_one_temperature_keep_their_own_rows(qapp, tmp_path) -> None:
 
 def test_similar_group_names_get_separate_files(qapp, tmp_path) -> None:
     window = _window([("A/B", 1.0), ("A B", 2.0), ("a b", 3.0)], "field")
-    files = window._gle_snapshot()._write_fit_subplot_files(tmp_path / "out.gle")
+    files = window.exports.gle_snapshot()._write_fit_subplot_files(tmp_path / "out.gle")
     assert len({str(info["data_path"]).casefold() for info in files.values()}) == 3
     for index in range(3):
         rows = _numbers(files[f"g{index}"]["data_path"])
@@ -153,11 +155,9 @@ def test_line_breaks_in_run_text_add_no_data_rows(qapp, tmp_path) -> None:
         )
     )
     panel.set_global_fits({7: (time, time + 20.0, HOSTILE)})
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     payload["label"] = HOSTILE
-    written = panel._plot_export_context().write_text_files(
-        tmp_path / "out", payload, "data_fit", None
-    )
+    written = panel.exports.context().write_text_files(tmp_path / "out", payload, "data_fit", None)
     data, fit = (_numbers(path) for path in written)
     np.testing.assert_allclose(data, np.column_stack([time, time + 10.0, np.ones(5)]))
     np.testing.assert_allclose(fit, np.column_stack([time, time + 20.0]))
@@ -171,7 +171,7 @@ def test_line_breaks_in_trend_text_add_no_data_rows(qapp, tmp_path) -> None:
     panel._rows[0].warnings = [HOSTILE]
     panel._rows[0].quality_flags = [HOSTILE]
     panel._varying_params = ["Lambda"]
-    snapshot = panel._gle_snapshot()
+    snapshot = panel.exports.gle_snapshot()
     snapshot._write_gle_data_file(tmp_path / "trend.dat")
     assert _numbers(tmp_path / "trend.dat")[:, 3] == pytest.approx([0.2])
     panel.close()
@@ -195,7 +195,7 @@ def test_projection_exports_keep_the_displayed_label_and_limits(
     bar.set_selected(selected)
     bar.selection_changed.emit(bar.selected_labels())
 
-    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     displayed = panel._displayed_y_axes()
     assert [key for key, _, _ in snapshot.axes] == list(displayed)
     for key, axes in displayed.items():
@@ -215,9 +215,9 @@ def test_projection_exports_keep_the_displayed_label_and_limits(
         assert expected[rotating, label] in script
     assert "Asymmetry (%)" not in script
 
-    for key, payloads in panel._export_axis_groups():
+    for key, payloads in panel.exports.axis_groups():
         path = tmp_path / "text.dat"
-        panel._write_data_file(path, payloads[0], axis_key=key)
+        panel.exports.context()._write_data_file(path, payloads[0], axis_key=key)
         header = path.read_text(encoding="utf-8")
         assert f"!  Projection: {key}\n" in header
         relation = {"P′_x": " ∥ B₁", "P′_y": " ⊥ B₁"}.get(key, "")
@@ -226,7 +226,7 @@ def test_projection_exports_keep_the_displayed_label_and_limits(
         fit = {"id": "f", "label": "Fit", "t": time, "y": 0 * time, "metadata": {}}
         fit["record"] = CurveRecord()
         base = tmp_path / "fit_only"
-        panel._plot_export_context().write_text_files(
+        panel.exports.context().write_text_files(
             base, {**payloads[0], "fits": [fit]}, content="fit", x_range=None, axis_key=key
         )
         (fit_path,) = tmp_path.glob("fit_only*.fit")
@@ -248,7 +248,7 @@ def test_a_named_projection_exports_its_own_limits(qapp) -> None:
     show(1.0)
     panel.set_projections([{"label": "Left-Right"}, {"label": "Top-Bottom"}], ["Left-Right"])
     show(50.0)
-    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     ((key, _, _),) = snapshot.axes
     assert key == "Left-Right"
     assert snapshot.y_limits[key] == pytest.approx(panel._ax.get_ylim())
@@ -271,7 +271,7 @@ def test_an_uncached_fit_curve_uses_the_displayed_samples(qapp, x_key) -> None:
         x_key=x_key,
         windows=None,
     )
-    exported_x, exported_y = window._gle_snapshot()._sample_group_fit_curve(group)
+    exported_x, exported_y = window.exports.gle_snapshot()._sample_group_fit_curve(group)
     np.testing.assert_array_equal(exported_x, displayed["xx"])
     np.testing.assert_array_equal(exported_y, displayed["yy"])
     steps = np.diff(np.log(exported_x) if x_key == "field" else exported_x)
@@ -302,7 +302,7 @@ def test_similar_group_names_keep_their_own_component_curves(qapp, tmp_path) -> 
             for group in window._groups
         }
     }
-    window._gle_snapshot().build_fits(glp, tmp_path / "out.gle", tmp_path)
+    window.exports.gle_snapshot().build_fits(glp, tmp_path / "out.gle", tmp_path)
     tables = list(tmp_path.glob("component_*"))
     # Two groups, two components, a fill and an edge each.
     assert len({path.name.casefold() for path in tables}) == 8
@@ -317,7 +317,7 @@ def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> 
     window._group_visibility = {"g0": False}
     builders = []
     monkeypatch.setattr(
-        "asymmetry.gui.windows.global_parameter_fit_window.run_gle_export",
+        "asymmetry.gui.exports.global_fit.run_gle_export",
         lambda *args, prepare, **kwargs: builders.append(prepare()),
     )
     window._export_btn.click()
@@ -352,7 +352,7 @@ def _line_fit(x_key: str) -> ParameterModelFit:
 def test_a_local_parameter_curve_states_its_model_and_coefficients(qapp, tmp_path) -> None:
     window = _window([("one", 5.0), ("two", 9.0)], "field")
     window._local_model_fits["c"] = _line_fit("temperature")
-    snapshot = window._gle_snapshot()
+    snapshot = window.exports.gle_snapshot()
     text = snapshot._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])["c"].read_text(
         encoding="utf-8"
     )
@@ -376,7 +376,7 @@ def test_a_trend_range_is_stated_in_the_coordinate_it_was_fitted_in(
     fit.axis_transforms = (transform, AxisTransform.identity())
     panel._x_transform = transform
     panel._model_fits = {"c": fit}
-    snapshot = replace(panel._gle_snapshot(), x_key="temperature")
+    snapshot = replace(panel.exports.gle_snapshot(), x_key="temperature")
     (path,) = snapshot._write_fit_files(tmp_path / "trend.gle", "temperature", ["c"]).values()
     text = path.read_text(encoding="utf-8")
     assert f"! Fitted range: 0.1 to 0.5{unit}\n" in text
@@ -415,7 +415,7 @@ def test_a_displayed_study_states_its_windows_units_and_weighting(
     window = GlobalParameterFitWindow()
     window.set_study(study, stale=False)
     window._local_model_fits["c"] = _line_fit("field")
-    snapshot = window._gle_snapshot()
+    snapshot = window.exports.gle_snapshot()
     files = snapshot._write_fit_subplot_files(tmp_path / "out.gle")["g0"]
     curve, data = (files[key].read_text(encoding="utf-8") for key in ("fit_path", "data_path"))
     assert f"! Fitted range: 1 to 3{scan_unit}, 5 to 9{scan_unit}\n" in curve
@@ -443,7 +443,7 @@ def test_loaded_trend_rows_keep_the_fitting_version_and_derived_roles(qapp, tmp_
     reopened = FitParametersPanel()
     reopened.restore_state(panel.get_state())
     for index, source in enumerate((panel, reopened)):
-        snapshot = replace(source._gle_snapshot(), display_params=("A", "total"))
+        snapshot = replace(source.exports.gle_snapshot(), display_params=("A", "total"))
         path = tmp_path / f"trend{index}.dat"
         snapshot._write_gle_data_file(path)
         text = path.read_text(encoding="utf-8")
@@ -471,9 +471,22 @@ def test_a_trend_table_states_how_each_parameter_was_fitted(
     ]
     if shared:
         panel._global_params = ParameterSet([Parameter("c", 1.0)])
-    snapshot = replace(panel._gle_snapshot(), display_params=("c",))
+    snapshot = replace(panel.exports.gle_snapshot(), display_params=("c",))
     snapshot._write_gle_data_file(tmp_path / "trend.dat")
     text = (tmp_path / "trend.dat").read_text(encoding="utf-8")
     assert f"!   c: {role}\n" in text
     assert "fitted by Asymmetry 0.30.0" in text
     panel.close()
+
+
+def test_text_export_asks_what_to_write(qapp, monkeypatch):
+    def accept(dialog):
+        dialog.findChild(QComboBox).setCurrentIndex(2)
+        dialog.findChild(QCheckBox).setChecked(True)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QDialog, "exec", accept)
+    panel = PlotPanel()
+    assert panel.exports._prompt_text_options() == ("fit", True)
+    monkeypatch.setattr(QDialog, "exec", lambda _dialog: QDialog.DialogCode.Rejected)
+    assert panel.exports._prompt_text_options() is None

@@ -265,7 +265,7 @@ def test_export_payloads_carry_waterfall_offset(qapp):
 
         delta = panel._waterfall_resolved_delta
         assert delta > 0.0
-        payloads = panel.get_current_plot_export_data()
+        payloads = panel.exports.dataset_payloads()
         assert payloads is not None and len(payloads) == 3
         for i, payload in enumerate(payloads):
             assert payload["waterfall_offset"] == pytest.approx(i * delta)
@@ -283,7 +283,7 @@ def test_export_payloads_have_no_offset_when_waterfall_off(qapp):
         datasets = [_overlay_dataset(1), _overlay_dataset(2)]
         panel.set_overlay_enabled(True)
         panel.plot_datasets(datasets)
-        payloads = panel.get_current_plot_export_data()
+        payloads = panel.exports.dataset_payloads()
         assert payloads is not None
         assert all("waterfall_offset" not in p for p in payloads)
     finally:
@@ -307,7 +307,7 @@ def test_dat_file_offsets_data_and_records_header(qapp, tmp_path):
             "waterfall_offset": 5.0,
         }
         dat_path = tmp_path / "trace.dat"
-        panel._write_data_file(dat_path, payload)
+        panel.exports.context()._write_data_file(dat_path, payload)
         text = dat_path.read_text(encoding="utf-8")
 
         assert "! START OF RUN INFORMATION" in text
@@ -346,9 +346,7 @@ def test_fit_file_offsets_curve_and_records_header(qapp, tmp_path):
             "waterfall_offset": 2.0,
         }
         fit_path = tmp_path / "trace.fit"
-        panel._plot_export_context().write_text_files(
-            fit_path.with_suffix(""), payload, "fit", None
-        )
+        panel.exports.context().write_text_files(fit_path.with_suffix(""), payload, "fit", None)
         text = fit_path.read_text(encoding="utf-8")
 
         assert "! waterfall offset: 2" in text

@@ -435,6 +435,10 @@ grouped context, GC pauses, deferred event-loop turns). Run it on the real
 display (`QT_QPA_PLATFORM` unset) for numbers that include Retina
 rasterisation.
 
+`gui/exports/` holds what each surface exports: `main_plot`, `trend` and
+`global_fit` each read one panel or window, as its `exports`, and hand plain
+data to the writers. Add export controls there, not to the panel.
+
 Exports of a figure as an editable folder go through `start_export`
 (`utils/plot_export.py`), which owns the save dialog, the destination check, the
 preview window and its worker; the exporter supplies how to capture plain data and what to write. File-name helpers

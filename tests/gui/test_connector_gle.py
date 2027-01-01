@@ -139,7 +139,7 @@ def test_main_window_plot_snapshots_export_connected_fits(qapp, tmp_path, layout
             panel.plot_datasets(datasets)
         panel.set_view_limits(0, 0.2, -1.3, 1.3)
         path = tmp_path / "main_plot.gle"
-        snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+        snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
         build = snapshot.build(glp, path, tmp_path)
         compile_gle(shutil.which("gle"), path, "pdf", cwd=tmp_path, cairo=build.cairo)
         script = path.read_text()

@@ -12,7 +12,7 @@ pytestmark = [pytest.mark.gui]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QFileDialog
 
 import asymmetry.gui.panels.fit_parameters_panel as fpp
 from asymmetry.core.fitting.axis_transforms import AxisTransform
@@ -22,7 +22,7 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterModelFit,
     ParameterModelFitResult,
 )
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet, get_param_info
 from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, load_project, save_project
 from asymmetry.gui.panels.fit_parameters_panel import (
     FitParametersPanel,
@@ -404,9 +404,9 @@ def _read_tsv(path):
 
 def _export_tsv(panel, out, monkeypatch):
     monkeypatch.setattr(
-        fpp.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), ""))
+        QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), ""))
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
     return _read_tsv(out)
 
 
@@ -542,15 +542,15 @@ def test_gle_data_file_appends_transformed_columns(qapp, tmp_path):
     panel._set_x_transform(AxisTransform.preset("square"))
     panel._set_y_transform("Lambda", AxisTransform.preset("reciprocal"))
     data_path = tmp_path / "fit.dat"
-    panel._write_gle_data_file(data_path)
+    panel.exports.gle_snapshot()._write_gle_data_file(data_path)
     text = data_path.read_text()
 
     assert "! X transform: x**2" in text
     assert "! Y transform [Lambda]: 1/x" in text
     # Transformed columns are appended after the χ² pair, so raw column indices
     # (B_field at c2) are unchanged and the transformed x lands past them.
-    x_col = panel._gle_transformed_x_column()
-    assert x_col is not None and x_col > panel._gle_base_column_count()
+    x_col = panel.exports.gle_snapshot()._gle_transformed_x_column()
+    assert x_col is not None and x_col > panel.exports.gle_snapshot()._gle_base_column_count()
     # First data row: raw B = 1.0 at c2, transformed B² = 1.0 at the new column.
     data_rows = [ln for ln in text.splitlines() if not ln.startswith("!") and ln.strip()]
     first = data_rows[0].split()
@@ -562,17 +562,20 @@ def test_gle_columns_follow_the_transformed_parameters(qapp, tmp_path):
     panel = _two_param_panel()
     panel._set_y_transform("Beta", AxisTransform.preset("log"))
     # Only the transformed parameter owns a transformed column pair.
-    assert panel._gle_transformed_columns_for_param("Lambda") is None
-    beta_cols = panel._gle_transformed_columns_for_param("Beta")
-    assert beta_cols == (panel._gle_base_column_count() + 1, panel._gle_base_column_count() + 2)
-    assert panel._gle_effective_columns_for_param("Lambda") == panel._gle_columns_for_param(
-        "Lambda"
+    assert panel.exports.gle_snapshot()._gle_transformed_columns_for_param("Lambda") is None
+    beta_cols = panel.exports.gle_snapshot()._gle_transformed_columns_for_param("Beta")
+    assert beta_cols == (
+        panel.exports.gle_snapshot()._gle_base_column_count() + 1,
+        panel.exports.gle_snapshot()._gle_base_column_count() + 2,
     )
-    assert panel._gle_effective_y_label("Lambda") == fpp._format_gle_label("Lambda")
-    assert panel._gle_effective_y_label("Beta").startswith("ln")
+    assert panel.exports.gle_snapshot()._gle_effective_columns_for_param(
+        "Lambda"
+    ) == panel.exports.gle_snapshot()._gle_columns_for_param("Lambda")
+    assert panel.exports._gle_y_label("Lambda") == get_param_info("Lambda").gle_label()
+    assert panel.exports._gle_y_label("Beta").startswith("ln")
 
     data_path = tmp_path / "fit.dat"
-    panel._write_gle_data_file(data_path)
+    panel.exports.gle_snapshot()._write_gle_data_file(data_path)
     data_rows = [
         ln for ln in data_path.read_text().splitlines() if not ln.startswith("!") and ln.strip()
     ]
@@ -583,12 +586,17 @@ def test_gle_columns_follow_the_transformed_parameters(qapp, tmp_path):
 def test_gle_effective_columns_point_at_transformed(qapp):
     panel = _panel_with_rows(_lambda_series([1.0, 2.0], [4.0, 2.0]))
     # Untransformed: effective == raw.
-    assert panel._gle_effective_x_column("field") == panel._gle_x_column("field")
+    assert panel.exports.gle_snapshot()._gle_effective_x_column(
+        "field"
+    ) == panel.exports.gle_snapshot()._gle_x_column("field")
     panel._set_x_transform(AxisTransform.preset("square"))
     panel._set_y_transform("Lambda", AxisTransform.preset("reciprocal"))
-    assert panel._gle_effective_x_column("field") == panel._gle_transformed_x_column()
-    assert panel._gle_effective_columns_for_param("Lambda") == (
-        panel._gle_transformed_columns_for_param("Lambda")
+    assert (
+        panel.exports.gle_snapshot()._gle_effective_x_column("field")
+        == panel.exports.gle_snapshot()._gle_transformed_x_column()
+    )
+    assert panel.exports.gle_snapshot()._gle_effective_columns_for_param("Lambda") == (
+        panel.exports.gle_snapshot()._gle_transformed_columns_for_param("Lambda")
     )
 
 
@@ -767,7 +775,7 @@ def test_overlay_legend_carries_each_parameters_lens(qapp) -> None:
     assert panel._legend_param_label("Lambda", gle=True) == panel._transformed_y_export_header(
         "Lambda"
     )
-    assert panel._legend_param_label("Beta", gle=True) == fpp._format_gle_legend_label("Beta")
+    assert panel._legend_param_label("Beta", gle=True) == get_param_info("Beta").gle
 
 
 @pytest.mark.parametrize("converted", [False, True])

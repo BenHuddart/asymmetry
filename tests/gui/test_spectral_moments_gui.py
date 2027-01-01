@@ -556,13 +556,13 @@ def test_approximate_errors_survive_moment_project_trend_and_exports(window, mon
     assert panel._rows[0].warnings == original.results_by_run[1]["warnings"]
     tsv = tmp_path / "moments.tsv"
     monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
+        "PySide6.QtWidgets.QFileDialog.getSaveFileName",
         lambda *args, **kwargs: (str(tsv), ""),
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
     assert "Heuristic approximate errors" in tsv.read_text()
     gle = tmp_path / "moments.dat"
-    panel._gle_snapshot()._write_gle_data_file(gle)
+    panel.exports.gle_snapshot()._write_gle_data_file(gle)
     assert "Heuristic approximate errors" in gle.read_text()
     widget.clear_readout()
     assert widget._uncertainty_label.isHidden()

@@ -62,7 +62,7 @@ def test_worker_snapshot_isolated_from_widget_and_array_edits(qapp, destination,
     panel = PlotPanel()
     dataset = spectrum()
     panel.plot_dataset(dataset)
-    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     entered, release = threading.Event(), threading.Event()
     observed = []
     original_save = glp.Figure.savefig
@@ -106,7 +106,7 @@ def test_parameter_snapshot_retains_rows(qapp, tmp_path):
     panel = FitParametersPanel()
     panel._rows = [_FitRow(1, "one", 100.0, 10.0, {"Lambda": 0.2}, {"Lambda": 0.01})]
     panel._varying_params = ["Lambda"]
-    snapshot = panel._gle_snapshot()
+    snapshot = panel.exports.gle_snapshot()
     panel._rows[0].values["Lambda"] = 900
     try:
         snapshot.build(glp, tmp_path / "trend.gle", tmp_path)
@@ -130,7 +130,7 @@ def test_global_snapshot_retains_local_parameters(qapp, tmp_path):
         local_parameters={"one": ParameterSet([Parameter("c", value=0.2)])},
     )
     window._parameter_name = "Lambda"
-    snapshot = window._gle_snapshot()
+    snapshot = window.exports.gle_snapshot()
     window._result.local_parameters["one"]["c"].value = 900
     try:
         snapshot.build_local(glp, tmp_path / "local.gle", tmp_path)
@@ -171,7 +171,7 @@ def test_real_generation_compiles_once_and_zoom_never_recompiles(
     monkeypatch.setattr(glp.Figure, "savefig", save)
     monkeypatch.setattr(gle_export, "get_gle_executable", lambda: "gle")
     monkeypatch.setattr(gle_export, "compile_gle", compile)
-    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     try:
         gle_export.run_gle_export(
             panel,
@@ -310,14 +310,14 @@ def test_every_public_export_uses_worker_and_vector_preview(
     if surface == "plot":
         owner = PlotPanel()
         owner.plot_dataset(spectrum())
-        action = owner.export_plots_to_gle
+        action = owner.exports.export_gle
     elif surface == "parameters":
         owner = FitParametersPanel()
         owner._rows = [_FitRow(1, "one", 100, 10, {"Lambda": 0.2}, {"Lambda": 0.01})]
         owner._varying_params = ["Lambda"]
 
         def action():
-            owner._export_gle("pdf")
+            owner.exports.export_gle("pdf")
     else:
         owner = GlobalParameterFitWindow()
         owner._groups = [
@@ -338,9 +338,9 @@ def test_every_public_export_uses_worker_and_vector_preview(
             local_parameters={"one": ParameterSet([Parameter("c", value=0.2)])},
         )
         action = (
-            owner._export_fit_subplot_gle
+            owner.exports.export_fits
             if surface == "global_fits"
-            else owner._export_local_parameters_gle
+            else owner.exports.export_local_parameters
         )
     try:
         action()
@@ -393,7 +393,7 @@ def test_snapshot_generation_cooperatively_cancels(qapp, tmp_path):
 
     panel = PlotPanel()
     panel.plot_dataset(spectrum())
-    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     polls = []
 
     def cancelled():
@@ -499,7 +499,7 @@ def test_empty_trailing_projection_keeps_time_axis_label(qapp, tmp_path, monkeyp
 
     panel = PlotPanel()
     panel.plot_dataset(spectrum())
-    snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+    snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     snapshot = replace(snapshot, axes=(*snapshot.axes, (None, [], "")), stacked=True)
     labels = []
     original = glp.Axes.set_xlabel

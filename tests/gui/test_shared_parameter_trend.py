@@ -225,7 +225,7 @@ def test_shared_trend_never_uses_an_unrelated_combined_run(qapp, tmp_path, monke
     assert -1 not in browser._highlighted_runs
     output = tmp_path / "shared-trend.tsv"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(output), ""))
-    window._fit_parameters_panel._export_tsv()
+    window._fit_parameters_panel.exports.export_tsv()
     header, *rows = [
         line.split("\t")
         for line in output.read_text(encoding="utf-8").splitlines()

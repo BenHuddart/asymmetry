@@ -69,10 +69,10 @@ def test_tsv_and_gle_keep_warning_scope_and_mixed_execution_revisions(qapp, tmp_
     )
     tsv = tmp_path / "parameters.tsv"
     monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
+        "PySide6.QtWidgets.QFileDialog.getSaveFileName",
         lambda *args, **kwargs: (str(tsv), "TSV files (*.tsv)"),
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
     text = tsv.read_text()
     for run, revision in enumerate((computation.COMPUTATION_REVISION, "2", "unknown"), 1):
         assert f"# Computation revision ['mixed', run {run}]: {revision}" in text
@@ -84,7 +84,7 @@ def test_tsv_and_gle_keep_warning_scope_and_mixed_execution_revisions(qapp, tmp_
     assert [float(line[5]) for line in data[1:]] == pytest.approx([0.01, 0.02, 0.03, 0.02])
 
     gle = tmp_path / "parameters.dat"
-    panel._write_gle_data_file(Path(gle))
+    panel.exports.gle_snapshot()._write_gle_data_file(Path(gle))
     text = gle.read_text()
     for run, revision in enumerate((computation.COMPUTATION_REVISION, "2", "unknown"), 1):
         assert f"! Computation revision ['mixed', run {run}]: {revision}" in text

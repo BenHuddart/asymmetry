@@ -59,8 +59,8 @@ def exported(window, tmp_path, name) -> dict[str, str]:
     panel = window._plot_panel
     folder = tmp_path / name
     folder.mkdir()
-    for index, payload in enumerate(panel.get_current_plot_export_data()):
-        panel._plot_export_context().write_text_files(
+    for index, payload in enumerate(panel.exports.dataset_payloads()):
+        panel.exports.context().write_text_files(
             folder / f"curve{index}", payload, "data_fit", None
         )
     for path in folder.iterdir():

@@ -100,9 +100,9 @@ def test_export_column_named_density_for_unit_area(qapp, tmp_path: Path) -> None
     try:
         ds = _spectrum(y_label=UNIT_AREA_YLABEL)
         panel.plot_dataset(ds)
-        payloads = panel.get_current_plot_export_data([ds])
+        payloads = panel.exports.dataset_payloads([ds])
         dat_path = tmp_path / "spectrum.dat"
-        panel._write_data_file(dat_path, payloads[0])
+        panel.exports.context()._write_data_file(dat_path, payloads[0])
         text = dat_path.read_text(encoding="utf-8")
         assert "density_per_MHz" in text
         assert f"Ylabel: {UNIT_AREA_YLABEL}" in text
@@ -116,9 +116,9 @@ def test_export_column_named_amplitude_for_calibrated(qapp, tmp_path: Path) -> N
     try:
         ds = _spectrum(y_label="FFT Magnitude (%)")
         panel.plot_dataset(ds)
-        payloads = panel.get_current_plot_export_data([ds])
+        payloads = panel.exports.dataset_payloads([ds])
         dat_path = tmp_path / "spectrum.dat"
-        panel._write_data_file(dat_path, payloads[0])
+        panel.exports.context()._write_data_file(dat_path, payloads[0])
         text = dat_path.read_text(encoding="utf-8")
         assert "  amplitude  " in text or " amplitude " in text
         assert "density_per_MHz" not in text
@@ -229,9 +229,9 @@ def test_unit_area_export_in_gauss_names_density_per_gauss(qapp, tmp_path: Path)
         panel.plot_dataset(ds)
         panel._frequency_x_unit_combo.setCurrentText("Field (G)")
         panel.plot_dataset(ds)
-        payloads = panel.get_current_plot_export_data([ds])
+        payloads = panel.exports.dataset_payloads([ds])
         dat_path = tmp_path / "spectrum.dat"
-        panel._write_data_file(dat_path, payloads[0])
+        panel.exports.context()._write_data_file(dat_path, payloads[0])
         text = dat_path.read_text(encoding="utf-8")
         assert "density_per_G" in text
         assert "!  Density unit: density_per_G" in text

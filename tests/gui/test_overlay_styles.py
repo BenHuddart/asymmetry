@@ -112,11 +112,11 @@ def test_the_overlay_draws_and_exports_the_same_styles(panel, tmp_path):
         assert line.get_color() == style.color
         assert line.get_markerfacecolor() == (tokens.SURFACE if style.open else style.color)
 
-    payloads = panel.get_current_plot_export_data()
+    payloads = panel.exports.dataset_payloads()
     assert [payload["style"] for payload in payloads] == overlay_styles(rows)
     figure = glp.figure()
     axes = figure.add_subplot(1, 1, 1)
-    panel._gle_snapshot(payloads)._plot_export_payloads_on_axis(
+    panel.exports.gle_snapshot(payloads)._plot_export_payloads_on_axis(
         axes,
         payloads,
         axis_key=None,

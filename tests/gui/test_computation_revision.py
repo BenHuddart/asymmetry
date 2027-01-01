@@ -79,10 +79,10 @@ def test_export_of_historical_plot_preserves_execution_stamp(qapp, tmp_path, rev
     data = reduce_run(_continuous_run(0), ReductionSettings())
     data.computation_revision = revision
     panel._current_datasets = [data]
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     assert payload["computation_revision"] == revision
     path = tmp_path / "owned.dat"
-    panel._write_data_file(path, payload)
+    panel.exports.context()._write_data_file(path, payload)
     line = next(
         line for line in path.read_text().splitlines() if line.startswith("! computation_revision:")
     )

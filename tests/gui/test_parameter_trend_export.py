@@ -118,7 +118,7 @@ def test_file_role_trend_columns_follow_recorded_batch_roles(
         "getSaveFileName",
         lambda *_a, **_kw: (str(out), ""),
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
     lines = out.read_text(encoding="utf-8").splitlines()
     assert "# Trend fit [A_1, range 1, series 'Three fields']" in lines
     headers, *rows = csv.reader(
@@ -145,7 +145,7 @@ def test_file_role_trend_columns_follow_recorded_batch_roles(
 
 @pytest.fixture
 def steering_export(qapp, tmp_path, monkeypatch):
-    from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, QFileDialog
+    from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
 
     panel = FitParametersPanel()
     key = "custom:steering"
@@ -183,7 +183,7 @@ def steering_export(qapp, tmp_path, monkeypatch):
 
 def test_tsv_exports_cubic_metadata_and_preserves_observations(steering_export, tmp_path):
     panel, key, out = steering_export
-    panel._export_tsv()
+    panel.exports.export_tsv()
     baseline = out.read_bytes()
 
     model = ParameterCompositeModel(["Cubic"])
@@ -219,7 +219,7 @@ def test_tsv_exports_cubic_metadata_and_preserves_observations(steering_export, 
         "Lambda": ParameterModelFit("Lambda", key, ranges=[fitted], active=False),
     }
 
-    panel._export_tsv()
+    panel.exports.export_tsv()
     export = out.read_bytes()
     assert _observation_lines(export) == _observation_lines(baseline)
     assert _observation_lines(export)[0].decode() == (
@@ -246,7 +246,7 @@ def test_tsv_exports_cubic_metadata_and_preserves_observations(steering_export, 
     ):
         assert expected in lines
 
-    paths = panel._write_fit_files(tmp_path / "steering.gle", key, ["A0"])
+    paths = panel.exports.gle_snapshot()._write_fit_files(tmp_path / "steering.gle", key, ["A0"])
     gle = paths["A0", 0].read_text(encoding="utf-8").splitlines()
     assert "!   c0 = 4.9876543 +/- 0.01235" in gle
     assert "!   c2 = 1.5 +/- not recorded" in gle
@@ -265,7 +265,7 @@ def test_tsv_compound_model_uses_the_recorded_expression(steering_export):
         result=ParameterModelFitResult(success=True, parameters=parameters),
     )
     panel._model_fits = {"A0": ParameterModelFit("A0", key, ranges=[fit_range])}
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     lines = out.read_text(encoding="utf-8").splitlines()
     assert f"#   Model: {expression}" in lines
@@ -296,7 +296,7 @@ def test_tsv_reports_saved_fit_coordinates_even_when_display_differs(
     panel._model_fits = panel._deserialize_model_fits(
         panel._serialize_model_fits_mapping({"Lambda": fit})
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     lines = out.read_text(encoding="utf-8").splitlines()
     assert "#   Fit range: (-inf, 4]" in lines
@@ -360,7 +360,7 @@ def test_tsv_statistic_labels_follow_effective_weighting(
         shares_joint_parameters=joint,
     )
     panel._model_fits = {"A0": ParameterModelFit("A0", key, ranges=[fit_range])}
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     lines = out.read_text(encoding="utf-8").splitlines()
     assert f"#   {raw}" in lines
@@ -372,12 +372,12 @@ def test_tsv_fit_angle_units_do_not_use_the_display_fold(steering_export):
     panel.set_angle_x_field(("Angle (°)", key))
     panel.set_custom_x_fields([])
     panel._angle_fold_combo.setCurrentIndex(panel._angle_fold_combo.findData(180.0))
-    panel._export_tsv()
+    panel.exports.export_tsv()
     baseline = _observation_lines(out.read_bytes())
 
     fit_range = _linear_fit_range(chi_squared=1.0, reduced_chi_squared=float("nan"))
     panel._model_fits = {"A0": ParameterModelFit("A0", key, ranges=[fit_range])}
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     export = out.read_bytes()
     assert _observation_lines(export) == baseline
@@ -410,7 +410,7 @@ def test_tsv_ordinate_coefficients_inherit_units_from_the_observable(
         result=ParameterModelFitResult(success=True, parameters=parameters),
     )
     panel._model_fits = {name: ParameterModelFit(name, key, ranges=[fit_range])}
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     lines = out.read_text(encoding="utf-8").splitlines()
     assert "#   Y coordinate: Integral asymmetry (%)" in lines

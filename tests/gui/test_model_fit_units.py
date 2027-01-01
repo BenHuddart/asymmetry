@@ -16,7 +16,7 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterModelFit,
     ParameterModelFitResult,
 )
-from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet, get_param_info
 
 pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication
@@ -24,8 +24,6 @@ from PySide6.QtWidgets import QApplication
 from asymmetry.gui.panels.fit_parameters_panel import (
     FitParametersPanel,
     _FitRow,
-    _format_gle_label,
-    _format_gle_legend_label,
     _format_plot_label,
 )
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog, _format_model_param_label
@@ -148,8 +146,8 @@ def test_linear_nu_vs_temperature_results_window_and_tooltip_include_axis_units(
 
 def test_background_labels_use_subscript_formatting() -> None:
     assert _format_plot_label("A_bg") == "$A_{bg}$ (%)"
-    assert _format_gle_label("A_bg") == "{\\it A}_{bg} (%)"
-    assert _format_gle_legend_label("A_bg") == "{\\it A}_{bg}"
+    assert get_param_info("A_bg").gle_label() == "{\\it A}_{bg} (%)"
+    assert get_param_info("A_bg").gle == "{\\it A}_{bg}"
 
 
 def test_global_parameter_fit_window_parameter_labels(qapp: QApplication) -> None:
@@ -214,7 +212,7 @@ def test_folded_angle_and_run_number_linear_fits_report_clean_units(qapp: QAppli
     assert run_by_name["m"].unit == "µs⁻¹ / run"
     assert run_by_name["b"].unit == "µs⁻¹"
     tsv_comments = "".join(
-        panel._gle_snapshot().trend_fit_tsv_comments("run", ["nu"], "Run", "Series 1")
+        panel.exports.gle_snapshot().trend_fit_tsv_comments("run", ["nu"], "Run", "Series 1")
     )
     assert "#   X coordinate: Run\n" in tsv_comments
     assert "Run (run)" not in tsv_comments
@@ -330,7 +328,9 @@ def test_recorded_model_fit_series_preserves_component_units_in_trends_and_expor
     dlg.close()
 
     comments = "".join(
-        panel._gle_snapshot().trend_fit_tsv_comments("temperature", ["nu", "A_2"], "T (K)", "M1")
+        panel.exports.gle_snapshot().trend_fit_tsv_comments(
+            "temperature", ["nu", "A_2"], "T (K)", "M1"
+        )
     )
     assert "#   Y coordinate: ν (MHz)\n" in comments
     assert "#   m (MHz / K) = " in comments
@@ -426,14 +426,14 @@ def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports
     assert window._local_y_selector_table.item(0, 0).text() == "ν (MHz)"
     assert window._parameter_label("nu") == r"$\nu$ (MHz)"
     assert window._parameter_label("nu", model_param=False) == r"$\nu$ (µs⁻¹)"
-    assert window._gle_snapshot()._parameter_label_gle("nu") == r"\nu{} (MHz)"
+    assert window.exports.gle_snapshot()._parameter_label_gle("nu") == r"\nu{} (MHz)"
     assert (
-        window._gle_snapshot()._parameter_label_gle("nu", model_param=False)
+        window.exports.gle_snapshot()._parameter_label_gle("nu", model_param=False)
         == r"\nu{} ({\rm \mu}s^{-1})"
     )
 
     # Export headers and local-parameter tables also report MHz for Redfield's nu.
-    export = window._gle_snapshot()
+    export = window.exports.gle_snapshot()
     header_text = "\n".join(export._fit_metadata_header_lines())
     assert "nu (MHz)" in header_text
     assert "nu (µs⁻¹)" not in header_text
@@ -554,11 +554,14 @@ def test_cross_group_ordinates_use_width_context_units(qapp: QApplication) -> No
     window._parameter_name = "nu"
     window._x_key = "temperature"
     assert window._parameter_label("nu", model_param=False) == r"$\nu$ (MHz)"
-    assert window._gle_snapshot()._parameter_label_gle("nu", model_param=False) == r"\nu{} (MHz)"
+    assert (
+        window.exports.gle_snapshot()._parameter_label_gle("nu", model_param=False)
+        == r"\nu{} (MHz)"
+    )
 
     groups[1].width_context = abragam_ctx
     window._group_visibility = {"g2": False}
-    shown = window._gle_snapshot(window._shown_groups())
+    shown = window.exports.gle_snapshot(window._shown_groups())
     assert window._parameter_label("nu", model_param=False) == r"$\nu$"
     assert shown._parameter_label_gle("nu", model_param=False) == r"\nu{}"
     window.close()
@@ -708,7 +711,7 @@ def test_solved_fit_range_preserves_input_width_context_units_when_rows_change(
     win.close()
 
     comments = "".join(
-        panel._gle_snapshot().trend_fit_tsv_comments("temperature", ["nu"], "T (K)", "M1")
+        panel.exports.gle_snapshot().trend_fit_tsv_comments("temperature", ["nu"], "T (K)", "M1")
     )
     assert "#   Y coordinate: ν (MHz)\n" in comments
     assert "#   m (MHz / K) = " in comments

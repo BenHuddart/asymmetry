@@ -10,7 +10,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.resources import files
 from itertools import chain
-from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
@@ -18,15 +17,11 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
-    QDialogButtonBox,
-    QFileDialog,
     QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QMenu,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -51,7 +46,6 @@ from asymmetry.core.transform.grouping import (
     InvalidGroupingError,
     common_t0_for_groups,
     effective_group_indices,
-    good_event_count,
     group_forward_backward,
     grouping_balances,
 )
@@ -61,10 +55,7 @@ from asymmetry.core.transform.projections import _AXIS_ALPHA_KEYS
 from asymmetry.core.transform.rebin import binning_spec, rebin_grouped_fit_curve
 from asymmetry.core.transform.rotating_frame import ROTATED_LABELS
 from asymmetry.core.transform.t0 import effective_detector_t0_bins, t0_stamp_residual_us
-from asymmetry.gui.export_paths import (
-    default_export_path,
-    remember_export_path,
-)
+from asymmetry.gui.exports.main_plot import MainPlotExports
 from asymmetry.gui.panels.draggable_handles import nearest_handle
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.fonts import mono_font
@@ -85,16 +76,8 @@ from asymmetry.gui.utils.curve_records import (
     SINGLE_FIT_ID,
     SavedFitRecord,
     curve_metadata,
-    displayed_curve_record,
 )
-from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.overlay_styles import TraceStyle, name_period, overlay_styles, period_color
-from asymmetry.gui.utils.plot_export import (
-    dedup_export_token,
-    safe_file_token,
-    show_export_result_dialog,
-)
-from asymmetry.gui.utils.plot_export_data import PROJECTION_SUFFIXES
 from asymmetry.gui.utils.time_plot_view import (
     TimePlotView,
     draw_masked_errorbar,
@@ -316,6 +299,7 @@ class PlotPanel(QWidget):
 
     def __init__(self, parent: QWidget | None = None, *, domain: str = "time") -> None:
         super().__init__(parent)
+        self.exports = MainPlotExports(self)
         #: Background tasks owned by this panel (GLE export compiles). Shut
         #: down via :meth:`shutdown_workers` from the main window's closeEvent.
         self._domain = "frequency" if str(domain).strip().lower() == "frequency" else "time"
@@ -851,6 +835,10 @@ class PlotPanel(QWidget):
                 row1.addWidget(group)
             self._limit_toolbar.addWidget(row1_widget)
 
+    def _frequency_field_unit(self) -> str:
+        """The displayed x unit, as named in ``core.fourier.units``."""
+        return _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
+
     def _is_frequency_plot_panel(self) -> bool:
         """Return True when this panel is dedicated to frequency-domain viewing."""
         return self._domain == "frequency"
@@ -1105,8 +1093,8 @@ class PlotPanel(QWidget):
         self._export_gle_btn = QPushButton("Export…")
         self._export_gle_btn.setEnabled(False)
         self._export_menu = QMenu(self._export_gle_btn)
-        self._export_menu.addAction("Export to GLE…", self.export_plots_to_gle)
-        self._export_menu.addAction("Export plotted data (text)…", self.export_plotted_data_as_text)
+        self._export_menu.addAction("Export to GLE…", self.exports.export_gle)
+        self._export_menu.addAction("Export plotted data (text)…", self.exports.export_text)
         self._export_gle_btn.setMenu(self._export_menu)
         row.addWidget(self._export_gle_btn)
 
@@ -1319,7 +1307,7 @@ class PlotPanel(QWidget):
             return self._frequency_correlation_x_label
         if self._frequency_axis_mode == "relative_ppm":
             return relative_shift_axis_label()
-        field_unit = _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
+        field_unit = self._frequency_field_unit()
         if self._frequency_axis_mode == "shift":
             return shift_axis_label(field_unit)
         return {
@@ -1389,7 +1377,7 @@ class PlotPanel(QWidget):
         arr = np.asarray(x_values, dtype=float)
         if not self._is_frequency_plot_panel() or self._frequency_axis_is_correlation:
             return arr
-        field_unit = _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
+        field_unit = self._frequency_field_unit()
 
         if self._frequency_axis_mode == "absolute":
             if field_unit == "mhz":
@@ -2781,7 +2769,7 @@ class PlotPanel(QWidget):
         if self._is_frequency_plot_panel():
             y_label = self._frequency_y_label(dataset)
             if self._is_unit_area_dataset(dataset) and not self._frequency_axis_is_correlation:
-                field_unit = _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
+                field_unit = self._frequency_field_unit()
                 y_label = _DENSITY_YLABELS.get(field_unit, y_label)
             return self._display_x_label(), y_label
         if dataset is not None and isinstance(dataset.metadata, dict):
@@ -7319,478 +7307,9 @@ class PlotPanel(QWidget):
         self._export_gle_btn.setEnabled(has_data)
         self._gle_format_combo.setEnabled(has_data)
 
-    def get_current_plot_export_data(
-        self, datasets: list[MuonDataset] | None = None
-    ) -> list[dict] | None:
-        """Capture displayed results and resolved display metadata for export."""
-        target_datasets = list(datasets) if datasets is not None else list(self._current_datasets)
-        if not target_datasets:
-            return None
-
-        payloads: list[dict] = []
-        styles = self._trace_styles(target_datasets)
-        for dataset, style in zip(target_datasets, styles, strict=True):
-            analysis = rrf_display_dataset(self, self.get_analysis_dataset(dataset))
-            if analysis is None:
-                continue
-
-            grouping = None
-            run = getattr(dataset, "run", None)
-            if run is not None and isinstance(getattr(run, "grouping", None), dict):
-                grouping = dict(run.grouping)
-            elif isinstance(dataset.metadata.get("grouping"), dict):
-                grouping = dict(dataset.metadata["grouping"])
-
-            run_metadata: dict[str, object] = {}
-            if run is not None and isinstance(getattr(run, "metadata", None), dict):
-                run_metadata.update(run.metadata)
-            if isinstance(dataset.metadata, dict):
-                run_metadata.update(dataset.metadata)
-            if isinstance(analysis.metadata, dict) and analysis.metadata.get("rrf_frame"):
-                run_metadata.update(
-                    {
-                        key: value
-                        for key, value in analysis.metadata.items()
-                        if key.startswith("rrf_")
-                    }
-                )
-
-            histogram_info: dict[str, object] | None = None
-            if run is not None and getattr(run, "histograms", None):
-                histograms = list(run.histograms)
-                if histograms:
-                    h0 = histograms[0]
-                    total_events = float(np.sum([np.sum(h.counts) for h in histograms]))
-                    histogram_info = {
-                        "count": len(histograms),
-                        "n_bins": int(h0.n_bins),
-                        "bin_width_us": float(h0.bin_width),
-                        "t0_bins": [int(h.t0_bin) for h in histograms],
-                        "events_total": total_events,
-                    }
-
-                    grouped_total = good_event_count(histograms, grouping)
-                    if grouped_total is not None and grouped_total > 0:
-                        histogram_info["events_grouped"] = grouped_total
-
-            is_frequency = self._is_frequency_plot_panel() or self._is_frequency_domain_dataset(
-                dataset
-            )
-            fits = []
-            for key, curve in self._shown_fit_curves_for_dataset(dataset):
-                t_fit, y_fit, fit_label = rrf_display_fit_curve(self, curve, analysis)
-                run_number, axis_key, fit_id = key
-                components = self._fit_components_by_key.get(key)
-                if components is None and axis_key is None and fit_id == SINGLE_FIT_ID:
-                    components = self._fit_components_by_run.get(run_number)
-                    if components is None and self._fit_curve_run_number == run_number:
-                        components = self._fit_components
-                fit = {
-                    "id": fit_id,
-                    "t": t_fit,
-                    "y": self._convert_frequency_values_for_display(y_fit, dataset),
-                    "label": fit_label,
-                    "metadata": (metadata := self._fit_metadata_for_key(key)),
-                    "record": displayed_curve_record(key, metadata, self.saved_fit_record),
-                    "components": [
-                        {
-                            "name": name,
-                            "y": self._convert_frequency_values_for_display(
-                                rrf_display_fit_curve(self, (t_fit, values, name), analysis)[1],
-                                dataset,
-                            ),
-                        }
-                        for name, values in components or ()
-                    ],
-                }
-                if is_frequency:
-                    fit["x_display"] = self._convert_frequency_axis_for_display(t_fit, dataset)
-                fits.append(fit)
-
-            payload = {
-                "run_number": dataset.run_number,
-                "computation_revision": analysis.computation_revision,
-                "effective_recipe": analysis.effective_recipe.publishable()
-                if analysis.effective_recipe is not None
-                else None,
-                "label": self._dataset_label_for(dataset),
-                "style": style,
-                "domain": "frequency" if is_frequency else "time",
-                "data": {
-                    "t": analysis.time,
-                    "y": analysis.asymmetry,
-                    "err": analysis.error,
-                },
-                "fits": fits,
-                "grouping": grouping,
-                "run_metadata": run_metadata,
-                "histogram_info": histogram_info,
-            }
-            if analysis.metadata.get("grouped_time_domain"):
-                group = analysis.metadata
-                payload.update(
-                    run_number=group["source_run_number"],
-                    label=group["group_name"],
-                    group_id=group["group_id"],
-                    y_label=group["y_label"],
-                    display_bunch_factor=group["grouped_time_domain_bunch_factor"],
-                )
-            if self._connect_points and self._time_view is not None:
-                payload["connector_low_mask"] = self._low_count_mask_for_dataset(
-                    analysis, source_dataset=dataset
-                )
-
-            # Frequency payloads mirror the on-screen spectrum: display-unit x
-            # data and window, real axis labels, and the Fourier provenance the
-            # sidecar header records. Read x_display, x_unit, and the
-            # correlation flag from the same panel state the on-screen render
-            # uses so the recorded unit can never disagree with the plotted x.
-            if is_frequency:
-                x_label, y_label = self._axis_labels_for_dataset(dataset, None)
-                # Per-dataset x transform: a shift-mode overlay exports each trace
-                # shifted about its OWN reference, mirroring the on-screen render.
-                payload["x_display"] = self._convert_frequency_axis_for_display(
-                    analysis.time, dataset
-                )
-                payload["x_label"] = x_label
-                payload["y_label"] = y_label
-                payload["x_unit"] = self._current_frequency_x_unit
-                payload["axis_mode"] = self._frequency_axis_mode
-                # A unit-area density exports on its displayed footing: y values,
-                # errors, and fit/component curves all carry the same dν/dB
-                # Jacobian the on-screen render applies, and the sidecar names
-                # the column per the displayed unit (density_per_G etc.).
-                if self._is_unit_area_dataset(dataset):
-                    payload["data"] = {
-                        "t": analysis.time,
-                        "y": self._convert_frequency_values_for_display(
-                            analysis.asymmetry, dataset
-                        ),
-                        "err": self._convert_frequency_values_for_display(analysis.error, dataset),
-                    }
-                    effective_unit = (
-                        "mhz"
-                        if self._frequency_axis_is_correlation
-                        else _FREQUENCY_X_UNIT_FIELD.get(self._current_frequency_x_unit, "mhz")
-                    )
-                    payload["density_unit"] = effective_unit
-                payload["is_correlation"] = bool(self._frequency_axis_is_correlation)
-                reference_gauss = reference_field_gauss(run, dataset)
-                if reference_gauss is not None:
-                    payload["reference_field_gauss"] = float(reference_gauss)
-                payload["fourier_metadata"] = {
-                    key: dataset.metadata[key]
-                    for key in sorted(dataset.metadata)
-                    if key.startswith("fourier_")
-                    and isinstance(dataset.metadata[key], (str, int, float, bool))
-                }
-            # Mirror the waterfall stack the current render actually drew: the
-            # offset comes from the per-dataset draw record, never from the
-            # checkbox, so a non-stacked view (single run, grouped subplots,
-            # MaxEnt, vector "ALL") exports plain values even while the
-            # Waterfall box is checked.
-            if self._waterfall_stacked:
-                drawn_offset = self._waterfall_drawn_offsets.get(id(dataset))
-                if drawn_offset is not None:
-                    payload["waterfall_offset"] = float(drawn_offset)
-            payloads.append(payload)
-
-        if not payloads:
-            return None
-
-        # Append annotations (shared across all datasets in this view)
-        annotations = [
-            {"x": ann["x"], "y": ann["y"], "text": ann["text"]} for ann in self._annotations
-        ]
-        for p in payloads:
-            p["annotations"] = annotations
-
-        return payloads
-
-    def _write_data_file(
-        self,
-        dat_path: Path,
-        payload: dict,
-        *,
-        label_text: object | None = None,
-        x_range: tuple[float, float] | None = None,
-        axis_key: str | None = None,
-        bake_waterfall_offset: bool = True,
-    ) -> None:
-        return self._plot_export_context()._write_data_file(
-            dat_path,
-            payload,
-            label_text=label_text,
-            x_range=x_range,
-            axis_key=axis_key,
-            bake_waterfall_offset=bake_waterfall_offset,
-        )
-
-    @staticmethod
-    def _export_figure_size(series_count: int) -> tuple[float, float]:
-        """Return a figure size that grows taller for crowded multi-series exports."""
-        width = 6.0
-        if series_count <= 1:
-            return width, 4.2
-
-        # Increase height with number of overlaid spectra while capping growth.
-        # This keeps multi-series plots closer to square for readability.
-        height = 4.2 + min(3.0, 0.55 * float(series_count - 1))
-        height = max(height, width * 0.85)
-        height = min(height, 7.2)
-        return width, height
-
-    def _collect_export_payloads(self) -> list[dict] | None:
-        """Collect the shared GLE/text payloads, including vector projections."""
-        payloads = self.get_current_plot_export_data()
-        if (
-            payloads is None
-            and self._current_polarization_axis == "ALL"
-            and self._vector_subplot_datasets
-        ):
-            order = self._projection_subplot_order(self._vector_subplot_datasets)
-            first_axis = order[0] if order else None
-            payloads = self.get_current_plot_export_data(
-                self._vector_subplot_datasets.get(first_axis, [])
-            )
-        return payloads
-
-    def _export_axis_groups(self) -> list[tuple[str | None, list[dict]]]:
-        """Return ``(axis_key, payloads)`` groups covering every series in view.
-
-        Projection subplots yield one entry each, because ``_current_datasets``
-        holds only the first. Every other view yields one entry, keyed by its
-        projection if it shows one.
-        """
-        if self._vector_subplot_datasets:
-            order = self._projection_subplot_order(self._vector_subplot_datasets)
-            groups: list[tuple[str | None, list[dict]]] = []
-            for axis_key in order:
-                payloads = self.get_current_plot_export_data(
-                    self._vector_subplot_datasets[axis_key]
-                )
-                if payloads:
-                    groups.append((axis_key, payloads))
-            if groups:
-                return groups
-        payloads = self._collect_export_payloads()
-        axis = self._current_polarization_axis
-        key = axis if axis in self._displayed_projection_labels() else None
-        return [(key, payloads)] if payloads else []
-
-    def _prompt_text_export_options(self) -> tuple[str, bool] | None:
-        """Ask for the data-only export content and x-range option.
-
-        Returns ``(content, limit_to_range)`` where content is one of
-        ``"data"`` / ``"data_fit"`` / ``"fit"``, or ``None`` if cancelled.
-        """
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Export plotted data (text)")
-        dialog.setModal(True)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Content to export:"))
-        content_combo = QComboBox(dialog)
-        content_combo.addItem("Data only", "data")
-        content_combo.addItem("Data + fit", "data_fit")
-        content_combo.addItem("Fit only", "fit")
-        layout.addWidget(content_combo)
-        range_box = QCheckBox("Limit to current x-range", dialog)
-        range_box.setChecked(False)
-        layout.addWidget(range_box)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
-            parent=dialog,
-        )
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return str(content_combo.currentData()), bool(range_box.isChecked())
-
-    def _export_corrections_ready(self) -> bool:
-        if not self._has_mpl:
-            return True
-        datasets = (
-            self._current_datasets
-            + self._grouped_time_subplot_datasets
-            + [dataset for group in self._vector_subplot_datasets.values() for dataset in group]
-        )
-        errors = {
-            dataset.run_number: dataset.metadata["correction_error"]
-            for dataset in datasets
-            if dataset.metadata.get("correction_error") is not None
-        }
-        if not errors:
-            return True
-        QMessageBox.warning(
-            self,
-            "Corrections incomplete",
-            "\n".join(f"Run {run}: {reason}" for run, reason in errors.items()),
-        )
-        return False
-
-    def export_plotted_data_as_text(self) -> None:
-        """Export the visible data and fit curves as plain text."""
-        if not self._export_corrections_ready():
-            return
-        axis_groups = self._export_axis_groups()
-        if not axis_groups:
-            QMessageBox.warning(
-                self,
-                "Export unavailable",
-                "No plotted data is available to export.",
-            )
-            return
-
-        options = self._prompt_text_export_options()
-        if options is None:
-            return
-        content, limit_to_range = options
-        x_range = None
-        if limit_to_range:
-            x0 = float(self._x_min.value())
-            x1 = float(self._x_max.value())
-            if self._is_frequency_plot_panel():
-                x0 = self._convert_frequency_control_value_to_axis_limit(x0)
-                x1 = self._convert_frequency_control_value_to_axis_limit(x1)
-            x_range = (x0, x1)
-
-        if content == "fit" and not any(p["fits"] for _, payloads in axis_groups for p in payloads):
-            QMessageBox.warning(
-                self,
-                "Nothing written",
-                "No files were written because no fit is shown on the plot.",
-            )
-            return
-
-        total_series = sum(len(payloads) for _, payloads in axis_groups)
-        writer = self._plot_export_context()
-
-        if total_series == 1:
-            axis_key, payloads = axis_groups[0]
-            payload = payloads[0]
-            token = safe_file_token(str(payload.get("label", "dataset")))
-            path, _ = QFileDialog.getSaveFileName(
-                self,
-                "Export plotted data (text)",
-                default_export_path(f"{token}.dat"),
-                "Data files (*.dat);;Text files (*.txt);;All files (*)",
-            )
-            if not path:
-                return
-            remember_export_path(path)
-            base = Path(path).with_suffix("")
-            written = writer.write_text_files(base, payload, content, x_range, axis_key=axis_key)
-        else:
-            directory = QFileDialog.getExistingDirectory(
-                self,
-                "Export plotted data (text) — choose a folder",
-                default_export_path(""),
-            )
-            if not directory:
-                return
-            remember_export_path(directory)
-            export_dir = Path(directory)
-            written = []
-            used_tokens: set[str] = set()
-            for axis_key, payloads in axis_groups:
-                suffix = PROJECTION_SUFFIXES.get(axis_key)
-                for i, payload in enumerate(payloads):
-                    label = str(payload.get("label", f"dataset_{i}"))
-                    name = f"{label}_{suffix}" if suffix else label
-                    token = dedup_export_token(safe_file_token(name), used_tokens)
-                    written.extend(
-                        writer.write_text_files(
-                            export_dir / token,
-                            payload,
-                            content,
-                            x_range,
-                            axis_key=axis_key,
-                        )
-                    )
-
-        files_text = "\n".join(str(p) for p in written)
-        show_export_result_dialog(
-            self,
-            "Export Successful",
-            f"Wrote {len(written)} text file(s).",
-            files_text,
-        )
-
-    def export_plots_to_gle(self) -> None:
-        """Export the visible curves as GLE with their plotted errors and bands."""
-        if not self._export_corrections_ready():
-            return
-        payloads = self._collect_export_payloads()
-        if not payloads:
-            QMessageBox.warning(
-                self,
-                "Export unavailable",
-                "No plotted data is available to export.",
-            )
-            return
-
-        run_gle_export(
-            self,
-            dialog_title="Export Plot(s) to GLE",
-            default_name="asymmetry_plot.gleplot",
-            output_format=self._gle_format_combo.currentText().lower(),
-            prepare=lambda: self._gle_snapshot(payloads).build,
-        )
-
-    def _plot_export_context(self):
-        from asymmetry.gui.utils.plot_export_data import PlotExportData
-
-        return PlotExportData(
-            self._current_frequency_x_unit,
-            self._frequency_axis_mode,
-            self._frequency_axis_is_correlation,
-            self._is_frequency_plot_panel(),
-            self._active_reference_mhz(),
-            self._display_x_label(),
-        )
-
-    def _gle_snapshot(self, payloads):
-        from copy import deepcopy
-
-        from asymmetry.gui.utils.plot_gle import PlotGleSnapshot
-
-        axes = []
-        grouped_limits = {}
-        if self._grouped_time_subplot_datasets:
-            for dataset, payload in zip(self._grouped_time_subplot_datasets, payloads, strict=True):
-                key = self._grouped_subplot_axis_key(dataset)
-                axes.append((key, [payload], dataset.run_label))
-                grouped_limits[key] = tuple(self._subplot_axes_by_polarization[key].get_ylim())
-        else:
-            axes.extend((key, group, "") for key, group in self._export_axis_groups())
-        context = self._plot_export_context()
-        return PlotGleSnapshot(
-            context.frequency_unit,
-            context.axis_mode,
-            context.correlation,
-            context.frequency_panel,
-            context.reference_mhz,
-            context.x_label,
-            tuple(deepcopy(axes)),
-            (float(self._x_min.value()), float(self._x_max.value())),
-            grouped_limits
-            or {
-                key: self._limits.held(self._y_axis_id(key))
-                or (float(self._y_min.value()), float(self._y_max.value()))
-                for key, _, _ in axes
-            },
-            (6.4, 2.8 * len(axes)) if len(axes) > 1 else self._export_figure_size(len(payloads)),
-            len(axes) > 1,
-            connect_points=self._connect_points
-            and bool(self._time_view and self._time_view.traces),
-        )
-
-    # Keep old name as alias for backward compatibility with tests.
     def export_current_plot(self) -> None:
         """Export current main-plot view as GLE (with optional compiled output)."""
-        self.export_plots_to_gle()
+        self.exports.export_gle()
 
     # ── rotating reference frame (Options → Advanced) ───────────────────
 

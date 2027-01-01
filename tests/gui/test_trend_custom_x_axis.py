@@ -226,13 +226,13 @@ def test_gle_export_plots_against_angle_column(qapp, tmp_path):
         [("b", "S", [_angle_series_dict(1, "30", 0.2), _angle_series_dict(2, "60", 0.3)])]
     )
     data_path = tmp_path / "trend.dat"
-    panel._write_gle_data_file(data_path)
+    panel.exports.gle_snapshot()._write_gle_data_file(data_path)
     text = data_path.read_text(encoding="utf-8")
     assert "Angle (°)" in text  # the abscissa is now an emitted column
     # x-column is the trailing column (after Run/B/T + 2 per displayed parameter),
     # not Temperature (3).
     n_params = len(panel._display_y_parameters())
-    assert panel._gle_x_column("angle") == 4 + 2 * n_params
+    assert panel.exports.gle_snapshot()._gle_x_column("angle") == 4 + 2 * n_params
 
 
 def test_tsv_export_includes_angle_column(qapp, tmp_path, monkeypatch):
@@ -243,10 +243,10 @@ def test_tsv_export_includes_angle_column(qapp, tmp_path, monkeypatch):
     )
     out = tmp_path / "trend.tsv"
     monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
+        "PySide6.QtWidgets.QFileDialog.getSaveFileName",
         lambda *_a, **_k: (str(out), "TSV files (*.tsv)"),
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
     lines = out.read_text(encoding="utf-8").splitlines()
     assert lines[:2] == [
         "# Computation revision ['S', run 1]: unknown",

@@ -511,13 +511,13 @@ class TestWaterfallExportRecord:
         time_panel.set_overlay_enabled(True)
         time_panel.set_waterfall_enabled(True)
         time_panel.plot_datasets(datasets)
-        payloads = time_panel.get_current_plot_export_data()
+        payloads = time_panel.exports.dataset_payloads()
         assert payloads is not None
         assert all("waterfall_offset" in p for p in payloads)
 
         grouped = [_time_dataset(10, 0.2), _time_dataset(11, 0.2)]
         time_panel.plot_grouped_time_domain_subplots(grouped)
-        payloads = time_panel.get_current_plot_export_data()
+        payloads = time_panel.exports.dataset_payloads()
         assert payloads is not None
         assert all("waterfall_offset" not in p for p in payloads)
 
@@ -530,7 +530,7 @@ class TestWaterfallExportRecord:
         time_panel.plot_datasets(datasets)
 
         time_panel.plot_dataset(_time_dataset(9, 0.2))
-        payloads = time_panel.get_current_plot_export_data()
+        payloads = time_panel.exports.dataset_payloads()
         assert payloads is not None
         assert all("waterfall_offset" not in p for p in payloads)
 
@@ -555,11 +555,11 @@ class TestWaterfallGleExport:
     def _export(self, panel: PlotPanel, tmp_path):
         import gleplot as glp
 
-        payloads = panel.get_current_plot_export_data()
+        payloads = panel.exports.dataset_payloads()
         assert payloads is not None
         gle_path = tmp_path / "figure.gleplot" / "figure.gle"
         gle_path.parent.mkdir(parents=True, exist_ok=True)
-        panel._gle_snapshot(payloads).build(glp, gle_path, gle_path.parent)
+        panel.exports.gle_snapshot(payloads).build(glp, gle_path, gle_path.parent)
         script = gle_path.read_text(encoding="utf-8")
         dats = {p.name: p.read_text(encoding="utf-8") for p in gle_path.parent.glob("*.dat")}
         return script, dats
@@ -596,11 +596,11 @@ class TestWaterfallGleExport:
         time_panel.set_waterfall_offset(5.0)
         time_panel.plot_datasets(datasets)
 
-        payloads = time_panel.get_current_plot_export_data()
+        payloads = time_panel.exports.dataset_payloads()
         assert payloads is not None
         offset_payload = next(p for p in payloads if p.get("waterfall_offset"))
         dat_path = tmp_path / "trace.dat"
-        time_panel._write_data_file(dat_path, offset_payload)
+        time_panel.exports.context()._write_data_file(dat_path, offset_payload)
         ys = [row[1] for row in _numeric_rows(dat_path.read_text(encoding="utf-8"))]
         assert ys and max(ys) > 4.0
 
@@ -643,11 +643,11 @@ def test_frequency_waterfall_text_data_and_fit_match_plot(
     export_dir = tmp_path / "text"
     export_dir.mkdir()
     monkeypatch.setattr(
-        panel, "_prompt_text_export_options", lambda: ("data_fit", not in_view.all())
+        panel.exports, "_prompt_text_options", lambda: ("data_fit", not in_view.all())
     )
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(export_dir))
 
-    panel.export_plotted_data_as_text()
+    panel.exports.export_text()
 
     assert sorted(path.name for path in export_dir.iterdir()) == ["1.dat", "2.dat", "2.fit"]
     fit_path = export_dir / "2.fit"
@@ -686,7 +686,7 @@ def test_frequency_waterfall_gle_offsets_only_in_script(frequency_waterfall, tmp
     glp = pytest.importorskip("gleplot")
     panel, datasets, _, _, in_view, offset = frequency_waterfall
     script_path = tmp_path / "figure.gle"
-    panel._gle_snapshot(panel._collect_export_payloads()).build(glp, script_path, tmp_path)
+    panel.exports.gle_snapshot(panel.exports.view_payloads()).build(glp, script_path, tmp_path)
     script = script_path.read_text()
 
     expected_window = "0 max 5" if in_view.all() else "0.8 max 1.2"

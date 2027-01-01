@@ -70,8 +70,8 @@ def _build(panel: PlotPanel, ds: MuonDataset, tmp_path: Path, name: str = "figur
     export_dir = tmp_path / f"{name}.gleplot"
     export_dir.mkdir()
     gle_path = export_dir / f"{name}.gle"
-    payloads = panel.get_current_plot_export_data([ds])
-    panel._gle_snapshot(payloads).build(glp, gle_path, export_dir)
+    payloads = panel.exports.dataset_payloads([ds])
+    panel.exports.gle_snapshot(payloads).build(glp, gle_path, export_dir)
     return gle_path, export_dir
 
 
@@ -250,11 +250,11 @@ def test_frequency_annotation_lands_at_display_unit_x(qapp, tmp_path):
         export_dir = tmp_path / "annot.gleplot"
         export_dir.mkdir()
         gle_path = export_dir / "annot.gle"
-        payloads = panel.get_current_plot_export_data([ds])
+        payloads = panel.exports.dataset_payloads([ds])
 
         fig = glp.figure()
         ax = fig.add_subplot(1, 1, 1)
-        panel._gle_snapshot(payloads)._plot_export_payloads_on_axis(
+        panel.exports.gle_snapshot(payloads)._plot_export_payloads_on_axis(
             ax,
             payloads,
             axis_key=None,
@@ -279,11 +279,11 @@ def test_frequency_text_export_x_range_filters_on_display_column(qapp, tmp_path)
         panel.plot_dataset(ds)
         panel._frequency_x_unit_combo.setCurrentText("Field (G)")
 
-        payload = panel.get_current_plot_export_data([ds])[0]
+        payload = panel.exports.dataset_payloads([ds])[0]
         x_display = panel._convert_frequency_axis_for_display(ds.time)
         lo, hi = 1000.0, 4000.0  # Gauss window
         dat_path = tmp_path / "clip.dat"
-        panel._write_data_file(dat_path, payload, x_range=(lo, hi))
+        panel.exports.context()._write_data_file(dat_path, payload, x_range=(lo, hi))
 
         rows = _data_rows(dat_path.read_text(encoding="utf-8"))
         expected = [float(x) for x in x_display if lo <= x <= hi]

@@ -54,6 +54,7 @@ from asymmetry.core.fitting.sc.trend_width import (
 )
 from asymmetry.core.fitting.trend_result import ErrorMode, resolve_trend_weights, trend_residuals
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
+from asymmetry.gui.exports.global_fit import GlobalFitExports
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import apply_param_table_style, widest_button_width
@@ -62,7 +63,6 @@ from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
     resolve_width_context_param_info,
 )
-from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.global_export_data import (
     GlobalExportData,
     resolve_model_param_info,
@@ -160,6 +160,7 @@ class GlobalParameterFitWindow(QMainWindow):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.exports = GlobalFitExports(self)
         self.setWindowTitle("Global Parameter Fit")
         self.resize(1200, 800)
         #: The id of the study currently displayed (== batch id), for the Refit
@@ -478,7 +479,7 @@ class GlobalParameterFitWindow(QMainWindow):
         self._right_splitter.setSizes([260, 140, 360])
 
         self._export_btn = QPushButton("Export fits to GLE")
-        self._export_btn.clicked.connect(self._export_fit_subplot_gle)
+        self._export_btn.clicked.connect(self.exports.export_fits)
 
         self._fit_gle_format_combo = QComboBox()
         self._fit_gle_format_combo.addItems(["PDF", "EPS"])
@@ -498,7 +499,7 @@ class GlobalParameterFitWindow(QMainWindow):
         left_layout.addLayout(fit_export_row)
 
         self._export_local_btn = QPushButton("Export plot(s) to GLE")
-        self._export_local_btn.clicked.connect(self._export_local_parameters_gle)
+        self._export_local_btn.clicked.connect(self.exports.export_local_parameters)
 
         self._local_gle_format_combo = QComboBox()
         self._local_gle_format_combo.addItems(["PDF", "EPS"])
@@ -2324,86 +2325,3 @@ class GlobalParameterFitWindow(QMainWindow):
 
     def _on_local_canvas_button_release(self, _event) -> None:
         self._dragging_annotation = None
-
-    def _build_fit_subplot_gle_figure(self, glp, gle_path: Path):
-        return self._gle_snapshot(self._shown_groups())._build_fit_subplot_gle_figure(glp, gle_path)
-
-    def _build_local_parameter_gle_figure(self, glp, gle_path: Path):
-        return self._gle_snapshot()._build_local_parameter_gle_figure(glp, gle_path)
-
-    def _export_plot_gle(
-        self, *, title: str, default_name: str, builder, output_format: str
-    ) -> None:
-        if self._result is None or self._parameter_name is None:
-            QMessageBox.information(self, "No result", "Run a cross-group fit first.")
-            return
-        local = builder == self._build_local_parameter_gle_figure
-        run_gle_export(
-            self,
-            dialog_title=title,
-            default_name=default_name,
-            output_format=output_format,
-            prepare=lambda: (
-                self._gle_snapshot().build_local
-                if local
-                else self._gle_snapshot(self._shown_groups()).build_fits
-            ),
-        )
-
-    def _gle_snapshot(self, groups: list[ParameterGroupData] | None = None):
-        from copy import deepcopy
-
-        from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
-
-        return GlobalGleSnapshot(
-            _groups=deepcopy(self._groups if groups is None else groups),
-            _width_contexts=[group.width_context for group in self._groups],
-            _result=deepcopy(self._result),
-            _model=deepcopy(self._model),
-            _curve_cache=deepcopy(self._curve_cache),
-            _parameter_name=self._parameter_name,
-            _x_key=self._x_key,
-            _x_label_override=self._x_label_override,
-            _group_variable_label_override=self._group_variable_label_override,
-            _local_model_fits=deepcopy(self._local_model_fits),
-            _fit_x_min=self._fit_x_min,
-            _fit_x_max=self._fit_x_max,
-            _fit_windows=self._fit_windows,
-            share_x=self._fit_share_x_check.isChecked(),
-            aspect=self._fit_subplot_aspect_spin.value(),
-            show_components=self._show_components_check.isChecked(),
-            fit_log_x=self._fit_log_x_check.isChecked(),
-            fit_log_y=self._fit_log_y_check.isChecked(),
-            local_log_x=self._local_log_x_check.isChecked(),
-            local_plot_mode=self._local_plot_mode_combo.currentText(),
-            selected_local=tuple(self._selected_local_y_parameters()),
-            _local_param_log_y=frozenset(self._local_param_log_y),
-            _plot_annotations=tuple(
-                {k: deepcopy(v) for k, v in a.items() if k != "artist"}
-                for a in self._plot_annotations
-            ),
-            _local_plot_annotations=tuple(
-                {k: deepcopy(v) for k, v in a.items() if k != "artist"}
-                for a in self._local_plot_annotations
-            ),
-            _suppressed_group_label_tags=frozenset(self._suppressed_group_label_tags),
-        )
-
-    def _export_fit_subplot_gle(self) -> None:
-        if self._groups and not self._shown_groups():
-            QMessageBox.information(self, "No groups shown", "Show at least one group to export.")
-            return
-        self._export_plot_gle(
-            title="Export Fit Subplots to GLE",
-            default_name="global_parameter_fit_subplots.gleplot",
-            builder=self._build_fit_subplot_gle_figure,
-            output_format=self._fit_gle_format_combo.currentText().lower(),
-        )
-
-    def _export_local_parameters_gle(self) -> None:
-        self._export_plot_gle(
-            title="Export Local Parameters Plot to GLE",
-            default_name="global_parameter_fit_local_parameters.gleplot",
-            builder=self._build_local_parameter_gle_figure,
-            output_format=self._local_gle_format_combo.currentText().lower(),
-        )

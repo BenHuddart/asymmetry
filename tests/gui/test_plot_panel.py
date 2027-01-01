@@ -241,6 +241,12 @@ def sample_dataset() -> MuonDataset:
     return MuonDataset(time=t, asymmetry=a, error=e, metadata={"run_number": 12345})
 
 
+def _patch_save_dialog(monkeypatch, out) -> None:
+    monkeypatch.setattr(
+        "PySide6.QtWidgets.QFileDialog.getSaveFileName", lambda *_a, **_k: (str(out), "")
+    )
+
+
 class TestPlotPanel:
     def test_initialization(self, panel: PlotPanel) -> None:
         """Test panel initializes correctly."""
@@ -4086,7 +4092,7 @@ class TestPlotPanel:
             pytest.skip("matplotlib not available")
 
         panel.plot_dataset(sample_dataset)
-        payloads = panel.get_current_plot_export_data()
+        payloads = panel.exports.dataset_payloads()
         assert payloads is not None
         assert len(payloads) == 1
         assert payloads[0]["run_number"] == sample_dataset.run_number
@@ -4126,7 +4132,7 @@ class TestPlotPanel:
         )
         panel._annotations = [{"x": 1.0, "y": 0.12, "text": "peak", "artist": None}]
 
-        payloads = panel.get_current_plot_export_data()
+        payloads = panel.exports.dataset_payloads()
         assert payloads is not None
         assert len(payloads) == 1
         payload = payloads[0]
@@ -4154,16 +4160,16 @@ class TestPlotPanel:
 
         panel.plot_dataset(ds1)
         panel.plot_fit(t_fit, y_fit, label="Fit")
-        assert panel.get_current_plot_export_data() is not None
+        assert panel.exports.dataset_payloads() is not None
 
         panel.plot_dataset(ds2)
-        payload_no_fit = panel.get_current_plot_export_data()
+        payload_no_fit = panel.exports.dataset_payloads()
         assert payload_no_fit is not None
         assert payload_no_fit[0]["run_number"] == ds2.run_number
         assert payload_no_fit[0]["fits"] == []
 
         panel.plot_dataset(ds1)
-        restored = panel.get_current_plot_export_data()
+        restored = panel.exports.dataset_payloads()
         assert restored is not None
         assert restored[0]["run_number"] == ds1.run_number
 
@@ -4206,13 +4212,10 @@ class TestPlotPanel:
 
         panel.plot_dataset(sample_dataset)
         target = tmp_path / "run12345.dat"
-        monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target), "Data files (*.dat)"),
-        )
+        monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data", False))
+        _patch_save_dialog(monkeypatch, target)
 
-        panel.export_plotted_data_as_text()
+        panel.exports.export_text()
 
         assert target.exists()
         # No fit was plotted, so data-only must not emit a .fit sidecar.
@@ -4240,13 +4243,10 @@ class TestPlotPanel:
         panel._x_max.setValue(6.0)
 
         target = tmp_path / "run12345.dat"
-        monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data_fit", True))
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target), "Data files (*.dat)"),
-        )
+        monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data_fit", True))
+        _patch_save_dialog(monkeypatch, target)
 
-        panel.export_plotted_data_as_text()
+        panel.exports.export_text()
 
         assert target.exists()
         assert target.with_suffix(".fit").exists()  # data+fit -> both sidecars
@@ -4288,10 +4288,7 @@ class TestPlotPanel:
         panel._y_max.setValue(0.4)
         panel._on_y_limit_field_edited()
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr("shutil.which", lambda _name: "gle")
 
         def compile_plot(executable, script, devices, *, cwd, **kwargs):
@@ -4362,11 +4359,8 @@ class TestPlotPanel:
         fig = _FakeFigure(axis)
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
-        monkeypatch.setattr(panel, "get_current_plot_export_data", lambda: [payload])
+        _patch_save_dialog(monkeypatch, target_gle)
+        monkeypatch.setattr(panel.exports, "dataset_payloads", lambda: [payload])
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -4416,10 +4410,7 @@ class TestPlotPanel:
         fig = _FakeFigure(axis)
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -4474,10 +4465,7 @@ class TestPlotPanel:
         fig = _FakeFigure(axis, generate_data_files=True)
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -4532,10 +4520,7 @@ class TestPlotPanel:
 
         fake_glp = SimpleNamespace(figure=_make_fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -4631,10 +4616,7 @@ class TestPlotPanel:
         fig = _MultiAxisFigure()
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -4709,17 +4691,14 @@ class TestPlotPanel:
         # _make_stacked_gle_axes, one _FakeAxis per group.
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_plots_to_gle()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         # One stacked subplot per group, each titled with its run label — not a
@@ -4774,13 +4753,13 @@ class TestPlotPanel:
         # only the first projection. The old text export exported just that one.
         panel._current_datasets = list(panel._vector_subplot_datasets["P_x"])
 
-        monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
+        monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data", False))
         monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getExistingDirectory",
+            "PySide6.QtWidgets.QFileDialog.getExistingDirectory",
             lambda *_a, **_k: str(tmp_path),
         )
 
-        panel.export_plotted_data_as_text()
+        panel.exports.export_text()
 
         dat_files = sorted(tmp_path.glob("*.dat"))
         # All three projections must be written, not just the first.
@@ -5139,10 +5118,7 @@ class TestPlotPanel:
 
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: _SubplotFigure(), subplots=_subplots)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -5217,10 +5193,7 @@ class TestPlotPanel:
         fig = _MultiAxisFigure()
         fake_glp = SimpleNamespace(figure=lambda **_kwargs: fig)
 
-        monkeypatch.setattr(
-            "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
-            lambda *_a, **_k: (str(target_gle), "GLE files (*.gle)"),
-        )
+        _patch_save_dialog(monkeypatch, target_gle)
         monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
         monkeypatch.setattr("subprocess.run", lambda *args, **kwargs: None)
         monkeypatch.setattr(
