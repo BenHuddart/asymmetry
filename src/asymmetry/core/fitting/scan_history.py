@@ -151,8 +151,7 @@ class ScanFitRecord:
         if data["covariance"] is not None:
             names, matrix = data["covariance"]
             data["covariance"] = (names, matrix)
-        for key in ("params_at_bound", "shared_parameters"):
-            data[key] = tuple(data.get(key, ()))
+        data["params_at_bound"] = tuple(data["params_at_bound"])
         return ParameterModelFitResult(**data)
 
     def peak_estimates(self) -> list[ScanPeakEstimate]:

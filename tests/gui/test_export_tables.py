@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QMessageBox
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.fitting.axis_transforms import (
     IDENTITY,
+    LOG,
     RECIPROCAL,
     SQUARE,
     AxisTransform,
@@ -373,6 +374,7 @@ def test_a_local_parameter_curve_states_its_model_and_coefficients(qapp, tmp_pat
     [
         ("temperature", IDENTITY, " K"),
         ("temperature", RECIPROCAL, " K⁻¹"),
+        ("temperature", LOG, ""),
         ("field", SQUARE, " G²"),
         ("run", IDENTITY, ""),
         ("angle", IDENTITY, " °"),

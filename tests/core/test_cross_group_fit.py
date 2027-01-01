@@ -880,6 +880,9 @@ def test_a_project_without_the_shared_names_says_so() -> None:
     assert {p.name: p.role for p in record.parameters} == {"m": "role not recorded", "b": "fixed"}
 
 
-def test_independent_groups_have_no_roles() -> None:
+def test_coefficients_are_local_when_none_is_shared() -> None:
     fit_range = _projected_line([])
-    assert [p.role for p in trend_record(fit_range, fit_range.result, "K").parameters] == ["", ""]
+    reopened = ParameterModelFitResult.from_dict(json.loads(json.dumps(fit_range.result.to_dict())))
+    for result in (fit_range.result, reopened):
+        record = trend_record(fit_range, result, "K")
+        assert [p.role for p in record.parameters] == ["local", "local"]

@@ -200,10 +200,8 @@ def trend_record(
     model = fit_range.model
 
     def role_for(name: str) -> str:
-        if not result.shares_joint_parameters:
-            return ""
-        if not result.shared_parameters:
-            return "role not recorded"
+        if result.shared_parameters is None:
+            return "role not recorded" if result.shares_joint_parameters else ""
         return "global" if name in result.shared_parameters else "local"
 
     return CurveRecord(
