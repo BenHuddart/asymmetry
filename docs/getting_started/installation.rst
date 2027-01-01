@@ -169,9 +169,9 @@ missing-reader diagnostic. If you only need HDF5 and ROOT,
 GLE
 ~~~
 
-GLE is optional. **Export figure…** writes PDF, SVG and PNG figures with matplotlib, which
+GLE is optional. **Export figure…** writes PDF, SVG, PNG and EPS figures with matplotlib, which
 the ``gui`` extra and the desktop installers include. GLE is needed only for the **Export to
-GLE…** and **Export GLE** menu entries, which also write EPS. The ``gle`` extra installs the
+GLE…** and **Export GLE** menu entries. The ``gle`` extra installs the
 Python script generator that they use:
 
 .. code-block:: bash

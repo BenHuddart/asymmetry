@@ -138,6 +138,14 @@ def legend(ax, right):
 ''',
 }
 
+_EPS = """\
+# EPS has no transparency: draw each translucent fill as its colour over white.
+plt.rcParams["ps.fonttype"] = 42  # embed TrueType fonts
+for fill in fig.findobj(lambda artist: hasattr(artist, "get_facecolor")):
+    color, alpha = np.split(np.reshape(fill.get_facecolor(), (-1, 4)), [3], axis=1)
+    if np.any((alpha > 0) & (alpha < 1)):
+        fill.set(alpha=None, color=1 - alpha * (1 - color))
+"""
 
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
 
@@ -340,5 +348,7 @@ def script_text(figure: Figure, suffix: str) -> str:
     sections.append(_STYLE)
     sections += [f"\n{text}" for text in (_LOAD, *helpers)]
     sections.append("\n" + "\n".join(drawing) + "\n")
+    if suffix == ".eps":
+        sections.append(_EPS)
     sections.append(f"fig.savefig(Path(__file__).with_suffix({suffix!r}))\n")
     return "\n".join(sections)
