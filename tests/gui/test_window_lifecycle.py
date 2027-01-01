@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QObject, Qt, QTimer, Slot
-from PySide6.QtWidgets import QDockWidget, QMainWindow
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDockWidget, QMainWindow, QWidget
 
 from asymmetry.gui.mainwindow import MainWindow
 from tests._qt_helpers import dispose_qt_widgets, flush_deferred_deletes
@@ -68,6 +70,16 @@ def test_lifecycle_probe(qapp, mode: str) -> None:
         qapp.processEvents()
         assert window.close()
         dispose_qt_widgets(qapp)
+
+
+@pytest.mark.parametrize("modifier", ["ControlModifier", "ShiftModifier"])
+def test_keys_and_buttons_are_released_between_tests(qapp, modifier) -> None:
+    window = QWidget()
+    window.show()
+    QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier[modifier])
+    dispose_qt_widgets(qapp)
+    assert QGuiApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
+    assert QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton
 
 
 @pytest.mark.slow

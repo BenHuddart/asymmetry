@@ -261,7 +261,8 @@ organisation/application names. App-data users call
 `gui.utils.app_data.app_data_dir()`, which tests patch once for all consumers.
 Core-only harness runs do not import Qt through autouse fixtures. GUI teardown
 asserts that no top-level widget survives after closing and deferred deletion;
-close errors fail the test that caused them.
+close errors fail the test that caused them. It also releases the modifier keys and
+mouse buttons of simulated input, which Qt otherwise reports as held in the next test.
 
 Qt ignores `QMessageBox.setWindowTitle` on macOS. The `qapp` fixture calls
 `tests._qt_helpers.keep_message_box_titles()` so that tests can identify a message
