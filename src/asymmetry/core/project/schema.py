@@ -135,14 +135,8 @@ def migrate_to_current(data: dict) -> dict:
         (31, reference_restore.migrate_reference_declarations),
         (32, reference_restore.migrate_reference_timing_declarations),
         (33, reference_restore.migrate_reference_scale_declarations),
-    ):
-        if version == prior:
-            version += 1
-            migrated = convert(migrated) | {"schema_version": version}
-    if version in (34, 35):
-        migrated = dict(migrated, schema_version=36)
-        version = 36
-    for prior, convert in (
+        (34, dict),
+        (35, dict),
         (36, scan_migration.migrate_scan_identity),
         (37, scan_migration.migrate_scan_observations),
     ):

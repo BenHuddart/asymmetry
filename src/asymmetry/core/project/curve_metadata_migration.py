@@ -63,6 +63,8 @@ def _attribution(data: dict, key: str, label: str, meta: dict, domain: str) -> d
         ]
         if len(owners) == 1:
             return kept | {"saved_in": owners[0]}
+        if owners and not values:
+            return kept
     elif any(
         str(series.get("batch_id")) == fit_id and run in (series.get("results_by_run") or {})
         for series in data.get("batches") or ()

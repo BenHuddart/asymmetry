@@ -5,6 +5,7 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID
 
@@ -26,7 +27,13 @@ def fit_plot(qapp):
     for fit_id, model in _MODELS.items():
         panel.set_global_fits(
             {
-                run: (_TIME, np.full_like(_TIME, value), "Shared label", [], None, model)
+                run: (
+                    _TIME,
+                    np.full_like(_TIME, value),
+                    "Shared label",
+                    [],
+                    CurveRecord(model=model),
+                )
                 for (run, stored_id), value in _VALUES.items()
                 if stored_id == fit_id
             },
@@ -139,7 +146,17 @@ def test_vector_export_uses_the_mixed_run_fit_slot(fit_plot):
         {"run_number": run, "grouping": {"vector_axis": "P_y"}},
     )
     panel.set_global_fits(
-        {run: (_TIME, np.full_like(_TIME, 3), "Projection only", [], None, "Projected", "P_y")},
+        {
+            run: (
+                _TIME,
+                np.full_like(_TIME, 3),
+                "Projection only",
+                [],
+                CurveRecord(model="Projected"),
+                None,
+                "P_y",
+            )
+        },
         fit_id=_SERIES,
     )
     panel._current_polarization_axis = "ALL"
@@ -155,7 +172,7 @@ def test_vector_export_uses_the_mixed_run_fit_slot(fit_plot):
         groups["P_y"], lines, ("Model B", "Projected"), (2, 3), strict=True
     ):
         (fit,) = payload["fits"]
-        assert fit["metadata"]["fit_function"] == model
+        assert fit["record"].model == model
         np.testing.assert_array_equal(fit["y"], line.get_ydata())
         np.testing.assert_array_equal(fit["y"], np.full_like(_TIME, value))
 

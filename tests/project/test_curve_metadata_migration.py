@@ -62,6 +62,14 @@ def test_a_curve_is_attributed_to_the_saved_fit_with_its_values():
     assert migrated == {"7||single": {"saved_in": "freq_maxent"}}
 
 
+def test_a_curve_without_values_names_a_saved_fit_only_when_there_is_one():
+    both = {"freq_fft": _fits(_slot(VALUES)), "freq_maxent": _fits(_slot(VALUES))}
+    panel = {"fit_metadata_by_key": {"7||single": {"fit_function": "A"}}}
+    assert _migrated(panel, representations=both) == {"7||single": {}}
+    del both["freq_maxent"]
+    assert _migrated(panel, representations=both) == {"7||single": {"saved_in": "freq_fft"}}
+
+
 @pytest.mark.parametrize("saved", [None, {"A": 1.0, "Lambda": 2.0}])
 def test_a_fit_held_only_by_the_plot_keeps_its_values(saved):
     representations = {"freq_fft": _fits(_slot(saved))} if saved else {}
