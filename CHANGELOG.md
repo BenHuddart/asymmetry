@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Name the fitted coordinate, such as 1/T (K⁻¹), for a cross-group fit made on transformed trend axes, in the
   **Global Parameter Fit** window, its dialog and its exports. They named the untransformed axis, and a group field or
   temperature could be transformed too. A refit now keeps the transforms of the original fit.
+- Keep the **Fold** of a cross-group fit against Angle. Refitting or editing it used the fold the trend showed at the
+  time, and editing from stored data could save the wrong fold in its label.
 - Draw the fit to a spectrum in the right place when the frequency axis shows field, a shift or ppm. It stayed at its
   position in MHz on screen; exports were correct.
 - Name the **Common** reference in the `Reference field:` header of exported spectra when the axis is shifted by it. The

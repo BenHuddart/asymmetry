@@ -116,6 +116,7 @@ from asymmetry.core.fitting.sc.trend_width import (
 from asymmetry.core.fitting.trend_result import refit_weighting
 from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.representation import compact_run_range
+from asymmetry.core.utils.angles import fold_note, wrap_angle_deg
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.gui.exports.trend import TrendExports
 from asymmetry.gui.fit_settings import fit_quality_confidence
@@ -3212,6 +3213,7 @@ class FitParametersPanel(QWidget):
             return
         active_is_custom = _x_custom_id(self._effective_x_key()) is not None
         self._custom_x_fields = normalized
+        self._bump_data_revision()
         self._rebuild_x_axis_combo()
         if active_is_custom:
             self._refresh_plot()
@@ -3278,27 +3280,21 @@ class FitParametersPanel(QWidget):
             return
         active_is_angle = self._effective_x_key() == self._angle_x_key()
         self._angle_x_field = normalized
+        self._bump_data_revision()
         self._rebuild_x_axis_combo()
         self._update_angle_fold_visibility()
         if active_is_angle:
             self._refresh_plot()
 
     def _angle_x_key(self) -> str | None:
-        return ParameterExportData._angle_x_key(
-            self,
-        )
-
-    def _angle_fold_suffix(self) -> str:
-        """Axis-label suffix noting the active angle fold (empty when off)."""
-        if self._angle_wrap_period is None:
-            return ""
-        return f" (folded {self._angle_wrap_period:g}°)"
+        return ParameterExportData._angle_x_key(self)
 
     def _custom_x_labels(self) -> dict[str, str]:
         """Label free-text axes and include the displayed Angle fold."""
         labels = {key: label for label, key in self._custom_x_fields}
         if self._angle_x_field is not None:
-            labels[self._angle_x_field[1]] = self._angle_x_field[0] + self._angle_fold_suffix()
+            label, key = self._angle_x_field
+            labels[key] = label + fold_note(self._angle_wrap_period)
         return labels
 
     def _export_abscissa_key(self) -> str | None:
@@ -3988,11 +3984,15 @@ class FitParametersPanel(QWidget):
         group_variable_overrides: dict[str, float] | None = None,
         group_order: list[str] | None = None,
         axis_transforms: tuple[AxisTransform, AxisTransform],
+        x_fold_deg: float | None,
     ) -> list[ParameterGroupData] | None:
         """Assemble captured, included rows for live cross-group fitting and study staleness.
 
-        Missing sources/parameters return None; groups with fewer than two points are dropped.
+        Missing sources, parameters or x columns return None; groups under two points are dropped.
         Authored group-variable overrides and ordering take precedence over inference."""
+        fixed_axis = x_key in ("field", "temperature", "run") or _x_param_name(x_key) is not None
+        if not fixed_axis and x_key not in self._custom_x_labels():
+            return None
         groups: list[_GroupFitData] = []
         for gid in group_ids:
             group = self._group_fit_results.get(str(gid))
@@ -4006,6 +4006,7 @@ class FitParametersPanel(QWidget):
             group_variable_overrides=group_variable_overrides,
             group_order=group_order,
             axis_transforms=axis_transforms,
+            x_fold_deg=x_fold_deg,
         )
 
     def _assemble_cross_group_from_data(
@@ -4017,33 +4018,35 @@ class FitParametersPanel(QWidget):
         group_variable_overrides: dict[str, float] | None = None,
         group_order: list[str] | None = None,
         axis_transforms: tuple[AxisTransform, AxisTransform],
+        x_fold_deg: float | None,
     ) -> list[ParameterGroupData] | None:
         """Capture each group's included rows, coordinates, errors, and width context.
 
-        Apply *axis_transforms* to x and y, never to the group variable, which may be overridden.
+        Fold an Angle x by *x_fold_deg*, then apply *axis_transforms* to x and y, never to the group
+        variable, which may be overridden.
         Missing parameters return None; fewer than two valid points omit the group."""
         x_transform, y_transform = axis_transforms
         if group_order:
             order = {gid: i for i, gid in enumerate(group_order)}
-            groups = sorted(
-                groups,
-                key=lambda g: order.get(g.group_id, len(order) + 1),
-            )
+            groups = sorted(groups, key=lambda g: order.get(g.group_id, len(order) + 1))
+
+        def _x(row: _FitRow) -> float:
+            value = self._x_value(row, x_key, fold=False)
+            return value if x_fold_deg is None else wrap_angle_deg(value, x_fold_deg)
+
         overrides = group_variable_overrides or {}
         group_payload: list[ParameterGroupData] = []
         for group in groups:
             rows = sorted(
-                trend_rows((r for r in group.rows if r.include_in_trend), param_name),
-                key=lambda r: self._x_value(r, x_key),
+                trend_rows((r for r in group.rows if r.include_in_trend), param_name), key=_x
             )
             if len(rows) < 2:
                 continue
             if any(param_name not in row.values for row in rows):
                 return None
-            # Transform into the fit coordinate so a cross-group Linear fit over a
-            # Redfield/Arrhenius transform is the linearised joint fit.
+            # A Linear fit in a Redfield/Arrhenius coordinate is the linearised joint fit.
             x_vals, xerr = self._apply_x_transform(
-                np.array([self._x_value(r, x_key) for r in rows], dtype=float),
+                np.array([_x(row) for row in rows], dtype=float),
                 self._x_error_array(rows, x_key),
                 x_transform,
             )
@@ -4064,8 +4067,7 @@ class FitParametersPanel(QWidget):
                     y=y_vals,
                     yerr=y_err,
                     group_variable_value=gv_value,
-                    # Per-point x-uncertainty for the effective-variance option —
-                    # only present (non-None) when the abscissa is a fitted param.
+                    # Present only when the abscissa is a fitted parameter.
                     xerr=xerr,
                 )
             )
@@ -4147,6 +4149,7 @@ class FitParametersPanel(QWidget):
 
         x_key = x_key_override if x_key_override is not None else self._effective_x_key()
         axis_transforms = self._transform_signature(param_name)
+        x_label, x_fold_deg = self.trend_axis(x_key)
         # Setup-dialog choices replace the inferred group order and group variable.
         group_payload = self._assemble_cross_group_from_data(
             param_name,
@@ -4155,13 +4158,11 @@ class FitParametersPanel(QWidget):
             group_variable_overrides=group_variable_values,
             group_order=group_order,
             axis_transforms=axis_transforms,
+            x_fold_deg=x_fold_deg,
         )
         if group_payload is None:
-            QMessageBox.information(
-                self,
-                "Cross-group fit",
-                f"Selected groups do not all contain fitted values for '{param_name}'.",
-            )
+            message = f"Selected groups do not all contain fitted values for '{param_name}'."
+            QMessageBox.information(self, "Cross-group fit", message)
             return None
 
         if len(group_payload) < 2:
@@ -4178,9 +4179,7 @@ class FitParametersPanel(QWidget):
         existing_config = self._cross_group_fit_configs.get(config_key)
         if existing_config is None:
             existing_config = self._build_inherited_cross_group_config(
-                param_name,
-                x_key,
-                selected_groups,
+                param_name, x_key, selected_groups
             )
 
         dialog = CrossGroupFitDialog(
@@ -4189,8 +4188,9 @@ class FitParametersPanel(QWidget):
             groups=group_payload,
             existing_config=existing_config,
             parent=self,
-            x_label=self._x_axis_display_label(x_key),
+            x_label=x_label,
             axis_transforms=axis_transforms,
+            x_fold_deg=x_fold_deg,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
@@ -5649,15 +5649,16 @@ class FitParametersPanel(QWidget):
         return transform.describe_with_unit(symbol, unit)
 
     def _model_fit_x_labels(self, x_key: str) -> tuple[str, str, str]:
-        base = self._x_axis_display_label(x_key)
-        symbol, unit = ParameterExportData._trend_x_axis_terms(self, x_key, base)
-        note = self._angle_fold_suffix() if x_key == self._angle_x_key() else ""
-        label = (
-            base.removesuffix(note)
-            if self._x_transform.is_identity
-            else self._x_transform.describe(symbol)
-        )
-        return label, "run" if x_key == "run" else unit, note
+        label, fold = self.trend_axis(x_key)
+        symbol, unit = ParameterExportData._trend_x_axis_terms(self, x_key, label)
+        if not self._x_transform.is_identity:
+            label = self._x_transform.describe(symbol)
+        return label, "run" if x_key == "run" else unit, fold_note(fold)
+
+    def trend_axis(self, x_key: str) -> tuple[str, float | None]:
+        """Return an abscissa's label without its fold note, and the fold it is shown under."""
+        fold = self._angle_wrap_period if x_key == self._angle_x_key() else None
+        return self._x_axis_display_label(x_key).removesuffix(fold_note(fold)), fold
 
     def _x_axis_display_label(self, x_key: str) -> str:
         """Plain-text quantity and unit for a trend abscissa."""
@@ -5673,11 +5674,8 @@ class FitParametersPanel(QWidget):
         name = _x_param_name(x_key)
         if name is not None:
             return _format_plot_label(name, self._rows)
-        if self._angle_x_field is not None and x_key == self._angle_x_field[1]:
-            return self._angle_x_field[0] + self._angle_fold_suffix()
-        custom_id = _x_custom_id(x_key)
-        if custom_id is not None:
-            return self._custom_x_labels().get(custom_id, custom_id)
+        if x_key == self._angle_x_key() or _x_custom_id(x_key) is not None:
+            return self._custom_x_labels().get(x_key, x_key)
         return {"field": "$B$ (G)", "temperature": "$T$ (K)", "run": "Run Number"}.get(
             x_key, "Run Number"
         )

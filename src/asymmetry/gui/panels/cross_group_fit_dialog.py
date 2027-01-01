@@ -43,6 +43,7 @@ from asymmetry.core.fitting.parameter_models import (
     parse_fit_windows,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.utils.angles import fold_note
 from asymmetry.gui.panels.model_fit_dialog import (
     ModelFitDialog,
     _show_info,
@@ -55,7 +56,7 @@ from asymmetry.gui.utils.formatting import (
     fitted_observable_label,
     format_fit_statistic,
     resolve_width_context_param_info,
-    split_trend_x_label,
+    split_axis_label,
 )
 from asymmetry.gui.widgets.trend_preview import PreviewSeries
 
@@ -71,6 +72,10 @@ class CrossGroupDialogOutput:
     config: dict[str, object]
     #: The transforms the groups were taken through; ``None`` if they were not recorded.
     axis_transforms: tuple[AxisTransform, AxisTransform] | None = (AxisTransform(), AxisTransform())
+    #: The untransformed abscissa label, without any fold note.
+    x_label: str = ""
+    #: The period an Angle abscissa was folded into.
+    x_fold_deg: float | None = None
 
 
 class CrossGroupFitDialog(ModelFitDialog):
@@ -93,19 +98,21 @@ class CrossGroupFitDialog(ModelFitDialog):
             AxisTransform(),
             AxisTransform(),
         ),
+        x_fold_deg: float | None = None,
     ) -> None:
         self._axis_transforms = axis_transforms
+        self._x_fold_deg = x_fold_deg
+        self._base_x_label = x_label or ""
         transforms = axis_transforms or (AxisTransform(), AxisTransform())
         observable_info = resolve_width_context_param_info(
             parameter_name, [group.width_context for group in groups]
         )
         x_transform = transforms[0]
-        x_name, x_unit, x_note = x_key, None, ""
+        x_name, x_unit, x_note = x_key, None, fold_note(x_fold_deg)
         if x_label is not None:
-            x_name, _fitted_unit = fitted_axis_label(x_label, x_transform)
-            symbol, x_unit, x_note = split_trend_x_label(x_label)
+            x_name, _fitted_unit = fitted_axis_label(x_label + x_note, x_transform)
+            symbol, x_unit = split_axis_label(x_label)
             x_unit = "run" if x_key == "run" else x_unit
-            x_label = x_label.removesuffix(x_note)
             if not x_transform.is_identity:
                 x_label = x_transform.describe(symbol)
         y_name = fitted_observable_label(observable_info, transforms, parameter_name)
@@ -968,4 +975,6 @@ class CrossGroupFitDialog(ModelFitDialog):
             fit_x_max=float(upper) if upper is not None else float("nan"),
             config=config,
             axis_transforms=self._axis_transforms,
+            x_label=self._base_x_label,
+            x_fold_deg=self._x_fold_deg,
         )

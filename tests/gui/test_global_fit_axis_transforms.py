@@ -10,7 +10,12 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QApplication, QDialog, QLabel  # type: ignore  # noqa: E402
+from PySide6.QtWidgets import (  # type: ignore  # noqa: E402
+    QApplication,
+    QDialog,
+    QLabel,
+    QMessageBox,
+)
 
 from asymmetry.core import computation  # noqa: E402
 from asymmetry.core.fitting.axis_transforms import (  # noqa: E402
@@ -44,7 +49,7 @@ def _rows(first_run: int, field: float) -> list[dict]:
             "temperature": 10.0 * n,
             "values": {"Lambda": 0.1 * n + first_run * 0.01},
             "errors": {"Lambda": 0.01},
-            "custom_values": {"angle": str(90 * n)},
+            "custom_values": {"angle": str(90 * n), "custom:tilt": str(90 * n)},
             "computation_revision": computation.COMPUTATION_REVISION,
         }
         for n in range(1, 6)
@@ -53,13 +58,12 @@ def _rows(first_run: int, field: float) -> list[dict]:
 
 @pytest.fixture
 def mainwindow(qapp: QApplication) -> MainWindow:
-    window = MainWindow()
-    window._fit_parameters_panel.set_angle_x_field(("Angle (°)", "angle"))
-    return window
+    return MainWindow()
 
 
 def _load_trend(window: MainWindow) -> None:
     """Load the two fitted series, which recording a fit's outputs replaces in the panel."""
+    window._fit_parameters_panel.set_angle_x_field(("Angle (°)", "angle"))
     window._fit_parameters_panel.load_representation_series(
         [("a", "100 G", _rows(0, 100.0)), ("b", "200 G", _rows(10, 200.0))]
     )
@@ -268,3 +272,129 @@ def test_editing_stored_data_claims_no_units_for_unrecorded_transforms(
     )
     assert (dialog._x_unit, dialog._y_unit) == (None, None)
     assert any("not recorded" in label.text() for label in dialog.findChildren(QLabel))
+
+
+def _set_fold(window: MainWindow, period: float | None) -> None:
+    combo = window._fit_parameters_panel._angle_fold_combo
+    combo.setCurrentIndex(combo.findData(period))
+
+
+def _folded_study(window: MainWindow, monkeypatch, x: str = IDENTITY):
+    """Fit against Angle folded at 360°, then leave the trend folded at 180°."""
+    _set_fold(window, 360.0)
+    study, _dialog = _fit(window, monkeypatch, x_key="angle", x=x)
+    _load_trend(window)
+    _set_fold(window, 180.0)
+    return study
+
+
+def test_refit_keeps_the_fold_after_the_trend_fold_changes(mainwindow, monkeypatch) -> None:
+    study = _folded_study(mainwindow, monkeypatch)
+    fitted = study.groups[0].x.copy()
+    assert fitted.max() > 180.0
+
+    assert mainwindow._study_staleness(study) == (False, "")
+    before = study.updated
+    mainwindow._on_global_fit_refit_requested(study.study_id)
+    wait_for(lambda: study.updated != before, QApplication.instance(), timeout_s=10.0)
+    _idle(mainwindow)
+    np.testing.assert_array_equal(study.groups[0].x, fitted)
+    assert mainwindow._global_parameter_fit_window._x_label() == "Angle (°) (folded 360°)"
+    assert study.name == "Lambda vs Angle (°) (folded 360°)"
+
+
+@pytest.mark.parametrize("sources_loaded", [True, False])
+def test_editing_keeps_the_fold_and_names_it(mainwindow, monkeypatch, sources_loaded) -> None:
+    study = _folded_study(mainwindow, monkeypatch)
+    fitted = study.groups[0].x.copy()
+    if not sources_loaded:
+        monkeypatch.setattr(QMessageBox, "warning", lambda *_args: None)
+        mainwindow._fit_parameters_panel.load_representation_series([("c", "300 G", _rows(20, 1))])
+
+    shown = []
+    accept = CrossGroupFitDialog.exec
+
+    def _exec(dialog):
+        shown.append(dialog._x_display)
+        return accept(dialog)
+
+    monkeypatch.setattr(CrossGroupFitDialog, "exec", _exec)
+    mainwindow._on_global_fit_edit_requested(study.study_id)
+    _idle(mainwindow)
+    assert shown == ["Angle (°) (folded 360°)"]
+    np.testing.assert_array_equal(study.groups[0].x, fitted)
+    assert mainwindow._global_parameter_fit_window._x_label() == "Angle (°) (folded 360°)"
+
+
+@pytest.mark.parametrize("earlier_release", [True, False])
+def test_reopened_project_keeps_the_fold(mainwindow, monkeypatch, earlier_release) -> None:
+    fitted = _folded_study(mainwindow, monkeypatch).groups[0].x.copy()
+    state = json.loads(json.dumps(mainwindow.collect_project_state()))
+    saved = state["global_fit_studies"][0]
+    assert (saved["x_label"], saved["x_fold_deg"]) == ("Angle (°)", 360.0)
+    if earlier_release:
+        del saved["x_fold_deg"]
+        saved["x_label"] = "Angle (°) (folded 360°)"
+        state["schema_version"] = 52
+
+    reopened = MainWindow()
+    reopened.restore_project_state(state, "")
+    (study,) = reopened._global_fit_studies.values()
+    _load_trend(reopened)
+    _set_fold(reopened, None)
+    groups, _transforms = reopened._reassemble_study_groups(study)
+    np.testing.assert_array_equal(groups[0].x, fitted)
+    reopened._display_global_fit_study(study.study_id)
+    _idle(reopened)
+    assert reopened._global_parameter_fit_window._x_label() == "Angle (°) (folded 360°)"
+
+
+def test_an_unfolded_fit_stays_unfolded(mainwindow, monkeypatch) -> None:
+    study, _dialog = _fit(mainwindow, monkeypatch, x_key="angle", x=IDENTITY)
+    fitted = study.groups[0].x.copy()
+    _load_trend(mainwindow)
+    _set_fold(mainwindow, 180.0)
+    groups, _transforms = mainwindow._reassemble_study_groups(study)
+    np.testing.assert_array_equal(groups[0].x, fitted)
+    assert study.x_fold_deg is None
+
+
+def test_a_removed_angle_column_leaves_only_the_stored_data(mainwindow, monkeypatch) -> None:
+    study = _folded_study(mainwindow, monkeypatch)
+    fitted, updated = study.groups[0].x.copy(), study.updated
+    mainwindow._fit_parameters_panel.set_angle_x_field(None)
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[1]))
+
+    mainwindow._on_global_fit_refit_requested(study.study_id)
+    _idle(mainwindow)
+    assert (warnings, study.updated) == (["Refit not possible"], updated)
+
+    mainwindow._on_global_fit_edit_requested(study.study_id)
+    _idle(mainwindow)
+    assert warnings[1:] == ["Editing from stored data"]
+    np.testing.assert_array_equal(study.groups[0].x, fitted)
+    assert mainwindow._global_parameter_fit_window._x_label() == "Angle (°) (folded 360°)"
+
+
+def test_a_custom_column_name_is_not_read_as_a_fold(mainwindow, monkeypatch) -> None:
+    panel = mainwindow._fit_parameters_panel
+    panel.set_custom_x_fields([("Tilt (folded 180°)", "custom:tilt")])
+    study, _dialog = _fit(mainwindow, monkeypatch, x_key="custom:tilt", x=IDENTITY)
+    assert (study.axis_label, study.x_fold_deg) == ("Tilt (folded 180°)", None)
+
+
+@pytest.mark.parametrize("x_key", ["angle", "custom:tilt"])
+def test_staleness_follows_the_x_column(mainwindow, monkeypatch, x_key) -> None:
+    panel = mainwindow._fit_parameters_panel
+    panel.set_custom_x_fields([("Tilt (°)", "custom:tilt")])
+    study, _dialog = _fit(mainwindow, monkeypatch, x_key=x_key, x=IDENTITY)
+    _load_trend(mainwindow)
+
+    def _offer(angle, custom):
+        panel.set_angle_x_field(angle)
+        panel.set_custom_x_fields(custom)
+        return mainwindow._study_staleness(study)[0]
+
+    columns = (("Angle (°)", "angle"), [("Tilt (°)", "custom:tilt")])
+    assert [_offer(*columns), _offer(None, []), _offer(*columns)] == [False, True, False]
