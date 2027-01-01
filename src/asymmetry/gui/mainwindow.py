@@ -257,6 +257,7 @@ from asymmetry.core.transform.rotating_frame import (
     estimate_frame,
     run_period_weights,
 )
+from asymmetry.core.utils.angles import split_fold_note
 from asymmetry.core.utils.coerce import optional_float
 from asymmetry.core.utils.constants import (
     GAUSS_TO_TESLA,
@@ -11755,6 +11756,7 @@ class MainWindow(QMainWindow):
             fit_x_min=float(fit_x_min) if fit_x_min is not None else float("nan"),
             fit_x_max=float(fit_x_max) if fit_x_max is not None else float("nan"),
             axis_transforms=output.axis_transforms,
+            x_fold_deg=output.x_fold_deg,
         )
 
         # Item 3: record the per-group local + global outputs as a trendable
@@ -11923,15 +11925,12 @@ class MainWindow(QMainWindow):
         return f"{base_name} ({n})"
 
     @staticmethod
-    def _default_study_name(
-        parameter_name: str,
-        x_label: str,
-        axis_transforms: tuple[AxisTransform, AxisTransform] | None,
-    ) -> str:
-        """Name a study by its parameter and fitted abscissa."""
-        if axis_transforms is not None:
-            x_label, _unit = fitted_axis_label(x_label, axis_transforms[0])
-        return f"{parameter_name} vs {x_label}"
+    def _default_study_name(study: GlobalFitStudy) -> str:
+        """Name *study* by its parameter and fitted abscissa."""
+        label = study.axis_label
+        if study.axis_transforms is not None:
+            label, _unit = fitted_axis_label(label, study.axis_transforms[0])
+        return f"{study.parameter_name} vs {label}"
 
     def _upsert_global_fit_study(
         self,
@@ -11946,6 +11945,7 @@ class MainWindow(QMainWindow):
         fit_x_min: float,
         fit_x_max: float,
         axis_transforms: tuple[AxisTransform, AxisTransform] | None,
+        x_fold_deg: float | None,
     ) -> GlobalFitStudy:
         """Create a study, or update the existing one with *study_id* in place.
 
@@ -11954,11 +11954,9 @@ class MainWindow(QMainWindow):
         fitted axis. A re-run keeps the study's position in the registry.
         """
         now = datetime.now().isoformat()
-        x_label = self._fit_parameters_panel._x_axis_display_label(x_key)
-        # Phase 4: an explicit setup-dialog choice, carried in the config under
-        # "group_variable", replaces the T↔B inference for the group-variable key
-        # and axis label. A config without it (legacy quick path / pre-Phase-4
-        # study) falls back to the inference.
+        # The trend may now show another fold than the one that was fitted.
+        x_label, _shown = split_fold_note(self._fit_parameters_panel._x_axis_display_label(x_key))
+        # The setup dialog's choice, when the config carries one, replaces the T↔B inference.
         gv_key, gv_label = self._group_variable_for_x_key(x_key)
         gv_block = config.get("group_variable") if isinstance(config, dict) else None
         if isinstance(gv_block, dict):
@@ -11986,22 +11984,19 @@ class MainWindow(QMainWindow):
             "fit_x_max": fit_x_max,
             "input_digest": compute_group_input_digest(group_snapshot),
             "axis_transforms": axis_transforms,
+            "x_fold_deg": x_fold_deg,
         }
-        default_name = self._default_study_name(parameter_name, x_label, axis_transforms)
+        study = GlobalFitStudy(study_id=study_id, name="", created=now, **fields)
+        default_name = self._default_study_name(study)
         existing = self._global_fit_studies.get(study_id)
         if existing is not None:
-            old_default = self._default_study_name(
-                existing.parameter_name, existing.x_label, existing.axis_transforms
-            )
-            if existing.name == old_default != default_name:
+            if existing.name == self._default_study_name(existing) != default_name:
                 existing.name = self._unique_study_name(default_name)
             for name, value in fields.items():
                 setattr(existing, name, value)
             return existing
 
-        study = GlobalFitStudy(
-            study_id=study_id, name=self._unique_study_name(default_name), created=now, **fields
-        )
+        study.name = self._unique_study_name(default_name)
         self._global_fit_studies[study_id] = study
         return study
 
@@ -12095,15 +12090,12 @@ class MainWindow(QMainWindow):
             group_variable_overrides=overrides,
             group_order=order,
             axis_transforms=transforms,
+            x_fold_deg=study.x_fold_deg,
         )
         return groups, transforms
 
     def _compute_study_staleness(self, study: GlobalFitStudy) -> tuple[bool, str]:
-        """Reassemble *study*'s groups from live data and return ``(stale, reason)``.
-
-        The uncached core of :meth:`_study_staleness` — assembles the groups the
-        study would be built from now and compares the digest with the snapshot's.
-        """
+        """Return ``(stale, reason)`` by comparing *study*'s live groups with its snapshot."""
         current, _transforms = self._reassemble_study_groups(study)
         if current is None or len(current) < 2:
             return (True, "source series missing")
@@ -12149,10 +12141,11 @@ class MainWindow(QMainWindow):
         def _task(_worker):
             return run_cross_group_fit_from_config(groups, config)
 
+        x_fold_deg = study.x_fold_deg
         self._tasks.start(
             _task,
             on_finished=lambda run, sid=str(study_id): self._on_global_fit_refit_done(
-                sid, run, axis_transforms
+                sid, run, axis_transforms, x_fold_deg
             ),
             on_error=lambda message: self._on_global_fit_refit_error(message),
         )
@@ -12162,6 +12155,7 @@ class MainWindow(QMainWindow):
         study_id: str,
         run: CrossGroupFitRun,
         axis_transforms: tuple[AxisTransform, AxisTransform],
+        x_fold_deg: float | None,
     ) -> None:
         """Fold a completed refit back into the study and re-display it."""
         study = self._global_fit_studies.get(study_id)
@@ -12179,6 +12173,7 @@ class MainWindow(QMainWindow):
             fit_x_min=run.fit_x_min,
             fit_x_max=run.fit_x_max,
             axis_transforms=axis_transforms,
+            x_fold_deg=x_fold_deg,
         )
         # Re-record the trendable results series so the refit's outputs replace
         # the stale ones, then re-display (which clears the stale banner).
@@ -12345,6 +12340,7 @@ class MainWindow(QMainWindow):
             existing_config=dict(study.config),
             x_label=study.x_label or None,
             axis_transforms=axis_transforms,
+            x_fold_deg=study.x_fold_deg,
             parent=self,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -12810,7 +12806,8 @@ class MainWindow(QMainWindow):
                     migrated.group_variable_key = gv_key
                     migrated.group_variable_label = gv_label
                     panel = self._fit_parameters_panel
-                    migrated.x_label = panel._x_axis_display_label(migrated.x_key)
+                    x_label = panel._x_axis_display_label(migrated.x_key)
+                    migrated.x_label, migrated.x_fold_deg = split_fold_note(x_label)
                     self._global_fit_studies[migrated.study_id] = migrated
 
         if not self._global_fit_studies:

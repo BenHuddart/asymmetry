@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from asymmetry.core.utils.angles import wrap_angle_deg
+from asymmetry.core.utils.angles import fold_note, split_fold_note, wrap_angle_deg
 
 
 def test_fold_to_default_180_period():
@@ -33,3 +33,8 @@ def test_non_finite_and_bad_period_pass_through():
     assert math.isinf(wrap_angle_deg(float("inf")))
     assert wrap_angle_deg(42.0, period_deg=0.0) == pytest.approx(42.0)
     assert wrap_angle_deg(42.0, period_deg=-180.0) == pytest.approx(42.0)
+
+
+@pytest.mark.parametrize("period", [180.0, 360.0, 22.5, None])
+def test_fold_note_names_the_period_it_is_read_back_as(period):
+    assert split_fold_note("Angle (°)" + fold_note(period)) == ("Angle (°)", period)

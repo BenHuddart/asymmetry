@@ -4161,17 +4161,11 @@ class TestMainWindowBasic:
             reduced_chi_squared=1.0,
             computation_revision=computation.COMPUTATION_REVISION,
         )
-        groups = [
-            ParameterGroupData(
-                group_id="g0",
-                group_name="G0",
-                x=np.array([1.0, 2.0], dtype=float),
-                y=np.array([0.1, 0.2], dtype=float),
-                yerr=np.array([0.01, 0.01], dtype=float),
-                group_variable_value=1.0,
-            )
-        ]
-        output = SimpleNamespace(model=model, fit_result=fit_result, axis_transforms=None)
+        x, y, yerr = np.array([1.0, 2.0]), np.array([0.1, 0.2]), np.array([0.01, 0.01])
+        groups = [ParameterGroupData("g0", "G0", x, y, yerr, 1.0)]
+        output = SimpleNamespace(
+            model=model, fit_result=fit_result, axis_transforms=None, x_fold_deg=None
+        )
 
         mainwindow._on_cross_group_fit_completed("Lambda", groups, output)
 

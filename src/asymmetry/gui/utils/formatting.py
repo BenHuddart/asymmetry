@@ -12,6 +12,7 @@ from asymmetry.core.fitting.composite import COMPONENTS
 from asymmetry.core.fitting.parameter_models import PARAMETER_MODEL_COMPONENTS
 from asymmetry.core.fitting.parameters import ParamInfo, get_param_info, split_parameter_name
 from asymmetry.core.fitting.polynomial_extrema import POLYNOMIAL_TREND_COMPONENTS
+from asymmetry.core.utils.angles import fold_note, split_fold_note
 
 if TYPE_CHECKING:
     from asymmetry.core.fitting.axis_transforms import AxisTransform
@@ -169,8 +170,8 @@ def split_axis_label(label: str) -> tuple[str, str]:
 
 def split_trend_x_label(label: str) -> tuple[str, str, str]:
     """Split a trend abscissa label, such as ``Angle (°) (folded 180°)``: symbol, unit, fold note."""
-    base, separator, fold = label.partition(" (folded ")
-    return *split_axis_label(base), separator + fold
+    base, period = split_fold_note(label)
+    return *split_axis_label(base), fold_note(period)
 
 
 def fitted_axis_label(label: str, transform: AxisTransform) -> tuple[str, str]:

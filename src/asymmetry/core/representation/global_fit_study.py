@@ -25,6 +25,7 @@ from asymmetry.core.fitting.parameter_models import (
     ParameterCompositeModel,
     ParameterGroupData,
 )
+from asymmetry.core.utils.angles import fold_note
 
 __all__ = [
     "GlobalFitStudy",
@@ -39,7 +40,8 @@ class GlobalFitStudy:
 
     ``x_label`` names the untransformed abscissa. ``axis_transforms`` holds the
     (x, y) transforms the snapshot ``groups`` were taken through, or ``None``
-    when the project that stored the study did not record them.
+    when the project that stored the study did not record them. ``x_fold_deg``
+    is the period an Angle abscissa was folded into, or ``None`` if unfolded.
 
     ``study_id`` is caller-supplied (the GUI derives a deterministic
     ``modelfit-<digest>`` id for decoration keying) — this module never
@@ -71,6 +73,12 @@ class GlobalFitStudy:
     fit_x_max: float = float("nan")
     input_digest: str = ""
     axis_transforms: tuple[AxisTransform, AxisTransform] | None = None
+    x_fold_deg: float | None = None
+
+    @property
+    def axis_label(self) -> str:
+        """The untransformed abscissa label with any fold named."""
+        return self.x_label + fold_note(self.x_fold_deg)
 
     # ── persistence ────────────────────────────────────────────────────────
 
@@ -106,6 +114,7 @@ class GlobalFitStudy:
                 if self.axis_transforms is None
                 else [transform.to_dict() for transform in self.axis_transforms]
             ),
+            "x_fold_deg": self.x_fold_deg,
         }
 
     @classmethod
@@ -177,6 +186,8 @@ class GlobalFitStudy:
                 AxisTransform.from_dict(y_transform),
             )
 
+        raw_fold = data.get("x_fold_deg")
+
         return cls(
             study_id=str(data.get("study_id", "")),
             name=str(data.get("name", "")),
@@ -196,6 +207,7 @@ class GlobalFitStudy:
             fit_x_max=fit_x_max,
             input_digest=str(data.get("input_digest", "")),
             axis_transforms=axis_transforms,
+            x_fold_deg=None if raw_fold is None else float(raw_fold),
         )
 
 

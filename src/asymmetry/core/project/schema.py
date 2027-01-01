@@ -22,6 +22,7 @@ from asymmetry.core.project.fit_statistic_migration import (
     migrate_fit_statistic_applicability,
     migrate_trend_column_floor,
 )
+from asymmetry.core.project.global_fit_migration import migrate_study_folds
 from asymmetry.core.project.instrument_migration import (
     LegacyProfileFingerprint,
     legacy_histogram_count,
@@ -37,7 +38,7 @@ from asymmetry.core.project.spectral_fit_migration import (
 from asymmetry.core.project.view_migration import migrate_display_bunching, migrate_saved_views
 from asymmetry.core.representation.base import RepresentationType
 
-CURRENT_SCHEMA_VERSION: int = 52
+CURRENT_SCHEMA_VERSION: int = 53
 
 _SUPPORTED_VERSIONS: frozenset[int] = frozenset(range(1, CURRENT_SCHEMA_VERSION + 1))
 
@@ -170,6 +171,8 @@ def migrate_to_current(data: dict) -> dict:
         scan_migration.migrate_retained_scans(migrated)
     if version <= 51:
         migrate_curve_metadata(migrated)
+    if version <= 52:
+        migrate_study_folds(migrated)
     return migrated | {"schema_version": CURRENT_SCHEMA_VERSION}
 
 
@@ -682,11 +685,8 @@ def _migrate_v12_to_v13(data: dict) -> dict:
     v13 adds a top-level ``global_fit_studies`` list — the persisted registry
     of named cross-group global parameter fits (see
     :class:`asymmetry.core.representation.global_fit_study.GlobalFitStudy`).
-    This is purely additive: pre-v13 projects carried at most one such fit,
-    single-slot, inside the trend panel's own serialized panel state (a key
-    this migration does not touch); it is left for the GUI-side migration
-    (a later phase) to lift into a study on first load, so this step is just
-    the version bump plus an empty default for the new list.
+    Earlier projects carried at most one such fit, inside the trend panel's
+    saved state; the GUI turns it into a study when the project loads.
     """
     migrated = dict(data)
     migrated["schema_version"] = 13
@@ -1293,9 +1293,7 @@ def _migrate_v21_to_v22(data: dict) -> dict:
     """Migrate schema v21 project state to v22.
 
     v22 adds a top-level ``joint_fits`` list.
-    Purely additive, exactly like the v12->v13 ``global_fit_studies`` step:
-    a pre-v22 project never had joint fits, so the only change is the version
-    bump plus an empty default for the new list. Series stamps
+    Earlier projects never had joint fits, so the list starts empty. Series stamps
     (``joint_fit_id``/``shared_params``) need no migration here — they are
     read with tolerant defaults by :meth:`FitSeries.from_dict` itself, so an
     absent key on an old ``batches`` entry already loads as "unstamped".

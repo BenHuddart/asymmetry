@@ -10,6 +10,7 @@ the periodic structure is visible and a periodic model can be fitted.
 from __future__ import annotations
 
 import math
+import re
 
 
 def wrap_angle_deg(value_deg: float, period_deg: float = 180.0, origin_deg: float = 0.0) -> float:
@@ -26,3 +27,14 @@ def wrap_angle_deg(value_deg: float, period_deg: float = 180.0, origin_deg: floa
     # Python's % folds to [0, period) for a positive modulus, handling negatives.
     folded = (value - float(origin_deg)) % period
     return float(origin_deg) + folded
+
+
+def fold_note(period_deg: float | None) -> str:
+    """Return the axis-label suffix that names an angle fold; empty without one."""
+    return "" if period_deg is None else f" (folded {period_deg:g}°)"
+
+
+def split_fold_note(label: str) -> tuple[str, float | None]:
+    """Split an axis label into its text and the period (degrees) its fold note names."""
+    match = re.fullmatch(r"(.*) \(folded (\d+(?:\.\d+)?)°\)", label)
+    return (label, None) if match is None else (match[1], float(match[2]))

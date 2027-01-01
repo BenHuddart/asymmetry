@@ -98,6 +98,7 @@ def _output(param: str, x_key: str, groups: list[ParameterGroupData]) -> SimpleN
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_fold_deg=None,
         config=_config(param),
     )
 
@@ -466,7 +467,9 @@ def test_refit_done_persists_healed_config_not_stale_one(mainwindow: MainWindow)
         config=healed_config,
     )
 
-    mainwindow._on_global_fit_refit_done(study_id, stub_run, (AxisTransform(), AxisTransform()))
+    mainwindow._on_global_fit_refit_done(
+        study_id, stub_run, (AxisTransform(), AxisTransform()), None
+    )
     _wait_idle(mainwindow)
 
     updated = mainwindow._global_fit_studies[study_id]
@@ -636,6 +639,7 @@ def test_edit_fit_routes_through_fresh_fit_path(
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_fold_deg=None,
         config=_config("A"),
         groups=live,
     )
@@ -687,6 +691,7 @@ def _output_with_group_variable(x_key: str, groups: list[ParameterGroupData]) ->
         fit_x_min=float("nan"),
         fit_x_max=float("nan"),
         axis_transforms=(AxisTransform(), AxisTransform()),
+        x_fold_deg=None,
         config=_config_with_group_variable(),
     )
 
@@ -742,7 +747,14 @@ def test_setup_group_variable_flows_into_study_and_survives_refit(
     captured: dict = {}
 
     def _assemble(
-        param, x_key, group_ids, *, group_variable_overrides, group_order, axis_transforms
+        param,
+        x_key,
+        group_ids,
+        *,
+        group_variable_overrides,
+        group_order,
+        axis_transforms,
+        x_fold_deg,
     ):
         captured["overrides"] = group_variable_overrides
         captured["order"] = group_order

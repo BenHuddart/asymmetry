@@ -1777,7 +1777,8 @@ and detects when the live trend data has drifted from it (a *stale* badge, with
 a **Refit** action). It also records the :ref:`axis transforms <trend-axis-transforms>`
 it was fitted through. Its labels name the fitted coordinate, such as
 **1/T (K⁻¹)**, and a refit uses the same transforms even if the trend now shows
-others. The group variable is never transformed. A study from a project that did
+others. The **Fold** of an Angle axis is kept in the same way, as in
+**Angle (°) (folded 180°)**. The group variable is never transformed. A study from a project that did
 not record its transforms shows *axis transforms not recorded* beside its
 statistics; refitting it uses and records the transforms the trend shows.
 The window's *decorations* (the per-parameter local model

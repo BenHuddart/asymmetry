@@ -1124,8 +1124,7 @@ class GlobalParameterFitWindow(QMainWindow):
         self._x_label_override = x_label or None
         self._axis_transforms = axis_transforms
         self._group_variable_label_override = group_variable_label or None
-        # New fit ⇒ show every group by default; drop visibility flags for groups
-        # that are no longer present.
+        # Groups new to the window are shown; flags of absent groups are dropped.
         valid_ids = {g.group_id for g in groups}
         self._group_visibility = {gid: self._group_visibility.get(gid, True) for gid in valid_ids}
         # Curves belong to the newly bound captured observations and model.
@@ -1147,7 +1146,7 @@ class GlobalParameterFitWindow(QMainWindow):
             fit_x_min=study.fit_x_min,
             fit_x_max=study.fit_x_max,
             batch_id=study.study_id,
-            x_label=study.x_label,
+            x_label=study.axis_label,
             group_variable_label=study.group_variable_label,
             axis_transforms=study.axis_transforms,
             windows=parse_fit_windows(study.config.get("windows")),
