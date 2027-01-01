@@ -139,12 +139,27 @@ def legend(ax, right):
 }
 
 _EPS = """\
-# EPS has no transparency: draw each translucent fill as its colour over white.
+# EPS has no transparency: draw each translucent fill as its colour over white, and put those of
+# a second y axis behind the points of the first.
 plt.rcParams["ps.fonttype"] = 42  # embed TrueType fonts
-for fill in fig.findobj(lambda artist: hasattr(artist, "get_facecolor")):
-    color, alpha = np.split(np.reshape(fill.get_facecolor(), (-1, 4)), [3], axis=1)
-    if np.any((alpha > 0) & (alpha < 1)):
-        fill.set(alpha=None, color=1 - alpha * (1 - color))
+
+
+def is_translucent(artist):
+    alpha = np.reshape(artist.get_facecolor(), (-1, 4))[:, 3]
+    return np.any((alpha > 0) & (alpha < 1))
+
+
+first_axes = {}
+for ax in fig.axes:
+    first = first_axes.setdefault(ax.get_subplotspec(), ax)
+    for fill in filter(is_translucent, [*ax.patches, *ax.collections]):
+        if ax is not first:
+            fill.remove()
+            first.add_artist(fill)
+for artist in fig.findobj(lambda artist: hasattr(artist, "get_facecolor")):
+    if is_translucent(artist):
+        color, alpha = np.split(np.reshape(artist.get_facecolor(), (-1, 4)), [3], axis=1)
+        artist.set(alpha=None, facecolor=1 - alpha * (1 - color))
 """
 
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")

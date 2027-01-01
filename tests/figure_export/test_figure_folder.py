@@ -331,6 +331,39 @@ def test_eps_draws_each_translucent_fill_as_its_colour_over_white(tmp_path):
     np.testing.assert_array_equal(after[:, 3], 1)
 
 
+def test_eps_fills_of_the_second_axis_leave_the_points_of_the_first_visible(tmp_path):
+    one_table(tmp_path)
+    stack = Stack("data.dat", "x", ("first", "second"), ("green", "orange"))
+    figure = Figure((Axes((OBSERVATIONS,), right=Axes((stack,))),))
+
+    (first, second), (pdf_first, pdf_second) = (
+        run_figure_script(script_text(figure, suffix), tmp_path).axes for suffix in (".eps", ".pdf")
+    )
+    assert (first.get_ylim(), second.get_ylim()) == (pdf_first.get_ylim(), pdf_second.get_ylim())
+    fills = [artist for artist in first.collections if len(artist.get_facecolor())]
+    assert len(fills) == 2 and not second.collections
+    assert max(fill.get_zorder() for fill in fills) < first.containers[0][0].get_zorder()
+    for fill, original in zip(fills, pdf_second.collections, strict=True):
+        shown, expected = (
+            artist.get_transform().transform(artist.get_paths()[0].vertices)
+            for artist in (fill, original)
+        )
+        np.testing.assert_allclose(shown, expected)
+
+
+def test_a_restyled_eps_keeps_its_legend_frame_and_background(tmp_path):
+    one_table(tmp_path)
+    script = script_text(translucent_figure(), ".eps")
+    restyled = script.replace(
+        '"legend.frameon": False', '"legend.frameon": True, "axes.facecolor": (1, 0, 0, 0.5)'
+    )
+    assert restyled != script
+    (ax,) = run_figure_script(restyled, tmp_path).axes
+    np.testing.assert_allclose(ax.get_facecolor(), (1, 0.5, 0.5, 1))
+    frame = ax.get_legend().get_frame()
+    np.testing.assert_allclose(frame.get_edgecolor(), (0.8, 0.8, 0.8, 1))
+
+
 def test_an_exported_eps_has_truetype_text_and_neither_bitmaps_nor_lost_transparency(tmp_path):
     exported = export(
         tmp_path / "plot.mplplot", translucent_figure(), one_table, output_format="eps"
