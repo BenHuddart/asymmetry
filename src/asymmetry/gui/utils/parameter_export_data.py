@@ -270,9 +270,9 @@ def execution_revision_comments(series_name: str, rows: list[_FitRow]):
     """Attribute each exported error to its recorded execution, including unknown history."""
     for row in rows:
         revision = "unknown" if row.computation_revision is None else row.computation_revision
-        release = f"Asymmetry {row.producing_version}" if row.producing_version else "not recorded"
+        release = f"; fitted by Asymmetry {row.producing_version}" if row.producing_version else ""
         source = f"[{series_name or 'active series'!r}, {row.source_label}]"
-        yield f"Computation revision {source}: {revision}; fitted by: {release}"
+        yield f"Computation revision {source}: {revision}{release}"
 
 
 def _format_fitted_coefficient(label: str, value: float, error: float | None) -> str:

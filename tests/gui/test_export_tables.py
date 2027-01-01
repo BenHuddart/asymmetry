@@ -404,5 +404,5 @@ def test_a_trend_table_states_how_each_parameter_was_fitted(
     snapshot._write_gle_data_file(tmp_path / "trend.dat")
     text = (tmp_path / "trend.dat").read_text(encoding="utf-8")
     assert f"!   c: {role}\n" in text
-    assert "fitted by: Asymmetry 0.30.0" in text
+    assert "fitted by Asymmetry 0.30.0" in text
     panel.close()

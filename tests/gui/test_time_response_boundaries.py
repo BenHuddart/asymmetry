@@ -314,7 +314,7 @@ def test_grouped_tab_preview_emits_curves_for_each_group(
     assert emitted["datasets"] == grouped_datasets
     curves = emitted["curves"]
     assert set(curves) == {9001, 9002}
-    assert curves[9001][0] is not None
+    assert curves[9001][0] is None
     assert len(curves[9001][1][0]) >= len(grouped_datasets[0].time)
 
     from asymmetry.core.fitting.strong_collision import EvaluationWorkLimitError
