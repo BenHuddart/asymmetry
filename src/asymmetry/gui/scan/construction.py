@@ -196,7 +196,9 @@ class ScanController(QObject):
         # Build-time drops surface in the scan's provenance line (and the log).
         if scan.excluded:
             dropped = ", ".join(f"{run} ({reason})" for run, reason in scan.excluded)
-            window._log_panel.log(f"Integral scan: excluded {len(scan.excluded)} run(s): {dropped}")
+            window._log_panel.warning(
+                f"Integral scan: excluded {len(scan.excluded)} run(s): {dropped}"
+            )
         runs_by_number = {int(d.run.run_number): d.run for d in datasets if d.run is not None}
         captured_points = scan.points
         # FitSeries stores scan values in percent; native integrals are fractions.

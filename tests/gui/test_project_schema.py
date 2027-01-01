@@ -1517,7 +1517,6 @@ from tests.gui.test_gui_shell import (
     _StubFitPanel,
     _StubFitParams,
     _StubFourier,
-    _StubLogPanel,
     _StubMultiGroupFitWindow,
     _StubPlotPanel,
 )
@@ -2172,7 +2171,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2310,7 +2308,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2336,7 +2333,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2396,7 +2392,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWizardState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelBulkyState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2430,7 +2425,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserCombined)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2475,7 +2469,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserGrouping)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2498,7 +2491,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
         monkeypatch.setattr(
@@ -2528,7 +2520,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2566,7 +2557,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2622,7 +2612,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
         monkeypatch.setattr(
@@ -2666,7 +2655,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2684,7 +2672,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2706,8 +2693,7 @@ class TestMainWindowProjectState:
         window.restore_project_state(state, project_path)
 
         # A warning should have been logged
-        warnings = [m for m in window._log_panel.messages if "WARNING" in m]
-        assert warnings, "Expected at least one WARNING log message for missing file"
+        assert "[WARNING]  Source file not found" in window._log_panel.to_plain_text()
 
     def test_restore_project_state_locates_moved_files(
         self, monkeypatch: pytest.MonkeyPatch, qapp: QApplication, tmp_path
@@ -2716,7 +2702,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 
@@ -2764,7 +2749,6 @@ class TestMainWindowProjectState:
         monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowserWithState)
         monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanelWithState)
         monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanelWithState)
-        monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
         monkeypatch.setattr(mw_module, "FourierPanel", _StubFourierWithState)
         monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParamsClear)
 

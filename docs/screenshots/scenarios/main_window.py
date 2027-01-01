@@ -21,7 +21,7 @@ from ._base import Scenario, register
 
 class MainWindowScenario(Scenario):
     name = "main_window"
-    description = "EuO temperature scan with held limits and the default six-line Log dock."
+    description = "EuO temperature scan with held limits and the Log dock folded."
     size = (1400, 900)
 
     def build(self) -> QWidget:

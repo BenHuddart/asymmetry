@@ -100,7 +100,7 @@ def test_close_with_unremovable_autosave_still_closes(qapp, tmp_path, monkeypatc
         raise PermissionError("synthetic unwritable autosave")
 
     monkeypatch.setattr(window, "_shutdown_workers", record_shutdown)
-    monkeypatch.setattr(window._log_panel, "log", messages.append)
+    monkeypatch.setattr(window._log_panel, "warning", messages.append)
     with monkeypatch.context() as patch:
         patch.setattr(Path, "unlink", deny_unlink)
         assert window.close()

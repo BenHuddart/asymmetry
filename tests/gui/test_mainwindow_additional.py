@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -755,11 +756,7 @@ class TestMainWindowFourier:
 
         self._restore_recipe_only(mainwindow, state)
         rep = mainwindow._project_model.representation(8827, RepresentationType.FREQ_FFT)
-        assert rep is not None
-
-        def _boom(self, run, **kwargs):
-            raise RuntimeError("recipe no longer reproduces")
-
+        _boom = Mock(side_effect=RuntimeError("recipe no longer reproduces"))
         monkeypatch.setattr(type(rep), "compute", _boom)
 
         mainwindow._sync_frequency_plot_for_run(8827)
@@ -768,7 +765,7 @@ class TestMainWindowFourier:
         # Overlay/status always clear, even on failure.
         assert not mainwindow._frequency_recompute_active
         assert mainwindow._frequency_overlay.isHidden()
-        assert "could not recompute" in mainwindow._log_panel.to_plain_text()
+        assert "[ERROR]  Could not recompute" in mainwindow._log_panel.to_plain_text()
         # No snapshot was kept, so nothing is cached and the marker prevents a
         # retry loop on subsequent views.
         assert 8827 not in mainwindow._frequency_spectra_by_run

@@ -58,6 +58,7 @@ class ProjectRejectionScenario(Scenario):
             window._open_project_file(str(path))
         assert window._data_browser.get_dataset(dataset.run_number) is dataset
         assert window._dirty
+        window._on_show_log()
         assert "source_file: expected str" in errors[1][-1]
         return window
 

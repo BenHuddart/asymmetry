@@ -84,7 +84,7 @@ def test_unwritable_app_data_logs_autosave_failure(qapp, tmp_path: Path, monkeyp
     with monkeypatch.context() as patch:
         patch.setattr(app_data, "app_data_dir", lambda: blocker / "data")
         window = MainWindow()
-        patch.setattr(window._log_panel, "log", messages.append)
+        patch.setattr(window._log_panel, "error", messages.append)
         window._mark_dirty()
         window._autosave.write()
         wait_for(lambda: not window._project_save_active, qapp)

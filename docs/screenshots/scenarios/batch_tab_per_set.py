@@ -21,7 +21,6 @@ class BatchTabPerSetScenario(Scenario):
 
         window = MainWindow()
         window._on_fit()
-        window._dock_log.hide()
         window._dock_fit.setMinimumWidth(560)
         window.resizeDocks([window._dock_data_browser], [300], Qt.Orientation.Horizontal)
         datasets = make_temperature_field_grid()

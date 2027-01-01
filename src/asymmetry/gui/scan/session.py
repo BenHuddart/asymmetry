@@ -442,7 +442,7 @@ class ScanSession(QObject):
         window._data_browser.select_runs(runs)
         selected = len(window._data_browser.get_selected_datasets())
         if selected < len(runs):
-            window._log_panel.log(
+            window._log_panel.warning(
                 f"{series.display_name(series.batch_id)}: selected {selected} of its {len(runs)} "
                 "runs. The others are not loaded, or are hidden by a filter or collapsed group. "
                 "Select them before pressing Build Scan."

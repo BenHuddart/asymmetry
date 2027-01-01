@@ -49,7 +49,7 @@ def test_log_header_counts_entries(win: MainWindow) -> None:
     before = win._log_panel.entry_count()
     win._log_panel.log("hello", tag="load")
     assert win._log_panel.entry_count() == before + 1
-    assert f"{before + 1} entries" in win._log_dock_header._meta_label.text()
+    assert f"{before + 1} entries" in win._dock_log.titleBarWidget()._meta_label.text()
 
 
 def test_browser_header_shows_selection_count(win: MainWindow) -> None:
@@ -60,6 +60,7 @@ def test_browser_header_shows_selection_count(win: MainWindow) -> None:
 
 def test_dock_header_close_feeds_closed_tab_memory(win: MainWindow, qapp: QApplication) -> None:
     """The custom close button raises a real Close event (dock.close())."""
+    win._on_show_log()
     win._dock_log.close()
     qapp.processEvents()
     assert not win._dock_log.isVisible()

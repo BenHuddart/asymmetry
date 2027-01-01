@@ -116,7 +116,7 @@ def test_gps_pair_change_entering_fft_succeeds_without_window_error(window, tmp_
     auto_spectra = window._cached_frequency_spectra(run_number, RepresentationType.FREQ_FFT)
     assert len(auto_spectra) == 1
     assert "outside 8192 bins" not in _log_text(window)
-    assert "WARNING: could not recompute" not in _log_text(window)
+    assert "Could not recompute" not in _log_text(window)
     assert window._fourier_panel.is_stale() is False
 
     # Explicit Compute FFT with the same settings must match the automatic computation.
@@ -185,7 +185,7 @@ def test_gps_pair_project_round_trip_auto_replay_matches_explicit_compute(
                 "shared_good_window": True,
             }
         assert "outside 8192 bins" not in _log_text(reopened)
-        assert "WARNING: could not recompute" not in _log_text(reopened)
+        assert "Could not recompute" not in _log_text(reopened)
         assert reopened._fourier_panel.is_stale() is False
 
         # Explicit Compute FFT after reopen must agree with automatic replay and pre-save result.

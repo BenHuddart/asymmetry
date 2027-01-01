@@ -20,14 +20,17 @@ pytestmark = pytest.mark.gui
         ((), ["Project sources: none to check."]),
         (
             ("matched", "matched", "matched", "matched", "missing"),
-            ["Project sources: 4 matched, 1 missing.", "Source for run 104 (sample): missing"],
+            [
+                "Project sources: 4 matched, 1 missing.",
+                "[WARNING]  Source for run 104 (sample): missing",
+            ],
         ),
         (
             ("changed", "legacy_unknown", "unreadable"),
             [
                 "Project sources: 1 unverified, 1 changed, 1 unreadable.",
-                "Source for run 100 (sample): changed",
-                "Source for run 102 (sample): unreadable",
+                "[WARNING]  Source for run 100 (sample): changed",
+                "[WARNING]  Source for run 102 (sample): unreadable",
             ],
         ),
     ],
@@ -57,7 +60,7 @@ def test_project_restore_summarises_source_checks(qapp, monkeypatch, tmp_path, s
         line.partition("  ")[2] for line in window._log_panel.to_plain_text().splitlines()
     ]
     source_lines = [
-        line for line in actual_lines if line.startswith(("Project sources:", "Source "))
+        line for line in actual_lines if line.startswith(("Project sources:", "[WARNING]  Source "))
     ]
     assert source_lines == lines
 

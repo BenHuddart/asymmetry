@@ -108,8 +108,10 @@ The main window has four main areas:
 1. **Data Browser** (left): Table of loaded datasets
 2. **Plot Panel** (centre): Interactive plot display
 3. **Analysis Panels** (right): Fit and Fourier controls
-4. **Log Panel** (bottom) shows status messages and command history, with room
-   for six lines by default. The log follows new messages while it is at the
+4. **Log Panel** (bottom) shows status messages and command history. It is
+   folded until you click **Show log** in the status bar or choose
+   **View → Show Log**, and opens with room for six lines. Problems are marked
+   ``[WARNING]`` or ``[ERROR]``. The log follows new messages while it is at the
    bottom. While reading an earlier entry, click **↓ Latest** to resume
    following. With focus in the log, use **Ctrl+Home** or **Ctrl+End** to go to
    either end, and hold **Shift** while navigating to select text.
@@ -125,7 +127,8 @@ screen that is no longer connected opens on an available one. The size and
 position are a personal preference and are not saved in projects. Panel sizes
 are not remembered.
 
-**View → Reset layout** re-docks every panel and restores the default sizes.
+**View → Reset layout** re-docks every panel, restores the default sizes and
+folds the log.
 A panel's **↗** button floats it or docks it again. Drag the divider above
 the **Log Panel** to adjust its height.
 
@@ -139,6 +142,13 @@ Switching to an unfitted run or changing **Bunch** so the fit becomes
 In a frequency view the statistic clears when there is no spectrum or when
 the plot overlays multiple runs.
 Batch completion summaries appear in the log and transient status messages.
+
+**Show log**, at the right of the status bar, counts the messages logged since
+the log was last open, for example **Show log (3)**. An unread warning or error
+changes it to **⚠ Show log (1 warning)** or **⚠ Show log (2 errors)**; errors take
+precedence, and the tooltip lists both counts. Opening the log clears the count,
+and the button then reads **Hide log**. Ordinary messages from start-up are not
+counted, but start-up warnings and errors are.
 
 .. image:: /_generated/screenshots/single_fit_status.png
    :alt: Permanent status bar showing a fit statistic for the fitted run and an empty statistic for the unfitted run

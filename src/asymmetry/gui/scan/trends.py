@@ -102,7 +102,7 @@ class ScanTrendPages(QWidget):
                 ]
             project.add_batch(trend)
         for reason in skipped:
-            window._log_panel.log(f"Trend peaks: left out {reason}.")
+            window._log_panel.warning(f"Trend peaks: left out {reason}.")
         self.trends_button.setChecked(True)
         window._refresh_trend_panel(select_batch_id=trends[0].batch_id)
         window._mark_dirty()

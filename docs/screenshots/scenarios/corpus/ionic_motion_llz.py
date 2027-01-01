@@ -146,7 +146,6 @@ class LlzLfTripletScenario(CorpusScenario):
         window.resizeDocks([window._dock_data_browser], [300], Qt.Orientation.Horizontal)
         window._dock_fit.hide()
         window._dock_fit_parameters.hide()
-        window._dock_log.hide()
 
         datasets = _load_triplet(FIRST_TEMPERATURE, _llz_reduction())
         self.add_to_browser(window, datasets)
@@ -304,7 +303,6 @@ class LlzNuArrheniusScenario(CorpusScenario):
 
         _fit_arrhenius_trend(panel, rows.values(), baseline)
         window._dock_fit.hide()
-        window._dock_log.hide()
         window._dock_data_browser.hide()
         window._dock_fit_parameters.show()
         window._dock_fit_parameters.raise_()
@@ -380,7 +378,6 @@ def _triplet_fit_window(scenario: CorpusScenario) -> QWidget:
 
 
 def _settle_triplet_fit_window(window: QWidget) -> None:
-    window._dock_log.hide()
     window.resizeDocks([window._dock_fit], [565], Qt.Orientation.Horizontal)
     _process_events_for(milliseconds=100)
 

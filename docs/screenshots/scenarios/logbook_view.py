@@ -52,7 +52,6 @@ class LogbookViewScenario(Scenario):
         window._dock_fit.hide()
         window._dock_fourier.hide()
         window._dock_fit_parameters.hide()
-        window._dock_log.hide()
         browser = window._data_browser
         for dataset in make_euo_tf_tscan():
             browser.add_dataset(dataset)

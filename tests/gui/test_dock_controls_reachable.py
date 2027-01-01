@@ -227,8 +227,10 @@ def test_reset_layout_menu_redocks_every_panel_in_its_default_area(shown_window)
     for dock, area in defaults.items():
         assert not dock.isFloating()
         assert window.dockWidgetArea(dock) == area
-        assert dock.isVisible()
+        assert dock.isVisible() is (dock is not log)
     assert browser.width() == pytest.approx(330, abs=2)
+    window._on_show_log()
+    _settle(app)
     text = log.findChild(QTextEdit)
     assert text.viewport().height() >= (
         6 * text.fontMetrics().lineSpacing() + 2 * text.document().documentMargin()
@@ -238,6 +240,8 @@ def test_reset_layout_menu_redocks_every_panel_in_its_default_area(shown_window)
 
 def test_log_dock_default_height_and_deliberate_float_control(shown_window) -> None:
     window, app = shown_window
+    window._on_show_log()
+    _settle(app)
     dock = window._dock_log
     text = dock.findChild(QTextEdit)
     assert text.viewport().height() >= (

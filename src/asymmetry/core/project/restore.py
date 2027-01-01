@@ -1,5 +1,6 @@
 """Reconstruct detached acquisitions for a verified project application."""
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
@@ -50,6 +51,7 @@ from asymmetry.core.utils.perf import perf_logging_enabled
 class RestoreNotice:
     text: str
     tag: str = ""
+    level: int = logging.INFO
 
 
 @dataclass(frozen=True)
@@ -263,7 +265,11 @@ def restore_grouping_request(dataset, entry, prepared, *, reference_resolver, ch
             run.grouping = dict(run.grouping) | request
         dataset.metadata["correction_error"] = str(exc)
         notice = (
-            RestoreNotice(f"Run {dataset.run_number}: Corrections incomplete: {exc}", "grouping"),
+            RestoreNotice(
+                f"Run {dataset.run_number}: Corrections incomplete: {exc}",
+                "grouping",
+                level=logging.WARNING,
+            ),
         )
     if profile_name:
         dataset.metadata["grouping_profile"] = str(profile_name)
@@ -275,16 +281,24 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
     source_file = entry.get("source_file", "")
     if not source_file:
         return RestoredAcquisition(
-            None, (RestoreNotice(f"WARNING: Run {number} has no source file; skipping."),)
+            None,
+            (RestoreNotice(f"Run {number} has no source file; skipping.", level=logging.WARNING),),
         )
     if request is None:
         return RestoredAcquisition(
-            None, (RestoreNotice(f"WARNING: Source file not found: {source_file}; skipping."),)
+            None,
+            (
+                RestoreNotice(
+                    f"Source file not found: {source_file}; skipping.", level=logging.WARNING
+                ),
+            ),
         )
     result = loaded[request]
     if isinstance(result, Exception):
         return RestoredAcquisition(
-            None, (RestoreNotice(f"ERROR loading {source_file}: {result}"),), "sample"
+            None,
+            (RestoreNotice(f"Could not load {source_file}: {result}", level=logging.ERROR),),
+            "sample",
         )
     if result is None:
         return RestoredAcquisition(None)
@@ -301,7 +315,9 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
                 candidates, number, source_file=request[1], cancel_check=checkpoint
             )
         except ValueError as exc:
-            notices = (RestoreNotice(f"WARNING: Run {number} period not restored: {exc}"),)
+            notices = (
+                RestoreNotice(f"Run {number} period not restored: {exc}", level=logging.WARNING),
+            )
     else:
         dataset = next((item for item in candidates if item.run_number == number), None)
         overrides = entry.get("grouping_overrides") or {}
@@ -318,7 +334,8 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
             except (TypeError, ValueError) as exc:
                 notices = (
                     RestoreNotice(
-                        f"WARNING: Run {number} period mapping could not be rebuilt: {exc}"
+                        f"Run {number} period mapping could not be rebuilt: {exc}",
+                        level=logging.WARNING,
                     ),
                 )
     if dataset is None:
@@ -327,14 +344,20 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
             (
                 *notices,
                 RestoreNotice(
-                    f"WARNING: Run {number} not found in loaded file {source_file}; skipping."
+                    f"Run {number} not found in loaded file {source_file}; skipping.",
+                    level=logging.WARNING,
                 ),
             ),
         )
     if dataset.run is None:
         return RestoredAcquisition(
             None,
-            (RestoreNotice(f"ERROR loading {source_file}: Run {number} has no acquisition."),),
+            (
+                RestoreNotice(
+                    f"Could not load {source_file}: Run {number} has no acquisition.",
+                    level=logging.ERROR,
+                ),
+            ),
             "sample",
         )
     try:
@@ -358,7 +381,9 @@ def _restore_sample(application, entry, index, request, loaded, reference_resolv
         )
     except (ValueError, OSError) as exc:
         return RestoredAcquisition(
-            None, (RestoreNotice(f"ERROR loading {source_file}: {exc}"),), "sample"
+            None,
+            (RestoreNotice(f"Could not load {source_file}: {exc}", level=logging.ERROR),),
+            "sample",
         )
     return RestoredAcquisition(dataset, notices)
 
@@ -379,7 +404,8 @@ def _restore_combination(
             None,
             (
                 RestoreNotice(
-                    f"WARNING: Could not recreate combined dataset {numbers}; missing runs: {missing}"
+                    f"Could not recreate combined dataset {numbers}; missing runs: {missing}",
+                    level=logging.WARNING,
                 ),
             ),
             "combination",
@@ -398,7 +424,8 @@ def _restore_combination(
                 None,
                 (
                     RestoreNotice(
-                        f"WARNING: Could not recreate combined dataset {numbers}; missing source histograms."
+                        f"Could not recreate combined dataset {numbers}; missing source histograms.",
+                        level=logging.WARNING,
                     ),
                 ),
             )
@@ -429,7 +456,11 @@ def _restore_combination(
     except (CombineError, ValueError) as exc:
         return RestoredAcquisition(
             None,
-            (RestoreNotice(f"WARNING: Could not recreate combined dataset {numbers}: {exc}"),),
+            (
+                RestoreNotice(
+                    f"Could not recreate combined dataset {numbers}: {exc}", level=logging.WARNING
+                ),
+            ),
             "combination",
             str(exc),
         )

@@ -495,7 +495,7 @@ class ProjectShell(QWidget):
 
     def _log_autosave_scan_error(self, message: str) -> None:
         if self.isVisible():
-            self.current_page()._log_panel.log(f"Could not check untitled autosaves: {message}")
+            self.current_page()._log_panel.warning(f"Could not check untitled autosaves: {message}")
 
     def _autosave_offer_blocked(self, startup_level: int) -> bool:
         # A project preparation loop can run before its progress dialog is shown.
@@ -513,9 +513,9 @@ class ProjectShell(QWidget):
             _DeferredAutosaveOffer(self, scanned, startup_level)
             return
         candidates, errors = scanned
-        log = self.current_page()._log_panel.log
+        log_panel = self.current_page()._log_panel
         for message in errors:
-            log(message)
+            log_panel.warning(message)
         if not candidates:
             return
         dialog = QMessageBox(self)
@@ -551,7 +551,7 @@ class ProjectShell(QWidget):
             return
         try:
             for message in batch.errors:
-                log(message)
+                log_panel.error(message)
             while batch.claims:
                 page = self.add_project()
                 snapshot = batch.claims.popleft()
@@ -559,7 +559,9 @@ class ProjectShell(QWidget):
                 try:
                     opened = page._open_project_file(snapshot)
                 except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
-                    log(f"Could not restore untitled autosave {snapshot.path.name}: {exc}")
+                    log_panel.error(
+                        f"Could not restore untitled autosave {snapshot.path.name}: {exc}"
+                    )
                 finally:
                     if not opened:
                         snapshot.release()
@@ -580,7 +582,7 @@ class ProjectShell(QWidget):
         try:
             return dialog.run(page._tasks, operation=operation)
         except (OSError, ValueError) as exc:
-            page._log_panel.log(f"{label} {exc}")
+            page._log_panel.error(f"{label} {exc}")
             return None
         finally:
             page._bulk_load_active = False
