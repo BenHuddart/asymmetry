@@ -213,6 +213,15 @@ def test_projection_exports_keep_the_displayed_label_and_limits(
         assert f"!  Projection: {key}\n" in header
         relation = {"P′_x": " ∥ B₁", "P′_y": " ⊥ B₁"}.get(key, "")
         assert f"!  Ylabel: a_0 {key}(t){relation} (%)\n" in header
+        time = np.arange(3.0)
+        fit = {"id": "f", "label": "Fit", "t": time, "y": 0 * time, "metadata": {}}
+        base = tmp_path / "fit_only"
+        panel._plot_export_context().write_text_files(
+            base, {**payloads[0], "fits": [fit]}, content="fit", x_range=None, axis_key=key
+        )
+        (fit_path,) = tmp_path.glob("fit_only*.fit")
+        assert f"! Projection: {key}\n" in fit_path.read_text(encoding="utf-8")
+        fit_path.unlink()
 
 
 def test_a_named_projection_exports_its_own_limits(qapp) -> None:
@@ -285,8 +294,10 @@ def test_similar_group_names_keep_their_own_component_curves(qapp, tmp_path) -> 
     }
     window._gle_snapshot().build_fits(glp, tmp_path / "out.gle", tmp_path)
     tables = list(tmp_path.glob("component_*"))
-    assert len({path.name.casefold() for path in tables}) == len(tables) > 0
-    assert len({path.read_bytes() for path in tables}) == len(tables)
+    # Two groups, two components, a fill and an edge each.
+    assert len({path.name.casefold() for path in tables}) == 8
+    edges = [np.loadtxt(path, skiprows=1) for path in tmp_path.glob("component_*edge*")]
+    assert sorted(edge[0, 0] for edge in edges) == [1.0, 1.0, 2.0, 2.0]
     window.close()
 
 

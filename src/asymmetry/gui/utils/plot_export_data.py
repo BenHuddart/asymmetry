@@ -388,7 +388,7 @@ class PlotExportData:
         if content in ("data_fit", "fit"):
             for stem, fit in fit_sidecar_stems(base.name, payload["fits"]):
                 fit_path = base.parent / f"{stem}.fit"
-                self._write_fit_file(fit_path, payload, fit, x_range=x_range)
+                self._write_fit_file(fit_path, payload, fit, axis_key=axis_key, x_range=x_range)
                 written.append(fit_path)
         return written
 
@@ -398,6 +398,7 @@ class PlotExportData:
         payload: dict,
         fit: dict,
         *,
+        axis_key: str | None,
         x_range: tuple[float, float] | None = None,
         bake_waterfall_offset: bool = True,
     ) -> None:
@@ -425,6 +426,8 @@ class PlotExportData:
             write_comment(f, f" run_number: {payload.get('run_number', '')}")
             write_comment(f, f" fit_id: {fit['id']}")
             write_comment(f, f" fit_label: {fit['label']}")
+            if axis_key in PROJECTION_SUFFIXES:
+                write_comment(f, f" Projection: {axis_key}")
             source_factor = meta.get("grouped_bunch_factor")
             display_factor = payload.get("display_bunch_factor")
             if (

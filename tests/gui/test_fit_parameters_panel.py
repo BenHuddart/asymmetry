@@ -1362,14 +1362,11 @@ def test_add_gle_model_overlay_uses_formatted_labels_without_hash_one(
             ],
         )
     }
-    fit_map = {
-        ("A_bg", 0): tmp_path / "a.fit",
-        ("A_bg", 1): tmp_path / "b.fit",
-    }
+    fit_map = {("A_bg", 0): tmp_path / "a.fit", ("A_bg", 1): tmp_path / "b.fit"}
     axis = _FakeAxis()
 
     panel._gle_snapshot()._add_gle_model_overlay(
-        axis, "A_bg", color="red", include_labels=True, fit_file_map=fit_map, bounds=GleBounds()
+        axis, "A_bg", "red", "y", True, fit_file_map=fit_map, stem="t", bounds=GleBounds()
     )
 
     assert len(axis.line_calls) == 2

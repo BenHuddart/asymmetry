@@ -227,7 +227,9 @@ class PlotGleSnapshot(PlotExportData):
             fits = payload["fits"]
             for order, (stem, fit) in enumerate(fit_sidecar_stems(token, fits)):
                 fit_path = gle_path.parent / f"{stem}.fit"
-                self._write_fit_file(fit_path, payload, fit, bake_waterfall_offset=False)
+                self._write_fit_file(
+                    fit_path, payload, fit, axis_key=axis_key, bake_waterfall_offset=False
+                )
                 written_files.append(fit_path)
 
                 fit_label = fit["label"]
