@@ -10,12 +10,12 @@ import numpy as np
 
 from asymmetry.core.transform.rotating_frame import ROTATED_PROJECTIONS
 from asymmetry.gui.utils.connector_geometry import ConnectorGeometry
-from asymmetry.gui.utils.gle_export import (
-    GleExportBuild,
+from asymmetry.gui.utils.gle_export import GleExportBuild
+from asymmetry.gui.utils.gle_figure import gle_figure, gle_subplots, save_gle_figure
+from asymmetry.gui.utils.plot_export import (
     dedup_export_token,
     safe_file_token,
 )
-from asymmetry.gui.utils.gle_figure import gle_figure, gle_subplots, save_gle_figure
 from asymmetry.gui.utils.plot_export_data import (
     PROJECTION_SUFFIXES,
     PlotExportData,

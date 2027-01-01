@@ -646,7 +646,6 @@ def test_frequency_waterfall_text_data_and_fit_match_plot(
         panel, "_prompt_text_export_options", lambda: ("data_fit", not in_view.all())
     )
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_: str(export_dir))
-    monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *_: None)
 
     panel.export_plotted_data_as_text()
 

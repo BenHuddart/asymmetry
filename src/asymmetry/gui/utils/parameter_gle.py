@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from asymmetry.core.fitting.component_stack import stack_components
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.gle_bounds import GleBounds
 from asymmetry.gui.utils.gle_figure import gle_figure, gle_subplots, save_gle_figure
@@ -355,14 +356,9 @@ class ParameterGleSnapshot(ParameterExportData):
                     components = fit_range.model.evaluate_components(
                         xs, additive_only=True, **kwargs
                     )
-                    ordered_components = self._ordered_components_for_stacking(components)
-                    cumulative = np.zeros_like(xs, dtype=float)
-                    for cidx, (_cname, comp_y) in enumerate(ordered_components):
-                        cname = _safe_data_name(_cname)
+                    for cidx, (name, lower, upper) in enumerate(stack_components(components)):
+                        cname = _safe_data_name(name)
                         fill_color = component_colors[cidx % len(component_colors)]
-                        comp_fill = np.maximum(np.asarray(comp_y, dtype=float), 0.0)
-                        lower = cumulative
-                        upper = cumulative + comp_fill
                         bounds.fill_between(
                             xs,
                             lower,
@@ -381,7 +377,6 @@ class ParameterGleSnapshot(ParameterExportData):
                             yaxis=yaxis,
                             data_name=f"{stem}_component_{range_name}_{cname}_edge",
                         )
-                        cumulative = upper
 
             fit_path = None
             if fit_file_map is not None:
@@ -435,42 +430,6 @@ class ParameterGleSnapshot(ParameterExportData):
             estimate, half_gap = boundary
             ax.axvline(estimate, linestyle="--", color=phase.color, linewidth=1.2)
             ax.axvspan(estimate - half_gap, estimate + half_gap, color=phase.color, alpha=0.08)
-
-    def _ordered_components_for_stacking(
-        self,
-        components: list[tuple[str, np.ndarray]],
-    ) -> list[tuple[str, np.ndarray]]:
-        """Return a stable bottom-to-top stacking order for additive components.
-
-        Heuristic:
-        1. Put background-like components (bg/constant) at the bottom.
-        2. For remaining components, place smoother/lower-variance traces lower.
-        3. Break ties by mean magnitude (smaller first).
-        """
-        if not components:
-            return []
-
-        def _priority(name: str) -> int:
-            lname = name.lower()
-            if "bg" in lname or "background" in lname or "constant" in lname:
-                return 0
-            return 1
-
-        scored: list[tuple[int, float, float, int, tuple[str, np.ndarray]]] = []
-        for idx, item in enumerate(components):
-            name, values = item
-            arr = np.maximum(np.asarray(values, dtype=float), 0.0)
-            finite = arr[np.isfinite(arr)]
-            if finite.size == 0:
-                mean_val = 0.0
-                variability = 0.0
-            else:
-                mean_val = float(np.mean(finite))
-                variability = float(np.std(finite) / max(mean_val, 1e-12))
-            scored.append((_priority(name), variability, mean_val, idx, item))
-
-        scored.sort(key=lambda t: (t[0], t[1], t[2], t[3]))
-        return [item for *_meta, item in scored]
 
     def _count_fit_curves(self, x_key: str, y_params: list[str]) -> int:
         count = 0

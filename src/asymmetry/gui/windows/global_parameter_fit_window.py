@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.component_stack import stack_components
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ModelFitRange,
@@ -61,9 +62,7 @@ from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
     resolve_width_context_param_info,
 )
-from asymmetry.gui.utils.gle_export import (
-    run_gle_export,
-)
+from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.global_export_data import (
     GlobalExportData,
     resolve_model_param_info,
@@ -82,8 +81,8 @@ from asymmetry.gui.windows.global_fit_window_helpers import (
     uncertainty_trust_flag,
 )
 
-#: Stable stacked-component fill colours, indexed by component order (after
-#: ``_ordered_components_for_stacking``). One legend entry per component name.
+#: Stable stacked-component fill colours, indexed by stacking order (see
+#: ``stack_components``). One legend entry per component name.
 _COMPONENT_COLORS = [
     "#8ecae6",
     "#90be6d",
@@ -1380,9 +1379,9 @@ class GlobalParameterFitWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         """Cancel and join any in-flight fit-curve recompute before closing."""
-        from asymmetry.gui.windows.gle_preview import close_gle_previews
+        from asymmetry.gui.windows.export_preview import close_export_previews
 
-        close_gle_previews(self)
+        close_export_previews(self)
         self._tasks.shutdown()
         super().closeEvent(event)
 
@@ -1912,14 +1911,9 @@ class GlobalParameterFitWindow(QMainWindow):
         xx = curve["xx"]
         components = curve.get("components")
         if components is not None:
-            ordered = self._ordered_components_for_stacking(components)
-            cumulative = np.zeros_like(xx, dtype=float)
-            for cidx, (name, comp_y) in enumerate(ordered):
+            for cidx, (name, lower, upper) in enumerate(stack_components(components)):
                 fill_color = _COMPONENT_COLORS[cidx % len(_COMPONENT_COLORS)]
                 legend_entries.setdefault(str(name), fill_color)
-                comp_fill = np.maximum(np.asarray(comp_y, dtype=float), 0.0)
-                lower = cumulative
-                upper = cumulative + comp_fill
                 ax.fill_between(xx, lower, upper, color=fill_color, alpha=0.3, zorder=1)
                 ax.plot(
                     xx,
@@ -1930,7 +1924,6 @@ class GlobalParameterFitWindow(QMainWindow):
                     alpha=0.9,
                     zorder=2,
                 )
-                cumulative = upper
         ax.plot(xx, curve["yy"], color="red", linewidth=1.5)
 
     def _draw_group_residuals(self, ax, group: ParameterGroupData, curve: dict | None) -> None:
@@ -2157,13 +2150,6 @@ class GlobalParameterFitWindow(QMainWindow):
         self._local_figure.tight_layout()
         self._local_canvas.draw_idle()
 
-    def _ordered_components_for_stacking(
-        self, components: list[tuple[str, np.ndarray]]
-    ) -> list[tuple[str, np.ndarray]]:
-        from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
-
-        return GlobalGleSnapshot._ordered_components_for_stacking(self, components)
-
     def _set_add_label_mode(self, enabled: bool) -> None:
         self._add_label_mode = bool(enabled)
 
@@ -2338,11 +2324,6 @@ class GlobalParameterFitWindow(QMainWindow):
 
     def _on_local_canvas_button_release(self, _event) -> None:
         self._dragging_annotation = None
-
-    def _fit_subplot_layout_params(self, subplot_aspect: float) -> dict[str, float]:
-        from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
-
-        return GlobalGleSnapshot._fit_subplot_layout_params(self, subplot_aspect)
 
     def _build_fit_subplot_gle_figure(self, glp, gle_path: Path):
         return self._gle_snapshot(self._shown_groups())._build_fit_subplot_gle_figure(glp, gle_path)

@@ -1,4 +1,4 @@
-"""Read-only, vector-backed GLE export preview."""
+"""Read-only, vector-backed preview of an exported plot."""
 
 import logging
 import time
@@ -17,7 +17,7 @@ _log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
-class GleExportResult:
+class ExportResult:
     """Completed worker output; the PDF is independent of its disk lifetime."""
 
     files: tuple[Path, ...]
@@ -27,12 +27,12 @@ class GleExportResult:
     compilation_seconds: float
 
 
-class GlePlotPreview(QDialog):
+class ExportPreview(QDialog):
     """Own a PDF snapshot independently of subsequent exports to its path."""
 
-    def __init__(self, parent, *, destination: Path | None = None):
+    def __init__(self, parent, *, title: str, destination: Path | None = None):
         super().__init__(parent, Qt.WindowType.Window)
-        self.setWindowTitle("GLE Plot Preview")
+        self.setWindowTitle(title)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.resize(dialog_width(118), row_height() * 24)
         self.destination = destination
@@ -80,7 +80,7 @@ class GlePlotPreview(QDialog):
             ):
                 self.first_paint_seconds = time.perf_counter() - self.completed_at
                 _log.debug(
-                    "GLE preview first paint %.3fs after completion", self.first_paint_seconds
+                    "Export preview first paint %.3fs after completion", self.first_paint_seconds
                 )
             if (
                 event.type() == QEvent.Type.MouseButtonPress
@@ -104,7 +104,7 @@ class GlePlotPreview(QDialog):
                 return True
         return super().eventFilter(watched, event)
 
-    def export_finished(self, result: GleExportResult | None) -> None:
+    def export_finished(self, result: ExportResult | None) -> None:
         if result is None:
             self.close()
             return
@@ -160,7 +160,7 @@ class GlePlotPreview(QDialog):
         super().reject()
 
 
-def close_gle_previews(parent):
+def close_export_previews(parent):
     """Stop exports and close previews belonging to this project or shell."""
-    for preview in parent.findChildren(GlePlotPreview):
+    for preview in parent.findChildren(ExportPreview):
         preview.close()

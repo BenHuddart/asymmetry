@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from asymmetry.core.fitting.component_stack import stack_components
 from asymmetry.core.fitting.parameter_models import (
     evaluate_parameter_model_fit,
 )
@@ -164,8 +165,6 @@ class GlobalGleSnapshot(GlobalExportData):
                 try:
                     kwargs = self._model_kwargs_for_group(group.group_id)
                     components = self._model.evaluate_components(xx, additive_only=True, **kwargs)
-                    ordered = self._ordered_components_for_stacking(components)
-                    cumulative = np.zeros_like(xx, dtype=float)
                     component_colors = [
                         "lightblue",
                         "lightgreen",
@@ -175,12 +174,9 @@ class GlobalGleSnapshot(GlobalExportData):
                         "yellow",
                     ]
                     group_token = self._safe_data_name(group.group_name or group.group_id)
-                    for cidx, (_name, comp_y) in enumerate(ordered):
+                    for cidx, (name, lower, upper) in enumerate(stack_components(components)):
                         fill_color = component_colors[cidx % len(component_colors)]
-                        comp_token = self._safe_data_name(_name)
-                        comp_fill = np.maximum(np.asarray(comp_y, dtype=float), 0.0)
-                        lower = cumulative
-                        upper = cumulative + comp_fill
+                        comp_token = self._safe_data_name(name)
                         bounds.fill_between(
                             xx,
                             lower,
@@ -197,7 +193,6 @@ class GlobalGleSnapshot(GlobalExportData):
                             color=fill_color,
                             data_name=f"component_{group_token}_{comp_token}_edge",
                         )
-                        cumulative = upper
                 except KeyError:
                     pass
 
@@ -455,31 +450,3 @@ class GlobalGleSnapshot(GlobalExportData):
             "bottom": 0.13,
             "hspace": 0.50,
         }
-
-    def _ordered_components_for_stacking(
-        self, components: list[tuple[str, np.ndarray]]
-    ) -> list[tuple[str, np.ndarray]]:
-        if not components:
-            return []
-
-        def _priority(name: str) -> int:
-            lname = name.lower()
-            if "bg" in lname or "background" in lname or "constant" in lname:
-                return 0
-            return 1
-
-        scored: list[tuple[int, float, float, int, tuple[str, np.ndarray]]] = []
-        for idx, item in enumerate(components):
-            name, values = item
-            arr = np.maximum(np.asarray(values, dtype=float), 0.0)
-            finite = arr[np.isfinite(arr)]
-            if finite.size == 0:
-                mean_val = 0.0
-                variability = 0.0
-            else:
-                mean_val = float(np.mean(finite))
-                variability = float(np.std(finite) / max(mean_val, 1e-12))
-            scored.append((_priority(name), variability, mean_val, idx, item))
-
-        scored.sort(key=lambda t: (t[0], t[1], t[2], t[3]))
-        return [item for *_meta, item in scored]

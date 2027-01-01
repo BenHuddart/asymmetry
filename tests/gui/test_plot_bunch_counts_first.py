@@ -297,7 +297,6 @@ def test_grouped_toolbar_bunch_plot_and_exports(
     text_dir = tmp_path / "text"
     text_dir.mkdir()
     monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
-    monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *_args: None)
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_args: str(text_dir))
     panel.export_plotted_data_as_text()
 
@@ -486,7 +485,6 @@ def test_grouped_export_captures_only_fits_drawable_in_the_subplot(
         target = tmp_path / "group.dat"
         monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *_a: None)
         panel.export_plotted_data_as_text()
         np.testing.assert_allclose(np.loadtxt(target, comments="!")[:, 1], group.asymmetry)
         assert list(tmp_path.glob("*.fit")) == []
@@ -516,7 +514,6 @@ def test_fb_toolbar_bunch_plot_and_text_export(
 
     target = tmp_path / "asymmetry.dat"
     monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
-    monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *_args: None)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
     panel.export_plotted_data_as_text()
     header = target.read_text()

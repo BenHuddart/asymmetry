@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from PySide6.QtWidgets import QApplication
 
 from asymmetry.gui.utils import global_gle, parameter_gle, plot_gle
-from asymmetry.gui.windows.gle_preview import GlePlotPreview
+from asymmetry.gui.windows.export_preview import ExportPreview
 from tests._qt_helpers import wait_for
 
 
@@ -59,7 +59,7 @@ def recording_subplots(glp, *, nrows, ncols, figsize, sharex=False):
 
 
 def wait_for_gle(owner):
-    previews = owner.window().findChildren(GlePlotPreview)
+    previews = owner.window().findChildren(ExportPreview)
     wait_for(lambda: all(not p.tasks.active_count for p in previews), QApplication.instance())
     return previews[-1] if previews else None
 
