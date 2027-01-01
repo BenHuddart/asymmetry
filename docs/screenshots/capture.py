@@ -394,6 +394,7 @@ def _import_scenarios() -> None:
         spectral_moments_readout,
         startup,
         suggest_next_point,
+        trend_figure_preview,
         trend_model_fit_dialog,
         vector_polarization_emu,
         waterfall_overlay,

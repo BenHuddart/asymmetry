@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Export the main plot as a PDF, SVG or PNG figure with the matplotlib script and data that draw it, using
   **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
+- Export parameter trends in the same way with **Export figure…** in the **⋯** menu of **Parameters**, including
+  transformed axes, horizontal errors, fitted ranges, components and phase shading.
 - Draw the fit to a spectrum in the right place when the frequency axis shows field, a shift or ppm. It stayed at its
   position in MHz on screen; exports were correct.
 - Name the **Common** reference in the `Reference field:` header of exported spectra when the axis is shifted by it. The

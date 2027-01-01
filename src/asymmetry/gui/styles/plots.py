@@ -24,6 +24,9 @@ EXTRA_FIT_COLORS = (
     tokens.TRACE_VERMILLION,
 )
 
+#: Fills of stacked model components, from the bottom of the stack up.
+COMPONENT_COLORS = ("#8ecae6", "#90be6d", "#f4a261", "#e5989b", "#bdb2ff", "#ffd166")
+
 
 def run_colors(count: int) -> list[str]:
     """Return *count* different colours for overlaid runs, in overlay order.

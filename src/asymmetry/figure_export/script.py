@@ -7,6 +7,7 @@ can neither run as code nor change the script around it.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import MISSING, dataclass, fields
 from itertools import chain, count
@@ -45,27 +46,28 @@ plt.rcParams.update(
 
 _LOAD = '''\
 @lru_cache
-def load(file, *errors):
-    """Return the columns of a data file by name, leaving out rows with no finite error."""
+def load(file, needs=None):
+    """Return the columns of a data file by name, without rows lacking the one it needs."""
     text = (Path(__file__).resolve().parent / file).read_text(encoding="utf-8")
     names, *lines = f"\\n{text}".rpartition("\\n! columns:")[2].split("\\n")
     names = names.split()
     rows = [line.split() for line in lines if line.strip() and not line.startswith("!")]
     table = np.array(rows, dtype=float).reshape(-1, len(names))
-    checked = [names.index(error) for error in errors if error]
-    return dict(zip(names, table[np.isfinite(table[:, checked]).all(axis=1)].T))
+    if needs:
+        table = table[np.isfinite(table[:, names.index(needs)])]
+    return dict(zip(names, table.T))
 '''
 
 _HELPERS = {
     "points": '''\
 def points(
     ax, file, x, y, yerr=None, xerr=None, color="black", marker="o", filled=True, size=4.0,
-    offset=0.0, low_count=None, segment=None, label=None,
+    offset=0.0, gray=None, segment=None, needs=None, label=None,
 ):
-    """Draw observations; low-count bins are grey and segments are joined by dashed lines."""
-    data = load(file, yerr, xerr)
-    low = data[low_count] > 0 if low_count else np.zeros(len(data[x]), dtype=bool)
-    for shown, tint in ((~low, color), (low, "gray")):
+    """Draw points, in grey where a column is set, joining segments by dashed lines."""
+    data = load(file, needs)
+    grayed = data[gray] > 0 if gray else np.zeros(len(data[x]), dtype=bool)
+    for shown, tint in ((~grayed, color), (grayed, "gray")):
         if not shown.any() and label is None:
             continue
         if segment:
@@ -86,18 +88,18 @@ def points(
         label = None
 ''',
     "curve": '''\
-def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=None, error=None):
+def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=None, needs=None):
     """Draw a sampled line."""
-    data = load(file, error)
+    data = load(file, needs)
     ax.plot(
         data[x], data[y] + offset, linestyle=line, color=color, linewidth=width, label=label,
         zorder=4,
     )
 ''',
     "band": '''\
-def band(ax, file, x, y, error, color="black", alpha=0.25, offset=0.0):
+def band(ax, file, x, y, error, color="black", alpha=0.25, offset=0.0, needs=None):
     """Shade y plus or minus its error."""
-    data = load(file, error)
+    data = load(file, needs)
     middle, error = data[y] + offset, data[error]
     ax.fill_between(
         data[x], middle - error, middle + error, color=color, alpha=alpha, linewidth=0, zorder=1
@@ -126,23 +128,36 @@ def right_axis(ax):
 ''',
     "legend": '''\
 def legend(ax, right):
-    """Name the artists of both y axes in one legend."""
+    """Name the artists of both y axes in one legend, above the points of both."""
     handles, labels = ax.get_legend_handles_labels()
     more_handles, more_labels = right.get_legend_handles_labels()
-    right.legend(handles + more_handles, labels + more_labels)
+    right.legend(
+        handles + more_handles, labels + more_labels, loc="lower center", bbox_to_anchor=(0.5, 1),
+        ncols=4,
+    )
 ''',
 }
+
+
+_SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
 
 
 def _text(value: str) -> str:
     """Return *value* so that matplotlib draws its characters, on one line.
 
-    An escaped ``$`` is literal in every matplotlib text.
+    An escaped ``$`` is literal in every matplotlib text. Fallback fonts do not reach text that
+    holds maths, and its own font lacks a superscript minus, so its exponents become maths too.
     """
     line = "".join(character if character.isprintable() else " " for character in value)
     if not isinstance(value, MathText):
-        line = line.replace("$", r"\$")
-    return line
+        return line.replace("$", r"\$")
+    parts = re.split(r"(?<!\\)\$", line)
+    if len(parts) > 1:
+        parts[::2] = [
+            re.sub("[⁰¹²³⁴-⁹⁺⁻]+", lambda m: f"$^{{{m[0].translate(_SUPERSCRIPTS)}}}$", plain)
+            for plain in parts[::2]
+        ]
+    return "$".join(parts)
 
 
 def _legend_text(value: str) -> str:
@@ -207,13 +222,13 @@ def _panel_calls(axes: Axes) -> list[_Call]:
     defaults |= {"xlabel": "", "ylabel": "", "title": ""}
     texts = {name: _text(getattr(axes, name)) for name in ("xlabel", "ylabel", "title")}
     settings = {"xscale": axes.xscale, "yscale": axes.yscale}
-    settings |= {"xlim": tuple(axes.xlim), "ylim": tuple(axes.ylim)} | texts
+    settings |= {"xlim": axes.xlim, "ylim": axes.ylim} | texts
     calls = [_artist_call("ax", artist) for artist in axes.artists]
     calls.append(_Call("ax.set", settings, defaults))
     if (right := axes.right) is not None:
         calls.append(_Call("right = right_axis", {}, {}, on="ax"))
         calls += [_artist_call("right", artist) for artist in right.artists]
-        settings = {"yscale": right.yscale, "ylim": tuple(right.ylim)}
+        settings = {"yscale": right.yscale, "ylim": right.ylim}
         calls.append(_Call("right.set", settings | {"ylabel": _text(right.ylabel)}, defaults))
     if axes.legend and right is not None:
         calls.append(_Call("legend", {}, {}, on="ax, right"))

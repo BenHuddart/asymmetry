@@ -82,7 +82,8 @@ runs that have one, and a trend model counts it once. The other cards keep one p
   the runs that remain; its fitted value does not change.
 * **Table** and ``Export TSV…`` keep one row per run and repeat the shared
   value. The TSV names the shared parameters and lists the sets in a comment.
-  ``Export GLE (PDF)…`` and ``Export GLE (EPS)…`` plot each shared value once.
+  ``Export figure…``, ``Export GLE (PDF)…`` and ``Export GLE (EPS)…`` plot each
+  shared value once.
 
 .. _trend-panel-layout:
 
@@ -134,7 +135,7 @@ The **x rail** carries the abscissa: the **x** picker (temperature, field,
 run number, angle, a fitted parameter, or a custom logbook column), an
 auto-axis / skipped-row note that elides when space is tight, the **ƒ**
 transform button (`Axis Transforms`_), a **log** axis-scale checkbox, and, on
-the right, **Table** (opens the pop-out below) and **⋯** (``Export TSV…``,
+the right, **Table** (opens the pop-out below) and **⋯** (``Export figure…``, ``Export TSV…``,
 ``Export GLE (PDF)…``, ``Export GLE (EPS)…``, checkable ``Show components``,
 and the unconditional ``Knight shift window…``). When Angle is the x-axis,
 **Fold:** appears on its own compact row directly below the x rail.
@@ -351,6 +352,35 @@ until the transform is cleared.
    (a low-signal point under ``ln`` or ``1/x``) the true interval is
    asymmetric, so read such error bars as indicative.
 
+.. _trend-export-figure:
+
+**Exporting a figure.** ``Export figure…`` in the rail's **⋯** menu draws the trend
+with matplotlib and writes a folder that redraws it, as it does for
+:ref:`the main plot <export-figure>`:
+
+.. code-block:: text
+
+   lambda_vs_t.mplplot/
+     lambda_vs_t.py        the script that draws the figure
+     lambda_vs_t.dat       the table of trend values
+     lambda_vs_t.fit       one file for each fitted range, with its fit record
+     lambda_vs_t.pdf       the figure
+
+The figure shows the plots as they stand: **Subplots** or **Overlay**, with two
+parameters on separate y axes, logarithmic and transformed axes, horizontal and
+vertical errors, fitted ranges, ``Show components``, phase shading and annotations. A
+collapsed plot is left out. Only the active series is drawn, and a message says so
+when others are overlaid.
+
+Runs excluded from the trend are drawn in grey, and the ``excluded`` column of the
+table marks them. Warning diamonds are not drawn; the table's ``Quality flags``
+comments name those runs. With ``Show components``, each ``.fit`` file also has a
+column for every component.
+
+.. image:: /_generated/screenshots/trend_figure_preview.png
+   :alt: Figure Preview showing an exported trend with two parameters on separate y axes and a fitted line
+   :width: 100%
+
 **Exports under a transform.** The rail's **⋯** menu's ``Export TSV…`` keeps
 every raw column (the durable record) and *appends* the transformed columns
 that match the on-screen axes, with a ``# X transform`` provenance comment and
@@ -358,18 +388,18 @@ one ``# Y transform [<parameter>]`` comment per transformed parameter; with
 several series overlaid it gains a leading ``Series`` column and writes every
 selected series. ``Export GLE (PDF)…`` / ``Export GLE (EPS)…`` likewise append
 transformed columns (and point the plot and fitted curve at them, so the
-figure matches the screen), but currently write only the **active** series —
+figure matches the screen), as does ``Export figure…``, but they write only the **active** series —
 they warn and name that series; export the others separately, or use TSV.
-Each GLE ``.dat`` and ``.fit`` file names the exporting Asymmetry version, and the
+Each ``.dat`` and ``.fit`` file of a figure or GLE export names the exporting Asymmetry version, and the
 table lists whether each parameter was ``global``, ``per set``, ``local`` or
 ``fixed`` in the run fits, or ``derived`` from them. A trend-model ``.fit`` file
 gives its model, coefficients, statistic, range and the Asymmetry version that
 made the fit, in the coordinate that was fitted (see :ref:`the curve-file header <export-fit-provenance>`).
-TSV and GLE data comments record ``Computation revision`` separately for each
+TSV, figure and GLE data comments record ``Computation revision`` separately for each
 series and run. ``unknown`` identifies errors with no captured execution
 revision; exporting never upgrades historical errors to current marginals.
 
-**Member quality flags in exports.** ``Export TSV…``, ``Export GLE (PDF)…``
+**Member quality flags in exports.** ``Export figure…``, ``Export TSV…``, ``Export GLE (PDF)…``
 and ``Export GLE (EPS)…`` include a ``Quality flags`` comment for each
 flagged member, identified by run. A converged fit keeps its fitted values
 and errors alongside these flags.
@@ -470,9 +500,9 @@ on that side simply draws none. Switching to a log X axis, or applying an
 expression), moves the axis away from the coordinates the range and boundaries
 were computed in, so the shading and lines are withheld until you switch back
 — the swatch stays either way, since it is only an identity marker.
-``Export to GLE`` mirrors both the range shading and the boundary lines and
+``Export figure…`` and the GLE exports mirror both the range shading and the boundary lines and
 bands on the exported plot; the plain TSV export is unaffected, since the
-decoration is a plot annotation rather than a data column. PDF and EPS draw a
+decoration is a plot annotation rather than a data column. GLE's PDF and EPS draw a
 single component stack as opaque colours over white, with phase shading behind
 it. Independent fit ranges or component stacks sharing the same plot, including
 dual-y plots, retain true transparency and use Cairo; stacks on separate subplots

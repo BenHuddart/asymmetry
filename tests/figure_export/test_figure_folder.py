@@ -10,6 +10,7 @@ import time
 import numpy as np
 import pytest
 
+from asymmetry.core.fitting.parameters import PARAM_INFO_REGISTRY, get_param_info
 from asymmetry.figure_export import (
     Axes,
     Band,
@@ -75,6 +76,14 @@ def drawn(figure, tmp_path, write=one_table):
     return run_figure_script(script_text(figure, ".png"), tmp_path)
 
 
+def test_every_parameter_label_has_its_characters(tmp_path, caplog):
+    labels = {get_param_info(name).latex_label() for name in PARAM_INFO_REGISTRY}
+    labels |= {"$\\lambda$ (µs⁻¹)", r"costs \$5 ($T$, K⁻²)"}
+    for label in sorted(labels):
+        drawn(Figure((Axes((), xlabel=MathText(label)),)), tmp_path)
+    assert not [record.message for record in caplog.records if "glyph" in record.message]
+
+
 def test_importing_the_package_loads_neither_qt_nor_matplotlib():
     code = (
         "import sys, asymmetry.figure_export\n"
@@ -83,8 +92,8 @@ def test_importing_the_package_loads_neither_qt_nor_matplotlib():
     subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
 
 
-def test_points_keep_values_errors_offset_and_low_count_colour(tmp_path):
-    points = Points("data.dat", "x", "y", "e", color="blue", low_count="low", offset=3, label="r")
+def test_points_keep_values_errors_offset_and_grey_points(tmp_path):
+    points = Points("data.dat", "x", "y", "e", color="blue", gray="low", offset=3, label="r")
     (ax,) = drawn(panel(points), tmp_path).axes
     low = X > 4
     for container, shown, color in zip(ax.containers, (~low, low), ("blue", "gray"), strict=True):
@@ -97,7 +106,7 @@ def test_points_keep_values_errors_offset_and_low_count_colour(tmp_path):
 
 
 def test_segments_join_only_their_own_bins(tmp_path):
-    points = Points("data.dat", "x", "y", color="blue", low_count="low", segment="segment")
+    points = Points("data.dat", "x", "y", color="blue", gray="low", segment="segment")
     (ax,) = drawn(panel(points), tmp_path).axes
     joined = [(line.get_color(), list(line.get_xdata())) for line in ax.lines if line.is_dashed()]
     assert joined == [

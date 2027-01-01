@@ -13,6 +13,20 @@ from asymmetry.gui.windows.export_preview import ExportPreview
 from ._base import Scenario, register
 
 
+def preview_of(figure, name):
+    """Export *figure* as the app does and show what its script draws."""
+    with tempfile.TemporaryDirectory() as folder:
+        drawn = export_folder(
+            Path(folder) / f"{name}.mplplot",
+            lambda staged: figure.build(staged, cancelled=lambda: False),
+            output_format="pdf",
+        ).preview
+    preview = ExportPreview(None, title="Figure Preview")
+    preview.status.setText(f"Figure exported to {name}.mplplot")
+    preview.set_pdf(drawn)
+    return preview
+
+
 class FigurePreviewScenario(Scenario):
     name = "figure_preview"
     description = "Waterfall of synthetic runs and fits, exported and drawn by its own script"
@@ -32,18 +46,8 @@ class FigurePreviewScenario(Scenario):
             runs.append(MuonDataset(time, rng.normal(curve, error), error, {"run_number": run}))
             panel._fit_curves[run] = (time, curve, "Oscillation")
         panel.plot_datasets(runs)
-        figure = panel.exports.plot_figure(panel.exports.view_payloads())
-        with tempfile.TemporaryDirectory() as folder:
-            exported = export_folder(
-                Path(folder) / "waterfall.mplplot",
-                lambda staged: figure.build(staged, cancelled=lambda: False),
-                output_format="pdf",
-            )
-            drawn = exported.preview
+        preview = preview_of(panel.exports.plot_figure(panel.exports.view_payloads()), "waterfall")
         panel.deleteLater()
-        preview = ExportPreview(None, title="Figure Preview")
-        preview.status.setText("Figure exported to waterfall.mplplot")
-        preview.set_pdf(drawn)
         return preview
 
 
