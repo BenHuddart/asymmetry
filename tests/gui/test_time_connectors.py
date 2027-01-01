@@ -255,12 +255,12 @@ def test_gle_uses_full_gapped_source_and_numeric_export_is_unchanged(qapp, tmp_p
     data = dataset()
     data.error[20] = np.nan
     panel.plot_dataset(data)
-    before = panel.get_current_plot_export_data()[0]["data"]
+    before = panel.exports.dataset_payloads()[0]["data"]
     panel.set_connect_points_enabled(True)
-    payloads = panel.get_current_plot_export_data()
+    payloads = panel.exports.dataset_payloads()
     for name in before:
         np.testing.assert_array_equal(before[name], payloads[0]["data"][name])
-    snapshot = panel._gle_snapshot(payloads)
+    snapshot = panel.exports.gle_snapshot(payloads)
     ax = Mock()
     snapshot._plot_export_payloads_on_axis(
         ax,
@@ -348,7 +348,7 @@ def test_reconstruction_snapshots_exclude_connectors(qapp, combined):
     panel = PlotPanel()
     panel.set_connect_points_enabled(True)
     panel.plot_maxent_reconstruction([dataset(n=101)], combined=combined)
-    assert not panel._gle_snapshot(panel._collect_export_payloads()).connect_points
+    assert not panel.exports.gle_snapshot(panel.exports.view_payloads()).connect_points
 
 
 def test_frequency_dataset_on_time_panel_excludes_connector_exports(qapp):
@@ -358,4 +358,4 @@ def test_frequency_dataset_on_time_panel_excludes_connector_exports(qapp):
     data.metadata["plot_domain"] = "frequency"
     panel.plot_dataset(data)
     assert panel._time_view is None
-    assert not panel._gle_snapshot(panel._collect_export_payloads()).connect_points
+    assert not panel.exports.gle_snapshot(panel.exports.view_payloads()).connect_points

@@ -228,9 +228,9 @@ def test_x_value_and_error_read_from_param(qapp) -> None:
 def test_gle_x_column_points_at_param_value_column(qapp) -> None:
     panel, _ = _panel_with_two_params()
     # display params order: [lambda, nu] -> value cols 4, 6
-    assert panel._gle_x_column("param:lambda") == 4
-    assert panel._gle_x_column("param:nu") == 6
-    assert panel._gle_x_column("field") == 2
+    assert panel.exports.gle_snapshot()._gle_x_column("param:lambda") == 4
+    assert panel.exports.gle_snapshot()._gle_x_column("param:nu") == 6
+    assert panel.exports.gle_snapshot()._gle_x_column("field") == 2
 
 
 @gui

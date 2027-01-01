@@ -296,14 +296,14 @@ def test_grouped_toolbar_bunch_plot_and_exports(
 
     text_dir = tmp_path / "text"
     text_dir.mkdir()
-    monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
+    monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data", False))
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_args: str(text_dir))
-    panel.export_plotted_data_as_text()
+    panel.exports.export_text()
 
     gle_dir = tmp_path / "counts.gleplot"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(gle_dir), ""))
     monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
-    panel.export_plots_to_gle()
+    panel.exports.export_gle()
     wait_for_gle(panel)
     script = (gle_dir / "counts.gle").read_text()
     assert script.count(f'ytitle "{quantity}"') == 2
@@ -358,9 +358,9 @@ def test_grouped_export_reports_prepared_deadtime(mainwindow, tmp_path, settings
     mainwindow._view_bunch_spin.setValue(2)
 
     panel = mainwindow._plot_panel
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     path = tmp_path / "counts.dat"
-    panel._write_data_file(path, payload)
+    panel.exports.context()._write_data_file(path, payload)
     assert f"!  Deadtime correction {status}\n" in path.read_text()
 
 
@@ -401,7 +401,7 @@ def test_grouped_fit_overlays_keep_the_toolbar_bins(mainwindow, tmp_path, comple
         build_grouped_time_domain_datasets(dataset),
         panel._figure.axes,
         counts,
-        panel.get_current_plot_export_data(),
+        panel.exports.dataset_payloads(),
         strict=True,
     ):
         (markers,) = [line for line in axis.lines if isinstance(line, errorbar_dots_line_class())]
@@ -424,12 +424,12 @@ def test_grouped_fit_overlays_keep_the_toolbar_bins(mainwindow, tmp_path, comple
         np.testing.assert_allclose(exported["fits"][0]["y"], prediction[covered])
         assert bool(exported["fits"][0]["record"].statistics) == complete
         path = tmp_path / "merged.fit"
-        panel._plot_export_context().write_text_files(path.with_suffix(""), exported, "fit", None)
+        panel.exports.context().write_text_files(path.with_suffix(""), exported, "fit", None)
         assert "! Count overlay: linear interpolation at fitted-bin centres" in path.read_text()
 
     mainwindow._view_bunch_spin.setValue(1)
     for exported, (_, (native_t, native_y), _) in zip(
-        panel.get_current_plot_export_data(), base_curves.values(), strict=True
+        panel.exports.dataset_payloads(), base_curves.values(), strict=True
     ):
         np.testing.assert_array_equal(exported["fits"][0]["t"], native_t)
         np.testing.assert_array_equal(exported["fits"][0]["y"], native_y)
@@ -445,13 +445,13 @@ def test_grouped_fit_overlays_keep_the_toolbar_bins(mainwindow, tmp_path, comple
                 "records": {1: CurveRecord(model="A")},
             },
         )
-        exported = panel.get_current_plot_export_data()[0]
+        exported = panel.exports.dataset_payloads()[0]
         assert exported["fits"][0]["label"] == "Count Fit"
         assert exported["fits"][0]["record"] == CurveRecord(model="A")
         np.testing.assert_array_equal(exported["fits"][0]["t"], centres)
         np.testing.assert_array_equal(exported["fits"][0]["y"], replacement)
         path = tmp_path / "replacement.fit"
-        panel._plot_export_context().write_text_files(path.with_suffix(""), exported, "fit", None)
+        panel.exports.context().write_text_files(path.with_suffix(""), exported, "fit", None)
         assert "! Fit statistic: not recorded" in path.read_text()
         assert "! Count overlay:" not in path.read_text()
 
@@ -471,7 +471,7 @@ def test_grouped_export_captures_only_fits_drawable_in_the_subplot(
         panel.set_global_fits({run: (*grouped, [], CurveRecord(model="Grouped"), None, str(run))})
     panel.plot_grouped_time_domain_subplots([group])
 
-    (payload,) = panel.get_current_plot_export_data()
+    (payload,) = panel.exports.dataset_payloads()
 
     if source_factor == 1:
         ((line, _, _),) = panel._time_view.fits
@@ -483,9 +483,9 @@ def test_grouped_export_captures_only_fits_drawable_in_the_subplot(
         assert panel._time_view.fits == []
         assert payload["fits"] == []
         target = tmp_path / "group.dat"
-        monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
+        monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data", False))
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
-        panel.export_plotted_data_as_text()
+        panel.exports.export_text()
         np.testing.assert_allclose(np.loadtxt(target, comments="!")[:, 1], group.asymmetry)
         assert list(tmp_path.glob("*.fit")) == []
     panel.close()
@@ -513,9 +513,9 @@ def test_fb_toolbar_bunch_plot_and_text_export(
     np.testing.assert_allclose(markers.get_ydata(), values)
 
     target = tmp_path / "asymmetry.dat"
-    monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data", False))
+    monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data", False))
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(target), ""))
-    panel.export_plotted_data_as_text()
+    panel.exports.export_text()
     header = target.read_text()
     assert "!  Datarow: (Time) (FB asymmetry) (Error)\n" in header
     assert "!  Ylabel: % Asymmetry\n" in header

@@ -6,11 +6,9 @@ own input snapshots, results, and execution attribution."""
 
 from __future__ import annotations
 
-import csv
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -27,7 +25,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
-    QFileDialog,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -100,7 +97,6 @@ from asymmetry.core.fitting.parameters import (
     Parameter,
     ParameterSet,
     ParamInfo,
-    get_param_info,
     register_derived_param_info,
     split_parameter_name,
     unregister_derived_param_info,
@@ -121,7 +117,7 @@ from asymmetry.core.fitting.trend_result import refit_weighting
 from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.representation import compact_run_range
 from asymmetry.core.utils.coerce import optional_float
-from asymmetry.gui.export_paths import default_export_path, remember_export_path
+from asymmetry.gui.exports.trend import TrendExports
 from asymmetry.gui.fit_settings import fit_quality_confidence
 from asymmetry.gui.panels.composite_parameter_dialog import CompositeParameterDialog
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput, CrossGroupFitDialog
@@ -145,7 +141,6 @@ from asymmetry.gui.utils.formatting import (
     resolve_width_context_param_info,
     split_axis_label,
 )
-from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
     _UNSET,
@@ -157,17 +152,11 @@ from asymmetry.gui.utils.parameter_export_data import (
     _normalize_x_key,
     _x_custom_id,
     _x_param_name,
-    execution_revision_comments,
     fit_parameter_columns,
-    format_x_label_gle,
     infer_fit_trend_axis,
-    recorded_fit_comments,
     varying_fit_parameters,
 )
-from asymmetry.gui.utils.plot_export import show_warning
 from asymmetry.gui.utils.run_set_trends import (
-    plot_file_rows,
-    set_comments,
     share_derived,
     trend_rows,
 )
@@ -240,14 +229,6 @@ def _quality_flags_tooltip(flags: list[str]) -> str:
 
 def _format_plot_label(name: str, rows: Sequence[_FitRow] = ()) -> str:
     return resolve_row_param_info(name, rows).latex_label()
-
-
-def _format_gle_label(name: str, rows: Sequence[_FitRow] = ()) -> str:
-    return resolve_row_param_info(name, rows).gle_label()
-
-
-def _format_gle_legend_label(name: str) -> str:
-    return get_param_info(name).gle
 
 
 def _transform_button_labels(transform: AxisTransform, base: str) -> tuple[str, str]:
@@ -394,6 +375,7 @@ class FitParametersPanel(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.exports = TrendExports(self)
 
         #: Monotonic counter bumped at every trend-input choke point (series
         #: recorded/updated/deleted via :meth:`load_representation_series` /
@@ -618,12 +600,12 @@ class FitParametersPanel(QWidget):
         #: Menu entries that only mean anything once the panel holds rows.
         self._export_actions: list[QAction] = []
         export_tsv_action = self._more_menu.addAction("Export TSV…")
-        export_tsv_action.triggered.connect(self._export_tsv)
+        export_tsv_action.triggered.connect(self.exports.export_tsv)
         self._export_actions.append(export_tsv_action)
         for label, output_format in (("Export GLE (PDF)…", "pdf"), ("Export GLE (EPS)…", "eps")):
             gle_action = self._more_menu.addAction(label)
             gle_action.triggered.connect(
-                lambda _checked=False, fmt=output_format: self._export_gle(fmt)
+                lambda _checked=False, fmt=output_format: self.exports.export_gle(fmt)
             )
             self._export_actions.append(gle_action)
         self._more_menu.addSeparator()
@@ -815,7 +797,7 @@ class FitParametersPanel(QWidget):
         copy_button.clicked.connect(self._copy_table_tsv)
         dialog_buttons.addWidget(copy_button)
         export_button = QPushButton("Export…")
-        export_button.clicked.connect(self._export_tsv)
+        export_button.clicked.connect(self.exports.export_tsv)
         dialog_buttons.addWidget(export_button)
         dialog_buttons.addStretch(1)
         close_button = QPushButton("Close")
@@ -5813,13 +5795,6 @@ class FitParametersPanel(QWidget):
             lines.append("\t".join("" if cell is None else cell.text() for cell in cells))
         QApplication.clipboard().setText("\n".join(lines))
 
-    def _export_model_label(self) -> str:
-        """Return the first recorded model label, or empty for model-less rows."""
-        for row in self._rows:
-            if row.model_name:
-                return row.model_name
-        return ""
-
     def _transformed_x_export_header(self, x_key: str) -> str:
         symbol, unit = self._axis_symbol_and_unit(self._x_axis_display_label(x_key))
         return self._x_transform.describe_with_unit(symbol, unit)
@@ -5827,128 +5802,6 @@ class FitParametersPanel(QWidget):
     def _transformed_y_export_header(self, name: str) -> str:
         symbol, unit = self._axis_symbol_and_unit(self._param_info(name).unicode_label())
         return self._y_transform_for(name).describe_with_unit(symbol, unit)
-
-    @staticmethod
-    def _export_float(value: object) -> str:
-        if value is None:
-            return ""
-        num = float(value)
-        return "" if not np.isfinite(num) else f"{num:.6g}"
-
-    def _export_tsv(self) -> None:
-        series = self._series_to_plot()
-        if not series:
-            return
-
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Export Fit Parameter Table",
-            default_export_path("fit_parameters.tsv"),
-            "TSV files (*.tsv);;All files (*)",
-        )
-        if not path:
-            return
-        remember_export_path(path)
-
-        x_key = self._effective_x_key()
-        multi = len(series) > 1
-        y_params = self._display_y_parameters()
-        abscissa = self._export_abscissa_column()
-        abscissa_key = abscissa[0] if abscissa is not None else None
-        x_active = not self._x_transform.is_identity
-        transformed_y = self._transformed_y_params()
-
-        file_names = {s.group_id: self._file_params_for_series(s.group_id) for s in series}
-        sources = [(file_names[s.group_id], s.rows) for s in series]
-        parameter_columns = fit_parameter_columns(y_params, sources)
-        transformed_columns = [
-            col for name in transformed_y for col in parameter_columns if col.name == name
-        ]
-
-        headers: list[str] = ["Series"] if multi else []
-        acquisition_rows = {row.is_acquisition for group in series for row in group.rows}
-        identity_header = (
-            "Run or Batch series"
-            if len(acquisition_rows) > 1
-            else "Run"
-            if True in acquisition_rows
-            else "Batch series"
-        )
-        headers += [identity_header, "B (G)", "T (K)"]
-        headers.extend(col.header(tsv=True) for col in parameter_columns)
-        if abscissa is not None:
-            headers.append(abscissa[1])
-        headers.extend(["reduced_chi2", "chi2"])
-        if x_active:
-            headers.append(self._transformed_x_export_header(x_key))
-        headers.extend(
-            col.header(tsv=True, transformed_label=self._transformed_y_export_header(col.name))
-            for col in transformed_columns
-        )
-        model_label = self._export_model_label()
-
-        with open(path, "w", newline="", encoding="utf-8") as tsvfile:
-            if model_label:
-                tsvfile.write(f"# Model: {model_label}\n")
-            for plot_series in series:
-                tsvfile.writelines(recorded_fit_comments(plot_series.rows, "#"))
-                for comment in execution_revision_comments(plot_series.name, plot_series.rows):
-                    tsvfile.write(f"# {comment}\n")
-            if x_active:
-                tsvfile.write(f"# X transform: {self._x_transform.expression_text}\n")
-            for name in transformed_y:
-                expression = self._y_transform_for(name).expression_text
-                tsvfile.write(f"# Y transform [{name}]: {expression}\n")
-            if self._global_params is not None:
-                tsvfile.write("# Global fitting parameters:\n")
-                for param in self._global_params:
-                    unit = self._param_info(param.name).unit
-                    label = f"{param.name} ({unit})" if unit else param.name
-                    err = self._global_param_uncertainties.get(param.name)
-                    if err is not None:
-                        tsvfile.write(f"#   {label} = {param.value:.6g} +/- {err:.6g}\n")
-                    else:
-                        tsvfile.write(f"#   {label} = {param.value:.6g}\n")
-
-            active_series = next((group.name for group in series if group.is_active), "")
-            tsvfile.writelines(
-                ParameterExportData.trend_fit_tsv_comments(
-                    self, x_key, y_params, self._x_axis_display_label(x_key), active_series
-                )
-            )
-            for plot_series in series:
-                tsvfile.writelines(set_comments(plot_series.rows))
-            writer = csv.writer(tsvfile, delimiter="\t")
-            writer.writerow(headers)
-            fmt = self._export_float
-            for plot_series in series:
-                rows = sorted(plot_series.rows, key=lambda r: self._x_value(r, x_key))
-                x_transformed = (
-                    self._apply_x_transform(
-                        np.array([self._x_value(r, x_key) for r in rows], dtype=float), None
-                    )[0]
-                    if x_active
-                    else None
-                )
-                y_transformed = {name: self._series_y_arrays(rows, name) for name in transformed_y}
-                roles = file_names[plot_series.group_id]
-                for i, src in enumerate(rows):
-                    record: list[str] = [plot_series.name] if multi else []
-                    record += [src.identity, fmt(src.field), fmt(src.temperature)]
-                    record.extend(
-                        fmt(col.value(src)) if col.applies_to(roles) else ""
-                        for col in parameter_columns
-                    )
-                    if abscissa_key is not None:
-                        record.append(fmt(self._x_value(src, abscissa_key)))
-                    record += [fmt(src.reduced_chi_squared), fmt(src.chi_squared)]
-                    if x_active:
-                        record.append(fmt(x_transformed[i]))
-                    for col in transformed_columns:
-                        values, errors = y_transformed[col.name]
-                        value = (errors if col.uncertainty else values)[i]
-                        record.append(fmt(value) if col.applies_to(roles) else "")
-                    writer.writerow(record)
 
     def _serialize_model_fits(self) -> dict:
         return self._serialize_model_fits_mapping(self._model_fits)
@@ -6250,110 +6103,3 @@ class FitParametersPanel(QWidget):
         self._unregister_knight_labels()
         self._close_fit_results_windows(list(self._fit_results_windows))
         super().closeEvent(event)
-
-    def _write_fit_files(
-        self, gle_path: Path, x_key: str, y_params: list[str]
-    ) -> dict[tuple[str, int], Path]:
-        return self._gle_snapshot()._write_fit_files(gle_path, x_key, y_params)
-
-    def _write_gle_data_file(self, data_path: Path) -> None:
-        return self._gle_snapshot()._write_gle_data_file(data_path)
-
-    def _gle_x_column(self, x_key: str) -> int:
-        return ParameterExportData._gle_x_column(self, x_key)
-
-    def _gle_columns_for_param(self, name: str) -> tuple[int, int] | None:
-        return ParameterExportData._gle_columns_for_param(self, name)
-
-    def _gle_base_column_count(self) -> int:
-        return ParameterExportData._gle_base_column_count(
-            self,
-        )
-
-    def _gle_transformed_x_column(self) -> int | None:
-        return ParameterExportData._gle_transformed_x_column(
-            self,
-        )
-
-    def _gle_transformed_columns_for_param(self, name: str) -> tuple[int, int] | None:
-        return ParameterExportData._gle_transformed_columns_for_param(self, name)
-
-    def _gle_effective_x_column(self, x_key: str) -> int:
-        return ParameterExportData._gle_effective_x_column(self, x_key)
-
-    def _gle_effective_columns_for_param(self, name: str) -> tuple[int, int] | None:
-        return ParameterExportData._gle_effective_columns_for_param(self, name)
-
-    def _gle_effective_x_label(self, x_key: str) -> str:
-        if self._x_transform.is_identity:
-            return format_x_label_gle(x_key, self._custom_x_labels(), self._rows)
-        return self._transformed_x_export_header(x_key)
-
-    def _gle_effective_y_label(self, name: str) -> str:
-        if self._y_transform_for(name).is_identity:
-            return _format_gle_label(name, self._rows)
-        return self._transformed_y_export_header(name)
-
-    def _export_gle(self, output_format: str) -> None:
-        if not self._rows:
-            return
-
-        series = self._series_to_plot()
-        if len(series) > 1:
-            active = next((s.name for s in series if s.is_active), series[0].name)
-            show_warning(
-                self,
-                "GLE export — active series only",
-                f"GLE export currently writes only the active series ('{active}'). "
-                "Overlaid series are not included — export each series separately, "
-                "or use Export TSV, which includes all selected series.",
-            )
-
-        run_gle_export(
-            self,
-            dialog_title="Export to GLE",
-            default_name="fit_parameters.gleplot",
-            output_format=output_format,
-            prepare=lambda: self._gle_snapshot().build,
-        )
-
-    def _gle_snapshot(self):
-        from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
-
-        display = self._display_y_parameters()
-        x_key = self._effective_x_key()
-        label_names = set(display) | set(self._model_fits)
-        active_group = self._group_fit_results.get(self._active_group_id)
-        return ParameterGleSnapshot(
-            _rows=plot_file_rows(deepcopy(self._rows), x_key),
-            _model_fits=deepcopy(self._model_fits),
-            _x_transform=self._x_transform,
-            _y_transforms=dict(self._y_transforms),
-            _global_params=deepcopy(self._global_params),
-            _global_param_uncertainties=dict(self._global_param_uncertainties),
-            _angle_x_field=self._angle_x_field,
-            _angle_wrap_period=self._angle_wrap_period,
-            display_params=tuple(display),
-            derived_params={p.name for p in self._composite_parameters}
-            | set(self._knight_shift_names),
-            selected_params=tuple(self._selected_y_parameters()),
-            x_key=x_key,
-            abscissa=self._export_abscissa_column(),
-            model_label=self._export_model_label(),
-            series_name=active_group.group_name if active_group is not None else "",
-            overlaid=len(self._series_to_plot()) > 1,
-            x_header=self._transformed_x_export_header(x_key),
-            y_headers={name: self._transformed_y_export_header(name) for name in display},
-            phase=self._active_phase_decoration_for_axis(x_key),
-            x_label=self._gle_effective_x_label(x_key),
-            y_labels={name: self._gle_effective_y_label(name) for name in display},
-            legend_labels={name: self._legend_param_label(name, gle=True) for name in label_names},
-            log_x=self._log_x_check.isChecked(),
-            log_y=frozenset(self._log_y_params),
-            show_components=self._show_components_action.isChecked(),
-            plot_mode=self._plot_mode(),
-            _plot_annotations=tuple(
-                {k: deepcopy(v) for k, v in a.items() if k != "artist"}
-                for a in self._plot_annotations
-            ),
-        )

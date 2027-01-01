@@ -72,12 +72,12 @@ def test_text_exports_selected_fits(fit_plot, tmp_path, monkeypatch, content, sh
     panel._x_min.setValue(2.0)
     panel._x_max.setValue(5.0)
     target = tmp_path / "run.dat"
-    monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: (content, True))
+    monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: (content, True))
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
     warnings = []
     monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
 
-    panel.export_plotted_data_as_text()
+    panel.exports.export_text()
 
     paths = sorted(tmp_path.glob("*.fit"))
     assert_curves(paths, [(11, fit_id) for fit_id in shown], _TIME[2:6])
@@ -102,10 +102,10 @@ def test_multi_run_text_and_gle_preserve_fit_identity(fit_plot, tmp_path, monkey
     panel.plot_datasets(datasets)
     panel.set_shown_fits(11, [SINGLE_FIT_ID, _SERIES])
     panel.set_shown_fits(22, [_SERIES])
-    monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data_fit", False))
+    monkeypatch.setattr(panel.exports, "_prompt_text_options", lambda: ("data_fit", False))
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_k: str(tmp_path))
 
-    panel.export_plotted_data_as_text()
+    panel.exports.export_text()
 
     assert_curves(list(tmp_path.glob("*.fit")), _VALUES, _TIME)
     assert len(list(tmp_path.glob("*.dat"))) == 2
@@ -113,7 +113,7 @@ def test_multi_run_text_and_gle_preserve_fit_identity(fit_plot, tmp_path, monkey
     gle_folder = tmp_path / "gle"
     gle_folder.mkdir()
     script = gle_folder / "comparison.gle"
-    panel._gle_snapshot(panel._collect_export_payloads()).build(glp, script, gle_folder)
+    panel.exports.gle_snapshot(panel.exports.view_payloads()).build(glp, script, gle_folder)
 
     assert_curves(list(gle_folder.glob("*.fit")), _VALUES, _TIME)
     dependencies = extract_gle_data_dependencies(script)
@@ -128,7 +128,7 @@ def test_multi_run_text_and_gle_preserve_fit_identity(fit_plot, tmp_path, monkey
     empty_folder = tmp_path / "hidden"
     empty_folder.mkdir()
     script = empty_folder / "comparison.gle"
-    panel._gle_snapshot(panel._collect_export_payloads()).build(glp, script, empty_folder)
+    panel.exports.gle_snapshot(panel.exports.view_payloads()).build(glp, script, empty_folder)
 
     assert len(extract_gle_data_dependencies(script)) == 2
     assert list(empty_folder.glob("*.fit")) == []
@@ -165,7 +165,7 @@ def test_vector_export_uses_the_mixed_run_fit_slot(fit_plot):
         if line.axes is panel._subplot_axes_by_polarization["P_y"]
     ]
 
-    groups = dict(panel._export_axis_groups())
+    groups = dict(panel.exports.axis_groups())
     for payload, line, model, value in zip(
         groups["P_y"], lines, ("Model B", "Projected"), (2, 3), strict=True
     ):
@@ -197,7 +197,7 @@ def test_gle_reserves_normalised_fit_names_across_runs(fit_plot, tmp_path):
         panel.set_shown_fits(dataset.run_number, [_SERIES, SINGLE_FIT_ID])
 
     script = tmp_path / "fits.gle"
-    panel._gle_snapshot(panel._collect_export_payloads()).build(glp, script, tmp_path)
+    panel.exports.gle_snapshot(panel.exports.view_payloads()).build(glp, script, tmp_path)
 
     names = extract_gle_data_dependencies(script)
     fits, data = names[:4], names[4:]

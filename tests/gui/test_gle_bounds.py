@@ -108,12 +108,12 @@ def test_observations_and_complete_errors_contribute_to_export_bounds(
             reduced_chi_squared=1.0,
             global_parameters=fit.ranges[0].parameters,
         )
-        snapshot = replace(panel._gle_snapshot(), show_components=components)
+        snapshot = replace(panel.exports.gle_snapshot(), show_components=components)
     else:
         panel._model_fits["sigma"] = _fit("sigma", model_scale)
         for row in panel._rows:
             row.errors["sigma"] = error
-        snapshot = replace(panel._gle_snapshot(), show_components=components)
+        snapshot = replace(panel.exports.gle_snapshot(), show_components=components)
     script = tmp_path / "observations.gle"
     try:
         build = snapshot.build_fits if surface == "global" else snapshot.build
@@ -133,7 +133,7 @@ def test_observations_and_complete_errors_contribute_to_export_bounds(
 def test_trend_component_stack_and_negative_total_extend_observation_range(trend, tmp_path, mode):
     trend._model_fits["sigma"] = _fit("sigma", 3.0, negative=True)
     snapshot = replace(
-        trend._gle_snapshot(),
+        trend.exports.gle_snapshot(),
         selected_params=["sigma", "Lambda"],
         show_components=True,
         plot_mode=mode,
@@ -148,14 +148,14 @@ def test_trend_component_stack_and_negative_total_extend_observation_range(trend
 def test_component_tables_never_replace_the_trend_table(trend, tmp_path):
     stem = "component_sigma_range_0_constant_edge"
     script = tmp_path / f"{stem}.gle"
-    replace(trend._gle_snapshot(), show_components=True).build(glp, script, tmp_path)
+    replace(trend.exports.gle_snapshot(), show_components=True).build(glp, script, tmp_path)
     assert "Column map" in script.with_suffix(".dat").read_text(encoding="utf-8")
 
 
 def test_negative_observations_are_visible_below_component_baseline(trend, tmp_path):
     trend._rows[1].values["sigma"] = -0.4
     script = tmp_path / "negative.gle"
-    replace(trend._gle_snapshot(), show_components=True).build(glp, script, tmp_path)
+    replace(trend.exports.gle_snapshot(), show_components=True).build(glp, script, tmp_path)
     assert _limits(script.read_text(), "y")[0] < -0.41
 
 
@@ -166,7 +166,7 @@ def test_dual_axis_stacks_keep_units_and_fill_geometry_independent(trend, tmp_pa
         trend._rows[1].values["sigma"] = -0.4
     script = tmp_path / "dual.gle"
     replace(
-        trend._gle_snapshot(),
+        trend.exports.gle_snapshot(),
         show_components=True,
         plot_mode="Shared axes",
         selected_params=["sigma", "Lambda"],
@@ -201,7 +201,7 @@ def test_dual_axis_stacks_keep_units_and_fill_geometry_independent(trend, tmp_pa
 def test_transformed_observation_values_and_errors_set_bounds(trend, tmp_path):
     trend._y_transforms["sigma"] = AxisTransform.custom("1000*x")
     script = tmp_path / "transformed.gle"
-    trend._gle_snapshot().build(glp, script, tmp_path)
+    trend.exports.gle_snapshot().build(glp, script, tmp_path)
     lo, hi = _limits(script.read_text(), "y")
     assert 0 < lo < 190
     assert hi > 410
@@ -269,7 +269,7 @@ def test_log_export_ranges_use_only_eligible_displayed_points(qapp, trend, tmp_p
             global_parameters=fit.ranges[0].parameters,
         )
         try:
-            replace(panel._gle_snapshot(), fit_log_x=True, fit_log_y=True).build_fits(
+            replace(panel.exports.gle_snapshot(), fit_log_x=True, fit_log_y=True).build_fits(
                 glp, script, tmp_path
             )
         finally:
@@ -277,7 +277,7 @@ def test_log_export_ranges_use_only_eligible_displayed_points(qapp, trend, tmp_p
     else:
         trend._rows[0].temperature = -100.0
         trend._rows[0].values["sigma"] = 1000.0
-        replace(trend._gle_snapshot(), log_x=True, log_y=frozenset({"sigma"})).build(
+        replace(trend.exports.gle_snapshot(), log_x=True, log_y=frozenset({"sigma"})).build(
             glp, script, tmp_path
         )
     lo, hi = _limits(script.read_text(), "y")
@@ -289,7 +289,7 @@ def test_log_export_ranges_use_only_eligible_displayed_points(qapp, trend, tmp_p
 def test_dual_log_axes_preserve_independent_ranges(trend, tmp_path):
     script = tmp_path / "dual_log.gle"
     snapshot = replace(
-        trend._gle_snapshot(),
+        trend.exports.gle_snapshot(),
         selected_params=["sigma", "Lambda"],
         plot_mode="Shared axes",
         log_y=frozenset({"sigma", "Lambda"}),
@@ -316,7 +316,10 @@ def test_native_trend_components_render_with_complete_observations(
     script = tmp_path / "trend.gle"
     params = ["sigma", "Lambda"] if secondary else ["sigma"]
     replace(
-        trend._gle_snapshot(), selected_params=params, plot_mode="Shared axes", show_components=True
+        trend.exports.gle_snapshot(),
+        selected_params=params,
+        plot_mode="Shared axes",
+        show_components=True,
     ).build(glp, script, tmp_path)
     compile_gle(shutil.which("gle"), script, ("pdf", "eps"), cwd=tmp_path, cairo=True)
     document = QPdfDocument()
@@ -356,7 +359,7 @@ def test_secondary_components_render_when_primary_transform_has_no_valid_values(
     monkeypatch.setattr(glp.Figure, "add_subplot", subplot)
     script = tmp_path / "empty_primary.gle"
     replace(
-        trend._gle_snapshot(),
+        trend.exports.gle_snapshot(),
         selected_params=["sigma", "Lambda"],
         plot_mode="Shared axes",
         show_components=True,
@@ -388,7 +391,7 @@ def test_components_without_logarithmically_eligible_x_have_no_fills(
         for fit in trend._model_fits.values():
             fit.ranges[0].x_min, fit.ranges[0].x_max = -3.0, -1.0
         replace(
-            trend._gle_snapshot(),
+            trend.exports.gle_snapshot(),
             selected_params=["sigma", "Lambda"],
             plot_mode="Shared axes",
             show_components=True,
@@ -415,7 +418,7 @@ def test_components_without_logarithmically_eligible_x_have_no_fills(
             global_parameters=fit.ranges[0].parameters,
         )
         try:
-            replace(panel._gle_snapshot(), show_components=True, fit_log_x=True).build_fits(
+            replace(panel.exports.gle_snapshot(), show_components=True, fit_log_x=True).build_fits(
                 glp, script, tmp_path
             )
         finally:
@@ -434,7 +437,7 @@ def test_independent_component_stacks_preserve_overlap_alpha(trend, tmp_path, mo
         fit = trend._model_fits["sigma"]
         fit.ranges.append(replace(fit.ranges[0], x_min=1.5, x_max=2.5))
     snapshot = replace(
-        trend._gle_snapshot(),
+        trend.exports.gle_snapshot(),
         show_components=True,
         plot_mode=mode,
         selected_params=["sigma", "Lambda"],

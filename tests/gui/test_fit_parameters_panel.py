@@ -42,6 +42,7 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.trend_result import ColumnErrorSource
 from asymmetry.gui.export_paths import resolve_gle_export_paths
+from asymmetry.gui.exports.trend import TrendExports
 from asymmetry.gui.mainwindow import _inspector_scroll_area
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput
 from asymmetry.gui.panels.fit_parameters_panel import (
@@ -134,9 +135,9 @@ def panel(qapp: QApplication) -> FitParametersPanel:
 
 
 def test_gle_columns_for_param(panel: FitParametersPanel) -> None:
-    assert panel._gle_columns_for_param("A0") == (4, 5)
-    assert panel._gle_columns_for_param("Lambda") == (6, 7)
-    assert panel._gle_columns_for_param("missing") is None
+    assert panel.exports.gle_snapshot()._gle_columns_for_param("A0") == (4, 5)
+    assert panel.exports.gle_snapshot()._gle_columns_for_param("Lambda") == (6, 7)
+    assert panel.exports.gle_snapshot()._gle_columns_for_param("missing") is None
 
 
 def test_write_gle_data_file_contains_column_map_and_sorted_rows(
@@ -145,7 +146,7 @@ def test_write_gle_data_file_contains_column_map_and_sorted_rows(
     panel._global_params = ParameterSet([Parameter("Lambda", value=0.5)])
 
     out = tmp_path / "fit_parameters.dat"
-    panel._write_gle_data_file(out)
+    panel.exports.gle_snapshot()._write_gle_data_file(out)
     text = out.read_text(encoding="utf-8")
 
     assert "! Column map:" in text
@@ -188,7 +189,7 @@ def test_write_gle_data_file_includes_combined_run_mapping_comments(
     panel._x_combo.setCurrentText("Run")
 
     out = tmp_path / "fit_parameters.dat"
-    panel._write_gle_data_file(out)
+    panel.exports.gle_snapshot()._write_gle_data_file(out)
     text = out.read_text(encoding="utf-8")
 
     assert "! Combined run mapping:" in text
@@ -207,12 +208,9 @@ def test_export_tsv_headers_include_units(
     panel._refresh_table()
     out = tmp_path / "fit_parameters.tsv"
 
-    monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
-        lambda *_a, **_k: (str(out), "TSV files (*.tsv)"),
-    )
+    _patch_save_dialog(monkeypatch, out)
 
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     first_line = next(
         line for line in out.read_text(encoding="utf-8").splitlines() if not line.startswith("#")
@@ -230,12 +228,9 @@ def test_export_tsv_golden_header_and_data_rows(
     panel._refresh_table()
     out = tmp_path / "fit_parameters.tsv"
 
-    monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
-        lambda *_a, **_k: (str(out), "TSV files (*.tsv)"),
-    )
+    _patch_save_dialog(monkeypatch, out)
 
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     lines = [
         line for line in out.read_text(encoding="utf-8").splitlines() if not line.startswith("#")
@@ -295,11 +290,8 @@ def test_export_tsv_includes_custom_abscissa_column(
     panel._refresh_table()
 
     out = tmp_path / "angle.tsv"
-    monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
-        lambda *_a, **_k: (str(out), "TSV files (*.tsv)"),
-    )
-    panel._export_tsv()
+    _patch_save_dialog(monkeypatch, out)
+    panel.exports.export_tsv()
 
     lines = [
         line for line in out.read_text(encoding="utf-8").splitlines() if not line.startswith("#")
@@ -365,11 +357,8 @@ def test_tsv_export_chi2_tracks_row_not_label(
     panel._refresh_table()
 
     out = tmp_path / "dup.tsv"
-    monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
-        lambda *_a, **_k: (str(out), "TSV files (*.tsv)"),
-    )
-    panel._export_tsv()
+    _patch_save_dialog(monkeypatch, out)
+    panel.exports.export_tsv()
     data_lines = [
         ln
         for ln in out.read_text(encoding="utf-8").splitlines()
@@ -405,11 +394,8 @@ def test_exports_embed_model_global_params_and_chi2(
 
     # TSV: provenance comment header + per-run chi-squared columns.
     tsv_out = tmp_path / "fit_parameters.tsv"
-    monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
-        lambda *_a, **_k: (str(tsv_out), "TSV files (*.tsv)"),
-    )
-    panel._export_tsv()
+    _patch_save_dialog(monkeypatch, tsv_out)
+    panel.exports.export_tsv()
     tsv_text = tsv_out.read_text(encoding="utf-8")
     assert "# Model: A0 exp(-Lambda t)" in tsv_text
     assert "# Global fitting parameters:" in tsv_text
@@ -421,7 +407,7 @@ def test_exports_embed_model_global_params_and_chi2(
 
     # GLE .dat: model line + global params + trailing chi-squared columns.
     dat_out = tmp_path / "fit_parameters.dat"
-    panel._write_gle_data_file(dat_out)
+    panel.exports.gle_snapshot()._write_gle_data_file(dat_out)
     dat_text = dat_out.read_text(encoding="utf-8")
     assert "! Model: A0 exp(-Lambda t)" in dat_text
     assert "! Global fitting parameters:" in dat_text
@@ -450,8 +436,8 @@ def test_more_menu_actions_call_the_export_paths(
 ) -> None:
     calls: list[object] = []
     # The actions bind their slots at construction, so patch the class first.
-    monkeypatch.setattr(FitParametersPanel, "_export_tsv", lambda _self: calls.append("tsv"))
-    monkeypatch.setattr(FitParametersPanel, "_export_gle", lambda _self, fmt: calls.append(fmt))
+    monkeypatch.setattr(TrendExports, "export_tsv", lambda _self: calls.append("tsv"))
+    monkeypatch.setattr(TrendExports, "export_gle", lambda _self, fmt: calls.append(fmt))
     panel = FitParametersPanel()
     panel._rows = [_FitRow(1, "1", 100.0, 10.0, {"A0": 0.2}, {"A0": 0.01})]
     panel._update_row_dependent_controls()
@@ -1019,10 +1005,9 @@ class _FakeFigure(OpaqueGleFigure):
         output_path.write_text("! fake gle", encoding="utf-8")
 
 
-def _patch_save_dialog(monkeypatch: pytest.MonkeyPatch, out_gle: Path) -> None:
+def _patch_save_dialog(monkeypatch: pytest.MonkeyPatch, out: Path) -> None:
     monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
-        lambda *_a, **_k: (str(out_gle), "GLE export folders (*.gleplot)"),
+        "PySide6.QtWidgets.QFileDialog.getSaveFileName", lambda *_a, **_k: (str(out), "")
     )
 
 
@@ -1061,7 +1046,7 @@ def test_export_gle_uses_errorbar_from_file(
         ),
     )
 
-    panel._export_gle("pdf")
+    panel.exports.export_gle("pdf")
     preview = wait_for_gle(panel)
 
     assert axis.calls, "Expected at least one errorbar_from_file call"
@@ -1107,7 +1092,7 @@ def test_export_gle_saves_to_resolved_gle_path(
     _patch_save_dialog(monkeypatch, out_gle)
     monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
 
-    panel._export_gle("pdf")
+    panel.exports.export_gle("pdf")
     wait_for_gle(panel)
 
     assert fig.requested_paths == [str(gle_path)]
@@ -1155,7 +1140,7 @@ def test_export_gle_subplots_mode_uses_black_series(
     _patch_save_dialog(monkeypatch, out_gle)
     monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
 
-    panel._export_gle("pdf")
+    panel.exports.export_gle("pdf")
     wait_for_gle(panel)
 
     assert ax1.calls and ax2.calls
@@ -1185,7 +1170,7 @@ def test_export_gle_dual_axis_assigns_y_and_y2(
     monkeypatch.setattr(gle_export, "get_gle_executable", lambda: "/fake/gle")
     monkeypatch.setattr(gle_export, "compile_gle", lambda *a, **k: None)
 
-    panel._export_gle("pdf")
+    panel.exports.export_gle("pdf")
     preview = wait_for_gle(panel)
 
     assert len(axis.calls) == 2
@@ -1228,7 +1213,9 @@ def test_write_fit_files_restored_fit_without_bounds(
         )
     }
 
-    fit_map = panel._write_fit_files(tmp_path / "fit_parameters.gle", "field", ["A0"])
+    fit_map = panel.exports.gle_snapshot()._write_fit_files(
+        tmp_path / "fit_parameters.gle", "field", ["A0"]
+    )
     assert fit_map
 
     out_path = next(iter(fit_map.values()))
@@ -1326,7 +1313,7 @@ def test_export_gle_writes_fit_files_for_active_unselected_fit_param(
     monkeypatch.setitem(sys.modules, "gleplot", fake_glp)
     monkeypatch.setattr(gle_export, "get_gle_executable", lambda: None)
 
-    panel._export_gle("pdf")
+    panel.exports.export_gle("pdf")
     wait_for_gle(panel)
 
     fit_files = sorted(resolved_gle.parent.glob("*.fit"))
@@ -1365,7 +1352,7 @@ def test_add_gle_model_overlay_uses_formatted_labels_without_hash_one(
     fit_map = {("A_bg", 0): tmp_path / "a.fit", ("A_bg", 1): tmp_path / "b.fit"}
     axis = _FakeAxis()
 
-    panel._gle_snapshot()._add_gle_model_overlay(
+    panel.exports.gle_snapshot()._add_gle_model_overlay(
         axis, "A_bg", "red", "y", True, fit_file_map=fit_map, stem="t", bounds=GleBounds()
     )
 

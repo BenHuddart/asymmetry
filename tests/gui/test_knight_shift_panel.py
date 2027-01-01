@@ -145,7 +145,7 @@ def test_derived_tsv_retains_values_and_recorded_uncertainties(
     export = tmp_path / "derived.tsv"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(export), ""))
     for current in (panel, reopened):
-        current._export_tsv()
+        current.exports.export_tsv()
         with export.open(encoding="utf-8", newline="") as handle:
             (record,) = csv.DictReader(
                 (line for line in handle if not line.startswith("#")), delimiter="\t"

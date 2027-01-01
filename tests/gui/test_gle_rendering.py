@@ -39,7 +39,7 @@ def test_time_export_keeps_observation_markers_without_connecting_lines(qapp, tm
     try:
         panel.plot_dataset(data)
         script = tmp_path / "observations.gle"
-        panel._gle_snapshot(panel._collect_export_payloads()).build(glp, script, tmp_path)
+        panel.exports.gle_snapshot(panel.exports.view_payloads()).build(glp, script, tmp_path)
         content = script.read_text()
         assert "marker FCIRCLE" in content
         assert " line " not in content
@@ -79,7 +79,7 @@ def test_filled_export_compiles_and_displays_vector_preview(
             metadata={"plot_domain": "frequency", "run_number": 1},
         )
         panel.plot_dataset(data)
-        snapshot = panel._gle_snapshot(panel._collect_export_payloads())
+        snapshot = panel.exports.gle_snapshot(panel.exports.view_payloads())
     elif surface == "components":
         panel = GlobalParameterFitWindow()
         panel._groups = [
@@ -106,7 +106,7 @@ def test_filled_export_compiles_and_displays_vector_preview(
             ),
         )
         panel._parameter_name = "Lambda"
-        snapshot = replace(panel._gle_snapshot(), show_components=True)
+        snapshot = replace(panel.exports.gle_snapshot(), show_components=True)
     else:
         panel = FitParametersPanel()
         panel.load_representation_series(
@@ -131,7 +131,7 @@ def test_filled_export_compiles_and_displays_vector_preview(
                 )
             },
         )
-        snapshot = panel._gle_snapshot()
+        snapshot = panel.exports.gle_snapshot()
     try:
         gle_export.run_gle_export(
             panel,

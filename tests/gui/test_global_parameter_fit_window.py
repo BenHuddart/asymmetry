@@ -312,10 +312,10 @@ def test_export_actions_use_separate_defaults(qapp: QApplication) -> None:
     def _capture(**kwargs):
         calls.append(kwargs)
 
-    window._export_plot_gle = _capture  # type: ignore[method-assign]
+    window.exports._export_gle = _capture  # type: ignore[method-assign]
 
-    window._export_fit_subplot_gle()
-    window._export_local_parameters_gle()
+    window.exports.export_fits()
+    window.exports.export_local_parameters()
 
     assert len(calls) == 2
     assert calls[0]["default_name"] == "global_parameter_fit_subplots.gleplot"
@@ -479,12 +479,7 @@ def test_export_plot_gle_saves_and_compiles(
         "_build_fit_subplot_gle_figure",
         lambda self, glp, path: _builder(glp, path),
     )
-    window._export_plot_gle(
-        title="Export Test",
-        default_name="test.gle",
-        builder=_builder,
-        output_format="eps",
-    )
+    window.exports.export_fits()
     preview = wait_for_gle(window)
 
     assert preview is not None
@@ -549,12 +544,7 @@ def test_export_plot_gle_collects_data_sidecars_referenced_by_the_script(
         "_build_fit_subplot_gle_figure",
         lambda self, glp, path: _builder(glp, path),
     )
-    window._export_plot_gle(
-        title="Export Test",
-        default_name="test.gle",
-        builder=_builder,
-        output_format="pdf",
-    )
+    window.exports.export_fits()
     preview = wait_for_gle(window)
 
     assert preview is not None
@@ -583,12 +573,7 @@ def test_export_plot_gle_requires_result(
         staticmethod(lambda *_a, **_k: dialog_opened.append(True) or ("", "")),
     )
 
-    window._export_plot_gle(
-        title="Export Test",
-        default_name="test.gle",
-        builder=lambda _glp, _gle_path: None,
-        output_format="pdf",
-    )
+    window.exports.export_fits()
     wait_for_gle(window)
 
     assert infos
@@ -639,12 +624,7 @@ def test_export_plot_gle_runs_compile_in_export_dir(
         "_build_fit_subplot_gle_figure",
         lambda self, glp, path: glp.figure(figsize=(7.0, 4.5)),
     )
-    window._export_plot_gle(
-        title="Export Test",
-        default_name="test.gle",
-        builder=lambda glp, _gle_path: glp.figure(figsize=(7.0, 4.5)),
-        output_format="pdf",
-    )
+    window.exports.export_fits()
     wait_for_gle(window)
 
     assert _wait(qapp, lambda: compile_cwds)
@@ -752,7 +732,9 @@ def test_fit_subplot_gle_builder_uses_gle_labels(tmp_path: Path, qapp: QApplicat
         def subplots(**_kwargs):
             return fig, [ax]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out.gle"
+    )
 
     assert ax.xlabel is not None
     assert ax.ylabel is not None
@@ -796,7 +778,9 @@ def test_fit_subplot_export_embeds_model_and_global_params(
         def subplots(**_kwargs):
             return fig, [ax]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out.gle"
+    )
 
     data_path = tmp_path / "out_G0_data.dat"
     fit_path = tmp_path / "out_G0_fit.fit"
@@ -845,7 +829,9 @@ def test_fit_subplot_gle_builder_respects_aspect_ratio_control(
             subplots_kwargs.update(kwargs)
             return fig, [ax]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out_width.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out_width.gle"
+    )
     assert "figsize" in subplots_kwargs
     figsize = subplots_kwargs["figsize"]
     assert isinstance(figsize, tuple)
@@ -883,7 +869,9 @@ def test_fit_subplot_gle_builder_honors_one_to_one_aspect(
             subplots_kwargs.update(kwargs)
             return fig, [ax]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out_aspect_1_1.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out_aspect_1_1.gle"
+    )
     figsize = subplots_kwargs["figsize"]
     assert isinstance(figsize, tuple)
     assert float(figsize[0]) == pytest.approx(3.1)
@@ -891,8 +879,8 @@ def test_fit_subplot_gle_builder_honors_one_to_one_aspect(
 
 def test_fit_subplot_layout_expands_side_margins_for_square_aspect(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
-    square = window._gle_snapshot()._fit_subplot_layout_params(1.0)
-    wide = window._gle_snapshot()._fit_subplot_layout_params(3.0)
+    square = window.exports.gle_snapshot()._fit_subplot_layout_params(1.0)
+    wide = window.exports.gle_snapshot()._fit_subplot_layout_params(3.0)
 
     assert square["left"] > wide["left"]
     assert square["right"] < wide["right"]
@@ -928,9 +916,11 @@ def test_fit_subplot_gle_builder_applies_dynamic_layout_params(
         def subplots(**_kwargs):
             return fig, [ax]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out_dynamic_layout.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out_dynamic_layout.gle"
+    )
     assert fig.subplots_adjust_kwargs is not None
-    expected = window._gle_snapshot()._fit_subplot_layout_params(1.0)
+    expected = window.exports.gle_snapshot()._fit_subplot_layout_params(1.0)
     assert fig.subplots_adjust_kwargs["left"] == pytest.approx(expected["left"])
     assert fig.subplots_adjust_kwargs["right"] == pytest.approx(expected["right"])
 
@@ -986,7 +976,9 @@ def test_fit_subplot_without_shared_x_uses_group_titles(tmp_path: Path, qapp: QA
         def subplots(**_kwargs):
             return fig, [ax0, ax1]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out_unshared.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out_unshared.gle"
+    )
 
     assert ax0.title == "Group A"
     assert ax1.title == "Group B"
@@ -1022,7 +1014,9 @@ def test_fit_subplot_gle_builder_draws_components_when_enabled(
         def subplots(**_kwargs):
             return fig, [ax]
 
-    window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out_components.gle")
+    window.exports.gle_snapshot(window._shown_groups())._build_fit_subplot_gle_figure(
+        _FakeGlp(), tmp_path / "out_components.gle"
+    )
     assert ax.fill_between_calls > 0
     assert ax.fill_between_data_names
     assert all(name.startswith("component_") for name in ax.fill_between_data_names)
@@ -1076,7 +1070,9 @@ def test_local_plot_gle_builder_uses_gle_labels(tmp_path: Path, qapp: QApplicati
         def figure(**_kwargs):
             return fig
 
-    window._build_local_parameter_gle_figure(_FakeGlp(), tmp_path / "out_local.gle")
+    window.exports.gle_snapshot()._build_local_parameter_gle_figure(
+        _FakeGlp(), tmp_path / "out_local.gle"
+    )
 
     assert ax.xlabel is not None
     assert ax.ylabel is not None
@@ -1133,7 +1129,9 @@ def test_local_plot_gle_subplots_share_x_axis(tmp_path: Path, qapp: QApplication
             subplots_kwargs.update(kwargs)
             return fig, [ax0, ax1]
 
-    window._build_local_parameter_gle_figure(_FakeGlp(), tmp_path / "out_local_subplots.gle")
+    window.exports.gle_snapshot()._build_local_parameter_gle_figure(
+        _FakeGlp(), tmp_path / "out_local_subplots.gle"
+    )
     assert subplots_kwargs.get("sharex") is True
     assert subplots_kwargs.get("ncols") == 1
 
@@ -1190,7 +1188,7 @@ def test_local_export_data_file_includes_all_local_and_global_with_units(
             return fig
 
     gle_path = tmp_path / "out_local.gle"
-    window._build_local_parameter_gle_figure(_FakeGlp(), gle_path)
+    window.exports.gle_snapshot()._build_local_parameter_gle_figure(_FakeGlp(), gle_path)
 
     data_path = tmp_path / "out_local_local_parameters.dat"
     assert data_path.exists()
@@ -1279,7 +1277,7 @@ def test_local_export_writes_fit_file_with_descriptive_header(
             return fig
 
     gle_path = tmp_path / "out_local_fit.gle"
-    window._build_local_parameter_gle_figure(_FakeGlp(), gle_path)
+    window.exports.gle_snapshot()._build_local_parameter_gle_figure(_FakeGlp(), gle_path)
 
     fit_path = tmp_path / "out_local_fit_local_lambda.fit"
     assert fit_path.exists()

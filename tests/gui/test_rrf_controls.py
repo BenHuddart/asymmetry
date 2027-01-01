@@ -362,10 +362,10 @@ def test_export_retains_resolved_display_context_without_inventing_complete_reci
     dataset = _dataset()
     _enable_rrf(panel, component="magnitude")
     panel._current_datasets = [dataset]
-    payload = panel.get_current_plot_export_data()[0]
+    payload = panel.exports.dataset_payloads()[0]
     assert payload["effective_recipe"] is None
     path = tmp_path / "rrf.dat"
-    panel._write_data_file(path, payload)
+    panel.exports.context()._write_data_file(path, payload)
     display = json.loads(
         next(
             line.split(": ", 1)[1]

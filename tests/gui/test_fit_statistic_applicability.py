@@ -509,7 +509,9 @@ def test_missing_column_errors_show_no_verdict(qapp: QApplication, scale: float,
         assert fit.error_mode == ErrorMode.COLUMN.value
         assert fit.effective_error_mode == ErrorMode.NONE.value
         assert fit.quality_reason == dialog._fit.ranges[0].result.quality_reason
-        written = restored._write_fit_files(tmp_path / "trend.gle", "field", ["Lambda"])
+        written = restored.exports.gle_snapshot()._write_fit_files(
+            tmp_path / "trend.gle", "field", ["Lambda"]
+        )
         text = written[("Lambda", 0)].read_text()
         assert f"! Residual sum of squares = {12 * scale**2:g}" in text
         assert "! requested_error_mode: column" in text

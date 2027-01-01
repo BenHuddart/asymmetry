@@ -254,7 +254,7 @@ def test_gle_export_writes_the_phase_band_and_boundary_line(
     out_gle = tmp_path / "phase.gleplot"
     gle_path, export_dir = resolve_gle_export_paths(out_gle, folder=True)
     export_dir.mkdir(parents=True, exist_ok=True)
-    build = panel._gle_snapshot().build(fake_glp, gle_path, export_dir)
+    build = panel.exports.gle_snapshot().build(fake_glp, gle_path, export_dir)
     assert build is not None
 
     # The lone y-parameter's data-point colour is the phase colour (mirrors
@@ -298,7 +298,7 @@ def test_gle_export_omits_band_for_plain_series(
     out_gle = tmp_path / "plain.gleplot"
     gle_path, export_dir = resolve_gle_export_paths(out_gle, folder=True)
     export_dir.mkdir(parents=True, exist_ok=True)
-    build = panel._gle_snapshot().build(fake_glp, gle_path, export_dir)
+    build = panel.exports.gle_snapshot().build(fake_glp, gle_path, export_dir)
     assert build is not None
     assert axis.span_calls == []
     assert axis.line_calls == []

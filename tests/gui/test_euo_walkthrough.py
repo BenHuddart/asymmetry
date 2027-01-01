@@ -31,10 +31,10 @@ def test_displayed_euo_trend_matches_fit_parameters_export(qapp, tmp_path, monke
     panel = EuoNuTTrendScenario.build_trend_panel(rows)
     out = tmp_path / "eu.tsv"
     monkeypatch.setattr(
-        "asymmetry.gui.panels.fit_parameters_panel.QFileDialog.getSaveFileName",
+        "PySide6.QtWidgets.QFileDialog.getSaveFileName",
         lambda *_args: (str(out), "TSV files (*.tsv)"),
     )
-    panel._export_tsv()
+    panel.exports.export_tsv()
 
     exported_rows, reproduced, chi_squared = fit_euo_export(out)
     fit_range = panel._model_fits["frequency"].ranges[0]

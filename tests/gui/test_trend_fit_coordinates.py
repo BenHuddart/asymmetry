@@ -309,7 +309,7 @@ def test_accepted_transformed_fit_survives_series_publication_and_restore(
     assert panel._active_overlay_params() == ["Lambda"]
     panel._set_x_transform(AxisTransform.identity())
     assert panel._active_overlay_params() == []
-    assert list(panel._gle_snapshot()._iter_active_fit_ranges("field")) == []
+    assert list(panel.exports.gle_snapshot()._iter_active_fit_ranges("field")) == []
 
     def accept_existing_fit(dialog):
         assert dialog.get_model_fit().ranges[0].result is None
@@ -330,9 +330,9 @@ def test_accepted_transformed_fit_survives_series_publication_and_restore(
     assert restored._active_overlay_params() == []
     restored._set_x_transform(transform)
     assert restored._active_overlay_params() == ["Lambda"]
-    assert [name for name, _, _ in restored._gle_snapshot()._iter_active_fit_ranges("field")] == [
-        "Lambda"
-    ]
+    assert [
+        name for name, _, _ in restored.exports.gle_snapshot()._iter_active_fit_ranges("field")
+    ] == ["Lambda"]
 
     # A saved result without coordinates remains available for inspection.
     del state["group_fit_results"]["A"]["model_fits"]["Lambda"]["axis_transforms"]

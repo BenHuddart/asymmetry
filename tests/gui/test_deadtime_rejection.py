@@ -155,7 +155,7 @@ def test_signed_tables_survive_editor_and_profile_roundtrip(qapp, dataset, mode)
     assert resolve_effective_grouping(restored, dataset.run)["dead_time_us"] == values
 
 
-@pytest.mark.parametrize("export", ["export_plotted_data_as_text", "export_plots_to_gle"])
+@pytest.mark.parametrize("export", ["export_text", "export_gle"])
 def test_incomplete_run_cannot_be_exported(qapp, dataset, monkeypatch, export):
     from PySide6.QtWidgets import QMessageBox
 
@@ -168,7 +168,7 @@ def test_incomplete_run_cannot_be_exported(qapp, dataset, monkeypatch, export):
     monkeypatch.setattr(
         QMessageBox, "warning", lambda _parent, title, message: messages.append((title, message))
     )
-    getattr(panel, export)()
+    getattr(panel.exports, export)()
     assert messages == [("Corrections incomplete", "Run 1: reference run is not loaded")]
 
 
