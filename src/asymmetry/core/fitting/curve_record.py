@@ -174,7 +174,7 @@ def _set_parameters(
     parameters: ParameterSet,
     errors: Mapping[str, float],
     unit_for: Callable[[str], str | None],
-    role: str,
+    role_for: Callable[[str], str],
 ) -> tuple[CurveParameter, ...]:
     return tuple(
         _curve_parameter(
@@ -182,7 +182,7 @@ def _set_parameters(
             parameter.value,
             errors.get(parameter.name),
             unit_for(parameter.name),
-            "fixed" if parameter.fixed else role,
+            "fixed" if parameter.fixed else role_for(parameter.name),
         )
         for parameter in parameters
     )
@@ -198,6 +198,14 @@ def trend_record(
     if result.shares_joint_parameters:
         label += " (group contribution to joint fit)"
     model = fit_range.model
+
+    def role_for(name: str) -> str:
+        if not result.shares_joint_parameters:
+            return ""
+        if not result.shared_parameters:
+            return "role not recorded"
+        return "global" if name in result.shared_parameters else "local"
+
     return CurveRecord(
         model=model.formula_string(),
         fit_range=fitted_range_text(
@@ -217,7 +225,7 @@ def trend_record(
             result.parameters,
             result.uncertainties,
             lambda name: model.param_info[name].unit,
-            "",
+            role_for,
         ),
     )
 
@@ -256,14 +264,14 @@ def cross_group_record(
         statistics=cross_group_statistics(result),
         parameters=(
             *_set_parameters(
-                result.global_parameters, result.global_uncertainties, unit_for, "global"
+                result.global_parameters, result.global_uncertainties, unit_for, lambda _: "global"
             ),
             *_set_parameters(
                 result.local_parameters.get(group_id, ParameterSet()),
                 result.local_uncertainties.get(group_id, {}),
                 unit_for,
-                "local",
+                lambda _: "local",
             ),
-            *_set_parameters(result.fixed_parameters, {}, unit_for, "fixed"),
+            *_set_parameters(result.fixed_parameters, {}, unit_for, lambda _: "fixed"),
         ),
     )

@@ -273,6 +273,9 @@ class TrendExports:
             derived_params={p.name for p in self._panel._composite_parameters}
             | set(self._panel._knight_shift_names),
             x_key=x_key,
+            x_unit=ParameterExportData._trend_x_axis_terms(
+                self._panel, x_key, self._panel._x_axis_display_label(x_key)
+            )[1],
             abscissa=self._panel._export_abscissa_column(),
             model_label=self._model_label(),
             series_name=active_group.group_name if active_group is not None else "",

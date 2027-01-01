@@ -312,6 +312,7 @@ def project_cross_group_fit(
         parameters=ParameterSet(replace(p) for p in fit_params),
         n_points=n_points,
         shares_joint_parameters=shares_joint_parameters,
+        shared_parameters=tuple(global_params.names) if shares_joint_parameters else (),
         uncertainties=uncertainties,
         message=fit_result.message,
         error_mode=fit_result.error_mode,

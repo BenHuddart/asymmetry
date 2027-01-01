@@ -12,7 +12,12 @@ import pytest
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
-from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform
+from asymmetry.core.fitting.axis_transforms import (
+    IDENTITY,
+    RECIPROCAL,
+    SQUARE,
+    AxisTransform,
+)
 from asymmetry.core.fitting.composite_parameters import CompositeParameterDefinition
 from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.fitting.parameter_models import (
@@ -364,22 +369,49 @@ def test_a_local_parameter_curve_states_its_model_and_coefficients(qapp, tmp_pat
 
 
 @pytest.mark.parametrize(
-    ("transform", "unit"),
-    [(AxisTransform.identity(), " K"), (AxisTransform(RECIPROCAL), " K⁻¹")],
+    ("x_key", "kind", "unit"),
+    [
+        ("temperature", IDENTITY, " K"),
+        ("temperature", RECIPROCAL, " K⁻¹"),
+        ("field", SQUARE, " G²"),
+        ("run", IDENTITY, ""),
+        ("angle", IDENTITY, " °"),
+        ("angle", SQUARE, " °²"),
+        ("param:Lambda", IDENTITY, " µs⁻¹"),
+        ("param:Lambda", RECIPROCAL, " µs"),
+        ("custom:current", IDENTITY, " A"),
+    ],
 )
+@pytest.mark.parametrize("exporter", ["gle_snapshot", "trend_figure"])
 def test_a_trend_range_is_stated_in_the_coordinate_it_was_fitted_in(
-    qapp, tmp_path, transform, unit
+    qapp, tmp_path, x_key, kind, unit, exporter
 ) -> None:
     panel = FitParametersPanel()
-    panel._rows = [_FitRow(n, str(n), 0.0, 10.0 / n, {"c": 1.0}, {"c": 0.1}) for n in (1, 2, 3)]
-    fit = _line_fit("temperature")
-    fit.axis_transforms = (transform, AxisTransform.identity())
-    panel._x_transform = transform
+    panel.set_angle_x_field(("Angle (°)", "angle"))
+    panel.set_custom_x_fields([("Current (A)", "custom:current")])
+    rows = [
+        {
+            "run_number": n,
+            "field": 10.0 * n,
+            "temperature": 10.0 / n,
+            "values": {"c": 1.0 / n, "Lambda": 0.1 * n},
+            "errors": {"c": 0.1, "Lambda": 0.01},
+            "custom_values": {"angle": str(n), "custom:current": str(n)},
+        }
+        for n in (1, 2, 3)
+    ]
+    panel.load_representation_series([("one", "One", rows)])
+    combo = panel._x_combo
+    texts = {"temperature": "𝑇 (K)", "field": "𝐵 (G)", "run": "Run"}
+    combo.setCurrentIndex(combo.findText(texts[x_key]) if x_key in texts else combo.findData(x_key))
+    assert panel._effective_x_key() == x_key
+    panel._x_transform = AxisTransform(kind)
+    fit = _line_fit(x_key)
+    fit.axis_transforms = (AxisTransform(kind), AxisTransform.identity())
     panel._model_fits = {"c": fit}
-    snapshot = replace(panel.exports.gle_snapshot(), x_key="temperature")
-    (path,) = snapshot._write_fit_files(tmp_path / "trend.gle", "temperature", ["c"]).values()
-    text = path.read_text(encoding="utf-8")
-    assert f"! Fitted range: 0.1 to 0.5{unit}\n" in text
+    snapshot = getattr(panel.exports, exporter)()
+    (path,) = snapshot._write_fit_files(tmp_path / "trend.gle", x_key, ["c"]).values()
+    assert f"! Fitted range: 0.1 to 0.5{unit}\n" in path.read_text(encoding="utf-8")
     panel.close()
 
 

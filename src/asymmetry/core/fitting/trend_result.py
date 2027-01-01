@@ -244,6 +244,8 @@ class ParameterModelFitResult:
     error_value: float | None = None
     column_error_floor_applied: bool | None = None
     shares_joint_parameters: bool = False
+    #: The coefficients shared by the joint fit; empty when an older project did not name them.
+    shared_parameters: tuple[str, ...] = ()
     #: Runtime evidence only. Archived results do not record the fitted observations.
     fitted_support: TrendFitSupport | None = field(default=None, compare=False, repr=False)
 
@@ -273,6 +275,7 @@ class ParameterModelFitResult:
             "error_value": self.error_value,
             "column_error_floor_applied": self.column_error_floor_applied,
             "shares_joint_parameters": self.shares_joint_parameters,
+            "shared_parameters": list(self.shared_parameters),
             "column_error_source": self.column_error_source,
             "uses_effective_variance": self.uses_effective_variance,
             "n_points": self.n_points,
@@ -321,6 +324,7 @@ class ParameterModelFitResult:
             column_error_source=None if source is None else ColumnErrorSource(source),
             column_error_floor_applied=data.get("column_error_floor_applied"),
             shares_joint_parameters=bool(data.get("shares_joint_parameters", False)),
+            shared_parameters=tuple(data.get("shared_parameters", ())),
             uses_effective_variance=data.get("uses_effective_variance"),
             n_points=int(data.get("n_points", 0)),
             parameters=_deserialize_parameter_set(raw_parameters),
