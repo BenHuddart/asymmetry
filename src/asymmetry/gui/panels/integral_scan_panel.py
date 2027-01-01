@@ -8,10 +8,8 @@ import numpy as np
 from numpy.typing import NDArray
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFileDialog,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -19,7 +17,6 @@ from PySide6.QtWidgets import (
 
 from asymmetry.core.representation.naming import compact_run_range
 from asymmetry.core.representation.series import FitSeries
-from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.panels.alc_panel import ALCScanView
 from asymmetry.gui.panels.draggable_handles import nearest_handle
 from asymmetry.gui.styles import tokens
@@ -295,22 +292,3 @@ class IntegralScanPanel(QWidget):
         self.show_scans([], None, {})
         self._scan_view.clear()
         self._time_strip.clear()
-
-    def export_current_plot(self) -> None:
-        """Save the scan figure to an image file."""
-        path, _selected = QFileDialog.getSaveFileName(
-            self,
-            "Export scan plot",
-            default_export_path("alc_scan.png"),
-            "PNG image (*.png);;PDF document (*.pdf);;SVG image (*.svg)",
-        )
-        if not path:
-            return
-        try:
-            # savefig raises ValueError (not OSError) for an unsupported
-            # extension typed into the free-text dialog field.
-            self._scan_view.figure().savefig(path, dpi=200)
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Export scan plot", f"Could not save the plot: {exc}")
-            return
-        remember_export_path(path)

@@ -16,7 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pyside6 = pytest.importorskip("PySide6")
 from PySide6.QtGui import QAction  # type: ignore
-from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton  # type: ignore
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # type: ignore
 
 import asymmetry.gui.utils.gle_export as gle_export
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
@@ -4173,25 +4173,6 @@ class TestPlotPanel:
         assert restored is not None
         assert restored[0]["run_number"] == ds1.run_number
 
-    def test_export_current_plot_warns_when_no_data(
-        self, panel: PlotPanel, sample_dataset: MuonDataset, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        if not hasattr(panel, "_has_mpl") or not panel._has_mpl:
-            pytest.skip("matplotlib not available")
-
-        warnings: list[str] = []
-        monkeypatch.setattr(
-            QMessageBox,
-            "warning",
-            lambda *args, **_kwargs: warnings.append(str(args[2]) if len(args) > 2 else ""),
-        )
-
-        panel.export_current_plot()
-        wait_for_gle(panel)
-
-        assert warnings
-        assert "No plotted data" in warnings[0]
-
     def _parse_dat_columns(self, path: Path) -> np.ndarray:
         rows = [
             line
@@ -4301,7 +4282,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         preview = wait_for_gle(panel)
         assert resolved_gle.exists()
         assert axis.errorbar_calls
@@ -4367,7 +4348,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         label = axis.errorbar_calls[0]["kwargs"].get("label")
@@ -4417,7 +4398,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         dat_files = sorted(resolved_gle.parent.glob("*.dat"))
@@ -4472,7 +4453,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         dat_files = sorted(resolved_gle.parent.glob("*.dat"))
@@ -4527,7 +4508,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         assert created_figs
@@ -4623,7 +4604,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         assert len(fig.axes) == 3
@@ -5125,7 +5106,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         assert subplots_calls
@@ -5200,7 +5181,7 @@ class TestPlotPanel:
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
 
-        panel.export_current_plot()
+        panel.exports.export_gle()
         wait_for_gle(panel)
 
         assert len(fig.axes) == 3

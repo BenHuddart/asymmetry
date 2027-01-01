@@ -3170,30 +3170,6 @@ class TestMainWindowBasic:
         mainwindow._on_fit_parameters()
         assert not mainwindow._dock_fit_parameters.isHidden()
 
-    def test_on_export_current_plot_delegates_to_plot_panel(self, mainwindow: MainWindow) -> None:
-        """Export menu/toolbar handler should delegate to PlotPanel exporter."""
-        called = {"count": 0}
-
-        def _mark_called() -> None:
-            called["count"] += 1
-
-        mainwindow._plot_panel.export_current_plot = _mark_called
-        mainwindow._on_export_current_plot()
-        assert called["count"] == 1
-
-    def test_on_export_current_plot_uses_active_frequency_tab(self, mainwindow: MainWindow) -> None:
-        """Export should follow the active time/frequency workspace tab."""
-        called = {"count": 0}
-
-        def _mark_called() -> None:
-            called["count"] += 1
-
-        mainwindow._frequency_plot_panel.export_current_plot = _mark_called
-        mainwindow._plot_workspace.set_active_domain("frequency")
-        mainwindow._on_export_current_plot()
-
-        assert called["count"] == 1
-
     def test_on_export_logbook_delegates_to_data_browser(
         self,
         mainwindow: MainWindow,

@@ -3044,10 +3044,6 @@ class MainWindow(QMainWindow):
             tag="load",
         )
 
-    def _on_export_current_plot(self) -> None:
-        """Export the current main plot view to GLE/PDF/EPS."""
-        self._plot_workspace.export_current_plot()
-
     def _on_export_logbook(self) -> None:
         """Export the data-browser logbook table to TSV or RTF."""
         if not self._data_browser.get_all_datasets():

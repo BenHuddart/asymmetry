@@ -169,7 +169,10 @@ missing-reader diagnostic. If you only need HDF5 and ROOT,
 GLE
 ~~~
 
-The ``gle`` extra installs the Python script generator selected by Asymmetry:
+GLE is optional. **Export figure…** writes PDF, SVG and PNG figures with matplotlib, which
+the ``gui`` extra and the desktop installers include. GLE is needed only for the **Export to
+GLE…** and **Export GLE** menu entries, which also write EPS. The ``gle`` extra installs the
+Python script generator that they use:
 
 .. code-block:: bash
 
@@ -179,7 +182,6 @@ Compiling scripts to PDF or EPS also needs the external
 `GLE program <https://glx.sourceforge.io/>`__ and its supporting runtime.
 Cairo is needed for overlapping translucent fills and SVG output. Without the
 compiler, scripts and sidecar data can still be written and compiled later.
-The ordinary Matplotlib plot export does not require GLE.
 
 The GLE executable must be on ``PATH`` or selected through
 **Setup → GLE Setup…**. In a frozen macOS application, Asymmetry also checks the
