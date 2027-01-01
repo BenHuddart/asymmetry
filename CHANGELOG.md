@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fit **Run**, **Title**, **T (K)** and **B (G)** in the data browser at its default width. Group and phase headers
   span the table and give the range of temperature or field with the run count, and **+ Column** above the table
   replaces the **+** beside it.
+- Find runs in the data browser by typing part of a run number or title above the table. The line below the table says
+  when a filter is active, group headers count their matches, and **Clear** removes every filter.
 - Export the main plot as a PDF, SVG, PNG or EPS figure with the matplotlib script and data that draw it, using
   **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
   It comes first in every export menu; the GLE entries remain. EPS has no transparency, so overlapping fills hide

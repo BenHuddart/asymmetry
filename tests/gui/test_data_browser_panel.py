@@ -1592,10 +1592,9 @@ def test_export_logbook_rtf_keeps_italic_temperature_and_field_headers(
 def test_footer_hint_exists(qapp: QApplication) -> None:
     """DataBrowserPanel has a footer hint label with the selection key hints."""
     panel = DataBrowserPanel()
-    assert hasattr(panel, "_footer_hint")
     expected_key = "⌘" if sys.platform == "darwin" else "Ctrl"
-    assert expected_key in panel._footer_hint.text()
-    assert "shift" in panel._footer_hint.text()
+    assert expected_key in panel._footer.hint.text()
+    assert "shift" in panel._footer.hint.text()
 
 
 def test_numeric_columns_centre_aligned(qapp: QApplication) -> None:

@@ -6,7 +6,6 @@ import csv
 import io
 import json
 import math
-import sys
 import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -37,7 +36,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QHBoxLayout,
     QHeaderView,
     QInputDialog,
     QLabel,
@@ -81,6 +79,7 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.corrections import correction_warnings
 from asymmetry.core.transform.grouping import good_event_count, good_frames
 from asymmetry.core.utils.constants import CELSIUS_ZERO_K
+from asymmetry.gui.panels.browser_filters import FilterableRow, FilterResult, filter_rows
 from asymmetry.gui.panels.period_rows import (
     FileUpdate,
     PeriodEntryBuilder,
@@ -108,7 +107,7 @@ from asymmetry.gui.utils.run_metadata import (
 )
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
-from asymmetry.gui.widgets.browser_bar import BrowserBar
+from asymmetry.gui.widgets.browser_bar import BrowserBar, BrowserFooter
 from asymmetry.gui.widgets.group_header import (
     GROUP_HEADER_ROLE,
     GroupHeader,
@@ -422,6 +421,8 @@ class DataBrowserPanel(QWidget):
         self._grouping_profile_provider: Callable[[], list] | None = None
 
         self._column_filters: dict[int, set[str]] = {}
+        #: What the filters let through; ``None`` without a filter.
+        self._filter_result: FilterResult | None = None
         self._extra_columns: list[ExtraColumn] = []
         self._use_temperature_from_log = False
         self._temperature_from_log_overrides: dict[int, bool] = {}
@@ -517,30 +518,15 @@ class DataBrowserPanel(QWidget):
 
         self._bar = BrowserBar()
         self._bar.column_menu.aboutToShow.connect(self._fill_column_menu)
+        self._bar.text_filter_changed.connect(self._filters_changed)
+        self._bar.clear_requested.connect(self._clear_filters)
         layout.addWidget(self._bar)
         layout.addWidget(self._table)
 
-        # Footer band: the selection hint. The band lives on the container so the
-        # hint sits on one surfaceAlt strip with a single top border.
-        _add_key = "⌘" if sys.platform == "darwin" else "Ctrl"
-        self._footer_hint = QLabel(f"{_add_key}-click adds · shift-click ranges")
-        self._footer_hint.setWordWrap(True)
-        self._footer_hint.setStyleSheet(
-            f"QLabel {{ background: transparent; color: {tokens.TEXT_MUTED}; font-size: 10px; }}"
-        )
-
-        footer = QWidget()
-        footer.setObjectName("dataBrowserFooter")
-        footer.setStyleSheet(
-            f"#dataBrowserFooter {{ background-color: {tokens.SURFACE_ALT};"
-            f" border-top: 1px solid {tokens.BORDER}; }}"
-        )
-        footer_layout = QHBoxLayout(footer)
-        footer_layout.setContentsMargins(8, 4, 8, 4)
-        footer_layout.setSpacing(8)
-        footer_layout.addWidget(self._footer_hint, 1)
-        layout.addWidget(footer)
+        self._footer = BrowserFooter()
+        layout.addWidget(self._footer)
         self.setMinimumWidth(250)
+        self._apply_row_visibility()
 
     def _fill_column_menu(self) -> None:
         """Offer a free-text column, and the Angle column until there is one."""
@@ -616,9 +602,8 @@ class DataBrowserPanel(QWidget):
         A seed entry carrying ``parent_group_id`` (D1/D2) is re-materialised as
         a *phase* — ordinal, range, boundaries, colour and provenance included —
         so a standalone panel restore rebuilds the nested rows, not a flat
-        group that happens to name a parent. A phase can legitimately hold a
-        single run (the manual "Move to phase" override can leave one there),
-        so it is admitted at one member where an ordinary group needs two.
+        group that happens to name a parent. One loaded member is enough,
+        because moving or removing runs can leave a phase or group with one.
         """
         for entry in self._legacy_group_seed:
             gid = str(entry.get("group_id") or "")
@@ -627,16 +612,13 @@ class DataBrowserPanel(QWidget):
             members = [
                 int(v) for v in entry.get("member_run_numbers", []) if int(v) in self._datasets
             ]
-            parent_group_id = entry.get("parent_group_id")
-            if parent_group_id is not None:
-                if not members:
-                    continue
+            if not members:
+                continue
+            if entry.get("parent_group_id") is not None:
                 self._project_model.add_data_group(
                     DataGroup.from_dict({**entry, "member_run_numbers": members})
                 )
                 self._collapsed.setdefault(gid, bool(entry.get("collapsed", False)))
-                continue
-            if len(members) < 2:
                 continue
             self._project_model.create_data_group(
                 str(entry.get("name") or "").strip() or "",
@@ -691,6 +673,14 @@ class DataBrowserPanel(QWidget):
         """Return the ordered member run numbers of *group_id* (empty if unknown)."""
         group = self._project_model.data_group(group_id)
         return [int(rn) for rn in group.member_run_numbers] if group is not None else []
+
+    def _matching_members(self, group_id: str) -> list[int]:
+        """The members whose own rows pass the filters, which a selected header stands for."""
+        members = self._group_members(group_id)
+        if self._filter_result is None:
+            return members
+        matches = self._filter_result.matching_members.get(group_id, set())
+        return [run_number for run_number in members if run_number in matches]
 
     def _group_kind(self, group_id: str) -> str:
         group = self._project_model.data_group(group_id)
@@ -767,6 +757,31 @@ class DataBrowserPanel(QWidget):
             return phase_parts[0]
         copy_parts = self._copy_key_parts(key)
         return copy_parts[0] if copy_parts is not None else None
+
+    def _run_nested_under(self, key: int | str) -> int | None:
+        """The run that a nested period row is drawn under; ``None`` for any other row."""
+        parts = (
+            (self._primary_group_id(key), key)
+            if isinstance(key, int)
+            else self._copy_key_parts(key)
+        )
+        return self._period_rows.parent_of(parts[1]) if parts and parts[0] is None else None
+
+    def _header_above(self, key: int | str) -> str | None:
+        """The innermost group or phase header that a table row is drawn beneath."""
+        if (group_id := self._group_id_from_key(key)) is not None:
+            group = self._project_model.data_group(group_id)
+            return group.parent_group_id if group is not None else None
+        if (run_number := self._run_nested_under(key)) is None:
+            return self._member_row_group(key)
+        series_id = self._primary_group_id(run_number)
+        return series_id and (self._phase_of_run(run_number, series_id) or series_id)
+
+    def _run_key(self, run_number: int) -> int | str:
+        """The key of a run's own row, as opposed to its copies in further groups."""
+        series_id = self._primary_group_id(run_number)
+        phase_id = self._phase_of_run(run_number, series_id) if series_id else None
+        return run_number if phase_id is None else self._phase_member_key(phase_id, run_number)
 
     def _is_phase_key(self, key: object) -> bool:
         return isinstance(key, str) and key.startswith(self._PHASE_SENTINEL_PREFIX)
@@ -1227,8 +1242,8 @@ class DataBrowserPanel(QWidget):
                     self._add_run_rows(entry, nested)
 
             self._updating_table = False
-            self._refresh_group_headers()
             self._apply_row_visibility()
+            self.selection_changed.emit()
             self._restore_selection_by_keys(selected_keys)
         finally:
             self._updating_table = False
@@ -1301,10 +1316,13 @@ class DataBrowserPanel(QWidget):
         arrow = "▸" if self._is_collapsed(group.group_id) else "▾"
         members = [self._datasets[rn] for rn in group.member_run_numbers if rn in self._datasets]
         n = len(group.member_run_numbers)
+        count = f"{n} run" if n == 1 else f"{n} runs"
+        if (result := self._filter_result) is not None:
+            count = f"{len(result.group_matches.get(group.group_id, ()))} of {count}"
         return GroupHeader(
             name=group.name,
             lead=f"{_INDENT if group.is_phase else ''}{arrow}",
-            count=f"{n} run" if n == 1 else f"{n} runs",
+            count=count,
             span=format_phase_range(group)
             if group.is_phase
             else format_group_range(
@@ -1463,8 +1481,8 @@ class DataBrowserPanel(QWidget):
             *(self._value_for_extra_column(dataset, c) for c in self._visible_extra_columns()),
         ]
 
-    def _collapsed_row_texts(self, group: DataGroup) -> Iterator[list[str]]:
-        """Yield the cell texts of the rows *group* leaves out of the table while collapsed."""
+    def _collapsed_rows(self, group: DataGroup) -> Iterator[tuple[int, int, list[str]]]:
+        """Yield the member, run and cell texts of each row a collapsed *group* leaves out."""
         series_id = group.parent_group_id or group.group_id
         phases = [group] if group.parent_group_id else self._phases_for(group.group_id)
         in_phase = {rn for phase in phases for rn in phase.member_run_numbers}
@@ -1472,10 +1490,10 @@ class DataBrowserPanel(QWidget):
         for rn in filter(self._datasets.__contains__, group.member_run_numbers):
             # Only a run outside every phase is marked as a copy.
             marker = "" if rn in in_phase else self._membership_marker(rn, series_id)
-            yield self._cell_texts(self._datasets[rn], marker)
+            yield rn, rn, self._cell_texts(self._datasets[rn], marker)
             if series_id == self._primary_group_id(rn):
                 for period_run in self._period_rows.shown_under(rn, nested):
-                    yield self._cell_texts(self._datasets[period_run])
+                    yield rn, period_run, self._cell_texts(self._datasets[period_run])
 
     def _add_dataset_row(
         self,
@@ -1682,46 +1700,32 @@ class DataBrowserPanel(QWidget):
                     item.setFont(italic)
 
     def _selected_keys(self, *, visible_only: bool = False) -> list[int | str]:
-        selected: list[int | str] = []
-        selection_model = self._table.selectionModel()
-        if selection_model is None:
-            return selected
-        for idx in selection_model.selectedRows():
-            if visible_only and not self._is_row_visible_for_selection(idx.row()):
-                continue
-            item = self._table.item(idx.row(), 0)
-            if item is None:
-                continue
-            key = item.data(self._GROUP_ROLE)
-            if isinstance(key, (int, str)):
-                selected.append(key)
-        return selected
+        rows = [index.row() for index in self._table.selectionModel().selectedRows()]
+        return [
+            self._table.item(row, 0).data(self._GROUP_ROLE)
+            for row in rows
+            if not visible_only or self._is_row_visible_for_selection(row)
+        ]
 
     def _restore_selection_by_keys(self, keys: list[int | str]) -> None:
         self._collapsed_selection = list(filter(self._is_left_out, keys))
         if not keys:
             return
         wanted = set(keys)
-        selection_model = self._table.selectionModel()
-        if selection_model is None:
-            return
-        selected_any = False
+        rows = [
+            row
+            for row in range(self._table.rowCount())
+            if self._table.item(row, 0).data(self._GROUP_ROLE) in wanted
+        ]
         with QSignalBlocker(self._table):
             self._table.clearSelection()
-            for row in range(self._table.rowCount()):
-                item = self._table.item(row, 0)
-                if item is None:
-                    continue
-                key = item.data(self._GROUP_ROLE)
-                if key in wanted:
-                    idx = self._table.model().index(row, 0)
-                    selection_model.select(
-                        idx,
-                        QItemSelectionModel.SelectionFlag.Select
-                        | QItemSelectionModel.SelectionFlag.Rows,
-                    )
-                    selected_any = True
-        if selected_any:
+            for row in rows:
+                self._table.selectionModel().select(
+                    self._table.model().index(row, 0),
+                    QItemSelectionModel.SelectionFlag.Select
+                    | QItemSelectionModel.SelectionFlag.Rows,
+                )
+        if rows:
             self._on_selection_changed()
 
     def _is_row_visible_for_selection(self, row: int) -> bool:
@@ -2183,6 +2187,7 @@ class DataBrowserPanel(QWidget):
             return False
         column.label = name
         self._refresh_column_headers()
+        self._apply_row_visibility()  # the line below the table names filtered columns
         self._resize_columns_to_content()
         self._notify_extra_columns_changed()
         return True
@@ -2644,7 +2649,7 @@ class DataBrowserPanel(QWidget):
             gid = self._group_id_from_key(key)
             if gid is None:
                 continue
-            for rn in self._group_members(gid):
+            for rn in self._matching_members(gid):
                 _add(rn)
         return out
 
@@ -2654,33 +2659,19 @@ class DataBrowserPanel(QWidget):
         return None if self._is_group_key(key) else self._dataset_run_numbers_from_keys([key])[0]
 
     def _get_selected_run_numbers(self) -> list[int]:
-        # Only visible rows count: a run hidden by a column filter (or any
-        # row-visibility rule) must never be silently fed to a batch fit or a
-        # group action — the user cannot see it (F9). Callers that need the raw
-        # selection use ``_selected_keys()`` directly.
+        # A run that the filters hide must never reach a fit or an action unseen.
         return self._dataset_run_numbers_from_keys(self._selected_keys(visible_only=True))
 
-    def _get_selected_group_ids(self) -> list[str]:
-        ids: list[str] = []
-        for key in self._selected_keys():
-            gid = self._group_id_from_key(key)
-            if gid is not None:
-                ids.append(gid)
-        return ids
-
     def get_selected_group_ids(self) -> list[str]:
-        return self._get_selected_group_ids()
+        ids = map(self._group_id_from_key, self._selected_keys(visible_only=True))
+        return [group_id for group_id in ids if group_id is not None]
 
     def get_current_selection_key(self) -> int | str | None:
         """Return the key for the current row, if any."""
         row = self._table.currentRow()
         if row < 0:
             return None
-        item = self._table.item(row, 0)
-        if item is None:
-            return None
-        key = item.data(self._GROUP_ROLE)
-        return key if isinstance(key, (int, str)) else None
+        return self._table.item(row, 0).data(self._GROUP_ROLE)
 
     def get_current_dataset(self) -> MuonDataset | None:
         """Return dataset on the current table row when that row is a run."""
@@ -2691,7 +2682,8 @@ class DataBrowserPanel(QWidget):
 
     def is_single_group_selected(self) -> bool:
         """Return True when the selection contains exactly one group header row."""
-        return len(self._selected_keys()) == 1 and len(self._get_selected_group_ids()) == 1
+        keys = self._selected_keys(visible_only=True)
+        return len(keys) == 1 and self._is_group_key(keys[0])
 
     def get_group_name(self, group_id: str) -> str | None:
         group = self._project_model.data_group(group_id)
@@ -2831,12 +2823,11 @@ class DataBrowserPanel(QWidget):
         if not parents <= self._period_rows.expanded:
             self._period_rows.expanded |= parents
             self._rebuild_table()
-        self._restore_selection_by_keys(keys)
+        wanted = set(map(self._run_key, keys))
+        self._restore_selection_by_keys(list(wanted))
         # Scroll to the first matched row so the user can see the selection.
-        wanted = set(keys)
         for row in range(self._table.rowCount()):
-            item = self._table.item(row, 0)
-            if item is not None and item.data(self._GROUP_ROLE) in wanted:
+            if (item := self._table.item(row, 0)).data(self._GROUP_ROLE) in wanted:
                 self._table.scrollToItem(item)
                 break
 
@@ -3379,18 +3370,16 @@ class DataBrowserPanel(QWidget):
             self._rebuild_run_to_groups()
 
     def _remove_selected_entries(self) -> None:
-        keys = self._selected_keys()
-        if not keys:
+        if not self._selected_keys(visible_only=True):
             return
 
-        selected_group_ids = [
-            gid for gid in (self._group_id_from_key(k) for k in keys) if gid is not None
-        ]
-        for gid in selected_group_ids:
-            self.ungroup(gid)
+        run_numbers = self._get_selected_run_numbers()
+        for gid in self.get_selected_group_ids():
+            if self._matching_members(gid) == self._group_members(gid):
+                self.ungroup(gid)
 
         entries = self._period_rows.entries()
-        for run_number in self._dataset_run_numbers_from_keys(keys):
+        for run_number in run_numbers:
             combination = {run_number} & self._combined_datasets.keys()
             for period_run in (
                 *entries.get(run_number, {}).values(),
@@ -4139,7 +4128,7 @@ class DataBrowserPanel(QWidget):
             self._rebuild_table()
 
     def _open_filter_dialog(self, col_idx: int) -> None:
-        unique_values = {texts[col_idx].strip() for _row, _group, texts in self._filterable_rows()}
+        unique_values = {row.texts[col_idx].strip() for row in self._filterable_rows()}
 
         dialog = FilterDialog(
             self._table.horizontalHeaderItem(col_idx).text(),
@@ -4153,67 +4142,72 @@ class DataBrowserPanel(QWidget):
                 self._column_filters.pop(col_idx, None)
             else:
                 self._column_filters[col_idx] = selected_values
-            self._apply_row_visibility()
+            self._filters_changed()
 
-    def _filterable_rows(self) -> Iterator[tuple[int | None, str | None, list[str]]]:
-        """Yield ``(row, group_id, cell texts)`` per run row; *row* is ``None`` if collapsed."""
+    def _clear_filters(self) -> None:
+        """Show every run again: drop the text filter and the column filters."""
+        self._bar.clear_text()
+        self._column_filters.clear()
+        self._filters_changed()
+
+    def _filters_changed(self) -> None:
+        """Refilter the table; announce it only if the runs selected in view changed."""
+        before = self._selected_keys(visible_only=True), self._get_selected_run_numbers()
+        self._apply_row_visibility()
+        if before != (self._selected_keys(visible_only=True), self._get_selected_run_numbers()):
+            self._on_selection_changed()
+
+    def _filterable_rows(self) -> Iterator[FilterableRow]:
         columns = range(self._table.columnCount())
+
+        def entry(row: int | None, header_id: str | None, member: int, run: int, texts: list[str]):
+            group = self._project_model.data_group(header_id) if header_id else None
+            headers = (header_id, group.parent_group_id) if group is not None else ()
+            counted = self._period_rows.parent_of(run) or run
+            nested = member != run
+            return FilterableRow(row, tuple(filter(None, headers)), member, counted, nested, texts)
+
         for row in range(self._table.rowCount()):
             key = self._table.item(row, 0).data(self._GROUP_ROLE)
             if (group_id := self._group_id_from_key(key)) is None:
                 texts = [self._table.item(row, col).text() for col in columns]
-                yield row, self._member_row_group(key), texts
+                run = self._row_run_number(row)
+                member = self._run_nested_under(key) or run
+                yield entry(row, self._header_above(key), member, run, texts)
             elif self._is_collapsed(group_id):
-                for texts in self._collapsed_row_texts(self._project_model.data_group(group_id)):
-                    yield None, group_id, texts
+                for collapsed in self._collapsed_rows(self._project_model.data_group(group_id)):
+                    yield entry(None, group_id, *collapsed)
 
-    def _matches_filters(self, texts: list[str]) -> bool:
-        return all(
-            texts[col].strip() in allowed
-            for col, allowed in self._column_filters.items()
-            if col < len(texts)
-        )
+    def _active_filter_names(self) -> list[str]:
+        """Name what the table is filtered by, as the footer lists it."""
+        columns = [col for col in sorted(self._column_filters) if col < self._table.columnCount()]
+        names = [self._table.horizontalHeaderItem(col).text() for col in columns]
+        return ["text", *names] if self._bar.filter_words() else names
 
     def _apply_row_visibility(self) -> None:
-        """Hide the run rows the column filters exclude, and groups left with no match."""
-        for row in range(self._table.rowCount()):
-            self._table.setRowHidden(row, False)
-
-        if not self._column_filters:
-            self.selection_changed.emit()
-            return
-
-        # A matching run keeps its own header and, for a phase, the series header.
-        matching_groups: set[str | None] = set()
-        for row, group_id, texts in self._filterable_rows():
-            matches = self._matches_filters(texts)
-            if row is not None:
-                self._table.setRowHidden(row, not matches)
-            if matches and group_id is not None:
-                parent_id = self._project_model.data_group(group_id).parent_group_id
-                matching_groups |= {group_id, parent_id}
-
+        """Hide the run rows that the filters exclude, and groups left with no match."""
+        names = self._active_filter_names()
+        rows = self._filterable_rows() if names else ()
+        result = filter_rows(rows, self._bar.filter_words(), self._column_filters)
+        self._filter_result = result if names else None
         for row in range(self._table.rowCount()):
             gid = self._group_id_from_key(self._table.item(row, 0).data(self._GROUP_ROLE))
-            if gid is not None:
-                self._table.setRowHidden(row, gid not in matching_groups)
+            unmatched = bool(names) and gid is not None and gid not in result.group_matches
+            self._table.setRowHidden(row, unmatched or row in result.hidden_rows)
 
         if not self._is_row_visible_for_selection(self._selection_anchor_row or -1):
             self._selection_anchor_row = None
-
-        self.selection_changed.emit()
+        self._refresh_group_headers()
+        self._bar.clear_button.setVisible(bool(names))
+        self._footer.show_filters(names, shown=len(result.shown_runs), total=len(result.all_runs))
 
     def _is_left_out(self, key: int | str) -> bool:
         """Whether *key* names a row that a collapsed header leaves out."""
-        header_id = self._group_id_from_key(key)
-        group_id = header_id or self._member_row_group(key)
-        group = self._project_model.data_group(group_id) if group_id is not None else None
-        if group is None:
-            return False
-        above = {group.parent_group_id} if header_id else {group_id, group.parent_group_id}
-        if isinstance(key, int) and (run_number := self._period_rows.parent_of(key)) is not None:
-            above.add(self._phase_of_run(run_number, group_id))
-        return any(map(self._is_collapsed, above - {None}))
+        header_id = self._header_above(key)
+        group = self._project_model.data_group(header_id) if header_id else None
+        return group is not None and any(
+            map(self._is_collapsed, filter(None, (header_id, group.parent_group_id)))
+        )
 
     def _on_user_selection(self) -> None:
         if not self._updating_table:
@@ -4221,17 +4215,13 @@ class DataBrowserPanel(QWidget):
         self._on_selection_changed()
 
     def _on_selection_changed(self) -> None:
-        selected_datasets = self.get_selected_datasets()
-        selected_group_ids = self._get_selected_group_ids()
-
         self.selection_changed.emit()
 
-        if len(selected_group_ids) == 1 and len(self._selected_keys()) == 1:
-            self.group_selected.emit(selected_group_ids[0])
-            return
-
+        selected_datasets = self.get_selected_datasets()
         if len(selected_datasets) == 1:
             self.dataset_selected.emit(selected_datasets[0].run_number)
+        if self.is_single_group_selected():
+            self.group_selected.emit(self.get_selected_group_ids()[0])
 
     # ------------------------------------------------------------------
     # Co-add and separate
@@ -4773,6 +4763,7 @@ class DataBrowserPanel(QWidget):
         self._display_order.clear()
         self._column_filters.clear()
         self._collapsed_selection.clear()
+        self._bar.clear_text()
         self._extra_columns.clear()
         self._use_temperature_from_log = False
         self._temperature_from_log_overrides.clear()
@@ -4786,6 +4777,7 @@ class DataBrowserPanel(QWidget):
         self._highlighted_runs = set()
         self._refresh_column_headers()
         self._table.setRowCount(0)
+        self._apply_row_visibility()
 
     def add_combined_dataset(
         self,
@@ -4926,7 +4918,11 @@ class DataBrowserPanel(QWidget):
                         "phase_provenance": dict(entity.phase_provenance),
                     }
                 )
-        selected_group_ids = self._get_selected_group_ids()
+        # Runs that a filter hides or a collapsed header leaves out are saved too.
+        selected_keys = [*self._selected_keys(), *self._collapsed_selection]
+        selected_group_ids = [
+            group_id for group_id in map(self._group_id_from_key, selected_keys) if group_id
+        ]
         return {
             # Version 2: the Comment column was removed (comments ride on the
             # Title cell), so indices >= 4 shifted down by one. restore_state
@@ -4937,11 +4933,9 @@ class DataBrowserPanel(QWidget):
             if self._current_sort_order == Qt.SortOrder.AscendingOrder
             else "descending",
             "filters": filters,
-            # Persist the FULL selection (including rows a column filter hides):
-            # get_state must round-trip the whole selection so clearing the
-            # filter after reload reveals it. Only *action* paths
-            # (_get_selected_run_numbers) exclude hidden rows.
-            "selected_run_numbers": self._dataset_run_numbers_from_keys(self._selected_keys()),
+            "selected_run_numbers": self._dataset_run_numbers_from_keys(
+                [key for key in selected_keys if not self._is_group_key(key)]
+            ),
             "selected_group_ids": selected_group_ids,
             "data_groups": data_groups,
             "expanded_period_runs": sorted(self._period_rows.expanded),
@@ -4969,6 +4963,7 @@ class DataBrowserPanel(QWidget):
         # every row).
         legacy_comment_col = 4
 
+        self._bar.clear_text()
         self._column_filters = {}
         for col_str, values in state.get("filters", {}).items():
             col = int(col_str)
@@ -5054,7 +5049,7 @@ class DataBrowserPanel(QWidget):
         selected_runs = set(state.get("selected_run_numbers", []))
         selected_group_ids = {str(v) for v in state.get("selected_group_ids", [])}
 
-        keys: list[int | str] = list(selected_runs)
+        keys = list(map(self._run_key, selected_runs))
         keys.extend(f"{self._GROUP_SENTINEL_PREFIX}{gid}" for gid in selected_group_ids)
         self._restore_selection_by_keys(keys)
 

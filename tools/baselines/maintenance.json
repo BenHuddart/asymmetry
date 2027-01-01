@@ -381,9 +381,6 @@
     "tests/gui/test_axis_limit_field_characterization.py": {
       "<module>.test_plot_panel_field_has_clamp_method|asymmetry.gui.widgets.axis_limits.FloatLimitField|Call(func=Name(id='hasattr', ctx=Load()), args=[Name(id='field', ctx=Load()), Constant(value='_clamp')], keywords=[])": 1
     },
-    "tests/gui/test_data_browser_panel.py": {
-      "<module>.test_footer_hint_exists|asymmetry.gui.panels.data_browser.DataBrowserPanel|Call(func=Name(id='hasattr', ctx=Load()), args=[Name(id='panel', ctx=Load()), Constant(value='_footer_hint')], keywords=[])": 1
-    },
     "tests/gui/test_frequency_domain_fitting.py": {
       "<module>.test_frequency_fit_range_drag_converts_field_units_to_mhz|asymmetry.gui.panels.plot_panel.PlotPanel|Call(func=Name(id='getattr', ctx=Load()), args=[Name(id='panel', ctx=Load()), Constant(value='_frequency_x_unit_combo'), Constant(value=None)], keywords=[])": 1
     },
@@ -615,7 +612,7 @@
     "src/asymmetry/core/workflow/survey.py": 1618,
     "src/asymmetry/gui/mainwindow.py": 14700,
     "src/asymmetry/gui/panels/alc_panel.py": 1228,
-    "src/asymmetry/gui/panels/data_browser.py": 5063,
+    "src/asymmetry/gui/panels/data_browser.py": 5058,
     "src/asymmetry/gui/panels/fit/global_tab.py": 6035,
     "src/asymmetry/gui/panels/fit/panel.py": 1080,
     "src/asymmetry/gui/panels/fit/single_tab.py": 1510,
@@ -648,7 +645,7 @@
     "tests/core/test_wizard_damped_seeding.py": 1520,
     "tests/core/test_workflow_survey.py": 1182,
     "tests/gui/test_cross_group_fit_dialog.py": 1241,
-    "tests/gui/test_data_browser_panel.py": 2431,
+    "tests/gui/test_data_browser_panel.py": 2430,
     "tests/gui/test_fit_panel_tabs.py": 4343,
     "tests/gui/test_fit_parameters_panel.py": 3771,
     "tests/gui/test_fit_wizard_window.py": 1999,
