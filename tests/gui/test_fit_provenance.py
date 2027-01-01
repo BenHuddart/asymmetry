@@ -7,6 +7,8 @@ import pytest
 
 import asymmetry
 from asymmetry.core.fitting.fit_log import FitLog
+from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.results import FitResult
 from asymmetry.core.io.nexus_writer import write_nexus_v1
 from asymmetry.core.project import load_project, save_project
 from asymmetry.core.representation import RepresentationType
@@ -19,6 +21,7 @@ from asymmetry.gui.utils.curve_records import (
     SAVED_FIT_ID_PREFIX,
     SINGLE_FIT_ID,
     UNSAVED,
+    curve_metadata,
     displayed_curve_record,
 )
 from tests._qt_helpers import wait_for
@@ -195,17 +198,23 @@ def test_a_preview_or_unsaved_fit_never_borrows_the_saved_one(mw):  # noqa: F811
     lookup = mw._plot_panel.saved_fit_record
     key = (_RUN, None, SINGLE_FIT_ID)
 
-    for label, metadata in (("Any name", {"saved_in": PREVIEW}), ("Preview", {})):
-        preview = displayed_curve_record(key, label, {"fit_function": "A", **metadata}, lookup)
-        assert (preview.model, preview.fitted, preview.parameters) == ("A", False, ())
+    preview = displayed_curve_record(key, curve_metadata(None, "A", None, PREVIEW), lookup)
+    assert (preview.model, preview.fitted, preview.parameters) == ("A", False, ())
     # A saved fit that the user named "Preview" is still a fit.
     saved = mw._project_model.representation(_RUN, _FB).fit
-    named = displayed_curve_record(key, "Preview", {"saved_in": _FB}, lookup)
+    named = displayed_curve_record(key, {"saved_in": _FB}, lookup)
     assert named == slot_record(saved, "time") and named.parameters
     other = (_RUN, None, SAVED_FIT_ID_PREFIX + saved.fit_id)
-    assert displayed_curve_record(other, "Preview", {}, lookup) == named
-    unsaved = displayed_curve_record(key, "Fit", {"fit_function": "A", "saved_in": UNSAVED}, lookup)
-    assert (unsaved.model, unsaved.parameters) == ("A", ())
+    assert displayed_curve_record(other, {}, lookup) == named
+    fit = FitResult(
+        objective="gaussian",
+        success=True,
+        chi_squared=2.0,
+        reduced_chi_squared=1.0,
+        parameters=ParameterSet([Parameter("A_1", 7.0)]),
+    )
+    unsaved = displayed_curve_record(key, curve_metadata(fit, "A", None, UNSAVED), lookup)
+    assert (unsaved.model, unsaved.parameters[0].value) == ("A", 7.0)
 
 
 def test_an_older_grouped_curve_is_attributed_only_when_one_fit_matches(window):
@@ -227,21 +236,6 @@ def test_an_older_grouped_curve_is_attributed_only_when_one_fit_matches(window):
     )
     assert lookup(key, None) is None
     assert lookup(key, "both").model is None
-
-
-def test_an_older_projects_plot_copy_supplies_what_it_recorded():
-    """Released projects stored a curve's formula, values and statistic with the plot."""
-    metadata = {
-        "fit_function": "A*exp(-Lambda*t)",
-        "chi_squared": 12.0,
-        "reduced_chi_squared": 1.2,
-        "parameters": [{"name": "A", "value": 20.0, "error": 0.5}],
-    }
-    record = displayed_curve_record((1, None, "gone"), "Fit", metadata, lambda *_: None)
-    assert record.model == "A*exp(-Lambda*t)"
-    assert record.producing_version is None
-    assert [(p.name, p.value, p.error) for p in record.parameters] == [("A", 20.0, 0.5)]
-    assert "1.2" in record.statistics[1]
 
 
 def test_released_projects_still_load():

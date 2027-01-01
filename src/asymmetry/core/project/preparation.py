@@ -290,7 +290,6 @@ def _plot_shape(plot, path):
             "fit_curves_by_key",
             "fit_components_by_run",
             "fit_components_by_key",
-            "fit_metadata",
             "fit_metadata_by_key",
             "annotations_by_group",
         ),

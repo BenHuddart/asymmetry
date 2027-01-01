@@ -7,6 +7,7 @@ import json
 import numpy as np
 import pytest
 
+import asymmetry
 from asymmetry.core.fitting.composite import CompositeModel
 from asymmetry.core.fitting.curve_record import (
     CurveRecord,
@@ -20,6 +21,9 @@ from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ModelFitRange,
     ParameterCompositeModel,
+    ParameterGroupData,
+    fit_parameter_model,
+    global_fit_parameter_model,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.trend_result import (
@@ -248,3 +252,29 @@ def test_only_a_fit_without_a_point_count_gives_its_historical_statistic(dof, st
     historical = {"reduced_chi_squared": None, "historical_reduced_chi_squared": 1.25, "ndof": dof}
     record = summary_record({**_SUMMARY, **historical}, model="A", fit_range=None)
     assert record.statistics[1] == f"chi^2/nu = {stated}"
+
+
+def test_trend_and_joint_results_record_the_version_that_made_them():
+    x = np.array([1.0, 2.0, 3.0, 4.0])
+    model = ParameterCompositeModel(["Constant"])
+    trend = fit_parameter_model(x, x, np.ones(4), model, ParameterSet([Parameter("c", 1.0)]))
+    groups = [
+        ParameterGroupData(
+            group_id=name, group_name=name, group_variable_value=0.0, x=x, y=x, yerr=np.ones(4)
+        )
+        for name in ("a", "b")
+    ]
+    joint = global_fit_parameter_model(
+        groups, model, global_params=["c"], local_params=[], fixed_params={}
+    )
+    refused = global_fit_parameter_model(
+        groups[:1], model, global_params=["c"], local_params=[], fixed_params={}
+    )
+    for result in (trend, joint, refused):
+        assert result.producing_version == asymmetry.__version__
+        payload = result.to_dict()
+        assert type(result).from_dict(payload).producing_version == asymmetry.__version__
+        del payload["producing_version"]
+        assert type(result).from_dict(payload).producing_version is None
+    record = cross_group_record(joint, model, "a", fit_range=None)
+    assert record.producing_version == asymmetry.__version__

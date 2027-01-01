@@ -91,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stop a line break in a run title, comment or label from adding false data rows to exported tables.
 - State the model, parameter values, errors and roles, fitted range, statistic and Asymmetry versions in every exported
   curve file. Fits reopened from a project and count fits exported without them.
+- Record the Asymmetry version that made each trend and **Global Parameter Fit**, and state it in their exports. Projects
+  no longer store a second copy of a fit's values with its plotted curve.
 
 ## [0.30.0] - 2026-12-07
 

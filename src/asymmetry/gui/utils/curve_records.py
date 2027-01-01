@@ -42,56 +42,33 @@ def curve_metadata(
     grouped_bunch_factor: int | None,
     saved_in: str | None,
 ) -> dict[str, Any]:
-    """Describe a drawn curve; a :class:`CurveRecord` belongs to a fit saved nowhere else.
+    """Say where the project holds a drawn curve's fit, or describe one it does not hold.
 
-    *saved_in* is where the project holds the fit when the curve's key does not
-    settle it: a series id, the representation type of a single fit (one frequency
-    plot shows FFT and MaxEnt fits), :data:`UNSAVED` or :data:`PREVIEW`.
+    *saved_in* is needed when the curve's key does not settle it: a series id, the
+    representation type of a single fit (one frequency plot shows FFT and MaxEnt
+    fits), :data:`UNSAVED` or :data:`PREVIEW`.
     """
-    meta: dict[str, Any] = {} if saved_in is None else {"saved_in": saved_in}
+    meta: dict[str, Any] = {}
     if grouped_bunch_factor is not None:
         meta["grouped_bunch_factor"] = grouped_bunch_factor
     if isinstance(fit_result, CurveRecord):
         return meta | {"record": fit_result.to_dict()}
-    if fit_result is not None:
-        meta["chi_squared"] = float(fit_result.chi_squared)
-        meta["reduced_chi_squared"] = float(fit_result.reduced_chi_squared)
-        meta["parameters"] = [
-            {
-                "name": p.name,
-                "value": float(p.value),
-                "error": float(fit_result.uncertainties.get(p.name, float("nan"))),
-            }
-            for p in fit_result.parameters
-        ]
-    if formula:
-        meta["fit_function"] = str(formula)
-    return meta
+    if saved_in == PREVIEW:
+        return meta | {"record": CurveRecord(model=formula, fitted=False).to_dict()}
+    if saved_in == UNSAVED:
+        summary = fit_result_summary(fit_result)
+        record = summary_record(summary, model=formula, fit_range=None)
+        return meta | {"record": record.to_dict()}
+    return meta if saved_in is None else meta | {"saved_in": saved_in}
 
 
 def displayed_curve_record(
-    key: CurveKey, label: str, metadata: dict[str, Any], saved: SavedFitRecord
+    key: CurveKey, metadata: dict[str, Any], saved: SavedFitRecord
 ) -> CurveRecord:
-    """The provenance of one displayed curve, from its saved fit wherever there is one."""
+    """The provenance of one displayed curve; a blank record when none was kept."""
     if "record" in metadata:
         return CurveRecord.from_dict(metadata["record"])
-    formula = metadata.get("fit_function")
-    saved_in = metadata.get("saved_in")
-    # Older projects mark a preview only by its label, which a renamed fit can share.
-    unmarked_preview = saved_in is None and key[2] == SINGLE_FIT_ID and label == "Preview"
-    if saved_in == PREVIEW or unmarked_preview:
-        return CurveRecord(model=formula, fitted=False)
-    record = None if saved_in == UNSAVED else saved(key, saved_in)
-    if record is not None:
-        return record
-    parameters = metadata.get("parameters") or []
-    summary = {
-        "chi_squared": metadata.get("chi_squared"),
-        "reduced_chi_squared": metadata.get("reduced_chi_squared"),
-        "parameters": {entry["name"]: entry["value"] for entry in parameters},
-        "uncertainties": {entry["name"]: entry["error"] for entry in parameters},
-    }
-    return summary_record(summary, model=formula, fit_range=None)
+    return saved(key, metadata.get("saved_in")) or CurveRecord()
 
 
 @dataclass(frozen=True)

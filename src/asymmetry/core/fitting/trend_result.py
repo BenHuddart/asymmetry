@@ -235,6 +235,8 @@ class ParameterModelFitResult:
     #: produced no covariance (e.g. HESSE did not run/converge).
     covariance: tuple[list[str], list[list[float]]] | None = None
     computation_revision: str | None = None
+    #: Package release that made the fit; None when it was not recorded.
+    producing_version: str | None = None
     input_width_context: dict | None = None
     #: None on legacy results where the Column weighting was not recorded.
     column_error_source: ColumnErrorSource | None = None
@@ -262,6 +264,7 @@ class ParameterModelFitResult:
         return {
             "success": self.success,
             "computation_revision": self.computation_revision,
+            "producing_version": self.producing_version,
             "input_width_context": self.input_width_context,
             "chi_squared": self.chi_squared,
             "reduced_chi_squared": recorded_statistic(self.reduced_chi_squared),
@@ -308,6 +311,7 @@ class ParameterModelFitResult:
         return cls(
             success=bool(data.get("success", False)),
             computation_revision=data.get("computation_revision"),
+            producing_version=data.get("producing_version"),
             input_width_context=data.get("input_width_context"),
             chi_squared=float(data.get("chi_squared", 0.0)),
             reduced_chi_squared=float("nan") if reduced is None else float(reduced),
@@ -455,6 +459,7 @@ def trend_fit_statistics(result: ParameterModelFitResult | CrossGroupFitResult) 
     summary = {
         "success": result.success,
         "computation_revision": result.computation_revision,
+        "producing_version": result.producing_version,
         "chi_squared": result.chi_squared,
         "reduced_chi_squared": recorded_statistic(result.reduced_chi_squared),
         "ndof": result.dof,

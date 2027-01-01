@@ -286,6 +286,10 @@ coordinates retain their meaning without automatic refitting.
 What is stored
 --------------
 
+A fit's model, parameters and statistics are stored once, with the fit. A stored
+plot curve refers to that fit. It carries its own description only when the
+project holds no saved fit for it, as for a preview.
+
 The **View → Plot display → Connect data points** setting belongs to each
 project's time-domain display. New projects and older files without the
 setting restore it off. It changes presentation only; saved observations,

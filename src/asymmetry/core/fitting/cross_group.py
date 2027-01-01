@@ -306,6 +306,7 @@ def project_cross_group_fit(
     result = ParameterModelFitResult(
         success=fit_result.success,
         computation_revision=fit_result.computation_revision,
+        producing_version=fit_result.producing_version,
         input_width_context=fit_result.input_width_contexts.get(group_id),
         chi_squared=chi_squared,
         parameters=ParameterSet(replace(p) for p in fit_params),

@@ -14184,12 +14184,11 @@ class MainWindow(QMainWindow):
             combined_datasets.append(entry)
 
         plot_state = self._plot_panel.get_state()
-        plot_state["fit_curve"] = None
-        plot_state["fit_curves"] = {}
-        plot_state["fit_curves_by_key"] = {}
-        plot_state["fit_components"] = None
-        plot_state["fit_components_by_run"] = {}
-        plot_state["fit_components_by_key"] = {}
+        # Time-domain curves are redrawn from their saved fits.
+        plot_state.update(fit_curve=None, fit_curves={}, fit_curves_by_key={}, fit_components=None)
+        plot_state.update(
+            fit_components_by_run={}, fit_components_by_key={}, fit_metadata_by_key={}
+        )
         plot_state["workspace_state"] = self._plot_workspace.get_state()
         plot_state["frequency_plot_state"] = self._frequency_plot_panel.get_state()
         self._store_fourier_group_phase_state_for_dataset(self._current_dataset)

@@ -184,6 +184,7 @@ def trend_record(
             fit_range.windows or [(fit_range.x_min, fit_range.x_max)], unit
         ),
         computation_revision=result.computation_revision,
+        producing_version=result.producing_version,
         statistics=_statistics(
             label,
             result.chi_squared,
@@ -231,6 +232,7 @@ def cross_group_record(
         model=model.formula_string(),
         fit_range=fit_range,
         computation_revision=result.computation_revision,
+        producing_version=result.producing_version,
         statistics=cross_group_statistics(result),
         parameters=(
             *_set_parameters(

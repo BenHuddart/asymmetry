@@ -16,6 +16,7 @@ from pathlib import Path
 
 from asymmetry.core.project import scan_migration
 from asymmetry.core.project.analysis_migration import migrate_batch_publication
+from asymmetry.core.project.curve_metadata_migration import migrate_curve_metadata
 from asymmetry.core.project.fit_statistic_migration import (
     migrate_fit_objectives,
     migrate_fit_statistic_applicability,
@@ -36,7 +37,7 @@ from asymmetry.core.project.spectral_fit_migration import (
 from asymmetry.core.project.view_migration import migrate_display_bunching, migrate_saved_views
 from asymmetry.core.representation.base import RepresentationType
 
-CURRENT_SCHEMA_VERSION: int = 51
+CURRENT_SCHEMA_VERSION: int = 52
 
 _SUPPORTED_VERSIONS: frozenset[int] = frozenset(range(1, CURRENT_SCHEMA_VERSION + 1))
 
@@ -173,6 +174,8 @@ def migrate_to_current(data: dict) -> dict:
     # v48: converted wizard payloads. v50: dataset ``period``. v51: ``sets`` and ``run_set``.
     if version <= 48:
         scan_migration.migrate_retained_scans(migrated)
+    if version <= 51:
+        migrate_curve_metadata(migrated)
     return migrated | {"schema_version": CURRENT_SCHEMA_VERSION}
 
 
