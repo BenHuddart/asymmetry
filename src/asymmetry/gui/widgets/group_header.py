@@ -31,9 +31,11 @@ _INFO_GLYPH = "ⓘ"
 
 @dataclass(frozen=True)
 class GroupHeader:
-    """What a header row says. ``label`` carries the indent and the collapse arrow."""
+    """What a header row says."""
 
-    label: str
+    name: str
+    #: The indent and the collapse arrow ahead of the name.
+    lead: str
     count: str
     span: str = ""
     has_info: bool = False
@@ -42,10 +44,13 @@ class GroupHeader:
     phase_color: str | None = None
 
     @property
+    def label(self) -> str:
+        return f"{self.lead} {self.name}"
+
+    @property
     def tooltip(self) -> str:
         """The whole header, for when the row is too narrow to show it."""
-        name = self.label.strip().split(" ", 1)[1]
-        return f"{name}\n{', '.join(filter(None, (self.count, self.span)))}"
+        return f"{self.name}\n{', '.join(filter(None, (self.count, self.span)))}"
 
 
 @dataclass(frozen=True)

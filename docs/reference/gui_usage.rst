@@ -346,14 +346,17 @@ as headers in the browser with their member runs nested beneath. A header runs
 across the whole width of the table, and its right end stays in view while you
 scroll sideways. It gives the group's name, the range that its runs cover and
 how many there are, such as ``▾ Cold runs    2 – 50 K  12 runs``. Click the
-arrow, or double-click the header, to collapse or expand the group.
+arrow, or double-click the header, to collapse or expand the group. Runs selected
+in a group are selected again when you expand it, unless you have selected
+something else since.
 
 The range is of the temperatures or fields shown in the **T (K)** and **B (G)**
 columns, whichever varies:
 
 * If both vary, it is the quantity the group is ordered by, or both for a group
   ordered by run number.
-* If neither varies, no range is given.
+* If neither varies, or the lowest and highest values read the same in the
+  column, no range is given.
 * Runs without a value are left out.
 
 The range follows an edited field and a change of temperature or field source.

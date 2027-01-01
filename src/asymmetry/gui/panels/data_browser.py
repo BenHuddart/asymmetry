@@ -430,6 +430,8 @@ class DataBrowserPanel(QWidget):
         self._current_sort_column: int = -1
         self._current_sort_order: Qt.SortOrder = Qt.SortOrder.AscendingOrder
         self._selection_anchor_row: int | None = None
+        #: Selected rows that a collapsed header leaves out, to select when it expands.
+        self._collapsed_selection: list[int | str] = []
         self._updating_table = False
         #: True while OUR code resizes columns, so the user-takeover latch
         #: below ignores programmatic section resizes.
@@ -500,7 +502,7 @@ class DataBrowserPanel(QWidget):
         self._table.pinned_viewport().customContextMenuRequested.connect(
             self._show_pinned_context_menu
         )
-        self._table.itemSelectionChanged.connect(self._on_selection_changed)
+        self._table.itemSelectionChanged.connect(self._on_user_selection)
         self._table.itemChanged.connect(self._on_item_changed)
 
         self._table.verticalHeader().hide()
@@ -1201,7 +1203,7 @@ class DataBrowserPanel(QWidget):
             self._batch_rebuild_pending = True
             return
 
-        selected_keys = self._selected_keys()
+        selected_keys = [*self._selected_keys(), *self._collapsed_selection]
 
         self._updating_table = True
         self._table.setUpdatesEnabled(False)
@@ -1300,7 +1302,8 @@ class DataBrowserPanel(QWidget):
         members = [self._datasets[rn] for rn in group.member_run_numbers if rn in self._datasets]
         n = len(group.member_run_numbers)
         return GroupHeader(
-            label=f"{_INDENT if group.is_phase else ''}{arrow} {group.name}",
+            name=group.name,
+            lead=f"{_INDENT if group.is_phase else ''}{arrow}",
             count=f"{n} run" if n == 1 else f"{n} runs",
             span=format_phase_range(group)
             if group.is_phase
@@ -1695,6 +1698,7 @@ class DataBrowserPanel(QWidget):
         return selected
 
     def _restore_selection_by_keys(self, keys: list[int | str]) -> None:
+        self._collapsed_selection = list(filter(self._is_left_out, keys))
         if not keys:
             return
         wanted = set(keys)
@@ -1785,7 +1789,7 @@ class DataBrowserPanel(QWidget):
                 current_index,
                 QItemSelectionModel.SelectionFlag.NoUpdate,
             )
-        self._on_selection_changed()
+        self._on_user_selection()
         return True
 
     def _two_line_row_height(self) -> int:
@@ -1875,7 +1879,7 @@ class DataBrowserPanel(QWidget):
     def _fit_title_column(self) -> None:
         """Stretch Title so the columns exactly fill the viewport.
 
-        Title narrows to ten characters so that T and B stay in view. Extra
+        Title narrows to eight characters so that T and B stay in view. Extra
         columns that leave it less overflow into a horizontal scrollbar, and
         Title keeps its content width. Unlike a Qt Stretch section it stays
         user-draggable throughout.
@@ -1889,7 +1893,7 @@ class DataBrowserPanel(QWidget):
             for col in range(self._table.columnCount())
             if col != TITLE_COLUMN
         )
-        available, floor = viewport_width - others, metrics.char_width(10, self._table.font())
+        available, floor = viewport_width - others, metrics.char_width(8, self._table.font())
         if available >= floor or self._table.columnCount() == len(self._COLUMNS):
             header.resizeSection(TITLE_COLUMN, max(available, floor))
 
@@ -4198,6 +4202,19 @@ class DataBrowserPanel(QWidget):
 
         self.selection_changed.emit()
 
+    def _is_left_out(self, key: int | str) -> bool:
+        """Whether *key* names a member row that a collapsed header leaves out."""
+        group_id = self._member_row_group(key)
+        group = self._project_model.data_group(group_id) if group_id is not None else None
+        return group is not None and any(
+            map(self._is_collapsed, filter(None, (group_id, group.parent_group_id)))
+        )
+
+    def _on_user_selection(self) -> None:
+        if not self._updating_table:
+            self._collapsed_selection = []
+        self._on_selection_changed()
+
     def _on_selection_changed(self) -> None:
         selected_datasets = self.get_selected_datasets()
         selected_group_ids = self._get_selected_group_ids()
@@ -4453,6 +4470,7 @@ class DataBrowserPanel(QWidget):
 
         self._display_order.insert(min(insert_index, len(self._display_order)), combined_rn)
         self._rebuild_table()
+        self._resize_columns_to_content()
         self.select_runs({combined_rn})
 
     def _combined_label_for(self, run_numbers: list[int], *, sign: int) -> str:
@@ -4749,6 +4767,7 @@ class DataBrowserPanel(QWidget):
         self._legacy_group_seed = []
         self._display_order.clear()
         self._column_filters.clear()
+        self._collapsed_selection.clear()
         self._extra_columns.clear()
         self._use_temperature_from_log = False
         self._temperature_from_log_overrides.clear()
@@ -4830,6 +4849,7 @@ class DataBrowserPanel(QWidget):
         self._display_order.insert(insert_index, combined_rn)
 
         self._rebuild_table()
+        self._resize_columns_to_content()
         self.datasets_changed.emit()
         return combined_rn
 

@@ -123,7 +123,8 @@ def format_group_range(
 
     If temperature and field both vary, the one the group is ordered by is given,
     or both for a group ordered by run number. A run without a finite value does
-    not count, and a group in which neither varies has no range.
+    not count. A quantity has no range if it is steady, or if its ends read the same
+    at the precision of its browser column.
     """
     spans = {}
     for key, values, is_constant, decimals in (
@@ -132,10 +133,10 @@ def format_group_range(
     ):
         finite = [value for value in values if math.isfinite(value)]
         if finite and not is_constant(finite):
-            ends = (
-                f"{end:.{decimals}f}".rstrip("0").rstrip(".") for end in (min(finite), max(finite))
-            )
-            spans[key] = _RANGE_DASH.join(ends) + _AXIS_FORMATS[key][1]
+            # Adding zero turns a rounded -0.0 into 0.0.
+            low, high = (round(end, decimals) + 0.0 for end in (min(finite), max(finite)))
+            if low != high:
+                spans[key] = f"{low:.10g}{_RANGE_DASH}{high:.10g}{_AXIS_FORMATS[key][1]}"
     return spans.get(order_key) or ", ".join(spans.values())
 
 

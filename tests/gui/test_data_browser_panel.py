@@ -1903,7 +1903,7 @@ def test_overflowing_extra_columns_fall_back_to_honest_scrolling(
     QApplication.processEvents()
     header = panel._table.horizontalHeader()
     assert not panel._user_sized_columns  # extras must not trip the latch
-    assert header.sectionSize(1) >= metrics.char_width(10, panel._table.font())
+    assert header.sectionSize(1) >= metrics.char_width(8, panel._table.font())
     total = sum(header.sectionSize(i) for i in range(panel._table.columnCount()))
     assert total > panel._table.viewport().width()
     panel.close()

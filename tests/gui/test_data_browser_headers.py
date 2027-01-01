@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
+from PySide6.QtGui import QFont, QFontMetrics, QRegion
 from PySide6.QtTest import QTest
 
 from asymmetry.core.data.dataset import MuonDataset
@@ -181,6 +181,9 @@ def test_a_header_follows_the_temperature_source(monkeypatch) -> None:
         ([5.0, 5.001], [7.0, 7.0], "temperature", ""),
         ([_NAN, 2.0, 50.0], [_NAN, _NAN, _NAN], "run", "2 – 50 K"),
         ([_NAN, 2.0], [], "run", ""),
+        ([2.0, 50.0], [0.0, 0.04], "run", "2 – 50 K"),
+        ([0.996, 1.004], [100.01, 100.04], "run", ""),
+        ([5.0, 5.0], [-0.02, 100.0], "run", "0 – 100 G"),
     ],
 )
 def test_a_group_names_the_range_of_what_varies(temperatures, fields, order_key, expected) -> None:
@@ -188,7 +191,9 @@ def test_a_group_names_the_range_of_what_varies(temperatures, fields, order_key,
 
 
 def test_a_narrow_row_gives_up_the_range_before_the_name() -> None:
-    header = GroupHeader(label="▾ Cold runs", count="12 runs", span="2 – 50 K", has_info=True)
+    header = GroupHeader(
+        name="Cold runs", lead="▾", count="12 runs", span="2 – 50 K", has_info=True
+    )
     font = mono_font()
     header_font = QFont(font)
     header_font.setBold(True)
@@ -237,3 +242,120 @@ def test_the_columns_still_fit_once_the_vertical_scrollbar_appears() -> None:
     _settle()
     assert table.viewport().width() < before
     assert table.horizontalScrollBar().maximum() == 0
+
+
+def _scan_run(run_number: int, temperature: float = 5.0) -> MuonDataset:
+    return MuonDataset(
+        time=np.arange(4.0),
+        asymmetry=np.zeros(4),
+        error=np.ones(4),
+        metadata={
+            "run_number": run_number,
+            "title": "Temperature scan of the sample",
+            "temperature": temperature,
+            "field": 100.0,
+        },
+    )
+
+
+def _add_runs(panel: DataBrowserPanel, temperatures: np.ndarray) -> list[int]:
+    runs = [200001 + index for index in range(len(temperatures))]
+    with panel.batch_updates():
+        for run_number, temperature in zip(runs, temperatures, strict=True):
+            panel.add_dataset(_scan_run(run_number, temperature))
+    return runs
+
+
+def test_a_long_grouped_scan_fits_the_default_browser_width() -> None:
+    panel = DataBrowserPanel()
+    panel.create_data_group(_add_runs(panel, np.arange(101.0, 151.0)), name=_LONG_NAME)
+    panel.resize(330, 600)
+    panel.show()
+    _settle()
+    assert panel._table.verticalScrollBar().maximum() > 0
+    assert panel._table.horizontalScrollBar().maximum() == 0
+
+
+def test_a_group_without_a_name_still_has_a_header() -> None:
+    panel, _ = _panel("Named")
+    panel._project_model.create_data_group("", [123451, 123452])
+    panel.sync_groups_from_project_model()
+    labels = [
+        header.label for row in range(panel._table.rowCount()) if (header := _header(panel, row))
+    ]
+    assert "▾ " in labels
+
+
+@pytest.mark.parametrize("phases", [False, True])
+def test_collapsing_keeps_a_selected_member_for_when_the_group_expands(phases) -> None:
+    panel, group_id = _panel(phases=phases)
+    collapsed = panel._phases_for(group_id)[0].group_id if phases else group_id
+    panel._table.selectRow(2 if phases else 1)
+    assert panel._get_selected_run_numbers() == [123451]
+    for _ in range(2):  # a second rebuild while collapsed must not drop it either
+        if not panel._is_collapsed(collapsed):
+            panel._toggle_group_collapsed(collapsed)
+        panel._rebuild_table()
+        assert panel._get_selected_run_numbers() == []
+    panel._toggle_group_collapsed(collapsed)
+    assert panel._get_selected_run_numbers() == [123451]
+
+
+def test_selecting_another_row_forgets_the_selection_inside_a_collapsed_group() -> None:
+    panel, group_id = _panel()
+    panel.select_runs([123451])
+    panel._toggle_group_collapsed(group_id)
+    panel._table.selectRow(0)
+    panel._toggle_group_collapsed(group_id)
+    assert panel._selected_keys() == [f"group:{group_id}"]
+
+
+class _PaintedAreas(QObject):
+    """Record what Qt repaints in a viewport."""
+
+    def __init__(self, viewport) -> None:
+        super().__init__()
+        self.area = QRegion()
+        viewport.installEventFilter(self)
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt override
+        if event.type() == QEvent.Type.Paint:
+            self.area += event.region()
+        return False
+
+
+@pytest.mark.parametrize("change", ["column", "dock"])
+def test_headers_are_repainted_whole_when_the_width_they_span_changes(change) -> None:
+    panel, _ = _panel(width=420)
+    table = panel._table
+    table.horizontalHeader().resizeSection(3, 60)
+    _settle()
+    main, pinned = _PaintedAreas(table.viewport()), _PaintedAreas(table.pinned_viewport())
+    if change == "column":
+        table.horizontalHeader().resizeSection(3, 40)
+    else:
+        panel.resize(380, panel.height())
+    _settle()
+    header = table.full_width_rect(0)
+    assert QRegion(header).subtracted(main.area).isEmpty()
+    in_run = header.intersected(table.pinned_viewport().rect())
+    assert QRegion(in_run).subtracted(pinned.area).isEmpty()
+
+
+@pytest.mark.parametrize("how", ["select_runs", "shift-click", "clear"])
+def test_a_later_selection_replaces_the_one_inside_a_collapsed_group(how) -> None:
+    panel, group_id = _panel()
+    others = _add_runs(panel, np.arange(2.0))
+    panel.select_runs([123451])
+    panel._toggle_group_collapsed(group_id)
+    if how == "select_runs":
+        panel.select_runs(others)
+    elif how == "shift-click":
+        assert panel._select_visible_row_range(1, 2, add_to_selection=False)
+    else:
+        panel.clear()
+        others = []
+        panel.add_dataset(_scan_run(123451))
+    if how != "clear":
+        panel._toggle_group_collapsed(group_id)
+    assert sorted(panel._get_selected_run_numbers()) == others
