@@ -67,6 +67,7 @@ hiddenimports = [
     "matplotlib.pyplot",
     "matplotlib.backends.backend_agg",
     "matplotlib.backends.backend_pdf",
+    "matplotlib.backends.backend_ps",
     "matplotlib.backends.backend_svg",
     # pyhdf is imported lazily inside asymmetry.core.io.hdf4._require_pyhdf, so
     # PyInstaller's static analysis misses it; list its submodules explicitly.

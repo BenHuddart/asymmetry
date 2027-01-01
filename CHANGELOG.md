@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Give the y parameters in **Parameters** a row of their own, so that several fit on one line. **Subplots**,
   **Overlay**, **Table** and **⋯** are together on the row below.
 - Shorten long run titles in the data browser in the middle, so that the end that tells runs apart stays visible.
-- Export the main plot as a PDF, SVG or PNG figure with the matplotlib script and data that draw it, using
+- Export the main plot as a PDF, SVG, PNG or EPS figure with the matplotlib script and data that draw it, using
   **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
-  It comes first in every export menu; the GLE entries remain, and are the ones to use for EPS.
+  It comes first in every export menu; the GLE entries remain. EPS has no transparency, so overlapping fills hide
+  each other there.
 - Export parameter trends in the same way with **Export figure…** in the **⋯** menu of **Parameters**, including
   transformed axes, horizontal errors, fitted ranges, components and phase shading.
 - Export the group fits and local parameters of the **Global Parameter Fit** window in the same way: **Export fits**

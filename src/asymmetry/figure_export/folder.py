@@ -16,8 +16,8 @@ from asymmetry.figure_export.figure import Figure
 from asymmetry.figure_export.render import render
 from asymmetry.figure_export.script import script_text
 
-#: Formats the script can save. EPS is absent because it has no transparency.
-FORMATS = ("pdf", "svg", "png")
+#: Formats the script can save.
+FORMATS = ("pdf", "svg", "png", "eps")
 
 #: Python puts a script's folder first on its import path, so a script must not share the name of
 #: a module that matplotlib or numpy imports.

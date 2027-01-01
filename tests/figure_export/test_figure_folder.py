@@ -302,6 +302,98 @@ def test_a_script_never_takes_the_name_of_a_module_it_needs(tmp_path, name):
     assert script.with_name(f"{name}_figure.svg").is_file()
 
 
+def translucent_figure():
+    return panel(
+        Span(1, 2, "blue"),
+        Band("data.dat", "x", "y", "e", color="red"),
+        Stack("data.dat", "x", ("first", "second"), ("green", "C1"), ("one", "two")),
+        OBSERVATIONS,
+        xlabel="Time (µs⁻¹)",
+        legend=True,
+    )
+
+
+def test_eps_draws_each_translucent_fill_as_its_colour_over_white(tmp_path):
+    one_table(tmp_path)
+    pdf, eps = (
+        run_figure_script(script_text(translucent_figure(), suffix), tmp_path).axes[0]
+        for suffix in (".pdf", ".eps")
+    )
+
+    def fills(ax):
+        artists = [*ax.patches, *ax.collections[:3], *ax.get_legend().get_patches()]
+        return np.array([np.ravel(artist.get_facecolor()) for artist in artists])
+
+    before, after = fills(pdf), fills(eps)
+    assert len(before) == 6 and np.all(before[:, 3] < 1)
+    alpha = before[:, 3:]
+    np.testing.assert_allclose(after[:, :3], before[:, :3] * alpha + 1 - alpha)
+    np.testing.assert_array_equal(after[:, 3], 1)
+
+
+def test_eps_fills_of_the_second_axis_leave_the_points_of_the_first_visible(tmp_path):
+    one_table(tmp_path)
+    stack = Stack("data.dat", "x", ("first", "second"), ("green", "orange"))
+    figure = Figure((Axes((OBSERVATIONS,), right=Axes((stack,))),))
+
+    (first, second), (pdf_first, pdf_second) = (
+        run_figure_script(script_text(figure, suffix), tmp_path).axes for suffix in (".eps", ".pdf")
+    )
+    assert (first.get_ylim(), second.get_ylim()) == (pdf_first.get_ylim(), pdf_second.get_ylim())
+    fills = [artist for artist in first.collections if len(artist.get_facecolor())]
+    assert len(fills) == 2 and not second.collections
+    assert max(fill.get_zorder() for fill in fills) < first.containers[0][0].get_zorder()
+    for fill, original in zip(fills, pdf_second.collections, strict=True):
+        shown, expected = (
+            artist.get_transform().transform(artist.get_paths()[0].vertices)
+            for artist in (fill, original)
+        )
+        np.testing.assert_allclose(shown, expected)
+
+
+def test_a_restyled_eps_keeps_its_legend_frame_and_background(tmp_path):
+    one_table(tmp_path)
+    script = script_text(translucent_figure(), ".eps")
+    restyled = script.replace(
+        '"legend.frameon": False', '"legend.frameon": True, "axes.facecolor": (1, 0, 0, 0.5)'
+    )
+    assert restyled != script
+    (ax,) = run_figure_script(restyled, tmp_path).axes
+    np.testing.assert_allclose(ax.get_facecolor(), (1, 0.5, 0.5, 1))
+    frame = ax.get_legend().get_frame()
+    np.testing.assert_allclose(frame.get_edgecolor(), (0.8, 0.8, 0.8, 1))
+
+
+def test_an_exported_eps_has_truetype_text_and_neither_bitmaps_nor_lost_transparency(tmp_path):
+    exported = export(
+        tmp_path / "plot.mplplot", translucent_figure(), one_table, output_format="eps"
+    )
+    source = (exported.path / "plot.eps").read_text(encoding="latin-1")
+    assert source.startswith("%!PS-Adobe-3.0 EPSF-3.0")
+    assert source.count("/FontType 42 def") == source.count("/FontName /") > 0
+    assert "colorimage" not in source and "/ImageType" not in source
+    assert exported.preview.startswith(b"%PDF")
+    redrawn = subprocess.run(
+        [sys.executable, str(exported.path / "plot.py")],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=os.environ | {"MPLBACKEND": "agg"},
+        timeout=60,
+    )
+    assert "transparency" not in redrawn.stderr
+
+
+@pytest.mark.parametrize("suffix", [".pdf", ".svg", ".png"])
+def test_only_eps_scripts_flatten_fills(suffix):
+    figure = translucent_figure()
+    script, eps = script_text(figure, suffix), script_text(figure, ".eps")
+    drawing, _, saving = script.rpartition("fig.savefig")
+    assert eps.startswith(drawing)
+    assert saving == f"(Path(__file__).with_suffix({suffix!r}))\n"
+    assert "ps.fonttype" in eps and "ps.fonttype" not in script
+
+
 def broken(folder):
     write_table(folder / "data.dat", {"x": X})
 
