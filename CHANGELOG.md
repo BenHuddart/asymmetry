@@ -93,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   curve file. Fits reopened from a project and count fits exported without them.
 - Record the Asymmetry version that made each trend and **Global Parameter Fit**, and state it in their exports. Projects
   no longer store a second copy of a fit's values with its plotted curve.
+- Require matplotlib 3.8 or later for the `gui` and `agent` extras.
 
 ## [0.30.0] - 2026-12-07
 

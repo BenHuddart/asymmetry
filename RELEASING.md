@@ -418,6 +418,10 @@ known-error weighted mean within relative 0.0001. Array comparisons use absolute
 and relative 1e-12. Parsed desktop text-export values use relative 1e-9 for the
 writer's ten-significant-digit output.
 
+Each journey also writes a matplotlib figure folder and runs its script in a spawned
+process of the delivered application. This checks that the process starts there and
+that the matplotlib modules the script imports were packaged.
+
 The saved current project includes source content identity, grouping overrides,
 representation recipe, and fit state. Reload prepares the project, verifies the
 source, checks its captured identity, recomputes the representation, and checks

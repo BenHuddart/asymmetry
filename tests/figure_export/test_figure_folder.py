@@ -1,0 +1,368 @@
+"""Exported figure folders: what the script draws, and how the folder reaches its destination."""
+
+import ast
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import numpy as np
+import pytest
+
+from asymmetry.figure_export import (
+    Axes,
+    Band,
+    Curve,
+    Figure,
+    Guide,
+    MathText,
+    Note,
+    Points,
+    RenderError,
+    Span,
+    Stack,
+    export_folder,
+    render,
+    script_text,
+)
+
+matplotlib = pytest.importorskip("matplotlib")
+image = pytest.importorskip("matplotlib.image")
+
+HOSTILE = 'a\'b"\n"""); raise SystemExit(7)  # {x} %s \\alpha $y_$ \\$ \u202e'
+X = np.linspace(0, 5, 11)
+COLUMNS = {
+    "x": X,
+    "y": np.cos(X),
+    "e": 0.1 + 0.01 * X,
+    "low": (X > 4) * 1.0,
+    "segment": np.array([0, 0, 0, -1, 1, 1, 1, 1, 1, 2, 2]),
+    "first": np.full(11, 0.5),
+    "second": np.linspace(-0.2, 0.8, 11),
+}
+
+
+def write_table(path, columns=COLUMNS, title="a title"):
+    with open(path, "w", encoding="utf-8") as stream:
+        stream.write(f"!  Title: {title}\n!\n! columns: {' '.join(columns)}\n")
+        np.savetxt(stream, np.column_stack(list(columns.values())), fmt="%.10g")
+
+
+def one_table(folder):
+    write_table(folder / "data.dat")
+
+
+def panel(*artists, **settings):
+    return Figure((Axes(artists, (0, 5), (-2, 2), **settings),))
+
+
+OBSERVATIONS = Points("data.dat", "x", "y", "e", label="run")
+
+
+def drawn(figure, tmp_path, write=one_table):
+    """Run the script of *figure* here and return the matplotlib figure it makes."""
+    import matplotlib.pyplot as plt
+
+    write(tmp_path)
+    source = script_text(figure, ".png").rpartition("fig.savefig")[0]
+    with matplotlib.rc_context():
+        scope = {"__file__": str(tmp_path / "script.py")}
+        exec(compile(source, "script.py", "exec"), scope)
+        scope["fig"].canvas.draw()
+    plt.close(scope["fig"])
+    return scope["fig"]
+
+
+def test_importing_the_package_loads_neither_qt_nor_matplotlib():
+    code = (
+        "import sys, asymmetry.figure_export\n"
+        "assert not {'matplotlib', 'PySide6', 'asymmetry.gui'} & set(sys.modules)"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
+
+
+def test_points_keep_values_errors_offset_and_low_count_colour(tmp_path):
+    points = Points("data.dat", "x", "y", "e", color="blue", low_count="low", offset=3, label="r")
+    (ax,) = drawn(panel(points), tmp_path).axes
+    low = X > 4
+    for container, shown, color in zip(ax.containers, (~low, low), ("blue", "gray"), strict=True):
+        line, _caps, (bars,) = container
+        np.testing.assert_allclose(line.get_xydata(), np.c_[X, np.cos(X) + 3][shown], atol=1e-9)
+        assert line.get_color() == color
+        heights = [np.ptp(segment[:, 1]) for segment in bars.get_segments()]
+        np.testing.assert_allclose(heights, 2 * COLUMNS["e"][shown], atol=1e-9)
+    assert ax.get_legend_handles_labels()[1] == ["r"]
+
+
+def test_segments_join_only_their_own_bins(tmp_path):
+    points = Points("data.dat", "x", "y", color="blue", low_count="low", segment="segment")
+    (ax,) = drawn(panel(points), tmp_path).axes
+    joined = [(line.get_color(), list(line.get_xdata())) for line in ax.lines if line.is_dashed()]
+    assert joined == [
+        ("blue", [0, 0.5, 1]),
+        ("blue", [2, 2.5, 3, 3.5, 4]),
+        ("gray", [4.5, 5]),
+    ]
+
+
+def test_open_markers_horizontal_errors_and_curve(tmp_path):
+    points = Points("data.dat", "x", "y", "e", xerr="e", marker="s", filled=False)
+    curve = Curve("data.dat", "x", "y", color="green", line=":", offset=-1, label="fit")
+    (ax,) = drawn(panel(points, curve), tmp_path).axes
+    marker, _caps, bars = ax.containers[0]
+    assert (marker.get_marker(), marker.get_markerfacecolor(), len(bars)) == ("s", "white", 2)
+    line = ax.lines[-1]
+    assert (line.get_color(), line.get_linestyle(), line.get_label()) == ("green", ":", "fit")
+    np.testing.assert_allclose(line.get_ydata(), np.cos(X) - 1, atol=1e-9)
+
+
+def test_stack_rises_from_zero_without_negative_parts(tmp_path):
+    stack = Stack("data.dat", "x", ("first", "second"), ("red", "blue"), ("one", "two"))
+    (ax,) = drawn(panel(stack), tmp_path).axes
+    tops = [line.get_ydata() for line in ax.lines]
+    np.testing.assert_allclose(tops[0], 0.5)
+    np.testing.assert_allclose(tops[1], 0.5 + np.maximum(COLUMNS["second"], 0), atol=1e-9)
+    assert ax.get_legend_handles_labels()[1] == ["one", "two"]
+
+
+def test_band_guides_spans_notes_and_a_second_axis(tmp_path):
+    right = Axes((Curve("data.dat", "x", "second", label="b"),), (0, 5), (0, 9), ylabel="right")
+    figure = panel(
+        Band("data.dat", "x", "y", "e"),
+        Guide("x", 2.5),
+        Guide("y", 0.5),
+        Span(1, 2, "orange"),
+        Note(1, 0, "data"),
+        Note(0.1, 0.9, "axes", in_axes=True),
+        OBSERVATIONS,
+        xlabel="Time (µs)",
+        ylabel=MathText(r"$\lambda$"),
+        title="T",
+        yscale="symlog",
+        legend=True,
+        right=right,
+    )
+    ax, second = drawn(figure, tmp_path).axes
+    band = ax.collections[0].get_paths()[0].vertices
+    assert band[:, 1].max() == pytest.approx(1.1)
+    assert [list(line.get_xdata()) for line in ax.lines[:2]] == [[2.5, 2.5], [0, 1]]
+    assert [text.get_text() for text in ax.texts] == ["data", "axes"]
+    assert (ax.get_xlim(), ax.get_ylim(), ax.get_yscale()) == ((0, 5), (-2, 2), "symlog")
+    assert (ax.get_xlabel(), ax.get_ylabel(), ax.get_title()) == ("Time (µs)", r"$\lambda$", "T")
+    assert (second.get_ylim(), second.get_ylabel()) == ((0, 9), "right")
+    assert [text.get_text() for text in second.get_legend().get_texts()] == ["run", "b"]
+
+
+def many_panels(count):
+    return Figure(
+        tuple(
+            Axes(
+                (
+                    Stack(f"{i}.dat", "x", ("first", "second"), ("red", "blue")),
+                    Points(f"{i}.dat", "x", "y", "e"),
+                ),
+                (0, 5),
+                (-2, 2),
+                title=f"group {i}",
+            )
+            for i in range(count)
+        ),
+        size=(4, 2 * count),
+    )
+
+
+def test_repeated_series_and_panels_become_loops_that_draw_the_same_figure(tmp_path):
+    def write(folder):
+        for i in range(6):
+            write_table(folder / f"{i}.dat", COLUMNS | {"y": np.full(11, float(i))})
+
+    artists = []
+    for i in range(6):
+        artists += [
+            Points(f"{i}.dat", "x", "y", "e", color=f"C{i}", offset=10.0 * i),
+            Curve(f"{i}.dat", "x", "y", color=f"C{i}", offset=10.0 * i),
+        ]
+    artists += [Guide("y", 10.0 * i) for i in range(6)]
+    series = panel(*artists)
+    assert script_text(series, ".pdf").count("    points(ax,") == 1
+    (ax,) = drawn(series, tmp_path, write).axes
+    assert [bars[0].get_ydata()[0] for bars in ax.containers] == [11.0 * i for i in range(6)]
+    curves = [line.get_ydata()[0] for line in ax.lines if line.get_linewidth() == 1.6]
+    assert curves == [11.0 * i for i in range(6)]
+    guides = [line.get_ydata()[0] for line in ax.lines if line.get_linestyle() == "-"]
+    assert guides[-6:] == [10.0 * i for i in range(6)]
+
+    groups = many_panels(6)
+    assert script_text(groups, ".pdf").count("    stack(ax,") == 1
+    axes = drawn(groups, tmp_path, write).axes
+    assert [ax.get_title() for ax in axes] == [f"group {i}" for i in range(6)]
+    assert [ax.containers[0][0].get_ydata()[0] for ax in axes] == list(range(6))
+
+
+def test_panels_that_differ_are_written_one_by_one(tmp_path):
+    bare = Axes((Guide("x", 1),), (0, 5), (0, 1), title="bare")
+    figure = Figure((*many_panels(1).axes, bare, *many_panels(1).axes))
+    axes = drawn(figure, tmp_path, lambda folder: write_table(folder / "0.dat")).axes
+    assert [ax.get_title() for ax in axes] == ["group 0", "bare", "group 0"]
+
+
+def test_hostile_text_is_drawn_and_never_runs(tmp_path):
+    points = Points("data.dat", "x", "y", label=HOSTILE)
+    figure = panel(points, Note(0, 0, HOSTILE), title=HOSTILE, xlabel="_x", legend=True)
+    script = script_text(figure, ".png")
+    assert "\u202e" not in script
+    ast.parse(script)
+    (ax,) = drawn(figure, tmp_path).axes
+    shown = HOSTILE.replace("\n", " ").replace("\u202e", " ").replace("$", r"\$")
+    assert ax.get_title() == shown
+    assert ax.texts[0].get_text() == shown
+    assert ax.get_legend().get_texts()[0].get_text() == shown
+
+
+def test_hostile_file_names_and_header_text_change_no_data(tmp_path):
+    name = "it's {x} %s \\ $ é.dat" if os.name != "nt" else "it's {x} %s $ é.dat"
+    figure = panel(Curve(name, "x", "y"))
+
+    def write(folder):
+        write_table(folder / name, title="! columns: a b c")
+
+    (ax,) = drawn(figure, tmp_path, write).axes
+    np.testing.assert_allclose(ax.lines[0].get_ydata(), np.cos(X), atol=1e-9)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_a_limit_that_is_not_finite_is_refused(value):
+    with pytest.raises(ValueError, match="not finite"):
+        script_text(Figure((Axes((), (0, value), (0, 1)),)), ".pdf")
+
+
+def test_a_copied_folder_redraws_the_same_pixels_without_asymmetry(tmp_path):
+    figure = panel(OBSERVATIONS, title="µs⁻¹ χ² Å⁻² λ σ ν Δ ½", legend=True)
+    exported = export_folder(tmp_path / "plot.mplplot", figure, one_table, output_format="png")
+    assert [path.name for path in exported.files] == ["data.dat", "plot.png", "plot.py"]
+    assert exported.preview.startswith(b"%PDF")
+    copy = tmp_path / "elsewhere"
+    shutil.copytree(exported.path, copy)
+    guard = (
+        "import runpy, sys\n"
+        "for name in ('asymmetry', 'scipy', 'PySide6'): sys.modules[name] = None\n"
+        f"runpy.run_path({str(copy / 'plot.py')!r}, run_name='__main__')"
+    )
+    environment = os.environ | {"MPLBACKEND": "agg"}
+    for command in (["-I", str(copy / "plot.py")], [str(copy / "plot.py")], ["-c", guard]):
+        (copy / "plot.png").unlink()
+        command = [sys.executable, "-W", "error::UserWarning", *command]
+        subprocess.run(command, check=True, env=environment, timeout=60)
+        before, after = (image.imread(folder / "plot.png") for folder in (exported.path, copy))
+        np.testing.assert_array_equal(before, after)
+
+
+@pytest.mark.parametrize("name", ["numpy", "Copy", "random.old"])
+def test_a_script_never_takes_the_name_of_a_module_it_needs(tmp_path, name):
+    exported = export_folder(
+        tmp_path / f"{name}.mplplot", panel(OBSERVATIONS), one_table, output_format="svg"
+    )
+    script = exported.path / f"{name}_figure.py"
+    environment = os.environ | {"MPLBACKEND": "agg"}
+    subprocess.run([sys.executable, str(script)], check=True, env=environment, timeout=60)
+    assert script.with_name(f"{name}_figure.svg").is_file()
+
+
+def broken(folder):
+    write_table(folder / "data.dat", {"x": X})
+
+
+def cancel():
+    raise InterruptedError
+
+
+@pytest.mark.parametrize(
+    ("write", "poll", "error"),
+    [(broken, lambda: None, RenderError), (one_table, cancel, InterruptedError)],
+)
+def test_a_failed_or_cancelled_export_keeps_the_earlier_folder(tmp_path, write, poll, error):
+    destination = tmp_path / "plot.mplplot"
+    destination.mkdir()
+    (destination / "mine.txt").write_text("kept")
+    with pytest.raises(error):
+        export_folder(
+            destination,
+            panel(OBSERVATIONS),
+            write,
+            output_format="pdf",
+            poll=poll,
+            discard=shutil.rmtree,
+        )
+    assert [path.name for path in tmp_path.iterdir()] == ["plot.mplplot"]
+    assert [path.name for path in destination.iterdir()] == ["mine.txt"]
+
+
+def test_an_existing_folder_is_replaced_only_through_discard(tmp_path):
+    destination = tmp_path / "plot.mplplot"
+    destination.mkdir()
+    export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
+    (destination / "mine.txt").write_text("edited")
+    with pytest.raises(FileExistsError):
+        export_folder(destination, panel(OBSERVATIONS), one_table, output_format="pdf")
+    assert (destination / "mine.txt").read_text() == "edited"
+    moved = tmp_path / "trash"
+    export_folder(
+        destination,
+        panel(OBSERVATIONS),
+        one_table,
+        output_format="pdf",
+        discard=lambda path: path.rename(moved),
+    )
+    assert (moved / "mine.txt").read_text() == "edited"
+    assert not (destination / "mine.txt").exists()
+
+
+def run_script(tmp_path, source, **options):
+    script = tmp_path / "script.py"
+    script.write_text(source)
+    render.render(script, tmp_path / "preview.pdf", **({"poll": lambda: None} | options))
+
+
+def test_a_script_error_and_its_long_message_are_reported(tmp_path):
+    source = "print('x' * 300_000)\nraise ValueError('y' * 300_000)"
+    with pytest.raises(RenderError, match="ValueError: y{300000}"):
+        run_script(tmp_path, source)
+
+
+def test_a_process_that_dies_is_reported(tmp_path):
+    with pytest.raises(RenderError, match="exit code 3"):
+        run_script(tmp_path, "import os; os._exit(3)")
+
+
+@pytest.mark.parametrize("reason", ["timeout", "cancel"])
+def test_timeout_and_cancel_end_the_process(tmp_path, reason):
+    started = tmp_path / "pid"
+    source = (
+        "import os, pathlib, time\n"
+        f"pathlib.Path({str(started)!r}).write_text(str(os.getpid()))\n"
+        "time.sleep(60)"
+    )
+
+    def poll():
+        if reason == "cancel" and started.exists() and started.read_text():
+            raise InterruptedError
+
+    began = time.monotonic()
+    with pytest.raises(RenderError if reason == "timeout" else InterruptedError):
+        run_script(tmp_path, source, poll=poll, timeout=6 if reason == "timeout" else 50)
+    assert time.monotonic() - began < 30
+    assert not [child for child in render.mp.active_children() if child.is_alive()]
+
+
+def test_the_process_uses_this_process_matplotlib_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "config"))
+    (tmp_path / "config").mkdir()
+    source = (
+        "import matplotlib, pathlib\n"
+        "import matplotlib.pyplot as plt\n"
+        "plt.figure()\n"
+        "pathlib.Path(__file__).with_name('seen').write_text(matplotlib.get_configdir())"
+    )
+    run_script(tmp_path, source)
+    assert (tmp_path / "seen").read_text() == str((tmp_path / "config").resolve())

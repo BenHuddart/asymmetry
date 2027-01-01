@@ -73,6 +73,8 @@ def test_production_entry_nonzero_anchor_export_and_project(tmp_path, inputs):
         # sigma_i^2 = 48/(i+1), sum(i+1) over raw bins3..18 =184.
         assert result["fit_error_percent"] == pytest.approx((48 / 184) ** 0.5, rel=1e-4)
         assert (tmp_path / "run/journey" / result["export"]).is_file()
+        stem = Path(result["export"]).stem
+        assert result["figure"] == [f"{stem}.pdf", f"{stem}.py", "counts.dat"]
         state = json.loads((tmp_path / "run/journey" / result["project"]).read_text())
         assert len(state["datasets"]) == 1
         assert state["datasets"][0]["source_binding"]["expected"]
@@ -92,6 +94,7 @@ def test_production_entry_nonzero_anchor_export_and_project(tmp_path, inputs):
         ("reduce", "counts.root:reduce"),
         ("fit", "counts.root:fit"),
         ("export", "counts.root:export"),
+        ("figure", "counts.root:figure"),
         ("reload", "counts.root:reload"),
     ],
 )
@@ -139,6 +142,11 @@ def broken_export(self, path, payload):
     path.write_text('')
 PlotExportData._write_data_file = broken_export
 """
+    elif failure == "figure":
+        injection = """
+from asymmetry.figure_export import script
+script._STYLE = 'raise RuntimeError'
+"""
     elif failure == "reload":
         injection = """
 from asymmetry.core import project
@@ -148,7 +156,9 @@ project.load_prepared_project = broken_reload
 """
     bootstrap = tmp_path / "entry.py"
     bootstrap.write_text(
-        "import sys\n" + injection + "\nfrom asymmetry.gui.app import main\nmain()\n"
+        "import sys\n"
+        + injection
+        + "\nfrom asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     work = tmp_path / "run"
     with pytest.raises(RuntimeError):
@@ -177,7 +187,7 @@ def test_actual_missing_used_resource_fails_before_analysis(tmp_path, inputs):
     bootstrap.write_text(
         "from asymmetry.gui import scientific_acceptance\n"
         f"scientific_acceptance.runtime_identity = lambda: {identity()!r}\n"
-        "from asymmetry.gui.app import main\nmain()\n"
+        "from asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     with pytest.raises(RuntimeError):
         run_acceptance(
@@ -214,7 +224,8 @@ def isolated(root):
     return result
 scientific_acceptance.establish_state = isolated
 from asymmetry.gui.app import main
-main()
+if __name__ == "__main__":
+    main()
 """)
     result = run_acceptance(
         [sys.executable, "-B", str(bootstrap)],
@@ -472,6 +483,12 @@ def test_entry_accepts_macos_bundle_resource_symlinks_and_rejects_escape(tmp_pat
         "from asymmetry.core.representation import FitSlot\n"
         "from asymmetry.core.workflow.reduction import reduce_run\n"
         "import pyhdf.SD, pyhdf.hdfext, iminuit._core, awkward_cpp, uproot, scipy\n"
+        # This layout has no runnable executable to start a drawing process from.
+        "from asymmetry.figure_export import folder\n"
+        "def draw(script, preview, poll):\n"
+        "    script.with_suffix('.pdf').write_bytes(b'%PDF')\n"
+        "    preview.write_bytes(b'%PDF')\n"
+        "folder.render = draw\n"
         f"root=Path({str(frameworks)!r})\n"
         "names=('asymmetry','asymmetry.core.io.root','asymmetry.core.io.hdf4','numpy','scipy','uproot','awkward','awkward_cpp','pyhdf.SD','pyhdf.hdfext','pyhdf._hdfext','iminuit','iminuit._core')\n"
         "for name in names:\n"
@@ -484,7 +501,7 @@ def test_entry_accepts_macos_bundle_resource_symlinks_and_rejects_escape(tmp_pat
         )
         + f"sys.executable={str(executable)!r}\n"
         "sys.frozen=True\nsys._MEIPASS=str(root)\n"
-        "from asymmetry.gui.app import main\nmain()\n"
+        "from asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     if escape:
         with pytest.raises(RuntimeError):
@@ -525,7 +542,7 @@ def test_entry_imports_lazy_required_dependencies_before_checking_origins(
         )
         + "    return result\n"
         "acceptance.scientific_journey=journey\n"
-        "from asymmetry.gui.app import main\nmain()\n"
+        "from asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     args = ([sys.executable, "-B", str(bootstrap)], inputs, identity(), tmp_path / "run")
     if available:
@@ -548,7 +565,7 @@ def test_entry_retains_project_failure_message_with_owned_spaced_root_redacted(t
         "def reject(project):\n"
         "    raise ValueError(f'deliberate project replay diagnostic at {project}')\n"
         "persistence.load_prepared_project=reject\n"
-        "from asymmetry.gui.app import main\nmain()\n"
+        "from asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     work = tmp_path / "private root" / "run"
     with pytest.raises(RuntimeError):
@@ -577,7 +594,7 @@ def test_entry_retains_authoritative_source_verification_failure_facts(tmp_path,
         "    result=verify(*args,**kwargs)\n"
         "    return replace(result,facts=tuple(replace(f,status='unreadable',observed=None,diagnostic='deliberate verification fault') for f in result.facts))\n"
         "persistence.verify_project_sources=unreadable\n"
-        "from asymmetry.gui.app import main\nmain()\n"
+        "from asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     with pytest.raises(RuntimeError):
         run_acceptance(
@@ -606,7 +623,7 @@ def test_entry_project_replay_uses_consistent_descriptor_timestamp_semantics(tmp
         "        value=super().stat(*args,**kwargs)\n"
         "        return SimpleNamespace(st_dev=value.st_dev,st_ino=value.st_ino,st_size=value.st_size,st_mtime_ns=value.st_mtime_ns,st_ctime_ns=value.st_ctime_ns-1000)\n"
         "content.Path=BirthTimePath\n"
-        "from asymmetry.gui.app import main\nmain()\n"
+        "from asymmetry.gui.app import main\nif __name__ == '__main__':\n    main()\n"
     )
     outcome = run_acceptance(
         [sys.executable, "-B", str(bootstrap)],

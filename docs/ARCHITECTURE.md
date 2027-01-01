@@ -20,6 +20,7 @@ the format boundary; drawing and figure export belong outside core.
 | `core.transform`, `core.fitting`, `core.fourier`, `core.maxent`, and `core.negmu` | Numerical preparation, likelihoods, models, calibration, and analysis | [Feature reference](reference/index.rst), [numerical accuracy](explanation/numerical_accuracy.rst) |
 | `core.representation` | Analysis recipes, single-fit collections, series, studies, and project ownership | [Fitting](reference/fitting.rst), [projects](reference/project_files.rst) |
 | `core.workflow` and `cli` | Scriptable operations, work-directory persistence, command parsing, and output | [Python API](api/index.rst), [CLI](reference/cli.rst), [agent workflow](reference/agent_workflow.rst) |
+| `figure_export` | Exported figure folders: the description of a figure, the matplotlib script written from it, and the process that runs the script. Imports neither Qt nor matplotlib | [GUI usage](reference/gui_usage.rst) |
 | `gui` | Widgets, editable drafts, queued work, plotting, and application orchestration | [GUI guidelines](GUI_GUIDELINES.md) |
 | `tools` and `tests` | Generated review material, structural checks, and executable contracts | [Harness](HARNESS.md), [test placement](../tests/README.md) |
 

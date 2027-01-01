@@ -8,6 +8,8 @@ easy to find without a repo-wide grep.
 
 - `tests/core/` — pure `asymmetry.core` analysis: fitting, fourier, transform,
   representation, simulate, instrument, and similar. No Qt, no `asymmetry.gui`.
+- `tests/figure_export/` — `asymmetry.figure_export`: the scripts it writes and
+  the process that runs them. No Qt.
 - `tests/gui/` — anything that imports `PySide6` or `asymmetry.gui`, or is
   marked `pytest.mark.gui`. This is most of the suite (GUI tests pay the
   per-test `MainWindow`/widget cost the fast tier is designed to avoid).
@@ -40,8 +42,9 @@ Classify by import surface, in priority order:
 3. **io** — not gui, imports `asymmetry.core.io` / loaders.
 4. **project** — not gui, imports `asymmetry.core.project` (the `.asymp`
    schema).
-5. **core** — everything else: pure `asymmetry.core` analysis.
-6. **integration** — reserve for tests that are genuinely cross-cutting and
+5. **figure_export** — imports `asymmetry.figure_export` and nothing above.
+6. **core** — everything else: pure `asymmetry.core` analysis.
+7. **integration** — reserve for tests that are genuinely cross-cutting and
    don't fit one layer.
 
 When adding a new test file, place it beside the layer it exercises using this
