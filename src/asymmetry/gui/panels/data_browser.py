@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from itertools import chain
 
 import numpy as np
@@ -42,10 +43,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QMessageBox,
-    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
-    QToolButton,
     QToolTip,
     QVBoxLayout,
     QWidget,
@@ -92,30 +91,37 @@ from asymmetry.gui.panels.period_rows import (
 from asymmetry.gui.styles import metrics, tokens
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.palette import is_dark_surface
-from asymmetry.gui.styles.typography import footer_font, header_font
+from asymmetry.gui.styles.typography import header_font
 from asymmetry.gui.tasks import TaskRunner, check_task_cancelled
 from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.persist_run import save_histogram_run
 from asymmetry.gui.utils.phase_colors import (
     EXCLUDED_PHASE_HATCH_COLOR,
+    format_group_range,
     format_phase_range,
     resolve_phase_color,
 )
 from asymmetry.gui.utils.profile_colors import display_profile_color
 from asymmetry.gui.utils.run_metadata import (
     fields_are_effectively_constant,
-    is_effectively_constant,
+    temperatures_are_effectively_constant,
 )
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
+from asymmetry.gui.widgets.browser_bar import BrowserBar
+from asymmetry.gui.widgets.group_header import (
+    GROUP_HEADER_ROLE,
+    GroupHeader,
+    HeaderLayout,
+    header_layout,
+    paint_group_header,
+)
 from asymmetry.gui.widgets.phase_info_popover import PhaseInfoPopover
 from asymmetry.gui.widgets.pinned_column_table import PinnedFirstColumnTable
 from asymmetry.gui.widgets.run_table_delegate import (
     BADGE_ROLE,
     COMMENT_ROLE,
     CUSTOM_COLUMN_ROLE,
-    GROUP_KIND_ROLE,
-    INDENT_LEVEL_ROLE,
     PERIOD_CHIP_ROLE,
     PERIOD_ROLE,
     PERIODS_SHOWN_ROLE,
@@ -126,8 +132,6 @@ from asymmetry.gui.widgets.run_table_delegate import (
 )
 from asymmetry.gui.widgets.value_filter_dialog import FilterDialog
 
-_GROUP_TEMP_ABS_TOL_K = 5e-3
-_GROUP_TEMP_REL_TOL = 2e-3
 _LOG_TEMPERATURE_FOREGROUND = QColor(tokens.LOGGED_VALUE_FG)
 #: Amber tint + glyph flagging a temperature whose Kelvin label is suspected to
 #: be a Celsius value (EMU furnace mislabel; see the loader's
@@ -136,28 +140,16 @@ _LOG_TEMPERATURE_FOREGROUND = QColor(tokens.LOGGED_VALUE_FG)
 #: when there is no logged sample thermometer to switch to).
 _SUSPECT_TEMPERATURE_FOREGROUND = QColor(tokens.WARN)
 _SUSPECT_TEMPERATURE_MARKER = " ⚠"
-_GROUP_HEADER_BACKGROUND = QColor(tokens.GROUP_HEADER_BG)
 _GROUP_MEMBER_BACKGROUND = QColor(tokens.GROUP_MEMBER_BG)
-#: Auto-group header/member tints follow the group kind.
-_AUTO_GROUP_HEADER_BACKGROUND = QColor(tokens.AUTO_GROUP_HEADER_BG)
 _AUTO_GROUP_MEMBER_BACKGROUND = QColor(tokens.AUTO_GROUP_MEMBER_BG)
 #: One nesting step in the Run column, spelled as leading spaces on the label:
 #: group members sit one step in, phase members two.
 _INDENT = "    "
-#: Indicator appended to a header's right-aligned count cell; clicking it opens
-#: the phase provenance popover.
-_INFO_INDICATOR = " ⓘ"
 #: Badge on a series member that the partition search left out of every phase.
 _EXCLUDED_BADGE = "excluded · looks like a different phase"
 #: Side of the square phase swatch drawn on a "Move to phase" menu entry. Not
 #: widget geometry (no ``setFixed*``) — the pixmap a QIcon is built from.
 _SWATCH_PX = 12
-#: Column carrying a header row's right-aligned run count and ⓘ indicator.
-_COUNT_COLUMN = 3
-#: Width of a header row's chevron hit zone, measured from where the chevron is
-#: drawn (the row's indent), and of the ⓘ zone at the count column's right edge.
-_CHEVRON_ZONE_PX = 20
-_INFO_ZONE_PX = 20
 # Soft red tint used to mark runs that belong to the active fit series in
 # the trend panel.  Red is the FitSeries brand colour (ACCENT_RED_SOFT).
 _SERIES_HIGHLIGHT_BACKGROUND = QColor(tokens.ACCENT_RED_SOFT)
@@ -438,6 +430,8 @@ class DataBrowserPanel(QWidget):
         self._current_sort_column: int = -1
         self._current_sort_order: Qt.SortOrder = Qt.SortOrder.AscendingOrder
         self._selection_anchor_row: int | None = None
+        #: Selected rows that a collapsed header leaves out, to select when it expands.
+        self._collapsed_selection: list[int | str] = []
         self._updating_table = False
         #: True while OUR code resizes columns, so the user-takeover latch
         #: below ignores programmatic section resizes.
@@ -468,6 +462,7 @@ class DataBrowserPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
         self._table = PinnedFirstColumnTable(0, len(self._COLUMNS))
         self._refresh_column_headers()
@@ -507,7 +502,7 @@ class DataBrowserPanel(QWidget):
         self._table.pinned_viewport().customContextMenuRequested.connect(
             self._show_pinned_context_menu
         )
-        self._table.itemSelectionChanged.connect(self._on_selection_changed)
+        self._table.itemSelectionChanged.connect(self._on_user_selection)
         self._table.itemChanged.connect(self._on_item_changed)
 
         self._table.verticalHeader().hide()
@@ -518,19 +513,12 @@ class DataBrowserPanel(QWidget):
         self._row_delegate = RowHighlightDelegate(self._table)
         self._table.setItemDelegate(self._row_delegate)
 
-        # Table sits beside a trailing "add custom field" rail: the "+" perches on
-        # a header-toned strip (so it reads as a final header slot) while the rail
-        # body below drops to the window tone, giving an "overhanging tab" that
-        # recedes into the main window. It is a sibling widget rather than a real
-        # table column because Qt paints gridlines over delegate fills, which would
-        # otherwise slice the recede into visible cells.
-        table_row = QWidget()
-        table_row_layout = QHBoxLayout(table_row)
-        table_row_layout.setContentsMargins(0, 0, 0, 0)
-        table_row_layout.setSpacing(0)
-        table_row_layout.addWidget(self._table, 1)
-        table_row_layout.addWidget(self._build_add_field_rail(), 0)
-        layout.addWidget(table_row)
+        self._table.row_painter = partial(paint_group_header, self._table)
+
+        self._bar = BrowserBar()
+        self._bar.column_menu.aboutToShow.connect(self._fill_column_menu)
+        layout.addWidget(self._bar)
+        layout.addWidget(self._table)
 
         # Footer band: the selection hint. The band lives on the container so the
         # hint sits on one surfaceAlt strip with a single top border.
@@ -554,99 +542,15 @@ class DataBrowserPanel(QWidget):
         layout.addWidget(footer)
         self.setMinimumWidth(250)
 
-        # The "+" strip must line up with the table header; the header's final
-        # height is only known after the first layout pass.
-        call_soon(self, self._sync_rail_header_height)
-
-    # ------------------------------------------------------------------
-    # Add-custom-field rail
-    # ------------------------------------------------------------------
-
-    _RAIL_WIDTH = 28
-
-    def _build_add_field_rail(self) -> QWidget:
-        """Build the trailing rail carrying the "add custom field" affordance.
-
-        A header-toned "+" button caps a window-toned filler so the button reads
-        as a final header slot while the rail recedes into the main window.
-        """
-        rail = QWidget()
-        rail.setObjectName("addFieldRail")
-        rail.setFixedWidth(self._RAIL_WIDTH)
-        rail.setStyleSheet(f"#addFieldRail {{ background-color: {tokens.BG}; }}")
-        rail_layout = QVBoxLayout(rail)
-        rail_layout.setContentsMargins(0, 0, 0, 0)
-        rail_layout.setSpacing(0)
-
-        self._add_field_btn = QToolButton()
-        self._add_field_btn.setText("+")
-        self._add_field_btn.setToolTip("Add a custom field")
-        self._add_field_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        # Tab-reachable (so keyboard-only users can still add a field — it is the
-        # sole affordance) but not click-focusable, so a mouse click doesn't leave
-        # a focus ring lingering on the header strip.
-        self._add_field_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._add_field_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        # Top + bottom borders continue the table's top frame line and the
-        # header's bottom line, so the "+" strip joins the header seamlessly
-        # (its height is sized to frame + header in _sync_rail_header_height).
-        self._add_field_btn.setStyleSheet(
-            "QToolButton {"
-            f" background-color: {tokens.SURFACE_ALT};"
-            f" color: {tokens.ACCENT};"
-            " border: none;"
-            f" border-top: 1px solid {tokens.BORDER};"
-            f" border-bottom: 1px solid {tokens.BORDER};"
-            " border-radius: 0;"
-            " font-size: 15px; font-weight: 600; }"
-            f" QToolButton:hover {{ background-color: {tokens.SURFACE_HI}; }}"
-        )
-        self._add_field_btn.setFixedWidth(self._RAIL_WIDTH)
-        self._add_field_btn.clicked.connect(self._show_add_field_menu)
-
-        filler = QWidget()
-        filler.setObjectName("addFieldFiller")
-        filler.setStyleSheet(f"#addFieldFiller {{ background-color: {tokens.BG}; }}")
-
-        rail_layout.addWidget(self._add_field_btn, 0)
-        rail_layout.addWidget(filler, 1)
-        return rail
-
-    def _sync_rail_header_height(self) -> None:
-        """Match the "+" strip to the header rect (incl. the table's top frame).
-
-        The header is inset by the table's 1px frame, so the strip spans that
-        frame offset *plus* the header height; with its own top and bottom
-        borders the strip's lines then land exactly on the table's top frame
-        line and the header's bottom line.
-        """
-        if not hasattr(self, "_add_field_btn"):
-            return
-        header = self._table.horizontalHeader()
-        height = header.height()
-        if height > 0:
-            frame_offset = header.geometry().top()
-            self._add_field_btn.setFixedHeight(frame_offset + height)
-
-    def _build_add_field_menu(self) -> QMenu:
-        """Build the rail "+" menu: a free-text custom column or the Angle field.
-
-        The Angle entry is disabled once the singleton Angle field exists.
-        """
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
+    def _fill_column_menu(self) -> None:
+        """Offer a free-text column, and the Angle column until there is one."""
+        menu = self._bar.column_menu
+        menu.clear()
         menu.addAction("Custom column…", self._prompt_add_custom_column)
         angle_action = menu.addAction(ANGLE_COLUMN_LABEL, self.add_angle_column)
         if self.has_angle_column():
             angle_action.setEnabled(False)
-            angle_action.setToolTip("An Angle field already exists")
-        return menu
-
-    def _show_add_field_menu(self) -> None:
-        """Pop the add-field menu just below the "+" strip."""
-        menu = self._build_add_field_menu()
-        below = self._add_field_btn.mapToGlobal(self._add_field_btn.rect().bottomLeft())
-        menu.exec(below)
+            angle_action.setToolTip("An Angle column already exists")
 
     # ------------------------------------------------------------------
     # Batched updates
@@ -1276,11 +1180,7 @@ class DataBrowserPanel(QWidget):
 
         temps = [self._temperature_for_display(ds) for ds in datasets]
         fields = [self._field_for_display(ds) for ds in datasets]
-        if is_effectively_constant(
-            temps,
-            abs_tol=_GROUP_TEMP_ABS_TOL_K,
-            rel_tol=_GROUP_TEMP_REL_TOL,
-        ):
+        if temperatures_are_effectively_constant(temps):
             return f"T = {float(np.nanmedian(temps)):.6g} K"
         if fields_are_effectively_constant(fields):
             return f"B = {float(np.nanmedian(fields)):.6g} G"
@@ -1303,7 +1203,7 @@ class DataBrowserPanel(QWidget):
             self._batch_rebuild_pending = True
             return
 
-        selected_keys = self._selected_keys()
+        selected_keys = [*self._selected_keys(), *self._collapsed_selection]
 
         self._updating_table = True
         self._table.setUpdatesEnabled(False)
@@ -1317,16 +1217,17 @@ class DataBrowserPanel(QWidget):
 
             for entry in self._display_order:
                 if isinstance(entry, str):
-                    self._add_group_header_row(entry)
                     group = self._project_model.data_group(entry)
                     if group is None:
                         continue
+                    self._add_header_row(group)
                     if not self._is_collapsed(entry):
                         self._add_group_body_rows(group, nested)
                 elif entry in self._datasets and entry not in below_top_level:
                     self._add_run_rows(entry, nested)
 
             self._updating_table = False
+            self._refresh_group_headers()
             self._apply_row_visibility()
             self._restore_selection_by_keys(selected_keys)
         finally:
@@ -1371,7 +1272,7 @@ class DataBrowserPanel(QWidget):
             return
 
         for phase in phases:
-            self._add_phase_header_row(phase)
+            self._add_header_row(phase)
             if self._is_collapsed(phase.group_id):
                 continue
             for rn in phase.member_run_numbers:
@@ -1381,129 +1282,55 @@ class DataBrowserPanel(QWidget):
             if rn in self._datasets:
                 self._add_run_rows(rn, nested, group_id=group.group_id, excluded=True)
 
-    def _add_group_header_row(self, group_id: str) -> None:
-        group = self._project_model.data_group(group_id)
-        if group is None:
-            return
-
-        # Auto-groups (kind == "auto", D4) wear the red-grey header ramp; user
-        # groups keep the blue one. The delegate reads the same kind off the
-        # col-0 item to pick the matching selected/focused header tint.
-        is_auto = group.kind == "auto"
-        header_bg = _AUTO_GROUP_HEADER_BACKGROUND if is_auto else _GROUP_HEADER_BACKGROUND
-
+    def _add_header_row(self, group: DataGroup) -> None:
+        """Add the header of a group or phase, painted across every column."""
         row = self._table.rowCount()
         self._table.insertRow(row)
+        for col in range(self._table.columnCount()):
+            item = QTableWidgetItem()
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self._table.setItem(row, col, item)
+        header = self._group_header(group)
+        item = self._table.item(row, 0)
+        item.setText(header.label)
+        item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{group.group_id}")
+        item.setData(GROUP_HEADER_ROLE, header)
 
-        prefix = "▸" if self._is_collapsed(group_id) else "▾"
-        run_item = QTableWidgetItem(f"{prefix} {group.name}")
-        run_item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{group.group_id}")
-        run_item.setData(GROUP_KIND_ROLE, group.kind)
-        run_item.setData(INDENT_LEVEL_ROLE, 0)
-        run_item.setFlags(
-            (run_item.flags() & ~Qt.ItemFlag.ItemIsEditable) | Qt.ItemFlag.ItemIsSelectable
+    def _group_header(self, group: DataGroup) -> GroupHeader:
+        """Describe *group*'s header row from its members as they are now."""
+        arrow = "▸" if self._is_collapsed(group.group_id) else "▾"
+        members = [self._datasets[rn] for rn in group.member_run_numbers if rn in self._datasets]
+        n = len(group.member_run_numbers)
+        return GroupHeader(
+            name=group.name,
+            lead=f"{_INDENT if group.is_phase else ''}{arrow}",
+            count=f"{n} run" if n == 1 else f"{n} runs",
+            span=format_phase_range(group)
+            if group.is_phase
+            else format_group_range(
+                [self._temperature_for_display(dataset) for dataset in members],
+                [self._field_for_display(dataset) for dataset in members],
+                group.order_key,
+            ),
+            # An unpartitioned group has no phase provenance to show.
+            has_info=group.is_phase or bool(self._phases_for(group.group_id)),
+            is_auto=group.kind == "auto",
+            phase_color=self._stripe_color_for_phase(group) if group.is_phase else None,
         )
-        font = QFont(self._table.font())
-        font.setBold(True)
-        run_item.setFont(font)
-        run_item.setBackground(header_bg)
-        self._table.setItem(row, 0, run_item)
 
-        # Cols 1–2 (Title, T): blank
-        for col in range(1, min(3, self._table.columnCount())):
-            blank = QTableWidgetItem("")
-            blank.setFlags(blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            blank.setBackground(header_bg)
-            self._table.setItem(row, col, blank)
-
-        # Last base column (B): right-aligned member count in muted mono, plus
-        # the ⓘ provenance indicator once the series carries a partition (an
-        # unpartitioned group has no phase provenance to show).
-        if self._table.columnCount() > 3:
-            n = len(group.member_run_numbers)
-            count_text = f"{n} run" if n == 1 else f"{n} runs"
-            if self._phases_for(group_id):
-                count_text = f"{count_text}{_INFO_INDICATOR}"
-            count_item = QTableWidgetItem(count_text)
-            count_item.setFlags(count_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            count_item.setFont(footer_font())
-            count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            count_item.setForeground(QColor(tokens.TEXT_MUTED))
-            count_item.setBackground(header_bg)
-            self._table.setItem(row, 3, count_item)
-
-        # Extra columns beyond the fixed four: blank
-        for col in range(len(self._COLUMNS), self._table.columnCount()):
-            blank = QTableWidgetItem("")
-            blank.setFlags(blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            blank.setBackground(header_bg)
-            self._table.setItem(row, col, blank)
-
-    def _add_phase_header_row(self, phase: DataGroup) -> None:
-        """Render one phase sub-header: ``▾ Phase I   1.8 – 16.0 K   ⓘ``.
-
-        Indented one level under its parent's header and painted on the group
-        *member* tint, so the phase reads as part of the series rather than as a
-        second top-level group. The Title column carries the range and the count
-        cell the ⓘ indicator. Model and fit text deliberately stay out of the
-        header — that is what the popover is for.
-
-        The phase's swatch is the coloured left-edge stripe plus the label drawn
-        in the phase colour, rather than a ``■`` glyph in the text: the Run
-        column is capped at 150 px (``_resize_columns_to_content``) and the
-        glyph costs enough width there to elide the wizard's own default names
-        from "Phase II" on. The stripe runs down the header and every member of
-        the phase, so it reads as one band rather than a mark on one row.
-        """
-        member_bg = _GROUP_MEMBER_BACKGROUND
-        row = self._table.rowCount()
-        self._table.insertRow(row)
-
-        prefix = "▸" if self._is_collapsed(phase.group_id) else "▾"
-        run_item = QTableWidgetItem(f"{_INDENT}{prefix} {phase.name}")
-        run_item.setData(self._GROUP_ROLE, f"{self._GROUP_SENTINEL_PREFIX}{phase.group_id}")
-        run_item.setData(GROUP_KIND_ROLE, phase.kind)
-        run_item.setData(INDENT_LEVEL_ROLE, 1)
-        run_item.setData(PHASE_STRIPE_ROLE, self._stripe_color_for_phase(phase))
-        run_item.setFlags(
-            (run_item.flags() & ~Qt.ItemFlag.ItemIsEditable) | Qt.ItemFlag.ItemIsSelectable
-        )
-        font = QFont(self._table.font())
-        font.setBold(True)
-        run_item.setFont(font)
-        run_item.setForeground(QColor(self._stripe_color_for_phase(phase)))
-        run_item.setBackground(member_bg)
-        self._table.setItem(row, 0, run_item)
-
-        range_item = QTableWidgetItem(format_phase_range(phase))
-        range_item.setFlags(range_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        range_item.setForeground(QColor(tokens.TEXT_MUTED))
-        range_item.setBackground(member_bg)
-        self._table.setItem(row, 1, range_item)
-
-        # The T column is blank; the four base columns always exist
-        # (``_refresh_column_headers`` always sets at least ``_COLUMNS``), so
-        # there is nothing to check before writing them.
-        blank_temp = QTableWidgetItem("")
-        blank_temp.setFlags(blank_temp.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        blank_temp.setBackground(member_bg)
-        self._table.setItem(row, 2, blank_temp)
-
-        n = len(phase.member_run_numbers)
-        count_text = f"{n} run" if n == 1 else f"{n} runs"
-        count_item = QTableWidgetItem(f"{count_text}{_INFO_INDICATOR}")
-        count_item.setFlags(count_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        count_item.setFont(footer_font())
-        count_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        count_item.setForeground(QColor(tokens.TEXT_MUTED))
-        count_item.setBackground(member_bg)
-        self._table.setItem(row, _COUNT_COLUMN, count_item)
-
-        for col in range(len(self._COLUMNS), self._table.columnCount()):
-            blank = QTableWidgetItem("")
-            blank.setFlags(blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            blank.setBackground(member_bg)
-            self._table.setItem(row, col, blank)
+    def _refresh_group_headers(self) -> None:
+        """Bring every header row up to date with its members' displayed values."""
+        with QSignalBlocker(self._table):
+            for row in range(self._table.rowCount()):
+                item = self._table.item(row, 0)
+                gid = self._group_id_from_key(item.data(self._GROUP_ROLE))
+                if gid is not None:
+                    header = self._group_header(self._project_model.data_group(gid))
+                    item.setData(GROUP_HEADER_ROLE, header)
+                    for col in range(self._table.columnCount()):
+                        self._table.item(row, col).setToolTip(header.tooltip)
+        self._table.viewport().update()
+        self._table.pinned_viewport().update()
 
     @staticmethod
     def _derived_run_tooltip(meta: dict) -> str:
@@ -1871,6 +1698,7 @@ class DataBrowserPanel(QWidget):
         return selected
 
     def _restore_selection_by_keys(self, keys: list[int | str]) -> None:
+        self._collapsed_selection = list(filter(self._is_left_out, keys))
         if not keys:
             return
         wanted = set(keys)
@@ -1961,7 +1789,7 @@ class DataBrowserPanel(QWidget):
                 current_index,
                 QItemSelectionModel.SelectionFlag.NoUpdate,
             )
-        self._on_selection_changed()
+        self._on_user_selection()
         return True
 
     def _two_line_row_height(self) -> int:
@@ -1976,10 +1804,6 @@ class DataBrowserPanel(QWidget):
         height = title_h + comment_h + 2 * RowHighlightDelegate.TWO_LINE_PAD
         self._two_line_height_cache = (font_key, height)
         return height
-
-    #: Below this, forcing the fit would make Title unreadable — let the
-    #: horizontal scrollbar appear honestly instead (extra-column overflow).
-    _TITLE_FIT_FLOOR = 120
 
     def _resize_columns_to_content(self) -> None:
         """Content-size and clamp the columns, then fit Title to the viewport.
@@ -2055,10 +1879,10 @@ class DataBrowserPanel(QWidget):
     def _fit_title_column(self) -> None:
         """Stretch Title so the columns exactly fill the viewport.
 
-        Skipped when that would squeeze Title below _TITLE_FIT_FLOOR (e.g.
-        several extra metadata columns): the table then overflows honestly
-        into a horizontal scrollbar and Title stays at its content width —
-        and, unlike a Qt Stretch section, remains user-draggable throughout.
+        Title narrows to eight characters so that T and B stay in view. Extra
+        columns that leave it less overflow into a horizontal scrollbar, and
+        Title keeps its content width. Unlike a Qt Stretch section it stays
+        user-draggable throughout.
         """
         header = self._table.horizontalHeader()
         viewport_width = self._table.viewport().width()
@@ -2069,29 +1893,17 @@ class DataBrowserPanel(QWidget):
             for col in range(self._table.columnCount())
             if col != TITLE_COLUMN
         )
-        available = viewport_width - others
-        if available >= self._TITLE_FIT_FLOOR:
-            header.resizeSection(TITLE_COLUMN, available)
+        available, floor = viewport_width - others, metrics.char_width(8, self._table.font())
+        if available >= floor or self._table.columnCount() == len(self._COLUMNS):
+            header.resizeSection(TITLE_COLUMN, max(available, floor))
 
     def _on_section_resized(self, *_args) -> None:
         """Latch user column drags (programmatic resizes are flag-guarded)."""
         if not self._auto_sizing_columns and not self._updating_table:
             self._user_sized_columns = True
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 — Qt override
-        """Keep the columns filling the panel as the dock is resized.
-
-        Deferred one event-loop turn: the table's viewport geometry settles
-        via the layout pass *after* this event, so an immediate fit would
-        read the previous width.
-        """
-        super().resizeEvent(event)
-        self._sync_rail_header_height()
-        if not self._user_sized_columns:
-            call_soon(self, self._fit_title_column_auto)
-
     def _fit_title_column_auto(self) -> None:
-        """Flag-guarded fit used by the deferred resize hook."""
+        """Flag-guarded fit that follows a resize of the table's viewport."""
         if self._user_sized_columns:
             return
         self._auto_sizing_columns = True
@@ -2110,7 +1922,6 @@ class DataBrowserPanel(QWidget):
         if event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange):
             self._two_line_height_cache = None
             self._reapply_two_line_heights()
-            self._sync_rail_header_height()
 
     def _reapply_two_line_heights(self) -> None:
         """Reset the explicit two-line heights from the current table font."""
@@ -3013,6 +2824,7 @@ class DataBrowserPanel(QWidget):
         """
         keys = [int(r) for r in run_numbers]
         if not keys:
+            self._collapsed_selection = []
             self._table.clearSelection()
             return
         parents = set(map(self._period_rows.parent_of, keys)) - {None}
@@ -3500,6 +3312,7 @@ class DataBrowserPanel(QWidget):
         self._updating_table = True
         item.setText(f"{field_value:.1f}" if field_value is not None else "—")
         self._updating_table = False
+        self._refresh_group_headers()
         self.run_conditions_changed.emit()
 
     def _on_custom_column_edited(self, item: QTableWidgetItem, column_id: str) -> None:
@@ -3977,6 +3790,8 @@ class DataBrowserPanel(QWidget):
             return
         self._collapsed[group_id] = not self._is_collapsed(group_id)
         self._rebuild_table()
+        if not self._is_collapsed(group_id):
+            self._resize_columns_to_content()
 
     def _rename_group(self, group_id: str) -> None:
         group = self._project_model.data_group(group_id)
@@ -3998,16 +3813,12 @@ class DataBrowserPanel(QWidget):
     # Event filter, selection, sorting, filtering
     # ------------------------------------------------------------------
 
-    def _chevron_right_edge(self, row: int, *, view=None) -> int:
-        """Viewport right edge of a group header's chevron.
-
-        The hit area follows the header's indentation in viewport coordinates.
-        """
-        target = self._table if view is None else view
-        item = self._table.item(row, 0)
-        level = int(item.data(INDENT_LEVEL_ROLE))
-        indent_px = QFontMetrics(self._table.font()).horizontalAdvance(_INDENT)
-        return target.columnViewportPosition(0) + level * indent_px + _CHEVRON_ZONE_PX
+    def _header_layout(self, row: int) -> HeaderLayout | None:
+        """Where the parts of a header row are, in either viewport; ``None`` for a run."""
+        header = self._table.item(row, 0).data(GROUP_HEADER_ROLE)
+        if header is None:
+            return None
+        return header_layout(header, self._table.full_width_rect(row), self._table.font())
 
     def _hit_period_chevron(self, item: QTableWidgetItem, x: int, *, view) -> bool:
         """Whether viewport *x* hits the chevron of a run that can show its periods."""
@@ -4017,16 +3828,6 @@ class DataBrowserPanel(QWidget):
         left = view.columnViewportPosition(0) + self._row_delegate.chevron_left(item.text(), fm)
         return left <= x <= left + fm.height()
 
-    def _hit_info_indicator(self, row: int, x: int) -> bool:
-        """Whether *x* hits the ⓘ indicator at the count column's right edge."""
-        count_item = self._table.item(row, _COUNT_COLUMN)
-        if not count_item.text().endswith(_INFO_INDICATOR.strip()):
-            return False
-        right = self._table.columnViewportPosition(_COUNT_COLUMN) + self._table.columnWidth(
-            _COUNT_COLUMN
-        )
-        return right - _INFO_ZONE_PX <= x <= right
-
     def _open_phase_popover(self, group_id: str, row: int) -> None:
         """Show the ⓘ provenance frame for the header *group_id* beside its row."""
         group = self._project_model.data_group(group_id)
@@ -4034,7 +3835,7 @@ class DataBrowserPanel(QWidget):
             self._phase_popover.show_phase(group, run_count=len(group.member_run_numbers))
         else:
             self._phase_popover.show_series(group, self._phases_for(group_id))
-        anchor = self._table.visualItemRect(self._table.item(row, _COUNT_COLUMN))
+        anchor = self._header_layout(row).info
         self._phase_popover.move(
             self._table.viewport().mapToGlobal(anchor.bottomRight())
             - QPoint(self._phase_popover.width(), 0)
@@ -4075,6 +3876,11 @@ class DataBrowserPanel(QWidget):
                     self._selection_anchor_row = anchor_row
                     return True
 
+        if watched is self._table.viewport() and event.type() == QEvent.Type.Resize:
+            # The dock and the vertical scrollbar both change the width to fill.
+            # Deferred, because Qt is still laying out the table's own children.
+            call_soon(self, self._fit_title_column_auto)
+
         if watched is self._table.viewport() or watched is self._table.pinned_viewport():
             view = self._table if watched is self._table.viewport() else self._table.pinned_view()
             if (
@@ -4083,20 +3889,17 @@ class DataBrowserPanel(QWidget):
             ):
                 pos = event.position().toPoint()
                 index = view.indexAt(pos)
-                if index.isValid() and index.column() == 0:
+                if index.isValid():
                     item = self._table.item(index.row(), 0)
-                    gid = (
-                        self._group_id_from_key(item.data(self._GROUP_ROLE))
-                        if item is not None
-                        else None
-                    )
-                    if item is not None and self._hit_period_chevron(item, pos.x(), view=view):
-                        return True  # each press already toggled
-                    if gid is not None:
-                        if pos.x() <= self._chevron_right_edge(index.row(), view=view):
-                            return True  # single-click already toggled; absorb silently
-                        self._toggle_group_collapsed(gid)
+                    if (layout := self._header_layout(index.row())) is not None:
+                        # The first press already acted on the arrow or the ⓘ.
+                        if not (layout.chevron.contains(pos) or layout.info.contains(pos)):
+                            self._toggle_group_collapsed(
+                                self._group_id_from_key(item.data(self._GROUP_ROLE))
+                            )
                         return True
+                    if index.column() == 0 and self._hit_period_chevron(item, pos.x(), view=view):
+                        return True  # each press already toggled
 
             if (
                 event.type() == QEvent.Type.MouseButtonPress
@@ -4113,12 +3916,12 @@ class DataBrowserPanel(QWidget):
                             key = label_item.data(self._GROUP_ROLE)
                             self._toggle_periods(self._dataset_run_numbers_from_keys([key])[0])
                             return True
-                        gid = self._group_id_from_key(label_item.data(self._GROUP_ROLE))
-                        if gid is not None:
-                            if pos.x() <= self._chevron_right_edge(row, view=view):
+                        if (layout := self._header_layout(row)) is not None:
+                            gid = self._group_id_from_key(label_item.data(self._GROUP_ROLE))
+                            if layout.chevron.contains(pos):
                                 self._toggle_group_collapsed(gid)
                                 return True
-                            if view is self._table and self._hit_info_indicator(row, pos.x()):
+                            if layout.info.contains(pos):
                                 self._open_phase_popover(gid, row)
                                 return True
 
@@ -4400,6 +4203,23 @@ class DataBrowserPanel(QWidget):
 
         self.selection_changed.emit()
 
+    def _is_left_out(self, key: int | str) -> bool:
+        """Whether *key* names a row that a collapsed header leaves out."""
+        header_id = self._group_id_from_key(key)
+        group_id = header_id or self._member_row_group(key)
+        group = self._project_model.data_group(group_id) if group_id is not None else None
+        if group is None:
+            return False
+        above = {group.parent_group_id} if header_id else {group_id, group.parent_group_id}
+        if isinstance(key, int) and (run_number := self._period_rows.parent_of(key)) is not None:
+            above.add(self._phase_of_run(run_number, group_id))
+        return any(map(self._is_collapsed, above - {None}))
+
+    def _on_user_selection(self) -> None:
+        if not self._updating_table:
+            self._collapsed_selection = []
+        self._on_selection_changed()
+
     def _on_selection_changed(self) -> None:
         selected_datasets = self.get_selected_datasets()
         selected_group_ids = self._get_selected_group_ids()
@@ -4655,6 +4475,7 @@ class DataBrowserPanel(QWidget):
 
         self._display_order.insert(min(insert_index, len(self._display_order)), combined_rn)
         self._rebuild_table()
+        self._resize_columns_to_content()
         self.select_runs({combined_rn})
 
     def _combined_label_for(self, run_numbers: list[int], *, sign: int) -> str:
@@ -4951,6 +4772,7 @@ class DataBrowserPanel(QWidget):
         self._legacy_group_seed = []
         self._display_order.clear()
         self._column_filters.clear()
+        self._collapsed_selection.clear()
         self._extra_columns.clear()
         self._use_temperature_from_log = False
         self._temperature_from_log_overrides.clear()
@@ -5032,6 +4854,7 @@ class DataBrowserPanel(QWidget):
         self._display_order.insert(insert_index, combined_rn)
 
         self._rebuild_table()
+        self._resize_columns_to_content()
         self.datasets_changed.emit()
         return combined_rn
 

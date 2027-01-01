@@ -112,8 +112,8 @@ structural harness.)
 - **`KeyValueGrid`** (`widgets/key_value_grid.py`) — read-only label/value grid.
 - **Chip / result-box builders** (`styles/widgets.py`) — `fit_quality_chip_html`,
   `info/warning/error/success_html`, `make_warning_banner`, `make_*_chip`.
-- **`make_menu_button`** (`styles/widgets.py`) — glyph-only button that opens a
-  menu, such as **+** and **⋯**.
+- **`make_menu_button`** (`styles/widgets.py`) — compact button that opens a
+  menu, such as **+ Column** and **⋯**.
 - **`LoadingOverlay`** (`widgets/loading_overlay.py`) — translucent busy overlay
   over one widget while work is in flight.
 - **`DockHeader`** (`widgets/dock_header.py`) — BENCH dock title bar
@@ -121,7 +121,9 @@ structural harness.)
 - **`PinnedFirstColumnTable`** (`widgets/pinned_column_table.py`) —
   `QTableWidget` with a synced frozen column-0 overlay view, bidirectional
   vertical scroll and width sync, header click/context-menu signals, and
-  left-edge reveal on keyboard navigation and editing.
+  left-edge reveal on keyboard navigation and editing. Set `row_painter` to draw
+  a row across both views, as `widgets/group_header.py` does for group headers;
+  its `header_layout` serves painting and hit-testing alike.
 - **Wizard cards / decision trail** — `WizardAnswerCard`, `DecisionTrail`,
   `ModelFamilyPicker` (`widgets/`).
 - **Wizard stepper and comparison surfaces** — `WizardStepper` (step

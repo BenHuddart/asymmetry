@@ -58,8 +58,6 @@ class DataBrowserGroupsScenario(Scenario):
             if browser._table.item(row, 0).data(Qt.ItemDataRole.UserRole) == 3002
         )
         browser._table.setCurrentItem(current_item, QItemSelectionModel.SelectionFlag.NoUpdate)
-        # Widen Run as a user would, keeping both group names legible.
-        browser._table.horizontalHeader().resizeSection(0, 190)
         return browser
 
 

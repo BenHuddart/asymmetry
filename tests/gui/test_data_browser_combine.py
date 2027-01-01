@@ -379,3 +379,12 @@ def test_combined_restore_preserves_legacy_field_override(field, adjusted_source
             assert metadata["field_source"] == adjusted_source
             if adjusted_source == "saved_project":
                 assert metadata["condition_overrides"]["field_source"] == adjusted_source
+
+
+@pytest.mark.styled
+def test_the_run_column_makes_room_for_a_combined_run():
+    panel = DataBrowserPanel()
+    for run_number in (123401, 123402):
+        panel.add_dataset(_dataset(run_number))
+    panel.add_combined_dataset([123401, 123402], combined_run_number=-1)
+    assert panel._table.columnWidth(0) >= panel._table.sizeHintForColumn(0)

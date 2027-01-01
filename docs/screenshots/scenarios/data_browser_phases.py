@@ -95,7 +95,6 @@ class DataBrowserPhasesScenario(Scenario):
         )
         panel.sync_groups_from_project_model()
         panel.select_runs([excluded_run])
-        panel._table.horizontalHeader().resizeSection(0, 210)
         return panel
 
 
