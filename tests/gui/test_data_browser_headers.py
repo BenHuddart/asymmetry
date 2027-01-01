@@ -7,6 +7,7 @@ import pytest
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from PySide6.QtGui import QFont, QFontMetrics, QRegion
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDockWidget, QMainWindow, QWidget
 
 from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.representation.group import PhaseSpec
@@ -326,15 +327,22 @@ class _PaintedAreas(QObject):
 
 @pytest.mark.parametrize("change", ["column", "dock"])
 def test_headers_are_repainted_whole_when_the_width_they_span_changes(change) -> None:
-    panel, _ = _panel(width=420)
+    panel, _ = _panel()
     table = panel._table
-    table.horizontalHeader().resizeSection(3, 60)
+    window, dock = QMainWindow(), QDockWidget()
+    dock.setWidget(panel)
+    window.setCentralWidget(QWidget())
+    window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock)
+    window.resize(1000, 400)
+    window.show()
+    window.resizeDocks([dock], [420], Qt.Orientation.Horizontal)
+    table.horizontalHeader().resizeSection(1, 100)  # narrower than the table, so no scrollbar
     _settle()
     main, pinned = _PaintedAreas(table.viewport()), _PaintedAreas(table.pinned_viewport())
     if change == "column":
         table.horizontalHeader().resizeSection(3, 40)
     else:
-        panel.resize(380, panel.height())
+        window.resizeDocks([dock], [300], Qt.Orientation.Horizontal)
     _settle()
     header = table.full_width_rect(0)
     assert QRegion(header).subtracted(main.area).isEmpty()
@@ -342,7 +350,7 @@ def test_headers_are_repainted_whole_when_the_width_they_span_changes(change) ->
     assert QRegion(in_run).subtracted(pinned.area).isEmpty()
 
 
-@pytest.mark.parametrize("how", ["select_runs", "shift-click", "clear"])
+@pytest.mark.parametrize("how", ["select_runs", "select_runs([])", "shift-click", "clear"])
 def test_a_later_selection_replaces_the_one_inside_a_collapsed_group(how) -> None:
     panel, group_id = _panel()
     others = _add_runs(panel, np.arange(2.0))
@@ -350,6 +358,8 @@ def test_a_later_selection_replaces_the_one_inside_a_collapsed_group(how) -> Non
     panel._toggle_group_collapsed(group_id)
     if how == "select_runs":
         panel.select_runs(others)
+    elif how == "select_runs([])":
+        panel.select_runs(others := [])
     elif how == "shift-click":
         assert panel._select_visible_row_range(1, 2, add_to_selection=False)
     else:
@@ -359,3 +369,12 @@ def test_a_later_selection_replaces_the_one_inside_a_collapsed_group(how) -> Non
     if how != "clear":
         panel._toggle_group_collapsed(group_id)
     assert sorted(panel._get_selected_run_numbers()) == others
+
+
+def test_collapsing_a_series_keeps_a_selected_phase_header() -> None:
+    panel, group_id = _panel(phases=True)
+    panel._table.selectRow(1)
+    phase = panel._selected_keys()
+    panel._toggle_group_collapsed(group_id)
+    panel._toggle_group_collapsed(group_id)
+    assert panel._selected_keys() == phase == [f"group:{panel._phases_for(group_id)[0].group_id}"]

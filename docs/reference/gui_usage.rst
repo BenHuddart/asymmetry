@@ -348,7 +348,7 @@ scroll sideways. It gives the group's name, the range that its runs cover and
 how many there are, such as ``▾ Cold runs    2 – 50 K  12 runs``. Click the
 arrow, or double-click the header, to collapse or expand the group. Runs selected
 in a group are selected again when you expand it, unless you have selected
-something else since.
+something else since. Double-clicking also selects the group itself.
 
 The range is of the temperatures or fields shown in the **T (K)** and **B (G)**
 columns, whichever varies:

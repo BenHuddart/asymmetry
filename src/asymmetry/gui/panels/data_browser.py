@@ -2824,6 +2824,7 @@ class DataBrowserPanel(QWidget):
         """
         keys = [int(r) for r in run_numbers]
         if not keys:
+            self._collapsed_selection = []
             self._table.clearSelection()
             return
         parents = set(map(self._period_rows.parent_of, keys)) - {None}
@@ -4203,12 +4204,16 @@ class DataBrowserPanel(QWidget):
         self.selection_changed.emit()
 
     def _is_left_out(self, key: int | str) -> bool:
-        """Whether *key* names a member row that a collapsed header leaves out."""
-        group_id = self._member_row_group(key)
+        """Whether *key* names a row that a collapsed header leaves out."""
+        header_id = self._group_id_from_key(key)
+        group_id = header_id or self._member_row_group(key)
         group = self._project_model.data_group(group_id) if group_id is not None else None
-        return group is not None and any(
-            map(self._is_collapsed, filter(None, (group_id, group.parent_group_id)))
-        )
+        if group is None:
+            return False
+        above = {group.parent_group_id} if header_id else {group_id, group.parent_group_id}
+        if isinstance(key, int) and (run_number := self._period_rows.parent_of(key)) is not None:
+            above.add(self._phase_of_run(run_number, group_id))
+        return any(map(self._is_collapsed, above - {None}))
 
     def _on_user_selection(self) -> None:
         if not self._updating_table:

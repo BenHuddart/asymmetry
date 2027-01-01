@@ -12,6 +12,7 @@ from asymmetry.core.data.dataset import MuonDataset
 from asymmetry.core.io.periods import combine_mapped_periods
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.base import FitSlot
+from asymmetry.core.representation.group import PhaseSpec
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
 from asymmetry.gui.widgets.run_table_delegate import (
     PERIOD_CHIP_ROLE,
@@ -273,3 +274,18 @@ def test_a_period_row_in_use_keeps_its_number(use):
 
     assert panel.release_period_numbers([real]) == {}
     assert "as period row 42/1" in panel.source_collision([real])
+
+
+def test_collapsing_a_phase_keeps_a_selected_period_of_its_run():
+    panel = _panel(101, 102)
+    series = panel.create_data_group([101, 102], name="Scan")
+    spec = PhaseSpec(1, "Phase I", (101,), None, {"lower": None, "upper": None}, None)
+    (phase,) = panel._project_model.create_phase_groups(series, [spec])
+    panel.sync_groups_from_project_model()
+    panel.select_periods([101], (2,))
+    assert _selected_labels(panel) == ["101/2"]
+    for header in (phase, series):
+        panel._toggle_group_collapsed(header)
+        assert _selected_labels(panel) == []
+        panel._toggle_group_collapsed(header)
+        assert _selected_labels(panel) == ["101/2"]
