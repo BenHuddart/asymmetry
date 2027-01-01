@@ -171,14 +171,14 @@ def _swatch_icon(color: str) -> QIcon:
 
 
 class NumericTableWidgetItem(QTableWidgetItem):
-    """QTableWidgetItem that sorts numerically instead of alphabetically."""
+    """Table item that sorts by the number its text starts with, before any marker."""
 
     def __init__(self, value: float | int | str):
         super().__init__(str(value))
         self.setFont(mono_font())
         try:
-            self._numeric_value = float(value)
-        except (ValueError, TypeError):
+            self._numeric_value = float(self.text().strip().partition(" ")[0])
+        except ValueError:
             self._numeric_value = 0.0
 
     def __lt__(self, other):

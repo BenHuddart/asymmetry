@@ -2005,20 +2005,20 @@ def test_furnace_temperature_suspect_is_flagged_in_browser(qapp: QApplication) -
     panel.close()
 
 
-def test_furnace_suspect_marker_keeps_numeric_sort(qapp: QApplication) -> None:
-    """The ⚠ text suffix must not break numeric ordering of the T column."""
+def test_cell_markers_keep_numeric_sort(qapp: QApplication) -> None:
+    """The ⊗ and ⚠ text suffixes must not break numeric ordering of Run and T."""
     panel = DataBrowserPanel()
-    # 90 °C suspect would sort after 100 K alphabetically ("9" > "1") but must
-    # sort before it numerically.
-    panel.add_dataset(_suspect_furnace_dataset(1, 90.0))
-    plain = _dataset(2)
-    plain.metadata["temperature"] = 100.0
+    # 1000 sorts before 200 alphabetically, and so would a marked value read as 0.
+    suspect = _suspect_furnace_dataset(2, 1000.0)
+    suspect.metadata["grouping_overrides"] = {"alpha": 1.0}
+    plain = _dataset(1)
+    plain.metadata["temperature"] = 200.0
     panel.add_dataset(plain)
+    panel.add_dataset(suspect)
 
-    low = panel._table.item(0, 2)
-    high = panel._table.item(1, 2)
-    assert low is not None and high is not None
-    assert low < high  # NumericTableWidgetItem.__lt__ keys off the parsed value
+    assert panel._table.item(1, 0).text() == "2 ⊗"
+    for column in (0, 2):
+        assert panel._table.item(0, column) < panel._table.item(1, column)
     panel.close()
 
 
