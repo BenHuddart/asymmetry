@@ -47,12 +47,11 @@ def _generate(
         replace=replace,
     )
     summary = f"Figure exported to {folder}"
-    if exported.replaced is not None:
+    if exported.replaced is not None and replace:
         QFile.moveToTrash(str(exported.replaced))
     if exported.replaced is not None and os.path.lexists(exported.replaced):
         summary += (
-            "\nThe folder it replaced could not be moved to the trash. "
-            f"It is now {exported.replaced}"
+            f"\nThe folder it replaced was not moved to the trash. It is now {exported.replaced}"
         )
     return ExportResult(
         exported.files, exported.preview, summary, written - start, time.perf_counter() - written

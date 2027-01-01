@@ -256,12 +256,14 @@ def test_projections_with_different_runs_name_them_as_on_screen(panel, tmp_path)
     assert color in {"gray", screen}
 
 
-def test_an_empty_dataset_does_not_stop_connected_points(panel, tmp_path):
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_an_empty_dataset_is_still_named(panel, tmp_path):
     panel.set_connect_points_enabled(True)
     panel._current_polarization_axis = "ALL"
     empty = MuonDataset(np.array([]), np.array([]), np.array([]), {"run_number": 2})
     panel.plot_vector_subplots({"P_x": [dataset(1)], "P_y": [empty]})
-    export(panel, tmp_path)
+    _, figure = export(panel, tmp_path)
+    assert [text.get_text() for text in figure.axes[1].get_legend().get_texts()] == ["2"]
 
 
 @pytest.mark.parametrize("mode", ["absolute", "shift", "relative_ppm"])
@@ -393,6 +395,22 @@ def test_a_replaced_folder_goes_to_the_trash_or_is_named(
     kept = tmp_path / "trash" if trash_works else Path(earlier)
     assert (kept / "mine.py").read_text() == "edited"
     assert (earlier in status) == (not trash_works)
+
+
+def test_files_added_during_an_export_are_not_trashed(choose, qapp, tmp_path, monkeypatch):
+    folder = tmp_path / "lf.mplplot"
+    folder.mkdir()
+    rmdir = type(folder).rmdir
+
+    def add_file_first(path):
+        (path / "mine.py").write_text("new")
+        rmdir(path)
+
+    monkeypatch.setattr(type(folder), "rmdir", add_file_first)
+    monkeypatch.setattr(QFile, "moveToTrash", lambda _path: pytest.fail("nobody was asked"))
+    status = finish(choose(), qapp)
+    assert "lf (replaced 1).mplplot" in status
+    assert (tmp_path / "lf (replaced 1).mplplot" / "mine.py").is_file()
 
 
 def test_closing_the_preview_cancels_and_leaves_nothing(choose, qapp, tmp_path, monkeypatch):

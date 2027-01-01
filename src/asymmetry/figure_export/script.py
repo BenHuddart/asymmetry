@@ -66,7 +66,7 @@ def points(
     data = load(file, yerr, xerr)
     low = data[low_count] > 0 if low_count else np.zeros(len(data[x]), dtype=bool)
     for shown, tint in ((~low, color), (low, "gray")):
-        if not shown.any():
+        if not shown.any() and label is None:
             continue
         if segment:
             joined = data[segment]
