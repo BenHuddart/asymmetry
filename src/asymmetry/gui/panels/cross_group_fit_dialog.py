@@ -6,7 +6,7 @@ cross-group workflow aligned with the standard model-parameter fit UI.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 import numpy as np
@@ -51,6 +51,8 @@ from asymmetry.gui.panels.model_fit_dialog import (
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import error_html, info_html, success_html
 from asymmetry.gui.utils.formatting import (
+    fitted_axis_label,
+    fitted_observable_label,
     format_fit_statistic,
     resolve_width_context_param_info,
     split_trend_x_label,
@@ -93,11 +95,23 @@ class CrossGroupFitDialog(ModelFitDialog):
         ),
     ) -> None:
         self._axis_transforms = axis_transforms
-        x_unit = None
-        if x_label is not None and axis_transforms is not None:
-            symbol, x_unit = split_trend_x_label(x_label)
-            if not axis_transforms[0].is_identity:
-                x_label = axis_transforms[0].describe(symbol)
+        transforms = axis_transforms or (AxisTransform(), AxisTransform())
+        observable_info = resolve_width_context_param_info(
+            parameter_name, [group.width_context for group in groups]
+        )
+        x_transform = transforms[0]
+        x_name, x_unit, x_note = x_key, None, ""
+        if x_label is not None:
+            x_name, _fitted_unit = fitted_axis_label(x_label, x_transform)
+            symbol, x_unit, x_note = split_trend_x_label(x_label)
+            x_unit = "run" if x_key == "run" else x_unit
+            x_label = x_label.removesuffix(x_note)
+            if not x_transform.is_identity:
+                x_label = x_transform.describe(symbol)
+        y_name = fitted_observable_label(observable_info, transforms, parameter_name)
+        if axis_transforms is None:
+            # The stored values may be transformed, so no unit is known for either axis.
+            x_unit, observable_info = "", replace(observable_info, unit=None)
         self._parameter_name = parameter_name
         self._x_key = x_key
         self._groups = groups
@@ -149,14 +163,15 @@ class CrossGroupFitDialog(ModelFitDialog):
             x_errors=all_xe,
             x_label=x_label,
             x_unit=x_unit,
-            axis_transforms=axis_transforms or (AxisTransform(), AxisTransform()),
-            observable_info=resolve_width_context_param_info(
-                parameter_name, [group.width_context for group in groups]
-            ),
+            x_note=x_note,
+            axis_transforms=transforms,
+            observable_info=observable_info,
         )
         self.setWindowTitle(f"Cross-group fit: {parameter_name}")
 
-        banner_text = f"Cross-group mode | Parameter: <b>{parameter_name}</b> | X: <b>{self._x_display}</b> | Groups: <b>{len(groups)}</b>"
+        banner_text = f"Cross-group mode | Parameter: <b>{y_name}</b> | X: <b>{x_name}</b> | Groups: <b>{len(groups)}</b>"
+        if axis_transforms is None:
+            banner_text += " | axis transforms not recorded"
         # Tolerant read: the field was renamed source_group_name → trend_group_name
         # (D8); accept the legacy key from any in-flight config built pre-rename.
         source_name = (

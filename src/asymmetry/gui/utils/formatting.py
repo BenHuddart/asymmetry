@@ -167,17 +167,18 @@ def split_axis_label(label: str) -> tuple[str, str]:
     return text, ""
 
 
-def split_trend_x_label(label: str) -> tuple[str, str]:
-    """Split a trend abscissa label, such as ``Angle (°) (folded 180°)``, without its fold note."""
-    return split_axis_label(re.sub(r" \(folded [^()]*\)$", "", label))
+def split_trend_x_label(label: str) -> tuple[str, str, str]:
+    """Split a trend abscissa label, such as ``Angle (°) (folded 180°)``: symbol, unit, fold note."""
+    base, separator, fold = label.partition(" (folded ")
+    return *split_axis_label(base), separator + fold
 
 
 def fitted_axis_label(label: str, transform: AxisTransform) -> tuple[str, str]:
     """Name a trend abscissa, and give its unit, in the coordinate *transform* produced."""
-    symbol, unit = split_trend_x_label(label)
+    symbol, unit, fold = split_trend_x_label(label)
     if transform.is_identity:
         return label, unit
-    return transform.describe_with_unit(symbol, unit), transform.transformed_unit(unit) or ""
+    return transform.describe_with_unit(symbol, unit) + fold, transform.transformed_unit(unit) or ""
 
 
 def fitted_observable_label(

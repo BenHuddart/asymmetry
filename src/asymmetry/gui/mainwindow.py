@@ -12042,7 +12042,7 @@ class MainWindow(QMainWindow):
         Own and source execution revisions precede the cached numerical-data
         comparison. Reassembly honours inclusion, coordinate overrides, and
         source relationships; deleted sources cannot be refitted. Compatible
-        data checks cache by study update and panel data revision."""
+        data checks cache by study update, panel data revision and axis transforms."""
         panel = self._fit_parameters_panel
         # A freshly duplicated study is stale until refit — never reassembled.
         if study.result is not None and not computation.is_current(
@@ -12067,7 +12067,8 @@ class MainWindow(QMainWindow):
 
         cache_key = (
             study.updated,
-            getattr(panel, "data_revision", None),
+            panel.data_revision,
+            study.axis_transforms or panel._transform_signature(study.parameter_name),
         )
         cached = self._study_staleness_cache.get(study.study_id)
         if cached is not None and cached[0] == cache_key:
@@ -12104,9 +12105,7 @@ class MainWindow(QMainWindow):
         study would be built from now and compares the digest with the snapshot's.
         """
         current, _transforms = self._reassemble_study_groups(study)
-        if current is None:
-            return (True, "source series missing")
-        if len(current) < 2:
+        if current is None or len(current) < 2:
             return (True, "source series missing")
         digest = compute_group_input_digest(current)
         if digest != study.input_digest:

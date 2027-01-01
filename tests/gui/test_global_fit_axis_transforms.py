@@ -10,7 +10,7 @@ import pytest
 pytestmark = [pytest.mark.gui]
 
 pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QApplication, QDialog  # type: ignore  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QLabel  # type: ignore  # noqa: E402
 
 from asymmetry.core import computation  # noqa: E402
 from asymmetry.core.fitting.axis_transforms import (  # noqa: E402
@@ -78,7 +78,7 @@ def _fit(window: MainWindow, monkeypatch, *, x_key: str = "temperature", x: str,
 
     def _accept(dialog):
         x = np.concatenate([group.x for group in dialog._groups])
-        bounds = {"fit_x_min": float(x.min()), "fit_x_max": float(x.max())}
+        bounds = {"fit_x_min": float(np.nanmin(x)), "fit_x_max": float(np.nanmax(x))}
         run = run_cross_group_fit_from_config(dialog._groups, _CONFIG | bounds)
         dialog._result, dialog._last_config = run.result, dict(run.config)
         dialogs.append(dialog)
@@ -131,13 +131,24 @@ def test_x_axis_is_named_in_the_coordinate_that_was_fitted(
     assert not any("not recorded" in line for line in header)
 
 
-def test_folded_angle_keeps_its_unit_and_its_note(mainwindow, monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("x", "label", "unit"),
+    [
+        (IDENTITY, "Angle (°) (folded 360°)", " °"),
+        (RECIPROCAL, "1/Angle (°⁻¹) (folded 360°)", " °⁻¹"),
+        (LOG, "ln[Angle (°)] (folded 360°)", ""),
+    ],
+)
+def test_folded_angle_keeps_its_unit_and_its_note(
+    mainwindow, monkeypatch, tmp_path, x, label, unit
+) -> None:
     combo = mainwindow._fit_parameters_panel._angle_fold_combo
     combo.setCurrentIndex(combo.findData(360.0))
-    _fit(mainwindow, monkeypatch, x_key="angle", x=IDENTITY)
+    study, _dialog = _fit(mainwindow, monkeypatch, x_key="angle", x=x)
     header = _curve_header(mainwindow, tmp_path)
-    assert "! x-axis: Angle (°) (folded 360°)" in header
-    assert any(line.endswith(" °") and "Fitted range:" in line for line in header)
+    assert f"! x-axis: {label}" in header
+    (fitted_range,) = [line for line in header if "Fitted range:" in line]
+    assert fitted_range.endswith(f"{study.fit_x_max:g}{unit}")
 
 
 def test_y_axis_is_named_in_the_coordinate_that_was_fitted(mainwindow, monkeypatch) -> None:
@@ -151,7 +162,13 @@ def test_y_axis_is_named_in_the_coordinate_that_was_fitted(mainwindow, monkeypat
 
 def test_fit_dialog_names_the_fitted_coordinates(mainwindow, monkeypatch) -> None:
     _study, dialog = _fit(mainwindow, monkeypatch, x=RECIPROCAL, y=RECIPROCAL)
-    assert "1/T" in dialog._x_display
+    (banner,) = [
+        label.text()
+        for label in dialog.findChildren(QLabel)
+        if "Cross-group mode |" in label.text()
+    ]
+    assert "<b>1/λ (µs)</b>" in banner
+    assert "<b>1/T (K⁻¹)</b>" in banner
     assert (dialog._x_unit, dialog._y_unit) == ("K⁻¹", "µs")
 
 
@@ -216,3 +233,38 @@ def test_duplicate_keeps_the_fitted_coordinates(mainwindow, monkeypatch) -> None
     assert copy is not study
     assert copy.axis_transforms == study.axis_transforms
     assert mainwindow._global_parameter_fit_window._x_label() == "1/T (K⁻¹)"
+
+
+@pytest.mark.parametrize(("x", "unit"), [(IDENTITY, "run"), (RECIPROCAL, "run⁻¹")])
+def test_fit_dialog_counts_a_run_axis_in_runs(mainwindow, monkeypatch, x, unit) -> None:
+    _study, dialog = _fit(mainwindow, monkeypatch, x_key="run", x=x)
+    assert dialog._x_unit == unit
+
+
+def test_unrecorded_transforms_follow_the_trend_when_checking_a_study(
+    mainwindow, monkeypatch
+) -> None:
+    study, _dialog = _fit(mainwindow, monkeypatch, x=RECIPROCAL)
+    study.axis_transforms = None
+    _load_trend(mainwindow)
+    panel = mainwindow._fit_parameters_panel
+    assert mainwindow._study_staleness(study) == (False, "")
+    panel._set_x_transform(AxisTransform())
+    assert mainwindow._study_staleness(study)[0]
+    panel._set_x_transform(AxisTransform(RECIPROCAL))
+    assert mainwindow._study_staleness(study) == (False, "")
+
+
+def test_editing_stored_data_claims_no_units_for_unrecorded_transforms(
+    mainwindow, monkeypatch
+) -> None:
+    study, _dialog = _fit(mainwindow, monkeypatch, x=RECIPROCAL, y=RECIPROCAL)
+    dialog = CrossGroupFitDialog(
+        parameter_name="Lambda",
+        x_key=study.x_key,
+        groups=study.groups,
+        x_label=study.x_label,
+        axis_transforms=None,
+    )
+    assert (dialog._x_unit, dialog._y_unit) == (None, None)
+    assert any("not recorded" in label.text() for label in dialog.findChildren(QLabel))
