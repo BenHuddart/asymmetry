@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fold the log by default to give the plot more height. **Show log** in the status bar opens it, counts unread
   messages and changes when one is a warning or error. Warnings and errors are now marked as such in the log.
-- Export the main plot as a PDF, SVG or PNG figure with the matplotlib script and data that draw it, using
+- Export the main plot as a PDF, SVG, PNG or EPS figure with the matplotlib script and data that draw it, using
   **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
-  It comes first in every export menu; the GLE entries remain, and are the ones to use for EPS.
+  It comes first in every export menu; the GLE entries remain. EPS has no transparency, so overlapping fills hide
+  each other there.
 - Export parameter trends in the same way with **Export figure…** in the **⋯** menu of **Parameters**, including
   transformed axes, horizontal errors, fitted ranges, components and phase shading.
 - Export the group fits and local parameters of the **Global Parameter Fit** window in the same way: **Export fits**

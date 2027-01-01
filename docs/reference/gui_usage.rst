@@ -1015,9 +1015,8 @@ Main-plot export is driven directly from the plot toolbar, using:
 .. _export-figure:
 
 **Export figure…** draws the plot with matplotlib and writes a ``<name>.mplplot``
-folder that redraws it. Nothing else needs to be installed. Choose PDF, SVG or PNG
-in the save dialog's list of file types. Use **Export to GLE…** if you need an EPS file or
-a GLE script.
+folder that redraws it. Nothing else needs to be installed. Choose PDF, SVG, PNG
+or EPS in the save dialog's list of file types.
 
 .. code-block:: text
 
@@ -1031,6 +1030,13 @@ To change the figure, edit the script and run it with Python. It needs only
 matplotlib 3.8 or later and NumPy, so the folder can be sent to someone who does not
 have Asymmetry. The settings at the top of the script control fonts, ticks and line
 widths, and there is one line for each series below them.
+
+EPS has no transparency, so the script of an EPS figure draws each translucent fill
+as its colour over white. This affects uncertainty bands, component stacks and phase
+shading. Where these fills overlap, the one drawn last hides the others; choose PDF,
+SVG or PNG to see them through each other. The **Figure Preview** shows the colours of
+the EPS. To get an EPS of a figure saved in another format, export it again as EPS
+rather than changing the file name in the script.
 
 The figure shows what the plot shows: single runs, overlays, **Waterfall** stacks,
 projections, **Raw counts** with **Log scale**, **Individual groups**, spectra with

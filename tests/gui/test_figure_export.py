@@ -321,7 +321,12 @@ def finish(preview, qapp):
 
 
 @pytest.mark.parametrize(
-    ("file_filter", "suffix"), [("", "pdf"), ("SVG figure folder (*.mplplot)", "svg")]
+    ("file_filter", "suffix"),
+    [
+        ("", "pdf"),
+        ("SVG figure folder (*.mplplot)", "svg"),
+        ("EPS figure folder (*.mplplot)", "eps"),
+    ],
 )
 def test_menu_writes_the_folder_and_previews_it(choose, qapp, tmp_path, file_filter, suffix):
     preview = choose("lf.mplplot", file_filter)

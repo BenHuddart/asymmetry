@@ -138,6 +138,29 @@ def legend(ax, right):
 ''',
 }
 
+_EPS = """\
+# EPS has no transparency: draw each translucent fill as its colour over white, and put those of
+# a second y axis behind the points of the first.
+plt.rcParams["ps.fonttype"] = 42  # embed TrueType fonts
+
+
+def is_translucent(artist):
+    alpha = np.reshape(artist.get_facecolor(), (-1, 4))[:, 3]
+    return np.any((alpha > 0) & (alpha < 1))
+
+
+first_axes = {}
+for ax in fig.axes:
+    first = first_axes.setdefault(ax.get_subplotspec(), ax)
+    for fill in filter(is_translucent, [*ax.patches, *ax.collections]):
+        if ax is not first:
+            fill.remove()
+            first.add_artist(fill)
+for artist in fig.findobj(lambda artist: hasattr(artist, "get_facecolor")):
+    if is_translucent(artist):
+        color, alpha = np.split(np.reshape(artist.get_facecolor(), (-1, 4)), [3], axis=1)
+        artist.set(alpha=None, facecolor=1 - alpha * (1 - color))
+"""
 
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
 
@@ -340,5 +363,7 @@ def script_text(figure: Figure, suffix: str) -> str:
     sections.append(_STYLE)
     sections += [f"\n{text}" for text in (_LOAD, *helpers)]
     sections.append("\n" + "\n".join(drawing) + "\n")
+    if suffix == ".eps":
+        sections.append(_EPS)
     sections.append(f"fig.savefig(Path(__file__).with_suffix({suffix!r}))\n")
     return "\n".join(sections)
