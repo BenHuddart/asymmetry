@@ -48,7 +48,7 @@ class TrendFigurePreviewScenario(Scenario):
             result=ParameterModelFitResult(success=True, parameters=line),
         )
         panel._model_fits["Lambda"] = ParameterModelFit("Lambda", "temperature", ranges=[fitted])
-        preview = preview_of(panel.exports.trend_figure(), "lambda_vs_t")
+        preview = preview_of(panel.exports.trend_figure().build, "lambda_vs_t")
         panel.deleteLater()
         return preview
 

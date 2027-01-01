@@ -331,6 +331,7 @@ def _import_scenarios() -> None:
         gaussian_broadened_kt_series,
         generic_layout,
         gle_plot_preview,
+        global_figure_preview,
         global_fit_lfkt,
         global_fit_wizard_apply,
         global_fit_wizard_ladder,

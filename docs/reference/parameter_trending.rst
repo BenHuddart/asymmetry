@@ -1784,7 +1784,8 @@ be orphaned when the fit is re-run. View *preferences* (log axes, plot mode,
 show-components) are not decorations: they are remembered per window, not per
 fit. Opening a project restores both without opening the window; open a study from
 **Analysis ▸ Global parameter fits**. Projects saved by earlier releases keep
-loading transparently.
+loading transparently. Both of its plots can be exported as figures with their data:
+see :ref:`global-fit-exports`.
 
 .. _group-bound-series-staleness:
 

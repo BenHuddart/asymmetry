@@ -1879,22 +1879,37 @@ units.
    See :ref:`external-programs-and-runtimes` for source installation and
    runtime requirements.
 
-Global-fit GLE exports
-~~~~~~~~~~~~~~~~~~~~~~
+.. _global-fit-exports:
 
-The Global Parameter Fit window provides two dedicated GLE export buttons:
+Global-fit exports
+~~~~~~~~~~~~~~~~~~
 
-* **Export fits to GLE** (left pane): exports the per-dataset fit overlays of the
-  groups that are shown
-* **Export plot(s) to GLE** (right pane): exports local-parameter trend plots
+The Global Parameter Fit window has two export menus:
 
-Both buttons show the compiled figure in **GLE Plot Preview**.
+* **Export fits** (left pane): the data and fits of the groups that are shown
+* **Export plot(s)** (right pane): the selected local parameters against the group
+  variable, with their model fits
 
-For local-parameter exports, Asymmetry also writes:
+Each offers **Export figure…**, which writes a folder with a matplotlib script and its
+data as :ref:`for the main plot <export-figure>`, and **Export to GLE…**, which shows the
+compiled figure in **GLE Plot Preview**. **Format:** applies to GLE only.
+
+Group fits are stacked in one column with the ratio set in **Aspect (W:H):**, whatever
+the number of columns on screen. Residuals, a shared y axis and the χ²ᵣ labels are not
+exported. With **Show components**, each ``.fit`` file of a figure has a column for every
+component. Annotations, group labels and logarithmic axes are as on screen.
+
+.. image:: /_generated/screenshots/global_figure_preview.png
+   :alt: Figure Preview showing an exported global fit with stacked components for three temperatures
+   :width: 100%
+
+For local parameters, both exports also write:
 
 * A ``*_local_parameters.dat`` table with units and an explicit column map. It
   has one row per group, including groups at the same temperature or field. The
-  last column numbers the groups, and the header lists their names.
+  ``group`` column numbers the groups, and the header lists their names. A figure's table
+  also has a ``drawn_…`` column for a parameter with values that a logarithmic axis cannot
+  show: it is ``nan`` for those and 1 for the others.
 * Optional ``*_local_<parameter>.fit`` files for any active local model fit overlays,
   with the model, range, statistic and coefficients of each fitted range
 
