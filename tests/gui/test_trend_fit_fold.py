@@ -11,6 +11,8 @@ from asymmetry.core import computation
 pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication, QDialog
 
+from asymmetry.core.utils.angles import AngleFold
+from asymmetry.gui.panels import fit_parameters_panel as panel_module
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from tests._qt_helpers import wait_for
@@ -45,9 +47,13 @@ def _set_fold(panel: FitParametersPanel, period: float | None) -> None:
 
 
 def _solve(dialog: ModelFitDialog) -> QDialog.DialogCode:
+    earlier = dialog.get_model_fit().ranges[0].result
     dialog._run_fit(0)
     wait_for(
-        lambda: dialog.get_model_fit().ranges[0].result is not None,
+        lambda: (
+            (result := dialog.get_model_fit().ranges[0].result) is not None
+            and result is not earlier
+        ),
         QApplication.instance(),
         timeout_s=10.0,
     )
@@ -90,6 +96,10 @@ def test_an_unfolded_fit_is_hidden_under_a_fold(qapp, monkeypatch) -> None:
     monkeypatch.setattr(ModelFitDialog, "exec", _solve)
     panel._open_model_fit_dialog("Lambda")
     assert _curves(panel) == 1
+    comments = panel.exports.gle_snapshot().trend_fit_tsv_comments(
+        "angle", ["Lambda"], "Angle (°)", ""
+    )
+    assert "#   X angle fold: none\n" in list(comments)
     _set_fold(panel, 360.0)
     assert _curves(panel) == 0
 
@@ -111,9 +121,17 @@ def test_reopening_the_fit_under_another_fold_starts_from_its_points(fitted, mon
     assert _curves(fitted) == 0
 
 
+def _finish_refit(panel: FitParametersPanel) -> None:
+    wait_for(lambda: not panel._refit_in_progress, QApplication.instance(), timeout_s=10.0)
+
+
+def _fail(**_kwargs):
+    raise ValueError("no solution")
+
+
 def _refitted_values(panel: FitParametersPanel) -> list[float]:
     panel.refit_active_model_fits()
-    wait_for(lambda: not panel._refit_in_progress, QApplication.instance(), timeout_s=10.0)
+    _finish_refit(panel)
     return [p.value for p in panel._model_fits["Lambda"].ranges[0].parameters]
 
 
@@ -148,7 +166,7 @@ def test_saved_fits_and_exports_state_the_fold(
             del fits["Lambda"]["x_fold_deg"]
     restored = _panel()
     restored.restore_state(state)
-    assert _curves(restored) == 1
+    assert (_curves(restored), _button(restored)[0]) == (1, "Fit ✓")
 
     comments = "".join(
         restored.exports.gle_snapshot().trend_fit_tsv_comments(
@@ -164,3 +182,34 @@ def test_saved_fits_and_exports_state_the_fold(
 
     _set_fold(restored, 180.0)
     assert _curves(restored) == curves_at_180
+    other = restored.exports.gle_snapshot()
+    assert len(other._write_fit_files(tmp_path / "o.gle", "angle", ["Lambda"])) == curves_at_180
+
+
+def _without_recorded_fold(panel: FitParametersPanel) -> None:
+    """Make the stored fit one from a project that did not record its fold."""
+    panel._model_fits["Lambda"].x_fold = None
+
+
+def test_accepting_an_unchanged_fit_does_not_invent_its_fold(fitted, monkeypatch) -> None:
+    _without_recorded_fold(fitted)
+    _set_fold(fitted, 180.0)
+    monkeypatch.setattr(ModelFitDialog, "exec", lambda _dialog: QDialog.DialogCode.Accepted)
+    fitted._open_model_fit_dialog("Lambda")
+    assert fitted._model_fits["Lambda"].x_fold is None
+
+    monkeypatch.setattr(ModelFitDialog, "exec", _solve)
+    fitted._open_model_fit_dialog("Lambda")
+    assert fitted._model_fits["Lambda"].x_fold == AngleFold(180.0)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_an_automatic_refit_records_the_fold_it_used(fitted, monkeypatch, fails) -> None:
+    _without_recorded_fold(fitted)
+    _set_fold(fitted, 180.0)
+    if fails:
+        monkeypatch.setattr(panel_module, "fit_parameter_model", _fail)
+    fitted.refit_active_model_fits()
+    _set_fold(fitted, 360.0)
+    _finish_refit(fitted)
+    assert fitted._model_fits["Lambda"].x_fold == (None if fails else AngleFold(180.0))

@@ -113,7 +113,7 @@ from asymmetry.core.fitting.sc.trend_width import (
     TrendWidthContext,
     derived_width_source,
 )
-from asymmetry.core.fitting.trend_result import refit_weighting
+from asymmetry.core.fitting.trend_result import fold_of_solved_ranges, refit_weighting
 from asymmetry.core.io.period_entries import recorded_run_number
 from asymmetry.core.representation import compact_run_range
 from asymmetry.core.utils.angles import AngleFold, fold_note, wrap_angle_deg
@@ -1215,10 +1215,7 @@ class FitParametersPanel(QWidget):
         self._cross_group_fit_configs = self._deserialize_cross_group_fit_configs(
             state.get("cross_group_fit_configs", {})
         )
-        # Project-scoped trend Model Fit "remember last model" memory (see
-        # ``_trend_model_memory``). Defensive: accept only a dict of str -> str,
-        # otherwise default to an empty memory — a garbled/missing entry must
-        # never break project load, it just means nothing is remembered yet.
+        # A missing or malformed memory of the last trend model means none is remembered.
         raw_model_memory = state.get("trend_model_memory")
         if isinstance(raw_model_memory, dict) and all(
             isinstance(k, str) and isinstance(v, str) for k, v in raw_model_memory.items()
@@ -1235,11 +1232,8 @@ class FitParametersPanel(QWidget):
         elif self._active_group_id and self._active_group_id in self._group_fit_results:
             self._set_selected_group_ids([self._active_group_id], emit=False)
             self._apply_group_selection_to_view(sync_active=False)
-        self._refresh_model_fit_button_labels()
 
-        # Prefer the resolved x-axis key so a param:<name> or custom:<id> selection
-        # survives label collisions / renames; fall back to the legacy combo-text
-        # match for the fixed run-level axes.
+        # A param: or custom: key survives a renamed label; the fixed axes match by their text.
         restored_x = False
         x_axis_key = state.get("x_axis_key")
         if isinstance(x_axis_key, str) and (
@@ -1268,6 +1262,7 @@ class FitParametersPanel(QWidget):
 
         self._update_x_axis_auto_hint()
         self._sync_transform_buttons()
+        self._refresh_model_fit_button_labels()
 
     def set_fit_results(
         self,
@@ -3925,6 +3920,7 @@ class FitParametersPanel(QWidget):
                 if changed_x:
                     set_included_intervals(fit_range, [bounds])
 
+        earlier = [rng.result for rng in existing_fit.ranges] if existing_fit is not None else []
         x_label, x_unit, x_note = self._model_fit_x_labels(x_key)
         dialog = ModelFitDialog(
             parameter_name=param_name,
@@ -3966,7 +3962,7 @@ class FitParametersPanel(QWidget):
                 return
             fit.x_key = x_key
             fit.axis_transforms = transforms
-            fit.x_fold = AngleFold(self.trend_axis(x_key)[1])
+            fit.x_fold = fold_of_solved_ranges(fit, earlier, AngleFold(self.trend_axis(x_key)[1]))
             source_fits[param_name] = fit
             self.model_fit_completed.emit(param_name, x_key, fit)
 
@@ -4783,7 +4779,9 @@ class FitParametersPanel(QWidget):
                 self._x_error_array(rows, fit.x_key) if fit.use_x_errors else None,
             )
             y_vals, y_err = self._series_y_arrays(rows, name)
-            jobs[name] = (x_vals, y_vals, y_err, x_err, fit, self._trend_width_context(rows, name))
+            fold = AngleFold(self.trend_axis(fit.x_key)[1])
+            context = self._trend_width_context(rows, name)
+            jobs[name] = (x_vals, y_vals, y_err, x_err, fit, context, fold)
         if not jobs:
             return
 
@@ -4794,7 +4792,7 @@ class FitParametersPanel(QWidget):
 
         def _run(_worker) -> dict[str, tuple[ParameterModelFit, ParameterModelFit]]:
             updated: dict[str, tuple[ParameterModelFit, ParameterModelFit]] = {}
-            for name, (x_vals, y_vals, y_err, x_err, fit, width_context) in jobs.items():
+            for name, (x_vals, y_vals, y_err, x_err, fit, width_context, fold) in jobs.items():
                 new_ranges: list[ModelFitRange] = []
                 for rng in fit.ranges:
                     weighting = refit_weighting(rng.result)
@@ -4826,7 +4824,10 @@ class FitParametersPanel(QWidget):
                         if result.success
                         else rng
                     )
-                updated[name] = (fit, replace(fit, ranges=new_ranges))
+                refitted = replace(fit, ranges=new_ranges)
+                earlier = [rng.result for rng in fit.ranges]
+                refitted.x_fold = fold_of_solved_ranges(refitted, earlier, fold)
+                updated[name] = (fit, refitted)
             return updated
 
         def _on_done(updated: dict[str, tuple[ParameterModelFit, ParameterModelFit]]) -> None:
