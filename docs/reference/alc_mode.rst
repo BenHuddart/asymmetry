@@ -147,7 +147,8 @@ When it is active:
   window <alc-integration-window>` below);
 * the **Fit** dock shows the **Integral scan (ALC)** build panel — the
   **Integration window** spinboxes, the **RF resonance** option, and the
-  **Build Scan** and **New Scan** buttons;
+  **Build Scan** and **New Scan** buttons, which stay in view at the bottom of
+  the page above a line that sums up the active scan;
 * the **Parameters** dock shows the scan's analysis controls — the
   **Baseline**, **Peaks**, and **RF resonance** sections.
 

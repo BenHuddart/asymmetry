@@ -22,7 +22,9 @@ class CurrentPageSizingMixin:
       the available height, whichever is larger). The cap is the part that
       actually binds the height a ``widgetResizable`` QScrollArea hands the
       widget — without it the scroll area sizes to the tallest page's size hint
-      and scrolls into empty space below a short visible page.
+      and scrolls into empty space below a short visible page. Set
+      ``caps_height = False`` for a container whose pages scroll themselves: it
+      has to follow its parent when that grows.
 
     Subclasses add surrounding chrome (e.g. a QTabWidget's tab bar) via
     :meth:`_page_extra`. Mix in BEFORE the Qt base so the overrides win the MRO::
@@ -31,6 +33,8 @@ class CurrentPageSizingMixin:
         class Tabs(CurrentPageSizingMixin, QTabWidget):
             def _page_extra(self): return self.tabBar().sizeHint()
     """
+
+    caps_height = True
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -70,6 +74,8 @@ class CurrentPageSizingMixin:
         return self._current_page_hint(minimum=True)
 
     def _sync_to_current_page(self) -> None:
+        if not self.caps_height:
+            return
         if self.currentWidget() is None:
             target = _QWIDGETSIZE_MAX
         else:

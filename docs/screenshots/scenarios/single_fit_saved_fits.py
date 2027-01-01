@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from ._base import Scenario, _process_events_for, register
@@ -111,7 +111,9 @@ class SingleFitSavedFitsScenario(Scenario):
         layout = QHBoxLayout(container)
         layout.setContentsMargins(8, 8, 8, 8)
         tab_shot = QLabel()
-        tab_shot.setPixmap(single_tab.grab())
+        # From the dock, whose background shows behind the tab's footer.
+        origin = single_tab.mapTo(window._dock_fit, QPoint(0, 0))
+        tab_shot.setPixmap(window._dock_fit.grab(QRect(origin, single_tab.size())))
         tab_shot.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout.addWidget(tab_shot, 0)
         compare.setParent(container, Qt.WindowType.Widget)

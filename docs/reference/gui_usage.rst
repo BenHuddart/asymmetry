@@ -1279,7 +1279,18 @@ Fitting panel
 The fitting panel provides an interactive interface for fitting models to your data.
 It is located in the right dock area next to the plot panel, with a **Single**
 tab for one dataset and a **Batch** tab for several — both built from the same
-model row, Parameters rail, run row and Results card described below.
+model row, Parameters rail, Results card and footer described below.
+
+The footer stays in view under each tab while the rest of the page scrolls. It
+holds the run buttons, **Stop** and a progress bar while a fit runs, and a short
+verdict on the last one. When the Results card reports something other than that
+verdict, such as **Error**, **Stale** or **Preview**, the footer shows the same
+tag: hover over it for the reason, or click it to scroll to the card.
+
+If you change the setup after a fit, **Edited** takes the verdict's place until
+you refit or undo the change. **Historical** does so when the run's data no
+longer match the saved fit, for example after changing **Bunch**. Clicking either
+opens what the verdict would have opened, or scrolls to the card.
 
 The project window opens with its fitting controls and registered user
 functions ready. Specialised solvers load when an analysis first needs them.
@@ -1392,7 +1403,7 @@ Fitting workflow:
    * A **χ²ᵣ** verdict chip appears beside **Fit**, coloured by the fit's
      quality band; click it to open a window with the full parameter
      read-out for this fit
-   * The Results card below carries the same outcome as a tag — **Fit ✓**
+   * The Results card in the page above carries the same outcome as a tag — **Fit ✓**
      for a clean convergence, **Fit ⚠** for a converged-but-flagged fit,
      **Error** on failure — plus :math:`\chi^2/\nu`, an ``ndof``/``npar``
      read-out, and any advisory warnings
@@ -1648,7 +1659,7 @@ was fitted on.
    **Fixed** parameter starts at, or is held at, its table value for every run.
 6. **Click "Run series"**
 
-   The Results card updates to "Fitting run n of N" after each run finishes
+   The Results card and the footer's progress bar update to "Fitting run n of N" after each run finishes
    when its parameters are fitted separately, and after each set when some are
    **Per set**. A fit with a free **Global**
    parameter uses one shared minimisation and shows
@@ -1656,7 +1667,7 @@ was fitted on.
 
    Batch/global fitting follows the same rule: current grouped/bunched
    dataset settings are applied to each selected dataset before fitting.
-   Once a run completes, the run row's outcome chip reads the count of runs
+   Once a run completes, the footer's outcome chip reads the count of runs
    that converged cleanly beside the count that failed or converged with a
    warning — for example ``3 ✓ 1 ⚠`` — with the full sentence on its
    tooltip.

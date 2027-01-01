@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   messages and changes when one is a warning or error. Warnings and errors are now marked as such in the log.
 - Show fit parameter values in full in a narrow **Fit** dock: the **Bounds** columns of the **Single** tab are now off
   by default. A choice you have already made is kept.
+- Keep **Fit**, **Run series**, **Run grouped fit** and **Build Scan** in view at the bottom of the **Fit** dock while
+  its page scrolls, with **Stop**, a progress bar and a short verdict beside them.
 - Give the y parameters in **Parameters** a row of their own, so that several fit on one line. **Subplots**,
   **Overlay**, **Table** and **⋯** are together on the row below.
 - Shorten long run titles in the data browser in the middle, so that the end that tells runs apart stays visible.

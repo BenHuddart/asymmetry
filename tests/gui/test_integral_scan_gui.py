@@ -13,7 +13,7 @@ from tests.gui.scan_fit_helpers import load_scan_selection, restore_saved_scan, 
 pytestmark = [pytest.mark.gui]
 
 pyside6 = pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QApplication, QTableWidgetItem  # type: ignore
+from PySide6.QtWidgets import QApplication, QScrollArea, QTableWidgetItem  # type: ignore
 
 import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
@@ -21,7 +21,8 @@ from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.core.transform.preparation import histogram_observation
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView
+from asymmetry.gui.panels.alc_fit_panel import ALCFitPanel
+from asymmetry.gui.panels.alc_panel import ALCScanView
 from asymmetry.gui.scan.session import SCAN_QUANTITY
 
 _FB = RepresentationType.TIME_FB_ASYMMETRY
@@ -649,8 +650,6 @@ def test_alc_analysis_sections_live_in_scroll_area(qapp: QApplication):
     # Issue 2: the fitted-parameter (Baseline/Peaks) sections are wrapped in a
     # scroll area so they stay reachable instead of falling below the fold when
     # the plot grabs the dock height.
-    from PySide6.QtWidgets import QScrollArea
-
     view = ALCScanView()
     assert isinstance(view._analysis_scroll, QScrollArea)
     assert view._analysis_scroll.widgetResizable()

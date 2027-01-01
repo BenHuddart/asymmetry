@@ -109,6 +109,7 @@ from asymmetry.gui.styles.widgets import (
 )
 from asymmetry.gui.utils.formatting import format_param_label
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
+from asymmetry.gui.widgets.fit_page_footer import FitPageFooter
 from asymmetry.gui.widgets.fit_run_controls import FitRunControls
 from asymmetry.gui.widgets.flow_layout import FlowLayout
 from asymmetry.gui.widgets.no_scroll_spin import NoScrollDoubleSpinBox
@@ -2068,14 +2069,8 @@ class FitParameterTable(ElasticTable):
 class FitTabBase(QWidget):
     """Shared base for :class:`SingleFitTab` and :class:`GlobalFitTab`.
 
-    Introduced by the Phase 2 skeleton checkpoint with **no behaviour of its
-    own yet**: it exists so the two fit tabs share a common ancestor. The
-    machinery duplicated across the tabs — model-formula box, fit-range field
-    pair, parameter-table construction, the Stop button, wizard-result caching,
-    and shared fit-precondition validation — is hoisted into this base one
-    cluster at a time in the following checkpoints. Until then subclasses
-    behave exactly as before (``super().__init__`` resolves through here to
-    ``QWidget``).
+    Owns what the two tabs build alike: the scrolling page and its footer, the
+    model-formula box, the fit-range fields, the parameters rail and Stop.
     """
 
     #: Emitted (x_min, x_max) when the user finishes editing a fit-range
@@ -2117,23 +2112,20 @@ class FitTabBase(QWidget):
             row_layout.addWidget(button)
         return row
 
-    def _build_run_row(self, *widgets: QWidget) -> QWidget:
-        """Return the run controls and their outcome chip as one wrapping row.
+    def _pin_footer(self, *buttons: QPushButton, verdict: QWidget) -> None:
+        """Pin the run *buttons* and *verdict* chip under the page's scroll area."""
+        self._footer = FitPageFooter(
+            self._run_controls, buttons, verdict=verdict, card=self._results_card
+        )
+        self._footer.results_requested.connect(self._scroll_to_results)
+        self._page.pin(self._footer)
 
-        The chip that appears after a fit ("2 ✓ 2 ⚠", "χ²ᵣ 1.07") is as wide as
-        a button, so on a `QHBoxLayout` it pushed the row — and with it the
-        whole dock — past the ~300 px a 13-inch inspector has. Here it wraps
-        under the buttons instead.
-        """
-        row = QWidget()
-        row_layout = FlowLayout(row)
-        row_layout.setContentsMargins(0, 0, 0, 0)
-        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        policy.setHeightForWidth(True)
-        row.setSizePolicy(policy)
-        for widget in widgets:
-            row_layout.addWidget(widget)
-        return row
+    def lead_page_with(self, widget: QWidget) -> None:
+        """Move *widget* to the top of this page's scrolling content."""
+        self._page.lead_with(widget)
+
+    def _scroll_to_results(self) -> None:
+        self._page.scroll.ensureWidgetVisible(self._results_card)
 
     # ------------------------------------------------------------------
     # Shared Parameters rail: column-group chips and the ↗ pop-out
@@ -2338,23 +2330,23 @@ class FitTabBase(QWidget):
             button_label="Stop",
             tooltip=tooltip,
             on_cancel=self._on_stop_fit,
+            with_progress=True,
         )
         self._stop_btn = self._run_controls.button
 
     def _toggle_fit_stop_buttons(self, busy: bool) -> None:
         """Swap the Fit button for the Stop button (and back), busy-prefix only.
 
-        This is the byte-identical prefix shared by both tabs' busy toggles
-        (``SingleFitTab._set_fit_busy`` / ``GlobalFitTab._set_series_busy``).
-        Each subclass calls this first, then appends its own divergent tail
-        (single re-derives the Fit-button enabled state from its dataset/blocked
-        gate; global hides the seeding signpost and re-runs ``_update_mode_ui``).
+        Each tab calls this first, then re-derives its own enabled states.
         """
         self._stop_btn.setVisible(busy)
         self._stop_btn.setEnabled(busy)
         self._fit_btn.setVisible(not busy)
         if busy:
             self._fit_btn.setEnabled(False)
+            self._run_controls.start_progress("Fitting…")
+        else:
+            self._run_controls.finish_progress()
 
     def _apply_fit_range_domain(self, domain: str) -> None:
         """Set the fit-range labels, precision and bounds for the active domain."""

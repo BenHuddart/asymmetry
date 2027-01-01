@@ -479,7 +479,8 @@ all runs) or local (independent per run):
 The GUI **Batch** tab automates the same workflow: select multiple
 datasets, mark parameters as **Global** (shared across runs), **Per set**
 (shared by similar runs, see :ref:`per-set-parameters`) or **Local**
-(per-run) in the parameter table, and click **Run series**. A fit where
+(per-run) in the parameter table, and click **Run series** in the footer, which
+stays in view while the page scrolls. A fit where
 at least one parameter is **Global** is a global fit; otherwise each run, or
 each set of runs, is fitted independently but the results are collected into one trendable series.
 The classification table's **Min** and **Max** columns — the same pair the

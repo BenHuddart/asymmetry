@@ -194,7 +194,9 @@ and check the full traces used for the fit output. They display
 **Preparing grouped fit observations…** during this step. Choose **Cancel**
 to stop preparation. The first preparation fills empty per-group initial
 values. Use **Reset to Estimates** in the per-group parameter section to
-estimate them again.
+estimate them again. The buttons, **Stop**, the progress bar and the verdict sit
+in a footer that stays in view while the **Single** or **Batch** page scrolls;
+**Fit target** is at the top of both pages and applies to both.
 
 **Raw counts** plots counts for each detector group, and **Individual groups**
 plots lifetime-corrected counts. **BUNCH** combines the grouping's fixed bins

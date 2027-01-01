@@ -118,6 +118,8 @@ class FitResultsCard(QWidget):
     action_triggered = Signal(str)
     #: A member chip was pressed; carries that member's run number.
     member_requested = Signal(int)
+    #: The read-out changed; carries its tag, tone and reason.
+    outcome_changed = Signal(str, str, str)
 
     def __init__(
         self,
@@ -236,6 +238,7 @@ class FitResultsCard(QWidget):
         self._set_members(())
         self._apply_meta()
         self._content_html = text
+        self.outcome_changed.emit(tag, tone, text)
 
     def set_summary(self, summary: FitCardSummary) -> None:
         """Render a completed fit."""
@@ -248,6 +251,7 @@ class FitResultsCard(QWidget):
         self._set_members(summary.members)
         self._apply_meta()
         self._content_html = f"<b>{summary.tag}</b> {summary.headline}<br>{summary.detail_html}"
+        self.outcome_changed.emit(summary.tag, summary.tone, summary.headline)
 
     def tag_text(self) -> str:
         """The card's current tag, as the tabs persist it beside the read-out."""

@@ -11,6 +11,7 @@ def connect_scan(window) -> None:
     window._integral_scan_panel.scan_chips.chip_context_menu_requested.connect(
         window._scan.show_chip_menu
     )
+    window._alc_scan_view.provenance_changed.connect(window._alc_fit_panel.set_scan_summary)
     window._alc_scan_view.peak_renamed.connect(window._scan.peaks_renamed)
     window._alc_fit_panel.fit_range_edit_committed.connect(window._on_fit_range_edit_committed)
     window._fit_panel.members_changed.connect(window._scan_fits.stop)

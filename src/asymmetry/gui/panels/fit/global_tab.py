@@ -109,11 +109,8 @@ from asymmetry.gui.panels.fit.grouped_preparation import (
 from asymmetry.gui.panels.fit_function_builder import FitFunctionBuilderDialog
 from asymmetry.gui.panels.initial_values_dialog import InitialValuesDialog
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.metrics import char_width, row_height
-from asymmetry.gui.styles.typography import SIZE_NUMERIC
 from asymmetry.gui.styles.widgets import (
-    VERDICT_CHIP_OBJECT_NAME,
     build_primary_button_qss,
     build_segmented_button_qss,
     error_html,
@@ -124,7 +121,6 @@ from asymmetry.gui.styles.widgets import (
     make_section_header,
     make_warning_banner,
     success_html,
-    verdict_chip_qss,
     warning_html,
 )
 from asymmetry.gui.tasks import TaskRunner, TaskWorker
@@ -134,14 +130,15 @@ from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_la
 from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
 from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.utils.series_trends import BatchEditorIdentity, RunCoordinates, batch_input_key
+from asymmetry.gui.widgets.fit_page_footer import OutcomeChip
 from asymmetry.gui.widgets.fit_results_card import (
-    TONE_COLOURS,
     FitCardSummary,
     FitResultsCard,
     MemberChip,
 )
 from asymmetry.gui.widgets.flow_layout import FlowLayout
 from asymmetry.gui.widgets.info_popover import InfoPopover
+from asymmetry.gui.widgets.inspector_page import InspectorPage
 from asymmetry.gui.widgets.no_scroll_spin import NoScrollSpinBox
 from asymmetry.gui.widgets.panel_section import PanelSection
 from asymmetry.gui.widgets.series_dialogs import SERIES, confirm_delete, prompt_rename
@@ -381,7 +378,8 @@ class GlobalFitTab(FitTabBase):
     ) -> None:
         super().__init__(parent)
         self._analysis_history: dict | None = None
-        layout = QVBoxLayout(self)
+        self._page = InspectorPage(self)
+        layout = self._page.content
         #: Where the Parameters rail's chip states live. Injectable so a test can
         #: use a scratch scope (mirrors ``SingleFitTab`` and ``gui/fit_settings``).
         self._settings = settings if settings is not None else QSettings()
@@ -492,6 +490,8 @@ class GlobalFitTab(FitTabBase):
         self._open_series_id: str | None = None
         self._open_series_name = ""
         self._open_series_signature: str | None = None
+        #: The form behind the tally on show, whether or not that run was recorded.
+        self._tally_signature: str | None = None
         self._open_series_status = ""
         #: The open series id the last ``restore_state`` carried, for the host
         #: to reopen once the project model is loaded.
@@ -776,16 +776,7 @@ class GlobalFitTab(FitTabBase):
 
         #: How the last completed run went, at a glance ("4 runs · 3 ✓ 1 ⚠");
         #: hidden until a run completes.
-        self._outcome_chip = QLabel()
-        self._outcome_chip.setObjectName(VERDICT_CHIP_OBJECT_NAME)
-        self._outcome_chip.setFont(mono_font(SIZE_NUMERIC))
-        self._outcome_chip.hide()
-
-        layout.addWidget(
-            self._build_run_row(
-                self._fit_btn, self._stop_btn, self._preview_btn, self._outcome_chip
-            )
-        )
+        self._outcome_chip = OutcomeChip()
 
         self._minos_checkbox = QCheckBox("Asymmetric errors")
         self._minos_checkbox.setToolTip(
@@ -809,7 +800,12 @@ class GlobalFitTab(FitTabBase):
             self._results_card.set_action_enabled(USE_AS_SEEDS_ACTION, False)
             self._results_card.set_action_enabled(TRENDS_ACTION, False)
 
-        layout.addStretch()
+        layout.addStretch(1)
+        self._pin_footer(
+            self._fit_btn, self._stop_btn, self._preview_btn, verdict=self._outcome_chip
+        )
+        # The chip sums up the run on the card, so it goes when the card moves on.
+        self._results_card.outcome_changed.connect(lambda *_: self._hide_outcome_chip())
 
         # Every background fit on this tab — global, grouped, grouped-series and
         # count-domain — runs through the shared TaskRunner (bounded shutdown,
@@ -954,21 +950,10 @@ class GlobalFitTab(FitTabBase):
             )
         )
         noun = "groups" if self._member_kind == "groups" else "runs"
-        text = f"{n_clean} ✓" + (f" {warned} ⚠" if warned else "")
-        sentence = f"{n_clean} converged without flags"
-        if n_converged > n_clean:
-            sentence += f", {n_converged - n_clean} flagged"
-        if n_converged < total:
-            sentence += f", {total - n_converged} failed"
-        self._outcome_chip.setToolTip(f"{total} {noun}: {sentence}")
-        self._outcome_chip.setText(text)
-        self._outcome_chip.setStyleSheet(
-            verdict_chip_qss(
-                TONE_COLOURS["ok" if not warned else "warn"],
-                widget="QLabel",
-            )
-        )
-        self._outcome_chip.show()
+        self._outcome_chip.set_tally(noun, clean=n_clean, converged=n_converged, total=total)
+        self._footer.set_verdict_visible(True)
+        self._tally_signature = self._tab_signature()
+        self._refresh_series_row()
         self._refresh_member_results_windows()
 
     def _member_snapshot(self, member: int) -> FitResults:
@@ -1261,6 +1246,7 @@ class GlobalFitTab(FitTabBase):
         self._open_series_name = display_name
         self._open_series_status = self._recorded_status(series)
         self._open_series_signature = self._tab_signature()
+        self._tally_signature = None
         self._results_card.set_notice(
             f"Re-ran {display_name} — results replaced."
             if replaced
@@ -1499,6 +1485,11 @@ class GlobalFitTab(FitTabBase):
         else:
             tag = self._open_series_status or "Draft"
         self._series_group.set_title_suffix(html.escape(tag))
+        ran_with = self._tally_signature or self._open_series_signature
+        edited = ran_with is not None and self._tab_signature() != ran_with
+        self._footer.set_setup_status(
+            "Edited" if edited else "", "The setup has changed since this run."
+        )
         recorded = self._open_series_id is not None
         self._rename_series_btn.setEnabled(recorded)
         self._delete_series_btn.setEnabled(recorded)
@@ -3138,6 +3129,9 @@ class GlobalFitTab(FitTabBase):
     def _on_series_fit_progress(
         self, launch: FitLaunch, done: int, total: int, _message: str
     ) -> None:
+        message = f"Fitting run {done} of {total}"
+        if self._stop_btn.isEnabled():
+            self._run_controls.set_progress(done, total, message)
         editor = launch.batch_editor
         if (
             editor is not None
@@ -3148,7 +3142,7 @@ class GlobalFitTab(FitTabBase):
             and self._open_series_id == editor.open_series_id
             and self._tab_signature(include_members=False) == editor.recipe_key
         ):
-            self._results_card.set_message(f"Fitting run {done} of {total}", tag="Fitting")
+            self._results_card.set_message(message, tag="Fitting")
 
     @staticmethod
     def _asymmetry_series_order_key(
@@ -3923,6 +3917,10 @@ class GlobalFitTab(FitTabBase):
             self._update_mode_ui(preserve_result=False)
         self._refresh_series_row()
 
+    def _hide_outcome_chip(self) -> None:
+        self._tally_signature = None
+        self._footer.set_verdict_visible(False)
+
     def _set_form_enabled(self, enabled: bool) -> None:
         """Keep fit inputs locked while the worker owns the form."""
         self._edit_model_btn.setEnabled(enabled)
@@ -3957,6 +3955,7 @@ class GlobalFitTab(FitTabBase):
             self._stop_btn.setEnabled(False)
             if self._results_card.tag_text() == "Fitting":
                 self._results_card.set_message("Cancelling fit…", tag="Fitting")
+            self._run_controls.progress_label.setText("Cancelling fit…")
             worker.cancel()
 
     def _finish_batch_worker(self, launch: FitLaunch | None) -> bool:

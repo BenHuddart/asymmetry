@@ -84,6 +84,20 @@ class FitRunControls:
             self.progress_label = None
             self.progress_bar = None
 
+    def start_progress(self, message: str) -> None:
+        """Show the progress row as busy until the first worker-reported count."""
+        self.progress_label.setText(message)
+        self.progress_label.show()
+        self.set_indeterminate(True)
+        self.progress_bar.show()
+
+    def finish_progress(self) -> None:
+        """Clear and hide the progress row."""
+        self.progress_label.clear()
+        self.progress_label.hide()
+        self.set_indeterminate(False)
+        self.progress_bar.hide()
+
     def set_indeterminate(self, on: bool) -> None:
         """Switch the progress bar between indeterminate (busy) and 0/1 (idle)."""
         if self.progress_bar is None:

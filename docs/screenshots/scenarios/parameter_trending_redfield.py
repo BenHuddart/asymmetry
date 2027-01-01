@@ -176,8 +176,8 @@ class ParameterTrendingCustomTransformsScenario(Scenario):
 
     def build(self) -> QWidget:
         from asymmetry.core.fitting.axis_transforms import AxisTransform
-        from asymmetry.gui.mainwindow import _inspector_scroll_area
         from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
+        from asymmetry.gui.widgets.inspector_page import inspector_scroll_area
 
         panel = FitParametersPanel()
         rows = [
@@ -199,7 +199,7 @@ class ParameterTrendingCustomTransformsScenario(Scenario):
             "Lambda",
             AxisTransform.custom("8.9*((x-(0.0))/0.2123456789012345)**(1/0.8765432109876543)"),
         )
-        return _inspector_scroll_area(panel)
+        return inspector_scroll_area(panel)
 
 
 register(ParameterTrendingRedfieldScenario())

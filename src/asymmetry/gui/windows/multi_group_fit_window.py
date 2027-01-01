@@ -71,8 +71,6 @@ class MultiGroupFitWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        layout.addWidget(self._build_target_controls())
-
         cache = reduction_cache if reduction_cache is not None else ReductionCache()
         self._tabs = QTabWidget()
         # Single = the active run's multi-group fit; Batch = the multi-run series.
@@ -108,6 +106,10 @@ class MultiGroupFitWindow(QWidget):
         self._tabs.addTab(self._single_fit_tab, "Single")
         self._tabs.addTab(self._batch_fit_tab, "Batch")
         layout.addWidget(self._tabs)
+        # One target serves both surfaces, so it moves to the page on show and
+        # scrolls with it.
+        self._target_controls = self._build_target_controls()
+        self._single_fit_tab.lead_page_with(self._target_controls)
         self._run_label = ""
         # Per-run restore mediator for the Single (grouped) surface, installed by
         # the main window. Mirrors FitPanel.set_single_fit_restore_provider.
@@ -418,6 +420,7 @@ class MultiGroupFitWindow(QWidget):
         the run is unchanged — keeping a hand-built but unfit grouped function
         alive across the round trip (mirrors ``FitPanel._on_fit_tab_changed``).
         """
+        self._active_tab().lead_page_with(self._target_controls)
         if self._tabs.widget(index) is self._single_fit_tab:
             snapshot = self._single_grouped_form_snapshot
             if snapshot is not None and snapshot.get("run") == self._active_single_grouped_run:
