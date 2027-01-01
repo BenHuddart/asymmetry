@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 
@@ -53,6 +54,9 @@ def dispose_qt_widgets(qapp: QApplication) -> None:
     from asymmetry.gui.tasks import drain_orphan_threads
     from asymmetry.gui.windows.grouping_dialog import GroupingDialog
 
+    # Qt keeps the keys and buttons of the last simulated event, and a held Ctrl or Shift
+    # changes what the next test's row selection does.
+    QTest.mouseRelease(QWidget(), Qt.MouseButton.LeftButton)
     for widget in list(qapp.topLevelWidgets()):
         if isinstance(widget, (MainWindow, GroupingDialog)):
             widget._clear_dirty()
