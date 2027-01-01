@@ -8,9 +8,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.representation.group import PhaseSpec
 from asymmetry.gui.panels import data_browser
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
 from asymmetry.gui.widgets.group_header import GROUP_HEADER_ROLE
+from tests.two_period_runs import two_period_run
 
 pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp")]
 
@@ -220,3 +222,151 @@ def test_clearing_the_browser_drops_the_text_filter() -> None:
     panel.clear()
     assert panel._bar.filter_field.text() == ""
     assert panel._bar.clear_button.isHidden()
+
+
+def _add_phase(panel: DataBrowserPanel, group_id: str, *runs: int) -> str:
+    spec = PhaseSpec(1, "Phase I", runs, None, {"lower": None, "upper": None}, None)
+    (phase,) = panel._project_model.create_phase_groups(group_id, [spec])
+    panel.sync_groups_from_project_model()
+    return phase
+
+
+def _header_counts(panel: DataBrowserPanel) -> dict[str, str]:
+    table = panel._table
+    headers = [
+        table.item(row, 0).data(GROUP_HEADER_ROLE)
+        for row in range(table.rowCount())
+        if not table.isRowHidden(row)
+    ]
+    return {header.name: header.count for header in headers if header is not None}
+
+
+@pytest.mark.parametrize("route", ["menu", "Delete"])
+def test_removing_the_selection_keeps_its_hidden_runs(route) -> None:
+    panel, _ = _panel()
+    panel.select_runs([1, 3])
+    _type(panel, "50")
+    if route == "menu":
+        menu = panel._create_table_context_menu()
+        next(a for a in menu.actions() if a.text() == "Remove Entry").trigger()
+    else:
+        QTest.keyClick(panel._table, Qt.Key.Key_Delete)
+    assert sorted(panel._datasets) == [1, 2]
+    panel._clear_filters()
+    assert panel._get_selected_run_numbers() == [1]
+
+
+def test_actions_on_a_filtered_group_header_take_its_matching_runs() -> None:
+    panel, group_id = _panel()
+    panel._table.selectRow(0)
+    announced = []
+    panel.selection_changed.connect(lambda: announced.append(panel._get_selected_run_numbers()))
+    _type(panel, "5")
+    _type(panel, "10")
+    assert announced == [[1], [2]]
+    assert "Co-add Selected" not in [
+        action.text() for action in panel._create_table_context_menu().actions()
+    ]
+    assert panel.get_group_member_run_numbers(group_id) == [1, 2]
+
+    panel._remove_selected_entries()
+    assert sorted(panel._datasets) == [1, 3]
+    assert panel.get_group_member_run_numbers(group_id) == [1]
+
+
+@pytest.mark.parametrize("header", [False, True])
+def test_filtering_down_to_one_selected_run_switches_to_it(header) -> None:
+    panel, _ = _panel()
+    if header:
+        panel._table.selectRow(0)
+    else:
+        panel.select_runs([1, 2])
+    opened = []
+    panel.dataset_selected.connect(opened.append)
+    _type(panel, "10")
+    assert opened == [2]
+
+
+def test_a_hidden_group_header_is_not_the_selected_group() -> None:
+    panel, group_id = _panel()
+    panel._table.selectRow(0)
+    _type(panel, "50")
+    assert panel.get_selected_group_ids() == []
+    assert not panel.is_single_group_selected()
+    assert panel.get_state()["selected_group_ids"] == [group_id]
+
+
+@pytest.mark.parametrize("collapse", [False, True])
+@pytest.mark.parametrize("phases", [False, True])
+def test_a_project_restores_a_selection_inside_a_group(phases, collapse) -> None:
+    panel, group_id = _panel()
+    header = _add_phase(panel, group_id, 1, 2) if phases else group_id
+    panel.select_runs([2])
+    assert panel._get_selected_run_numbers() == [2]
+    if collapse:
+        panel._toggle_group_collapsed(header)
+    _type(panel, "50")
+    state = panel.get_state()
+    panel._clear_filters()
+    panel._table.selectRow(0)
+    panel.restore_state(state)
+    if collapse:
+        panel._toggle_group_collapsed(header)
+    assert panel._get_selected_run_numbers() == [2]
+
+
+def test_a_project_restores_a_selected_header_alone() -> None:
+    panel, group_id = _panel()
+    panel._table.selectRow(0)
+    state = panel.get_state()
+    panel.restore_state(state)
+    assert panel.is_single_group_selected()
+    assert panel.get_selected_group_ids() == [group_id]
+
+
+def test_renaming_a_filtered_column_renames_it_below_the_table() -> None:
+    panel, _ = _panel()
+    column = panel.add_custom_column("Dose")
+    _filter(panel, panel._table.columnCount() - 1, "")
+    assert panel._footer.hint.text().endswith("filtered by Dose")
+    panel.rename_extra_column(column.id, "Pressure")
+    assert panel._footer.hint.text().endswith("filtered by Pressure")
+
+
+@pytest.mark.parametrize("collapse", [False, True])
+def test_grouped_periods_count_as_the_members_they_are(collapse) -> None:
+    panel = DataBrowserPanel()
+    panel.add_dataset(two_period_run(101))
+    panel.select_periods([101], (1, 2))
+    group_id = panel.create_data_group(panel._get_selected_run_numbers(), name="Both")
+    if collapse:
+        panel._toggle_group_collapsed(group_id)
+    _type(panel, "101/")
+    assert _header_counts(panel) == {"Both": "2 of 2 runs"}
+    _type(panel, "101/1")
+    assert _header_counts(panel) == {"Both": "1 of 2 runs"}
+
+
+@pytest.mark.parametrize("collapse", [False, True])
+def test_a_matching_period_row_keeps_the_phase_it_is_drawn_in(collapse) -> None:
+    panel = DataBrowserPanel()
+    for run_number in (101, 102):
+        panel.add_dataset(two_period_run(run_number))
+    series = panel.create_data_group([101, 102], name="Scan")
+    phase = _add_phase(panel, series, 101)
+    panel.select_periods([101], (1, 2))
+    if collapse:
+        panel._toggle_group_collapsed(phase)
+    _type(panel, "101/1")
+    assert _header_counts(panel) == {"Scan": "1 of 2 runs", "Phase I": "1 of 1 run"}
+
+
+def test_a_matching_period_row_keeps_the_group_of_its_run() -> None:
+    panel = DataBrowserPanel()
+    for run_number in (101, 102):
+        panel.add_dataset(two_period_run(run_number))
+    panel.create_data_group([101, 102], name="Scan")
+    panel.select_periods([101], (1, 2))
+    panel.create_data_group(panel._get_selected_run_numbers(), name="Periods")
+    _type(panel, "101/1")
+    assert _header_counts(panel) == {"Scan": "1 of 2 runs", "Periods": "1 of 2 runs"}
