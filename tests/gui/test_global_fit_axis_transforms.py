@@ -382,3 +382,19 @@ def test_a_custom_column_name_is_not_read_as_a_fold(mainwindow, monkeypatch) -> 
     panel.set_custom_x_fields([("Tilt (folded 180°)", "custom:tilt")])
     study, _dialog = _fit(mainwindow, monkeypatch, x_key="custom:tilt", x=IDENTITY)
     assert (study.axis_label, study.x_fold_deg) == ("Tilt (folded 180°)", None)
+
+
+@pytest.mark.parametrize("x_key", ["angle", "custom:tilt"])
+def test_staleness_follows_the_x_column(mainwindow, monkeypatch, x_key) -> None:
+    panel = mainwindow._fit_parameters_panel
+    panel.set_custom_x_fields([("Tilt (°)", "custom:tilt")])
+    study, _dialog = _fit(mainwindow, monkeypatch, x_key=x_key, x=IDENTITY)
+    _load_trend(mainwindow)
+
+    def _offer(angle, custom):
+        panel.set_angle_x_field(angle)
+        panel.set_custom_x_fields(custom)
+        return mainwindow._study_staleness(study)[0]
+
+    columns = (("Angle (°)", "angle"), [("Tilt (°)", "custom:tilt")])
+    assert [_offer(*columns), _offer(None, []), _offer(*columns)] == [False, True, False]

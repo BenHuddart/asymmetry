@@ -3213,6 +3213,7 @@ class FitParametersPanel(QWidget):
             return
         active_is_custom = _x_custom_id(self._effective_x_key()) is not None
         self._custom_x_fields = normalized
+        self._bump_data_revision()
         self._rebuild_x_axis_combo()
         if active_is_custom:
             self._refresh_plot()
@@ -3279,6 +3280,7 @@ class FitParametersPanel(QWidget):
             return
         active_is_angle = self._effective_x_key() == self._angle_x_key()
         self._angle_x_field = normalized
+        self._bump_data_revision()
         self._rebuild_x_axis_combo()
         self._update_angle_fold_visibility()
         if active_is_angle:
