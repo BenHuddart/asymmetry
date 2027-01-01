@@ -124,6 +124,7 @@ from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput, 
 from asymmetry.gui.panels.fit.result_readout import fit_quality_band_text
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from asymmetry.gui.styles import metrics, tokens
+from asymmetry.gui.styles.plots import COMPONENT_COLORS
 from asymmetry.gui.styles.widgets import (
     apply_param_table_style,
     build_segmented_button_qss,
@@ -147,7 +148,6 @@ from asymmetry.gui.utils.parameter_export_data import (
     ParameterExportData,
     PhaseDecoration,
     _coerce_abscissa,
-    _fit_overlay_color,
     _FitRow,
     _normalize_x_key,
     _x_custom_id,
@@ -160,6 +160,7 @@ from asymmetry.gui.utils.run_set_trends import (
     share_derived,
     trend_rows,
 )
+from asymmetry.gui.utils.trend_snapshot import fit_overlay_color
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.elided_tool_button import ElidedToolButton
@@ -599,15 +600,13 @@ class FitParametersPanel(QWidget):
         self._more_menu = QMenu(self)
         #: Menu entries that only mean anything once the panel holds rows.
         self._export_actions: list[QAction] = []
-        export_tsv_action = self._more_menu.addAction("Export TSV…")
-        export_tsv_action.triggered.connect(self.exports.export_tsv)
-        self._export_actions.append(export_tsv_action)
-        for label, output_format in (("Export GLE (PDF)…", "pdf"), ("Export GLE (EPS)…", "eps")):
-            gle_action = self._more_menu.addAction(label)
-            gle_action.triggered.connect(
-                lambda _checked=False, fmt=output_format: self.exports.export_gle(fmt)
-            )
-            self._export_actions.append(gle_action)
+        for label, export in (
+            ("Export figure…", self.exports.export_figure),
+            ("Export TSV…", self.exports.export_tsv),
+            ("Export GLE (PDF)…", lambda: self.exports.export_gle("pdf")),
+            ("Export GLE (EPS)…", lambda: self.exports.export_gle("eps")),
+        ):
+            self._export_actions.append(self._more_menu.addAction(label, export))
         self._more_menu.addSeparator()
         self._show_components_action = self._more_menu.addAction("Show components")
         self._show_components_action.setCheckable(True)
@@ -4902,7 +4901,6 @@ class FitParametersPanel(QWidget):
             return
 
         show_components = self._show_components_action.isChecked()
-        component_colors = ["#8ecae6", "#90be6d", "#f4a261", "#e5989b", "#bdb2ff", "#ffd166"]
 
         # Consume the off-thread cache when present. A missing key means the
         # worker produced no curves for this param — draw nothing rather than
@@ -4923,7 +4921,7 @@ class FitParametersPanel(QWidget):
             components_by_range = None
 
         for idx, (range_index, xs, ys) in enumerate(curves):
-            line_color = _fit_overlay_color(idx) if len(curves) > 1 else color
+            line_color = fit_overlay_color(idx) if len(curves) > 1 else color
 
             if show_components:
                 if components_by_range is not None:
@@ -4947,7 +4945,7 @@ class FitParametersPanel(QWidget):
                     components = None
                 if components is not None:
                     for cidx, (_name, lower, upper) in enumerate(stack_components(components)):
-                        fill_color = component_colors[cidx % len(component_colors)]
+                        fill_color = COMPONENT_COLORS[cidx % len(COMPONENT_COLORS)]
                         ax.fill_between(xs, lower, upper, color=fill_color, alpha=0.3, zorder=1)
                         ax.plot(
                             xs,

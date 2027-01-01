@@ -1,15 +1,16 @@
-"""Table and GLE exports of fitted parameter trends."""
+"""Table, figure and GLE exports of fitted parameter trends."""
 
 from __future__ import annotations
 
 import csv
 from copy import deepcopy
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 import numpy as np
 from PySide6.QtWidgets import QFileDialog
 
 from asymmetry.gui.export_paths import default_export_path, remember_export_path
+from asymmetry.gui.utils.figure_export import run_figure_export
 from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.parameter_export_data import (
     ParameterExportData,
@@ -18,8 +19,12 @@ from asymmetry.gui.utils.parameter_export_data import (
     format_x_label_gle,
     recorded_fit_comments,
 )
+from asymmetry.gui.utils.parameter_figure import TrendFigure
 from asymmetry.gui.utils.plot_export import show_warning
 from asymmetry.gui.utils.run_set_trends import plot_file_rows, set_comments
+from asymmetry.gui.utils.trend_snapshot import TrendSnapshot
+
+_Snapshot = TypeVar("_Snapshot", bound=TrendSnapshot)
 
 if TYPE_CHECKING:
     from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
@@ -178,21 +183,35 @@ class TrendExports:
             return self._panel._param_info(name).gle_label()
         return self._panel._transformed_y_export_header(name)
 
-    def export_gle(self, output_format: str) -> None:
-        if not self._panel._rows:
-            return
-
+    def _warn_of_overlaid_series(self, export: str) -> None:
         series = self._panel._series_to_plot()
         if len(series) > 1:
             active = next((s.name for s in series if s.is_active), series[0].name)
             show_warning(
                 self._panel,
-                "GLE export — active series only",
-                f"GLE export currently writes only the active series ('{active}'). "
+                f"{export} — active series only",
+                f"{export} currently writes only the active series ('{active}'). "
                 "Overlaid series are not included — export each series separately, "
                 "or use Export TSV, which includes all selected series.",
             )
 
+    def export_figure(self) -> None:
+        """Export the active series' trends as a matplotlib script, its data and the figure."""
+        figure = self.trend_figure()
+        if not figure.selected_params:
+            show_warning(
+                self._panel,
+                "Export unavailable",
+                "No trend is shown. Select a parameter and expand its plot to export it.",
+            )
+            return
+        self._warn_of_overlaid_series("Figure export")
+        run_figure_export(self._panel, default_name="fit_parameters", build=figure.build)
+
+    def export_gle(self, output_format: str) -> None:
+        if not self._panel._rows:
+            return
+        self._warn_of_overlaid_series("GLE export")
         run_gle_export(
             self._panel,
             dialog_title="Export to GLE",
@@ -204,11 +223,44 @@ class TrendExports:
     def gle_snapshot(self):
         from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
 
+        names = set(self._panel._display_y_parameters()) | set(self._panel._model_fits)
+        return self._snapshot(
+            ParameterGleSnapshot,
+            selected_params=tuple(self._panel._selected_y_parameters()),
+            x_label=self._gle_x_label(self._panel._effective_x_key()),
+            y_labels={n: self._gle_y_label(n) for n in self._panel._display_y_parameters()},
+            legend_labels={n: self._panel._legend_param_label(n, gle=True) for n in names},
+        )
+
+    def trend_figure(self) -> TrendFigure:
+        """Capture the plot of the active series. A collapsed plot is left out."""
+        panel = self._panel
+        if panel._plot_mode() == "Subplots":
+            shown = [card.name for card in panel._card_stack.cards() if card.is_expanded()]
+        else:
+            shown = panel._selected_y_parameters()
+        phase = panel._active_series_phase()
+        return self._snapshot(
+            TrendFigure,
+            selected_params=tuple(shown),
+            x_label=panel._transformed_x_axis_label(panel._effective_x_key()),
+            y_labels={name: panel._transformed_y_axis_label(name) for name in shown},
+            legend_labels={
+                name: panel._param_info(name).latex_label(include_unit=False)
+                if panel._y_transform_for(name).is_identity
+                else panel._transformed_y_export_header(name)
+                for name in shown
+            },
+            phase_color=phase.color if phase is not None else None,
+        )
+
+    def _snapshot(self, kind: type[_Snapshot], **shown) -> _Snapshot:
+        """Copy the active series and plot options, adding an exporter's labels and parameters."""
         display = self._panel._display_y_parameters()
         x_key = self._panel._effective_x_key()
-        label_names = set(display) | set(self._panel._model_fits)
         active_group = self._panel._group_fit_results.get(self._panel._active_group_id)
-        return ParameterGleSnapshot(
+        return kind(
+            **shown,
             _rows=plot_file_rows(deepcopy(self._panel._rows), x_key),
             _model_fits=deepcopy(self._panel._model_fits),
             _x_transform=self._panel._x_transform,
@@ -220,7 +272,6 @@ class TrendExports:
             display_params=tuple(display),
             derived_params={p.name for p in self._panel._composite_parameters}
             | set(self._panel._knight_shift_names),
-            selected_params=tuple(self._panel._selected_y_parameters()),
             x_key=x_key,
             abscissa=self._panel._export_abscissa_column(),
             model_label=self._model_label(),
@@ -229,11 +280,6 @@ class TrendExports:
             x_header=self._panel._transformed_x_export_header(x_key),
             y_headers={name: self._panel._transformed_y_export_header(name) for name in display},
             phase=self._panel._active_phase_decoration_for_axis(x_key),
-            x_label=self._gle_x_label(x_key),
-            y_labels={name: self._gle_y_label(name) for name in display},
-            legend_labels={
-                name: self._panel._legend_param_label(name, gle=True) for name in label_names
-            },
             log_x=self._panel._log_x_check.isChecked(),
             log_y=frozenset(self._panel._log_y_params),
             show_components=self._panel._show_components_action.isChecked(),

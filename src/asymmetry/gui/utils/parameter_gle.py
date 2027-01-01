@@ -2,66 +2,29 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from functools import cached_property
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
-from asymmetry.core.fitting.component_stack import stack_components
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.gle_bounds import GleBounds
 from asymmetry.gui.utils.gle_figure import gle_figure, gle_subplots, save_gle_figure
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
-    ParameterExportData,
     PhaseDecoration,
-    _fit_overlay_color,
-    _fit_overlay_label,
-    _gle_series_color,
     _normalize_x_key,
     _safe_data_name,
 )
+from asymmetry.gui.utils.trend_snapshot import (
+    TrendSnapshot,
+    fit_overlay_color,
+    fit_overlay_label,
+    series_color,
+)
 
 
-@dataclass(frozen=True)
-class ParameterGleSnapshot(ParameterExportData):
-    phase: Any
-    x_label: str
-    y_labels: Any
-    legend_labels: Any
-    log_x: bool
-    log_y: frozenset[str]
-    show_components: bool
-    plot_mode: str
-    _plot_annotations: Any
-
-    @cached_property
-    def sampled_ranges(self):
-        curves = {}
-        for name, fit in self._model_fits.items():
-            if (
-                not fit.active
-                or fit.x_key != self.x_key
-                or self._overlay_suppressed_for_transform(name)
-            ):
-                continue
-            for fit_range in fit.ranges:
-                self.check_cancelled()
-                curves[id(fit_range)] = ParameterExportData._sample_fit_range_curve(
-                    self, fit_range, fit.x_key
-                )
-        return curves
-
-    def _sample_fit_range_curve(
-        self, fit_range, x_key, num_points=_PARAMETER_FIT_CURVE_SAMPLE_COUNT
-    ):
-        return self.sampled_ranges[id(fit_range)]
-
-    def _gle_effective_y_label(self, name):
-        return self.y_labels[name]
-
+class ParameterGleSnapshot(TrendSnapshot):
     def build(self, glp, gle_path, export_dir, *, cancelled=None, output_format="pdf"):
         snapshot = replace(self, cancelled=cancelled)
         snapshot.check_cancelled()
@@ -84,8 +47,7 @@ class ParameterGleSnapshot(ParameterExportData):
         ]
         fit_file_map = self._write_fit_files(gle_path, x_key, all_active_fit_params)
 
-        display_params = self.display_params
-        y_params = self.selected_params or ([display_params[0]] if display_params else [])
+        y_params = self.plotted_params
         if not y_params:
             return None
 
@@ -113,7 +75,7 @@ class ParameterGleSnapshot(ParameterExportData):
                 self._add_gle_model_overlay(
                     ax,
                     y_name,
-                    color=_fit_overlay_color(0),
+                    color=fit_overlay_color(0),
                     yaxis="y",
                     include_labels=show_subplot_fit_legend,
                     fit_file_map=fit_file_map,
@@ -128,7 +90,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     x_col=x_col,
                     y_col=y_col,
                     yerr_col=yerr_col if has_err else None,
-                    color=_gle_series_color(0, override=phase.color if phase else None),
+                    color=series_color(0, override=phase.color if phase else None),
                     marker="o",
                     markersize=5,
                     capsize=2,
@@ -171,7 +133,7 @@ class ParameterGleSnapshot(ParameterExportData):
                 self._add_gle_model_overlay(
                     ax,
                     left_name,
-                    color=_fit_overlay_color(0),
+                    color=fit_overlay_color(0),
                     yaxis="y",
                     include_labels=show_fit_legend,
                     fit_file_map=fit_file_map,
@@ -181,7 +143,7 @@ class ParameterGleSnapshot(ParameterExportData):
                 self._add_gle_model_overlay(
                     ax,
                     right_name,
-                    color=_fit_overlay_color(1),
+                    color=fit_overlay_color(1),
                     yaxis="y2",
                     include_labels=show_fit_legend,
                     fit_file_map=fit_file_map,
@@ -193,7 +155,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     x_col=x_col,
                     y_col=left_y_col,
                     yerr_col=left_err_col if has_left_err else None,
-                    color=_gle_series_color(0),
+                    color=series_color(0),
                     marker="o",
                     markersize=5,
                     capsize=2,
@@ -204,7 +166,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     x_col=x_col,
                     y_col=right_y_col,
                     yerr_col=right_err_col if has_right_err else None,
-                    color=_gle_series_color(1),
+                    color=series_color(1),
                     marker="o",
                     markersize=5,
                     capsize=2,
@@ -238,7 +200,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     self._add_gle_model_overlay(
                         ax,
                         y_name,
-                        color=_fit_overlay_color(idx),
+                        color=fit_overlay_color(idx),
                         yaxis="y",
                         include_labels=show_fit_legend,
                         fit_file_map=fit_file_map,
@@ -251,14 +213,14 @@ class ParameterGleSnapshot(ParameterExportData):
                         x_col=x_col,
                         y_col=y_col,
                         yerr_col=yerr_col if has_err else None,
-                        color=_gle_series_color(idx, override=override),
+                        color=series_color(idx, override=override),
                         marker="o",
                         markersize=5,
                         capsize=2,
                     )
 
                 if len(y_params) == 1:
-                    ax.set_ylabel(self._gle_effective_y_label(y_params[0]))
+                    ax.set_ylabel(self.y_labels[y_params[0]])
                 else:
                     ax.set_ylabel("Parameter value")
                     if show_fit_legend:
@@ -340,43 +302,38 @@ class ParameterGleSnapshot(ParameterExportData):
         )
         for idx, (range_index, xs, ys) in enumerate(curves):
             bounds.include(xs, ys, yaxis=yaxis)
-            line_color = _fit_overlay_color(idx) if len(curves) > 1 else color
+            line_color = fit_overlay_color(idx) if len(curves) > 1 else color
             line_label = (
-                _fit_overlay_label(self.legend_labels[param_name], idx, len(curves))
+                fit_overlay_label(self.legend_labels[param_name], idx, len(curves))
                 if include_labels
                 else None
             )
             range_name = f"{_safe_data_name(param_name)}_range_{int(range_index)}"
 
-            if show_components and range_index < len(fit.ranges):
-                fit_range = fit.ranges[range_index]
-                result = fit_range.result
-                if result is not None and result.success:
-                    kwargs = {p.name: p.value for p in result.parameters}
-                    components = fit_range.model.evaluate_components(
-                        xs, additive_only=True, **kwargs
+            if show_components:
+                for cidx, (name, lower, upper) in enumerate(
+                    self.component_bands(param_name, range_index, xs)
+                ):
+                    cname = _safe_data_name(name)
+                    fill_color = component_colors[cidx % len(component_colors)]
+                    bounds.fill_between(
+                        xs,
+                        lower,
+                        upper,
+                        color=fill_color,
+                        alpha=0.3,
+                        yaxis=yaxis,
+                        data_name=f"{stem}_component_{range_name}_{cname}_fill",
                     )
-                    for cidx, (name, lower, upper) in enumerate(stack_components(components)):
-                        cname = _safe_data_name(name)
-                        fill_color = component_colors[cidx % len(component_colors)]
-                        bounds.fill_between(
-                            xs,
-                            lower,
-                            upper,
-                            color=fill_color,
-                            alpha=0.3,
-                            yaxis=yaxis,
-                            data_name=f"{stem}_component_{range_name}_{cname}_fill",
-                        )
-                        ax.plot(
-                            xs,
-                            upper,
-                            linestyle="--",
-                            color=fill_color,
-                            linewidth=1,
-                            yaxis=yaxis,
-                            data_name=f"{stem}_component_{range_name}_{cname}_edge",
-                        )
+                    ax.plot(
+                        xs,
+                        upper,
+                        linestyle="--",
+                        color=fill_color,
+                        linewidth=1,
+                        yaxis=yaxis,
+                        data_name=f"{stem}_component_{range_name}_{cname}_edge",
+                    )
 
             fit_path = None
             if fit_file_map is not None:

@@ -57,6 +57,7 @@ from asymmetry.gui.export_paths import default_export_path, remember_export_path
 from asymmetry.gui.exports.global_fit import GlobalFitExports
 from asymmetry.gui.panels.model_fit_dialog import ModelFitDialog
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.styles.plots import COMPONENT_COLORS
 from asymmetry.gui.styles.widgets import apply_param_table_style, widest_button_width
 from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils.formatting import (
@@ -80,18 +81,6 @@ from asymmetry.gui.windows.global_fit_window_helpers import (
     global_table_tsv,
     uncertainty_trust_flag,
 )
-
-#: Stable stacked-component fill colours, indexed by stacking order (see
-#: ``stack_components``). One legend entry per component name.
-_COMPONENT_COLORS = [
-    "#8ecae6",
-    "#90be6d",
-    "#f4a261",
-    "#e5989b",
-    "#bdb2ff",
-    "#ffd166",
-]
-
 
 #: Minimum on-screen height (px) for one group panel in the Fig-3 grid. The left
 #: canvas lives inside a :class:`QScrollArea` and is given a minimum height of
@@ -1913,7 +1902,7 @@ class GlobalParameterFitWindow(QMainWindow):
         components = curve.get("components")
         if components is not None:
             for cidx, (name, lower, upper) in enumerate(stack_components(components)):
-                fill_color = _COMPONENT_COLORS[cidx % len(_COMPONENT_COLORS)]
+                fill_color = COMPONENT_COLORS[cidx % len(COMPONENT_COLORS)]
                 legend_entries.setdefault(str(name), fill_color)
                 ax.fill_between(xx, lower, upper, color=fill_color, alpha=0.3, zorder=1)
                 ax.plot(

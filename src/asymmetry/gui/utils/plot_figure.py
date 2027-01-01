@@ -136,7 +136,8 @@ class PlotFigure(PlotExportData):
             extra_columns=extra,
         )
         errors = payload["data"]["err"]
-        has_errors = errors is not None and bool(np.any(errors != 0))
+        has_errors = errors is not None and bool(np.any(np.isfinite(errors) & (errors > 0)))
+        needs = error if errors is not None and not np.all(np.isfinite(errors)) else None
         if payload["domain"] == "frequency":
             artists = [
                 Curve(
@@ -148,11 +149,11 @@ class PlotFigure(PlotExportData):
                     1.2,
                     offset,
                     label,
-                    error if has_errors else None,
+                    needs,
                 )
             ]
             if has_errors:
-                artists.insert(0, Band(file, x, y, error, color, offset=offset))
+                artists.insert(0, Band(file, x, y, error, color, offset=offset, needs=needs))
         else:
             artists = [
                 Points(
@@ -164,8 +165,9 @@ class PlotFigure(PlotExportData):
                     marker="o" if style.marker == "." else style.marker,
                     filled=not style.open,
                     offset=offset,
-                    low_count="low_count" if "low_count" in extra else None,
+                    gray="low_count" if "low_count" in extra else None,
                     segment="segment" if "segment" in extra else None,
+                    needs=needs,
                     label=label,
                 )
             ]

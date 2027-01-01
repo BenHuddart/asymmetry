@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+import re
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -46,40 +47,22 @@ _IDENTITY_TRANSFORM = AxisTransform.identity()
 _UNSET = object()
 
 
-def _gle_series_color(index: int, override: str | None = None) -> str:
-    """Named GLE colour for exported curve *index*, or *override* when given.
-
-    *override* is the active series' phase colour when the curve being
-    coloured is that whole series' identity colour (a lone y-parameter, or one
-    subplot per parameter) — mirroring the on-screen substitution in
-    :meth:`FitParametersPanel._single_series_color`.
-    """
-    if override is not None:
-        return override
-    primary = ["black", "blue", "red"]
-    fallback = ["green", "orange", "purple", "brown", "magenta", "cyan", "olive"]
-    if index < len(primary):
-        return primary[index]
-    return fallback[(index - len(primary)) % len(fallback)]
-
-
-def _fit_overlay_color(index: int) -> str:
-    colors = ["red", "green", "orange", "purple", "brown", "magenta", "cyan"]
-    return colors[index % len(colors)]
-
-
-def _fit_overlay_label(base: str, index: int, total: int) -> str:
-    suffix = "" if index == 0 else f" #{index + 1}"
-    if total <= 1:
-        suffix = ""
-    return f"fit {base}{suffix}"
-
-
 def _safe_data_name(value: object) -> str:
     """Build a filesystem-safe stem for generated GLE data files."""
     text = "".join(ch.lower() if str(ch).isalnum() else "_" for ch in str(value))
     text = "_".join(part for part in text.split("_") if part)
     return text or "series"
+
+
+def _column_names(headers: Iterable[str]) -> tuple[str, ...]:
+    """Name each column by its header's words without its unit, adding a number to repeats."""
+    used: set[str] = set()
+    return tuple(
+        dedup_export_token(
+            re.sub(r"\W+", "_", re.sub(r" \([^()]*\)$", "", header)).strip("_") or "column", used
+        )
+        for header in headers
+    )
 
 
 def _normalize_x_key(value: object) -> str:
@@ -487,9 +470,18 @@ class ParameterExportData:
                 yield "#   " + " ".join(coefficient.splitlines()) + "\n"
 
     def _write_fit_files(
-        self, gle_path: Path, x_key: str, y_params: list[str]
+        self,
+        gle_path: Path,
+        x_key: str,
+        y_params: list[str],
+        *,
+        components: Mapping[tuple[str, int], Mapping[str, np.ndarray]] | None = None,
     ) -> dict[tuple[str, int], Path]:
-        """Write model-fit sidecar files with metadata and sampled curve points."""
+        """Write model-fit sidecar files with metadata and sampled curve points.
+
+        ``components`` holds the named component curves to add to each fit's file, which then
+        ends its header with a ``columns:`` line.
+        """
         entries = list(self._iter_active_fit_ranges(x_key, y_params))
         if not entries:
             return {}
@@ -554,9 +546,13 @@ class ParameterExportData:
                     )
                 if result.uses_effective_variance is not None:
                     write_comment(f, f" uses_effective_variance: {result.uses_effective_variance}")
-                for xv, yv in zip(x_vals, y_vals, strict=True):
+                columns = {"x": x_vals, "fit": y_vals}
+                if components is not None:
+                    columns |= components[pname, r_idx]
+                    write_comment(f, f" columns: {' '.join(columns)}")
+                for values in zip(*columns.values(), strict=True):
                     self.check_cancelled()
-                    f.write(f"{xv:.10g} {yv:.10g}\n")
+                    f.write(" ".join(f"{value:.10g}" for value in values) + "\n")
 
             written[(pname, r_idx)] = fit_path
 
@@ -582,12 +578,21 @@ class ParameterExportData:
             return "per set"
         return "local"
 
-    def _write_gle_data_file(self, data_path: Path) -> None:
+    def _write_gle_data_file(
+        self, data_path: Path, *, extra_columns: Mapping[str, np.ndarray] | None = None
+    ) -> tuple[str, ...]:
+        """Write the table of trend values, one row per run or set, in order of x.
+
+        ``extra_columns`` follow the others and, even when empty, replace the line of headers
+        by a ``columns:`` line of the names returned.
+        """
         x_key = self._effective_x_key()
         rows = sorted(self._rows, key=lambda r: self._x_value(r, x_key))
 
         with open(data_path, "w", encoding="utf-8") as f:
-            write_comment(f, " Fit parameter data for GLE export")
+            write_comment(
+                f, f" Fit parameter data for {'GLE' if extra_columns is None else 'figure'} export"
+            )
             write_export_version(f)
             f.writelines(recorded_fit_comments(rows, "!"))
 
@@ -658,6 +663,9 @@ class ParameterExportData:
                 header = self._transformed_y_export_header(name)
                 headers.extend([header, f"err_{header}"])
 
+            extra = extra_columns or {}
+            headers.extend(extra)
+
             x_transformed = (
                 self._apply_x_transform(
                     np.array([self._x_value(r, x_key) for r in rows], dtype=float), None
@@ -683,8 +691,15 @@ class ParameterExportData:
                 write_comment(f)
                 write_comment(f, " Row labels, in order: " + ", ".join(r.run_label for r in rows))
             write_comment(f)
-            write_comment(f, " " + " ".join(f"{h:>16}" for h in headers))
+            names = _column_names(headers)
+            write_comment(
+                f,
+                " " + " ".join(f"{h:>16}" for h in headers)
+                if extra_columns is None
+                else f" columns: {' '.join(names)}",
+            )
 
+            digits = 8 if extra_columns is None else 15
             for i, row in enumerate(rows):
                 self.check_cancelled()
                 values: list[float] = [
@@ -708,7 +723,9 @@ class ParameterExportData:
                     self.check_cancelled()
                     vals, errs = y_transformed[name]
                     values.extend([float(vals[i]), float(errs[i])])
-                f.write(" ".join(f"{v:>16.8g}" for v in values) + "\n")
+                values.extend(float(column[i]) for column in extra.values())
+                f.write(" ".join(f"{v:>16.{digits}g}" for v in values) + "\n")
+        return names
 
     def _gle_x_column(self, x_key: str) -> int:
         name = _x_param_name(x_key)

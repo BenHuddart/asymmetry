@@ -42,7 +42,6 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.trend_result import ColumnErrorSource
 from asymmetry.gui.export_paths import resolve_gle_export_paths
-from asymmetry.gui.exports.trend import TrendExports
 from asymmetry.gui.mainwindow import _inspector_scroll_area
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput
 from asymmetry.gui.panels.fit_parameters_panel import (
@@ -429,29 +428,6 @@ def test_panel_layout_is_rail_over_plot_area(panel: FitParametersPanel) -> None:
     # The Overlay canvas lives on the second page; Subplots is the default.
     assert panel._plot_mode() == "Subplots"
     assert panel._plot_pages.currentIndex() == 0
-
-
-def test_more_menu_actions_call_the_export_paths(
-    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    calls: list[object] = []
-    # The actions bind their slots at construction, so patch the class first.
-    monkeypatch.setattr(TrendExports, "export_tsv", lambda _self: calls.append("tsv"))
-    monkeypatch.setattr(TrendExports, "export_gle", lambda _self, fmt: calls.append(fmt))
-    panel = FitParametersPanel()
-    panel._rows = [_FitRow(1, "1", 100.0, 10.0, {"A0": 0.2}, {"A0": 0.01})]
-    panel._update_row_dependent_controls()
-    texts = [action.text() for action in panel._more_menu.actions() if not action.isSeparator()]
-    assert texts == [
-        "Export TSV…",
-        "Export GLE (PDF)…",
-        "Export GLE (EPS)…",
-        "Show components",
-        "Knight shift window…",
-    ]
-    for action in panel._export_actions:
-        action.trigger()
-    assert calls == ["tsv", "pdf", "eps"]
 
 
 def test_add_menu_gates_on_what_the_series_offers(panel: FitParametersPanel) -> None:

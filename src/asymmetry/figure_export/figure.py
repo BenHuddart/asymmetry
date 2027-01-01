@@ -16,9 +16,10 @@ class MathText(str):
 class Points:
     """Observations with error bars.
 
-    ``low_count`` names a column that is 1 where a bin is drawn grey. ``segment`` names a column
-    that numbers the runs of bins joined by a dashed line, with -1 for a bin that is not joined.
-    The bins of one run are all low-count or all not.
+    ``gray`` names a column that is 1 where a point is drawn grey. ``segment`` names a column
+    that numbers the runs of points joined by a dashed line, with -1 for one that is not joined.
+    The points of one run are all grey or all not. Here and below, rows are left out where the
+    column named by ``needs`` is not finite.
     """
 
     file: str
@@ -31,14 +32,15 @@ class Points:
     filled: bool = True
     size: float = 4.0
     offset: float = 0.0
-    low_count: str | None = None
+    gray: str | None = None
     segment: str | None = None
+    needs: str | None = None
     label: str | None = None
 
 
 @dataclass(frozen=True)
 class Curve:
-    """A sampled line, without the rows whose ``error`` is not finite."""
+    """A sampled line."""
 
     file: str
     x: str
@@ -48,7 +50,7 @@ class Curve:
     width: float = 1.6
     offset: float = 0.0
     label: str | None = None
-    error: str | None = None
+    needs: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class Band:
     color: str = "black"
     alpha: float = 0.25
     offset: float = 0.0
+    needs: str | None = None
 
 
 @dataclass(frozen=True)
@@ -117,14 +120,14 @@ Artist = Points | Curve | Band | Stack | Guide | Span | Note
 
 @dataclass(frozen=True)
 class Axes:
-    """One panel. ``right`` holds artists drawn against a second y axis.
+    """One panel. matplotlib chooses limits that are ``None``. ``right`` holds artists drawn against a second y axis.
 
     The second axis shares x, so only the y settings of ``right`` are used.
     """
 
     artists: tuple[Artist, ...]
-    xlim: tuple[float, float]
-    ylim: tuple[float, float]
+    xlim: tuple[float | None, float | None] | None = None
+    ylim: tuple[float | None, float | None] | None = None
     xlabel: str = ""
     ylabel: str = ""
     title: str = ""
