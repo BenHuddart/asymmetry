@@ -128,6 +128,7 @@ def scientific_journey(path: Path, root: Path, stage) -> dict:
         reduce_run,
         resolve_reduction_grouping,
     )
+    from asymmetry.figure_export import Axes, Figure, Points, export_folder
     from asymmetry.gui.utils.plot_export_data import PlotExportData
 
     stage("load")
@@ -197,6 +198,21 @@ def scientific_journey(path: Path, root: Path, stage) -> dict:
     )
     if "!  Ylabel: % Asymmetry" not in export.read_text(encoding="utf-8"):
         raise ValueError("export lost percent units")
+    stage("figure")
+
+    def write_observations(folder):
+        table = np.column_stack((time, reduced.asymmetry, reduced.error))
+        header = "! columns: time asymmetry error"
+        np.savetxt(folder / "counts.dat", table, header=header, comments="")
+
+    figure = export_folder(
+        export.with_suffix(".mplplot"),
+        Figure((Axes((Points("counts.dat", "time", "asymmetry", "error"),), (0, 2.5), (0, 40)),)),
+        write_observations,
+        output_format="pdf",
+    )
+    if not (figure.path / f"{export.stem}.pdf").read_bytes().startswith(b"%PDF"):
+        raise ValueError("the exported script did not draw its figure")
     stage("save")
     project_model = ProjectModel()
     rep_type = RepresentationType.TIME_FB_ASYMMETRY
@@ -278,6 +294,7 @@ def scientific_journey(path: Path, root: Path, stage) -> dict:
         "fit_error_percent": uncertainty,
         "expected_fit_error_percent": expected_uncertainty,
         "export": export.name,
+        "figure": [path.name for path in figure.files],
         "project": project.name,
         "replay_fraction": replay.asymmetry.tolist(),
     }

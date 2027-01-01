@@ -63,6 +63,11 @@ hiddenimports = [
     "PySide6.QtPdf",
     "PySide6.QtPdfWidgets",
     "matplotlib.backends.backend_qtagg",
+    # An exported figure's script is run from disk, so its imports are not seen by the analysis.
+    "matplotlib.pyplot",
+    "matplotlib.backends.backend_agg",
+    "matplotlib.backends.backend_pdf",
+    "matplotlib.backends.backend_svg",
     # pyhdf is imported lazily inside asymmetry.core.io.hdf4._require_pyhdf, so
     # PyInstaller's static analysis misses it; list its submodules explicitly.
     "pyhdf",

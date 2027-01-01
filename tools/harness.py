@@ -45,7 +45,7 @@ T0_ALIGNMENT_OWNER_DIRS = ("core/io/",)
 # shrink to empty -- and it now is.
 T0_ALIGNMENT_BASELINE: dict[str, str] = {}
 
-CORE_IMPORT_BANS = ("PySide6", "matplotlib", "asymmetry.gui")
+CORE_IMPORT_BANS = ("PySide6", "matplotlib", "asymmetry.gui", "asymmetry.figure_export")
 CORE_DEPENDENCY_BANS = ("PySide6", "matplotlib")
 # Canonical home for the shared numeric-limit line edit. Any other
 # `class *LimitField` definition duplicates this foundation.
@@ -181,19 +181,6 @@ PIXEL_GEOMETRY_ALLOWLIST: dict[Path, str] = {
     / "global_parameter_fit_window.py": "studies/params/canvas min-size floors",
     GUI_ROOT / "windows" / "new_user_function_dialog.py": "editor/table/canvas min-size floors",
 }
-# Sanctioned tests/ subpackages (the Phase-4 taxonomy plus pre-existing ones).
-SANCTIONED_TEST_SUBPACKAGES = frozenset(
-    {
-        "core",
-        "gui",
-        "io",
-        "project",
-        "tools",
-        "integration",
-        "negmu",
-        "docs",
-    }
-)
 REQUIRED_KNOWLEDGE_FILES = (
     "AGENTS.md",
     "README.md",
@@ -233,6 +220,9 @@ _numeric_checks = _load_rule_module("harness_checks")
 _owned_probes = _load_rule_module("owned_probes")
 find_retired_doc_violations = _load_rule_module("harness_retired_docs").find_retired_doc_violations
 _test_markers = _load_rule_module("harness_test_markers")
+find_test_placement_violations = _load_rule_module(
+    "harness_test_placement"
+).find_test_placement_violations
 find_missing_gui_marker_violations = _test_markers.find_missing_gui_marker_violations
 _maintenance = _load_rule_module("harness_maintenance")
 find_maintenance_violations = _maintenance.find_maintenance_violations
@@ -613,39 +603,6 @@ def find_literal_pixel_geometry_violations(gui_root: Path = GUI_ROOT) -> list[Ha
                         )
                     )
                     break
-    return failures
-
-
-def find_test_placement_violations(tests_root: Path = TESTS_ROOT) -> list[HarnessFailure]:
-    """Return `test_*.py` files that live outside a sanctioned tests/ subpackage."""
-
-    failures: list[HarnessFailure] = []
-    if not tests_root.exists():
-        return failures
-
-    for path in sorted(tests_root.rglob("test_*.py")):
-        if not path.is_file():
-            continue
-        if "__pycache__" in path.parts:
-            continue
-
-        relative = path.relative_to(tests_root)
-        parts = relative.parts
-        # A sanctioned placement is `tests/<subpackage>/.../test_*.py` -- i.e. at
-        # least one directory component between `tests/` and the file itself,
-        # and that first component must be a sanctioned subpackage.
-        if len(parts) < 2 or parts[0] not in SANCTIONED_TEST_SUBPACKAGES:
-            failures.append(
-                HarnessFailure(
-                    path,
-                    0,
-                    (
-                        "Test file is not under a sanctioned tests/ subpackage. "
-                        "Place test files under a sanctioned tests/ subpackage "
-                        "(see tests/README.md)."
-                    ),
-                )
-            )
     return failures
 
 

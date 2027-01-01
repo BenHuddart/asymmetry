@@ -671,6 +671,6 @@
     "tests/io/test_root_loader.py": 1040,
     "tests/io/test_simulate.py": 1384,
     "tools/global_wizard_harness.py": 1465,
-    "tools/harness.py": 1273
+    "tools/harness.py": 1230
   }
 }

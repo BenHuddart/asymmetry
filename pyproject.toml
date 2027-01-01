@@ -37,7 +37,7 @@ gui = [
     "PySide6==6.12.1; sys_platform == 'darwin'",
     "PySide6>=6.5,<6.13; sys_platform == 'linux' or sys_platform == 'win32'",
     "PySide6>=6.5,<6.11; sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "matplotlib>=3.7,<3.11",
+    "matplotlib>=3.8,<3.11",
 ]
 # Pin the script-generation API, including per-series waterfall offsets.
 gle = ["gleplot==6.1.1"]
@@ -47,7 +47,7 @@ root = ["uproot>=5.0,<6"]
 # Headless agent workflow dependencies (see docs/reference/agent_workflow.rst):
 # `--plot` PNGs plus the ISIS/PSI NeXus loader most agent datasets need. ROOT and
 # HDF4 stay separate extras — they are heavier and dataset-specific.
-agent = ["matplotlib>=3.7,<3.11", "h5py>=3.8,<4"]
+agent = ["matplotlib>=3.8,<3.11", "h5py>=3.8,<4"]
 # Optional CUDA acceleration for the MaxEnt engine (MaxEntConfig(backend="cuda"
 # | "auto")).  CUDA-13 wheel; on CUDA-12 systems install cupy-cuda12x instead.
 # The runtime imports plain ``cupy``, so any matching wheel works.  [ctk] bundles
