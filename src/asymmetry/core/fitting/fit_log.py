@@ -290,15 +290,20 @@ class FitLog:
     # -- one exported curve ---------------------------------------------------
 
     @staticmethod
+    def producer_line(producing_version: str | None, computation_revision: str | None) -> str:
+        """Name the release and computation revision that made a fit."""
+        line = f"Fitted by: {_recorded(producing_version and f'Asymmetry {producing_version}')}"
+        if computation_revision is None:
+            return line
+        return f"{line} (computation revision {computation_revision})"
+
+    @staticmethod
     def curve_lines(record: CurveRecord) -> list[str]:
         """Describe the fit behind one exported curve, one fact per line."""
         if not record.fitted:
             return [f"Model: {_recorded(record.model)}", "Preview: not fitted"]
-        revision = record.computation_revision
-        producer = f"Asymmetry {record.producing_version}" if record.producing_version else None
         lines = [
-            f"Fitted by: {_recorded(producer)}"
-            + (f" (computation revision {revision})" if revision is not None else ""),
+            FitLog.producer_line(record.producing_version, record.computation_revision),
             f"Model: {_recorded(record.model)}",
             f"Fitted range: {_recorded(record.fit_range)}",
             *(record.statistics or ("Fit statistic: not recorded",)),

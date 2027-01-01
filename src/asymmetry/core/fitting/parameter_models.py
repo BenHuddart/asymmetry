@@ -3877,8 +3877,7 @@ def fit_parameter_model(
 
 def _failed_joint_fit(
     message: str,
-    *,
-    error_mode: ErrorMode = ErrorMode.COLUMN,
+    error_mode: ErrorMode,
     reduced_chi_squared: float = 0.0,
 ) -> CrossGroupFitResult:
     """A joint fit refused before minimization."""
@@ -3915,7 +3914,7 @@ def global_fit_parameter_model(
     error_mode = ErrorMode(error_mode)
     use_xerr = xerr is not None and error_mode not in (ErrorMode.NONE, ErrorMode.SCATTER)
     if len(groups) < 2:
-        return _failed_joint_fit("Need at least two groups for cross-group fitting")
+        return _failed_joint_fit("Need at least two groups for cross-group fitting", error_mode)
 
     if initial_params is None:
         initial_params = dict(model.param_defaults)
@@ -3929,11 +3928,11 @@ def global_fit_parameter_model(
 
     if (fixed_names | global_names | local_names) - all_param_names:
         unknown = sorted((fixed_names | global_names | local_names) - all_param_names)
-        return _failed_joint_fit(f"Unknown parameter classification: {unknown}")
+        return _failed_joint_fit(f"Unknown parameter classification: {unknown}", error_mode)
 
     unknown_bounds = set(parameter_bounds.keys()) - all_param_names
     if unknown_bounds:
-        return _failed_joint_fit(f"Unknown parameter bounds: {sorted(unknown_bounds)}")
+        return _failed_joint_fit(f"Unknown parameter bounds: {sorted(unknown_bounds)}", error_mode)
 
     unclassified = all_param_names - fixed_names - global_names - local_names
     # Default any unspecified parameters to global to avoid accidental omission.
@@ -3965,7 +3964,7 @@ def global_fit_parameter_model(
     try:
         from iminuit import Minuit
     except ImportError as exc:
-        return _failed_joint_fit(f"iminuit import error: {exc}")
+        return _failed_joint_fit(f"iminuit import error: {exc}", error_mode)
 
     fit_param_names: list[str] = []
     fit_init_values: list[float] = []
@@ -4017,16 +4016,14 @@ def global_fit_parameter_model(
         try:
             window_sel = windows_mask(x, windows)
         except ValueError as exc:
-            return _failed_joint_fit(str(exc), error_mode=error_mode)
+            return _failed_joint_fit(str(exc), error_mode)
         weights = resolve_trend_weights(x, y, group.yerr, window_sel, error_mode, error_value)
         mask = weights.mask
         if not weights.sigma.size:
             reason = no_trend_points_message(x, y, window_sel, error_mode)
             message = f"{group.group_name}: {reason}"
             if local_names:
-                return _failed_joint_fit(
-                    message, error_mode=error_mode, reduced_chi_squared=float("nan")
-                )
+                return _failed_joint_fit(message, error_mode, reduced_chi_squared=float("nan"))
             empty_group_messages.append(message)
         if weights.floor_applied:
             column_error_floored_groups.append(group.group_id)
@@ -4056,7 +4053,7 @@ def global_fit_parameter_model(
 
     if not total_points:
         return _failed_joint_fit(
-            "\n".join(empty_group_messages), error_mode=error_mode, reduced_chi_squared=float("nan")
+            "\n".join(empty_group_messages), error_mode, reduced_chi_squared=float("nan")
         )
 
     def cost_function(*args: float) -> float:

@@ -268,8 +268,9 @@ def test_trend_and_joint_results_record_the_version_that_made_them():
         groups, model, global_params=["c"], local_params=[], fixed_params={}
     )
     refused = global_fit_parameter_model(
-        groups[:1], model, global_params=["c"], local_params=[], fixed_params={}
+        groups[:1], model, global_params=["c"], local_params=[], fixed_params={}, error_mode="none"
     )
+    assert refused.error_mode == "none"
     for result in (trend, joint, refused):
         assert result.producing_version == asymmetry.__version__
         payload = result.to_dict()

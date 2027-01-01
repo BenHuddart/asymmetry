@@ -11,6 +11,7 @@ import numpy as np
 
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.curve_record import trend_record
+from asymmetry.core.fitting.fit_log import FitLog
 from asymmetry.core.fitting.parameter_models import ModelFitRange, effective_range_bounds
 from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
@@ -466,6 +467,7 @@ class ParameterExportData:
                 f"  Y coordinate: {y_coordinate}",
                 f"  Fit range: {bounds}",
                 *model_lines,
+                f"  {FitLog.producer_line(result.producing_version, result.computation_revision)}",
                 *_trend_statistic_comments(result),
             )
             for comment in comments:

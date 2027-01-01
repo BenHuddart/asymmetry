@@ -25,9 +25,16 @@ def _drawn_labels(plot: dict) -> dict[str, str]:
 def _saved_slots(data: dict, run: str, axis: str, fit_id: str, domain: str) -> dict[str, dict]:
     """Results that *fit_id* can name on a run, by representation type."""
     found = {}
-    for entry in (*(data.get("datasets") or ()), *(data.get("combined_datasets") or ())):
-        if str(entry.get("run_number")) != run:
-            continue
+    entries = [
+        entry
+        for key, identity in (
+            ("datasets", "run_number"),
+            ("combined_datasets", "combined_run_number"),
+        )
+        for entry in data.get(key) or ()
+        if str(entry.get(identity)) == run
+    ]
+    for entry in entries:
         for rep_type in (kind for kind, owner in DOMAIN_OF.items() if owner == domain):
             fit_sets = ((entry.get("representations") or {}).get(rep_type) or {}).get("single_fits")
             # A run with one detector pair saves its fits without a projection.
@@ -41,40 +48,49 @@ def _saved_slots(data: dict, run: str, axis: str, fit_id: str, domain: str) -> d
     return found
 
 
+def _location(data: dict, key: str, meta: dict, values: dict, domain: str) -> dict | None:
+    """Where the project holds the curve's fit; ``None`` when no saved fit agrees with it."""
+    run, axis, fit_id = key.split("|", 2)
+    if fit_id != _SINGLE and not fit_id.startswith(f"{_SINGLE}:"):
+        for series in data.get("batches") or ():
+            result = (series.get("results_by_run") or {}).get(run)
+            if str(series.get("batch_id")) == fit_id and result is not None:
+                return {} if not values or result.get("parameters") == values else None
+        return None
+    # Both spectra of a run share one plot, so only equal values settle whose fit this is.
+    owners = [
+        rep_type
+        for rep_type, result in _saved_slots(data, run, axis, fit_id, domain).items()
+        if not values or result["parameters"] == values
+    ]
+    if meta.get("saved_in") in owners:
+        return {"saved_in": meta["saved_in"]}
+    if len(owners) == 1:
+        return {"saved_in": owners[0]}
+    return {} if owners and not values else None
+
+
 def _attribution(data: dict, key: str, label: str, meta: dict, domain: str) -> dict:
     """What the project itself cannot say about one curve."""
-    kept = {
-        name: meta[name] for name in ("grouped_bunch_factor", "saved_in", "record") if name in meta
-    }
+    kept = {name: meta[name] for name in ("grouped_bunch_factor", "record") if name in meta}
     if "record" in kept:
         return kept
-    run, axis, fit_id = key.split("|", 2)
-    formula = meta.get("fit_function")
-    if fit_id == _SINGLE and (label in ("Preview", "Grouped Preview") and "saved_in" not in kept):
-        return kept | {"record": CurveRecord(model=formula, fitted=False).to_dict()}
-
-    values = {entry["name"]: entry["value"] for entry in meta.get("parameters") or ()}
-    if fit_id == _SINGLE or fit_id.startswith(f"{_SINGLE}:"):
-        # Both spectra of a run share one plot, so only equal values settle whose fit this is.
-        owners = [
-            rep_type
-            for rep_type, result in _saved_slots(data, run, axis, fit_id, domain).items()
-            if not values or result["parameters"] == values
-        ]
-        if len(owners) == 1:
-            return kept | {"saved_in": owners[0]}
-        if owners and not values:
-            return kept
-    elif any(
-        str(series.get("batch_id")) == fit_id and run in (series.get("results_by_run") or {})
-        for series in data.get("batches") or ()
+    formula, marker = meta.get("fit_function"), meta.get("saved_in")
+    if marker == "preview" or (
+        marker is None and key.endswith(f"|{_SINGLE}") and label in ("Preview", "Grouped Preview")
     ):
-        return kept
+        return kept | {"record": CurveRecord(model=formula, fitted=False).to_dict()}
+    parameters = meta.get("parameters") or ()
+    values = {entry["name"]: entry["value"] for entry in parameters}
+    # An empty marker is a fit that the project could not record.
+    location = None if marker == "" else _location(data, key, meta, values, domain)
+    if location is not None:
+        return kept | location
     summary = {
         "chi_squared": meta.get("chi_squared"),
         "reduced_chi_squared": meta.get("reduced_chi_squared"),
         "parameters": values,
-        "uncertainties": {entry["name"]: entry["error"] for entry in meta.get("parameters") or ()},
+        "uncertainties": {entry["name"]: entry["error"] for entry in parameters},
     }
     return kept | {"record": summary_record(summary, model=formula, fit_range=None).to_dict()}
 

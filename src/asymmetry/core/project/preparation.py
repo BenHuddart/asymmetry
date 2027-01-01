@@ -19,6 +19,7 @@ from asymmetry.core.data.acquisition import (
     SourceOwner,
 )
 from asymmetry.core.data.reduction_recipe import recipe_source_declarations
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.instruments.resolution import RecordedInstrumentChoice
 from asymmetry.core.instruments.source import SourceAssessment
 from asymmetry.core.io.period_entries import PeriodSelection
@@ -312,6 +313,12 @@ def _plot_shape(plot, path):
                     raise ProjectValidationError(
                         f"{path}.{key}: expected integer run keys"
                     ) from exc
+    for identity, meta in (plot.get("fit_metadata_by_key") or {}).items():
+        meta_path = f"{path}.fit_metadata_by_key[{identity!r}]"
+        _shape(meta, dict, meta_path)
+        if "record" in meta:
+            record = _shape(meta["record"], dict, f"{meta_path}.record")
+            _construct(CurveRecord.from_dict, record, f"{meta_path}.record")
     for key in ("fit_components_by_run", "fit_components_by_key"):
         for identity, entries in (plot.get(key) or {}).items():
             _shape(entries, list, f"{path}.{key}[{identity!r}]")

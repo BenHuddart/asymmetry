@@ -4,7 +4,8 @@ from copy import deepcopy
 
 import pytest
 
-from asymmetry.core.project.schema import migrate_to_current
+from asymmetry.core.project.preparation import ProjectValidationError, prepare_project
+from asymmetry.core.project.schema import CURRENT_SCHEMA_VERSION, migrate_to_current
 
 VALUES = {"A": 20.0, "Lambda": 0.5}
 
@@ -31,7 +32,9 @@ def _fits(*slots, projection=""):
     return {"single_fits": {projection: {"open_id": slots[0]["fit_id"], "fits": list(slots)}}}
 
 
-def _migrated(panel, *, representations=None, batches=(), frequency=True, version=47):
+def _migrated(
+    panel, *, representations=None, batches=(), frequency=True, version=47, combined=False
+):
     curves = {
         key: {"t": [0.0], "y": [0.0], "label": "Fit"}
         for key in panel.get("fit_metadata_by_key", {})
@@ -39,10 +42,15 @@ def _migrated(panel, *, representations=None, batches=(), frequency=True, versio
     panel = {"fit_curves_by_key": curves, **panel}
     data = {
         "schema_version": version,
-        "datasets": [{"run_number": 7, "representations": representations or {}}],
+        "datasets": [],
+        "combined_datasets": [],
         "batches": list(batches),
         "plot_state": {"frequency_plot_state": panel} if frequency else panel,
     }
+    rows, identity = (
+        ("combined_datasets", "combined_run_number") if combined else ("datasets", "run_number")
+    )
+    data[rows].append({identity: 7, "representations": representations or {}})
     before = deepcopy(data)
     plot = migrate_to_current(data)["plot_state"]
     assert data == before
@@ -51,13 +59,16 @@ def _migrated(panel, *, representations=None, batches=(), frequency=True, versio
     return plot["fit_metadata_by_key"]
 
 
-def test_a_curve_is_attributed_to_the_saved_fit_with_its_values():
+@pytest.mark.parametrize("combined", [False, True])
+def test_a_curve_is_attributed_to_the_saved_fit_with_its_values(combined):
     representations = {
         "freq_fft": _fits(_slot({"A": 1.0, "Lambda": 2.0})),
         "freq_maxent": _fits(_slot(VALUES)),
     }
     migrated = _migrated(
-        {"fit_metadata_by_key": {"7||single": _metadata()}}, representations=representations
+        {"fit_metadata_by_key": {"7||single": _metadata()}},
+        representations=representations,
+        combined=combined,
     )
     assert migrated == {"7||single": {"saved_in": "freq_maxent"}}
 
@@ -94,6 +105,43 @@ def test_a_series_curve_needs_no_copy_while_its_series_holds_the_member():
     migrated = _migrated(panel, batches=[series])
     assert migrated["7||batch-1"] == {}
     assert migrated["7||gone"]["record"]["parameters"]
+    panel = {"fit_metadata_by_key": {"7||batch-1": _metadata({"A": 1.0})}}
+    kept = _migrated(panel, batches=[series])["7||batch-1"]["record"]
+    assert [p["value"] for p in kept["parameters"]] == [1.0]
+
+
+@pytest.mark.parametrize("saved", [(), ("freq_fft",), ("freq_fft", "freq_maxent")])
+def test_marked_curves_never_take_a_saved_fit(saved):
+    representations = {rep_type: _fits(_slot(VALUES)) for rep_type in saved}
+    panel = {
+        "fit_metadata_by_key": {
+            "7||single": {"saved_in": "preview", "fit_function": "A"},
+            "7|P_x|single": _metadata(saved_in=""),
+        }
+    }
+    migrated = _migrated(panel, representations=representations, version=51)
+    preview, unsaved = (migrated[key] for key in panel["fit_metadata_by_key"])
+    assert set(preview) == set(unsaved) == {"record"}
+    assert (preview["record"]["model"], preview["record"]["fitted"]) == ("A", False)
+    assert unsaved["record"]["fitted"] and unsaved["record"]["parameters"]
+
+
+def test_a_recorded_location_settles_equal_fits():
+    representations = {kind: _fits(_slot(VALUES)) for kind in ("freq_fft", "freq_maxent")}
+    panel = {"fit_metadata_by_key": {"7||single": _metadata(saved_in="freq_maxent")}}
+    migrated = _migrated(panel, representations=representations, version=51)
+    assert migrated == {"7||single": {"saved_in": "freq_maxent"}}
+
+
+@pytest.mark.parametrize("meta", ["text", {"record": {}}, {"record": "text"}])
+def test_a_malformed_curve_description_is_refused_at_the_project_boundary(meta):
+    state = {
+        "schema_version": CURRENT_SCHEMA_VERSION,
+        "datasets": [],
+        "plot_state": {"fit_metadata_by_key": {"7||single": meta}},
+    }
+    with pytest.raises(ProjectValidationError, match="fit_metadata_by_key"):
+        prepare_project(state)
 
 
 def test_a_preview_is_marked_by_its_record_and_undrawn_copies_are_dropped():
