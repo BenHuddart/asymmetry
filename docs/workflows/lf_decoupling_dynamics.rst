@@ -353,8 +353,8 @@ for the series, with the applied field fixed separately for each run.
    **Group name:** and click **OK**. Use **F-B asymmetry** with **BUNCH** set
    to 1.
 #. Right-click the **Static LF decoupling** group header and choose **Fit this
-   group…**. Select **Batch** and check that all four runs are included under
-   **Batch members**.
+   group…**. Select **Batch** and check that **Batch members** reads
+   ``4 included``.
 #. Under **Model**, click **Edit…**, then **Edit as text**. Enter
    ``LongitudinalFieldKT + Constant`` and click **OK**. For **Type**, set
    **A_1 (%)**, **Δ (µs⁻¹)**, and **A_bg (%)** to **Global** and enter their

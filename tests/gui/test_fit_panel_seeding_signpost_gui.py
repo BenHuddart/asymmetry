@@ -101,6 +101,25 @@ def test_converged_batch_card_carries_the_advice_and_arms_use_as_seeds(
     assert tab._results_card._actions[USE_AS_SEEDS_ACTION].isEnabled()
 
 
+def test_a_batch_with_many_failures_keeps_its_card_text_short(qapp: QApplication) -> None:
+    tab = GlobalFitTab(member_kind="runs")
+    results = _attach_trend(tab)
+    failed = range(3001, 3041)
+    results |= {run: _result(0.0, 0.0, success=False) for run in failed}
+    tab._series_seeding_meta = {"reseeded_runs": list(failed)}
+    tab._results_with_curves = lambda model, results_dict, datasets: {}
+
+    tab._on_fit_finished(_launch(tab), results, ParameterSet())
+
+    card = tab._results_card
+    assert "fit did not converge on run(s) 3001, 3002, 3003, 3004, 3005, 3006 and 34 more" in (
+        card.content_html()
+    )
+    assert "3007" not in card.content_html()
+    # The whole list stays on hover.
+    assert "3040" in card._detail.toolTip()
+
+
 def test_no_advice_on_a_clean_trend(qapp: QApplication) -> None:
     tab = GlobalFitTab(member_kind="runs")
     time = np.linspace(0.1, 8.0, 8)

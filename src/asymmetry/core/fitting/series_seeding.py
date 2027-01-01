@@ -322,7 +322,6 @@ class SeriesDiagnostics:
     outlier_runs: tuple[int, ...] = ()
     failed_runs: tuple[int, ...] = ()
     flagged_runs: tuple[int, ...] = ()
-    reason: str = ""
     suggested_seeds: dict[int, dict[str, float]] = field(default_factory=dict)
     amplitude_param: str | None = None
     frequency_param: str | None = None
@@ -332,10 +331,30 @@ class SeriesDiagnostics:
         """Whether anything is worth signposting (a flagged or failed run)."""
         return bool(self.flagged_runs or self.failed_runs)
 
+    @property
+    def reason(self) -> str:
+        """One user-facing line naming every run with a problem."""
+        return self.describe()
 
-def _format_runs(runs: Sequence[int], by_run: Mapping[int, SeriesPoint]) -> str:
-    """Render a short ``run`` list, annotating with the scan coordinate when distinct."""
-    return ", ".join(str(r) for r in runs)
+    def describe(self, max_runs: int | None = None) -> str:
+        """Return :attr:`reason`, naming at most *max_runs* runs per problem."""
+        problems = (
+            ("amplitude collapsed to ~0", self.collapsed_runs),
+            ("frequency jumped off the trend", self.outlier_runs),
+            ("fit did not converge", self.failed_runs),
+        )
+        return "; ".join(
+            f"{problem} on run(s) {format_runs(runs, max_runs)}"
+            for problem, runs in problems
+            if runs
+        )
+
+
+def format_runs(runs: Sequence[int], limit: int | None = None) -> str:
+    """Render a run list, naming at most *limit* runs and counting the rest."""
+    named = ", ".join(str(run) for run in runs[:limit])
+    rest = len(runs) - limit if limit is not None else 0
+    return f"{named} and {rest} more" if rest > 0 else named
 
 
 def diagnose_series(
@@ -387,23 +406,11 @@ def diagnose_series(
         frequency_param=frequency_param,
     )
 
-    parts: list[str] = []
-    if collapsed_runs:
-        parts.append(f"amplitude collapsed to ~0 on run(s) {_format_runs(collapsed_runs, by_run)}")
-    if outlier_runs:
-        parts.append(
-            f"frequency jumped off the trend on run(s) {_format_runs(outlier_runs, by_run)}"
-        )
-    if failed_runs:
-        parts.append(f"fit did not converge on run(s) {_format_runs(failed_runs, by_run)}")
-    reason = "; ".join(parts)
-
     return SeriesDiagnostics(
         collapsed_runs=collapsed_runs,
         outlier_runs=outlier_runs,
         failed_runs=failed_runs,
         flagged_runs=tuple(flagged),
-        reason=reason,
         suggested_seeds=suggested_seeds,
         amplitude_param=amplitude_param,
         frequency_param=frequency_param,

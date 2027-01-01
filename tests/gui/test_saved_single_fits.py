@@ -150,7 +150,7 @@ def test_a_second_model_saves_beside_the_first_and_both_draw(mw) -> None:
         f"Single fit · {rep.fit_name(exp)}"
     )
     assert (_count(mw), _hint(mw)) == ("2 on this run", "")
-    assert _tab(mw)._compare_fits_btn.isEnabled()
+    assert _tab(mw)._compare_fits_action.isEnabled()
 
 
 def test_refitting_an_unchanged_setup_replaces_the_open_fit(mw) -> None:
@@ -161,7 +161,7 @@ def test_refitting_an_unchanged_setup_replaces_the_open_fit(mw) -> None:
     assert len(fit_set.fits) == 1
     assert rep.fit.result["chi_squared"] == pytest.approx(60.0)
     assert (_count(mw), _hint(mw)) == ("1 on this run", "")
-    assert not _tab(mw)._compare_fits_btn.isEnabled()
+    assert not _tab(mw)._compare_fits_action.isEnabled()
 
 
 def test_reselecting_runs_restores_only_their_recorded_verdict(mw):
@@ -438,7 +438,8 @@ def test_rename_then_delete_down_to_no_fit(mw) -> None:
     assert rep.fit.is_empty()
     assert SINGLE_FIT_ID not in mw._plot_panel.stored_fit_ids(_RUN)
     assert _count(mw) == ""
-    assert not _tab(mw)._delete_fit_btn.isEnabled()
+    assert not _tab(mw)._delete_fit_action.isEnabled()
+    assert not _tab(mw)._fit_menu_btn.isEnabled()
 
 
 # ── the Compare window (D2, D7–D9) ──────────────────────────────────────────
@@ -461,7 +462,7 @@ def test_compare_ranks_the_runs_fits_and_opens_a(mw) -> None:
     _rep, fit_set = _fit_set(mw)
     exp, gauss = fit_set.fits
 
-    _tab(mw)._compare_fits_btn.click()
+    _tab(mw)._compare_fits_action.trigger()
     window = mw._saved_fit_compare_window
     assert window is not None and window.isVisible()
     panel = window.panel
@@ -505,7 +506,7 @@ def test_failed_projection_clears_single_catalogue_and_compare_without_deleting_
         )
         for slot in good_slots
     ]
-    _tab(mw)._compare_fits_btn.click()
+    _tab(mw)._compare_fits_action.trigger()
     assert mw._saved_fit_compare_window.isVisible()
 
     errors = []
@@ -515,7 +516,7 @@ def test_failed_projection_clears_single_catalogue_and_compare_without_deleting_
     assert not errors
     assert mw._fit_panel.single_dataset() is None
     assert not mw._saved_fit_catalogue().entries
-    assert not _tab(mw)._compare_fits_btn.isEnabled()
+    assert not _tab(mw)._compare_fits_action.isEnabled()
     compare = mw._saved_fit_compare_window
     assert compare is None or not compare.isVisible()
     assert not panel.stored_fit_ids(7455)
@@ -526,14 +527,14 @@ def test_failed_projection_clears_single_catalogue_and_compare_without_deleting_
     assert [entry.fit_id for entry in mw._saved_fit_catalogue().entries] == [
         slot.fit_id for slot in good_slots
     ]
-    assert _tab(mw)._compare_fits_btn.isEnabled()
+    assert _tab(mw)._compare_fits_action.isEnabled()
     assert not errors
 
 
 def test_compare_follows_a_new_fit_on_the_run(mw) -> None:
     _fit(mw, _EXP)
     _fit(mw, _GAUSS)
-    _tab(mw)._compare_fits_btn.click()
+    _tab(mw)._compare_fits_action.trigger()
     window = mw._saved_fit_compare_window
 
     _fit(mw, CompositeModel(["Exponential", "Gaussian", "Constant"], operators=["+", "+"]))
@@ -575,7 +576,7 @@ def test_a_legacy_fit_beside_a_new_one_opens_compares_and_draws_nothing_it_canno
     _fit(mw, _EXP)
     assert len(rep.fit_set(None).fits) == 2
 
-    _tab(mw)._compare_fits_btn.click()
+    _tab(mw)._compare_fits_action.trigger()
     window = mw._saved_fit_compare_window
     assert window.panel._summaries[legacy.fit_id].delta == math.inf
 
@@ -587,7 +588,7 @@ def test_a_legacy_fit_beside_a_new_one_opens_compares_and_draws_nothing_it_canno
 def test_losing_the_binding_closes_the_compare_window(mw) -> None:
     _fit(mw, _EXP)
     _fit(mw, _GAUSS)
-    _tab(mw)._compare_fits_btn.click()
+    _tab(mw)._compare_fits_action.trigger()
     assert mw._saved_fit_compare_window is not None
     # The run is gone from the Single tab (no record bound): nothing to compare.
     mw._current_dataset = None

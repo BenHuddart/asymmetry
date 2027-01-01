@@ -50,6 +50,9 @@ __all__ = ["TONE_COLOURS", "FitCardSummary", "FitResultsCard", "MemberChip"]
 #: ``QFrame { … }`` rule would cascade onto the child labels and buttons).
 SURFACE_OBJECT_NAME = "fitResultsCardSurface"
 
+#: Member chips a card shows before it offers the rest.
+_MEMBERS_SHOWN = 12
+
 #: The tone of a card's tag — how the outcome reads at a glance.
 CardTone = Literal["ok", "warn", "error", "neutral"]
 
@@ -93,7 +96,8 @@ class FitCardSummary:
     meta: str
     #: The body line, already rich text (χ²/ν, the verdict chip, warnings).
     detail_html: str
-    #: One chip per member of a batch; empty for a single fit.
+    #: One chip per member of a batch, those that need attention first; empty
+    #: for a single fit.
     members: tuple[MemberChip, ...] = ()
     #: Hover text for the body line — the χ² band behind a verdict chip it
     #: renders, which the line itself has no room to spell out.
@@ -187,6 +191,11 @@ class FitResultsCard(QWidget):
         # ── Members: one verdict chip per run of a batch ────────────────────
         self._members, self._members_layout = _wrapping_strip(self._surface)
         surface_layout.addWidget(self._members)
+        self._show_all_members = QPushButton(self._surface)
+        self._show_all_members.setCheckable(True)
+        self._show_all_members.setStyleSheet(build_segmented_button_qss())
+        self._show_all_members.toggled.connect(self._fold_members)
+        surface_layout.addWidget(self._show_all_members, 0, Qt.AlignmentFlag.AlignLeft)
 
         # ── Hand-offs ───────────────────────────────────────────────────────
         action_strip, action_layout = _wrapping_strip(self._surface)
@@ -324,3 +333,14 @@ class FitResultsCard(QWidget):
             )
             self._members_layout.addWidget(chip)
         self._members.setVisible(bool(members))
+        self._show_all_members.setVisible(len(members) > _MEMBERS_SHOWN)
+        self._show_all_members.setChecked(False)
+        self._fold_members(False)
+
+    def _fold_members(self, show_all: bool) -> None:
+        """Show every member chip, or only the first ones."""
+        count = self._members_layout.count()
+        for index in range(count):
+            chip = self._members_layout.itemAt(index).widget()
+            chip.setVisible(show_all or index < _MEMBERS_SHOWN)
+        self._show_all_members.setText("Show fewer" if show_all else f"Show all {count}")

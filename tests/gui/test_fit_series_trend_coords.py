@@ -491,13 +491,7 @@ def test_fit_this_group_binds_tab_and_records_exclusions(win: MainWindow) -> Non
     assert win._fit_panel.bound_group_id() == gid
 
     # Untick run 2962 in the Batch tab member list → it drops from the fit set.
-    from PySide6.QtCore import Qt
-
-    members = win._fit_panel._global_tab._members_list
-    for row in range(members.count()):
-        item = members.item(row)
-        if item.data(Qt.ItemDataRole.UserRole) == 2962:
-            item.setCheckState(Qt.CheckState.Unchecked)
+    win._fit_panel._global_tab.exclude_members({2962})
     included = sorted(int(ds.run_number) for ds in win._fit_panel.batch_datasets())
     assert included == [2961, 2963]
 

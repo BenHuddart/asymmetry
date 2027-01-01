@@ -6,7 +6,8 @@ import functools
 import html
 import json
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from itertools import chain
 from types import MappingProxyType
@@ -17,11 +18,10 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMenu,
     QPushButton,
     QSizePolicy,
@@ -87,6 +87,7 @@ from asymmetry.core.fitting.series import fit_asymmetry_series
 from asymmetry.core.fitting.series_seeding import (
     SeriesPoint,
     diagnose_series,
+    format_runs,
     resolve_series_params,
 )
 from asymmetry.core.fitting.spectral import (
@@ -109,7 +110,7 @@ from asymmetry.gui.panels.fit.grouped_preparation import (
 from asymmetry.gui.panels.fit_function_builder import FitFunctionBuilderDialog
 from asymmetry.gui.panels.initial_values_dialog import InitialValuesDialog
 from asymmetry.gui.styles import tokens
-from asymmetry.gui.styles.metrics import char_width, row_height
+from asymmetry.gui.styles.metrics import char_width
 from asymmetry.gui.styles.widgets import (
     build_primary_button_qss,
     build_segmented_button_qss,
@@ -118,6 +119,8 @@ from asymmetry.gui.styles.widgets import (
     fit_quality_chip_html,
     fit_quality_tooltip,
     info_html,
+    make_menu_button,
+    make_record_actions,
     make_section_header,
     make_warning_banner,
     success_html,
@@ -130,8 +133,10 @@ from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_la
 from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
 from asymmetry.gui.utils.reduction_cache import ReductionCache
 from asymmetry.gui.utils.series_trends import BatchEditorIdentity, RunCoordinates, batch_input_key
+from asymmetry.gui.widgets.batch_members import BatchMembersSection, MemberChooser
 from asymmetry.gui.widgets.fit_page_footer import OutcomeChip
 from asymmetry.gui.widgets.fit_results_card import (
+    TONE_COLOURS,
     FitCardSummary,
     FitResultsCard,
     MemberChip,
@@ -215,8 +220,11 @@ COLUMN_GROUPS_SETTINGS_KEY = "fit/batch/columns"
 
 _COLUMN_GROUP_CHIPS = (("Bounds", "bounds", False, "Show the Min and Max columns."),)
 
-#: Limit the member filter to three visible rows.
-_MEMBERS_LIST_MAX_ROWS = 3
+#: Runs a batch's card names in each line of its text before it counts the rest.
+_CARD_RUNS_NAMED = 6
+
+#: Distinct failure reasons a batch's card spells out.
+_FAILURE_REASONS_SHOWN = 3
 
 #: Widest the series selector's label gets before it elides (the chip rail's
 #: rule): the full ``<group> · <model> · <range>`` is on the tooltip, and a
@@ -432,6 +440,8 @@ class GlobalFitTab(FitTabBase):
         # Suggested per-run descending-frequency seeds from the last batch's
         # diagnostics, applied by the "Use suggested per-run seeds" signpost button.
         self._suggested_series_seeds: dict[int, dict[str, float]] = {}
+        #: Every run the seeding advice is about; the card's text names only some.
+        self._trend_diagnosis = ""
         # In-batch co-add of successive grouped-series members before fitting
         # (WiMDA BatchFit Smooth/Bin). "off" disables; "bin"/"smooth" co-add
         # ``_coadd_window`` successive members per fit via combine_runs.
@@ -523,30 +533,15 @@ class GlobalFitTab(FitTabBase):
         _fr_group.addLayout(self._build_fit_range_fields())
         layout.addWidget(_fr_group)
 
-        # Batch members (D1): the group-binding banner plus a per-member include
-        # checkbox. Unchecking a member drops it from the fit; the recorded series'
-        # exclusion list is derived at record time (group members − fitted runs).
-        # Runs surface only — detector-group series are not group-bound (D8).
-        self._members_group: PanelSection | None = None
-        self._members_list: QListWidget | None = None
-        self._group_binding_label: QLabel | None = None
+        # Runs surface only — detector-group series are not group-bound (D8). The
+        # recorded series' exclusion list is derived at record time (group
+        # members − fitted runs).
+        self._members_section: BatchMembersSection | None = None
         if self._member_kind == "runs":
-            self._members_group = PanelSection("Batch members")
-            self._group_binding_label = QLabel("")
-            self._group_binding_label.setWordWrap(True)
-            self._group_binding_label.setVisible(False)
-            self._members_group.addWidget(self._group_binding_label)
-            self._members_list = QListWidget()
-            self._members_list.setToolTip(
-                "Untick a run to exclude it from this batch fit without removing it from the group."
-            )
-            self._members_list.itemChanged.connect(self._on_member_check_changed)
-            # Sized to its rows by _size_members_list; without that a QListWidget
-            # claims a square-ish default height and the section reads as a big
-            # empty box above three ticked runs.
-            self._members_group.addWidget(self._members_list)
-            layout.addWidget(self._members_group)
-            self._members_group.setVisible(False)
+            self._members_section = BatchMembersSection()
+            self._members_section.choose_requested.connect(self._choose_members)
+            layout.addWidget(self._members_section)
+            self._members_section.hide()
 
         # Parameter classification table
         self._param_group = PanelSection("Parameter Classification")
@@ -903,10 +898,12 @@ class GlobalFitTab(FitTabBase):
         *,
         tag_prefix: str,
         detail_html: str,
+        detail_tooltip: str = "",
     ) -> None:
         self._member_results = dict(results_by_member)
         member_flags = self.last_batch_member_flags()
-        chips: list[MemberChip] = []
+        # Runs that need attention lead the card: failed, then flagged, then clean.
+        chips: dict[str, list[MemberChip]] = {"✗": [], "⚠": [], "✓": []}
         summaries = []
         n_converged = 0
         n_clean = 0
@@ -927,11 +924,12 @@ class GlobalFitTab(FitTabBase):
             quality_note = summary["quality_reason"]
             if quality and quality.get("marginal"):
                 quality_note = fit_quality_tooltip(quality)
-            chips.append(
+            symbol = "✗" if not converged else "✓" if clean else "⚠"
+            chips[symbol].append(
                 MemberChip(
                     run=int(member),
-                    text=f"{member} {'✓' if clean else '⚠'} {statistic}".rstrip(),
-                    colours=colours,
+                    text=f"{member} {symbol} {statistic}".rstrip(),
+                    colours=colours if converged else TONE_COLOURS["error"],
                     tooltip="\n".join(filter(None, (tooltip, quality_note))),
                 )
             )
@@ -946,7 +944,8 @@ class GlobalFitTab(FitTabBase):
                 headline=f"{n_converged} of {total} converged",
                 meta=meta,
                 detail_html=detail_html,
-                members=tuple(chips),
+                detail_tooltip=detail_tooltip,
+                members=tuple(chain.from_iterable(chips.values())),
             )
         )
         noun = "groups" if self._member_kind == "groups" else "runs"
@@ -1041,38 +1040,20 @@ class GlobalFitTab(FitTabBase):
         self._series_selector_btn.clicked.connect(self._show_series_menu)
         section.addWidget(self._series_selector_btn)
 
-        actions = QWidget()
-        # A wrapping row, like every other button strip on this surface: four
-        # buttons side by side would set the Batch tab's minimum width past the
-        # dock's character budget (pinned by test_fit_panel_density).
-        actions_layout = FlowLayout(actions)
-        actions_layout.setContentsMargins(0, 0, 0, 0)
         self._new_series_btn = QPushButton("New series ▾")
         self._new_series_btn.setStyleSheet(build_segmented_button_qss())
         self._new_series_btn.clicked.connect(self._show_new_series_menu)
-        self._duplicate_series_btn = QPushButton("Duplicate")
-        self._duplicate_series_btn.setStyleSheet(build_segmented_button_qss())
-        self._duplicate_series_btn.setToolTip(
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        duplicate = menu.addAction("Duplicate", self.duplicate_open_series)
+        duplicate.setToolTip(
             "Start a draft with this series' setup and members, leaving it untouched."
         )
-        self._duplicate_series_btn.clicked.connect(self.duplicate_open_series)
-        self._rename_series_btn = QPushButton("Rename…")
-        self._rename_series_btn.setStyleSheet(build_segmented_button_qss())
-        self._rename_series_btn.clicked.connect(self._rename_open_series)
-        self._delete_series_btn = QPushButton("Delete…")
-        self._delete_series_btn.setStyleSheet(
-            build_segmented_button_qss() + f"QPushButton {{ color: {tokens.ACCENT_RED}; }}"
-        )
-        self._delete_series_btn.clicked.connect(self._delete_open_series)
-        # Delete comes last, after the three that make or copy a series.
-        for button in (
-            self._new_series_btn,
-            self._duplicate_series_btn,
-            self._rename_series_btn,
-            self._delete_series_btn,
-        ):
-            actions_layout.addWidget(button)
-        section.addWidget(actions)
+        self._rename_series_action = menu.addAction("Rename…", self._rename_open_series)
+        menu.addSeparator()
+        self._delete_series_action = menu.addAction("Delete…", self._delete_open_series)
+        self._series_menu_btn = make_menu_button("⋯", "Duplicate, rename or delete", menu)
+        section.addWidget(make_record_actions(self._new_series_btn, self._series_menu_btn))
 
         self._selection_hint = QWidget()
         hint_layout = QVBoxLayout(self._selection_hint)
@@ -1303,7 +1284,7 @@ class GlobalFitTab(FitTabBase):
         self._datasets = [
             ds for ds in self._member_pool if int(ds.run_number) not in self._excluded_runs
         ]
-        self._populate_members_list()
+        self._show_member_counts()
         self._invalidate_wizard_cache_if_stale()
 
     def member_pool_runs(self) -> list[int]:
@@ -1491,8 +1472,8 @@ class GlobalFitTab(FitTabBase):
             "Edited" if edited else "", "The setup has changed since this run."
         )
         recorded = self._open_series_id is not None
-        self._rename_series_btn.setEnabled(recorded)
-        self._delete_series_btn.setEnabled(recorded)
+        self._rename_series_action.setEnabled(recorded)
+        self._delete_series_action.setEnabled(recorded)
 
     # ── The selection hint (D7) ────────────────────────────────────────────
 
@@ -1658,7 +1639,7 @@ class GlobalFitTab(FitTabBase):
             self._member_pool = list(self._datasets)
             self._excluded_runs = set()
             self._unavailable_members = dict(unavailable)
-            self._populate_members_list()
+            self._show_member_counts()
         self._invalidate_wizard_cache_if_stale()
         self._reseed_batch_parameter_table()
         self._update_mode_ui(preserve_result=False)
@@ -1687,13 +1668,8 @@ class GlobalFitTab(FitTabBase):
         self._group_binding_name = (
             str(name or self._bound_group_id) if self._bound_group_id else None
         )
-        if self._group_binding_label is not None:
-            if self._bound_group_id:
-                self._group_binding_label.setText(f"Fitting group: {self._group_binding_name}")
-                self._group_binding_label.setVisible(True)
-            else:
-                self._group_binding_label.clear()
-                self._group_binding_label.setVisible(False)
+        if self._members_section is not None:
+            self._members_section.show_group(self._group_binding_name)
         self._refresh_series_row()
 
     def clear_bound_group(self) -> None:
@@ -1704,80 +1680,52 @@ class GlobalFitTab(FitTabBase):
         """Return the id of the data group this Batch tab is bound to, or ``None``."""
         return self._bound_group_id
 
-    def _populate_members_list(self) -> None:
-        """Rebuild the include-checkbox list from the member pool (runs surface)."""
-        if self._members_list is None:
+    def _show_member_counts(self) -> None:
+        """Summarise the member pool once there is a batch to choose from."""
+        if self._members_section is None:
             return
-        self._suppress_member_signals = True
-        try:
-            self._members_list.clear()
-            for dataset in self._member_pool:
-                try:
-                    run_number = int(dataset.run_number)
-                except (TypeError, ValueError):
-                    continue
-                item = QListWidgetItem(str(getattr(dataset, "run_label", run_number)))
-                # The shared table row height, so the list's fixed height in
-                # _size_members_list is exactly the rows it shows.
-                item.setSizeHint(QSize(0, row_height()))
-                item.setData(Qt.ItemDataRole.UserRole, run_number)
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(
-                    Qt.CheckState.Unchecked
-                    if run_number in self._excluded_runs
-                    else Qt.CheckState.Checked
-                )
-                self._members_list.addItem(item)
-            for run_number, reason in self._unavailable_members.items():
-                # No run number in UserRole: the row is never read as a member.
-                item = QListWidgetItem(str(run_number))
-                item.setSizeHint(QSize(0, row_height()))
-                item.setFlags(Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(Qt.CheckState.Unchecked)
-                item.setToolTip(reason)
-                self._members_list.addItem(item)
-        finally:
-            self._suppress_member_signals = False
-        self._size_members_list()
-        self._update_members_visibility()
-
-    def _size_members_list(self) -> None:
-        """Fix the members list to its rows, scrolling past ``_MEMBERS_LIST_MAX_ROWS``.
-
-        The inspector dock scrolls vertically as a whole, so a short batch shows
-        every run with no empty space; a long one stops growing and scrolls
-        inside the list rather than pushing the fit controls below the fold.
-        """
-        rows = min(self._members_list.count(), _MEMBERS_LIST_MAX_ROWS)
-        self._members_list.setFixedHeight(rows * row_height() + 2 * self._members_list.frameWidth())
+        self._members_section.show_counts(
+            included=len(self._datasets),
+            excluded=len(self._member_pool) - len(self._datasets),
+            unavailable=self._unavailable_members,
+        )
+        self._members_section.setVisible(
+            len(self._member_pool) + len(self._unavailable_members) >= 2
+        )
 
     def _show_parameter_role_help(self) -> None:
         """Explain the Type column's four roles under the ⓘ that asked."""
         self._role_popover.show_below(self._role_help_btn)
 
-    def _update_members_visibility(self) -> None:
-        """Show the members section only when there is a batch to filter."""
-        if self._members_group is None:
-            return
-        self._members_group.setVisible(len(self._member_pool) + len(self._unavailable_members) >= 2)
+    def member_chooser(self) -> MemberChooser:
+        """The dialog that says which runs of the pool this batch fits."""
+        return MemberChooser(
+            [(int(ds.run_number), ds.run_label) for ds in self._member_pool],
+            self._excluded_runs,
+            self._unavailable_members,
+            group=self._group_binding_name,
+            parent=self,
+        )
 
-    def _on_member_check_changed(self, item: QListWidgetItem) -> None:
-        """Recompute the included member set when a member checkbox toggles."""
-        if self._suppress_member_signals or self._members_list is None:
+    def _choose_members(self) -> None:
+        chooser = self.member_chooser()
+        if chooser.exec() == QDialog.DialogCode.Accepted:
+            self.exclude_members(chooser.excluded())
+        chooser.deleteLater()
+
+    def exclude_members(self, runs: Collection[int]) -> None:
+        """Leave *runs* out of the batch and fit every other available member.
+
+        An unavailable run keeps its exclusion, so it does not rejoin the batch
+        when its data can be fitted again.
+        """
+        excluded = set(runs) | (self._excluded_runs & self._unavailable_members.keys())
+        if excluded == self._excluded_runs:
             return
-        excluded = self._excluded_runs & self._unavailable_members.keys()
-        for row in range(self._members_list.count()):
-            entry = self._members_list.item(row)
-            run_number = entry.data(Qt.ItemDataRole.UserRole)
-            if run_number is None:
-                continue
-            if entry.checkState() != Qt.CheckState.Checked:
-                excluded.add(int(run_number))
         self.members_changed.emit()
         self._excluded_runs = excluded
-        self._datasets = [
-            ds for ds in self._member_pool if int(ds.run_number) not in self._excluded_runs
-        ]
+        self._datasets = [ds for ds in self._member_pool if int(ds.run_number) not in excluded]
+        self._show_member_counts()
         self._invalidate_wizard_cache_if_stale()
         self._reseed_batch_parameter_table()
         self._update_mode_ui(preserve_result=True)
@@ -4296,6 +4244,25 @@ class GlobalFitTab(FitTabBase):
 
         return preview_curves
 
+    def _failure_lines(self, results_by_run: Mapping[int, FitResult]) -> list[str]:
+        """Count the failed runs by reason, the commonest first, in a few lines.
+
+        Each run's own reason is on its chip and in the log.
+        """
+        reasons = Counter(
+            result.message for result in results_by_run.values() if not result.success
+        )
+        shown = reasons.most_common(_FAILURE_REASONS_SHOWN)
+        lines = [
+            f"{count} run(s) failed to converge" + (f": {reason}" if reason else "")
+            for reason, count in shown
+        ]
+        if rest := reasons.total() - sum(count for _, count in shown):
+            lines.append(
+                f"{rest} more failed for other reasons. Hover over a run below for its reason."
+            )
+        return lines
+
     def _batch_detail_html(
         self,
         results_dict: dict[int, FitResult],
@@ -4315,10 +4282,7 @@ class GlobalFitTab(FitTabBase):
         lines.extend(warning_html("⚠ " + html.escape(message)) for message in warnings)
         if summary_line := self._batch_outcome_summary_line(results_dict, run_label_by_number):
             lines.append(info_html(summary_line))
-        failed = [run for run, result in results_dict.items() if not result.success]
-        if failed:
-            labels = [run_label_by_number.get(run, str(run)) for run in failed]
-            lines.append(warning_html(f"{len(failed)} run(s) failed to converge: {labels}"))
+        lines.extend(warning_html(html.escape(line)) for line in self._failure_lines(results_dict))
         lines.extend(self._series_seeding_notes())
         if advice_html:
             lines.append(advice_html)
@@ -4368,7 +4332,12 @@ class GlobalFitTab(FitTabBase):
         show_outcome: bool = True,
     ) -> None:
         if show_outcome:
-            self._render_fit_summary(results_dict, tag_prefix="Batch", detail_html=detail_html)
+            self._render_fit_summary(
+                results_dict,
+                tag_prefix="Batch",
+                detail_html=detail_html,
+                detail_tooltip=self._trend_diagnosis,
+            )
         emitted_results = successful
         emitted_global = fitted_global
         domain = launch.batch_editor.domain if launch.batch_editor is not None else self._domain
@@ -4628,10 +4597,11 @@ class GlobalFitTab(FitTabBase):
             )
         else:
             if show_outcome:
+                lines = self._failure_lines(results_dict) or ["Batch fit failed"]
                 self._render_fit_summary(
                     results_dict,
                     tag_prefix="Batch",
-                    detail_html=warning_html(html.escape(failure_summary or "Batch fit failed")),
+                    detail_html="<br>".join(warning_html(html.escape(line)) for line in lines),
                 )
             if failure_summary:
                 self.global_fit_completed.emit({}, fitted_global, failure_summary)
@@ -4704,7 +4674,7 @@ class GlobalFitTab(FitTabBase):
             notes.append(info_html(f"Seeding: {reason}"))
         reseeded = meta.get("reseeded_runs") or ()
         if reseeded:
-            runs = ", ".join(str(r) for r in reseeded)
+            runs = format_runs(reseeded, _CARD_RUNS_NAMED)
             notes.append(
                 info_html(f"Reseeded {len(reseeded)} run(s) off the spurious branch: {runs}")
             )
@@ -4720,6 +4690,7 @@ class GlobalFitTab(FitTabBase):
         the results card; otherwise there is nothing to say.
         """
         self._suggested_series_seeds = {}
+        self._trend_diagnosis = ""
         if len(results_dict) < 3:
             return ""
         amplitude_param, frequency_param = resolve_series_params(launch.model)
@@ -4745,11 +4716,13 @@ class GlobalFitTab(FitTabBase):
         if not diagnostics.has_issues:
             return ""
         self._suggested_series_seeds = dict(diagnostics.suggested_seeds)
+        self._trend_diagnosis = diagnostics.reason
+        summary = diagnostics.describe(_CARD_RUNS_NAMED)
         # The trend is named for whichever oscillatory parameter leads the model.
         axis_label = "frequency" if frequency_param else "amplitude"
         return info_html(
             f"<b>The {axis_label} trend has outliers.</b> "
-            f"{diagnostics.reason[:1].upper() + diagnostics.reason[1:]}. "
+            f"{summary[:1].upper() + summary[1:]}. "
             "Near-transition oscillatory fits are bistable — a per-run warm-start "
             "fixes it."
         )

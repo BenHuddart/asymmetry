@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 from asymmetry.core.fitting.engine import FitResult
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.gui.panels.fit.global_tab import FitLaunch
 from asymmetry.gui.panels.fit_panel import GlobalFitTab
 
 pytestmark = [pytest.mark.gui]
@@ -65,3 +66,15 @@ def test_summary_derives_flags_from_result_when_engine_flags_absent(qapp: QAppli
     tab._series_seeding_meta = None
     line = tab._batch_outcome_summary_line(results, {2960: "2960", 2949: "2949"})
     assert "1 flagged (2949)" in line
+
+
+def test_global_fit_finished_failure_lists_failed_runs(qapp: QApplication) -> None:
+    tab = GlobalFitTab()
+    launch = FitLaunch(model=tab._composite_model, global_params=(), datasets=())
+    fail = FitResult(objective=Objective.GAUSSIAN, success=False, message="x")
+    tab._on_fit_finished(launch, {101: fail}, ParameterSet())
+    assert tab._results_card.tag_text() == "Batch ⚠"
+    assert tab._results_card._headline.text() == "0 of 1 converged"
+    assert "failed to converge: x" in tab._results_card.content_html()
+    chip = tab._results_card._members_layout.itemAt(0).widget()
+    assert chip.text().startswith("101 ✗") and chip.toolTip().startswith("x")

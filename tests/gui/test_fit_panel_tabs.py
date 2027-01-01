@@ -1327,16 +1327,6 @@ def test_global_fit_finished_success_emits(qapp: QApplication, dataset: MuonData
     assert set(emitted["res"]) == {101, 102}
 
 
-def test_global_fit_finished_failure_lists_failed_runs(qapp: QApplication) -> None:
-    tab = GlobalFitTab()
-    launch = FitLaunch(model=tab._composite_model, global_params=(), datasets=())
-    fail = FitResult(objective=Objective.GAUSSIAN, success=False, message="x")
-    tab._on_fit_finished(launch, {101: fail}, ParameterSet())
-    assert tab._results_card.tag_text() == "Batch ⚠"
-    assert tab._results_card._headline.text() == "0 of 1 converged"
-    assert "run 101 failed: x" in tab._results_card.content_html()
-
-
 def test_global_fit_error_sets_message(qapp: QApplication, dataset: MuonDataset) -> None:
     tab = GlobalFitTab()
     tab.set_datasets(

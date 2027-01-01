@@ -275,12 +275,7 @@ def test_batch_pool_tracks_empty_inputs_without_losing_the_recipe(mainwindow, re
     mainwindow._on_fit_group_requested(group)
     tab = mainwindow._fit_panel._global_tab
 
-    excluded = next(
-        entry
-        for row in range(tab._members_list.count())
-        if (entry := tab._members_list.item(row)).data(Qt.ItemDataRole.UserRole) == runs[-1]
-    )
-    excluded.setCheckState(Qt.CheckState.Unchecked)
+    tab.exclude_members({runs[-1]})
     tab.set_fit_range_display(0.0, 0.8)
     recipe = tab.current_recipe()
     bunch = mainwindow._view_bunch_spin
@@ -308,14 +303,12 @@ def test_batch_pool_tracks_empty_inputs_without_losing_the_recipe(mainwindow, re
     assert {ds.run_number for ds in tab.batch_datasets()} == {runs[0], runs[2]}
     assert tab._fit_btn.isEnabled()
 
-    included = next(
-        entry
-        for row in range(tab._members_list.count())
-        if (entry := tab._members_list.item(row)).data(Qt.ItemDataRole.UserRole) == runs[0]
-    )
-    included.setCheckState(Qt.CheckState.Unchecked)
+    assert tab._members_section.summary.text() == "2 included, 2 unavailable"
+    tab.exclude_members({runs[0]})
     assert not tab._fit_btn.isEnabled()
-    included.setCheckState(Qt.CheckState.Checked)
+    tab.exclude_members(())
+    # The run left out earlier has no data at this bunching, and stays left out.
+    assert runs[-1] in tab._excluded_runs
 
     tab.set_fit_range_display(0.0, 0.01)
     tab._on_fit_range_spinbox_committed()

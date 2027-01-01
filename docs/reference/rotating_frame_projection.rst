@@ -384,9 +384,9 @@ was fitted.
 The Batch tab fits a rotated projection across runs in the same way. A draft
 fits whatever the plot's fit target shows, and follows it when you click
 another subplot. Each member is rotated in its own run's frame, and the series
-records the projection and each member's frame. Runs with no frame are listed
-in the members, unticked and disabled, with the tooltip "No rotating frame —
-set ν_RF in the rotating view". A series whose members' frames have since
+records the projection and each member's frame. Runs with no frame count as
+unavailable on the **Batch members** line, and **Choose…** lists them greyed
+out with the reason "No rotating frame — set ν_RF in the rotating view". A series whose members' frames have since
 changed shows ⚠ on its pill in the Parameters panel, with "Fitted in a
 different rotating frame — re-run the fit to update it." on the tooltip, and
 ⚠ in the Batch tab's series menu. Rotated series are not yet offered to

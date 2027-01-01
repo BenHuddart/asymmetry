@@ -21,7 +21,7 @@ _RECORDED_TAGS = frozenset({"Fit ✓", "Batch ✓", "Batch ⚠", "Recorded"})
 
 
 class OutcomeChip(QLabel):
-    """How many of a series' members converged, at a glance ("3 ✓ 1 ⚠")."""
+    """How a series' members fared, at a glance ("3 ✓ 1 ⚠ 2 ✗")."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -30,17 +30,20 @@ class OutcomeChip(QLabel):
         self.hide()
 
     def set_tally(self, noun: str, *, clean: int, converged: int, total: int) -> None:
-        """Count the *clean* members (converged without flags) against the rest."""
-        warned = total - clean
+        """Count the *clean* members (converged without flags), the flagged and the failed."""
+        flagged, failed = converged - clean, total - converged
         sentence = f"{clean} converged without flags"
-        if converged > clean:
-            sentence += f", {converged - clean} flagged"
-        if converged < total:
-            sentence += f", {total - converged} failed"
-        self.setText(f"{clean} ✓" + (f" {warned} ⚠" if warned else ""))
+        text = f"{clean} ✓"
+        if flagged:
+            sentence += f", {flagged} flagged"
+            text += f" {flagged} ⚠"
+        if failed:
+            sentence += f", {failed} failed"
+            text += f" {failed} ✗"
+        self.setText(text)
         self.setToolTip(f"{total} {noun}: {sentence}")
         self.setStyleSheet(
-            verdict_chip_qss(TONE_COLOURS["warn" if warned else "ok"], widget="QLabel")
+            verdict_chip_qss(TONE_COLOURS["ok" if clean == total else "warn"], widget="QLabel")
         )
 
 

@@ -20,7 +20,6 @@ pytest.importorskip("PySide6")
 from dataclasses import replace
 
 import numpy as np
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 from asymmetry.core import computation
@@ -128,13 +127,9 @@ def _run(mw: MainWindow, runs: list[int], value: float = 0.2) -> str:
 
 
 def _untick(mw: MainWindow, run_number: int) -> None:
-    members = _tab(mw)._members_list
-    for row in range(members.count()):
-        item = members.item(row)
-        if item.data(Qt.ItemDataRole.UserRole) == run_number:
-            item.setCheckState(Qt.CheckState.Unchecked)
-            return
-    raise AssertionError(f"run {run_number} is not in the members list")
+    tab = _tab(mw)
+    assert run_number in tab.member_pool_runs()
+    tab.exclude_members(tab.member_chooser().excluded() | {run_number})
 
 
 def _member_runs(mw: MainWindow) -> list[int]:
@@ -242,8 +237,7 @@ def test_opening_a_then_b_then_a_restores_a_exactly(mw):
     first_recipe = _tab(mw).current_recipe()
 
     # A second series over the same group: a different window and every member.
-    members = _tab(mw)._members_list
-    members.item(members.count() - 1).setCheckState(Qt.CheckState.Checked)
+    _tab(mw).exclude_members(())
     _set_range(mw, 0.5, 4.0)
     second_id = _run(mw, _RUNS)
     assert second_id != first_id
@@ -373,7 +367,7 @@ def test_fit_this_group_seeds_from_the_groups_newest_series(mw):
     assert tab.bound_group_id() == group_id
     # The group's whole membership, with the series' exclusions unticked.
     assert _member_runs(mw) == [10, 11]
-    assert tab._members_list.count() == 3
+    assert tab._members_section.summary.text() == "2 included, 1 excluded"
 
 
 # ── The selector menu ────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ from typing import Literal
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
+    QHBoxLayout,
     QLabel,
     QMenu,
     QPushButton,
@@ -480,6 +481,19 @@ def make_menu_button(glyph: str, tooltip: str, menu: QMenu) -> QToolButton:
         "QToolButton { padding: 4px 5px; } QToolButton::menu-indicator { image: none; width: 0px; }"
     )
     return button
+
+
+def make_record_actions(new_button: QPushButton, more: QToolButton) -> QWidget:
+    """Return a row with *new_button* and *more*, the menu of a record's other actions."""
+    # The glyph can come from a fallback font with taller metrics than the row.
+    more.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.addWidget(new_button)
+    layout.addWidget(more)
+    layout.addStretch(1)
+    return row
 
 
 def make_context_chip(text: str) -> QLabel:

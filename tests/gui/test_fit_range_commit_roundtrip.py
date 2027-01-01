@@ -267,7 +267,7 @@ def test_project_open_binds_single_to_the_saved_plot_range(qapp, tmp_path, monke
     ]
     assert ranges == [full_text, short_text]
 
-    tab._compare_fits_btn.click()
+    tab._compare_fits_action.trigger()
     compare = edited._saved_fit_compare_window
     compare.panel.set_a(short.fit_id)
     compare.panel.continue_requested.emit(compare.panel.a_key())

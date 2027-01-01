@@ -1,16 +1,13 @@
-"""Batch tab bound to a data group, with one member unticked.
+"""Batch tab bound to a data group, with one member excluded.
 
 Forms a data group over four runs of the EuO ZF temperature scan and drives
 it through the real **"Fit this group..."** flow
 (``MainWindow._on_fit_group_requested``) rather than an ad-hoc selection, so
-the Batch tab shows the group-binding banner and the per-member **Batch
-members** checkbox list this creates. One member is unticked exactly as a
-user would via the checkbox, exercising the same
-``itemChanged``/``_on_member_check_changed`` path -- excluding it from this
-particular analysis without touching the group's own membership. No fit ever
+the Batch tab names the group beside **Batch members** and counts the runs
+this analysis includes and excludes. One member is left out as **Choose...**
+would on **OK**, without touching the group's own membership. No fit ever
 runs, so the **Series** section above **Model** reads its pre-first-run state:
-the selector shows a red dot and **Draft**, and **Rename...**/**Delete...**
-are disabled -- there is nothing recorded yet to rename or delete. See
+the selector shows a red dot and **Draft**. See
 *Reference > GUI usage > Fitting a group directly*.
 """
 
@@ -49,14 +46,9 @@ class BatchTabGroupBindingScenario(Scenario):
         global_tab = window._fit_panel._global_tab
         window._fit_panel._tabs.setCurrentWidget(global_tab)
 
-        # Untick the highest-temperature member (69 K, right at Tc, the run
+        # Leave out the highest-temperature member (69 K, right at Tc, the run
         # most likely to be excluded from a below-Tc order-parameter batch).
-        members_list = global_tab._members_list
-        for row in range(members_list.count()):
-            item = members_list.item(row)
-            if item.data(Qt.ItemDataRole.UserRole) == run_numbers[-1]:
-                item.setCheckState(Qt.CheckState.Unchecked)
-                break
+        global_tab.exclude_members({run_numbers[-1]})
 
         window._on_dataset_selected(run_numbers[0])
         return window

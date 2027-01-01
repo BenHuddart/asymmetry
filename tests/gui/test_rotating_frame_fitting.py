@@ -396,9 +396,7 @@ def test_a_run_without_a_frame_cannot_join_a_rotated_series(mainwindow):
     assert mainwindow._unavailable_members(runs, "P_y") == {}
 
     mainwindow._fit_panel.open_draft(datasets=datasets, unavailable=unavailable)
-    members = mainwindow._fit_panel._global_tab._members_list
-    rows = [members.item(row) for row in range(members.count())]
-    assert [row.text() for row in rows] == ["926", "927", "928"]
-    assert not rows[2].flags() & Qt.ItemFlag.ItemIsEnabled
-    assert rows[2].toolTip() == unavailable[928]
+    chooser = mainwindow._fit_panel._global_tab.member_chooser()
+    assert chooser.row_texts() == ["926", "927", f"928: {unavailable[928]}"]
+    assert chooser.excluded() == set()
     assert [ds.run_number for ds in mainwindow._fit_panel.batch_datasets()] == [926, 927]

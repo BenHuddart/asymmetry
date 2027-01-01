@@ -58,6 +58,8 @@ from asymmetry.gui.styles.widgets import (
     build_primary_button_qss,
     build_segmented_button_qss,
     fit_quality_chip_html,
+    make_menu_button,
+    make_record_actions,
     make_section_header,
     verdict_chip_qss,
 )
@@ -65,7 +67,6 @@ from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils.formatting import format_value_uncertainty
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.fit_results_card import FitCardSummary, FitResultsCard
-from asymmetry.gui.widgets.flow_layout import FlowLayout
 from asymmetry.gui.widgets.inspector_page import InspectorPage
 from asymmetry.gui.widgets.panel_section import PanelSection
 from asymmetry.gui.widgets.series_dialogs import SAVED_FIT, confirm_delete, prompt_rename
@@ -331,36 +332,24 @@ class SingleFitTab(FitTabBase):
         self._saved_fit_hint.setFixedHeight(row_height(self._saved_fit_hint.font()))
         section.addWidget(self._saved_fit_hint)
 
-        actions = QWidget()
-        actions_layout = FlowLayout(actions)
-        actions_layout.setContentsMargins(0, 0, 0, 0)
         self._new_fit_btn = QPushButton("New fit")
         self._new_fit_btn.setToolTip(
             "Keep the open fit and save the next Fit beside it, even with the same setup."
         )
         self._new_fit_btn.clicked.connect(self._start_new_fit)
-        self._rename_fit_btn = QPushButton("Rename…")
-        self._rename_fit_btn.clicked.connect(self._rename_open_fit)
-        self._delete_fit_btn = QPushButton("Delete…")
-        self._delete_fit_btn.setStyleSheet(
-            build_segmented_button_qss() + f"QPushButton {{ color: {tokens.ACCENT_RED}; }}"
-        )
-        self._delete_fit_btn.clicked.connect(self._delete_open_fit)
-        self._compare_fits_btn = QPushButton("Compare…")
-        self._compare_fits_btn.setToolTip(
+        self._new_fit_btn.setStyleSheet(build_segmented_button_qss())
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        self._rename_fit_action = menu.addAction("Rename…", self._rename_open_fit)
+        self._compare_fits_action = menu.addAction("Compare…")
+        self._compare_fits_action.triggered.connect(self.saved_fit_compare_requested)
+        self._compare_fits_action.setToolTip(
             "Rank this run's saved fits by an information criterion and set two side by side."
         )
-        self._compare_fits_btn.clicked.connect(self.saved_fit_compare_requested)
-        for button in (self._new_fit_btn, self._rename_fit_btn, self._compare_fits_btn):
-            button.setStyleSheet(build_segmented_button_qss())
-        for button in (
-            self._new_fit_btn,
-            self._rename_fit_btn,
-            self._delete_fit_btn,
-            self._compare_fits_btn,
-        ):
-            actions_layout.addWidget(button)
-        section.addWidget(actions)
+        menu.addSeparator()
+        self._delete_fit_action = menu.addAction("Delete…", self._delete_open_fit)
+        self._fit_menu_btn = make_menu_button("⋯", "Rename, compare or delete", menu)
+        section.addWidget(make_record_actions(self._new_fit_btn, self._fit_menu_btn))
         return section
 
     def set_saved_fit_catalogue_provider(self, provider: Callable[[], SavedFitCatalogue]) -> None:
@@ -429,9 +418,10 @@ class SingleFitTab(FitTabBase):
             stale_reason = open_entry.stale_reason if open_entry is not None else ""
             self._footer.set_setup_status("Historical" if stale_reason else "", stale_reason)
         self._new_fit_btn.setEnabled(open_entry is not None and not self._records_new_fit)
-        self._rename_fit_btn.setEnabled(open_entry is not None)
-        self._delete_fit_btn.setEnabled(open_entry is not None)
-        self._compare_fits_btn.setEnabled(len(catalogue.entries) > 1)
+        self._fit_menu_btn.setEnabled(open_entry is not None)
+        self._rename_fit_action.setEnabled(open_entry is not None)
+        self._delete_fit_action.setEnabled(open_entry is not None)
+        self._compare_fits_action.setEnabled(len(catalogue.entries) > 1)
 
     def _next_fit_hint(self, open_entry: SavedFitEntry | None) -> str:
         """Describe replacement only for matching structure and verified observations."""
