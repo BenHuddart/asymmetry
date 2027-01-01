@@ -40,12 +40,14 @@ class DataBrowserFilterScenario(Scenario):
         _pump_events(160)
 
         unique_temps = sorted(
-            {f"{int(ds.metadata['temperature'])}" for ds in make_euo_tf_tscan()},
-            key=int,
+            {f"{ds.metadata['temperature']:.2f}" for ds in make_euo_tf_tscan()},
+            key=float,
         )
         # Select the three runs at or below Tc=69 K — the ordered ferromagnetic
         # state where the spontaneous precession dominates the signal.
-        selected = {"30", "50", "65"}
+        selected = {"30.00", "50.00", "65.00"}
+        browser._column_filters[2] = selected
+        browser._filters_changed()
         dialog = FilterDialog("T (K)", unique_temps, selected)
         dialog.resize(320, 420)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)

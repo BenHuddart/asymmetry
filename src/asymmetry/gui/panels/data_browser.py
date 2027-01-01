@@ -6,7 +6,6 @@ import csv
 import io
 import json
 import math
-import sys
 import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -37,7 +36,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QHBoxLayout,
     QHeaderView,
     QInputDialog,
     QLabel,
@@ -81,6 +79,7 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.transform.corrections import correction_warnings
 from asymmetry.core.transform.grouping import good_event_count, good_frames
 from asymmetry.core.utils.constants import CELSIUS_ZERO_K
+from asymmetry.gui.panels.browser_filters import FilterableRow, FilterResult, filter_rows
 from asymmetry.gui.panels.period_rows import (
     FileUpdate,
     PeriodEntryBuilder,
@@ -108,7 +107,7 @@ from asymmetry.gui.utils.run_metadata import (
 )
 from asymmetry.gui.utils.run_sources import first_run_source_collision
 from asymmetry.gui.utils.series_scoring import score_series_path
-from asymmetry.gui.widgets.browser_bar import BrowserBar
+from asymmetry.gui.widgets.browser_bar import BrowserBar, BrowserFooter
 from asymmetry.gui.widgets.group_header import (
     GROUP_HEADER_ROLE,
     GroupHeader,
@@ -422,6 +421,8 @@ class DataBrowserPanel(QWidget):
         self._grouping_profile_provider: Callable[[], list] | None = None
 
         self._column_filters: dict[int, set[str]] = {}
+        #: What the filters let through; ``None`` without a filter.
+        self._filter_result: FilterResult | None = None
         self._extra_columns: list[ExtraColumn] = []
         self._use_temperature_from_log = False
         self._temperature_from_log_overrides: dict[int, bool] = {}
@@ -517,30 +518,15 @@ class DataBrowserPanel(QWidget):
 
         self._bar = BrowserBar()
         self._bar.column_menu.aboutToShow.connect(self._fill_column_menu)
+        self._bar.text_filter_changed.connect(self._filters_changed)
+        self._bar.clear_requested.connect(self._clear_filters)
         layout.addWidget(self._bar)
         layout.addWidget(self._table)
 
-        # Footer band: the selection hint. The band lives on the container so the
-        # hint sits on one surfaceAlt strip with a single top border.
-        _add_key = "⌘" if sys.platform == "darwin" else "Ctrl"
-        self._footer_hint = QLabel(f"{_add_key}-click adds · shift-click ranges")
-        self._footer_hint.setWordWrap(True)
-        self._footer_hint.setStyleSheet(
-            f"QLabel {{ background: transparent; color: {tokens.TEXT_MUTED}; font-size: 10px; }}"
-        )
-
-        footer = QWidget()
-        footer.setObjectName("dataBrowserFooter")
-        footer.setStyleSheet(
-            f"#dataBrowserFooter {{ background-color: {tokens.SURFACE_ALT};"
-            f" border-top: 1px solid {tokens.BORDER}; }}"
-        )
-        footer_layout = QHBoxLayout(footer)
-        footer_layout.setContentsMargins(8, 4, 8, 4)
-        footer_layout.setSpacing(8)
-        footer_layout.addWidget(self._footer_hint, 1)
-        layout.addWidget(footer)
+        self._footer = BrowserFooter()
+        layout.addWidget(self._footer)
         self.setMinimumWidth(250)
+        self._apply_row_visibility()
 
     def _fill_column_menu(self) -> None:
         """Offer a free-text column, and the Angle column until there is one."""
@@ -1227,8 +1213,8 @@ class DataBrowserPanel(QWidget):
                     self._add_run_rows(entry, nested)
 
             self._updating_table = False
-            self._refresh_group_headers()
             self._apply_row_visibility()
+            self.selection_changed.emit()
             self._restore_selection_by_keys(selected_keys)
         finally:
             self._updating_table = False
@@ -1301,10 +1287,13 @@ class DataBrowserPanel(QWidget):
         arrow = "▸" if self._is_collapsed(group.group_id) else "▾"
         members = [self._datasets[rn] for rn in group.member_run_numbers if rn in self._datasets]
         n = len(group.member_run_numbers)
+        count = f"{n} run" if n == 1 else f"{n} runs"
+        if (result := self._filter_result) is not None:
+            count = f"{len(result.group_matches.get(group.group_id, ()))} of {count}"
         return GroupHeader(
             name=group.name,
             lead=f"{_INDENT if group.is_phase else ''}{arrow}",
-            count=f"{n} run" if n == 1 else f"{n} runs",
+            count=count,
             span=format_phase_range(group)
             if group.is_phase
             else format_group_range(
@@ -1463,8 +1452,8 @@ class DataBrowserPanel(QWidget):
             *(self._value_for_extra_column(dataset, c) for c in self._visible_extra_columns()),
         ]
 
-    def _collapsed_row_texts(self, group: DataGroup) -> Iterator[list[str]]:
-        """Yield the cell texts of the rows *group* leaves out of the table while collapsed."""
+    def _collapsed_rows(self, group: DataGroup) -> Iterator[tuple[int, list[str]]]:
+        """Yield the run and cell texts of each row *group* leaves out while collapsed."""
         series_id = group.parent_group_id or group.group_id
         phases = [group] if group.parent_group_id else self._phases_for(group.group_id)
         in_phase = {rn for phase in phases for rn in phase.member_run_numbers}
@@ -1472,10 +1461,10 @@ class DataBrowserPanel(QWidget):
         for rn in filter(self._datasets.__contains__, group.member_run_numbers):
             # Only a run outside every phase is marked as a copy.
             marker = "" if rn in in_phase else self._membership_marker(rn, series_id)
-            yield self._cell_texts(self._datasets[rn], marker)
+            yield rn, self._cell_texts(self._datasets[rn], marker)
             if series_id == self._primary_group_id(rn):
                 for period_run in self._period_rows.shown_under(rn, nested):
-                    yield self._cell_texts(self._datasets[period_run])
+                    yield period_run, self._cell_texts(self._datasets[period_run])
 
     def _add_dataset_row(
         self,
@@ -4139,7 +4128,7 @@ class DataBrowserPanel(QWidget):
             self._rebuild_table()
 
     def _open_filter_dialog(self, col_idx: int) -> None:
-        unique_values = {texts[col_idx].strip() for _row, _group, texts in self._filterable_rows()}
+        unique_values = {row.texts[col_idx].strip() for row in self._filterable_rows()}
 
         dialog = FilterDialog(
             self._table.horizontalHeaderItem(col_idx).text(),
@@ -4153,55 +4142,62 @@ class DataBrowserPanel(QWidget):
                 self._column_filters.pop(col_idx, None)
             else:
                 self._column_filters[col_idx] = selected_values
-            self._apply_row_visibility()
+            self._filters_changed()
 
-    def _filterable_rows(self) -> Iterator[tuple[int | None, str | None, list[str]]]:
-        """Yield ``(row, group_id, cell texts)`` per run row; *row* is ``None`` if collapsed."""
+    def _clear_filters(self) -> None:
+        """Show every run again: drop the text filter and the column filters."""
+        self._bar.clear_text()
+        self._column_filters.clear()
+        self._filters_changed()
+
+    def _filters_changed(self) -> None:
+        """Refilter the table; announce it only if the runs selected in view changed."""
+        selected = self._selected_keys(visible_only=True)
+        self._apply_row_visibility()
+        if self._selected_keys(visible_only=True) != selected:
+            self.selection_changed.emit()
+
+    def _filterable_rows(self) -> Iterator[FilterableRow]:
         columns = range(self._table.columnCount())
+
+        def entry(row: int | None, group_id: str | None, run_number: int, texts: list[str]):
+            group = self._project_model.data_group(group_id) if group_id is not None else None
+            headers = (group_id, group.parent_group_id) if group is not None else ()
+            parent = self._period_rows.parent_of(run_number)
+            counted = run_number if parent is None else parent
+            return FilterableRow(row, tuple(filter(None, headers)), counted, texts)
+
         for row in range(self._table.rowCount()):
             key = self._table.item(row, 0).data(self._GROUP_ROLE)
             if (group_id := self._group_id_from_key(key)) is None:
                 texts = [self._table.item(row, col).text() for col in columns]
-                yield row, self._member_row_group(key), texts
+                yield entry(row, self._member_row_group(key), self._row_run_number(row), texts)
             elif self._is_collapsed(group_id):
-                for texts in self._collapsed_row_texts(self._project_model.data_group(group_id)):
-                    yield None, group_id, texts
+                for collapsed in self._collapsed_rows(self._project_model.data_group(group_id)):
+                    yield entry(None, group_id, *collapsed)
 
-    def _matches_filters(self, texts: list[str]) -> bool:
-        return all(
-            texts[col].strip() in allowed
-            for col, allowed in self._column_filters.items()
-            if col < len(texts)
-        )
+    def _active_filter_names(self) -> list[str]:
+        """Name what the table is filtered by, as the footer lists it."""
+        columns = [col for col in sorted(self._column_filters) if col < self._table.columnCount()]
+        names = [self._table.horizontalHeaderItem(col).text() for col in columns]
+        return ["text", *names] if self._bar.filter_words() else names
 
     def _apply_row_visibility(self) -> None:
-        """Hide the run rows the column filters exclude, and groups left with no match."""
-        for row in range(self._table.rowCount()):
-            self._table.setRowHidden(row, False)
-
-        if not self._column_filters:
-            self.selection_changed.emit()
-            return
-
-        # A matching run keeps its own header and, for a phase, the series header.
-        matching_groups: set[str | None] = set()
-        for row, group_id, texts in self._filterable_rows():
-            matches = self._matches_filters(texts)
-            if row is not None:
-                self._table.setRowHidden(row, not matches)
-            if matches and group_id is not None:
-                parent_id = self._project_model.data_group(group_id).parent_group_id
-                matching_groups |= {group_id, parent_id}
-
+        """Hide the run rows that the filters exclude, and groups left with no match."""
+        names = self._active_filter_names()
+        rows = self._filterable_rows() if names else ()
+        result = filter_rows(rows, self._bar.filter_words(), self._column_filters)
+        self._filter_result = result if names else None
         for row in range(self._table.rowCount()):
             gid = self._group_id_from_key(self._table.item(row, 0).data(self._GROUP_ROLE))
-            if gid is not None:
-                self._table.setRowHidden(row, gid not in matching_groups)
+            unmatched = bool(names) and gid is not None and gid not in result.group_matches
+            self._table.setRowHidden(row, unmatched or row in result.hidden_rows)
 
         if not self._is_row_visible_for_selection(self._selection_anchor_row or -1):
             self._selection_anchor_row = None
-
-        self.selection_changed.emit()
+        self._refresh_group_headers()
+        self._bar.clear_button.setVisible(bool(names))
+        self._footer.show_filters(names, shown=len(result.shown_runs), total=len(result.all_runs))
 
     def _is_left_out(self, key: int | str) -> bool:
         """Whether *key* names a row that a collapsed header leaves out."""
@@ -4773,6 +4769,7 @@ class DataBrowserPanel(QWidget):
         self._display_order.clear()
         self._column_filters.clear()
         self._collapsed_selection.clear()
+        self._bar.clear_text()
         self._extra_columns.clear()
         self._use_temperature_from_log = False
         self._temperature_from_log_overrides.clear()
@@ -4786,6 +4783,7 @@ class DataBrowserPanel(QWidget):
         self._highlighted_runs = set()
         self._refresh_column_headers()
         self._table.setRowCount(0)
+        self._apply_row_visibility()
 
     def add_combined_dataset(
         self,
@@ -4969,6 +4967,7 @@ class DataBrowserPanel(QWidget):
         # every row).
         legacy_comment_col = 4
 
+        self._bar.clear_text()
         self._column_filters = {}
         for col_str, values in state.get("filters", {}).items():
             col = int(col_str)

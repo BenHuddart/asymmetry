@@ -526,6 +526,8 @@ def test_data_browser_remains_in_tab_focus_chain(qapp):
 
     QTest.keyClick(before_btn, Qt.Key.Key_Tab)
     qapp.processEvents()
+    assert qapp.focusWidget() is panel._bar.filter_field
+    QTest.keyClick(panel._bar.filter_field, Qt.Key.Key_Tab)
     assert qapp.focusWidget() is panel._bar.column_button
     QTest.keyClick(panel._bar.column_button, Qt.Key.Key_Tab)
     qapp.processEvents()

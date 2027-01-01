@@ -245,11 +245,40 @@ Click any column header to sort by that field:
 
 The sorting is robust and works correctly even after filtering.
 
-**Excel-style column filtering**
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. _data-browser-filters:
+
+Filtering
+~~~~~~~~~
+
+Type in the **Filter by run or title** field above the table to find runs. A run
+is shown if its number and title together contain every word you type, in any
+order and in upper or lower case. The table follows when you pause or press
+Return.
+
+To filter by the values of a column, right-click its header; see
+:ref:`data-browser-column-filters`. A run must pass the text filter and every
+column filter to be shown.
+
+While any filter is active:
+
+* The line below the table says so, for example "Showing 3 of 14 runs, filtered
+  by text, T (K)", and **Clear** appears beside the field. **Clear** removes the
+  text filter and every column filter.
+* A group stays in the browser while any of its runs matches, collapsed or not.
+  Its header counts the matches beside its size, such as "3 of 12 runs".
+* Groups keep all their runs, and **Fit this group…** still fits the whole group.
+  Selected runs that are hidden stay selected, but actions on the selection leave
+  them out.
+
+Column filters are saved with the project. The text filter is not.
+
+.. _data-browser-column-filters:
+
+Column filters
+~~~~~~~~~~~~~~
 
 .. image:: /_generated/screenshots/data_browser_filter.png
-   :alt: Data browser populated with an EuO scan plus the T(K) column filter dialog
+   :alt: Data browser showing three of six runs of an EuO scan, with Clear above the table, beside the T(K) column filter dialog
    :width: 100%
 
 *Right-click filter dialog applied to the T(K) column of the EuO ZF*
@@ -268,9 +297,9 @@ Features:
 
 * Multiple columns can be filtered simultaneously
 * Filters persist while you work with other data
-* A collapsed group stays in the browser while any of its runs matches, and the
-  dialog lists the values of its runs too
-* Clear filters by right-clicking and selecting all values again
+* The dialog lists the values of the runs in collapsed groups too
+* Remove one filter with **Clear Filter** in its dialog, or every filter with
+  **Clear** above the table
 * Works seamlessly with sorting
 
 Multi-selection
@@ -2019,7 +2048,7 @@ Tips and tricks
 ---------------
 
 * Double-click column borders to auto-resize
-* Use "All" filter with partial text to find specific runs
+* Type part of a run number or title above the Data Browser table to find runs
 * Co-add replicate measurements to pool counts and improve statistics
 * Check the unbunched Fourier spectrum before increasing **Bunch**: bunching
   lowers the Nyquist frequency and can attenuate or alias fast precession
