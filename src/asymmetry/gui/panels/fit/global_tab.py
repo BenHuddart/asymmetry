@@ -1480,6 +1480,7 @@ class GlobalFitTab(FitTabBase):
         else:
             tag = self._open_series_status or "Draft"
         self._series_group.set_title_suffix(html.escape(tag))
+        self._footer.set_setup_status("Edited" if tag.startswith("Edited") else "", tag)
         recorded = self._open_series_id is not None
         self._rename_series_btn.setEnabled(recorded)
         self._delete_series_btn.setEnabled(recorded)

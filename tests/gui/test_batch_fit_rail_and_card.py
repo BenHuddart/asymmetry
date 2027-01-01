@@ -348,7 +348,7 @@ def test_the_grouped_run_row_wraps_instead_of_widening_the_dock(qapp, settings) 
         tab.resize(char_width(_DOCK_CHARS), 1200)
         tab.show()
         qapp.processEvents()
-        run_row = tab._outcome_chip.parentWidget()
+        run_row = tab._fit_btn.parentWidget()
         floor_before = run_row.minimumSizeHint().width()
 
         tab._render_fit_summary(

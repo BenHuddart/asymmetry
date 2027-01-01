@@ -2117,12 +2117,12 @@ class FitTabBase(QWidget):
         self._footer = FitPageFooter(
             self._run_controls, buttons, verdict=verdict, card=self._results_card
         )
-        self._footer.card_status.clicked.connect(self._scroll_to_results)
+        self._footer.results_requested.connect(self._scroll_to_results)
         self._page.pin(self._footer)
 
     def lead_page_with(self, widget: QWidget) -> None:
         """Move *widget* to the top of this page's scrolling content."""
-        self._page.content.insertWidget(0, widget)
+        self._page.lead_with(widget)
 
     def _scroll_to_results(self) -> None:
         self._page.scroll.ensureWidgetVisible(self._results_card)
@@ -2337,11 +2337,7 @@ class FitTabBase(QWidget):
     def _toggle_fit_stop_buttons(self, busy: bool) -> None:
         """Swap the Fit button for the Stop button (and back), busy-prefix only.
 
-        This is the byte-identical prefix shared by both tabs' busy toggles
-        (``SingleFitTab._set_fit_busy`` / ``GlobalFitTab._set_series_busy``).
-        Each subclass calls this first, then appends its own divergent tail
-        (single re-derives the Fit-button enabled state from its dataset/blocked
-        gate; global hides the seeding signpost and re-runs ``_update_mode_ui``).
+        Each tab calls this first, then re-derives its own enabled states.
         """
         self._stop_btn.setVisible(busy)
         self._stop_btn.setEnabled(busy)

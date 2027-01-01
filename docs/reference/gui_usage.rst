@@ -1287,6 +1287,11 @@ verdict on the last one. When the Results card reports something other than that
 verdict, such as **Error**, **Stale** or **Preview**, the footer shows the same
 tag: hover over it for the reason, or click it to scroll to the card.
 
+If you change the setup after a fit, **Edited** takes the verdict's place until
+you refit or undo the change. **Historical** does so when the run's data no
+longer match the saved fit, for example after changing **Bunch**. Clicking either
+opens what the verdict would have opened, or scrolls to the card.
+
 The project window opens with its fitting controls and registered user
 functions ready. Specialised solvers load when an analysis first needs them.
 

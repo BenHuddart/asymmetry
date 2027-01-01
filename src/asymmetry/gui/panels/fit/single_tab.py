@@ -423,6 +423,10 @@ class SingleFitTab(FitTabBase):
         hint = self._next_fit_hint(open_entry)
         self._saved_fit_hint.setText(hint)
         self._saved_fit_hint.setVisible(bool(hint))
+        moved_on = bool(hint) and not self._records_new_fit
+        edited = moved_on and self._form_identity() != open_entry.identity
+        status = "Edited" if edited else "Historical"
+        self._footer.set_setup_status(status if moved_on else "", hint)
         self._new_fit_btn.setEnabled(open_entry is not None and not self._records_new_fit)
         self._rename_fit_btn.setEnabled(open_entry is not None)
         self._delete_fit_btn.setEnabled(open_entry is not None)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
 from asymmetry.gui.widgets.action_footer import ActionFooter
@@ -37,6 +38,19 @@ class InspectorPage:
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
         self._layout.addWidget(self.scroll, 1)
+
+    def lead_with(self, widget: QWidget) -> None:
+        """Move *widget* from wherever it is to the top of the scrolling content."""
+        self.content.insertWidget(0, widget)
+        # A reparented widget joins the end of the Tab order. A spin box's line
+        # edit moves with the box, and a combo box's list is a window of its own.
+        previous = self.scroll
+        for control in widget.findChildren(QWidget):
+            takes_tab = control.focusPolicy() & Qt.FocusPolicy.TabFocus
+            own_stop = control.focusProxy() is None and control.window() is widget.window()
+            if takes_tab and own_stop:
+                QWidget.setTabOrder(previous, control)
+                previous = control
 
     def pin(self, footer: ActionFooter) -> None:
         """Put *footer* under the scrolling content, in line with its margins."""

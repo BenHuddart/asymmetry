@@ -605,6 +605,12 @@ class _InspectorStack(CurrentPageSizingMixin, QStackedWidget):
     """
 
 
+class _FitStack(_InspectorStack):
+    """The Fit dock's pages, each of which scrolls above its own footer."""
+
+    caps_height = False
+
+
 #: Minimum dock widths in application-font characters. The inspector floor
 #: accommodates the compact single-fit page.
 _INSPECTOR_DOCK_MIN_CHARS = 34
@@ -1478,7 +1484,7 @@ class MainWindow(QMainWindow):
         # Bespoke ALC-mode build panel, swapped into the Fit dock when ALC mode
         # is on (see _sync_fit_dock_mode).
         self._alc_fit_panel = ALCFitPanel()
-        self._fit_stack = _InspectorStack(self)
+        self._fit_stack = _FitStack(self)
         self._fit_stack.addWidget(self._fit_panel)
         self._fit_stack.addWidget(self._multi_group_fit_window)
         self._fit_stack.addWidget(self._alc_fit_panel)

@@ -82,6 +82,65 @@ def test_the_grouped_target_scrolls_with_the_open_page() -> None:
         window.deleteLater()
 
 
+def test_the_footer_stays_at_the_foot_of_a_dock_that_grows() -> None:
+    window = MainWindow()
+    try:
+        window.show()
+        window._dock_fit.raise_()
+        for name in _PAGES:
+            window.resize(1280, 600)
+            page, _ = _open_page(window, name)
+            QTest.qWait(30)
+            window.resize(1280, 960)
+            QTest.qWait(30)
+            dock = window._dock_fit
+            foot = page.mapTo(dock, page.rect().bottomLeft()).y()
+            assert dock.height() - foot <= 4, name
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_the_grouped_target_survives_a_tab_switch_behind_another_page() -> None:
+    window = MainWindow()
+    try:
+        window.show()
+        window._dock_fit.raise_()
+        grouped = window._multi_group_fit_window
+        window._fit_stack.setCurrentWidget(window._fit_panel)
+        for index in (1, 0):
+            grouped._tabs.setCurrentIndex(index)
+            window._fit_stack.setCurrentWidget(grouped)
+            QTest.qWait(30)
+            assert grouped._target_combo.isVisible(), index
+            window._fit_stack.setCurrentWidget(window._fit_panel)
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+@pytest.mark.parametrize("name", _PAGES[:4])
+def test_tab_reaches_the_target_then_the_page_then_the_footer(name) -> None:
+    window = MainWindow()
+    try:
+        # A round trip moves the grouped target away and back.
+        for visited in ("grouped batch", "grouped single", name):
+            page, run_button = _open_page(window, visited)
+        chain, widget = [], page.nextInFocusChain()
+        while widget is not page:
+            chain.append(widget)
+            widget = widget.nextInFocusChain()
+        stops = [page._edit_model_btn, page._minos_checkbox, run_button]
+        if "grouped" in name:
+            grouped = window._multi_group_fit_window
+            stops = [grouped._target_combo, grouped._promote_bg_btn, *stops]
+        positions = [chain.index(stop) for stop in stops]
+        assert positions == sorted(positions)
+    finally:
+        window.close()
+        window.deleteLater()
+
+
 def test_the_scan_page_sums_up_the_active_scan_under_its_buttons() -> None:
     window = MainWindow()
     try:
@@ -155,6 +214,39 @@ def _result(reduced: float, *, success: bool = True) -> FitResult:
         reduced_chi_squared=reduced,
         parameters=ParameterSet([Parameter("A_1", value=0.2)]),
     )
+
+
+def test_another_fits_statistic_does_not_hide_a_warning(settings) -> None:
+    """A fit that ends after a run switch warns beside the new run's own chip."""
+    tab = SingleFitTab(settings=settings)
+    try:
+        tab._footer.set_verdict_visible(True)
+        tab._results_card.set_message("Not applied", tag="Fit ⚠", tone="warn")
+        assert not tab._footer.card_status.isHidden()
+    finally:
+        tab.close()
+        tab.deleteLater()
+
+
+def test_an_edited_setup_replaces_the_statistic_and_still_opens_its_results(settings) -> None:
+    tab = SingleFitTab(settings=settings)
+    try:
+        opened = []
+        tab._chi2_chip.clicked.connect(lambda: opened.append(True))
+        tab._results_card.set_message("converged", tag="Fit ✓", tone="ok")
+        tab._footer.set_verdict_visible(True)
+        tab._footer.set_setup_status("Edited", "The form has changed")
+        assert tab._chi2_chip.isHidden() and tab._footer.card_status.isHidden()
+        assert not tab._footer.setup_status.isHidden()
+
+        tab._footer.setup_status.click()
+        assert opened
+
+        tab._footer.set_setup_status("", "")
+        assert not tab._chi2_chip.isHidden() and tab._footer.setup_status.isHidden()
+    finally:
+        tab.close()
+        tab.deleteLater()
 
 
 def test_a_batch_verdict_goes_when_the_card_shows_something_else(settings) -> None:

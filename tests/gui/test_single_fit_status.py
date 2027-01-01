@@ -89,10 +89,15 @@ def test_single_fit_status_tracks_bunch_rebind_and_project_reset(unprofiled_run,
     bunch.setValue(4)
     assert _hint(window).startswith("Historical fit:")
     assert _tab(window)._chi2_chip.isHidden()
+    assert _tab(window)._footer.card_status.isHidden()
+    status = _tab(window)._footer.setup_status
+    assert (status.text(), status.toolTip()) == ("Historical", _hint(window))
+    assert not status.isHidden()
     assert not window._status_chi2_label.text()
 
     bunch.setValue(1)
     assert not _hint(window)
+    assert status.isHidden()
     assert not _tab(window)._chi2_chip.isHidden()
     assert window._status_chi2_label.text() == "χ²/ν = 1.20"
 

@@ -290,9 +290,13 @@ def test_the_edited_tag_flips_on_a_row_edit_and_clears_on_reopen(mw):
 
     _tab(mw)._param_table.item(0, 1).setText("0.123")
     assert _status_tag(mw) == "Edited · results show last run"
+    edited = _tab(mw)._footer.setup_status
+    _tab(mw)._results_card.set_message("4 of 4 converged", tag="Batch ✓", tone="ok")
+    assert edited.text() == "Edited" and not edited.isHidden()
 
     mw._open_series_in_batch_tab(batch_id)
     assert _status_tag(mw).startswith("Fitted ")
+    assert edited.isHidden()
 
 
 # ── D3: a run either replaces the open series or moves the tab onto a new one ─

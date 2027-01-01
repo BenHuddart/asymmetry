@@ -88,12 +88,11 @@ def _parse_bounds_text(bounds_text: object) -> tuple[str, str]:
 class _CurrentPageTabWidget(CurrentPageSizingMixin, QTabWidget):
     """A QTabWidget sized by its *current* tab, not the maximum over all tabs.
 
-    A plain QTabWidget reports the largest size hint across every page, so the
-    wide Batch tab would impose its width on the dock even while the compact
-    Single tab is showing — forcing the inspector scroll area to scroll
-    horizontally (a second scrollbar on top of the parameter table's own).
-    Sizing to the visible tab (plus the tab bar) lets the dock follow it.
+    Otherwise the wide Batch tab would set the dock's width while the compact
+    Single tab is showing. Each tab scrolls its own page.
     """
+
+    caps_height = False
 
     def _page_extra(self) -> QSize:
         return self.tabBar().sizeHint()
