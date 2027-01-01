@@ -188,7 +188,7 @@ def test_dual_axis_stacks_keep_units_and_fill_geometry_independent(trend, tmp_pa
     assert secondary_fills
     all_bounds = []
     for path in secondary_fills:
-        table = np.loadtxt(path, skiprows=1)
+        table = np.loadtxt(path, skiprows=2)
         all_bounds.append(lo2 + (table[:, 1:] - lo) * (hi2 - lo2) / (hi - lo))
     assert min(arr.min() for arr in all_bounds) == pytest.approx(0, abs=5e-4)
     assert max(arr.max() for arr in all_bounds) == pytest.approx(300, abs=5e-4)
@@ -369,7 +369,7 @@ def test_secondary_components_render_when_primary_transform_has_no_valid_values(
     assert np.isfinite([lo, hi, lo2, hi2]).all()
     fills = list(tmp_path.glob("*component_lambda*fill*.dat"))
     assert fills
-    mapped = [np.loadtxt(path, skiprows=1)[:, 1:] for path in fills]
+    mapped = [np.loadtxt(path, skiprows=2)[:, 1:] for path in fills]
     fractions = [(arr - lo) / (hi - lo) for arr in mapped]
     # GLE's render sidecars round coordinates; compare physical axis positions
     # to 0.005% of the range independently of either axis's units or offset.

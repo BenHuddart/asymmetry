@@ -22,6 +22,7 @@ import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core import computation
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting import CompositeModel
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.fitting.engine import FitResult
 from asymmetry.core.fitting.likelihood import Objective
 from asymmetry.core.fitting.parameter_models import (
@@ -2954,8 +2955,11 @@ class TestMainWindowBasic:
             1: (np.array([0.0, 1.0]), np.array([10.0, 11.0])),
             2: (np.array([0.0, 1.0]), np.array([20.0, 21.0])),
         }
+        records = dict.fromkeys(overlays, CurveRecord())
         mainwindow._current_dataset = source = make_dataset(4301, with_grouping=True)
-        mainwindow._on_count_fit_completed(source, {"result": None, "overlays": overlays})
+        mainwindow._on_count_fit_completed(
+            source, {"result": None, "overlays": overlays, "records": records}
+        )
 
         (payload,) = overlays_written
         # Each group's overlay lands on that group's synthetic run-number key.
@@ -2984,21 +2988,15 @@ class TestMainWindowBasic:
             "_grouped_time_domain_display_datasets",
             lambda dataset=None, **_kwargs: grouped_datasets,
         )
-        captured: dict[str, object] = {}
-        mainwindow._plot_panel.set_global_fits = lambda payload: captured.update(
-            {"payload": payload}
-        )
-        mainwindow._plot_panel.plot_grouped_time_domain_subplots = lambda datasets: captured.update(
-            {"datasets": list(datasets)}
-        )
+        mainwindow._plot_panel.set_global_fits = pytest.fail
+        mainwindow._plot_panel.plot_grouped_time_domain_subplots = pytest.fail
 
         # Group 7 is not among the displayed groups → no payload, no redraw.
         mainwindow._current_dataset = source = make_dataset(4302, with_grouping=True)
+        overlays = {7: (np.array([0.0]), np.array([1.0]))}
         mainwindow._on_count_fit_completed(
-            source, {"result": None, "overlays": {7: (np.array([0.0]), np.array([1.0]))}}
+            source, {"result": None, "overlays": overlays, "records": {7: CurveRecord()}}
         )
-        assert "payload" not in captured
-        assert "datasets" not in captured
 
     def test_time_view_switch_replaces_visible_fit_dock_with_grouped_panel(
         self,

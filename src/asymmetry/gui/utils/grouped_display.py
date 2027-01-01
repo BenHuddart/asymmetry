@@ -12,6 +12,7 @@ import numpy as np
 
 from asymmetry.core.data.dataset import MuonDataset, Run
 from asymmetry.core.fitting import build_grouped_time_domain_datasets
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.io import reference_file_identity
 from asymmetry.core.transform.constituent_counts import acquisition_grid, held_period_grids
 from asymmetry.core.transform.preparation import observation_histograms
@@ -321,7 +322,34 @@ class GroupedDisplay:
             self._overlay.hide()
 
 
-def grouped_count_overlay_curves(overlays: dict, groups: list[MuonDataset]) -> dict:
+def grouped_bunch_factors(members: list[MuonDataset]) -> dict[int, int]:
+    """The bin factor each fitted detector group was reduced with, by its run key."""
+    return {
+        member.run_number: member.metadata["grouped_time_domain_bunch_factor"]
+        for member in members
+        if member.metadata.get("grouped_time_domain")
+    }
+
+
+def grouped_overlay_curves(payloads: dict, label: str, formula: str | None) -> dict:
+    """Plot payloads for ``{group run: (fit result, curve, components)}``."""
+    return {
+        int(run_number): (
+            *payload[1],
+            label,
+            payload[2] if len(payload) >= 3 else [],
+            payload[0],
+            formula,
+            None,
+        )
+        for run_number, payload in payloads.items()
+        if isinstance(payload, tuple) and len(payload) >= 2
+    }
+
+
+def grouped_count_overlay_curves(
+    overlays: dict, groups: list[MuonDataset], records: dict[int, CurveRecord]
+) -> dict:
     """Map a fitted detector group to its synthetic plot run number."""
     run_by_group: dict[int, int] = {}
     for group in groups:
@@ -338,7 +366,7 @@ def grouped_count_overlay_curves(overlays: dict, groups: list[MuonDataset]) -> d
         except (KeyError, TypeError, ValueError):
             continue
         t_fit, y_fit = curve
-        curves[run_number] = (t_fit, y_fit, "Count Fit", [], None, None, None)
+        curves[run_number] = (t_fit, y_fit, "Count Fit", [], records[int(group_id)], None, None)
     return curves
 
 

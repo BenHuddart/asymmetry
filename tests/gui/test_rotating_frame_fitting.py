@@ -26,8 +26,9 @@ from asymmetry.core.transform.preparation import histogram_observation
 from asymmetry.core.transform.projections import reduction_identity
 from asymmetry.core.transform.rotating_frame import FrameSnapshot, rotate_transverse
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID, PlotPanel
+from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.utils import vector_projections
+from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID
 from tests.gui.test_rotating_frame_projection import (
     PHI,
     W1,

@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from asymmetry.core.representation.group import DataGroup
 
 #: Axis unit rendered in a default label, per representation domain.
-_DOMAIN_UNITS = {"time": "µs", "frequency": "MHz"}
+DOMAIN_UNITS = {"time": "µs", "frequency": "MHz"}
 _ORDINAL_SUFFIX = re.compile(r" \(\d+\)$")
 
 
@@ -425,7 +425,7 @@ def fit_window_label(fit_range: Mapping[str, float | None], domain: str) -> str:
     low, high = fit_range["min"], fit_range["max"]
     if low is None and high is None:
         return ""
-    return f"{_format_bound(low)}–{_format_bound(high)} {_DOMAIN_UNITS[domain]}"
+    return f"{_format_bound(low)}–{_format_bound(high)} {DOMAIN_UNITS[domain]}"
 
 
 def default_single_fit_label(slot: FitSlot, domain: str) -> str:

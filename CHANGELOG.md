@@ -89,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correct GLE exports of a single projection and of the rotating frame. They were labelled `Asymmetry (%)`, and a
   single projection could be drawn with the wrong y limits.
 - Stop a line break in a run title, comment or label from adding false data rows to exported tables.
+- State the model, parameter values, errors and roles, fitted range, statistic and Asymmetry versions in every exported
+  curve file. Fits reopened from a project and count fits exported without them.
 
 ## [0.30.0] - 2026-12-07
 

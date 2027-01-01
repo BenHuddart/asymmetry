@@ -1061,12 +1061,34 @@ The ``! effective_recipe:`` JSON also records the export range and any baked
 offset. Rotating-frame parameters appear in ``! display_transform:`` when recorded.
 ``Captured result settings: unknown`` identifies results with no captured recipe.
 
-The ``.fit`` header includes run metadata and fit metadata, including:
+.. _export-fit-provenance:
 
-* fit function description
-* :math:`\chi^2`
-* reduced :math:`\chi^2`
-* fitted parameter values and uncertainties (when available)
+Every ``.dat`` and ``.fit`` file names the Asymmetry version that exported it.
+The ``.fit`` header also describes the saved fit that the curve was drawn from:
+
+.. code-block:: text
+
+   ! Exported by Asymmetry 0.31.0
+   ! Fitted by: Asymmetry 0.30.0 (computation revision 33)
+   ! Model: A_1*exp(-Lambda*t) + A_bg
+   ! Fitted range: 0 to 8 µs
+   ! chi^2 = 508.59847
+   ! chi^2/nu = 1.0662 (nu = 477)
+   ! Parameters:
+   !   A_1    = 24.117238 +/- 0.1963 %       local
+   !   Lambda = 0.38767627 +/- 0.00279 µs⁻¹  global
+   !   A_bg   = 10 %                         fixed
+
+* The statistic carries the name of the quantity that was minimised, such as
+  ``Poisson deviance`` for a fit to counts.
+* The last column gives the role of a parameter in a series or grouped fit:
+  ``global``, ``per set``, ``local`` or ``fixed``. A parameter shared through a
+  joint fit reads ``shared as`` and the shared name. A fixed parameter has no
+  error.
+* The block is the same before a project is saved and after the fit is reopened.
+* ``not recorded`` marks a fact that the fit does not hold, which can happen for
+  fits made by older versions.
+* A curve drawn with **Preview** gives its model and ``Preview: not fitted``.
 
 Compilation behaviour:
 
@@ -1819,7 +1841,12 @@ For local-parameter exports, Asymmetry also writes:
 * A ``*_local_parameters.dat`` table with units and an explicit column map. It
   has one row per group, including groups at the same temperature or field. The
   last column numbers the groups, and the header lists their names.
-* Optional ``*_local_<parameter>.fit`` files for any active local model fit overlays
+* Optional ``*_local_<parameter>.fit`` files for any active local model fit overlays,
+  with the model, range, statistic and coefficients of each fitted range
+
+Each per-group ``.fit`` file lists the global and fixed parameters of the
+cross-group fit and the local parameters of its own group. The statistics apply
+to all groups together. See :ref:`the curve-file header <export-fit-provenance>`.
 
 Axis labels in these files match the window, including a custom group variable.
 Groups with similar names, such as ``A/B`` and ``A B``, get separate files.

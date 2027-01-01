@@ -165,7 +165,6 @@ class GlobalParameterFitWindow(QMainWindow):
         self.resize(1200, 800)
         #: The id of the study currently displayed (== batch id), for the Refit
         #: signal. ``None`` until :meth:`set_study`/:meth:`set_results` runs.
-        self._study_id: str | None = None
 
         self._result: CrossGroupFitResult | None = None
         self._groups: list[ParameterGroupData] = []
@@ -1101,7 +1100,6 @@ class GlobalParameterFitWindow(QMainWindow):
             self._local_plot_annotations = []
             self._suppressed_group_label_tags = set()
         self._batch_id = batch_id
-        self._study_id = batch_id
         self._parameter_name = parameter_name
         self._x_key = x_key
         self._groups = groups
@@ -1152,8 +1150,8 @@ class GlobalParameterFitWindow(QMainWindow):
         self._stale_banner.setVisible(bool(stale))
 
     def _on_refit_clicked(self) -> None:
-        if self._study_id:
-            self.refit_requested.emit(self._study_id)
+        if self._batch_id:
+            self.refit_requested.emit(self._batch_id)
 
     # ── Studies sidebar ─────────────────────────────────────────────────────
 
@@ -1271,7 +1269,6 @@ class GlobalParameterFitWindow(QMainWindow):
     def clear_display(self) -> None:
         """Empty the window (plots, tables, banner, title) — no study shown."""
         self._batch_id = None
-        self._study_id = None
         self._result = None
         self._model = None
         self._groups = []
@@ -1293,8 +1290,8 @@ class GlobalParameterFitWindow(QMainWindow):
     # ── Edit fit ────────────────────────────────────────────────────────────
 
     def _on_edit_fit_clicked(self) -> None:
-        if self._study_id:
-            self.edit_requested.emit(self._study_id)
+        if self._batch_id:
+            self.edit_requested.emit(self._batch_id)
 
     def _start_fit_curve_compute(self) -> None:
         """Compute the current-flag cross-group fit curves off-thread, into the cache.
@@ -2390,6 +2387,7 @@ class GlobalParameterFitWindow(QMainWindow):
             _local_model_fits=deepcopy(self._local_model_fits),
             _fit_x_min=self._fit_x_min,
             _fit_x_max=self._fit_x_max,
+            _fit_windows=self._fit_windows,
             share_x=self._fit_share_x_check.isChecked(),
             aspect=self._fit_subplot_aspect_spin.value(),
             show_components=self._show_components_check.isChecked(),

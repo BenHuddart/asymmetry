@@ -909,6 +909,7 @@ class FitParametersPanel(QWidget):
             is_acquisition=bool(entry.get("is_acquisition", True)),
             recorded_run=entry.get("recorded_run"),
             computation_revision=entry.get("computation_revision"),
+            producing_version=entry.get("producing_version"),
             parameter_sources=dict(entry.get("parameter_sources", {})),
             fixed_parameters=frozenset(entry.get("fixed_parameters") or ()),
             warnings=list(entry.get("warnings", [])),
@@ -939,6 +940,7 @@ class FitParametersPanel(QWidget):
             **({"is_acquisition": False} if not row.is_acquisition else {}),
             **recorded,
             "computation_revision": row.computation_revision,
+            "producing_version": row.producing_version,
             "parameter_sources": dict(row.parameter_sources),
             "warnings": list(row.warnings),
             "run_label": str(row.run_label),
@@ -1317,6 +1319,7 @@ class FitParametersPanel(QWidget):
                     run_number=run_number,
                     recorded_run=recorded_run_number(dataset.run),
                     computation_revision=fit_result.computation_revision,
+                    producing_version=fit_result.producing_version,
                     warnings=list(fit_result.warnings),
                     run_label=str(dataset.metadata.get("run_label") or run_number),
                     field=float(meta.get("field", 0.0)),
@@ -1490,27 +1493,8 @@ class FitParametersPanel(QWidget):
             for rd in row_dicts:
                 try:
                     rows.append(
-                        _FitRow(
-                            run_number=int(rd["run_number"]),
-                            is_acquisition=bool(rd.get("is_acquisition", True)),
-                            recorded_run=rd.get("recorded_run"),
-                            run_set=rd.get("run_set"),
-                            set_parameters=frozenset(rd.get("set_parameters") or ()),
-                            computation_revision=rd.get("computation_revision"),
-                            parameter_sources=dict(rd.get("parameter_sources", {})),
-                            fixed_parameters=frozenset(rd.get("fixed_parameters") or ()),
-                            warnings=list(rd.get("warnings", [])),
-                            run_label=str(rd.get("run_label") or rd["run_number"]),
-                            field=float(rd.get("field", 0.0)),
-                            temperature=float(rd.get("temperature", 0.0)),
-                            values=dict(rd.get("values") or {}),
-                            errors=dict(rd.get("errors") or {}),
-                            covariance=self._deserialize_row_covariance(rd.get("covariance")),
-                            combined_from=rd.get("combined_from"),
-                            custom_values=_custom_values_from_row_dict(rd),
-                            model_name=str(rd.get("model_name") or ""),
-                            chi_squared=optional_float(rd.get("chi_squared")),
-                            reduced_chi_squared=optional_float(rd.get("reduced_chi_squared")),
+                        replace(
+                            self._restored_row(rd),
                             batch_id=(str(rd["batch_id"]) if rd.get("batch_id") else batch_id),
                             trend_member_key=(
                                 int(rd["trend_member_key"])
@@ -6372,6 +6356,8 @@ class FitParametersPanel(QWidget):
             _angle_x_field=self._angle_x_field,
             _angle_wrap_period=self._angle_wrap_period,
             display_params=tuple(display),
+            derived_params={p.name for p in self._composite_parameters}
+            | set(self._knight_shift_names),
             selected_params=tuple(self._selected_y_parameters()),
             x_key=x_key,
             abscissa=self._export_abscissa_column(),

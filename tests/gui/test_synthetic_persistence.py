@@ -18,7 +18,7 @@ from asymmetry.core.project import save_project
 from asymmetry.core.representation import RepresentationType
 from asymmetry.core.simulate import reduce_run_to_dataset
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID
+from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID
 from asymmetry.gui.utils.scientific_input import ScientificInputDialog
 from asymmetry.gui.windows.simulate_dialog import SimulateDialog
 from tests._qt_helpers import wait_for

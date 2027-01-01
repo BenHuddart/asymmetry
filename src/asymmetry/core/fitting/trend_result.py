@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -418,6 +418,36 @@ def trend_weighting_reason(
     if error_mode == ErrorMode.SCATTER:
         return "No χ² quality verdict is available for scatter-estimated errors."
     return None
+
+
+def joint_effective_error_mode(
+    error_mode: str, sources: Collection[ColumnErrorSource], uses_effective_variance: bool
+) -> str | None:
+    """Effective y weighting of a joint fit; None if unknown or different between groups."""
+    if not ErrorMode(error_mode).uses_column:
+        return error_mode
+    if set(sources) == {ColumnErrorSource.ASSUMED_UNIT}:
+        return ErrorMode.NONE.value
+    mixed = ColumnErrorSource.ASSUMED_UNIT in sources and not uses_effective_variance
+    return None if not sources or mixed else error_mode
+
+
+def trend_statistic_labels(
+    effective_mode: str | None,
+    source: ColumnErrorSource | None,
+    uses_effective_variance: bool | None,
+) -> tuple[str, str]:
+    """Name a derived-series objective and its reduced form from the recorded weighting."""
+    mode = ErrorMode(effective_mode) if effective_mode is not None else None
+    if mode is None or (
+        source is ColumnErrorSource.ASSUMED_UNIT and uses_effective_variance is None
+    ):
+        return "Fit objective", "Reduced fit objective"
+    if uses_effective_variance:
+        return "Effective-variance objective", "Reduced effective-variance objective"
+    if mode in (ErrorMode.NONE, ErrorMode.SCATTER):
+        return "Residual sum of squares", "Residual mean square"
+    return "Chi-squared", "Reduced chi-squared"
 
 
 def trend_fit_statistics(result: ParameterModelFitResult | CrossGroupFitResult) -> dict:

@@ -435,7 +435,7 @@ def test_rename_duplicate_delete_edit_signals_fire(qapp: QApplication) -> None:
     window.study_rename_requested.emit("id-a", "New Name")
     window.study_duplicate_requested.emit("id-a")
     window.study_delete_requested.emit("id-a")
-    window._study_id = "id-a"
+    window._batch_id = "id-a"
     window._on_edit_fit_clicked()
 
     assert renamed == [("id-a", "New Name")]

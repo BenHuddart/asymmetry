@@ -172,7 +172,7 @@ class _StubFitPanel(QWidget):
 
 
 class _StubPlotPanel(QWidget):
-    def __init__(self):
+    def __init__(self, domain="time"):
         super().__init__()
         self.connect_points_changed = _DummySignal()
         self._connect_points = False
@@ -259,7 +259,7 @@ class _StubPlotPanel(QWidget):
     def plot_fit(self, *_args, **_kwargs):
         return
 
-    def set_global_fits(self, _curves, *, fit_id="single"):
+    def set_global_fits(self, _curves, *, fit_id="single", saved_in=None):
         return
 
     def set_shown_fits(self, _run_number, _fit_ids):

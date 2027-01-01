@@ -695,7 +695,7 @@ def test_frequency_waterfall_gle_offsets_only_in_script(frequency_waterfall, tmp
     for ds in datasets:
         rows = np.loadtxt(tmp_path / f"run_{ds.run_label}_main.dat", comments="!")
         np.testing.assert_allclose(rows, np.column_stack((ds.time, ds.asymmetry, ds.error)))
-    for path, skiprows, tolerance in (("run_2_main.fit", 0, 0), ("run_2_main_fit.dat", 1, 1e-5)):
+    for path, skiprows, tolerance in (("run_2_main.fit", 0, 0), ("run_2_main_fit.dat", 2, 1e-5)):
         fitted = datasets[1]
         rows = np.loadtxt(tmp_path / path, comments="!", skiprows=skiprows)
         np.testing.assert_allclose(

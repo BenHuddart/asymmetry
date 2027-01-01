@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from asymmetry.core.fitting.composite import CompositeModel  # noqa: E402
 from asymmetry.core.project import save_project  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
-from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID  # noqa: E402
+from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID  # noqa: E402
 from tests.io.test_nexus_grouping_declarations import grouping_file  # noqa: E402
 
 _RUN = 42

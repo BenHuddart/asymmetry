@@ -15,8 +15,13 @@ from asymmetry.core.transform.grouping import (
 from asymmetry.core.transform.rebin import binning_spec
 from asymmetry.core.transform.rotating_frame import ROTATED_LABELS, ROTATED_PROJECTIONS
 from asymmetry.gui.tasks import TaskCancelledError
+from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.gle_export import dedup_export_token, safe_file_token
-from asymmetry.gui.utils.recipe_export import write_comment, write_recipe_header
+from asymmetry.gui.utils.recipe_export import (
+    write_comment,
+    write_export_version,
+    write_recipe_header,
+)
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY, rotated_ylabel
 
 _DENSITY_COLUMN_NAME = {
@@ -217,6 +222,7 @@ class PlotExportData:
 
         with open(dat_path, "w", encoding="utf-8") as f:
             write_comment(f, " START OF RUN INFORMATION")
+            write_export_version(f)
             write_recipe_header(
                 f, payload, x_range=x_range, bake_waterfall_offset=bake_waterfall_offset
             )
@@ -423,6 +429,7 @@ class PlotExportData:
         meta = fit["metadata"]
         with open(fit_path, "w", encoding="utf-8") as f:
             write_comment(f, f" Fit curve for {payload.get('label', 'dataset')}")
+            write_export_version(f)
             write_comment(f, f" run_number: {payload.get('run_number', '')}")
             write_comment(f, f" fit_id: {fit['id']}")
             write_comment(f, f" fit_label: {fit['label']}")
@@ -440,24 +447,7 @@ class PlotExportData:
                 )
             if waterfall_offset:
                 write_comment(f, f" waterfall offset: {waterfall_offset:.10g}")
-            fit_function = meta.get("fit_function") or fit.get("label") or "Fit"
-            write_comment(f, f" fit_function: {fit_function}")
-            chi2 = meta.get("chi_squared")
-            red_chi2 = meta.get("reduced_chi_squared")
-            if chi2 is not None:
-                write_comment(f, f" chi_squared: {chi2:.8g}")
-            if red_chi2 is not None:
-                write_comment(f, f" reduced_chi_squared: {red_chi2:.8g}")
-            params = meta.get("parameters")
-            if params:
-                write_comment(f, " fitted_parameters:")
-                for p in params:
-                    self.check_cancelled()
-                    err = p.get("error", float("nan"))
-                    if np.isfinite(err):
-                        write_comment(f, f"   {p['name']} = {p['value']:.8g} +/- {err:.4g}")
-                    else:
-                        write_comment(f, f"   {p['name']} = {p['value']:.8g}")
+            write_curve_record(f, fit["record"])
             write_comment(f)
             if payload.get("domain") == "frequency":
                 x_unit = str(payload.get("x_unit", "frequency_mhz"))

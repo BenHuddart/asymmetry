@@ -248,7 +248,7 @@ def test_tsv_exports_cubic_metadata_and_preserves_observations(steering_export, 
     paths = panel._write_fit_files(tmp_path / "steering.gle", key, ["A0"])
     gle = paths["A0", 0].read_text(encoding="utf-8").splitlines()
     assert "!   c0 = 4.9876543 +/- 0.01235" in gle
-    assert "!   c2 = 1.5" in gle
+    assert "!   c2 = 1.5 +/- not recorded" in gle
 
 
 def test_tsv_compound_model_uses_the_recorded_expression(steering_export):

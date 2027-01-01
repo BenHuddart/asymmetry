@@ -511,10 +511,10 @@ def test_missing_column_errors_show_no_verdict(qapp: QApplication, scale: float,
         assert fit.quality_reason == dialog._fit.ranges[0].result.quality_reason
         written = restored._write_fit_files(tmp_path / "trend.gle", "field", ["Lambda"])
         text = written[("Lambda", 0)].read_text()
-        assert f"! chi_squared: {12 * scale**2:g}" in text
+        assert f"! Residual sum of squares = {12 * scale**2:g}" in text
         assert "! requested_error_mode: column" in text
         assert "! effective_y_error_mode: none" in text
-        assert "! quality_reason: No χ² quality verdict" in text
+        assert "! No χ² quality verdict" in text
     finally:
         panel.close()
         restored.close()

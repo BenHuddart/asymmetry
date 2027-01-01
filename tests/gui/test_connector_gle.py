@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtCore import QSize
 from PySide6.QtPdf import QPdfDocument
 
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.gui.utils.export import compile_gle
 from asymmetry.gui.utils.overlay_styles import TraceStyle
 from asymmetry.gui.utils.plot_gle import PlotGleSnapshot
@@ -29,7 +30,14 @@ def connector_snapshot(*, stacked=False, offset=False):
             "data": {"t": time, "y": values + run, "err": error},
             "connector_low_mask": np.arange(12) < 2,
             "fits": [
-                {"id": "single", "t": time, "y": values + run, "label": "Model", "metadata": {}}
+                {
+                    "id": "single",
+                    "t": time,
+                    "y": values + run,
+                    "label": "Model",
+                    "metadata": {},
+                    "record": CurveRecord(),
+                }
             ],
             "waterfall_offset": float(run * 3) if offset else 0.0,
         }
@@ -61,7 +69,7 @@ def test_connected_export_keeps_gaps_confidence_fit_identity_and_raw_sidecars(tm
     assert len(points) == 4
     assert sum("color GRAY" in line for line in points) == 2
     assert all(" line " not in line for line in points)
-    main = np.genfromtxt(tmp_path / "run_1_main_guide.dat", skip_header=1, missing_values="*")
+    main = np.genfromtxt(tmp_path / "run_1_main_guide.dat", skip_header=2, missing_values="*")
     np.testing.assert_allclose(
         main[np.isfinite(main[:, 0]), 0], [0.2, 0.3, 0.5, 0.6, 0.7, 0.8, 1.3, 1.4, 1.5]
     )

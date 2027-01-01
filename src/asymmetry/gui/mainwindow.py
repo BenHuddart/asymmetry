@@ -303,7 +303,7 @@ from asymmetry.gui.panels.fourier_panel import FourierPanel
 from asymmetry.gui.panels.integral_scan_panel import IntegralScanPanel
 from asymmetry.gui.panels.log_panel import LogPanel
 from asymmetry.gui.panels.maxent_panel import MaxEntPanel
-from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID, PlotPanel
+from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.panels.plot_workspace_panel import PlotWorkspacePanel
 from asymmetry.gui.panels.shared_parameter_trend_dialog import SharedParameterTrendDialog
 from asymmetry.gui.project_file_actions import project_file_actions
@@ -322,13 +322,15 @@ from asymmetry.gui.styles.widgets import (
 )
 from asymmetry.gui.tasks import TaskRunner, TaskWorker, check_task_cancelled
 from asymmetry.gui.ui_manager import UIManager
-from asymmetry.gui.utils import fit_inputs, fit_report
+from asymmetry.gui.utils import curve_records, fit_inputs, fit_report
 from asymmetry.gui.utils.call_soon import call_soon
 from asymmetry.gui.utils.formatting import format_fit_statistic
 from asymmetry.gui.utils.grouped_display import (
     GroupedDisplay,
+    grouped_bunch_factors,
     grouped_count_overlay_curves,
     grouped_display_datasets,
+    grouped_overlay_curves,
 )
 from asymmetry.gui.utils.grouping_hint import resolve_plot_grouping_hint
 from asymmetry.gui.utils.joint_publication import joint_source_publication
@@ -1384,14 +1386,10 @@ class MainWindow(QMainWindow):
         self.setTabPosition(Qt.DockWidgetArea.RightDockWidgetArea, QTabWidget.TabPosition.North)
 
         # Central plot
-        try:
-            self._plot_panel = PlotPanel(domain="time")
-        except TypeError:
-            self._plot_panel = PlotPanel()
-        try:
-            self._frequency_plot_panel = PlotPanel(domain="frequency")
-        except TypeError:
-            self._frequency_plot_panel = PlotPanel()
+        self._plot_panel = PlotPanel(domain="time")
+        self._frequency_plot_panel = PlotPanel(domain="frequency")
+        for panel in (self._plot_panel, self._frequency_plot_panel):
+            panel.saved_fit_record = partial(curve_records.saved_fit_record, self, panel)
         # Covers the frequency plot while a lazy FFT recompute is in flight, so
         # the panel never shows a half-populated spectrum as if it were final.
         self._frequency_overlay = LoadingOverlay(self._frequency_plot_panel)
@@ -8757,6 +8755,7 @@ class MainWindow(QMainWindow):
             fit_result=fit_result,
             fit_function=fit_function,
             run_number=run_number,
+            saved_in=self._active_representation_type(),
         )
         if run_number is not None:
             # A fit the user has just run is what they want to see, even on a
@@ -9083,6 +9082,7 @@ class MainWindow(QMainWindow):
                     "parameter_sources": summary.get("parameter_sources", captured_sources),
                     "warnings": list(summary.get("warnings", [])),
                     "computation_revision": summary.get("computation_revision"),
+                    "producing_version": summary.get("producing_version"),
                     "errors": errors,
                     "covariance": summary.get("covariance"),
                     "fixed_parameters": summary.get("fixed_parameters") or (),
@@ -10279,14 +10279,14 @@ class MainWindow(QMainWindow):
         run_number, representation, projection = bound
         panel = self._plot_panel_for_rep(representation.rep_type)
         wanted = {
-            SAVED_FIT_ID_PREFIX + slot.fit_id: (key, slot)
+            curve_records.SAVED_FIT_ID_PREFIX + slot.fit_id: (key, slot)
             for key, fit_set in representation.single_fits.items()
             for slot in fit_set.fits
             if slot.fit_id != fit_set.open_id
         }
         stored = panel.stored_fit_ids(run_number)
         for fit_id in stored:
-            if fit_id.startswith(SAVED_FIT_ID_PREFIX) and fit_id not in wanted:
+            if fit_id.startswith(curve_records.SAVED_FIT_ID_PREFIX) and fit_id not in wanted:
                 panel.clear_run_fit(run_number, fit_id)
         labels = {
             plot_id: f"Single fit · {representation.fit_name(slot)}"
@@ -10294,7 +10294,9 @@ class MainWindow(QMainWindow):
         }
         open_fit = representation.fit_for(projection)
         if not open_fit.is_empty():
-            labels[SINGLE_FIT_ID] = f"Single fit · {representation.fit_name(open_fit)}"
+            labels[curve_records.SINGLE_FIT_ID] = (
+                f"Single fit · {representation.fit_name(open_fit)}"
+            )
         panel.set_fit_labels(labels)
         if wanted:
             record = self._bound_record()
@@ -10349,11 +10351,12 @@ class MainWindow(QMainWindow):
             projection,
             slot,
             "Fit",
-            SINGLE_FIT_ID,
+            curve_records.SINGLE_FIT_ID,
+            saved_in=representation.rep_type,
             restore_window=slot.frame_snapshot is None
             or not self._fitted_in_old_frame(run_number, slot.frame_snapshot),
         )
-        panel.set_shown_fits(run_number, [SINGLE_FIT_ID])
+        panel.set_shown_fits(run_number, [curve_records.SINGLE_FIT_ID])
         self._sync_saved_fit_overlays()
         if None not in window:
             panel.set_fit_range(*window)
@@ -10381,7 +10384,7 @@ class MainWindow(QMainWindow):
         name = representation.fit_name(fit_set.get(fit_id))
         fit_set.delete(fit_id)
         panel = self._plot_panel_for_rep(representation.rep_type)
-        panel.clear_run_fit(run_number, SAVED_FIT_ID_PREFIX + fit_id)
+        panel.clear_run_fit(run_number, curve_records.SAVED_FIT_ID_PREFIX + fit_id)
         self._log_panel.log(f"Deleted saved fit {name}.", tag="fit")
         if not was_open:
             self._fit_panel.refresh_saved_fits()
@@ -10392,7 +10395,7 @@ class MainWindow(QMainWindow):
             return
         # The run's last fit is gone: its curve goes, and the form becomes
         # whatever an unfit run shows (D5's refresh rules).
-        panel.clear_run_fit(run_number, SINGLE_FIT_ID)
+        panel.clear_run_fit(run_number, curve_records.SINGLE_FIT_ID)
         self._fit_panel.set_dataset(
             self._active_frequency_fit_dataset()
             if self._plot_workspace.active_domain() == "frequency"
@@ -10726,7 +10729,8 @@ class MainWindow(QMainWindow):
                     "groups": {
                         str(key): {**results_by_run[key], "provenance": "single"}
                         for key in member_keys
-                    }
+                    },
+                    "param_roles": dict.fromkeys(nuisance_params, "local") | physics_roles,
                 },
                 provenance="single",
                 ui_state=ui_state,
@@ -11411,6 +11415,7 @@ class MainWindow(QMainWindow):
             y_fit,
             label="Preview",
             component_curves=component_curves,
+            saved_in=curve_records.PREVIEW,
             fit_result=None,
             fit_function=fit_function,
             run_number=self._single_fit_run_number(),
@@ -11540,7 +11545,7 @@ class MainWindow(QMainWindow):
         series = self._project_model.batch(new_batch_id) if new_batch_id else None
         if series is None:
             if not is_frequency_fit or same_representation:
-                panel.set_global_fits(fit_curves)
+                panel.set_global_fits(fit_curves, saved_in=curve_records.UNSAVED)
         elif not is_frequency_fit or same_representation:
             name = series.label or self._series_fallback_name(series)
             fit_curves = {
@@ -11651,27 +11656,12 @@ class MainWindow(QMainWindow):
         # single fit.
         self._refresh_trend_panel(select_batch_id=new_batch_id, surface=new_batch_id is not None)
 
-        fit_curves = {}
         if fit_function is None and hasattr(self._fit_panel, "global_fit_formula_string"):
             fit_function = self._fit_panel.global_fit_formula_string()
-        for run_number, payload in results_dict.items():
-            if not isinstance(payload, tuple) or len(payload) < 2:
-                continue
-            fit_result = payload[0]
-            fitted_curve = payload[1]
-            component_curves = payload[2] if len(payload) >= 3 else []
-            t_fit, y_fit = fitted_curve
-            fit_curves[int(run_number)] = (
-                t_fit,
-                y_fit,
-                "Grouped Fit",
-                component_curves,
-                fit_result,
-                fit_function,
-                None,
-            )
-
-        self._set_grouped_fit_overlays(fit_curves, grouped_datasets)
+        fit_curves = grouped_overlay_curves(results_dict, "Grouped Fit", fit_function)
+        self._set_grouped_fit_overlays(
+            fit_curves, grouped_datasets, saved_in=new_batch_id or RepresentationType.TIME_GROUPS
+        )
         completion = self._grouped_fit_completion_summary(grouped_datasets, results_dict)
         self._log_panel.log(f"Grouped time-domain fit completed: {completion}")
         self.statusBar().showMessage(f"Grouped time-domain fit completed: {completion}")
@@ -11686,33 +11676,18 @@ class MainWindow(QMainWindow):
         if not isinstance(grouped_datasets, list) or not isinstance(preview_curves, dict):
             return
 
-        fit_payloads = {}
-        for run_number, payload in preview_curves.items():
-            if not isinstance(payload, tuple) or len(payload) < 2:
-                continue
-            fitted_curve = payload[1]
-            component_curves = payload[2] if len(payload) >= 3 else []
-            t_fit, y_fit = fitted_curve
-            fit_payloads[int(run_number)] = (
-                t_fit,
-                y_fit,
-                "Grouped Preview",
-                component_curves,
-                None,
-                fit_function,
-                None,
-            )
+        fit_payloads = grouped_overlay_curves(preview_curves, "Grouped Preview", fit_function)
+        self._set_grouped_fit_overlays(
+            fit_payloads, grouped_datasets, saved_in=curve_records.PREVIEW
+        )
 
-        self._set_grouped_fit_overlays(fit_payloads, grouped_datasets)
-
-    def _set_grouped_fit_overlays(self, curves: dict, members: list[MuonDataset]) -> None:
+    def _set_grouped_fit_overlays(
+        self, curves: dict, members: list[MuonDataset], *, saved_in: str
+    ) -> None:
         """Store the fit's producing bin factors and redraw the current observations."""
-        factors = {
-            member.run_number: member.metadata["grouped_time_domain_bunch_factor"]
-            for member in members
-            if member.metadata.get("grouped_time_domain")
-        }
-        self._plot_panel.set_global_fits(curves, grouped_bunch_factors=factors)
+        self._plot_panel.set_global_fits(
+            curves, grouped_bunch_factors=grouped_bunch_factors(members), saved_in=saved_in
+        )
 
     def _on_count_fit_completed(self, dataset, payload) -> None:
         """Overlay the lifetime-corrected fit on its matching detector groups."""
@@ -11730,7 +11705,7 @@ class MainWindow(QMainWindow):
         grouped_datasets = self._grouped_time_domain_display_datasets(dataset)
         if not grouped_datasets or self._view_render_context() != context:
             return
-        fit_curves = grouped_count_overlay_curves(overlays, grouped_datasets)
+        fit_curves = grouped_count_overlay_curves(overlays, grouped_datasets, payload["records"])
         if not fit_curves:
             return
 

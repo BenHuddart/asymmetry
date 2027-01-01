@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -10,12 +12,19 @@ import pytest
 from PySide6.QtWidgets import QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
+from asymmetry.core.fitting.axis_transforms import RECIPROCAL, AxisTransform
+from asymmetry.core.fitting.composite_parameters import CompositeParameterDefinition
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
+    ModelFitRange,
     ParameterCompositeModel,
     ParameterGroupData,
+    ParameterModelFit,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.trend_result import ColumnErrorSource, ParameterModelFitResult
+from asymmetry.core.representation.global_fit_study import GlobalFitStudy
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, _FitRow
 from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.utils.gle_export import dedup_export_token
@@ -215,6 +224,7 @@ def test_projection_exports_keep_the_displayed_label_and_limits(
         assert f"!  Ylabel: a_0 {key}(t){relation} (%)\n" in header
         time = np.arange(3.0)
         fit = {"id": "f", "label": "Fit", "t": time, "y": 0 * time, "metadata": {}}
+        fit["record"] = CurveRecord()
         base = tmp_path / "fit_only"
         panel._plot_export_context().write_text_files(
             base, {**payloads[0], "fits": [fit]}, content="fit", x_range=None, axis_key=key
@@ -296,7 +306,7 @@ def test_similar_group_names_keep_their_own_component_curves(qapp, tmp_path) -> 
     tables = list(tmp_path.glob("component_*"))
     # Two groups, two components, a fill and an edge each.
     assert len({path.name.casefold() for path in tables}) == 8
-    edges = [np.loadtxt(path, skiprows=1) for path in tmp_path.glob("component_*edge*")]
+    edges = [np.loadtxt(path, skiprows=2) for path in tmp_path.glob("component_*edge*")]
     assert sorted(edge[0, 0] for edge in edges) == [1.0, 1.0, 2.0, 2.0]
     window.close()
 
@@ -325,3 +335,141 @@ def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> 
     assert messages == ["No groups shown"]
     assert len(builders) == 2
     window.close()
+
+
+def _line_fit(x_key: str) -> ParameterModelFit:
+    model = ParameterCompositeModel(["Linear"])
+    values = ParameterSet([Parameter("m", 0.5), Parameter("b", 2.0, fixed=True)])
+    result = ParameterModelFitResult(success=True, parameters=values, uncertainties={"m": 0.1})
+    return ParameterModelFit(
+        parameter_name="c",
+        x_key=x_key,
+        active=True,
+        ranges=[ModelFitRange(x_min=0.1, x_max=0.5, model=model, parameters=values, result=result)],
+    )
+
+
+def test_a_local_parameter_curve_states_its_model_and_coefficients(qapp, tmp_path) -> None:
+    window = _window([("one", 5.0), ("two", 9.0)], "field")
+    window._local_model_fits["c"] = _line_fit("temperature")
+    snapshot = window._gle_snapshot()
+    text = snapshot._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])["c"].read_text(
+        encoding="utf-8"
+    )
+    assert "! Model: m*x + b\n" in text
+    assert "! Fitted range: 0.1 to 0.5 K\n" in text
+    assert "!   m = 0.5 +/- 0.1" in text
+    assert re.search(r"!   b = 2 +fixed\n", text)
+    window.close()
+
+
+@pytest.mark.parametrize(
+    ("transform", "unit"),
+    [(AxisTransform.identity(), " K"), (AxisTransform(RECIPROCAL), " K⁻¹")],
+)
+def test_a_trend_range_is_stated_in_the_coordinate_it_was_fitted_in(
+    qapp, tmp_path, transform, unit
+) -> None:
+    panel = FitParametersPanel()
+    panel._rows = [_FitRow(n, str(n), 0.0, 10.0 / n, {"c": 1.0}, {"c": 0.1}) for n in (1, 2, 3)]
+    fit = _line_fit("temperature")
+    fit.axis_transforms = (transform, AxisTransform.identity())
+    panel._x_transform = transform
+    panel._model_fits = {"c": fit}
+    snapshot = replace(panel._gle_snapshot(), x_key="temperature")
+    (path,) = snapshot._write_fit_files(tmp_path / "trend.gle", "temperature", ["c"]).values()
+    text = path.read_text(encoding="utf-8")
+    assert f"! Fitted range: 0.1 to 0.5{unit}\n" in text
+    panel.close()
+
+
+@pytest.mark.parametrize(
+    ("x_label", "group_label", "scan_unit", "group_unit"),
+    [("T (K)", "B (G)", " K", " G"), ("Angle (°)", "Pressure (GPa)", "", "")],
+)
+def test_a_displayed_study_states_its_windows_units_and_weighting(
+    qapp, tmp_path, x_label, group_label, scan_unit, group_unit
+) -> None:
+    source = _window([("one", 5.0), ("two", 9.0)], "temperature")
+    source._result.global_parameters = ParameterSet()
+    source._result.column_error_sources = dict.fromkeys(
+        ("g0", "g1"), ColumnErrorSource.ASSUMED_UNIT
+    )
+    source._result.per_group_chi_squared = {"g0": 0.4, "g1": 0.6}
+    study = GlobalFitStudy(
+        study_id="s",
+        name="Study",
+        parameter_name="Lambda",
+        x_key="temperature",
+        x_label=x_label,
+        group_variable_key="field",
+        group_variable_label=group_label,
+        created="",
+        updated="",
+        groups=source._groups,
+        model=ParameterCompositeModel(["Constant"]),
+        config={"windows": [[1.0, 3.0], [5.0, 9.0]]},
+        result=source._result,
+    )
+    window = GlobalParameterFitWindow()
+    window.set_study(study, stale=False)
+    window._local_model_fits["c"] = _line_fit("field")
+    snapshot = window._gle_snapshot()
+    files = snapshot._write_fit_subplot_files(tmp_path / "out.gle")["g0"]
+    curve, data = (files[key].read_text(encoding="utf-8") for key in ("fit_path", "data_path"))
+    assert f"! Fitted range: 1 to 3{scan_unit}, 5 to 9{scan_unit}\n" in curve
+    for text in (curve, data):
+        assert "! Residual sum of squares (all groups) = 1\n" in text
+        assert "chi-squared" not in text.lower() and "chi_squared" not in text
+    local = snapshot._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])["c"]
+    assert f"! Fitted range: 0.1 to 0.5{group_unit}\n" in local.read_text(encoding="utf-8")
+    source.close()
+    window.close()
+
+
+def test_loaded_trend_rows_keep_the_fitting_version_and_derived_roles(qapp, tmp_path) -> None:
+    rows = [
+        {"run_number": n, "values": {"A": n, "B": 1.0}, "errors": {}, "producing_version": "0.30.0"}
+        for n in (1, 2)
+    ]
+    panel = FitParametersPanel()
+    panel.load_representation_series([("s", "S", rows)])
+    panel._composite_parameters = [CompositeParameterDefinition("total", "A + B")]
+    panel._apply_composite_parameters_to_rows(panel._rows, panel._composite_parameters)
+    reopened = FitParametersPanel()
+    reopened.restore_state(panel.get_state())
+    for index, source in enumerate((panel, reopened)):
+        snapshot = replace(source._gle_snapshot(), display_params=("A", "total"))
+        path = tmp_path / f"trend{index}.dat"
+        snapshot._write_gle_data_file(path)
+        text = path.read_text(encoding="utf-8")
+        assert text.count("fitted by Asymmetry 0.30.0") == 2
+        assert "!   A: local\n!   total: derived\n" in text
+        source.close()
+
+
+@pytest.mark.parametrize(
+    ("row", "shared", "role"),
+    [
+        ({}, False, "local"),
+        ({}, True, "global"),
+        ({"set_parameters": frozenset({"c"})}, False, "per set"),
+        ({"fixed_parameters": frozenset({"c"})}, True, "fixed"),
+    ],
+)
+def test_a_trend_table_states_how_each_parameter_was_fitted(
+    qapp, tmp_path, row, shared, role
+) -> None:
+    panel = FitParametersPanel()
+    panel._rows = [
+        _FitRow(n, str(n), 0.0, n, {"c": 1.0}, {"c": 0.1}, producing_version="0.30.0", **row)
+        for n in (1, 2)
+    ]
+    if shared:
+        panel._global_params = ParameterSet([Parameter("c", 1.0)])
+    snapshot = replace(panel._gle_snapshot(), display_params=("c",))
+    snapshot._write_gle_data_file(tmp_path / "trend.dat")
+    text = (tmp_path / "trend.dat").read_text(encoding="utf-8")
+    assert f"!   c: {role}\n" in text
+    assert "fitted by Asymmetry 0.30.0" in text
+    panel.close()

@@ -5,7 +5,8 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from asymmetry.core.data.dataset import MuonDataset
-from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID, PlotPanel
+from asymmetry.gui.panels.plot_panel import PlotPanel
+from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID
 
 pytestmark = pytest.mark.gui
 
@@ -45,7 +46,7 @@ def assert_curves(paths, selections, time):
             line[2:].split(": ", 1) for line in path.read_text().splitlines() if ": " in line
         )
         run = int(header["run_number"])
-        fit_id = by_model.pop((run, header["fit_function"]))
+        fit_id = by_model.pop((run, header["Model"]))
         assert header["fit_id"] == fit_id
         assert header["fit_label"] == "Shared label"
         np.testing.assert_array_equal(
@@ -113,7 +114,7 @@ def test_multi_run_text_and_gle_preserve_fit_identity(fit_plot, tmp_path, monkey
     dependencies = extract_gle_data_dependencies(script)
     assert len(dependencies) == len(set(dependencies)) == 5
     fit_data = [
-        np.loadtxt(gle_folder / name, skiprows=1) for name in dependencies if "_fit" in name
+        np.loadtxt(gle_folder / name, skiprows=2) for name in dependencies if "_fit" in name
     ]
     assert [list(rows[:, 1]) for rows in fit_data] == [[value] * len(_TIME) for value in (2, 1, 4)]
 
@@ -188,7 +189,7 @@ def test_gle_reserves_normalised_fit_names_across_runs(fit_plot, tmp_path):
     assert len(names) == len(set(names)) == 6
     assert fits[2] == "a_main_main_model_fit_2.dat"
     for name, y in zip(fits, (3, 5, 4, 6), strict=True):
-        np.testing.assert_array_equal(np.loadtxt(tmp_path / name, skiprows=1)[:, 1], y)
+        np.testing.assert_array_equal(np.loadtxt(tmp_path / name, skiprows=2)[:, 1], y)
     for name, dataset in zip(data, datasets, strict=True):
         np.testing.assert_allclose(
             np.loadtxt(tmp_path / name, comments="!")[:, 1], dataset.asymmetry
