@@ -435,9 +435,9 @@ grouped context, GC pauses, deferred event-loop turns). Run it on the real
 display (`QT_QPA_PLATFORM` unset) for numbers that include Retina
 rasterisation.
 
-Plot exports go through `start_export` (`utils/plot_export.py`), which owns the
-save dialog, the destination check, the preview window and its worker; the
-exporter supplies how to capture plain data and what to write. File-name helpers
+Exports of a figure as an editable folder go through `start_export`
+(`utils/plot_export.py`), which owns the save dialog, the destination check, the
+preview window and its worker; the exporter supplies how to capture plain data and what to write. File-name helpers
 and the results dialog live there too. `utils/gle_export.py` adds the GLE build
 and compile. `gui.utils.gle_figure` constructs independent gleplot figures
 with copied configurations; workers never use gleplot's current-figure API.

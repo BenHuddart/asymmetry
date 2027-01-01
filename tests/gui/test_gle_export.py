@@ -205,6 +205,7 @@ def test_export_preview_compiles_once(qapp, tmp_path, monkeypatch, device):
     )
     preview = parent.findChild(ExportPreview)
     assert preview is not None
+    assert preview.windowTitle() == "GLE Plot Preview"
     assert _wait(qapp, lambda: not preview.tasks.active_count)
     assert calls == ([("pdf",)] if device == "pdf" else [("eps", "pdf")])
     assert "Preview unavailable" in preview.status.text()
