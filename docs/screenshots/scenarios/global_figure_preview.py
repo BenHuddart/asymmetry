@@ -51,8 +51,10 @@ class GlobalFigurePreviewScenario(Scenario):
         )
         window._show_components_check.setChecked(True)
         window._fit_share_x_check.setChecked(True)
-        _process_events_for(milliseconds=500)
+        while window._fit_curve_compute_active:
+            _process_events_for(milliseconds=50)
         preview = preview_of(window.exports.figure().build_fits, "global_fit_groups")
+        window.close()
         window.deleteLater()
         return preview
 

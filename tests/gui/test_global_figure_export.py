@@ -1,11 +1,12 @@
 """The Global Parameter Fit window's figure folders match its two plots."""
 
 import re
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from matplotlib.colors import to_hex
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
@@ -149,6 +150,71 @@ def test_group_labels_stay_where_they_were_put(qapp, tmp_path):
     assert not figure.axes[2].texts
 
 
+def test_a_label_added_by_the_user_is_exported(qapp, tmp_path, monkeypatch):
+    window = global_window(qapp)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("typed", True))
+    ax = window._left_figure.axes[1]
+    window._set_add_label_mode(True)
+    event = SimpleNamespace(button=1, inaxes=ax, xdata=20.0, ydata=0.7, x=0, y=0, dblclick=False)
+    window._on_canvas_button_press(event)
+    _, _, figure = export(window.exports.figure().build_fits, tmp_path)
+    assert [[text.get_text() for text in ax.texts] for ax in figure.axes] == [[], ["typed"], []]
+
+
+def test_labels_ignore_the_scale_of_residuals(qapp, tmp_path):
+    window = global_window(qapp)
+    window._fit_share_x_check.setChecked(True)
+    window._refresh_plot()
+    window._plot_annotations[0].update(x=30.0, y=0.5, text="base")
+    window._fit_residuals_check.setChecked(True)
+    window._left_figure.axes[0].set(xlim=(0, 50), ylim=(-1, 1))
+    _, _, figure = export(window.exports.figure().build_fits, tmp_path)
+    (label,) = figure.axes[0].texts
+    assert (label.get_text(), label.xy) == ("base", (0.02, 0.95))
+
+
+def test_a_group_without_values_leaves_the_others_complete(qapp, tmp_path):
+    window = global_window(qapp)
+    window._show_components_check.setChecked(True)
+    settle(window, qapp)
+    window._groups[0].y[:] = np.nan
+    _, _, figure = export(window.exports.figure().build_fits, tmp_path)
+    assert [ax.get_title() for ax in figure.axes] == ["5 K", "10 K", "20 K"]
+    assert not figure.axes[0].has_data()
+    assert [ax.get_legend() is not None for ax in figure.axes] == [False, True, False]
+    for ax, group in list(zip(figure.axes, window._groups, strict=True))[1:]:
+        np.testing.assert_allclose(points(ax)[:, 1], group.y)
+
+
+def test_groups_are_named_before_their_curves_are_drawn(qapp, tmp_path):
+    window = global_window(qapp)
+    window._fit_share_x_check.setChecked(True)
+    window._plot_annotations.clear()
+    window._left_figure.clear()
+    window._suppressed_group_label_tags.add("g1")
+    _, _, figure = export(window.exports.figure().build_fits, tmp_path)
+    labels = [[text.get_text() for text in ax.texts] for ax in figure.axes]
+    assert labels == [["5 K"], [], ["20 K"]]
+
+
+@pytest.mark.parametrize("names", [("b",), ("b", "c")])
+@pytest.mark.parametrize("mode", ["Single Axes", "Subplots"])
+def test_local_labels_show_on_the_axes_they_were_put_on(qapp, tmp_path, names, mode):
+    window = global_window(qapp)
+    window._local_plot_mode_combo.setCurrentText(mode)
+    select_local(window, *names)
+    for tag in ("main", "b", "c"):
+        note = {"x": 10.0, "y": 0.2, "text": tag, "axis_tag": tag}
+        window._local_plot_annotations.append(note)
+    window._refresh_local_parameter_plots()
+    _, _, figure = export(window.exports.figure().build_local, tmp_path)
+    shown, drawn = (
+        [[text.get_text() for text in ax.texts] for ax in each.axes]
+        for each in (window._local_figure, figure)
+    )
+    assert drawn == shown
+
+
 def test_components_and_logarithmic_x_redraw_as_shown(qapp, tmp_path):
     window = global_window(qapp)
     window._fit_log_y_check.setChecked(True)
@@ -201,12 +267,11 @@ def add_local_fit(window, name):
 
 
 @pytest.mark.parametrize("x_key", ["field", "temperature"])
-@pytest.mark.parametrize("mode", ["Subplots", "Overlay"])
+@pytest.mark.parametrize("mode", ["Subplots", "Single Axes"])
 def test_local_parameters_are_drawn_with_errors_and_fits(qapp, tmp_path, x_key, mode):
     window = global_window(qapp, x_key=x_key)
     add_local_fit(window, "b")
-    modes = [window._local_plot_mode_combo.itemText(i) for i in range(2)]
-    window._local_plot_mode_combo.setCurrentText(mode if mode in modes else modes[0])
+    window._local_plot_mode_combo.setCurrentText(mode)
     select_local(window, "b", "c")
     window._local_param_log_y["c"] = True
     window._local_plot_annotations.append(
@@ -259,6 +324,33 @@ def test_a_logarithmic_group_axis_leaves_out_zero(qapp, tmp_path):
     _, folder, figure = export(window.exports.figure().build_local, tmp_path)
     np.testing.assert_allclose(points(figure.axes[0])[:, 0], [10, 100])
     assert "\n0 " in next(folder.glob("*.dat")).read_text()  # the table keeps the group
+
+
+def test_a_logarithmic_parameter_leaves_out_negative_values(qapp, tmp_path):
+    window = global_window(qapp)
+    window._result.local_parameters["g1"]["b"].value = -0.2
+    select_local(window, "b")
+    window._on_local_param_log_toggled("b", True)
+    _, folder, figure = export(window.exports.figure().build_local, tmp_path)
+    np.testing.assert_allclose(points(figure.axes[0]), [(5, 0.1), (20, 0.3)])
+    table = next(folder.glob("*.dat")).read_text()
+    assert " -0.2 " in table and re.search(r"! columns: .* group drawn_b\n", table)
+
+
+def test_three_parameters_share_a_linear_axis(qapp, tmp_path):
+    window = global_window(qapp)
+    for index, local in enumerate(window._result.local_parameters.values()):
+        local.add(Parameter("m", value=0.5 - 0.3 * index))
+    window._local_param_log_y["m"] = True
+    window._refresh_local_parameter_plots()
+    select_local(window, "b", "c", "m")
+    _, _, figure = export(window.exports.figure().build_local, tmp_path)
+    (ax,), (screen,) = figure.axes, window._local_figure.axes
+    assert_labels_match([ax], [screen])
+    assert ax.get_yscale() == "linear"
+    drawn = [container[0].get_ydata() for container in ax.containers]
+    np.testing.assert_allclose(drawn, [[0.1, 0.2, 0.3], [0.3, 0.25, 0.2], [0.5, 0.2, -0.1]])
+    assert len(ax.get_legend().get_texts()) == 3
 
 
 def test_unticking_a_logarithmic_scale_also_changes_exports(qapp):

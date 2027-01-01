@@ -83,7 +83,7 @@ def test_global_fit_files_name_the_axis_they_tabulate(
     snapshot = window.exports.gle_snapshot()
     files = snapshot._write_fit_subplot_files(tmp_path / "out.gle")
     assert f"! x-axis: {scan_axis}\n" in files["g0"]["data_path"].read_text(encoding="utf-8")
-    table, _ = snapshot._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
+    table, _, _names = snapshot._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
     assert f"!   c 1 = {group_axis}\n" in table.read_text(encoding="utf-8")
     window.close()
 
@@ -91,7 +91,7 @@ def test_global_fit_files_name_the_axis_they_tabulate(
 def test_a_custom_group_variable_keeps_its_displayed_label(qapp, tmp_path) -> None:
     window = _window([("one", 5.0)], "field")
     window._group_variable_label_override = "Pressure (kbar)"
-    path, _ = window.exports.gle_snapshot()._write_local_parameter_data_file(
+    path, _, _names = window.exports.gle_snapshot()._write_local_parameter_data_file(
         tmp_path / "out.gle", ["c"]
     )
     assert window._local_group_axis_label() == "Pressure (kbar)"
@@ -101,7 +101,7 @@ def test_a_custom_group_variable_keeps_its_displayed_label(qapp, tmp_path) -> No
 
 def test_groups_at_one_temperature_keep_their_own_rows(qapp, tmp_path) -> None:
     window = _window([("late", 20.0), ("first", 5.0), ("second\n9 9 9", 5.0)], "field")
-    path, columns = window.exports.gle_snapshot()._write_local_parameter_data_file(
+    path, columns, _names = window.exports.gle_snapshot()._write_local_parameter_data_file(
         tmp_path / "out.gle", ["c"]
     )
     rows = _numbers(path)
@@ -320,8 +320,8 @@ def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> 
         "asymmetry.gui.exports.global_fit.run_gle_export",
         lambda *args, prepare, **kwargs: builders.append(prepare()),
     )
-    window._export_btn.click()
-    window._export_local_btn.click()
+    window._export_btn.menu().actions()[1].trigger()
+    window._export_local_btn.menu().actions()[1].trigger()
     for build in builders:
         build(glp, tmp_path / "out.gle", tmp_path)
     assert not (tmp_path / "out_one_data.dat").exists()
@@ -331,7 +331,7 @@ def test_fit_export_holds_only_the_shown_groups(qapp, tmp_path, monkeypatch) -> 
     window._group_visibility = {"g0": False, "g1": False}
     messages = []
     monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[1]))
-    window._export_btn.click()
+    window._export_btn.menu().actions()[1].trigger()
     assert messages == ["No groups shown"]
     assert len(builders) == 2
     window.close()
@@ -425,7 +425,7 @@ def test_a_displayed_study_states_its_windows_units_and_weighting(
         assert "chi-squared" not in text.lower() and "chi_squared" not in text
     local = snapshot._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])["c"]
     assert f"! Fitted range: 0.1 to 0.5{group_unit}\n" in local.read_text(encoding="utf-8")
-    table, _ = snapshot._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
+    table, _, _names = snapshot._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
     assert "! Fitted by: Asymmetry 0.31.0 " in table.read_text(encoding="utf-8")
     source.close()
     window.close()

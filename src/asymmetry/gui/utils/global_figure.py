@@ -57,7 +57,7 @@ class GlobalFigure(GlobalSnapshot):
         panels = []
         named: set[str] = set()
         for number, group in enumerate(self._groups, start=1):
-            stacked = components[group.group_id]
+            stacked = components[group.group_id] if group.group_id in files else []
             names = tuple(name for name, *_ in stacked)
             panels.append(
                 self._group_axes(
@@ -165,7 +165,7 @@ class GlobalFigure(GlobalSnapshot):
                 self._local_axes(
                     [name],
                     artists,
-                    {name, "main"} if len(names) == 1 else {name},
+                    {"main"} if len(names) == 1 else {name},
                     name == names[-1],
                 )
                 for name in names
@@ -173,7 +173,7 @@ class GlobalFigure(GlobalSnapshot):
         elif len(names) == 2:
             left, right = names
             twin = self._local_axes([right], artists, {right})
-            panels = [replace(self._local_axes([left], artists, {left, "main"}), right=twin)]
+            panels = [replace(self._local_axes([left], artists, {left}), right=twin)]
         else:
             panels = [self._local_axes(names, artists, {"main"})]
         height = 2.8 * len(panels) if len(panels) > 1 else 4.5

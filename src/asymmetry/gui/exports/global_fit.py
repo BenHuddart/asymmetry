@@ -48,16 +48,25 @@ class GlobalFitExports:
     def _group_labels(self) -> dict[str, tuple[float, float, str]]:
         """Place each group label as on screen, as fractions of its axes.
 
-        One that was placed for other limits and has left the axes goes to the top left.
+        One that is not drawn yet, or whose axes show residuals or other limits, goes to the
+        top left.
         """
-        window, labels = self._window, {}
+        window = self._window
+        labels = {
+            group.group_id: (0.02, 0.95, group.group_name)
+            for group in window._groups
+            if group.group_id not in window._suppressed_group_label_tags
+        }
         for note in window._plot_annotations:
+            if not note.get("is_group_label"):
+                continue
+            x, y = 0.02, 0.95
             ax = window._axis_for_tag(note["axis_tag"], local=False)
-            if note["is_group_label"] and ax is not None:
-                x, y = (ax.transData - ax.transAxes).transform((note["x"], note["y"]))
-                if not (0 <= x < 1 and 0 < y <= 1):
-                    x, y = 0.02, 0.95
-                labels[note["axis_tag"]] = (round(x, 4), round(y, 4), note["text"])
+            if ax is not None and not window._fit_residuals_check.isChecked():
+                shown = (ax.transData - ax.transAxes).transform((note["x"], note["y"]))
+                if 0 <= shown[0] < 1 and 0 < shown[1] <= 1:
+                    x, y = shown
+            labels[note["axis_tag"]] = (round(x, 4), round(y, 4), note["text"])
         return labels
 
     def _snapshot(
