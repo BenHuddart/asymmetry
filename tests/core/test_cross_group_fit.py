@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
 from asymmetry.core.fitting.cross_group import project_cross_group_fit
+from asymmetry.core.fitting.curve_record import trend_record
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ErrorMode,
+    ModelFitRange,
     ParameterCompositeModel,
     ParameterGroupData,
     global_fit_parameter_model,
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
+from asymmetry.core.fitting.trend_result import ParameterModelFitResult
 
 
 def test_cross_group_projection_defaults_shape_factor_a_to_fixed() -> None:
@@ -827,3 +832,57 @@ def test_cross_group_fit_result_from_dict_tolerates_malformed_entries() -> None:
     assert restored.local_parameters["g0"].names == []
     assert restored.per_group_chi_squared == {}
     assert restored.global_correlations is None
+
+
+def _projected_line(shared: list[str]) -> ModelFitRange:
+    """Fit two lines of one slope and different offsets, and take the first group's part."""
+    x = np.array([1.0, 2.0, 3.0, 4.0])
+    groups = [
+        ParameterGroupData(f"g{i}", f"G{i}", x, 0.5 * x + i, np.full(4, 0.1), float(i))
+        for i in (1, 2)
+    ]
+    model = ParameterCompositeModel(["Linear"])
+    result = global_fit_parameter_model(
+        groups=groups,
+        model=model,
+        global_params=shared,
+        local_params=[name for name in ("m", "b") if name not in shared],
+        fixed_params={},
+        initial_params={"m": 1.0, "b": 0.0},
+    )
+    assert result.success
+    fit = project_cross_group_fit(
+        parameter_name="Lambda",
+        x_key="temperature",
+        group_id="g1",
+        model=model,
+        fit_result=result,
+        fit_x_min=1.0,
+        fit_x_max=4.0,
+    )
+    return fit.ranges[0]
+
+
+def test_a_projected_curve_names_its_shared_coefficients() -> None:
+    fit_range = _projected_line(["m"])
+    reopened = ParameterModelFitResult.from_dict(json.loads(json.dumps(fit_range.result.to_dict())))
+    for result in (fit_range.result, reopened):
+        record = trend_record(fit_range, result, "K")
+        assert {p.name: p.role for p in record.parameters} == {"m": "global", "b": "local"}
+
+
+def test_a_project_without_the_shared_names_says_so() -> None:
+    fit_range = _projected_line(["m"])
+    fit_range.result.parameters["b"].fixed = True
+    saved = fit_range.result.to_dict()
+    del saved["shared_parameters"]
+    record = trend_record(fit_range, ParameterModelFitResult.from_dict(saved), "K")
+    assert {p.name: p.role for p in record.parameters} == {"m": "role not recorded", "b": "fixed"}
+
+
+def test_coefficients_are_local_when_none_is_shared() -> None:
+    fit_range = _projected_line([])
+    reopened = ParameterModelFitResult.from_dict(json.loads(json.dumps(fit_range.result.to_dict())))
+    for result in (fit_range.result, reopened):
+        record = trend_record(fit_range, result, "K")
+        assert [p.role for p in record.parameters] == ["local", "local"]

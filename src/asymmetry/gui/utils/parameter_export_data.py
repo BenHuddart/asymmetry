@@ -37,9 +37,6 @@ from asymmetry.gui.utils.recipe_export import comment_line, write_comment, write
 
 _PARAMETER_FIT_CURVE_SAMPLE_COUNT = 800
 
-#: Units of the acquisition coordinates; other abscissae name theirs in the table.
-ABSCISSA_UNITS = {"field": "G", "temperature": "K"}
-
 
 _IDENTITY_TRANSFORM = AxisTransform.identity()
 
@@ -384,6 +381,8 @@ class ParameterExportData:
     derived_params: Any
     selected_params: Any
     x_key: str
+    #: Of the untransformed abscissa; empty when it has none.
+    x_unit: str
     abscissa: Any
     model_label: str
     series_name: str
@@ -531,9 +530,7 @@ class ParameterExportData:
                 else:
                     write_comment(f, f" x_min: {fit_range.x_min}")
                     write_comment(f, f" x_max: {fit_range.x_max}")
-                write_curve_record(
-                    f, trend_record(fit_range, result, self._fitted_x_unit(pname, x_key))
-                )
+                write_curve_record(f, trend_record(fit_range, result, self._fitted_x_unit(pname)))
                 write_comment(f, f" requested_error_mode: {result.error_mode}")
                 write_comment(
                     f, f" effective_y_error_mode: {result.effective_error_mode or 'unknown'}"
@@ -558,12 +555,12 @@ class ParameterExportData:
 
         return written
 
-    def _fitted_x_unit(self, pname: str, x_key: str) -> str:
+    def _fitted_x_unit(self, pname: str) -> str:
         """Unit of the coordinate *pname*'s ranges were fitted in; empty when unknown."""
         transforms = self._model_fits[pname].axis_transforms
         if transforms is None:
             return ""
-        return transforms[0].transformed_unit(ABSCISSA_UNITS.get(x_key)) or ""
+        return transforms[0].transformed_unit(self.x_unit) or ""
 
     def _parameter_role(self, name: str, rows: list[_FitRow]) -> str:
         """How the run fits treated *name*, or that it is derived from them."""

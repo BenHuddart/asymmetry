@@ -244,6 +244,9 @@ class ParameterModelFitResult:
     error_value: float | None = None
     column_error_floor_applied: bool | None = None
     shares_joint_parameters: bool = False
+    #: The coefficients a cross-group fit shared. None for any other fit, and for a
+    #: cross-group fit from a project that did not name them.
+    shared_parameters: tuple[str, ...] | None = None
     #: Runtime evidence only. Archived results do not record the fitted observations.
     fitted_support: TrendFitSupport | None = field(default=None, compare=False, repr=False)
 
@@ -273,6 +276,7 @@ class ParameterModelFitResult:
             "error_value": self.error_value,
             "column_error_floor_applied": self.column_error_floor_applied,
             "shares_joint_parameters": self.shares_joint_parameters,
+            "shared_parameters": self.shared_parameters,
             "column_error_source": self.column_error_source,
             "uses_effective_variance": self.uses_effective_variance,
             "n_points": self.n_points,
@@ -308,6 +312,7 @@ class ParameterModelFitResult:
         bounds = data.get("params_at_bound")
         reduced = data.get("reduced_chi_squared", 0.0)
         source = data.get("column_error_source")
+        shared = data.get("shared_parameters")
         return cls(
             success=bool(data.get("success", False)),
             computation_revision=data.get("computation_revision"),
@@ -321,6 +326,7 @@ class ParameterModelFitResult:
             column_error_source=None if source is None else ColumnErrorSource(source),
             column_error_floor_applied=data.get("column_error_floor_applied"),
             shares_joint_parameters=bool(data.get("shares_joint_parameters", False)),
+            shared_parameters=None if shared is None else tuple(shared),
             uses_effective_variance=data.get("uses_effective_variance"),
             n_points=int(data.get("n_points", 0)),
             parameters=_deserialize_parameter_set(raw_parameters),

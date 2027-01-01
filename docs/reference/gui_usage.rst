@@ -1140,6 +1140,12 @@ The ``.fit`` header also describes the saved fit that the curve was drawn from:
   ``global``, ``per set``, ``local`` or ``fixed``. A parameter shared through a
   joint fit reads ``shared as`` and the shared name. A fixed parameter has no
   error.
+* The curve of a parameter trend marks each coefficient of a cross-group fit as
+  ``global``, ``local`` or ``fixed``. ``role not recorded`` means that the project was
+  saved by a version that did not keep this. Refit the groups to add it.
+* The fitted range of a trend has the unit of the x axis it was fitted on, such as
+  ``K⁻¹`` for a fit against 1/T. It has no unit when the axis has none, or when the
+  unit does not follow from the transform, as for ln T.
 * The block is the same before a project is saved and after the fit is reopened.
 * ``not recorded`` marks a fact that the fit does not hold, which can happen for
   fits made by older versions.
