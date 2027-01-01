@@ -419,7 +419,8 @@ joint objective.
 Stored transforms determine the reported coordinates even if the display
 transforms have changed. If a saved fit lacks coordinate information, its
 coordinate labels read ``unknown``. Angle fit comments use degrees as the
-base unit and mark the fold used for fitting as ``unknown``. The table
+base unit and give the fold used for fitting: a period such as ``360°``,
+``none``, or ``unknown`` if the saved fit does not record it. The table
 beneath the comments holds the per-run observations or shared Batch summaries.
 
 .. _trend-series-overlay:
@@ -599,7 +600,7 @@ click **Fit…** on its card. The button's label tracks the card's fit state:
      - ``Fit…``
    * - Active fit with a successful curve
      - ``Fit ✓``
-   * - Fit computed under an axis transform since changed (curve hidden)
+   * - Fit computed under an axis transform or Angle **Fold** since changed (curve hidden)
      - ``Fit ⚠``
    * - Two or more series pills selected
      - ``Global fit ×N…`` (see `Cross-Group Fitting`_)
@@ -2179,7 +2180,10 @@ dependence is periodic (the dipolar term goes as :math:`\cos^2\theta`, period
 period (180° or 360°) so equivalent orientations from a wide or wrap-around scan
 overlay — doubling the effective angular sampling and exposing the periodic shape
 for a model fit. Folding is a display/analysis choice; the stored angles are
-untouched.
+untouched. A model fit keeps the fold it was made with, and its curve is hidden
+while the trend shows another one. Return to that fold to see it again, or fit
+again under the new one. A fit from a project that did not record the fold stays
+visible under any fold.
 
 **Component identity and crossings.** Across an orientation (or temperature, or
 field) scan, each oscillation component keeps its stable label (``frequency``,

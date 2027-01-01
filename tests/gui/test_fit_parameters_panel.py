@@ -1958,12 +1958,8 @@ def test_cross_group_fit_success_updates_each_group_model_fit(panel: FitParamete
         fit_x_min=90.0,
         fit_x_max=250.0,
         groups=[
-            ParameterGroupData(
-                "g_a", "Group A", np.array([100.0]), np.array([0.1]), np.array([0.01]), 100.0
-            ),
-            ParameterGroupData(
-                "g_b", "Group B", np.array([200.0]), np.array([0.14]), np.array([0.01]), 200.0
-            ),
+            ParameterGroupData(gid, name, np.array([x]), np.array([y]), np.array([0.01]), x)
+            for gid, name, x, y in (("g_a", "Group A", 100.0, 0.1), ("g_b", "Group B", 200.0, 0.14))
         ],
     )
 
@@ -1973,6 +1969,7 @@ def test_cross_group_fit_success_updates_each_group_model_fit(panel: FitParamete
         selected_groups=[group_a, group_b],
         output=output,
         axis_transforms=panel._transform_signature("Lambda"),
+        x_fold_deg=None,
     )
 
     for group_id, intercept in (("g_a", 0.18), ("g_b", 0.23)):
@@ -2394,6 +2391,7 @@ def test_apply_cross_group_fit_keeps_existing_composite_definitions(
         selected_groups=[group],
         output=output,
         axis_transforms=panel._transform_signature("Lambda"),
+        x_fold_deg=None,
     )
 
     updated = panel._group_fit_results["g1"]

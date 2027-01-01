@@ -15,6 +15,7 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.trend_result import ColumnErrorSource
 from asymmetry.core.representation import FitSeries, RepresentationType
+from asymmetry.core.utils.angles import AngleFold
 from asymmetry.gui.mainwindow import MainWindow
 
 pytestmark = pytest.mark.gui
@@ -376,7 +377,8 @@ def test_tsv_fit_angle_units_do_not_use_the_display_fold(steering_export):
     baseline = _observation_lines(out.read_bytes())
 
     fit_range = _linear_fit_range(chi_squared=1.0, reduced_chi_squared=float("nan"))
-    panel._model_fits = {"A0": ParameterModelFit("A0", key, ranges=[fit_range])}
+    fit = ParameterModelFit("A0", key, ranges=[fit_range], x_fold=AngleFold(360.0))
+    panel._model_fits = {"A0": fit}
     panel.exports.export_tsv()
 
     export = out.read_bytes()
@@ -384,7 +386,7 @@ def test_tsv_fit_angle_units_do_not_use_the_display_fold(steering_export):
     assert "Angle (°) (folded 180°)" in baseline[0].decode()
     lines = export.decode().splitlines()
     assert "#   X coordinate: Angle (°)" in lines
-    assert "#   X angle fold: unknown" in lines
+    assert "#   X angle fold: 360°" in lines
     assert "#   m (% / °) = 3" in lines
 
 

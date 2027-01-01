@@ -13,14 +13,18 @@ import numpy as np
 from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.curve_record import trend_record
 from asymmetry.core.fitting.fit_log import FitLog
-from asymmetry.core.fitting.parameter_models import ModelFitRange, effective_range_bounds
+from asymmetry.core.fitting.parameter_models import (
+    ModelFitRange,
+    ParameterModelFit,
+    effective_range_bounds,
+)
 from asymmetry.core.fitting.parameters import ParamInfo, get_param_info
 from asymmetry.core.fitting.sc.trend_width import TrendWidthContext
 from asymmetry.core.fitting.trend_result import (
     ParameterModelFitResult,
     trend_statistic_labels,
 )
-from asymmetry.core.utils.angles import wrap_angle_deg
+from asymmetry.core.utils.angles import AngleFold, wrap_angle_deg
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
@@ -455,7 +459,7 @@ class ParameterExportData:
             for comment in comments:
                 yield "# " + " ".join(comment.splitlines()) + "\n"
             if x_key == angle_x_key:
-                yield "#   X angle fold: unknown\n"
+                yield f"#   X angle fold: {ParameterExportData._fitted_fold(self, name)}\n"
             for parameter in result.parameters:
                 info = resolve_model_param_info(model, parameter.name)
                 unit = None if info.unit in (None, "dimensionless") else info.unit
@@ -522,6 +526,8 @@ class ParameterExportData:
                 write_export_version(f)
                 write_comment(f, f" parameter: {pname}")
                 write_comment(f, f" x_variable: {x_key}")
+                if x_key == self._angle_x_key():
+                    write_comment(f, f" x_angle_fold: {self._fitted_fold(pname)}")
                 if fit_range.windows:
                     windows_text = " ".join(f"[{lo:g}, {hi:g}]" for lo, hi in fit_range.windows)
                     write_comment(f, f" fit_windows: {windows_text}")
@@ -554,6 +560,13 @@ class ParameterExportData:
             written[(pname, r_idx)] = fit_path
 
         return written
+
+    def _fitted_fold(self, pname: str) -> str:
+        """The fold *pname*'s Angle values were fitted under, in words."""
+        fold = self._model_fits[pname].x_fold
+        if fold is None:
+            return "unknown"
+        return "none" if fold.period_deg is None else f"{fold.period_deg:g}°"
 
     def _fitted_x_unit(self, pname: str) -> str:
         """Unit of the coordinate *pname*'s ranges were fitted in; empty when unknown."""
@@ -815,7 +828,9 @@ class ParameterExportData:
             return row.field
         if x_key == "temperature":
             return row.temperature
-        return float(row.run_coordinate) if row.is_acquisition else float("nan")
+        if x_key == "run" and row.is_acquisition:
+            return float(row.run_coordinate)
+        return float("nan")
 
     def _trend_x_axis_terms(self, x_key: str, label: str) -> tuple[str, str]:
         """Return quantity and base unit without the Angle fold annotation."""
@@ -986,7 +1001,16 @@ class ParameterExportData:
             )
             if context is not None and context.transform != self._y_transform_for(param_name):
                 return True
-        return fit is not None and fit.axis_transforms != self._transform_signature(param_name)
+        return fit is not None and (
+            fit.axis_transforms != self._transform_signature(param_name)
+            or ParameterExportData._angle_fold_changed(self, fit)
+        )
+
+    def _angle_fold_changed(self, fit: ParameterModelFit) -> bool:
+        """Whether the trend shows *fit*'s Angle axis under another fold than it was fitted with."""
+        if fit.x_key != self._angle_x_key() or fit.x_fold is None:
+            return False
+        return fit.x_fold != AngleFold(self._angle_wrap_period)
 
     def _transform_signature(self, name: str) -> tuple[AxisTransform, AxisTransform]:
         """The transforms one parameter is plotted under."""

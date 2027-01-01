@@ -27,6 +27,7 @@ from asymmetry.core.fitting.axis_transforms import (  # noqa: E402
 )
 from asymmetry.core.fitting.cross_group import run_cross_group_fit_from_config  # noqa: E402
 from asymmetry.core.fitting.parameter_models import ParameterCompositeModel  # noqa: E402
+from asymmetry.core.utils.angles import AngleFold  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupFitDialog  # noqa: E402
 from tests._qt_helpers import wait_for  # noqa: E402
@@ -398,3 +399,18 @@ def test_staleness_follows_the_x_column(mainwindow, monkeypatch, x_key) -> None:
 
     columns = (("Angle (°)", "angle"), [("Tilt (°)", "custom:tilt")])
     assert [_offer(*columns), _offer(None, []), _offer(*columns)] == [False, True, False]
+
+
+def test_each_series_of_a_joint_fit_keeps_the_fold(mainwindow, monkeypatch) -> None:
+    panel, recorded = mainwindow._fit_parameters_panel, []
+    _set_fold(mainwindow, 360.0)
+    apply = panel._apply_cross_group_fit_to_groups
+
+    def _apply(**kwargs):
+        apply(**kwargs)
+        groups = [panel._group_fit_results[gid] for gid in ("a", "b")]
+        recorded.extend(group.model_fits["Lambda"].x_fold for group in groups)
+
+    monkeypatch.setattr(panel, "_apply_cross_group_fit_to_groups", _apply)
+    _fit(mainwindow, monkeypatch, x_key="angle", x=IDENTITY)
+    assert recorded == [AngleFold(360.0)] * 2

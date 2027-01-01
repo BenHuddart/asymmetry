@@ -11,6 +11,19 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AngleFold:
+    """The period (degrees) an angle axis is folded into; ``None`` leaves it unfolded."""
+
+    period_deg: float | None = None
+
+    def __post_init__(self) -> None:
+        period = self.period_deg
+        if period is not None and not (type(period) in (int, float) and 0 < period < math.inf):
+            raise ValueError(f"an angle fold needs a positive period, not {period!r}")
 
 
 def wrap_angle_deg(value_deg: float, period_deg: float = 180.0, origin_deg: float = 0.0) -> float:
