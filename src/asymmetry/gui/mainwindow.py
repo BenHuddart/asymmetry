@@ -1483,7 +1483,7 @@ class MainWindow(QMainWindow):
         self._fit_stack.addWidget(self._multi_group_fit_window)
         self._fit_stack.addWidget(self._alc_fit_panel)
         self._dock_fit = QDockWidget("Fit", self)
-        self._dock_fit.setWidget(inspector_scroll_area(self._fit_stack))
+        self._dock_fit.setWidget(self._fit_stack)
         # The inspector docks are tabified (share the max of their minimum
         # widths), so all three floor at the compacted Single-fit tab width
         # (~34 chars) to let the deck get as narrow as a 13" screen wants; a

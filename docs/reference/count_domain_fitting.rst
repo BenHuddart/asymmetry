@@ -3,7 +3,7 @@ Count-domain fitting (α calibration & single histograms)
 
 Count-domain fitting works on raw detector counts rather than the reduced
 asymmetry. Two modes are available from the **Fit target** selector at the top
-of the **Multi-Group Fit** window, alongside the existing *All groups* grouped
+of both pages of the **Multi-Group Fit** window, alongside the existing *All groups* grouped
 fit:
 
 * **Forward + Backward (free α)** — fit a forward and a backward count

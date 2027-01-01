@@ -1,8 +1,10 @@
-"""The scrolling page an inspector dock shows."""
+"""The scrolling page an inspector dock shows, with or without a pinned footer."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFrame, QScrollArea, QWidget
+from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
+
+from asymmetry.gui.widgets.action_footer import ActionFooter
 
 
 def inspector_scroll_area(content: QWidget) -> QScrollArea:
@@ -19,3 +21,26 @@ def inspector_scroll_area(content: QWidget) -> QScrollArea:
     area.setFrameShape(QFrame.Shape.NoFrame)
     area.setWidget(content)
     return area
+
+
+class InspectorPage:
+    """Lay out *owner* as scrolling content above a footer that stays in view."""
+
+    def __init__(self, owner: QWidget) -> None:
+        content = QWidget()
+        #: Where the owner adds everything that scrolls.
+        self.content = QVBoxLayout(content)
+        self.scroll = inspector_scroll_area(content)
+        # QScrollArea makes its content paint the window colour over the panel's.
+        content.setAutoFillBackground(False)
+        self._layout = QVBoxLayout(owner)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self._layout.addWidget(self.scroll, 1)
+
+    def pin(self, footer: ActionFooter) -> None:
+        """Put *footer* under the scrolling content, in line with its margins."""
+        margins = self.content.contentsMargins()
+        margins.setTop(0)
+        footer.layout().setContentsMargins(margins)
+        self._layout.addWidget(footer)

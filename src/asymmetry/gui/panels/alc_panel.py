@@ -95,6 +95,8 @@ class ALCScanView(QWidget):
     peak_renamed = Signal()
     #: Emitted when the user clicks a scan point: exclude/restore that run.
     point_toggled = Signal(int)
+    #: The scan's run summary changed; carries its text and tooltip.
+    provenance_changed = Signal(str, str)
 
     #: x-combo index → ordering key.
     _X_KEYS = ("field", "temperature", "run")
@@ -235,6 +237,7 @@ class ALCScanView(QWidget):
         self._provenance_label.setText(text)
         self._provenance_label.setToolTip(tooltip)
         self._provenance_label.setVisible(bool(text))
+        self.provenance_changed.emit(text, tooltip)
 
     # --- axis-limit controls --------------------------------------------------
 

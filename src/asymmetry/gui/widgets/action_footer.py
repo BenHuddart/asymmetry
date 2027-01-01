@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.typography import status_font
 from asymmetry.gui.styles.widgets import build_primary_button_qss
+from asymmetry.gui.widgets.flow_layout import FlowLayout
 
 
 class ActionFooter(QWidget):
@@ -66,6 +67,7 @@ class ActionFooter(QWidget):
         self._status_label.setFont(status_font())
         self._status_label.setWordWrap(True)
         self._status_label.setTextFormat(Qt.TextFormat.RichText)
+        self._status_label.hide()
         layout.addWidget(self._status_label)
 
         # ── Progress row (label + bar), hidden by default ───────────────────
@@ -104,6 +106,19 @@ class ActionFooter(QWidget):
         """Add a custom control cluster (e.g. a +1/+5/+25 stepper) to the button area."""
         self._button_layout.addWidget(widget)
 
+    def add_compact_row(self, *widgets: QWidget) -> None:
+        """Add *widgets* side by side, wrapping at the footer's width.
+
+        A verdict chip is as wide as a button, so in a ``QHBoxLayout`` it would
+        push the row past the ~300 px an inspector dock has on a 13-inch screen.
+        """
+        row = QWidget(self._button_container)
+        row_layout = FlowLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        for widget in widgets:
+            row_layout.addWidget(widget)
+        self._button_layout.addWidget(row)
+
     # ── Hint ──────────────────────────────────────────────────────────────────
 
     def set_hint(self, text: str | None) -> None:
@@ -117,13 +132,15 @@ class ActionFooter(QWidget):
 
     # ── Status ────────────────────────────────────────────────────────────────
 
-    def set_status(self, html_or_text: str) -> None:
+    def set_status(self, html_or_text: str, tooltip: str = "") -> None:
         """Set the status line — accepts plain text or rich-text chip HTML."""
+        self._status_label.setToolTip(tooltip)
         self._status_label.setText(str(html_or_text))
+        self._status_label.setVisible(bool(html_or_text))
 
     def clear_status(self) -> None:
         """Clear the status line."""
-        self._status_label.clear()
+        self.set_status("")
 
     # ── Progress ──────────────────────────────────────────────────────────────
 

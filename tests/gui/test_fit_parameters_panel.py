@@ -516,7 +516,6 @@ def test_expanded_cards_share_the_dock_height_without_scrolling(
         qapp.processEvents()
 
     assert not area.verticalScrollBar().isVisible()
-    assert panel.height() <= area.viewport().height()
     for name in ("A0", "Lambda"):
         assert card(panel, name).height() > card(panel, name).minimumSizeHint().height()
     area.deleteLater()

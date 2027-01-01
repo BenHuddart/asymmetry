@@ -80,6 +80,7 @@ Build a panel from the shared primitives, not ad-hoc layouts.
 **`ActionFooter`** is the pinned footer for a panel's primary actions, status,
 and progress: `add_primary(verb)` / `add_secondary(...)`, `set_hint(...)`,
 `set_status(html)`, `show_progress(...)` (determinate or busy) / `hide_progress`.
+`add_compact_row(...)` puts several buttons and chips on one wrapping row.
 The primary action is a **verb first** ("Run fit", not "Fit run"). For fit-tab
 run controls reuse `FitRunControls` (the shared Stop/Cancel + progress widget).
 
@@ -109,6 +110,10 @@ structural harness.)
   section primitive.
 - **`ActionFooter`** (`widgets/action_footer.py`) — pinned footer: buttons,
   hint, status chip, progress.
+- **`InspectorPage`** (`widgets/inspector_page.py`) — a dock page's scroll area
+  above its pinned footer. A page that uses it owns the only vertical scroll area.
+- **`FitPageFooter`** (`widgets/fit_page_footer.py`) — the fit tabs' footer: run
+  buttons, `FitRunControls` progress and the verdict.
 - **`KeyValueGrid`** (`widgets/key_value_grid.py`) — read-only label/value grid.
 - **Chip / result-box builders** (`styles/widgets.py`) — `fit_quality_chip_html`,
   `info/warning/error/success_html`, `make_warning_banner`, `make_*_chip`.

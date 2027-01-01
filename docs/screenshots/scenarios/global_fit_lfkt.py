@@ -59,7 +59,7 @@ class GlobalFitLfktScenario(Scenario):
         _, _, y_min, y_max = plot.get_view_limits()
         plot.set_view_limits(0.0, 10.0, y_min, y_max)
         super().settle(window)
-        window._dock_fit.widget().ensureWidgetVisible(tab._results_card)
+        tab._scroll_to_results()
         _process_events_for(milliseconds=50)
 
 

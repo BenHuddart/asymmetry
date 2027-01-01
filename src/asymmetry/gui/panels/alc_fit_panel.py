@@ -9,13 +9,14 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QVBoxLayout,
     QWidget,
 )
 
 from asymmetry.gui.styles.fonts import mono_font
 from asymmetry.gui.styles.metrics import field_width_for
 from asymmetry.gui.styles.widgets import build_primary_button_qss
+from asymmetry.gui.widgets.action_footer import ActionFooter
+from asymmetry.gui.widgets.inspector_page import InspectorPage
 from asymmetry.gui.widgets.no_scroll_spin import NoScrollDoubleSpinBox
 from asymmetry.gui.widgets.panel_section import PanelSection
 
@@ -37,7 +38,8 @@ class ALCFitPanel(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        layout = QVBoxLayout(self)
+        page = InspectorPage(self)
+        layout = page.content
 
         title = QLabel("Integral scan (ALC)")
         title.setStyleSheet("font-weight: 600;")
@@ -80,7 +82,8 @@ class ALCFitPanel(QWidget):
         )
         layout.addWidget(self._rf_difference_check)
 
-        buttons = QHBoxLayout()
+        layout.addStretch()
+
         self._build_btn = QPushButton("Build Scan")
         self._build_btn.setStyleSheet(build_primary_button_qss())
         self._build_btn.setToolTip("Build the active scan again from the selected runs.")
@@ -91,11 +94,13 @@ class ALCFitPanel(QWidget):
             "It starts with the active scan's baseline and peak settings."
         )
         self._new_btn.clicked.connect(self.new_scan_requested.emit)
-        buttons.addWidget(self._build_btn, 1)
-        buttons.addWidget(self._new_btn)
-        layout.addLayout(buttons)
+        self._footer = ActionFooter()
+        self._footer.add_compact_row(self._build_btn, self._new_btn)
+        page.pin(self._footer)
 
-        layout.addStretch()
+    def set_scan_summary(self, text: str, tooltip: str) -> None:
+        """Repeat under the buttons what the active scan holds."""
+        self._footer.set_status(text, tooltip)
 
     def rf_difference_enabled(self) -> bool:
         """Return True when the scan should be built as a (Green − Red) RF scan."""

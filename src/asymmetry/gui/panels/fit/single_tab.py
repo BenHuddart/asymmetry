@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -67,6 +66,7 @@ from asymmetry.gui.utils.formatting import format_value_uncertainty
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.fit_results_card import FitCardSummary, FitResultsCard
 from asymmetry.gui.widgets.flow_layout import FlowLayout
+from asymmetry.gui.widgets.inspector_page import InspectorPage
 from asymmetry.gui.widgets.panel_section import PanelSection
 from asymmetry.gui.widgets.series_dialogs import SAVED_FIT, confirm_delete, prompt_rename
 from asymmetry.gui.windows.fit_results_window import FitResults, FitResultsWindow
@@ -166,7 +166,8 @@ class SingleFitTab(FitTabBase):
     ) -> None:
         super().__init__(parent)
         self._analysis_history: dict | None = None
-        layout = QVBoxLayout(self)
+        self._page = InspectorPage(self)
+        layout = self._page.content
 
         self._settings = settings if settings is not None else QSettings()
         self._current_dataset: MuonDataset | None = None
@@ -271,16 +272,6 @@ class SingleFitTab(FitTabBase):
         self._chi2_chip.clicked.connect(self._show_fit_results_window)
         self._chi2_chip.hide()
 
-        layout.addWidget(
-            self._build_run_row(
-                self._fit_btn,
-                self._stop_btn,
-                self._reset_btn,
-                self._preview_btn,
-                self._chi2_chip,
-            )
-        )
-
         self._minos_checkbox = QCheckBox("Asymmetric errors")
         self._minos_checkbox.setToolTip(
             "After fitting, walk the χ² profile of each free parameter to get its "
@@ -314,6 +305,8 @@ class SingleFitTab(FitTabBase):
         # Spare vertical height pools here, below the results card, instead of
         # being claimed by an expanding parameter table.
         layout.addStretch(1)
+        buttons = (self._fit_btn, self._stop_btn, self._reset_btn, self._preview_btn)
+        self._pin_footer(*buttons, verdict=self._chi2_chip)
 
         self._set_composite_model(self._composite_model)
         self._update_card_actions()
@@ -585,7 +578,7 @@ class SingleFitTab(FitTabBase):
     def _show_fit_verdict(self, snapshot: FitResults | None) -> None:
         self._last_fit_snapshot = snapshot
         if snapshot is None:
-            self._chi2_chip.hide()
+            self._footer.set_verdict_visible(False)
             return
         solved = snapshot.ranges[0]
         self._chi2_chip.setText(solved.chi_squared)
@@ -601,7 +594,7 @@ class SingleFitTab(FitTabBase):
                 ]
             )
         )
-        self._chi2_chip.show()
+        self._footer.set_verdict_visible(True)
         if self._fit_results_window is not None:
             self._fit_results_window.set_results(snapshot)
 
@@ -1190,7 +1183,7 @@ class SingleFitTab(FitTabBase):
         )
 
         # Run the fit on a worker thread; the GUI (and Stop button) stay live.
-        self._chi2_chip.hide()
+        self._footer.set_verdict_visible(False)
         self._results_card.set_message("Fitting…", tag="Fitting")
 
         # Snapshot launch-time context: the user may switch run or model while
@@ -1263,6 +1256,7 @@ class SingleFitTab(FitTabBase):
         if worker is not None:
             self._stop_btn.setEnabled(False)
             self._results_card.set_message("Cancelling fit…", tag="Fitting")
+            self._run_controls.progress_label.setText("Cancelling fit…")
             worker.cancel()
 
     def _on_single_fit_cancelled(self) -> None:
