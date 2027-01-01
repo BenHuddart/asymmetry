@@ -428,3 +428,17 @@ def test_the_process_uses_this_process_matplotlib_folder(tmp_path, monkeypatch):
     )
     run_script(tmp_path, source)
     assert (tmp_path / "seen").read_text() == str((tmp_path / "config").resolve())
+
+
+def test_a_finished_export_survives_a_failed_clean_up(tmp_path, monkeypatch):
+    destination = tmp_path / "lf.mplplot"
+    destination.mkdir()
+
+    def refuse(_path):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(type(tmp_path), "rmdir", refuse)
+    figure = Figure((Axes((OBSERVATIONS,), (0, 5), (-1, 2)),))
+    exported = export(destination, figure, one_table, output_format="pdf")
+    assert exported.preview.startswith(b"%PDF")
+    assert exported.replaced.is_dir()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Protocol
 from PySide6.QtCore import QFile
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-from asymmetry.figure_export import FORMATS, Figure, export_folder
+from asymmetry.figure_export import FORMATS, Figure, export_folder, is_occupied
 from asymmetry.gui.tasks import TaskWorker, check_task_cancelled
 from asymmetry.gui.utils.plot_export import start_export
 from asymmetry.gui.windows.export_preview import ExportResult
@@ -46,7 +47,9 @@ def _generate(
         replace=replace,
     )
     summary = f"Figure exported to {folder}"
-    if exported.replaced is not None and not QFile.moveToTrash(str(exported.replaced)):
+    if exported.replaced is not None:
+        QFile.moveToTrash(str(exported.replaced))
+    if exported.replaced is not None and os.path.lexists(exported.replaced):
         summary += (
             "\nThe folder it replaced could not be moved to the trash. "
             f"It is now {exported.replaced}"
@@ -72,19 +75,16 @@ def _confirm_replacement(parent: QWidget, folder: Path) -> bool:
     return answer == QMessageBox.StandardButton.Yes
 
 
-def run_figure_export(
-    parent: QWidget, *, default_name: str, prepare: Callable[[], FigureBuild]
-) -> None:
+def run_figure_export(parent: QWidget, *, default_name: str, build: FigureBuild) -> None:
     """Ask for a destination and format, then write and draw the figure on a worker.
 
-    ``prepare`` runs on the GUI thread and returns a builder that holds no widgets or artists.
+    ``build`` runs on the worker, so it must hold no widgets or artists.
     """
 
     def capture(_script: Path, folder: Path, file_filter: str):
-        replace = folder.exists() and not (folder.is_dir() and not any(folder.iterdir()))
+        replace = is_occupied(folder)
         if replace and not _confirm_replacement(parent, folder):
             return None
-        build = prepare()
         output_format = _FILTERS.get(file_filter, FORMATS[0])
         return lambda worker: _generate(
             worker, build=build, folder=folder, output_format=output_format, replace=replace

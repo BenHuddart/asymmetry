@@ -69,13 +69,18 @@ class PlotFigure(PlotExportData):
 
     def _figure(self, folder: Path) -> Figure:
         used: set[str] = set()
+        runs = [{payload["run_number"] for payload in panel.payloads} for panel in self.panels]
+        # Detector groups have a subplot each, named by its title; other views name runs by colour.
+        by_color = any(len(panel.payloads) > 1 for panel in self.panels) or (
+            len(set().union(*runs)) > 1 and not any(panel.title for panel in self.panels)
+        )
         axes = []
         for index, panel in enumerate(self.panels):
             several_fits = any(len(payload["fits"]) > 1 for payload in panel.payloads)
-            legend = several_fits or (index == 0 and len(panel.payloads) > 1)
+            legend = several_fits or (by_color and (index == 0 or runs[index] != runs[0]))
             artists = []
             for payload in panel.payloads:
-                artists += self._series(folder, panel, payload, legend, used)
+                artists += self._series(folder, panel, payload, by_color, legend, used)
             artists += self._zero_lines(panel)
             artists += [
                 Note(note["x"], note["y"], MathText(note["text"])) for note in panel.annotations
@@ -106,9 +111,10 @@ class PlotFigure(PlotExportData):
         }
         return [Guide("y", at, tokens.PLOT_ZERO_LINE) for at in sorted({0.0} | shifted)]
 
-    def _series(self, folder, panel, payload, legend, used) -> list[Points | Curve | Band]:
+    def _series(
+        self, folder, panel, payload, by_color, legend, used
+    ) -> list[Points | Curve | Band]:
         """Write one dataset and its shown fits, and return what draws them."""
-        several = len(panel.payloads) > 1
         suffix = PROJECTION_SUFFIXES.get(panel.axis_key, "main")
         text = payload["label"].encode("ascii", "ignore").decode("ascii")
         # A letter first and a bounded length keep the name usable on every disk.
@@ -116,7 +122,7 @@ class PlotFigure(PlotExportData):
         name = f"run_{name}" if name[0].isdigit() else name
         stem = dedup_export_token(f"{name}_{suffix}", used)
         style = payload["style"]
-        color = style.color if several else "black"
+        color = style.color if by_color else "black"
         offset = _drawn_offset(payload)
         label = payload["label"] if legend else None
         extra = {} if payload["domain"] == "frequency" else self._bin_columns(payload)
@@ -130,9 +136,21 @@ class PlotFigure(PlotExportData):
             extra_columns=extra,
         )
         errors = payload["data"]["err"]
-        has_errors = errors is not None and bool(np.any(np.isfinite(errors) & (errors > 0)))
+        has_errors = errors is not None and bool(np.any(errors != 0))
         if payload["domain"] == "frequency":
-            artists = [Curve(file, x, y, color, style.line, 1.2, offset, label)]
+            artists = [
+                Curve(
+                    file,
+                    x,
+                    y,
+                    color,
+                    style.line,
+                    1.2,
+                    offset,
+                    label,
+                    error if has_errors else None,
+                )
+            ]
             if has_errors:
                 artists.insert(0, Band(file, x, y, error, color, offset=offset))
         else:
@@ -164,10 +182,10 @@ class PlotFigure(PlotExportData):
             if order:
                 fit_color = EXTRA_FIT_COLORS[order % len(EXTRA_FIT_COLORS)]
             else:
-                fit_color = color if several else "red"
-            fit_label = f"{payload['label']}: {fit['label']}" if several else fit["label"]
+                fit_color = color if by_color else "red"
+            fit_label = f"{payload['label']}: {fit['label']}" if by_color else fit["label"]
             # The first fit of an overlay shares its trace's colour, so the trace names both.
-            shown = legend and (order > 0 or not several)
+            shown = legend and (order > 0 or not by_color)
             artists.append(
                 Curve(
                     file,
@@ -195,6 +213,6 @@ class PlotFigure(PlotExportData):
             segment = np.full(time.size, -1)
             for mask in (~low, low):
                 geometry = ConnectorGeometry(time, values, error, mask)
-                segment[geometry.indices] = geometry.spans + segment.max() + 1
+                segment[geometry.indices] = geometry.spans + segment.max(initial=-1) + 1
             columns["segment"] = segment
         return columns

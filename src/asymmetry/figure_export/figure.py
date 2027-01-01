@@ -38,7 +38,7 @@ class Points:
 
 @dataclass(frozen=True)
 class Curve:
-    """A sampled line."""
+    """A sampled line, without the rows whose ``error`` is not finite."""
 
     file: str
     x: str
@@ -48,6 +48,7 @@ class Curve:
     width: float = 1.6
     offset: float = 0.0
     label: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)

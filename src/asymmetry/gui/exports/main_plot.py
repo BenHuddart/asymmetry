@@ -206,6 +206,10 @@ class MainPlotExports:
                     payload["density_unit"] = effective_unit
                 payload["is_correlation"] = bool(self._panel._frequency_axis_is_correlation)
                 reference_gauss = reference_field_gauss(run, dataset)
+                if self._panel.is_frequency_axis_relative_to_reference():
+                    reference_mhz = self._panel._resolve_reference_mhz_for_dataset(dataset)
+                    if reference_mhz is not None:
+                        reference_gauss = reference_mhz / self._panel._mhz_per_gauss()
                 if reference_gauss is not None:
                     payload["reference_field_gauss"] = float(reference_gauss)
                 payload["fourier_metadata"] = {
@@ -249,7 +253,7 @@ class MainPlotExports:
         height = 4.2 + min(3.0, 0.55 * float(series_count - 1))
         height = max(height, width * 0.85)
         height = min(height, 7.2)
-        return width, round(height, 2)
+        return width, height
 
     def view_payloads(self) -> list[dict] | None:
         """Collect the shared GLE/text payloads, including vector projections."""
@@ -448,10 +452,11 @@ class MainPlotExports:
         """Export the visible plot as a matplotlib script, its data and the figure."""
         payloads = self._ready_payloads()
         if payloads is not None:
+            # Captured before the dialogs, which let a queued update change the plot.
             run_figure_export(
                 self._panel,
                 default_name="asymmetry_plot",
-                prepare=lambda: self.plot_figure(payloads).build,
+                build=self.plot_figure(payloads).build,
             )
 
     def export_gle(self) -> None:
@@ -517,10 +522,11 @@ class MainPlotExports:
                     ],
                 )
             )
+        width, height = self._view_size(len(panels), payloads)
         return PlotFigure(
             **vars(self.context()),
             panels=tuple(panels),
-            size=self._view_size(len(panels), payloads),
+            size=(width, round(height, 2)),
             connect_points=self._connected(),
         )
 

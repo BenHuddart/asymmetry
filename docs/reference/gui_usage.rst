@@ -1030,7 +1030,10 @@ figure needs them:
 
 * ``low_count`` is 1 for bins drawn in grey because they hold few counts.
 * ``segment`` numbers the runs of bins that **Connect data points** joins. It is -1
-  for a bin that is not joined to others.
+  for a bin that is not drawn.
+
+The files keep every bin of the plotted data. A bin whose error is not a finite number
+is left out of the figure, as it is on screen.
 
 If the folder already exists and is not empty, **Replace figure folder?** asks before
 replacing it. The earlier folder moves to the system trash once the new one is

@@ -188,6 +188,7 @@ def draw_masked_errorbar(panel, ax, time, values, error, mask, window, **kwargs)
 def plot_fit_curve(panel, ax, time, values, color, fit_identity, off_label, *, linestyle="-"):
     """Keep solid fit identity available when the connector setting changes."""
     dataset, fit_label = fit_identity
+    time = panel._convert_frequency_axis_for_display(time, dataset)
     if len(panel._current_datasets) > 1:
         fit_label = f"{panel._dataset_label_for(dataset)} — {fit_label}"
     label = (

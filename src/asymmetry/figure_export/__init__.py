@@ -15,7 +15,7 @@ from asymmetry.figure_export.figure import (
     Span,
     Stack,
 )
-from asymmetry.figure_export.folder import FORMATS, ExportedFolder, export_folder
+from asymmetry.figure_export.folder import FORMATS, ExportedFolder, export_folder, is_occupied
 from asymmetry.figure_export.render import RenderError
 from asymmetry.figure_export.script import script_text
 
@@ -34,5 +34,6 @@ __all__ = [
     "Span",
     "Stack",
     "export_folder",
+    "is_occupied",
     "script_text",
 ]

@@ -1,5 +1,6 @@
 """The main plot's figure folder: what it draws, and the steps from menu to preview."""
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -221,6 +222,74 @@ def test_several_fits_and_hostile_labels(panel, tmp_path, monkeypatch):
     assert sorted(labels) == sorted(["1", *(f"{HOSTILE} {i}" for i in range(3))])
 
 
+@pytest.mark.parametrize("domain", ["time", "frequency"])
+def test_bins_hidden_for_a_non_finite_error_stay_hidden(qapp, tmp_path, domain):
+    panel = PlotPanel(domain=domain)
+    x, values, error = np.arange(20.0), np.ones(20), np.full(20, 0.1)
+    values[[5, 9, 12]] = 50
+    error[[5, 9, 12]] = np.nan, np.inf, -np.inf
+    metadata = {"run_number": 1}
+    if domain == "frequency":
+        metadata["plot_domain"] = "frequency"
+    panel.plot_dataset(MuonDataset(x, values, error, metadata))
+    _, figure = export(panel, tmp_path)
+    (ax,) = figure.axes
+    drawn = observations(ax)["black"] if domain == "time" else solid_lines(ax)[0].get_xydata()
+    np.testing.assert_allclose(drawn[:, 0], np.delete(x, [5, 9, 12]))
+    written = np.loadtxt(tmp_path / "run_1_main.dat", comments="!")
+    np.testing.assert_allclose(written[:, 1], values)
+    panel.close()
+
+
+def test_projections_with_different_runs_name_them_as_on_screen(panel, tmp_path):
+    panel._current_polarization_axis = "ALL"
+    add_fit(panel, 2)
+    panel.plot_vector_subplots({"P_x": [dataset(1), dataset(2)], "P_y": [dataset(2)]})
+    _, figure = export(panel, tmp_path)
+    upper, lower = figure.axes
+    assert [text.get_text() for text in lower.get_legend().get_texts()] == ["2"]
+    color = upper.containers[-1][0].get_color()
+    colors = {name for name in observations(lower) if name != "gray"}
+    screen = panel._time_view.traces[-1].marker.get_color()
+    assert colors == {screen}
+    assert [line.get_color() for line in solid_lines(lower)] == [screen]
+    assert color in {"gray", screen}
+
+
+def test_an_empty_dataset_does_not_stop_connected_points(panel, tmp_path):
+    panel.set_connect_points_enabled(True)
+    panel._current_polarization_axis = "ALL"
+    empty = MuonDataset(np.array([]), np.array([]), np.array([]), {"run_number": 2})
+    panel.plot_vector_subplots({"P_x": [dataset(1)], "P_y": [empty]})
+    export(panel, tmp_path)
+
+
+@pytest.mark.parametrize("mode", ["absolute", "shift", "relative_ppm"])
+@pytest.mark.parametrize("reference", ["run", "common"])
+def test_spectrum_fits_follow_the_axis_on_screen_and_in_exports(qapp, tmp_path, mode, reference):
+    panel = PlotPanel(domain="frequency")
+    frequency = np.linspace(0, 100, 200)
+    time = np.linspace(30, 50, 20)
+    panel._fit_curves[1] = (time, np.full(20, 0.5), "Fit")
+    metadata = {"run_number": 1, "plot_domain": "frequency", "field": 3000.0}
+    panel._frequency_reference_mode = reference
+    panel._frequency_common_reference_mhz = 30.0
+    data = MuonDataset(frequency, np.ones(200), np.zeros(200), metadata)
+    panel.plot_dataset(data)
+    panel.set_frequency_axis_mode(mode)
+    panel.plot_dataset(data)
+    _, figure = export(panel, tmp_path)
+    expected = panel._convert_frequency_axis_for_display(time, data)
+    for ax in (panel._ax, figure.axes[0]):
+        (fit,) = [line for line in ax.lines if len(line.get_xdata()) == 20]
+        np.testing.assert_allclose(fit.get_xdata(), expected)
+    shifted = mode != "absolute" and reference == "common"
+    field = 30.0 / panel._mhz_per_gauss() if shifted else 3000.0
+    header = (tmp_path / "run_1_main.dat").read_text()
+    assert f"!  Reference field: {field:.4g} G\n" in header
+    panel.close()
+
+
 # ---------------------------------------------------------------------------
 # From the menu to the preview
 # ---------------------------------------------------------------------------
@@ -262,6 +331,33 @@ def test_menu_writes_the_folder_and_previews_it(choose, qapp, tmp_path, file_fil
     assert preview.windowTitle() == "Figure Preview"
 
 
+def test_the_export_shows_what_was_plotted_when_it_was_chosen(
+    panel, choose, qapp, tmp_path, monkeypatch
+):
+    def change_plot(*_args):
+        panel.plot_dataset(dataset(2))
+        return str(tmp_path / "lf"), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", change_plot)
+    panel.exports.export_figure()
+    finish(panel.findChildren(ExportPreview)[-1], qapp)
+    assert (tmp_path / "lf.mplplot" / "run_1_main.dat").is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="links need extra rights on Windows")
+@pytest.mark.parametrize("target", ["missing", "empty"])
+def test_a_link_is_replaced_only_after_asking(choose, tmp_path, monkeypatch, target):
+    (tmp_path / "empty").mkdir()
+    link = tmp_path / "lf.mplplot"
+    link.symlink_to(tmp_path / target)
+    asked = []
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *args: asked.append(args) or QMessageBox.StandardButton.No
+    )
+    assert choose() is None
+    assert asked and link.is_symlink()
+
+
 def earlier_folder(tmp_path):
     folder = tmp_path / "lf.mplplot"
     folder.mkdir()
@@ -282,12 +378,20 @@ def test_a_replaced_folder_goes_to_the_trash_or_is_named(
 ):
     folder = earlier_folder(tmp_path)
     trashed = []
+
+    def move_to_trash(path):
+        trashed.append(path)
+        if trash_works:
+            Path(path).rename(tmp_path / "trash")
+        return trash_works
+
     monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
-    monkeypatch.setattr(QFile, "moveToTrash", lambda path: trashed.append(path) or trash_works)
+    monkeypatch.setattr(QFile, "moveToTrash", move_to_trash)
     status = finish(choose(), qapp)
     assert (folder / "lf.pdf").is_file() and not (folder / "mine.py").exists()
     (earlier,) = trashed
-    assert (Path(earlier) / "mine.py").read_text() == "edited"
+    kept = tmp_path / "trash" if trash_works else Path(earlier)
+    assert (kept / "mine.py").read_text() == "edited"
     assert (earlier in status) == (not trash_works)
 
 
