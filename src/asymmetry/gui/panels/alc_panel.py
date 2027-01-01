@@ -62,8 +62,6 @@ from asymmetry.gui.widgets.no_scroll_spin import NoScrollDoubleSpinBox
 from asymmetry.gui.widgets.panel_section import PanelSection
 
 if TYPE_CHECKING:
-    from matplotlib.figure import Figure
-
     from asymmetry.gui.scan.overlays import ScanOverlay
 
 
@@ -345,10 +343,6 @@ class ALCScanView(QWidget):
         The main window reparents this into the Parameters dock.
         """
         return self._analysis_scroll
-
-    def figure(self) -> Figure:
-        """The scan plot's matplotlib figure (for export)."""
-        return self._figure
 
     def set_provenance(self, text: str, tooltip: str = "") -> None:
         """Show which runs contribute to the scan (empty *text* hides the line)."""
