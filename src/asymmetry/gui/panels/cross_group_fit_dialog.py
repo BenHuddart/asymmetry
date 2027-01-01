@@ -6,7 +6,7 @@ cross-group workflow aligned with the standard model-parameter fit UI.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 import numpy as np
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.cross_group import (
     CrossGroupFitInputError,
     CrossGroupFitRun,
@@ -50,8 +51,11 @@ from asymmetry.gui.panels.model_fit_dialog import (
 from asymmetry.gui.styles import tokens
 from asymmetry.gui.styles.widgets import error_html, info_html, success_html
 from asymmetry.gui.utils.formatting import (
+    fitted_axis_label,
+    fitted_observable_label,
     format_fit_statistic,
     resolve_width_context_param_info,
+    split_trend_x_label,
 )
 from asymmetry.gui.widgets.trend_preview import PreviewSeries
 
@@ -65,6 +69,8 @@ class CrossGroupDialogOutput:
     fit_x_min: float
     fit_x_max: float
     config: dict[str, object]
+    #: The transforms the groups were taken through; ``None`` if they were not recorded.
+    axis_transforms: tuple[AxisTransform, AxisTransform] | None = (AxisTransform(), AxisTransform())
 
 
 class CrossGroupFitDialog(ModelFitDialog):
@@ -83,7 +89,29 @@ class CrossGroupFitDialog(ModelFitDialog):
         existing_config: dict[str, object] | None = None,
         parent=None,
         x_label: str | None = None,
+        axis_transforms: tuple[AxisTransform, AxisTransform] | None = (
+            AxisTransform(),
+            AxisTransform(),
+        ),
     ) -> None:
+        self._axis_transforms = axis_transforms
+        transforms = axis_transforms or (AxisTransform(), AxisTransform())
+        observable_info = resolve_width_context_param_info(
+            parameter_name, [group.width_context for group in groups]
+        )
+        x_transform = transforms[0]
+        x_name, x_unit, x_note = x_key, None, ""
+        if x_label is not None:
+            x_name, _fitted_unit = fitted_axis_label(x_label, x_transform)
+            symbol, x_unit, x_note = split_trend_x_label(x_label)
+            x_unit = "run" if x_key == "run" else x_unit
+            x_label = x_label.removesuffix(x_note)
+            if not x_transform.is_identity:
+                x_label = x_transform.describe(symbol)
+        y_name = fitted_observable_label(observable_info, transforms, parameter_name)
+        if axis_transforms is None:
+            # The stored values may be transformed, so no unit is known for either axis.
+            x_unit, observable_info = "", replace(observable_info, unit=None)
         self._parameter_name = parameter_name
         self._x_key = x_key
         self._groups = groups
@@ -134,13 +162,16 @@ class CrossGroupFitDialog(ModelFitDialog):
             parent=parent,
             x_errors=all_xe,
             x_label=x_label,
-            observable_info=resolve_width_context_param_info(
-                parameter_name, [group.width_context for group in groups]
-            ),
+            x_unit=x_unit,
+            x_note=x_note,
+            axis_transforms=transforms,
+            observable_info=observable_info,
         )
         self.setWindowTitle(f"Cross-group fit: {parameter_name}")
 
-        banner_text = f"Cross-group mode | Parameter: <b>{parameter_name}</b> | X: <b>{self._x_display}</b> | Groups: <b>{len(groups)}</b>"
+        banner_text = f"Cross-group mode | Parameter: <b>{y_name}</b> | X: <b>{x_name}</b> | Groups: <b>{len(groups)}</b>"
+        if axis_transforms is None:
+            banner_text += " | axis transforms not recorded"
         # Tolerant read: the field was renamed source_group_name → trend_group_name
         # (D8); accept the legacy key from any in-flight config built pre-rename.
         source_name = (
@@ -936,4 +967,5 @@ class CrossGroupFitDialog(ModelFitDialog):
             fit_x_min=float(lower) if lower is not None else float("nan"),
             fit_x_max=float(upper) if upper is not None else float("nan"),
             config=config,
+            axis_transforms=self._axis_transforms,
         )

@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.component_stack import stack_components
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
@@ -62,7 +63,7 @@ from asymmetry.gui.styles.plots import COMPONENT_COLORS
 from asymmetry.gui.styles.widgets import apply_param_table_style, widest_button_width
 from asymmetry.gui.tasks import TaskRunner
 from asymmetry.gui.utils.formatting import (
-    format_fit_statistic,
+    fitted_observable_label,
     resolve_width_context_param_info,
 )
 from asymmetry.gui.utils.global_export_data import (
@@ -78,6 +79,7 @@ from asymmetry.gui.widgets.trend_preview import set_trend_scales, trend_display_
 from asymmetry.gui.windows.global_fit_window_helpers import (
     CorrelationMatrixDialog,
     build_global_table_rows,
+    fit_quality_html,
     global_table_csv,
     global_table_latex,
     global_table_tsv,
@@ -170,11 +172,14 @@ class GlobalParameterFitWindow(QMainWindow):
         self._fit_windows: list[tuple[float, float]] | None = None
         self._fit_x_min: float = float("nan")
         self._fit_x_max: float = float("nan")
-        #: Study-carried axis labels (Phase 3): when set they override the
-        #: hardcoded field/T/run maps in ``_x_label*`` / ``_local_group_axis_*``.
-        #: ``None`` falls back to the legacy hardcoded maps (older results).
+        #: The study's untransformed axis labels; ``None`` uses the field/T/run names.
         self._x_label_override: str | None = None
         self._group_variable_label_override: str | None = None
+        #: The transforms the fit was made through; ``None`` if they were not recorded.
+        self._axis_transforms: tuple[AxisTransform, AxisTransform] | None = (
+            AxisTransform(),
+            AxisTransform(),
+        )
         #: Per-group show/hide state for the Fig-3 grid (group_id -> shown). A
         #: hidden group is excluded from the grid but NOT from the fit/result.
         self._group_visibility: dict[str, bool] = {}
@@ -1095,6 +1100,10 @@ class GlobalParameterFitWindow(QMainWindow):
         batch_id: str | None = None,
         x_label: str | None = None,
         group_variable_label: str | None = None,
+        axis_transforms: tuple[AxisTransform, AxisTransform] | None = (
+            AxisTransform(),
+            AxisTransform(),
+        ),
         windows: list[tuple[float, float]] | None = None,
     ) -> None:
         # Decorations belong to the captured fit identified by batch_id.
@@ -1113,6 +1122,7 @@ class GlobalParameterFitWindow(QMainWindow):
         self._fit_x_min = float(fit_x_min)
         self._fit_x_max = float(fit_x_max)
         self._x_label_override = x_label or None
+        self._axis_transforms = axis_transforms
         self._group_variable_label_override = group_variable_label or None
         # New fit ⇒ show every group by default; drop visibility flags for groups
         # that are no longer present.
@@ -1137,8 +1147,9 @@ class GlobalParameterFitWindow(QMainWindow):
             fit_x_min=study.fit_x_min,
             fit_x_max=study.fit_x_max,
             batch_id=study.study_id,
-            x_label=getattr(study, "x_label", None),
-            group_variable_label=getattr(study, "group_variable_label", None),
+            x_label=study.x_label,
+            group_variable_label=study.group_variable_label,
+            axis_transforms=study.axis_transforms,
             windows=parse_fit_windows(study.config.get("windows")),
         )
         self.setWindowTitle(f"Global Parameter Fit — {study.name}")
@@ -1392,7 +1403,7 @@ class GlobalParameterFitWindow(QMainWindow):
 
     def _x_label(self) -> str:
         if self._x_label_override:
-            return self._x_label_override
+            return GlobalExportData._scan_axis(self)[0]
         return {
             "field": "$B$ (G)",
             "temperature": "$T$ (K)",
@@ -1414,7 +1425,8 @@ class GlobalParameterFitWindow(QMainWindow):
         if model_param:
             return resolve_model_param_info(self._model, name).latex_label()
         contexts = [g.width_context for g in self._groups]
-        return resolve_width_context_param_info(name, contexts).latex_label()
+        info = resolve_width_context_param_info(name, contexts)
+        return fitted_observable_label(info, self._axis_transforms, info.latex_label())
 
     @staticmethod
     def _model_kwargs(result, model, group_id: str) -> dict[str, float]:
@@ -1501,37 +1513,9 @@ class GlobalParameterFitWindow(QMainWindow):
             self._quality_label.setToolTip("")
             return
 
-        parts: list[str] = []
-        if np.isfinite(result.chi_squared):
-            parts.append(f"χ²={result.chi_squared:.4g}")
-
-        reason = result.quality_reason
-        chi_r = f"χ²ᵣ={format_fit_statistic(result.reduced_chi_squared)}"
-        parts.append(f"<span style='color:{tokens.TEXT_DIM}'>{chi_r}</span>" if reason else chi_r)
-        if result.n_points:
-            parts.append(f"n={int(result.n_points)}")
-        # Error-mode chip.
-        mode_text = {
-            "column": "column σ",
-            "column_stabilized": "stabilised column σ",
-            "percent": "percent σ",
-            "absolute": "absolute σ",
-            "none": "no errors",
-            "scatter": "scatter σ",
-        }.get(str(result.error_mode).lower(), str(result.error_mode))
-        parts.append(
-            f"<span style='background:{tokens.SURFACE_HI};padding:1px 5px;"
-            f"border-radius:3px'>{mode_text}</span>"
-        )
-
-        text = " &nbsp; ".join(parts)
-        if not result.success and result.message:
-            text += (
-                f" &nbsp; <span style='color:{tokens.ERROR};font-weight:bold'>"
-                f"{result.message}</span>"
-            )
+        text = fit_quality_html(result, transforms_recorded=self._axis_transforms is not None)
         self._quality_label.setText(text)
-        self._quality_label.setToolTip(reason or "")
+        self._quality_label.setToolTip(result.quality_reason or "")
 
     # ── Global table: copy / export / correlations ──────────────────────────
 

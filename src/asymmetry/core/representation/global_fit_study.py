@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.parameter_models import (
     CrossGroupFitResult,
     ParameterCompositeModel,
@@ -35,6 +36,10 @@ __all__ = [
 @dataclass
 class GlobalFitStudy:
     """A named, persisted cross-group global parameter fit.
+
+    ``x_label`` names the untransformed abscissa. ``axis_transforms`` holds the
+    (x, y) transforms the snapshot ``groups`` were taken through, or ``None``
+    when the project that stored the study did not record them.
 
     ``study_id`` is caller-supplied (the GUI derives a deterministic
     ``modelfit-<digest>`` id for decoration keying) — this module never
@@ -65,6 +70,7 @@ class GlobalFitStudy:
     fit_x_min: float = float("nan")
     fit_x_max: float = float("nan")
     input_digest: str = ""
+    axis_transforms: tuple[AxisTransform, AxisTransform] | None = None
 
     # ── persistence ────────────────────────────────────────────────────────
 
@@ -95,6 +101,11 @@ class GlobalFitStudy:
             "fit_x_min": (float(self.fit_x_min) if np.isfinite(self.fit_x_min) else None),
             "fit_x_max": (float(self.fit_x_max) if np.isfinite(self.fit_x_max) else None),
             "input_digest": self.input_digest,
+            "axis_transforms": (
+                None
+                if self.axis_transforms is None
+                else [transform.to_dict() for transform in self.axis_transforms]
+            ),
         }
 
     @classmethod
@@ -157,6 +168,15 @@ class GlobalFitStudy:
             float(fit_x_max_raw) if isinstance(fit_x_max_raw, (int, float)) else float("nan")
         )
 
+        raw_transforms = data.get("axis_transforms")
+        axis_transforms = None
+        if isinstance(raw_transforms, list) and len(raw_transforms) == 2:
+            x_transform, y_transform = raw_transforms
+            axis_transforms = (
+                AxisTransform.from_dict(x_transform),
+                AxisTransform.from_dict(y_transform),
+            )
+
         return cls(
             study_id=str(data.get("study_id", "")),
             name=str(data.get("name", "")),
@@ -175,6 +195,7 @@ class GlobalFitStudy:
             fit_x_min=fit_x_min,
             fit_x_max=fit_x_max,
             input_digest=str(data.get("input_digest", "")),
+            axis_transforms=axis_transforms,
         )
 
 

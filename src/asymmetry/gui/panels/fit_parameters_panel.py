@@ -3987,6 +3987,7 @@ class FitParametersPanel(QWidget):
         *,
         group_variable_overrides: dict[str, float] | None = None,
         group_order: list[str] | None = None,
+        axis_transforms: tuple[AxisTransform, AxisTransform],
     ) -> list[ParameterGroupData] | None:
         """Assemble captured, included rows for live cross-group fitting and study staleness.
 
@@ -4004,6 +4005,7 @@ class FitParametersPanel(QWidget):
             groups,
             group_variable_overrides=group_variable_overrides,
             group_order=group_order,
+            axis_transforms=axis_transforms,
         )
 
     def _assemble_cross_group_from_data(
@@ -4014,11 +4016,13 @@ class FitParametersPanel(QWidget):
         *,
         group_variable_overrides: dict[str, float] | None = None,
         group_order: list[str] | None = None,
+        axis_transforms: tuple[AxisTransform, AxisTransform],
     ) -> list[ParameterGroupData] | None:
         """Capture each group's included rows, coordinates, errors, and width context.
 
-        Apply the plotted lenses and optional group-variable overrides. Missing parameters
-        return None; fewer than two valid points omit the group."""
+        Apply *axis_transforms* to x and y, never to the group variable, which may be overridden.
+        Missing parameters return None; fewer than two valid points omit the group."""
+        x_transform, y_transform = axis_transforms
         if group_order:
             order = {gid: i for i, gid in enumerate(group_order)}
             groups = sorted(
@@ -4041,22 +4045,21 @@ class FitParametersPanel(QWidget):
             x_vals, xerr = self._apply_x_transform(
                 np.array([self._x_value(r, x_key) for r in rows], dtype=float),
                 self._x_error_array(rows, x_key),
+                x_transform,
             )
-            y_vals, y_err = self._series_y_arrays(rows, param_name)
+            y_vals, y_err = self._series_y_arrays(rows, param_name, y_transform)
             if np.count_nonzero(np.isfinite(y_vals)) < 2:
                 continue
             if group.group_id in overrides:
                 gv_value = float(overrides[group.group_id])
             else:
                 gv_value = self._group_variable_value_for_rows(rows, x_key)
-                if not self._x_transform.is_identity and np.isfinite(gv_value):
-                    gv_value = float(self._x_transform.apply([gv_value])[0][0])
             group_payload.append(
                 ParameterGroupData(
                     group_id=group.group_id,
                     group_name=group.group_name,
                     input_computation_revisions=tuple(row.computation_revision for row in rows),
-                    width_context=self._trend_width_context(rows, param_name),
+                    width_context=self._trend_width_context(rows, param_name, y_transform),
                     x=x_vals,
                     y=y_vals,
                     yerr=y_err,
@@ -4144,17 +4147,14 @@ class FitParametersPanel(QWidget):
 
         x_key = x_key_override if x_key_override is not None else self._effective_x_key()
         axis_transforms = self._transform_signature(param_name)
-        # The selected groups are live ``_GroupFitData`` objects from the group
-        # buttons, so assemble from them directly (they may not yet be looked up
-        # by id — the completeness/None case surfaces the same message as before).
-        # Setup-dialog choices (Phase 4) supply the group order and the per-group
-        # group-variable values that replace the T↔B inference.
+        # Setup-dialog choices replace the inferred group order and group variable.
         group_payload = self._assemble_cross_group_from_data(
             param_name,
             x_key,
             selected_groups,
             group_variable_overrides=group_variable_values,
             group_order=group_order,
+            axis_transforms=axis_transforms,
         )
         if group_payload is None:
             QMessageBox.information(
@@ -4190,6 +4190,7 @@ class FitParametersPanel(QWidget):
             existing_config=existing_config,
             parent=self,
             x_label=self._x_axis_display_label(x_key),
+            axis_transforms=axis_transforms,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
@@ -4208,13 +4209,8 @@ class FitParametersPanel(QWidget):
 
         fitted_groups = output.groups if output.groups else group_payload
 
-        # Carry the setup dialog's explicit group-variable choice in the output
-        # config under "group_variable" so the study (via
-        # ``_on_cross_group_fit_completed`` → ``_upsert_global_fit_study``) prefers
-        # it over the T↔B inference. Values are keyed by the *fitted* group ids so
-        # a Refit that reassembles groups can re-apply the same overrides. Only
-        # written when the setup path supplied a choice — the legacy quick path
-        # (no explicit key) leaves the config unchanged so old digests match.
+        # The study prefers an explicit group-variable choice over the T↔B inference, and a
+        # refit re-applies the values, so they are keyed by the fitted group ids.
         if isinstance(output.config, dict) and group_variable_key is not None:
             fitted_ids = {g.group_id for g in fitted_groups}
             values = {
@@ -5620,17 +5616,20 @@ class FitParametersPanel(QWidget):
 
     # ── Transform application at the data-assembly boundary ───────────────────
     def _apply_x_transform(
-        self, x_vals: np.ndarray, x_err: np.ndarray | None
+        self, x_vals: np.ndarray, x_err: np.ndarray | None, transform: AxisTransform | None = None
     ) -> tuple[np.ndarray, np.ndarray | None]:
-        return ParameterExportData._apply_x_transform(self, x_vals, x_err)
+        return ParameterExportData._apply_x_transform(self, x_vals, x_err, transform)
 
-    def _trend_width_context(self, rows: list[_FitRow], name: str) -> TrendWidthContext:
-        return TrendWidthContext.for_column(
-            name, [row.parameter_sources for row in rows], self._y_transform_for(name)
-        )
+    def _trend_width_context(
+        self, rows: list[_FitRow], name: str, transform: AxisTransform | None = None
+    ) -> TrendWidthContext:
+        sources = [row.parameter_sources for row in rows]
+        return TrendWidthContext.for_column(name, sources, transform or self._y_transform_for(name))
 
-    def _series_y_arrays(self, rows: list[_FitRow], y_name: str) -> tuple[np.ndarray, np.ndarray]:
-        return ParameterExportData._series_y_arrays(self, rows, y_name)
+    def _series_y_arrays(
+        self, rows: list[_FitRow], y_name: str, transform: AxisTransform | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        return ParameterExportData._series_y_arrays(self, rows, y_name, transform)
 
     _axis_symbol_and_unit = staticmethod(split_axis_label)
 

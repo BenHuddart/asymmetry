@@ -91,7 +91,7 @@ class GlobalGleSnapshot(GlobalSnapshot):
         )
         file_map = self._write_fit_subplot_files(gle_path)
 
-        x_label = self._scan_axis_label()
+        x_label, _unit = self._scan_axis()
         x_label = GLE_AXIS_LABELS.get(x_label, x_label)
         y_label = self._parameter_label_gle(self._parameter_name, model_param=False)
         for idx, group in enumerate(self._groups):

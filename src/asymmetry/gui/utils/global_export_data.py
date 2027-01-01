@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from asymmetry.core.fitting.axis_transforms import AxisTransform
 from asymmetry.core.fitting.curve_record import (
     cross_group_record,
     cross_group_statistics,
@@ -24,8 +25,11 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
+    fitted_axis_label,
+    fitted_observable_label,
     resolve_model_param_info,
     resolve_width_context_param_info,
+    split_axis_label,
 )
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
@@ -41,8 +45,6 @@ __all__ = ["GlobalExportData", "ParameterGroupData", "resolve_model_param_info"]
 
 #: Acquisition coordinates have italic symbols in GLE; other labels are plain text.
 GLE_AXIS_LABELS = {"B (G)": "{\\it B} (G)", "T (K)": "{\\it T} (K)"}
-#: Units of the recorded coordinates, by axis label. A custom axis has none here.
-_AXIS_UNITS = {"B (G)": "G", "T (K)": "K"}
 
 
 def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.ndarray:
@@ -79,6 +81,8 @@ class GlobalExportData:
     _parameter_name: Any
     _x_key: str
     _x_label_override: str
+    #: The transforms the fit was made through; ``None`` if they were not recorded.
+    _axis_transforms: tuple[AxisTransform, AxisTransform] | None
     _group_variable_label_override: str
     _local_model_fits: Any
     _fit_x_min: float
@@ -111,7 +115,7 @@ class GlobalExportData:
                 write_export_version(f)
                 write_comment(f, f" parameter: {info.plain_label()}")
                 write_comment(f, f" x-axis: {self._group_axis_label()}")
-                unit = _AXIS_UNITS.get(self._group_axis_label(), "")
+                unit = split_axis_label(self._group_axis_label())[1]
                 for fit_range in fit.ranges:
                     if fit_range.result is not None and fit_range.result.success:
                         write_curve_record(f, trend_record(fit_range, fit_range.result, unit))
@@ -203,11 +207,13 @@ class GlobalExportData:
         written: dict[str, dict[str, object]] = {}
         header_lines = self._fit_metadata_header_lines()
         quality_lines = self._fit_quality_lines()
+        x_axis_label, x_unit = self._scan_axis()
         fitted_range = fitted_range_text(
-            self._fit_windows or [(self._fit_x_min, self._fit_x_max)],
-            _AXIS_UNITS.get(self._scan_axis_label(), ""),
+            self._fit_windows or [(self._fit_x_min, self._fit_x_max)], x_unit
         )
-        x_axis_label = self._scan_axis_label()
+        axis_lines = [f" x-axis: {x_axis_label}"]
+        if self._axis_transforms is None:
+            axis_lines.append(" axis transforms: not recorded")
         used: set[str] = set()
         for group in self._groups:
             self.check_cancelled()
@@ -242,7 +248,8 @@ class GlobalExportData:
                 for line in header_lines:
                     self.check_cancelled()
                     write_comment(f, line)
-                write_comment(f, f" x-axis: {x_axis_label}")
+                for line in axis_lines:
+                    write_comment(f, line)
                 write_comment(f, " columns: x y yerr")
                 for xv, yv, ev in zip(x, y, yerr, strict=True):
                     self.check_cancelled()
@@ -266,7 +273,8 @@ class GlobalExportData:
                     )
                     for line in quality_lines:
                         write_comment(f, line)
-                    write_comment(f, f" x-axis: {x_axis_label}")
+                    for line in axis_lines:
+                        write_comment(f, line)
                     write_comment(f, f" columns: {' '.join(curves)}")
                     for values in zip(*curves.values(), strict=True):
                         self.check_cancelled()
@@ -471,16 +479,21 @@ class GlobalExportData:
             "temperature": "B (G)",
         }.get(self._x_key, "Group variable")
 
-    def _scan_axis_label(self) -> str:
-        return self._x_label_override or {
+    def _scan_axis(self) -> tuple[str, str]:
+        """Return the label and unit of the fitted x coordinate."""
+        label = self._x_label_override or {
             "field": "B (G)",
             "temperature": "T (K)",
             "run": "Run Number",
         }.get(self._x_key, "x")
+        if self._axis_transforms is None:
+            return label, ""
+        return fitted_axis_label(label, self._axis_transforms[0])
 
     def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
             return "y"
         if model_param:
             return resolve_model_param_info(self._model, name).gle_label()
-        return resolve_width_context_param_info(name, self._width_contexts).gle_label()
+        info = resolve_width_context_param_info(name, self._width_contexts)
+        return fitted_observable_label(info, self._axis_transforms, info.gle_label())

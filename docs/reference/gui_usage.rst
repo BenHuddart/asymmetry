@@ -1928,7 +1928,9 @@ Each per-group ``.fit`` file lists the global and fixed parameters of the
 cross-group fit and the local parameters of its own group. The statistics apply
 to all groups together. See :ref:`the curve-file header <export-fit-provenance>`.
 
-Axis labels in these files match the window, including a custom group variable.
+Axis labels in these files match the window, including a custom group variable, and the
+fitted range has the unit of its axis. Files of a fit whose project did not record its
+transforms have the line ``axis transforms: not recorded`` and give the range no unit.
 Groups with similar names, such as ``A/B`` and ``A B``, get separate files.
 
 Both global-fit export buttons use the same foldered layout, so the exported
