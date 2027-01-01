@@ -370,3 +370,38 @@ def test_a_matching_period_row_keeps_the_group_of_its_run() -> None:
     panel.create_data_group(panel._get_selected_run_numbers(), name="Periods")
     _type(panel, "101/1")
     assert _header_counts(panel) == {"Scan": "1 of 2 runs", "Periods": "1 of 2 runs"}
+
+
+@pytest.mark.parametrize("collapse", [False, True])
+def test_a_header_does_not_stand_for_a_run_that_only_a_period_row_matches(collapse) -> None:
+    panel = DataBrowserPanel()
+    for run_number in (101, 102):
+        panel.add_dataset(two_period_run(run_number))
+    group_id = panel.create_data_group([101, 102], name="Scan")
+    panel.select_periods([101], (1, 2))
+    loaded = sorted(panel._datasets)
+    if collapse:
+        panel._toggle_group_collapsed(group_id)
+    panel._table.selectRow(0)
+    _type(panel, "101/1")
+    assert _header_counts(panel) == {"Scan": "1 of 2 runs"}
+    assert panel._get_selected_run_numbers() == []
+    panel._remove_selected_entries()
+    assert sorted(panel._datasets) == loaded
+
+    _type(panel, "101")
+    assert panel._get_selected_run_numbers() == [101]
+
+
+def test_a_project_restores_the_selected_header_of_a_group_with_one_run_left() -> None:
+    panel, group_id = _panel()
+    panel.select_runs([2])
+    panel._remove_selected_entries()
+    panel._table.selectRow(0)
+
+    reopened = DataBrowserPanel()
+    for dataset in panel._datasets.values():
+        reopened.add_dataset(dataset)
+    reopened.restore_state(panel.get_state())
+    reopened.set_project_model(panel._project_model)  # bound after the state, as on project load
+    assert reopened.get_selected_group_ids() == [group_id]

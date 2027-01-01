@@ -602,9 +602,8 @@ class DataBrowserPanel(QWidget):
         A seed entry carrying ``parent_group_id`` (D1/D2) is re-materialised as
         a *phase* — ordinal, range, boundaries, colour and provenance included —
         so a standalone panel restore rebuilds the nested rows, not a flat
-        group that happens to name a parent. A phase can legitimately hold a
-        single run (the manual "Move to phase" override can leave one there),
-        so it is admitted at one member where an ordinary group needs two.
+        group that happens to name a parent. One loaded member is enough,
+        because moving or removing runs can leave a phase or group with one.
         """
         for entry in self._legacy_group_seed:
             gid = str(entry.get("group_id") or "")
@@ -613,16 +612,13 @@ class DataBrowserPanel(QWidget):
             members = [
                 int(v) for v in entry.get("member_run_numbers", []) if int(v) in self._datasets
             ]
-            parent_group_id = entry.get("parent_group_id")
-            if parent_group_id is not None:
-                if not members:
-                    continue
+            if not members:
+                continue
+            if entry.get("parent_group_id") is not None:
                 self._project_model.add_data_group(
                     DataGroup.from_dict({**entry, "member_run_numbers": members})
                 )
                 self._collapsed.setdefault(gid, bool(entry.get("collapsed", False)))
-                continue
-            if len(members) < 2:
                 continue
             self._project_model.create_data_group(
                 str(entry.get("name") or "").strip() or "",
@@ -679,11 +675,11 @@ class DataBrowserPanel(QWidget):
         return [int(rn) for rn in group.member_run_numbers] if group is not None else []
 
     def _matching_members(self, group_id: str) -> list[int]:
-        """The members that pass the filters, which a selected header stands for."""
+        """The members whose own rows pass the filters, which a selected header stands for."""
         members = self._group_members(group_id)
         if self._filter_result is None:
             return members
-        matches = self._filter_result.group_matches.get(group_id, set())
+        matches = self._filter_result.matching_members.get(group_id, set())
         return [run_number for run_number in members if run_number in matches]
 
     def _group_kind(self, group_id: str) -> str:
@@ -4168,7 +4164,8 @@ class DataBrowserPanel(QWidget):
             group = self._project_model.data_group(header_id) if header_id else None
             headers = (header_id, group.parent_group_id) if group is not None else ()
             counted = self._period_rows.parent_of(run) or run
-            return FilterableRow(row, tuple(filter(None, headers)), member, counted, texts)
+            nested = member != run
+            return FilterableRow(row, tuple(filter(None, headers)), member, counted, nested, texts)
 
         for row in range(self._table.rowCount()):
             key = self._table.item(row, 0).data(self._GROUP_ROLE)

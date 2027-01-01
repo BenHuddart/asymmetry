@@ -269,8 +269,8 @@ While any filter is active:
 * Groups keep all their runs, and **Fit this group…** still fits the whole group.
 * Plots and actions on the selection, including **Remove Selected Entries**, use
   only the selected runs that are shown. A selected group header stands for its
-  matching runs. Hidden runs stay selected and count again when you clear the
-  filter.
+  matching runs, but not for a run of which only a Red or Green row matches.
+  Hidden runs stay selected and count again when you clear the filter.
 
 Column filters are saved with the project. The text filter is not.
 
