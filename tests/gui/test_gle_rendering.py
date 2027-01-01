@@ -23,7 +23,7 @@ from asymmetry.gui.utils.gle_figure import gle_figure, save_gle_figure
 from asymmetry.gui.utils.overlay_styles import TraceStyle
 from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
 from asymmetry.gui.utils.plot_gle import PlotGleSnapshot
-from asymmetry.gui.windows.gle_preview import GlePlotPreview, close_gle_previews
+from asymmetry.gui.windows.export_preview import ExportPreview, close_export_previews
 from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFitWindow
 from tests._qt_helpers import wait_for
 
@@ -140,7 +140,7 @@ def test_filled_export_compiles_and_displays_vector_preview(
             output_format=output_format,
             prepare=lambda: snapshot.build_fits if surface == "components" else snapshot.build,
         )
-        preview = panel.findChild(GlePlotPreview)
+        preview = panel.findChild(ExportPreview)
         assert preview is not None
         wait_for(lambda: not preview.tasks.active_count, qapp)
         assert not preview.status.text().startswith("Export failed"), preview.status.text()
@@ -168,7 +168,7 @@ def test_filled_export_compiles_and_displays_vector_preview(
         pdf.load(str(script.with_suffix(".pdf")))
         assert pdf.pageCount() == 1
     finally:
-        close_gle_previews(panel)
+        close_export_previews(panel)
         panel.close()
 
 

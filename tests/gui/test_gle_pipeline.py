@@ -24,7 +24,7 @@ from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, _FitRo
 from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.gle_figure import gle_figure
-from asymmetry.gui.windows.gle_preview import GlePlotPreview, close_gle_previews
+from asymmetry.gui.windows.export_preview import ExportPreview, close_export_previews
 from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFitWindow
 from tests._qt_helpers import wait_for
 from tests.gui.gle_helpers import write_compile_outputs
@@ -51,7 +51,7 @@ def spectrum():
 
 
 def completed(qapp, owner):
-    preview = owner.findChild(GlePlotPreview)
+    preview = owner.findChild(ExportPreview)
     assert preview is not None
     wait_for(lambda: not preview.tasks.active_count, qapp)
     assert not preview.status.text().startswith("Export failed"), preview.status.text()
@@ -98,7 +98,7 @@ def test_worker_snapshot_isolated_from_widget_and_array_edits(qapp, destination,
         assert "saved" in preview.status.text()
     finally:
         release.set()
-        close_gle_previews(panel)
+        close_export_previews(panel)
         panel.close()
 
 
@@ -190,7 +190,7 @@ def test_real_generation_compiles_once_and_zoom_never_recompiles(
         assert counts == {"save": 1, "compile": 1}
         assert (destination / "figure.pdf").exists()
     finally:
-        close_gle_previews(panel)
+        close_export_previews(panel)
         panel.close()
 
 
@@ -214,13 +214,13 @@ def test_active_destination_is_exclusive_across_owners(qapp, destination):
                 prepare=lambda: build,
             )
             wait_for(entered.is_set, qapp)
-        assert len(owners[0].findChildren(GlePlotPreview)) == 1
-        assert not owners[1].findChildren(GlePlotPreview)
+        assert len(owners[0].findChildren(ExportPreview)) == 1
+        assert not owners[1].findChildren(ExportPreview)
     finally:
         release.set()
         completed(qapp, owners[0])
         for owner in owners:
-            close_gle_previews(owner)
+            close_export_previews(owner)
             owner.close()
 
 
@@ -250,7 +250,7 @@ def test_compiler_failure_never_displays_stale_pdf(qapp, destination, monkeypatc
             output_format="pdf",
             prepare=lambda: build,
         )
-        preview = owner.findChild(GlePlotPreview)
+        preview = owner.findChild(ExportPreview)
         wait_for(lambda: not preview.tasks.active_count, qapp)
         assert preview.status.text().startswith("Export failed")
         assert preview.document.pageCount() == 0
@@ -258,7 +258,7 @@ def test_compiler_failure_never_displays_stale_pdf(qapp, destination, monkeypatc
         if failure == "stderr":
             assert "bad font" in preview.status.text()
     finally:
-        close_gle_previews(owner)
+        close_export_previews(owner)
         owner.close()
 
 
@@ -348,7 +348,7 @@ def test_every_public_export_uses_worker_and_vector_preview(
         assert preview.document.pageCount() == 1
         assert calls == [False]
     finally:
-        close_gle_previews(owner)
+        close_export_previews(owner)
         owner.close()
 
 
@@ -379,12 +379,12 @@ def test_close_cancels_worker_without_blocking_gui(qapp, destination, monkeypatc
             prepare=lambda: build,
         )
         wait_for(lambda: entered.is_set() and len(ticks) >= 3, qapp)
-        preview = owner.findChild(GlePlotPreview)
+        preview = owner.findChild(ExportPreview)
         preview.close()
         assert not preview.tasks.active_count
     finally:
         timer.stop()
-        close_gle_previews(owner)
+        close_export_previews(owner)
         owner.close()
 
 
@@ -434,7 +434,7 @@ def test_mainwindow_and_shell_shutdown_cancel_previews(qapp, destination):
                 prepare=lambda: build,
             )
             wait_for(entered.is_set, qapp)
-            preview = page.findChild(GlePlotPreview)
+            preview = page.findChild(ExportPreview)
             assert preview is not None
             if shell is None:
                 page.close()
@@ -483,14 +483,14 @@ def test_reexport_keeps_existing_preview_snapshot(qapp, destination, monkeypatch
             output_format="pdf",
             prepare=lambda: build,
         )
-        previews = owner.findChildren(GlePlotPreview)
+        previews = owner.findChildren(ExportPreview)
         wait_for(lambda: all(not p.tasks.active_count for p in previews), qapp)
         assert len(previews) == 2
         assert original.document.pagePointSize(0) == size
         assert previews[-1].document.pagePointSize(0) != size
         assert len(calls) == 2
     finally:
-        close_gle_previews(owner)
+        close_export_previews(owner)
         owner.close()
 
 

@@ -16,7 +16,7 @@ from asymmetry.core.transform.rebin import binning_spec
 from asymmetry.core.transform.rotating_frame import ROTATED_LABELS, ROTATED_PROJECTIONS
 from asymmetry.gui.tasks import TaskCancelledError
 from asymmetry.gui.utils.curve_records import write_curve_record
-from asymmetry.gui.utils.gle_export import dedup_export_token, safe_file_token
+from asymmetry.gui.utils.plot_export import dedup_export_token, safe_file_token
 from asymmetry.gui.utils.recipe_export import (
     write_comment,
     write_export_version,

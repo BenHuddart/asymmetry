@@ -76,7 +76,6 @@ def test_text_exports_selected_fits(fit_plot, tmp_path, monkeypatch, content, sh
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a, **_k: (str(target), ""))
     warnings = []
     monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text: warnings.append(text))
-    monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *_a: None)
 
     panel.export_plotted_data_as_text()
 
@@ -105,7 +104,6 @@ def test_multi_run_text_and_gle_preserve_fit_identity(fit_plot, tmp_path, monkey
     panel.set_shown_fits(22, [_SERIES])
     monkeypatch.setattr(panel, "_prompt_text_export_options", lambda: ("data_fit", False))
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_k: str(tmp_path))
-    monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *_a: None)
 
     panel.export_plotted_data_as_text()
 

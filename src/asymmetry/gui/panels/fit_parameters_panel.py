@@ -63,6 +63,7 @@ from asymmetry.core.fitting.axis_transforms import (
 from asymmetry.core.fitting.axis_transforms import (
     AxisTransform,
 )
+from asymmetry.core.fitting.component_stack import stack_components
 from asymmetry.core.fitting.component_tracking import (
     Component,
     ScanPoint,
@@ -135,7 +136,6 @@ from asymmetry.gui.styles.widgets import (
     style_group_state_button,
 )
 from asymmetry.gui.tasks import TaskRunner
-from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import (
     fitted_trend_axis_context,
     format_fit_statistic,
@@ -145,6 +145,7 @@ from asymmetry.gui.utils.formatting import (
     resolve_width_context_param_info,
     split_axis_label,
 )
+from asymmetry.gui.utils.gle_export import run_gle_export
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
     _UNSET,
@@ -163,6 +164,7 @@ from asymmetry.gui.utils.parameter_export_data import (
     recorded_fit_comments,
     varying_fit_parameters,
 )
+from asymmetry.gui.utils.plot_export import show_warning
 from asymmetry.gui.utils.run_set_trends import (
     plot_file_rows,
     set_comments,
@@ -4962,13 +4964,8 @@ class FitParametersPanel(QWidget):
                 else:
                     components = None
                 if components is not None:
-                    ordered_components = self._ordered_components_for_stacking(components)
-                    cumulative = np.zeros_like(xs, dtype=float)
-                    for cidx, (_cname, comp_y) in enumerate(ordered_components):
+                    for cidx, (_name, lower, upper) in enumerate(stack_components(components)):
                         fill_color = component_colors[cidx % len(component_colors)]
-                        comp_fill = np.maximum(np.asarray(comp_y, dtype=float), 0.0)
-                        lower = cumulative
-                        upper = cumulative + comp_fill
                         ax.fill_between(xs, lower, upper, color=fill_color, alpha=0.3, zorder=1)
                         ax.plot(
                             xs,
@@ -4979,17 +4976,8 @@ class FitParametersPanel(QWidget):
                             alpha=0.9,
                             zorder=2,
                         )
-                        cumulative = upper
 
             ax.plot(xs, ys, linestyle="-", linewidth=1.5, color=line_color, alpha=0.9, zorder=3)
-
-    def _ordered_components_for_stacking(
-        self,
-        components: list[tuple[str, np.ndarray]],
-    ) -> list[tuple[str, np.ndarray]]:
-        from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
-
-        return ParameterGleSnapshot._ordered_components_for_stacking(self, components)
 
     def _active_overlay_params(self) -> list[str]:
         """Selected y-parameters that have an active model-fit overlay to draw."""
@@ -6107,16 +6095,6 @@ class FitParametersPanel(QWidget):
     def _iter_active_fit_ranges(self, x_key: str, y_params: list[str] | None = None):
         return ParameterExportData._iter_active_fit_ranges(self, x_key, y_params)
 
-    def _count_fit_curves(self, x_key: str, y_params: list[str]) -> int:
-        from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
-
-        return ParameterGleSnapshot._count_fit_curves(self, x_key, y_params)
-
-    def _count_fit_curves_for_param(self, x_key: str, param_name: str) -> int:
-        from asymmetry.gui.utils.parameter_gle import ParameterGleSnapshot
-
-        return ParameterGleSnapshot._count_fit_curves_for_param(self, x_key, param_name)
-
     def _x_domain_for_sampling(self, x_key: str) -> tuple[float, float] | None:
         return ParameterExportData._x_domain_for_sampling(self, x_key)
 
@@ -6323,7 +6301,7 @@ class FitParametersPanel(QWidget):
         series = self._series_to_plot()
         if len(series) > 1:
             active = next((s.name for s in series if s.is_active), series[0].name)
-            gle_export.show_warning(
+            show_warning(
                 self,
                 "GLE export — active series only",
                 f"GLE export currently writes only the active series ('{active}'). "
@@ -6331,7 +6309,7 @@ class FitParametersPanel(QWidget):
                 "or use Export TSV, which includes all selected series.",
             )
 
-        gle_export.run_gle_export(
+        run_gle_export(
             self,
             dialog_title="Export to GLE",
             default_name="fit_parameters.gleplot",

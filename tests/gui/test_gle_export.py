@@ -26,10 +26,12 @@ import asymmetry.gui.utils.gle_export as gle_export  # noqa: E402
 from asymmetry.core.fitting.curve_record import CurveRecord  # noqa: E402
 from asymmetry.gui.utils.gle_export import (  # noqa: E402
     GleExportBuild,
-    dedup_export_token,
     extract_gle_data_dependencies,
     prune_stale_sidecars,
     run_gle_export,
+)
+from asymmetry.gui.utils.plot_export import (  # noqa: E402
+    dedup_export_token,
     safe_file_token,
 )
 
@@ -178,7 +180,7 @@ def test_prune_stale_sidecars_refuses_non_gleplot_directory(tmp_path):
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("device", ["pdf", "eps"])
 def test_export_preview_compiles_once(qapp, tmp_path, monkeypatch, device):
-    from asymmetry.gui.windows.gle_preview import GlePlotPreview
+    from asymmetry.gui.windows.export_preview import ExportPreview
 
     parent = QWidget()
     calls = []
@@ -201,7 +203,7 @@ def test_export_preview_compiles_once(qapp, tmp_path, monkeypatch, device):
         output_format=device,
         prepare=lambda: _build,
     )
-    preview = parent.findChild(GlePlotPreview)
+    preview = parent.findChild(ExportPreview)
     assert preview is not None
     assert _wait(qapp, lambda: not preview.tasks.active_count)
     assert calls == ([("pdf",)] if device == "pdf" else [("eps", "pdf")])
@@ -214,7 +216,7 @@ def test_export_preview_compiles_once(qapp, tmp_path, monkeypatch, device):
 
 
 def test_export_without_compiler_saves_script(qapp, tmp_path, monkeypatch):
-    from asymmetry.gui.windows.gle_preview import GlePlotPreview
+    from asymmetry.gui.windows.export_preview import ExportPreview
 
     parent = QWidget()
     monkeypatch.setattr(
@@ -228,7 +230,7 @@ def test_export_without_compiler_saves_script(qapp, tmp_path, monkeypatch):
         output_format="pdf",
         prepare=lambda: _build,
     )
-    preview = parent.findChild(GlePlotPreview)
+    preview = parent.findChild(ExportPreview)
     assert _wait(qapp, lambda: not preview.tasks.active_count)
     assert "Install GLE" in preview.status.text()
     assert (tmp_path / "figure.gleplot" / "figure.gle").exists()

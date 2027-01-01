@@ -388,7 +388,7 @@ from asymmetry.gui.widgets.plot_display_menu import PlotDisplayControl
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
 from asymmetry.gui.widgets.rotating_frame_review import FrameReviewDialog
 from asymmetry.gui.widgets.toolbar_cluster import toolbar_cluster
-from asymmetry.gui.windows.gle_preview import close_gle_previews
+from asymmetry.gui.windows.export_preview import close_export_previews
 from asymmetry.gui.windows.global_fit_compare_dialog import GlobalFitCompareDialog
 from asymmetry.gui.windows.global_parameter_fit_window import (
     _DECORATION_STATE_KEYS,
@@ -14665,7 +14665,7 @@ class MainWindow(QMainWindow):
         self._moments_drag_timer.stop()
         self._moment_readout.invalidate()
         self._moment_batch.invalidate()
-        close_gle_previews(self)
+        close_export_previews(self)
         self._scan_controller.shutdown()
         self._scan_fits.shutdown()
         # All TaskRunner work (file loads, MaxEnt, FFT, save, …): cancel, quit
@@ -14709,10 +14709,8 @@ class MainWindow(QMainWindow):
             return
         # Unsaved-changes guard (P0-2): prompt before the irreversible worker
         # shutdown below drops the session.
-        if self._defer_project_change_while_saving() or not self._maybe_save("closing"):
-            event.ignore()
-            return
-        if self._defer_project_change_while_saving():
+        saving = self._defer_project_change_while_saving
+        if saving() or not self._maybe_save("closing") or saving():
             event.ignore()
             return
         self._replacement_project_path = None

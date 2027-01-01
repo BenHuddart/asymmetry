@@ -6,7 +6,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 
-from asymmetry.gui.windows.gle_preview import GlePlotPreview
+from asymmetry.gui.windows.export_preview import ExportPreview
 
 from ._base import Scenario, register
 
@@ -47,7 +47,7 @@ class GlePreviewScenario(Scenario):
         figure.tight_layout()
         output = BytesIO()
         figure.savefig(output, format="pdf")
-        preview = GlePlotPreview(None)
+        preview = ExportPreview(None, title="GLE Plot Preview")
         preview.status.setText("GLE preview demonstration — synthetic components and phase shading")
         preview.set_pdf(output.getvalue())
         return preview

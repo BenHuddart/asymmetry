@@ -24,6 +24,7 @@ from asymmetry.core.fitting.parameter_models import (
 )
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.gui.export_paths import resolve_gle_export_paths
+from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
 from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFitWindow
 from tests._qt_helpers import wait_for
 
@@ -473,8 +474,6 @@ def test_export_plot_gle_saves_and_compiles(
     def _builder(glp, _gle_path):
         return glp.figure(figsize=(7.0, 4.5))
 
-    from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
-
     monkeypatch.setattr(
         GlobalGleSnapshot,
         "_build_fit_subplot_gle_figure",
@@ -544,8 +543,6 @@ def test_export_plot_gle_collects_data_sidecars_referenced_by_the_script(
             "100 0.15 0.01\n", encoding="utf-8"
         )
         return glp.figure(figsize=(7.0, 4.5))
-
-    from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
 
     monkeypatch.setattr(
         GlobalGleSnapshot,
@@ -636,8 +633,6 @@ def test_export_plot_gle_runs_compile_in_export_dir(
             return _FakeFigure()
 
     monkeypatch.setattr(gle_export.importlib, "import_module", lambda _name: _FakeGlp())
-
-    from asymmetry.gui.utils.global_gle import GlobalGleSnapshot
 
     monkeypatch.setattr(
         GlobalGleSnapshot,
@@ -896,8 +891,8 @@ def test_fit_subplot_gle_builder_honors_one_to_one_aspect(
 
 def test_fit_subplot_layout_expands_side_margins_for_square_aspect(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
-    square = window._fit_subplot_layout_params(1.0)
-    wide = window._fit_subplot_layout_params(3.0)
+    square = window._gle_snapshot()._fit_subplot_layout_params(1.0)
+    wide = window._gle_snapshot()._fit_subplot_layout_params(3.0)
 
     assert square["left"] > wide["left"]
     assert square["right"] < wide["right"]
@@ -935,7 +930,7 @@ def test_fit_subplot_gle_builder_applies_dynamic_layout_params(
 
     window._build_fit_subplot_gle_figure(_FakeGlp(), tmp_path / "out_dynamic_layout.gle")
     assert fig.subplots_adjust_kwargs is not None
-    expected = window._fit_subplot_layout_params(1.0)
+    expected = window._gle_snapshot()._fit_subplot_layout_params(1.0)
     assert fig.subplots_adjust_kwargs["left"] == pytest.approx(expected["left"])
     assert fig.subplots_adjust_kwargs["right"] == pytest.approx(expected["right"])
 

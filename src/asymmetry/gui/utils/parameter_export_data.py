@@ -21,7 +21,6 @@ from asymmetry.core.fitting.trend_result import (
 )
 from asymmetry.core.utils.angles import wrap_angle_deg
 from asymmetry.gui.tasks import TaskCancelledError
-from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
     fitted_trend_axis_context,
@@ -32,6 +31,7 @@ from asymmetry.gui.utils.formatting import (
     split_axis_label,
     trend_coefficient_axis_unit,
 )
+from asymmetry.gui.utils.plot_export import dedup_export_token, safe_file_token
 from asymmetry.gui.utils.recipe_export import comment_line, write_comment, write_export_version
 
 _PARAMETER_FIT_CURVE_SAMPLE_COUNT = 800
@@ -498,7 +498,7 @@ class ParameterExportData:
         include_param_name = len(unique_params) > 1
 
         def _safe_token(name: str) -> str:
-            return gle_export.safe_file_token(name, fallback="fit")
+            return safe_file_token(name, fallback="fit")
 
         base_names: list[str] = []
         for pname, _, _fit_range in entries:
@@ -512,7 +512,7 @@ class ParameterExportData:
         written: dict[tuple[str, int], Path] = {}
         for (pname, r_idx, fit_range), base in zip(entries, base_names, strict=True):
             self.check_cancelled()
-            fit_path = gle_path.with_name(f"{gle_export.dedup_export_token(base, used)}.fit")
+            fit_path = gle_path.with_name(f"{dedup_export_token(base, used)}.fit")
 
             result = fit_range.result
             assert result is not None

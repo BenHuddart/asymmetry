@@ -4211,7 +4211,6 @@ class TestPlotPanel:
             "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
             lambda *_a, **_k: (str(target), "Data files (*.dat)"),
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *a: None)
 
         panel.export_plotted_data_as_text()
 
@@ -4246,7 +4245,6 @@ class TestPlotPanel:
             "asymmetry.gui.panels.plot_panel.QFileDialog.getSaveFileName",
             lambda *_a, **_k: (str(target), "Data files (*.dat)"),
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *a: None)
 
         panel.export_plotted_data_as_text()
 
@@ -4374,7 +4372,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)
@@ -4428,7 +4425,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)
@@ -4487,7 +4483,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)
@@ -4546,7 +4541,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)
@@ -4646,7 +4640,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)
@@ -4725,7 +4718,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *a, **k: None)
 
         panel.export_plots_to_gle()
         wait_for_gle(panel)
@@ -4787,7 +4779,6 @@ class TestPlotPanel:
             "asymmetry.gui.panels.plot_panel.QFileDialog.getExistingDirectory",
             lambda *_a, **_k: str(tmp_path),
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *a, **k: None)
 
         panel.export_plotted_data_as_text()
 
@@ -5157,7 +5148,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)
@@ -5236,7 +5226,6 @@ class TestPlotPanel:
         monkeypatch.setattr(
             "importlib.import_module", lambda name: fake_glp if name == "gleplot" else None
         )
-        monkeypatch.setattr(panel, "_show_export_result_dialog", lambda *args, **kwargs: None)
 
         panel.export_current_plot()
         wait_for_gle(panel)

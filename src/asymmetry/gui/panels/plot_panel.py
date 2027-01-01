@@ -87,13 +87,13 @@ from asymmetry.gui.utils.curve_records import (
     curve_metadata,
     displayed_curve_record,
 )
-from asymmetry.gui.utils.gle_export import (
+from asymmetry.gui.utils.gle_export import run_gle_export
+from asymmetry.gui.utils.overlay_styles import TraceStyle, name_period, overlay_styles, period_color
+from asymmetry.gui.utils.plot_export import (
     dedup_export_token,
-    run_gle_export,
     safe_file_token,
     show_export_result_dialog,
 )
-from asymmetry.gui.utils.overlay_styles import TraceStyle, name_period, overlay_styles, period_color
 from asymmetry.gui.utils.plot_export_data import PROJECTION_SUFFIXES
 from asymmetry.gui.utils.time_plot_view import (
     TimePlotView,
@@ -7526,10 +7526,6 @@ class PlotPanel(QWidget):
             bake_waterfall_offset=bake_waterfall_offset,
         )
 
-    def _show_export_result_dialog(self, title: str, summary: str, details: str) -> None:
-        """Show export results (delegates to the shared foundation)."""
-        show_export_result_dialog(self, title, summary, details)
-
     @staticmethod
     def _export_figure_size(series_count: int) -> tuple[float, float]:
         """Return a figure size that grows taller for crowded multi-series exports."""
@@ -7715,7 +7711,8 @@ class PlotPanel(QWidget):
                     )
 
         files_text = "\n".join(str(p) for p in written)
-        self._show_export_result_dialog(
+        show_export_result_dialog(
+            self,
             "Export Successful",
             f"Wrote {len(written)} text file(s).",
             files_text,

@@ -6,14 +6,14 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QWidget  # noqa: E402
 
-from asymmetry.gui.windows.gle_preview import GlePlotPreview  # noqa: E402
+from asymmetry.gui.windows.export_preview import ExportPreview  # noqa: E402
 
 pytestmark = pytest.mark.gui
 
 
 def test_invalid_pdf_reports_failure(qapp):
     parent = QWidget()
-    preview = GlePlotPreview(parent)
+    preview = ExportPreview(parent, title="GLE Plot Preview")
     preview.set_pdf(b"invalid")
     assert "Preview unavailable" in preview.status.text()
     preview.close()
@@ -21,7 +21,7 @@ def test_invalid_pdf_reports_failure(qapp):
 
 def test_preview_is_nonmodal(qapp):
     parent = QWidget()
-    preview = GlePlotPreview(parent)
+    preview = ExportPreview(parent, title="GLE Plot Preview")
     assert not preview.isModal()
     assert preview.windowTitle() == "GLE Plot Preview"
     preview.close()
@@ -37,7 +37,7 @@ def test_pdf_snapshot_survives_source_deletion(qapp, tmp_path):
     painter.end()
     del writer
     parent = QWidget()
-    preview = GlePlotPreview(parent)
+    preview = ExportPreview(parent, title="GLE Plot Preview")
     preview.set_pdf(path.read_bytes())
     path.unlink()
     assert preview.document.pageCount() == 1

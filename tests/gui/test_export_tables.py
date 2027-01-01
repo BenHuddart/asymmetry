@@ -27,7 +27,7 @@ from asymmetry.core.fitting.trend_result import ColumnErrorSource, ParameterMode
 from asymmetry.core.representation.global_fit_study import GlobalFitStudy
 from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel, _FitRow
 from asymmetry.gui.panels.plot_panel import PlotPanel
-from asymmetry.gui.utils.gle_export import dedup_export_token
+from asymmetry.gui.utils.plot_export import dedup_export_token
 from asymmetry.gui.utils.recipe_export import write_comment
 from asymmetry.gui.windows.global_parameter_fit_window import GlobalParameterFitWindow
 from tests.gui.test_rotating_frame_projection import (  # noqa: F401
