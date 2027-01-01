@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -69,6 +70,7 @@ from asymmetry.gui.utils.global_export_data import (
     resolve_model_param_info,
     scan_samples,
 )
+from asymmetry.gui.utils.global_snapshot import GlobalSnapshot
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.mpl_canvas import create_canvas
@@ -467,8 +469,9 @@ class GlobalParameterFitWindow(QMainWindow):
         self._right_splitter.setStretchFactor(2, 1)
         self._right_splitter.setSizes([260, 140, 360])
 
-        self._export_btn = QPushButton("Export fits to GLE")
-        self._export_btn.clicked.connect(self.exports.export_fits)
+        self._export_btn = self._export_button(
+            "Export fits", self.exports.export_fits_figure, self.exports.export_fits
+        )
 
         self._fit_gle_format_combo = QComboBox()
         self._fit_gle_format_combo.addItems(["PDF", "EPS"])
@@ -487,8 +490,11 @@ class GlobalParameterFitWindow(QMainWindow):
         fit_export_row.addStretch()
         left_layout.addLayout(fit_export_row)
 
-        self._export_local_btn = QPushButton("Export plot(s) to GLE")
-        self._export_local_btn.clicked.connect(self.exports.export_local_parameters)
+        self._export_local_btn = self._export_button(
+            "Export plot(s)",
+            self.exports.export_local_figure,
+            self.exports.export_local_parameters,
+        )
 
         self._local_gle_format_combo = QComboBox()
         self._local_gle_format_combo.addItems(["PDF", "EPS"])
@@ -503,6 +509,15 @@ class GlobalParameterFitWindow(QMainWindow):
         splitter.addWidget(right)
         splitter.setSizes([700, 500])
         self._sync_fit_scale_controls()
+
+    @staticmethod
+    def _export_button(text: str, figure: Callable[[], None], gle: Callable[[], None]):
+        button = QPushButton(text)
+        menu = QMenu(button)
+        menu.addAction("Export figure…", figure)
+        menu.addAction("Export to GLE…", gle)
+        button.setMenu(menu)
+        return button
 
     def _configure_params_table_header(self) -> None:
         """Apply per-section resize policies to the global-parameter table.
@@ -2018,34 +2033,7 @@ class GlobalParameterFitWindow(QMainWindow):
 
         x_label = self._local_group_axis_label()
 
-        traces: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
-        for pname in local_param_names:
-            xs: list[float] = []
-            ys: list[float] = []
-            es: list[float] = []
-
-            for group in self._groups:
-                pset = self._result.local_parameters.get(group.group_id)
-                if pset is None:
-                    continue
-                param = pset[pname] if pname in pset else None
-                if param is None:
-                    continue
-                xs.append(float(group.group_variable_value))
-                ys.append(float(param.value))
-                err = self._result.local_uncertainties.get(group.group_id, {}).get(pname)
-                es.append(
-                    float(err) if err is not None and np.isfinite(err) and err >= 0 else np.nan
-                )
-
-            if not xs:
-                continue
-            x_arr = np.asarray(xs, dtype=float)
-            y_arr = np.asarray(ys, dtype=float)
-            e_arr = np.asarray(es, dtype=float)
-            order = np.argsort(x_arr)
-            traces.append((pname, x_arr[order], y_arr[order], e_arr[order]))
-
+        traces = [t for t in GlobalSnapshot.local_traces(self) if t[0] in local_param_names]
         if not traces:
             ax = self._local_figure.add_subplot(111)
             ax.set_title("No local parameters in this fit")

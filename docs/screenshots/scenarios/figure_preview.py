@@ -13,12 +13,12 @@ from asymmetry.gui.windows.export_preview import ExportPreview
 from ._base import Scenario, register
 
 
-def preview_of(figure, name):
-    """Export *figure* as the app does and show what its script draws."""
+def preview_of(build, name):
+    """Export the figure that *build* describes as the app does and show what its script draws."""
     with tempfile.TemporaryDirectory() as folder:
         drawn = export_folder(
             Path(folder) / f"{name}.mplplot",
-            lambda staged: figure.build(staged, cancelled=lambda: False),
+            lambda staged: build(staged, cancelled=lambda: False),
             output_format="pdf",
         ).preview
     preview = ExportPreview(None, title="Figure Preview")
@@ -46,7 +46,9 @@ class FigurePreviewScenario(Scenario):
             runs.append(MuonDataset(time, rng.normal(curve, error), error, {"run_number": run}))
             panel._fit_curves[run] = (time, curve, "Oscillation")
         panel.plot_datasets(runs)
-        preview = preview_of(panel.exports.plot_figure(panel.exports.view_payloads()), "waterfall")
+        preview = preview_of(
+            panel.exports.plot_figure(panel.exports.view_payloads()).build, "waterfall"
+        )
         panel.deleteLater()
         return preview
 

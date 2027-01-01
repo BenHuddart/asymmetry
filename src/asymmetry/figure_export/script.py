@@ -205,10 +205,14 @@ def _artist_call(target: str, artist: Artist) -> _Call:
             style = {"color": color, "alpha": alpha, "linewidth": 0, "zorder": 0}
             arguments = {"low": low, "high": high, **style}
             return _Call(f"{target}.axvspan", arguments, dict.fromkeys(style))
-        case Note(x, y, text, in_axes, align):
-            style = {"ha": align, "xycoords": "axes fraction" if in_axes else "data"}
+        case Note(x, y, text, in_axes, align, valign):
+            style = {"ha": align, "va": valign, "xycoords": "axes fraction" if in_axes else "data"}
             arguments = {"text": _text(text), "at": (x, y), **style}
-            return _Call(f"{target}.annotate", arguments, {"ha": "left", "xycoords": "data"})
+            return _Call(
+                f"{target}.annotate",
+                arguments,
+                {"ha": "left", "va": "baseline", "xycoords": "data"},
+            )
     arguments = {field.name: getattr(artist, field.name) for field in fields(artist)}
     if arguments.get("label") is not None:
         arguments["label"] = _legend_text(artist.label)

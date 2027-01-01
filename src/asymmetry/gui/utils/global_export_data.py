@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -29,6 +29,7 @@ from asymmetry.gui.utils.formatting import (
 )
 from asymmetry.gui.utils.parameter_export_data import (
     _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
+    _column_names,
 )
 from asymmetry.gui.utils.plot_export import (
     dedup_export_token,
@@ -128,14 +129,18 @@ class GlobalExportData:
         return fit_files
 
     def _write_local_parameter_data_file(
-        self, gle_path: Path, names: list[str]
-    ) -> tuple[Path, dict[str, tuple[int, int]]]:
-        """Write one row per group; return each parameter's one-based column pair."""
+        self, gle_path: Path, names: list[str], *, undrawn: Mapping[str, set[str]] | None = None
+    ) -> tuple[Path, dict[str, tuple[int, ...]], tuple[str, ...]]:
+        """Write one row per group; return each parameter's one-based columns and every name.
+
+        A figure passes the ids of the groups it leaves ``undrawn`` for each parameter. They
+        are ``nan`` in a ``drawn_<name>`` column, and the header names columns by single words.
+        """
         data_path = gle_path.with_name(f"{gle_path.stem}_local_parameters.dat")
         result = self._result
 
         headers = [self._group_axis_label()]
-        col_map: dict[str, tuple[int, int]] = {}
+        col_map: dict[str, tuple[int, ...]] = {}
         global_values: list[float] = []
 
         def add_columns(name: str) -> tuple[int, int]:
@@ -151,6 +156,11 @@ class GlobalExportData:
             error = result.global_uncertainties.get(parameter.name)
             global_values.extend([float(parameter.value), _error_or_nan(error)])
         headers.append("group")
+        left_out = {name: ids for name, ids in (undrawn or {}).items() if ids}
+        for name in left_out:
+            headers.append(f"drawn_{name}")
+            col_map[headers[-1]] = (len(headers),)
+        columns = _column_names(headers)
 
         groups = sorted(
             (group for group in self._groups if group.group_id in result.local_parameters),
@@ -163,7 +173,7 @@ class GlobalExportData:
             for line in self._global_parameter_table_lines(result, model=self._model):
                 write_comment(f, line)
             write_comment(f)
-            write_comment(f, f" columns: {' '.join(headers)}")
+            write_comment(f, f" columns: {' '.join(headers if undrawn is None else columns)}")
             write_comment(f, " Column map:")
             for column, header in enumerate(headers, start=1):
                 write_comment(f, f"   c{column:>2} = {header}")
@@ -180,12 +190,16 @@ class GlobalExportData:
                     present = name in local
                     row.append(float(local[name].value) if present else np.nan)
                     row.append(_error_or_nan(errors.get(name)) if present else np.nan)
-                f.write(" ".join(f"{v:.10g}" for v in (*row, *global_values, number)) + "\n")
+                drawn = (np.nan if group.group_id in ids else 1 for ids in left_out.values())
+                values = (*row, *global_values, number, *drawn)
+                f.write(" ".join(f"{v:.10g}" for v in values) + "\n")
 
-        return data_path, col_map
+        return data_path, col_map, columns
 
-    def _write_fit_subplot_files(self, gle_path: Path) -> dict[str, dict[str, object]]:
-        """Write explicit per-group data and fit files for GLE export."""
+    def _write_fit_subplot_files(
+        self, gle_path: Path, *, components: Mapping[str, Mapping[str, np.ndarray]] | None = None
+    ) -> dict[str, dict[str, object]]:
+        """Write each group's data and fit files, adding its named ``components`` to the fit."""
         written: dict[str, dict[str, object]] = {}
         header_lines = self._fit_metadata_header_lines()
         quality_lines = self._fit_quality_lines()
@@ -238,7 +252,8 @@ class GlobalExportData:
             sampled = self._sample_group_fit_curve(group)
             fit_written = False
             if sampled is not None:
-                xs, ys = sampled
+                curves = dict(zip(("x", "y"), sampled, strict=True))
+                curves |= (components or {}).get(group.group_id, {})
                 with open(fit_path, "w", encoding="utf-8") as f:
                     write_comment(f, " Cross-group fit model curve")
                     write_export_version(f)
@@ -252,10 +267,10 @@ class GlobalExportData:
                     for line in quality_lines:
                         write_comment(f, line)
                     write_comment(f, f" x-axis: {x_axis_label}")
-                    write_comment(f, " columns: x y")
-                    for xv, yv in zip(xs, ys, strict=True):
+                    write_comment(f, f" columns: {' '.join(curves)}")
+                    for values in zip(*curves.values(), strict=True):
                         self.check_cancelled()
-                        f.write(f"{xv:.10g} {yv:.10g}\n")
+                        f.write(" ".join(f"{value:.10g}" for value in values) + "\n")
                 fit_written = True
 
             written[group.group_id] = {

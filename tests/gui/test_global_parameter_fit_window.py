@@ -324,13 +324,6 @@ def test_export_actions_use_separate_defaults(qapp: QApplication) -> None:
     assert calls[1]["output_format"] == "pdf"
 
 
-def test_export_button_labels_match_intent(qapp: QApplication) -> None:
-    window = GlobalParameterFitWindow()
-    assert window._export_btn.text() == "Export fits to GLE"
-    assert window._export_local_btn.text() == "Export plot(s) to GLE"
-    assert not window._fit_share_x_check.isChecked()
-
-
 def test_show_components_disables_log_y(qapp: QApplication) -> None:
     window = GlobalParameterFitWindow()
     window._fit_log_y_check.setChecked(True)

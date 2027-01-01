@@ -113,6 +113,7 @@ class Note:
     text: str
     in_axes: bool = False
     align: str = "left"
+    valign: str = "baseline"
 
 
 Artist = Points | Curve | Band | Stack | Guide | Span | Note
