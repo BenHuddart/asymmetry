@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `hdf4` and `all` extras have no Python 3.14 wheels; the installation guide lists alternatives.
 - Advise upgrading or removing Numba when fits fail because it does not support the installed NumPy. The message
   suggested downgrading NumPy.
+- Keep a collapsed group in the data browser when a column filter matches any of its runs. Every collapsed group
+  disappeared, and the filter dialog left out the values of its runs.
 - Keep the **Fourier** or **MaxEnt** tab in front when a project saved in a frequency view is reopened. **Fit** or
   **Parameters** covered it, even in a project with no fits.
 - Stop late bins with few or no counts from distorting grouped FFTs, **Auto Phase** and MaxEnt after a background or

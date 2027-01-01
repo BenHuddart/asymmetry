@@ -8,7 +8,7 @@ import json
 import math
 import sys
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import chain
@@ -852,7 +852,7 @@ class DataBrowserPanel(QWidget):
         An int key resolves to the run's primary group (``None`` when ungrouped),
         and an ungrouped period row to the group of the run it nests under;
         a ``copy:`` key names the group it renders under; a ``phase:`` key names
-        the *phase* it renders under (so collapsing that phase hides it);
+        the *phase* it renders under (so a filter match keeps that header);
         anything else (a group header key) returns ``None``.
         """
         if isinstance(key, int):
@@ -1614,6 +1614,42 @@ class DataBrowserPanel(QWidget):
             if self._period_state(dataset) is not None
         }
 
+    def _cell_texts(self, dataset: MuonDataset, copy_marker: str = "") -> list[str]:
+        """Return a run row's text, column by column, without the Run indentation."""
+        rn = int(dataset.run_number)
+        combined = rn in self._combined_datasets
+        run = self._combined_run_display(rn) if combined else str(dataset.run_label)
+        released = "⊗" if dataset.metadata.get("grouping_overrides") else ""
+        temp = self._temperature_for_display(dataset)
+        temp_text = f"{temp:.2f}" if np.isfinite(temp) else "—"
+        if (
+            not self._temperature_uses_log_for_display(dataset)
+            and self._temperature_suspect_tooltip(dataset) is not None
+        ):
+            temp_text = f"{temp:.2f}{_SUSPECT_TEMPERATURE_MARKER}"
+        field = self._field_for_display(dataset)
+        return [
+            " ".join(filter(None, (run, released, copy_marker))),
+            str(dataset.metadata.get("title", "")),
+            temp_text,
+            f"{field:.1f}" if np.isfinite(field) else "—",
+            *(self._value_for_extra_column(dataset, c) for c in self._visible_extra_columns()),
+        ]
+
+    def _collapsed_row_texts(self, group: DataGroup) -> Iterator[list[str]]:
+        """Yield the cell texts of the rows *group* leaves out of the table while collapsed."""
+        series_id = group.parent_group_id or group.group_id
+        phases = [group] if group.parent_group_id else self._phases_for(group.group_id)
+        in_phase = {rn for phase in phases for rn in phase.member_run_numbers}
+        nested = self._period_rows.entries()
+        for rn in filter(self._datasets.__contains__, group.member_run_numbers):
+            # Only a run outside every phase is marked as a copy.
+            marker = "" if rn in in_phase else self._membership_marker(rn, series_id)
+            yield self._cell_texts(self._datasets[rn], marker)
+            if series_id == self._primary_group_id(rn):
+                for period_run in self._period_rows.shown_under(rn, nested):
+                    yield self._cell_texts(self._datasets[period_run])
+
     def _add_dataset_row(
         self,
         dataset: MuonDataset,
@@ -1634,10 +1670,8 @@ class DataBrowserPanel(QWidget):
             phase = None
             group_id = "" if self._primary_group_id(rn) else None
         is_copy = phase is None and group_id is not None and self._primary_group_id(rn) != group_id
-        run_display = str(dataset.run_label)
-        if rn in self._combined_datasets:
-            run_display = self._combined_run_display(rn)
-        run_display = f"{_INDENT * level}{run_display}"
+        texts = self._cell_texts(dataset, self._membership_marker(rn, group_id) if is_copy else "")
+        run_display = f"{_INDENT * level}{texts[0]}"
 
         row = self._table.rowCount()
         self._table.insertRow(row)
@@ -1713,7 +1747,6 @@ class DataBrowserPanel(QWidget):
         # small ⊗ suffix + tooltip so it reads as diverging from the profile.
         released = bool(meta.get("grouping_overrides"))
         if released:
-            run_item.setText(f"{run_item.text()} ⊗")
             base_profile = meta.get("grouping_profile")
             override_tip = "Custom grouping — this run is released from its grouping profile" + (
                 f" (based on '{base_profile}')." if base_profile else "."
@@ -1747,9 +1780,6 @@ class DataBrowserPanel(QWidget):
         # Copy-row marker (D2): a run under a non-primary group gets a circled
         # digit and an "Also in: …" tooltip naming its other memberships.
         if is_copy:
-            marker = self._membership_marker(rn, group_id)
-            if marker:
-                run_item.setText(f"{run_item.text()} {marker}")
             membership_tip = self._membership_tooltip(rn, group_id)
             if membership_tip:
                 existing_tip = run_item.toolTip()
@@ -1757,8 +1787,7 @@ class DataBrowserPanel(QWidget):
                     f"{existing_tip}\n{membership_tip}" if existing_tip else membership_tip
                 )
 
-        temp = self._temperature_for_display(dataset)
-        temp_item = NumericTableWidgetItem(f"{temp:.2f}" if np.isfinite(temp) else "—")
+        temp_item = NumericTableWidgetItem(texts[2])
         temp_item.setFlags(temp_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         temp_item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
         if self._temperature_uses_log_for_display(dataset):
@@ -1773,12 +1802,10 @@ class DataBrowserPanel(QWidget):
             suspect_tip = self._temperature_suspect_tooltip(dataset)
             if suspect_tip is not None:
                 temp_item.setForeground(_SUSPECT_TEMPERATURE_FOREGROUND)
-                temp_item.setText(f"{temp:.2f}{_SUSPECT_TEMPERATURE_MARKER}")
                 temp_item.setToolTip(suspect_tip)
         self._table.setItem(row, 2, temp_item)
 
-        field = self._field_for_display(dataset)
-        field_item = NumericTableWidgetItem(f"{field:.1f}" if np.isfinite(field) else "—")
+        field_item = NumericTableWidgetItem(texts[3])
         field_item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
         if self._field_uses_log_for_display(dataset):
             # Log-sourced value: display-only and tinted, like the temperature
@@ -1790,8 +1817,7 @@ class DataBrowserPanel(QWidget):
         self._table.setItem(row, 3, field_item)
 
         for i, column in enumerate(self._visible_extra_columns(), start=len(self._COLUMNS)):
-            value = self._value_for_extra_column(dataset, column)
-            item = QTableWidgetItem(value)
+            item = QTableWidgetItem(texts[i])
             if column.is_custom:
                 # Custom columns are user-editable; tag the cell with its column
                 # id so _on_item_changed can route the edit back to the right
@@ -4314,22 +4340,10 @@ class DataBrowserPanel(QWidget):
             self._rebuild_table()
 
     def _open_filter_dialog(self, col_idx: int) -> None:
-        unique_values = set()
-        for row in range(self._table.rowCount()):
-            run_item = self._table.item(row, 0)
-            if run_item is None:
-                continue
-            if self._is_group_key(run_item.data(self._GROUP_ROLE)):
-                continue
-            item = self._table.item(row, col_idx)
-            if item:
-                unique_values.add(item.text().strip())
-
-        header_item = self._table.horizontalHeaderItem(col_idx)
-        column_name = header_item.text() if header_item is not None else str(col_idx)
+        unique_values = {texts[col_idx].strip() for _row, _group, texts in self._filterable_rows()}
 
         dialog = FilterDialog(
-            column_name,
+            self._table.horizontalHeaderItem(col_idx).text(),
             sorted(unique_values),
             self._column_filters.get(col_idx),
             self,
@@ -4342,64 +4356,48 @@ class DataBrowserPanel(QWidget):
                 self._column_filters[col_idx] = selected_values
             self._apply_row_visibility()
 
-    def _row_visible_by_filters(self, row: int) -> bool:
-        if not self._column_filters:
-            return True
-        for col_idx, allowed in self._column_filters.items():
-            item = self._table.item(row, col_idx)
-            if item and item.text().strip() not in allowed:
-                return False
-        return True
+    def _filterable_rows(self) -> Iterator[tuple[int | None, str | None, list[str]]]:
+        """Yield ``(row, group_id, cell texts)`` per run row; *row* is ``None`` if collapsed."""
+        columns = range(self._table.columnCount())
+        for row in range(self._table.rowCount()):
+            key = self._table.item(row, 0).data(self._GROUP_ROLE)
+            if (group_id := self._group_id_from_key(key)) is None:
+                texts = [self._table.item(row, col).text() for col in columns]
+                yield row, self._member_row_group(key), texts
+            elif self._is_collapsed(group_id):
+                for texts in self._collapsed_row_texts(self._project_model.data_group(group_id)):
+                    yield None, group_id, texts
+
+    def _matches_filters(self, texts: list[str]) -> bool:
+        return all(
+            texts[col].strip() in allowed
+            for col, allowed in self._column_filters.items()
+            if col < len(texts)
+        )
 
     def _apply_row_visibility(self) -> None:
+        """Hide the run rows the column filters exclude, and groups left with no match."""
         for row in range(self._table.rowCount()):
             self._table.setRowHidden(row, False)
 
         if not self._column_filters:
-            # still need to apply collapsed state
-            for row in range(self._table.rowCount()):
-                run_item = self._table.item(row, 0)
-                if run_item is None:
-                    continue
-                gid = self._member_row_group(run_item.data(self._GROUP_ROLE))
-                if gid is not None and self._is_collapsed(gid):
-                    self._table.setRowHidden(row, True)
             self.selection_changed.emit()
             return
 
-        # First pass: hide dataset rows not matching filter or collapsed by group.
-        group_has_visible: dict[str, bool] = {gid: False for gid in self._project_model.data_groups}
-        for row in range(self._table.rowCount()):
-            run_item = self._table.item(row, 0)
-            if run_item is None:
-                continue
-            key = run_item.data(self._GROUP_ROLE)
-            if self._is_group_key(key):
-                continue
+        # A matching run keeps its own header and, for a phase, the series header.
+        matching_groups: set[str | None] = set()
+        for row, group_id, texts in self._filterable_rows():
+            matches = self._matches_filters(texts)
+            if row is not None:
+                self._table.setRowHidden(row, not matches)
+            if matches and group_id is not None:
+                parent_id = self._project_model.data_group(group_id).parent_group_id
+                matching_groups |= {group_id, parent_id}
 
-            visible = self._row_visible_by_filters(row)
-            gid = self._member_row_group(key)
-            if gid is not None and self._is_collapsed(gid):
-                visible = False
-            if gid is not None and visible:
-                # A visible run keeps its own header *and* every header above
-                # it: a phase member's row makes both its phase sub-header and
-                # the parent series header worth showing (D2).
-                group_has_visible[gid] = True
-                parent_id = self._project_model.data_group(gid).parent_group_id
-                if parent_id is not None:
-                    group_has_visible[parent_id] = True
-            self._table.setRowHidden(row, not visible)
-
-        # Second pass: hide group rows when all children filtered out.
         for row in range(self._table.rowCount()):
-            run_item = self._table.item(row, 0)
-            if run_item is None:
-                continue
-            gid = self._group_id_from_key(run_item.data(self._GROUP_ROLE))
-            if gid is None:
-                continue
-            self._table.setRowHidden(row, not group_has_visible.get(gid, False))
+            gid = self._group_id_from_key(self._table.item(row, 0).data(self._GROUP_ROLE))
+            if gid is not None:
+                self._table.setRowHidden(row, gid not in matching_groups)
 
         if not self._is_row_visible_for_selection(self._selection_anchor_row or -1):
             self._selection_anchor_row = None

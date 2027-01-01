@@ -265,6 +265,23 @@ def test_collapsing_one_phase_hides_only_its_runs() -> None:
     )
 
 
+def test_a_filter_matching_a_collapsed_phase_keeps_it_and_its_series() -> None:
+    panel, _model, parent_id, phase_ids = _panel_with_partition()
+    panel._toggle_group_collapsed(phase_ids[0])
+    panel._column_filters = {2: {"8.00"}}
+    panel._apply_row_visibility()
+
+    def shown() -> list[object]:
+        keys = enumerate(_row_keys(panel))
+        return [key for row, key in keys if not panel._table.isRowHidden(row)]
+
+    series, phase = (f"{panel._GROUP_SENTINEL_PREFIX}{gid}" for gid in (parent_id, phase_ids[0]))
+    assert shown() == [series, phase]
+
+    panel._toggle_group_collapsed(parent_id)
+    assert shown() == [series]
+
+
 def test_sorting_reorders_within_a_phase_and_keeps_the_ordinals() -> None:
     panel, _model, parent_id, phase_ids = _panel_with_partition()
     panel._current_sort_column = 2  # T (K)

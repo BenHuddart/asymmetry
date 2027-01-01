@@ -251,6 +251,8 @@ Features:
 
 * Multiple columns can be filtered simultaneously
 * Filters persist while you work with other data
+* A collapsed group stays in the browser while any of its runs matches, and the
+  dialog lists the values of its runs too
 * Clear filters by right-clicking and selecting all values again
 * Works seamlessly with sorting
 
