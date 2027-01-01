@@ -320,17 +320,6 @@ class _StubPlotPanel(QWidget):
         self.grouping_hint = text
 
 
-class _StubLogPanel(QWidget):
-    entry_count_changed = Signal(int)
-
-    def __init__(self):
-        super().__init__()
-        self.messages = []
-
-    def log(self, message: str, *, tag: str = "") -> None:
-        self.messages.append(message)
-
-
 class _StubFourier(QWidget):
     def restore_group_phase_state(self, *_args, **_kwargs):
         return
@@ -405,7 +394,6 @@ def test_mainwindow_smoke_paths(
     monkeypatch.setattr(mw_module, "DataBrowserPanel", _StubDataBrowser)
     monkeypatch.setattr(mw_module, "FitPanel", _StubFitPanel)
     monkeypatch.setattr(mw_module, "PlotPanel", _StubPlotPanel)
-    monkeypatch.setattr(mw_module, "LogPanel", _StubLogPanel)
     monkeypatch.setattr(mw_module, "FourierPanel", _StubFourier)
     monkeypatch.setattr(mw_module, "FitParametersPanel", _StubFitParams)
     monkeypatch.setattr(mw_module, "MultiGroupFitWindow", _StubMultiGroupFitWindow)

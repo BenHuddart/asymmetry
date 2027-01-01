@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html as _html
+import logging
 from datetime import datetime
 from math import ceil
 
@@ -17,14 +18,14 @@ from asymmetry.gui.styles.typography import status_font
 # Tag → text colour mapping (from BENCH tokens)
 _TAG_COLOURS: dict[str, str] = {
     "load": tokens.ACCENT,
-    "group": tokens.ACCENT,
     "fit": tokens.OK,
-    "mgfit": tokens.OK,
-    "peak": tokens.OK,
-    "trend": tokens.WARN,
-    "warn": tokens.WARN,
 }
 
+#: Label and colour of entries that report a problem.
+_LEVEL_LABELS: dict[int, tuple[str, str]] = {
+    logging.WARNING: ("WARNING", tokens.WARN),
+    logging.ERROR: ("ERROR", tokens.ERROR),
+}
 
 #: Ring-buffer cap on retained log lines (``QTextDocument`` blocks). Once the
 #: document holds this many blocks, appending further entries drops the
@@ -33,6 +34,11 @@ _TAG_COLOURS: dict[str, str] = {
 #: ``_MAX_LOG_BLOCKS`` entries — earlier history is gone, not just hidden.
 _MAX_LOG_BLOCKS = 5000
 _DEFAULT_VISIBLE_LINES = 6
+
+
+def _label_span(label: str, colour: str) -> str:
+    text = _html.escape(f"[{label}]")
+    return f'<span style="color:{colour};font-weight:600;">{text}</span>&nbsp;&nbsp;'
 
 
 class _LogText(QTextEdit):
@@ -57,6 +63,8 @@ class LogPanel(QWidget):
 
     #: Emitted with the running entry count (feeds the dock header's badge).
     entry_count_changed = Signal(int)
+    #: Emitted with the ``logging`` level of each new entry.
+    entry_logged = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -98,13 +106,15 @@ class LogPanel(QWidget):
         )
         return hint
 
-    def log(self, message: str, *, tag: str = "") -> None:
-        """Append a timestamped entry, optionally categorised by *tag*."""
+    def log(self, message: str, *, tag: str = "", level: int = logging.INFO) -> None:
+        """Append a timestamped entry with its category *tag* and ``logging`` severity *level*."""
         message = str(message)
-        session_log.info("%s%s", f"[{tag.upper()}] " if tag else "", message)
+        session_log.log(level, "%s%s", f"[{tag.upper()}] " if tag else "", message)
         timestamp = datetime.now().strftime("%H:%M:%S")
         ts_html = f'<span style="color:{tokens.TEXT_MUTED};">{timestamp}</span>'
-        tag_html = self._tag_span(tag)
+        tag_html = _label_span(*_LEVEL_LABELS[level]) if level in _LEVEL_LABELS else ""
+        if tag:
+            tag_html += _label_span(tag.upper(), _TAG_COLOURS.get(tag.lower(), tokens.TEXT_MUTED))
         msg_html = _html.escape(message)
         scroll = self._text.verticalScrollBar()
         following = scroll.value() == scroll.maximum()
@@ -119,6 +129,15 @@ class LogPanel(QWidget):
             scroll.setValue(scroll.value() + self._text.cursorRect(anchor).top() - top)
         self._entry_count += 1
         self.entry_count_changed.emit(self._entry_count)
+        self.entry_logged.emit(level)
+
+    def warning(self, message: str, *, tag: str = "") -> None:
+        """Log a problem that leaves a usable but reduced result."""
+        self.log(message, tag=tag, level=logging.WARNING)
+
+    def error(self, message: str, *, tag: str = "") -> None:
+        """Log an operation that failed."""
+        self.log(message, tag=tag, level=logging.ERROR)
 
     def _update_latest_visibility(self) -> None:
         scroll = self._text.verticalScrollBar()
@@ -141,12 +160,3 @@ class LogPanel(QWidget):
 
     def to_plain_text(self) -> str:
         return self._text.toPlainText()
-
-    @staticmethod
-    def _tag_span(tag: str) -> str:
-        """Return a coloured HTML span for *tag*, or empty string if blank."""
-        if not tag:
-            return ""
-        colour = _TAG_COLOURS.get(tag.lower(), tokens.TEXT_MUTED)
-        label = _html.escape(f"[{tag.upper()}]")
-        return f'<span style="color:{colour};font-weight:600;">{label}</span>&nbsp;&nbsp;'

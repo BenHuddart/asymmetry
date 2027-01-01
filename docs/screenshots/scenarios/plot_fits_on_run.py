@@ -68,7 +68,6 @@ class PlotFitsOnRunScenario(Scenario):
 
         window = MainWindow()
         window._plot_panel.set_connect_points_enabled(True)
-        window._dock_log.hide()
         # A hard minimum-width floor on the Parameters dock is honoured even
         # against the plot's expanding central widget (a plain resizeDocks
         # request is not), so both series' chips fit on one row.

@@ -156,7 +156,7 @@ def test_restore_error_keeps_failed_snapshot_and_recovers_next(
     os.utime(valid, (1, 1))
     original = malformed.read_bytes()
     messages = []
-    monkeypatch.setattr(initial._log_panel, "log", messages.append)
+    monkeypatch.setattr(initial._log_panel, "log", lambda message, **_: messages.append(message))
 
     _select_startup_recovery(monkeypatch, untitled_shell)
 
@@ -192,7 +192,7 @@ def test_lock_error_on_one_snapshot_keeps_other_candidates(
         return claim(path)
 
     monkeypatch.setattr(UntitledAutosave, "claim", claim_snapshot)
-    monkeypatch.setattr(initial._log_panel, "log", messages.append)
+    monkeypatch.setattr(initial._log_panel, "log", lambda message, **_: messages.append(message))
     _select_startup_recovery(monkeypatch, untitled_shell)
 
     recovered = untitled_shell.current_page()

@@ -8,6 +8,7 @@ import copy
 import functools
 import hashlib
 import json
+import logging
 import os
 import time
 from collections import Counter
@@ -385,6 +386,7 @@ from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
 from asymmetry.gui.widgets.elided_label import ElidedLabel
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
+from asymmetry.gui.widgets.log_dock import LogDock
 from asymmetry.gui.widgets.plot_display_menu import PlotDisplayControl
 from asymmetry.gui.widgets.rotating_frame_bar import FRAME_METADATA_KEY
 from asymmetry.gui.widgets.rotating_frame_review import FrameReviewDialog
@@ -897,12 +899,13 @@ class MainWindow(QMainWindow):
         from asymmetry.core.fitting.diffusion import is_scipy_available
 
         if not is_scipy_available():
-            self._log_panel.log(
-                "⚠️  WARNING: SciPy is unavailable or broken. "
+            self._log_panel.warning(
+                "SciPy is unavailable or broken. "
                 "Diffusion model will use slower NumPy fallback for numerical integration. "
                 "Please repair SciPy in your Python environment."
             )
 
+        self._dock_log.discard_unread_information()
         self._update_status_selection()
 
     def _perf_logging_is_enabled(self) -> bool:
@@ -1569,14 +1572,7 @@ class MainWindow(QMainWindow):
         # Bottom dock — log panel
         self._log_panel = LogPanel()
         self._background_log.connect(self._log_panel.log)
-        self._dock_log = QDockWidget("Log", self)
-        self._dock_log.setWidget(self._log_panel)
-        self._dock_log.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
-        self._log_dock_header = DockHeader("LOG", self._dock_log)
-        self._dock_log.setTitleBarWidget(self._log_dock_header)
-        self._log_panel.entry_count_changed.connect(
-            lambda n: self._log_dock_header.set_meta(f"{n} entries")
-        )
+        self._dock_log = LogDock(self._log_panel, self)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self._dock_log)
         self._log_user_function_report()
 
@@ -1607,6 +1603,7 @@ class MainWindow(QMainWindow):
         self._status_chi2_label = QLabel("")
         self._status_chi2_label.setFont(font)
         _sb.addPermanentWidget(self._status_chi2_label)
+        _sb.addPermanentWidget(self._dock_log.status_button)
 
         # Seed the dock widths before the first visible layout.
         inspector_width = self._inspector_default_width()
@@ -2816,7 +2813,7 @@ class MainWindow(QMainWindow):
         self._plot_panel.set_frame_status(None)
         if identity != self._frame_detect_identity():
             self.statusBar().showMessage(_FRAME_DETECT_STALE)
-            self._log_panel.log(_FRAME_DETECT_STALE)
+            self._log_panel.warning(_FRAME_DETECT_STALE)
             return
         frames = self._project_model.rotating_frames
         dialog = FrameReviewDialog(
@@ -2828,7 +2825,7 @@ class MainWindow(QMainWindow):
 
     def _on_frame_detect_failed(self, message: str) -> None:
         self._plot_panel.set_frame_status(None)
-        self._log_panel.log(f"Auto-detect could not estimate the rotating frame: {message}")
+        self._log_panel.error(f"Auto-detect could not estimate the rotating frame: {message}")
         self.statusBar().showMessage("Auto-detect failed — see the log")
 
     def _apply_frame_estimates(self, changes: dict, status: str) -> None:
@@ -3088,7 +3085,7 @@ class MainWindow(QMainWindow):
                 fmt = "TSV"
         except Exception as e:
             QMessageBox.critical(self, "Export Failed", f"Could not export logbook:\n{e}")
-            self._log_panel.log(f"ERROR exporting logbook: {e}")
+            self._log_panel.error(f"Could not export the logbook: {e}")
             return
         self.statusBar().showMessage(f"Exporting logbook: {Path(path).name}…")
         self._tasks.start(
@@ -3108,7 +3105,7 @@ class MainWindow(QMainWindow):
     def _on_logbook_export_error(self, message: str) -> None:
         """Report a failed background logbook export (GUI thread)."""
         QMessageBox.critical(self, "Export Failed", f"Could not export logbook:\n{message}")
-        self._log_panel.log(f"ERROR exporting logbook: {message}")
+        self._log_panel.error(f"Could not export the logbook: {message}")
 
     def _default_logbook_export_name(self) -> str:
         """Return default logbook export filename, preferring project name."""
@@ -3140,13 +3137,13 @@ class MainWindow(QMainWindow):
             return {}
         if _bulk_load_owner is not None and _bulk_load_owner is not self:
             self.statusBar().showMessage(_BULK_LOAD_BUSY_MESSAGE)
-            self._log_panel.log(_BULK_LOAD_BUSY_MESSAGE)
+            self._log_panel.warning(_BULK_LOAD_BUSY_MESSAGE)
             return {}
         if self._bulk_load_active:
             # The nested event loop below dispatches user input before the
             # modal dialog becomes visible (minimumDuration), so a second
             # File→Open / drop could re-enter here; refuse it.
-            self._log_panel.log("A file load is already in progress; ignoring the new request.")
+            self._log_panel.warning("A file load is already in progress; ignoring the new request.")
             return {}
         self._bulk_load_active = True
         _bulk_load_owner = self
@@ -3224,7 +3221,7 @@ class MainWindow(QMainWindow):
             # run on under the TaskRunner (shutdown() reaps it).
             if loop.isRunning():
                 abandoned["value"] = True
-                self._log_panel.log(
+                self._log_panel.warning(
                     "File load did not stop promptly; abandoning it in the "
                     "background so the window stays responsive."
                 )
@@ -3256,7 +3253,7 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
 
         if "error" in outcome:
-            self._log_panel.log(f"ERROR loading files: {outcome['error']}")
+            self._log_panel.error(f"Could not load files: {outcome['error']}")
             return {}
         results = outcome.get("results")
         if not isinstance(results, dict):
@@ -3308,7 +3305,7 @@ class MainWindow(QMainWindow):
 
                 loaded = loaded_by_path[request]
                 if isinstance(loaded, Exception):
-                    self._log_panel.log(f"ERROR loading {path}: {loaded}")
+                    self._log_panel.error(f"Could not load {path}: {loaded}")
                     failed += 1
                     continue
                 if loaded is None:
@@ -3321,7 +3318,7 @@ class MainWindow(QMainWindow):
                 if self._data_browser.source_collision(datasets):
                     release_period_numbers(self, datasets)
                 if collision := self._data_browser.source_collision(datasets):
-                    self._log_panel.log(collision, tag="warn")
+                    self._log_panel.error(collision)
                     failed += 1
                     continue
 
@@ -3335,7 +3332,7 @@ class MainWindow(QMainWindow):
 
                 for dataset in datasets:
                     if message := dataset.metadata.get("nexus_grouping_warning"):
-                        self._log_panel.log(f"Run {dataset.run_label}. {message}", tag="warn")
+                        self._log_panel.warning(f"Run {dataset.run_label}. {message}")
                     apply_choice = self._maybe_apply_comment_field(
                         dataset,
                         path,
@@ -3416,12 +3413,11 @@ class MainWindow(QMainWindow):
             if len(loaded_run_numbers) >= 3 and (
                 gaps := _run_number_gap_ranges(loaded_run_numbers)
             ):
-                self._log_panel.log(
+                self._log_panel.warning(
                     f"Loaded {len(loaded_run_numbers)} runs spanning "
                     f"{min(loaded_run_numbers)}–{max(loaded_run_numbers)} "
                     f"with a gap at {_format_gap_ranges(gaps)} — "
-                    "some files may not have been selected.",
-                    tag="warn",
+                    "some files may not have been selected."
                 )
         elif failed > 0:
             self.statusBar().showMessage(f"Failed to load {failed} file(s)")
@@ -3463,7 +3459,7 @@ class MainWindow(QMainWindow):
         self, dataset: MuonDataset, payload: dict, identity: tuple[str, str] | None
     ) -> bool:
         if identity is None or identity != _mapped_instrument_identity(dataset.run):
-            self._log_panel.log(
+            self._log_panel.warning(
                 f"Run {dataset.run_label}: skipped project grouping because the instrument or "
                 "detector configuration does not match the template.",
                 tag="grouping",
@@ -3487,7 +3483,7 @@ class MainWindow(QMainWindow):
             return applied
         except InvalidGroupingError as exc:
             dataset.metadata["correction_error"] = str(exc)
-            self._log_panel.log(
+            self._log_panel.warning(
                 f"Run {dataset.run_label}: Corrections incomplete: {exc}", tag="grouping"
             )
             return False
@@ -3804,7 +3800,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(str(exc), 8000)
             return
         for warning in dialog.t0_apply_warnings:
-            self._log_panel.log(f"Time zero: {warning}", tag="grouping")
+            self._log_panel.warning(f"Time zero: {warning}", tag="grouping")
 
         override_updated_runs, reassigned_runs, assignment_failures = [], [], []
         moved_followers = {}
@@ -3941,13 +3937,15 @@ class MainWindow(QMainWindow):
                 f"{name}=on (applied={count}, missing={missing})" if enabled else f"{name}=off"
                 for name, (enabled, count, missing) in stages.items()
             )
+            uncorrected = deadtime_missing or background_missing
             self._log_panel.log(
                 f"Applied grouping to {updated} dataset(s); skipped {skipped}. "
                 f"F={grouping_result['forward_group']}, B={grouping_result['backward_group']}, "
-                f"alpha={alpha:.6g}, {corrections}"
+                f"alpha={alpha:.6g}, {corrections}",
+                level=logging.WARNING if uncorrected else logging.INFO,
             )
         for reason in skip_reasons:
-            self._log_panel.log(f"  skipped {reason}")
+            self._log_panel.warning(f"  skipped {reason}")
         if skipped and updated == 0 and skip_reasons:
             self.statusBar().showMessage(f"Grouping not applied — {skip_reasons[0]}", 10000)
 
@@ -4204,7 +4202,9 @@ class MainWindow(QMainWindow):
         if failures:
             messages = [f"run {number}: {message}" for number, message in failures]
             for message in messages:
-                self._log_panel.log(f"Grouping profile not assigned for {message}", tag="grouping")
+                self._log_panel.warning(
+                    f"Grouping profile not assigned for {message}", tag="grouping"
+                )
             self.statusBar().showMessage(f"Grouping profile not assigned for {messages[0]}", 10000)
 
     def _refresh_after_grouping(self, reassigned, *, failed=()):
@@ -4225,7 +4225,9 @@ class MainWindow(QMainWindow):
             except (ValueError, OSError) as exc:
                 self._fit_panel.set_dataset(None)
                 self._plot_panel.show_message(str(exc))
-                self._log_panel.log(f"Grouping applied. View refresh failed: {exc}", tag="grouping")
+                self._log_panel.error(
+                    f"Grouping applied. View refresh failed: {exc}", tag="grouping"
+                )
 
     def _on_assign_profile_requested(self, run_numbers, profile_name: str) -> None:
         updated, assigned, failures = [], [], []
@@ -4592,7 +4594,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Period mapping canceled.", 8000)
             return
         if collision := self._data_browser.source_collision((mapped,)):
-            self._log_panel.log(collision, tag="warn")
+            self._log_panel.error(collision)
             self.statusBar().showMessage(f"Period mapping failed: {collision}", 8000)
             return
         if timing_searches is None:
@@ -5478,7 +5480,7 @@ class MainWindow(QMainWindow):
                 self._plot_panel.set_diamagnetic_overlay(None, None)
         if metadata.get("fourier_burg_hit_boundary"):
             order = metadata.get("fourier_burg_order")
-            self._log_panel.log(
+            self._log_panel.warning(
                 f"Burg pole scan optimum ({order}) hit a scan boundary — widen the "
                 "pole range for a reliable order estimate."
             )
@@ -5633,14 +5635,14 @@ class MainWindow(QMainWindow):
         if cached:
             # The recipe no longer reproduces, but the saved snapshot is still
             # valid — fall back to it rather than blank out.
-            self._log_panel.log(
-                f"WARNING: saved {name} recipe for run {run_number} no longer "
+            self._log_panel.warning(
+                f"The saved {name} recipe for run {run_number} no longer "
                 f"recomputes ({exc}); showing the stored spectrum. Recompute to refresh it."
             )
             return cached
         failures.add(key)
-        self._log_panel.log(
-            f"WARNING: could not recompute the saved {name} spectrum for run "
+        self._log_panel.error(
+            f"Could not recompute the saved {name} spectrum for run "
             f"{run_number} from its recipe: {exc}"
         )
         return []
@@ -6158,7 +6160,7 @@ class MainWindow(QMainWindow):
                 results.append((number, spectra, snapshot.result_metadata, None))
             return results
 
-        def _complete(current_count, message=None):
+        def _complete(current_count, message=None, level=logging.ERROR):
             for key in keys:
                 self._frequency_recompute_inflight.discard(key)
             self._finish_frequency_recompute_ui()
@@ -6180,10 +6182,9 @@ class MainWindow(QMainWindow):
                     presentation=presentation,
                 )
             if message is not None:
+                self._log_panel.log(message, level=level)
                 if presentation is None or presentation == self._frequency_presentation_context():
                     self._set_fourier_status(message)
-                else:
-                    self._log_panel.log(message)
 
         def _record_failure(number, rep):
             self._lazy_recompute_failures.add((number, rep_type))
@@ -6213,7 +6214,7 @@ class MainWindow(QMainWindow):
             message = f"Could not compute {name} for {'; '.join(refusals)}" if refusals else None
             _complete(current_count, message)
 
-        def _unsuccessful(message):
+        def _unsuccessful(message, level=logging.ERROR):
             if not self._frequency_recompute_context(inflight, keys):
                 return
             current = [
@@ -6223,13 +6224,13 @@ class MainWindow(QMainWindow):
             ]
             for number, rep in current:
                 _record_failure(number, rep)
-            _complete(len(current), message if current else None)
+            _complete(len(current), message if current else None, level)
 
         def _error(message):
             _unsuccessful(f"Could not recompute {name}: {message}")
 
         def _cancelled():
-            _unsuccessful(f"{name} computation cancelled.")
+            _unsuccessful(f"{name} computation cancelled.", logging.INFO)
 
         self._tasks.start(
             _worker,
@@ -6854,7 +6855,7 @@ class MainWindow(QMainWindow):
         self._fourier_phase_estimate_active = False
         self._clear_status_state_if_idle()
         self._set_fourier_status(f"Phase estimation failed: {message}")
-        self._log_panel.log(f"Phase estimation failed: {message}")
+        self._log_panel.error(f"Phase estimation failed: {message}")
 
     def _on_fourier_phase_estimate_cancelled(self) -> None:
         self._fourier_phase_estimate_active = False
@@ -6980,7 +6981,7 @@ class MainWindow(QMainWindow):
         self._fourier_apodisation_suggest_active = False
         self._clear_status_state_if_idle()
         self._set_fourier_status(f"Apodisation suggestion failed: {message}")
-        self._log_panel.log(f"Apodisation suggestion failed: {message}")
+        self._log_panel.error(f"Apodisation suggestion failed: {message}")
 
     def _fourier_compute_targets(self) -> dict[int, MuonDataset]:
         """The Compute FFT target set: Data-Browser selection ∪ active dataset.
@@ -7568,10 +7569,9 @@ class MainWindow(QMainWindow):
         if total_skipped:
             message += f" ({total_skipped} skipped)"
         message += "."
-        if active_spectrum is not None and (
-            messages := correction_warnings(active_spectrum.metadata)
-        ):
-            message += " " + " ".join(messages)
+        warnings = correction_warnings(active_spectrum.metadata) if active_spectrum else ()
+        if warnings:
+            message += " " + " ".join(warnings)
         diamag_skipped = (
             active_spectrum.metadata.get("fourier_diamag_skipped")
             if active_spectrum is not None
@@ -7584,11 +7584,9 @@ class MainWindow(QMainWindow):
             message += (
                 f" Diamagnetic subtraction skipped: {diamag_skipped} — spectrum left unsubtracted."
             )
-            self._set_fourier_status(message)
-            self._log_panel.log(f"Diamagnetic subtraction skipped: {diamag_skipped}.")
-        else:
-            self._set_fourier_status(message, success=computed > 0)
-        self._log_panel.log(message)
+        self._set_fourier_status(message, success=computed > 0 and not diamag_skipped)
+        incomplete = warnings or total_skipped or diamag_skipped
+        self._log_panel.log(message, level=logging.WARNING if incomplete else logging.INFO)
 
     def _record_frequency_maxent_recipe(
         self,
@@ -7897,7 +7895,7 @@ class MainWindow(QMainWindow):
             return True
 
         if self._is_headless() or os.environ.get("ASYMMETRY_SUPPRESS_WORKLOAD_WARNING"):
-            self._log_panel.log(
+            self._log_panel.warning(
                 "Large MaxEnt calculation: proceeding without confirmation "
                 f"(run {estimate.run_number}: {estimate.total_observations:,} observations, "
                 f"{estimate.n_spectrum_points:,} spectrum points, "
@@ -8044,11 +8042,10 @@ class MainWindow(QMainWindow):
             messages += ("Time-domain reconstruction unavailable.",)
         if messages:
             message += " " + " ".join(messages)
-        self._maxent_panel.set_status(
-            message, success=not result.early_stopped, warning=result.diverged or bool(messages)
-        )
+        warning = result.diverged or bool(messages)
+        self._maxent_panel.set_status(message, success=not result.early_stopped, warning=warning)
         self.statusBar().showMessage(message)
-        self._log_panel.log(message)
+        self._log_panel.log(message, level=logging.WARNING if warning else logging.INFO)
         self._log_maxent_perf()
         self._finish_maxent()
         if self._maxent_batch_active:
@@ -8062,7 +8059,7 @@ class MainWindow(QMainWindow):
             self._maxent_state_by_run.pop(int(run_number), None)
             message = f"{message} Restart MaxEnt, then run cycles again."
         self._set_fourier_status(f"MaxEnt failed: {message}")
-        self._log_panel.log(f"MaxEnt failed: {message}")
+        self._log_panel.error(f"MaxEnt failed: {message}")
         self._log_maxent_perf()
         self._finish_maxent()
         if self._maxent_batch_active:
@@ -8405,7 +8402,7 @@ class MainWindow(QMainWindow):
             return
         self._log_panel.log(report.summary(), tag="user-fn")
         for source in report.failures:
-            self._log_panel.log(
+            self._log_panel.error(
                 f"User function source '{source.name}' failed: {source.error} "
                 "(details: Setup → User Functions…)",
                 tag="user-fn",
@@ -10574,7 +10571,8 @@ class MainWindow(QMainWindow):
         records the guidance rather than swallowing it.
         """
         if self._is_headless():
-            self._log_panel.log(f"{title}: {text}")
+            level = logging.WARNING if warning else logging.INFO
+            self._log_panel.log(f"{title}: {text}", level=level)
             return
         if warning:
             QMessageBox.warning(self, title, text)
@@ -11560,7 +11558,7 @@ class MainWindow(QMainWindow):
         ]
         n_datasets = len(successful_results)
         if n_datasets == 0:
-            self._log_panel.log(
+            self._log_panel.error(
                 "Batch fit completed but no successful dataset results were available"
             )
             self._show_batch_completion("Batch fit completed with no successful results")
@@ -11592,7 +11590,7 @@ class MainWindow(QMainWindow):
         self._mark_dirty()
 
     def _report_batch_fit_failures(self, summary: str) -> None:
-        self._log_panel.log(summary, tag="fit")
+        self._log_panel.error(summary, tag="fit")
         self._show_batch_completion(summary)
 
     def _show_batch_completion(self, summary: str) -> None:
@@ -13094,7 +13092,7 @@ class MainWindow(QMainWindow):
         combined_dataset, result = payload
         if result is None or not getattr(result, "success", False):
             self.statusBar().showMessage(f"Co-added re-fit of {label} did not converge.")
-            self._log_panel.log(f"Co-added re-fit of runs {label} did not converge.")
+            self._log_panel.warning(f"Co-added re-fit of runs {label} did not converge.")
             return
 
         meta = combined_dataset.metadata if isinstance(combined_dataset.metadata, dict) else {}
@@ -13124,7 +13122,7 @@ class MainWindow(QMainWindow):
     def _on_refit_coadded_error(self, message) -> None:
         self._refit_coadded_worker = None
         self.statusBar().showMessage(f"Co-added re-fit failed: {message}")
-        self._log_panel.log(f"Co-added re-fit failed: {message}")
+        self._log_panel.error(f"Co-added re-fit failed: {message}")
 
     def _on_data_browser_combine_status(self, message: str) -> None:
         """Relay the data browser's background-combine busy hint to the status bar."""
@@ -13844,7 +13842,7 @@ class MainWindow(QMainWindow):
             state = self.collect_project_state()
         except Exception as e:
             QMessageBox.critical(self, "Save Failed", f"Could not save project:\n{e}")
-            self._log_panel.log(f"ERROR saving project: {e}")
+            self._log_panel.error(f"Could not save the project: {e}")
             return
         # Everything the file will hold is now captured; work done from here on
         # is *not* in it, and _apply_saved_project compares generations to see.
@@ -13878,7 +13876,7 @@ class MainWindow(QMainWindow):
             save_project(state, path)
         except Exception as e:
             QMessageBox.critical(self, "Save Failed", f"Could not save project:\n{e}")
-            self._log_panel.log(f"ERROR saving project: {e}")
+            self._log_panel.error(f"Could not save the project: {e}")
             return False
         self._apply_saved_project(path, generation)
         return True
@@ -13923,7 +13921,7 @@ class MainWindow(QMainWindow):
         if self._dirty:
             self._autosave.arm()
         QMessageBox.critical(self, "Save Failed", f"Could not save project:\n{message}")
-        self._log_panel.log(f"ERROR saving project: {message}")
+        self._log_panel.error(f"Could not save the project: {message}")
 
     def _open_recent_project(self, path: str) -> None:
         """Open a recent project, routed exactly like File ▸ Open Project…."""
@@ -13990,7 +13988,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             "Finish or cancel the current file load before opening a project."
         )
-        self._log_panel.log("Project open ignored: a file load is in progress.")
+        self._log_panel.warning("Project open ignored: a file load is in progress.")
 
     def _open_project_file(self, project: str | UntitledAutosave) -> bool:
         """Prepare a named project or a claimed untitled snapshot before applying it."""
@@ -14022,13 +14020,13 @@ class MainWindow(QMainWindow):
                     return False
             except UnsupportedSchemaVersion as exc:
                 QMessageBox.critical(self, "Unsupported Project File", str(exc))
-                self._log_panel.log(f"ERROR opening project: {exc}")
+                self._log_panel.error(f"Could not open the project: {exc}")
                 return False
             except (ValueError, OSError) as exc:
                 QMessageBox.critical(
                     self, "Could Not Open Project", f"Failed to read project file:\n{exc}"
                 )
-                self._log_panel.log(f"ERROR opening project: {exc}")
+                self._log_panel.error(f"Could not open the project: {exc}")
                 return False
 
             if self._defer_project_change_while_saving():

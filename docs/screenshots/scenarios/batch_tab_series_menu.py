@@ -76,7 +76,6 @@ class BatchTabSeriesMenuScenario(Scenario):
 
         window = MainWindow()
         window._on_fit()
-        window._dock_log.hide()
         # A hard minimum-width floor on the fit dock is honoured even against
         # the plot's expanding central widget (a plain resizeDocks request is
         # not), so the Type column of the parameter table stays legible.

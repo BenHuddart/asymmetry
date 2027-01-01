@@ -66,5 +66,5 @@ class UIManager(QObject):
             "fit": True,
             "fourier": False,
             "fit_parameters": True,
-            "log": True,
+            "log": False,
         }

@@ -87,7 +87,6 @@ class QuickstartScenario(CorpusScenario):
         plot._x_min.setValue(0)
         plot._x_max.setValue(10)
         plot._x_max.editingFinished.emit()
-        page._dock_log.hide()
         page.resizeDocks([page._dock_data_browser], [290], Qt.Orientation.Horizontal)
         page.resizeDocks([page._dock_fit], [440], Qt.Orientation.Horizontal)
         return shell

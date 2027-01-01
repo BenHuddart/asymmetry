@@ -79,7 +79,7 @@ class ProjectAutosave:
         try:
             state = window.collect_project_state()
         except Exception as exc:
-            window._log_panel.log(f"Autosave skipped: {exc}")
+            window._log_panel.error(f"Autosave skipped: {exc}")
             self.arm(recurring=True)
             return
         path = self.path()
@@ -114,7 +114,7 @@ class ProjectAutosave:
         self._write_ended()
 
     def _write_failed(self, message: str) -> None:
-        self._window._log_panel.log(f"Autosave failed: {message}")
+        self._window._log_panel.error(f"Autosave failed: {message}")
         self._write_ended()
 
     def _write_ended(self) -> None:
@@ -178,7 +178,7 @@ class ProjectAutosave:
         self._write_ended()
 
     def _legacy_move_failed(self, message: str) -> None:
-        self._window._log_panel.log(f"Could not move untitled autosave: {message}")
+        self._window._log_panel.warning(f"Could not move untitled autosave: {message}")
         self._write_ended()
 
     def saved(self, previous_path: str | None, path: str) -> None:
@@ -218,7 +218,7 @@ class ProjectAutosave:
             if discard:
                 snapshot.discard()
         except OSError as exc:
-            self._window._log_panel.log(f"Could not remove autosave: {exc}")
+            self._window._log_panel.warning(f"Could not remove autosave: {exc}")
         finally:
             snapshot.release()
 
@@ -236,4 +236,4 @@ class ProjectAutosave:
                 return
             snapshot.unlink(missing_ok=True)
         except OSError as exc:
-            self._window._log_panel.log(f"Could not remove autosave: {exc}")
+            self._window._log_panel.warning(f"Could not remove autosave: {exc}")

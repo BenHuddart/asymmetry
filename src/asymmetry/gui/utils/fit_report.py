@@ -256,7 +256,7 @@ def export_report(window) -> None:
     try:
         Path(path).write_text(report, encoding="utf-8")
     except OSError as exc:
-        window._log_panel.log(f"ERROR writing fit report: {exc}")
+        window._log_panel.error(f"Could not write the fit report: {exc}")
         return
     remember_export_path(path)
     window._log_panel.log(f"Exported fit report ({len(records)} fits) to {path}", tag="fit")

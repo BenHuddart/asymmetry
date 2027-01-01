@@ -235,7 +235,7 @@ def test_gap_warning_counts_distinct_loaded_runs(
     if include_rejections:
         assert window.statusBar().currentMessage() == "Loaded 3 file(s), 2 failed"
         assert "Run 44989 is already loaded from" in log
-        assert f"ERROR loading {missing}" in log
+        assert f"[ERROR]  Could not load {missing}" in log
     if expected is None:
         assert "with a gap at" not in log
     else:

@@ -65,7 +65,6 @@ class GroupingHintBannerScenario(Scenario):
             window._dock_data_browser.hide()
             window._dock_fit.hide()
             window._dock_fit_parameters.hide()
-            window._dock_log.hide()
             window.resize(*self.size)
             window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
             window.show()

@@ -20,7 +20,6 @@ class GroupedCountBunchingScenario(Scenario):
         window._data_browser.add_dataset(dataset)
         window._data_browser.select_runs([dataset.run_number])
         window._dock_data_browser.hide()
-        window._dock_log.hide()
         return window
 
     def settle(self, window):

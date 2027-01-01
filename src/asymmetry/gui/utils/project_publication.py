@@ -23,8 +23,8 @@ def publish_project(window, application, acquisitions, project_path, dialog):
     _log_source_checks(window._log_panel, application.verification)
     for notice in acquisitions.notices:
         if notice.tag == "grouping":
-            logging.getLogger("asymmetry.gui.mainwindow").info(notice.text)
-        window._log_panel.log(notice.text, tag=notice.tag)
+            logging.getLogger("asymmetry.gui.mainwindow").log(notice.level, notice.text)
+        window._log_panel.log(notice.text, tag=notice.tag, level=notice.level)
     previous = window._restoring_project
     window._restoring_project = True
     try:
@@ -34,7 +34,7 @@ def publish_project(window, application, acquisitions, project_path, dialog):
         if not completed:
             window._project_load_incomplete = True
             message = "Project workspace restoration cancelled — applied runs retained."
-            window._log_panel.log(message)
+            window._log_panel.warning(message)
             window.statusBar().showMessage(message)
     finally:
         window._restoring_project = previous
@@ -59,7 +59,7 @@ def _log_source_checks(log_panel: LogPanel, facts: tuple[SourceVerification, ...
         if fact.status in {"changed", "missing", "unreadable"}:
             source = fact.source
             name = f"for run {source.run_number}" if source.run_number is not None else str(index)
-            log_panel.log(f"Source {name} ({source.role}): {fact.status}")
+            log_panel.warning(f"Source {name} ({source.role}): {fact.status}")
 
 
 def _project_phases(window, prepared, acquisitions, dialog, project_path):
@@ -74,7 +74,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
             if dialog.wasCanceled():
                 break
             for notice in item.notices:
-                window._log_panel.log(notice.text, tag=notice.tag)
+                window._log_panel.log(notice.text, tag=notice.tag, level=notice.level)
             if item.failure == "sample":
                 window._project_load_incomplete = True
             if item.dataset is not None:
@@ -87,7 +87,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
                 )
                 if collision:
                     window._project_load_incomplete = True
-                    window._log_panel.log(f"ERROR loading {entry['source_file']}: {collision}")
+                    window._log_panel.error(f"Could not load {entry['source_file']}: {collision}")
                 else:
                     browser.add_dataset(dataset)
                     loaded_run_numbers.add(dataset.run_number)
@@ -99,7 +99,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
             if dialog.wasCanceled():
                 break
             for notice in item.notices:
-                window._log_panel.log(notice.text, tag=notice.tag)
+                window._log_panel.log(notice.text, tag=notice.tag, level=notice.level)
             missing = set(entry["source_run_numbers"]) - loaded_run_numbers
             if item.dataset is not None and not missing:
                 operation = combination_operation(entry)
@@ -117,8 +117,8 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
 
         if dialog.wasCanceled():
             window._project_load_incomplete = True
-            window._log_panel.log(
-                "WARNING: project restore was cancelled before every dataset was "
+            window._log_panel.warning(
+                "Project restore was cancelled before every dataset was "
                 f"re-applied ({len(loaded_run_numbers)} of {len(datasets_info)} runs). "
                 "The project is PARTIALLY loaded — saving it now would drop the missing runs."
             )
@@ -343,7 +343,7 @@ def _project_phases(window, prepared, acquisitions, dialog, project_path):
     try:
         yield from window._scan.restore_phases()
     except Exception as exc:  # noqa: BLE001 — restore is best-effort
-        window._log_panel.log(f"Could not restore ALC scan: {exc}")
+        window._log_panel.error(f"Could not restore ALC scan: {exc}")
 
     yield "Finishing project…"
     n_loaded = len(loaded_run_numbers)
