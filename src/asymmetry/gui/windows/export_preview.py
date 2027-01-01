@@ -115,7 +115,10 @@ class ExportPreview(QDialog):
             self.set_pdf(result.pdf)
 
     def export_failed(self, message: str) -> None:
-        self.status.setText(f"Export failed: {message}")
+        summary, _, explanation = message.partition("\n\n")
+        self.status.setText(f"Export failed: {summary}")
+        if explanation:
+            self.details.setPlainText(message)
 
     def export_progress(self, current: int, total: int, message: str) -> None:
         self.status.setText(message)

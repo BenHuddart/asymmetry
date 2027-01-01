@@ -320,6 +320,7 @@ def _import_scenarios() -> None:
         data_processing_rebin,
         dynamic_kt_rate_series,
         emu_longitudinal_layout,
+        figure_preview,
         fit_asymmetric_errors,
         fit_ratio_omissions,
         fit_wizard_gkt,

@@ -45,13 +45,15 @@ plt.rcParams.update(
 
 _LOAD = '''\
 @lru_cache
-def load(file):
-    """Return the columns of a data file by name. Rows follow the line that names them."""
+def load(file, *errors):
+    """Return the columns of a data file by name, leaving out rows with no finite error."""
     text = (Path(__file__).resolve().parent / file).read_text(encoding="utf-8")
     names, *lines = f"\\n{text}".rpartition("\\n! columns:")[2].split("\\n")
     names = names.split()
     rows = [line.split() for line in lines if line.strip() and not line.startswith("!")]
-    return dict(zip(names, np.array(rows, dtype=float).reshape(-1, len(names)).T))
+    table = np.array(rows, dtype=float).reshape(-1, len(names))
+    checked = [names.index(error) for error in errors if error]
+    return dict(zip(names, table[np.isfinite(table[:, checked]).all(axis=1)].T))
 '''
 
 _HELPERS = {
@@ -61,10 +63,10 @@ def points(
     offset=0.0, low_count=None, segment=None, label=None,
 ):
     """Draw observations; low-count bins are grey and segments are joined by dashed lines."""
-    data = load(file)
+    data = load(file, yerr, xerr)
     low = data[low_count] > 0 if low_count else np.zeros(len(data[x]), dtype=bool)
     for shown, tint in ((~low, color), (low, "gray")):
-        if not shown.any():
+        if not shown.any() and label is None:
             continue
         if segment:
             joined = data[segment]
@@ -84,9 +86,9 @@ def points(
         label = None
 ''',
     "curve": '''\
-def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=None):
+def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=None, error=None):
     """Draw a sampled line."""
-    data = load(file)
+    data = load(file, error)
     ax.plot(
         data[x], data[y] + offset, linestyle=line, color=color, linewidth=width, label=label,
         zorder=4,
@@ -95,8 +97,8 @@ def curve(ax, file, x, y, color="red", line="-", width=1.6, offset=0.0, label=No
     "band": '''\
 def band(ax, file, x, y, error, color="black", alpha=0.25, offset=0.0):
     """Shade y plus or minus its error."""
-    data = load(file)
-    middle, error = data[y] + offset, np.nan_to_num(data[error])
+    data = load(file, error)
+    middle, error = data[y] + offset, data[error]
     ax.fill_between(
         data[x], middle - error, middle + error, color=color, alpha=alpha, linewidth=0, zorder=1
     )

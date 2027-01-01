@@ -200,17 +200,14 @@ def scientific_journey(path: Path, root: Path, stage) -> dict:
         raise ValueError("export lost percent units")
     stage("figure")
 
-    def write_observations(folder):
+    def observations(folder):
         table = np.column_stack((time, reduced.asymmetry, reduced.error))
         header = "! columns: time asymmetry error"
         np.savetxt(folder / "counts.dat", table, header=header, comments="")
+        points = Points("counts.dat", "time", "asymmetry", "error")
+        return Figure((Axes((points,), (0, 2.5), (0, 40)),))
 
-    figure = export_folder(
-        export.with_suffix(".mplplot"),
-        Figure((Axes((Points("counts.dat", "time", "asymmetry", "error"),), (0, 2.5), (0, 40)),)),
-        write_observations,
-        output_format="pdf",
-    )
+    figure = export_folder(export.with_suffix(".mplplot"), observations, output_format="pdf")
     if not (figure.path / f"{export.stem}.pdf").read_bytes().startswith(b"%PDF"):
         raise ValueError("the exported script did not draw its figure")
     stage("save")

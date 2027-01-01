@@ -227,7 +227,7 @@ def run_gle_export(
     The returned callable must retain no widgets, artists or panel callbacks.
     """
 
-    def capture(gle_path: Path, export_dir: Path):
+    def capture(gle_path: Path, export_dir: Path, _filter: str):
         return partial(
             _generate,
             build=prepare(),

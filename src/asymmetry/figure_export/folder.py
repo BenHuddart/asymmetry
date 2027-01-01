@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sys
@@ -53,13 +54,20 @@ class ExportedFolder:
     replaced: Path | None
 
 
+def is_occupied(destination: Path) -> bool:
+    """Return whether an export to *destination* would replace anything but an empty folder."""
+    if destination.is_symlink() or not destination.is_dir():
+        return os.path.lexists(destination)
+    return any(destination.iterdir())
+
+
 def _publish(staged: Path, destination: Path, replace: bool) -> Path | None:
     """Move *staged* to *destination* and return the new path of whatever was there."""
     if not os.path.lexists(destination):
         os.rename(staged, destination)
         return None
-    empty = destination.is_dir() and not destination.is_symlink() and not any(destination.iterdir())
-    if not (replace or empty):
+    occupied = is_occupied(destination)
+    if occupied and not replace:
         raise FileExistsError(f"{destination} already exists")
     names = (f"{destination.stem} (replaced {n}){destination.suffix}" for n in count(1))
     earlier = next(path for path in map(destination.with_name, names) if not os.path.lexists(path))
@@ -69,24 +77,24 @@ def _publish(staged: Path, destination: Path, replace: bool) -> Path | None:
     except BaseException:
         os.rename(earlier, destination)
         raise
-    if empty:
-        earlier.rmdir()
-        return None
+    if not occupied:
+        with contextlib.suppress(OSError):  # the export is in place, so it has succeeded
+            earlier.rmdir()
+            return None
     return earlier
 
 
 def export_folder(
     destination: Path,
-    figure: Figure,
-    write_data: Callable[[Path], None],
+    build: Callable[[Path], Figure],
     *,
     output_format: str,
     poll: Callable[[], None] = lambda: None,
     replace: bool = False,
 ) -> ExportedFolder:
-    """Write *figure* and its data to a new folder at *destination*, and draw it.
+    """Write a figure and its data to a new folder at *destination*, and draw it.
 
-    ``write_data`` fills the folder it is given with the data files the figure names. ``poll``
+    ``build`` writes the data files to the folder it is given and returns the figure. ``poll``
     raises to cancel. The work happens in a private folder that is moved into place once the
     figure has been drawn, so a failed or cancelled export changes nothing at *destination*.
     With ``replace``, what was there is renamed beside the new folder and never deleted; without
@@ -98,10 +106,12 @@ def export_folder(
     name = destination.stem
     if name.partition(".")[0].casefold() in _MODULE_NAMES:
         name = f"{name}_figure"
-    with tempfile.TemporaryDirectory(prefix=".asymmetry-export-", dir=destination.parent) as work:
+    with tempfile.TemporaryDirectory(
+        prefix=".asymmetry-export-", dir=destination.parent, ignore_cleanup_errors=True
+    ) as work:
         staged = Path(work) / destination.name
         staged.mkdir()
-        write_data(staged)
+        figure = build(staged)
         script = staged / f"{name}.py"
         if script.exists() or (staged / f"{name}.{output_format}").exists():
             raise FileExistsError(f"a data file has the name of the script or figure: {name}")

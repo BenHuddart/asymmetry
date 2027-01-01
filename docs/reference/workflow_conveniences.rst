@@ -72,7 +72,8 @@ dropped from the plot.
 Plain-text data export
 ----------------------
 
-The plot's **Export…** menu offers **Export to GLE…** for a ``.gleplot``
+The plot's **Export…** menu offers **Export figure…** for a figure with its
+:ref:`matplotlib script and data <export-figure>`, **Export to GLE…** for a ``.gleplot``
 package and **Export plotted data (text)…** for tables to load into other programs.
 
 - **Data only** writes one data table per displayed dataset.
@@ -82,7 +83,7 @@ package and **Export plotted data (text)…** for tables to load into other prog
 - **Fit only** writes the shown fit curves. If all fits are hidden,
   **Nothing written** reports “No files were written because no fit is shown on the plot.”
 
-**Export to GLE…** also includes the fits shown by the plot's **Fits** menu.
+**Export figure…** and **Export to GLE…** also include the fits shown by the plot's **Fits** menu.
 A dataset with one visible fit uses the dataset's filename stem for its
 ``.fit`` file. With several visible fits the stems include the curve labels,
 separated by ``__``, for example ``run__model_a.fit``. If labels give the

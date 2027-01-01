@@ -1087,12 +1087,10 @@ class PlotPanel(QWidget):
         row.addWidget(self._add_label_btn)
         row.addStretch()
 
-        # One export button hosting a menu (no second export button, per the
-        # workflow-visualisation brief): GLE export and a plain-text data
-        # export that skips the GLE folder/script/compile.
         self._export_gle_btn = QPushButton("Export…")
         self._export_gle_btn.setEnabled(False)
         self._export_menu = QMenu(self._export_gle_btn)
+        self._export_menu.addAction("Export figure…", self.exports.export_figure)
         self._export_menu.addAction("Export to GLE…", self.exports.export_gle)
         self._export_menu.addAction("Export plotted data (text)…", self.exports.export_text)
         self._export_gle_btn.setMenu(self._export_menu)
