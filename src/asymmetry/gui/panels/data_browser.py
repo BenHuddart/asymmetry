@@ -1736,11 +1736,7 @@ class DataBrowserPanel(QWidget):
         if provenance_tip:
             run_item.setForeground(QColor(tokens.ACCENT))
             run_item.setToolTip(provenance_tip)
-            # The provenance tip replaces the title/comment tooltip, but keep the
-            # multi-period guidance visible on a derived run rather than losing it.
-            title_item.setToolTip(
-                f"{provenance_tip}\n{period_tip}" if period_tip else provenance_tip
-            )
+            title_item.setToolTip("\n".join((*tooltip_parts, provenance_tip)))
 
         # Custom-grouping marker: a run released from its fingerprint's grouping
         # profile carries its own per-run override, flagged in metadata. Show a

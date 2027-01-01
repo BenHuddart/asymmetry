@@ -17,7 +17,7 @@ from matplotlib.backend_bases import FigureCanvasBase
 from matplotlib.collections import PathCollection
 from matplotlib.colors import to_hex
 from matplotlib.lines import Line2D
-from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -261,6 +261,9 @@ def _custom_values_from_row_dict(entry: object) -> dict[str, str]:
 
 class _PlotPages(CurrentPageSizingMixin, QStackedWidget):
     """The card stack or the Overlay canvas, sized by whichever page is showing."""
+
+    def _page_extra(self) -> QSize:
+        return QSize(_PLOT_MIN_WIDTH, 0)
 
 
 @dataclass
@@ -689,7 +692,6 @@ class FitParametersPanel(QWidget):
         layout.addWidget(self._legend_strip)
 
         self._plot_pages = _PlotPages()
-        self._plot_pages.setMinimumWidth(_PLOT_MIN_WIDTH)
         self._card_stack = ParameterCardStack()
         self._card_stack.order_changed.connect(self._on_card_order_changed)
         self._plot_pages.addWidget(self._card_stack)

@@ -128,7 +128,7 @@ only that series and its trend — other series and single fits on the same runs
 are untouched.
 
 .. image:: /_generated/screenshots/parameter_trending_narrow_strip.png
-   :alt: Default-width Parameters inspector with 13 series in a single horizontally scrollable chip row and actions and plot visible
+   :alt: Default-width Parameters inspector with 13 series in a single horizontally scrollable chip row, and five y choices wrapping above the actions and plot
    :width: 340px
 
 The **x rail** carries the abscissa: the **x** picker (temperature, field,
