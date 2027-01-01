@@ -20,11 +20,13 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton  # 
 
 import asymmetry.gui.utils.gle_export as gle_export
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.transform.t0 import EFFECTIVE_DETECTOR_T0_KEY
 from asymmetry.core.utils.constants import PeriodMode
 from asymmetry.gui.export_paths import resolve_gle_export_paths
-from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID, PlotPanel
+from asymmetry.gui.panels.plot_panel import PlotPanel
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID
 from asymmetry.gui.utils.overlay_styles import TraceStyle, period_color
 from asymmetry.gui.widgets.axis_limits import FloatLimitField
 from tests.gui.gle_helpers import (
@@ -4326,7 +4328,7 @@ class TestPlotPanel:
         fit_files = sorted(resolved_gle.parent.glob("*.fit"))
         assert fit_files
         fit_text = fit_files[0].read_text(encoding="utf-8")
-        assert f"! fit_function: {fit_function}" in fit_text
+        assert f"! Model: {fit_function}" in fit_text
         assert preview is not None
         assert str(resolved_gle) in preview.details.toPlainText()
         # Under pytest (PYTEST_CURRENT_TEST is set by the runner itself), the
@@ -4339,9 +4341,6 @@ class TestPlotPanel:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        if not hasattr(panel, "_has_mpl") or not panel._has_mpl:
-            pytest.skip("matplotlib not available")
-
         t = np.linspace(0.0, 10.0, 60)
         e = np.full_like(t, 0.01)
         payload = {
@@ -4356,6 +4355,7 @@ class TestPlotPanel:
                     "y": 0.19 * np.exp(-0.28 * t),
                     "label": "Fit",
                     "metadata": {},
+                    "record": CurveRecord(),
                 }
             ],
             "annotations": [{"x": 1.0, "y": 0.1, "text": "note \x1b[92mOK\x1b[0m"}],
@@ -4394,9 +4394,6 @@ class TestPlotPanel:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        if not hasattr(panel, "_has_mpl") or not panel._has_mpl:
-            pytest.skip("matplotlib not available")
-
         t = np.linspace(0.0, 10.0, 80)
         e = np.full_like(t, 0.01)
         run = Run(

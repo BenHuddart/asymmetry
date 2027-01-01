@@ -38,7 +38,7 @@ from asymmetry.core.project.profiles import profile_fingerprint_for_run  # noqa:
 from asymmetry.core.representation import FitSlot, RepresentationType  # noqa: E402
 from asymmetry.gui.fit_settings import set_fit_quality_confidence  # noqa: E402
 from asymmetry.gui.mainwindow import MainWindow  # noqa: E402
-from asymmetry.gui.panels.plot_panel import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
+from asymmetry.gui.utils.curve_records import SAVED_FIT_ID_PREFIX, SINGLE_FIT_ID  # noqa: E402
 from tests._qt_helpers import wait_for  # noqa: E402
 from tests.grouping_datasets import make_two_period_vector_dataset  # noqa: E402
 from tests.gui.bunch_helpers import histogram_run_dataset  # noqa: E402

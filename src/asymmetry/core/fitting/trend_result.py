@@ -420,6 +420,24 @@ def trend_weighting_reason(
     return None
 
 
+def trend_statistic_labels(
+    effective_mode: str | None,
+    source: ColumnErrorSource | None,
+    uses_effective_variance: bool | None,
+) -> tuple[str, str]:
+    """Name a derived-series objective and its reduced form from the recorded weighting."""
+    mode = ErrorMode(effective_mode) if effective_mode is not None else None
+    if mode is None or (
+        source is ColumnErrorSource.ASSUMED_UNIT and uses_effective_variance is None
+    ):
+        return "Fit objective", "Reduced fit objective"
+    if uses_effective_variance:
+        return "Effective-variance objective", "Reduced effective-variance objective"
+    if mode in (ErrorMode.NONE, ErrorMode.SCATTER):
+        return "Residual sum of squares", "Residual mean square"
+    return "Chi-squared", "Reduced chi-squared"
+
+
 def trend_fit_statistics(result: ParameterModelFitResult | CrossGroupFitResult) -> dict:
     """Record objective, residual count, and weighting for a derived trend series."""
     summary = {

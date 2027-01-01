@@ -129,6 +129,7 @@ from asymmetry.gui.styles.widgets import (
 )
 from asymmetry.gui.tasks import TaskRunner, TaskWorker
 from asymmetry.gui.utils.count_results import count_result_rows
+from asymmetry.gui.utils.curve_records import count_curve_records
 from asymmetry.gui.utils.formatting import format_fit_statistic, format_param_label
 from asymmetry.gui.utils.grouped_display import GroupedSourceSnapshot
 from asymmetry.gui.utils.reduction_cache import ReductionCache
@@ -3590,7 +3591,12 @@ class GlobalFitTab(FitTabBase):
                 dataset,
                 {
                     "result": result,
-                    "overlays": self._count_overlays_for_fb(dataset, result, forward, backward),
+                    "overlays": self._count_overlays(
+                        fb_overlay_curves, dataset, forward, backward, result
+                    ),
+                    "records": self._count_records(
+                        result.group_results, tuple(result.shared_parameters.names)
+                    ),
                 },
             )
 
@@ -3634,40 +3640,29 @@ class GlobalFitTab(FitTabBase):
                 dataset,
                 {
                     "result": result,
-                    "overlays": self._count_overlays_for_single(dataset, result, group_id),
+                    "overlays": self._count_overlays(
+                        single_histogram_overlay, dataset, group_id, result
+                    ),
+                    "records": self._count_records({group_id: result}),
                 },
             )
 
-    def _count_overlays_for_single(self, dataset, result, group_id: int) -> dict:
-        """Overlay curves for a single-histogram count fit (empty on failure)."""
+    def _count_overlays(self, build, dataset, *fit) -> dict:
+        """Overlay curves that *build* samples over the fitted window (empty on failure)."""
         t_min, t_max = self._count_fit_range()
         try:
-            return single_histogram_overlay(
-                dataset,
-                group_id,
-                result,
-                t_min=t_min,
-                t_max=t_max,
-                exclude=self._count_exclude,
-            )
+            return build(dataset, *fit, t_min=t_min, t_max=t_max, exclude=self._count_exclude)
         except ValueError:
             return {}
 
-    def _count_overlays_for_fb(self, dataset, result, forward: int, backward: int) -> dict:
-        """Overlay curves for a forward/backward count fit (empty on failure)."""
-        t_min, t_max = self._count_fit_range()
-        try:
-            return fb_overlay_curves(
-                dataset,
-                forward,
-                backward,
-                result,
-                t_min=t_min,
-                t_max=t_max,
-                exclude=self._count_exclude,
-            )
-        except ValueError:
-            return {}
+    def _count_records(self, results: dict[int, FitResult], shared: tuple[str, ...] = ()) -> dict:
+        return count_curve_records(
+            results,
+            self._grouped_fit_model(),
+            self._count_fit_range(),
+            self._count_exclude,
+            shared,
+        )
 
     def _store_count_deadtime(self, fit_result: FitResult, group_id: int | str) -> None:
         """Retain the fitted result's immutable total table for explicit promotion."""
@@ -4312,7 +4307,7 @@ class GlobalFitTab(FitTabBase):
             )
             t_fit = np.linspace(fit_t_min, fit_t_max, n_samples)
             y_fit = grouped_model(t_fit, **param_dict)
-            preview_curves[int(dataset.run_number)] = (object(), (t_fit, y_fit), tuple())
+            preview_curves[int(dataset.run_number)] = (None, (t_fit, y_fit), tuple())
 
         return preview_curves
 

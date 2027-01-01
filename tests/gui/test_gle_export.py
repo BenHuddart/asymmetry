@@ -23,6 +23,7 @@ pytest.importorskip("gleplot", reason="gle extra not installed")
 from PySide6.QtWidgets import QFileDialog, QWidget  # noqa: E402
 
 import asymmetry.gui.utils.gle_export as gle_export  # noqa: E402
+from asymmetry.core.fitting.curve_record import CurveRecord  # noqa: E402
 from asymmetry.gui.utils.gle_export import (  # noqa: E402
     GleExportBuild,
     dedup_export_token,
@@ -329,7 +330,16 @@ def test_fit_file_offsets_curve_and_records_header(qapp, tmp_path):
         payload = {
             "run_number": 7,
             "label": "trace",
-            "fits": [{"id": "single", "t": t_fit, "y": y_fit, "label": "Fit", "metadata": {}}],
+            "fits": [
+                {
+                    "id": "single",
+                    "t": t_fit,
+                    "y": y_fit,
+                    "label": "Fit",
+                    "metadata": {},
+                    "record": CurveRecord(),
+                }
+            ],
             "waterfall_offset": 2.0,
         }
         fit_path = tmp_path / "trace.fit"

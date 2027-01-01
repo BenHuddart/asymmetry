@@ -2,6 +2,9 @@
 
 from copy import deepcopy
 
+from asymmetry.gui.utils.gle_export import extract_gle_data_dependencies
+from asymmetry.gui.utils.recipe_export import write_export_version
+
 
 def gle_figure(glp, **kwargs):
     """Capture independent configurations for each worker's figure."""
@@ -21,7 +24,18 @@ def save_gle_figure(figure, path, *, output_format="pdf", preserve_alpha=False):
         # Cairo rejects GLE's PostScript default; this face preserves ASCII glyphs.
         figure.style.font = "texcmtt"
     figure.savefig(str(path))
+    for name in extract_gle_data_dependencies(path):
+        _stamp_generated_table(path.with_name(name))
     return cairo
+
+
+def _stamp_generated_table(path):
+    """State the exporting version in a table gleplot wrote; our own already do."""
+    table = path.read_text(encoding="utf-8")
+    if not table.startswith("!"):
+        with open(path, "w", encoding="utf-8") as stream:
+            write_export_version(stream)
+            stream.write(table)
 
 
 def gle_subplots(glp, *, nrows, ncols, figsize, sharex=False):

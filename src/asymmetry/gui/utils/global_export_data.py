@@ -9,11 +9,17 @@ from typing import Any
 
 import numpy as np
 
+from asymmetry.core.fitting.curve_record import (
+    cross_group_record,
+    fitted_range_text,
+    trend_record,
+)
 from asymmetry.core.fitting.parameter_models import (
     ParameterGroupData,
     evaluate_parameter_model_fit,
 )
 from asymmetry.gui.tasks import TaskCancelledError
+from asymmetry.gui.utils.curve_records import write_curve_record
 from asymmetry.gui.utils.formatting import (
     format_fit_statistic,
     resolve_model_param_info,
@@ -23,8 +29,11 @@ from asymmetry.gui.utils.gle_export import (
     dedup_export_token,
     safe_file_token,
 )
-from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
-from asymmetry.gui.utils.recipe_export import write_comment
+from asymmetry.gui.utils.parameter_export_data import (
+    _PARAMETER_FIT_CURVE_SAMPLE_COUNT,
+    ABSCISSA_UNITS,
+)
+from asymmetry.gui.utils.recipe_export import write_comment, write_export_version
 
 __all__ = ["GlobalExportData", "ParameterGroupData", "resolve_model_param_info"]
 
@@ -89,8 +98,13 @@ class GlobalExportData:
             info = resolve_model_param_info(self._model, pname)
             with open(fit_path, "w", encoding="utf-8") as f:
                 write_comment(f, " Local parameter model fit curve")
+                write_export_version(f)
                 write_comment(f, f" parameter: {info.plain_label()}")
                 write_comment(f, f" x-axis: {self._group_axis_label()}")
+                unit = ABSCISSA_UNITS.get(self._local_group_x_key(), "")
+                for fit_range in fit.ranges:
+                    if fit_range.result is not None and fit_range.result.success:
+                        write_curve_record(f, trend_record(fit_range, fit_range.result, unit))
                 write_comment(f, " columns: x y")
                 for cidx, curve in enumerate(curves):
                     self.check_cancelled()
@@ -135,6 +149,7 @@ class GlobalExportData:
         )
         with open(data_path, "w", encoding="utf-8") as f:
             write_comment(f, " Local parameter trends")
+            write_export_version(f)
             for line in self._global_parameter_table_lines(result, model=self._model):
                 write_comment(f, line)
             write_comment(f)
@@ -163,6 +178,10 @@ class GlobalExportData:
         """Write explicit per-group data and fit files for GLE export."""
         written: dict[str, dict[str, object]] = {}
         header_lines = self._fit_metadata_header_lines()
+        quality_lines = self._fit_quality_lines()
+        fitted_range = fitted_range_text(
+            [(self._fit_x_min, self._fit_x_max)], ABSCISSA_UNITS.get(self._x_key, "")
+        )
         x_axis_label = self._scan_axis_label()
         used: set[str] = set()
         for group in self._groups:
@@ -193,6 +212,7 @@ class GlobalExportData:
 
             with open(data_path, "w", encoding="utf-8") as f:
                 write_comment(f, " Cross-group fit data")
+                write_export_version(f)
                 write_comment(f, f" group: {group_label}")
                 for line in header_lines:
                     self.check_cancelled()
@@ -210,9 +230,15 @@ class GlobalExportData:
                 xs, ys = sampled
                 with open(fit_path, "w", encoding="utf-8") as f:
                     write_comment(f, " Cross-group fit model curve")
+                    write_export_version(f)
                     write_comment(f, f" group: {group_label}")
-                    for line in header_lines:
-                        self.check_cancelled()
+                    write_curve_record(
+                        f,
+                        cross_group_record(
+                            self._result, self._model, group.group_id, fit_range=fitted_range
+                        ),
+                    )
+                    for line in quality_lines:
                         write_comment(f, line)
                     write_comment(f, f" x-axis: {x_axis_label}")
                     write_comment(f, " columns: x y")
@@ -257,14 +283,21 @@ class GlobalExportData:
             )
             if result.dof is not None:
                 lines.append(f" residual_degrees_of_freedom: {result.dof}")
+            if result.quality_reason:
+                lines.append(f" quality_reason: {result.quality_reason}")
+        return [*lines, *self._fit_quality_lines()]
+
+    def _fit_quality_lines(self) -> list[str]:
+        """Return the joint fit's weighting, per-group shares and correlations."""
+        lines: list[str] = []
+        result = self._result
+        if result is not None:
             lines.append(f" error_mode: {result.error_mode}")
             if result.column_error_floor_applied is not None:
                 lines.append(f" column_error_floor_applied: {result.column_error_floor_applied}")
             lines.append(f" uses_effective_variance: {result.uses_effective_variance}")
             for group, source in sorted(result.column_error_sources.items()):
                 lines.append(f" column_error_source[{group}]: {source.value}")
-            if result.quality_reason:
-                lines.append(f" quality_reason: {result.quality_reason}")
             if result.n_points:
                 lines.append(f" n_points: {int(result.n_points)}")
             if result.per_group_chi_squared:

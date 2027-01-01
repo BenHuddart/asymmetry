@@ -18,6 +18,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication, QFileDialog  # type: ignore
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.fitting.grouped_time_domain import build_grouped_time_domain_datasets
 from asymmetry.core.transform.asymmetry import compute_asymmetry
 from asymmetry.core.transform.preparation import histogram_observation
@@ -331,7 +332,7 @@ def test_grouped_toolbar_bunch_plot_and_exports(
             assert f"!  Ylabel: {quantity}\n" in header
             assert f"!  Display bunching factor: {factor}\n" in header
             assert "!  Deadtime correction off\n" in header
-            assert "asymmetry" not in header.lower()
+            assert "asymmetry" not in header.partition("\n!  ")[2].lower()
             np.testing.assert_allclose(np.loadtxt(path, comments="!"), expected[name])
     assert dataset.run.grouping["bunching_factor"] == base_bunch
 
@@ -438,16 +439,21 @@ def test_grouped_fit_overlays_keep_the_toolbar_bins(mainwindow, tmp_path, comple
         mainwindow._view_bunch_spin.setValue(2)
         replacement = np.full_like(centres, 18000.0)
         mainwindow._on_count_fit_completed(
-            dataset, {"result": None, "overlays": {1: (centres, replacement)}}
+            dataset,
+            {
+                "result": None,
+                "overlays": {1: (centres, replacement)},
+                "records": {1: CurveRecord(model="A")},
+            },
         )
         exported = panel.get_current_plot_export_data()[0]
         assert exported["fits"][0]["label"] == "Count Fit"
-        assert exported["fits"][0]["metadata"] == {}
+        assert exported["fits"][0]["record"] == CurveRecord(model="A")
         np.testing.assert_array_equal(exported["fits"][0]["t"], centres)
         np.testing.assert_array_equal(exported["fits"][0]["y"], replacement)
         path = tmp_path / "replacement.fit"
         panel._plot_export_context().write_text_files(path.with_suffix(""), exported, "fit", None)
-        assert "! chi_squared:" not in path.read_text()
+        assert "! Fit statistic: not recorded" in path.read_text()
         assert "! Count overlay:" not in path.read_text()
 
 

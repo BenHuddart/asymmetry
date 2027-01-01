@@ -80,6 +80,13 @@ from asymmetry.gui.styles.plots import (
 )
 from asymmetry.gui.styles.typography import status_font
 from asymmetry.gui.styles.widgets import build_nav_button_qss
+from asymmetry.gui.utils.curve_records import (
+    SAVED_FIT_ID_PREFIX,
+    SINGLE_FIT_ID,
+    SavedFitRecord,
+    curve_metadata,
+    displayed_curve_record,
+)
 from asymmetry.gui.utils.gle_export import (
     dedup_export_token,
     run_gle_export,
@@ -156,13 +163,6 @@ _DENSITY_YLABELS = {
     "gauss": "Field distribution p(B) (1/G)",
     "tesla": "Field distribution p(B) (1/T)",
 }
-
-#: Fit id of the run's own Single-tab fit (D5). Every other fit id stored here
-#: is a :class:`~asymmetry.core.representation.series.FitSeries` ``batch_id``.
-SINGLE_FIT_ID = "single"
-#: The open fit draws as :data:`SINGLE_FIT_ID`; other saved fits use
-#: ``"single:<fit_id>"`` to preserve independent overlay identities.
-SAVED_FIT_ID_PREFIX = "single:"
 
 #: Colours for the *non-active* fits a run shows alongside the active series'
 #: (the Okabe-Ito trace ordering; ``PLOT_FIT`` is not a period base colour, so
@@ -592,6 +592,8 @@ class PlotPanel(QWidget):
             # Per-run fit metadata for export headers.
             self._fit_metadata: dict[int, dict] = {}  # {run_number: {formula, chi2, ...}}
             self._fit_metadata_by_key: dict[tuple[int, str | None, str], dict] = {}
+            #: The host's lookup of a displayed curve's saved fit.
+            self.saved_fit_record: SavedFitRecord = lambda _key, _saved_in: None
 
             #: The active series' fit id (D5), drawn on every run it covers.
             self._active_fit_id: str | None = None
@@ -6997,6 +6999,7 @@ class PlotPanel(QWidget):
         fit_function: str | None = None,
         run_number: int | None = None,
         fit_id: str = SINGLE_FIT_ID,
+        saved_in: str | None = None,
     ) -> None:
         """Overlay a fit curve on the current plot.
 
@@ -7022,6 +7025,8 @@ class PlotPanel(QWidget):
             Which fit this curve *is*: a ``FitSeries.batch_id`` or the default
             ``"single"`` (D5). A run keeps one curve per fit id, so a series
             overlay never displaces the run's own single fit.
+        saved_in : str, optional
+            Where the project keeps this fit (see ``curve_metadata``).
         """
         if not self._has_mpl:
             return
@@ -7083,6 +7088,7 @@ class PlotPanel(QWidget):
                 fit_function=fit_function,
                 axis_key=axis_key,
                 fit_id=fit_id,
+                saved_in=saved_in,
             )
 
         self._update_export_enabled()
@@ -7107,6 +7113,7 @@ class PlotPanel(QWidget):
         fit_id: str = SINGLE_FIT_ID,
         fit_labels: dict[str, str] | None = None,
         grouped_bunch_factors: dict[int, int] | None = None,
+        saved_in: str | None = None,
     ) -> None:
         """Set fit curves from global fitting.
 
@@ -7127,6 +7134,8 @@ class PlotPanel(QWidget):
             per-curve legend text a caller may pass as *label*.
         grouped_bunch_factors : dict, optional
             Recorded fit bin factor by synthetic group run number.
+        saved_in : str, optional
+            Where the project keeps these fits (see ``curve_metadata``).
         """
         if not self._has_mpl:
             return
@@ -7170,6 +7179,7 @@ class PlotPanel(QWidget):
                 axis_key=axis_key,
                 fit_id=fit_id,
                 grouped_bunch_factor=grouped_bunch_factors.get(run_key),
+                saved_in=saved_in,
             )
         # Clear single fit curve
         self._fit_curve = None
@@ -7295,38 +7305,10 @@ class PlotPanel(QWidget):
         axis_key: str | None = None,
         fit_id: str = SINGLE_FIT_ID,
         grouped_bunch_factor: int | None = None,
+        saved_in: str | None = None,
     ) -> None:
-        """Extract and store fit metadata from a FitResult for export headers."""
-        meta = (
-            {"grouped_bunch_factor": grouped_bunch_factor}
-            if grouped_bunch_factor is not None
-            else {}
-        )
-        if fit_result is not None:
-            chi2 = getattr(fit_result, "chi_squared", None)
-            red_chi2 = getattr(fit_result, "reduced_chi_squared", None)
-            if chi2 is not None:
-                meta["chi_squared"] = float(chi2)
-            if red_chi2 is not None:
-                meta["reduced_chi_squared"] = float(red_chi2)
-
-            params = getattr(fit_result, "parameters", None)
-            uncertainties = getattr(fit_result, "uncertainties", {})
-            if params is not None:
-                meta["parameters"] = [
-                    {
-                        "name": p.name,
-                        "value": float(p.value),
-                        "error": float(uncertainties.get(p.name, float("nan"))),
-                    }
-                    for p in params
-                ]
-
-        fit_function_value = fit_function
-        if not fit_function_value:
-            fit_function_value = getattr(fit_result, "fit_function", None)
-        if fit_function_value:
-            meta["fit_function"] = str(fit_function_value)
+        """Store what the export needs to attribute this curve."""
+        meta = curve_metadata(fit_result, fit_function, grouped_bunch_factor, saved_in)
         if fit_id == SINGLE_FIT_ID:
             self._fit_metadata[int(run_number)] = meta
         self._fit_metadata_by_key[(int(run_number), axis_key, fit_id)] = meta
@@ -7408,7 +7390,10 @@ class PlotPanel(QWidget):
                     "t": t_fit,
                     "y": self._convert_frequency_values_for_display(y_fit, dataset),
                     "label": fit_label,
-                    "metadata": self._fit_metadata_for_key(key),
+                    "metadata": (metadata := self._fit_metadata_for_key(key)),
+                    "record": displayed_curve_record(
+                        key, fit_label, metadata, self.saved_fit_record
+                    ),
                     "components": [
                         {
                             "name": name,

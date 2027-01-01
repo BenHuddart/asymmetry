@@ -815,10 +815,9 @@ def test_fit_subplot_export_embeds_model_and_global_params(
     assert "! chi_squared: 4.2" in data_text
     assert "! reduced_chi_squared: 1.05" in data_text
     # The model curve file carries the same provenance header.
-    if fit_path.exists():
-        fit_text = fit_path.read_text(encoding="utf-8")
-        assert "! model:" in fit_text
-        assert "! Global parameter table:" in fit_text
+    fit_text = fit_path.read_text(encoding="utf-8")
+    assert "! Model: c" in fit_text
+    assert "!   c = 0.137 +/- 0.004  global" in fit_text
 
 
 def test_fit_subplot_gle_builder_respects_aspect_ratio_control(

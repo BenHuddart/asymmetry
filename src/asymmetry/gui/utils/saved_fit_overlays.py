@@ -7,11 +7,20 @@ from asymmetry.core.fitting.model_comparison import (
     saved_fit_model,
     saved_fit_time_window,
 )
-from asymmetry.gui.panels.plot_panel import SINGLE_FIT_ID
+from asymmetry.gui.utils.curve_records import SINGLE_FIT_ID
 
 
 def restore_saved_fit_overlay(
-    panel, record, projection, axis_key, slot, name, fit_id, *, restore_window=False
+    panel,
+    record,
+    projection,
+    axis_key,
+    slot,
+    name,
+    fit_id,
+    *,
+    restore_window=False,
+    saved_in=None,
 ):
     """Draw the fit and return its requested bounds when activating it."""
     nominal = slot.fit_range or {"min": None, "max": None}
@@ -51,7 +60,7 @@ def restore_saved_fit_overlay(
             return window
     x, y = dense_fit_curve(model, values, *bounds)
     payload = (x, y, name, (), None, model.formula_string(), axis_key)
-    panel.set_global_fits({run_number: payload}, fit_id=fit_id)
+    panel.set_global_fits({run_number: payload}, fit_id=fit_id, saved_in=saved_in)
     return window
 
 

@@ -3,6 +3,7 @@
 import json
 from itertools import groupby
 
+import asymmetry
 from asymmetry.core.data.recipe_export import exported_recipe
 
 
@@ -139,6 +140,10 @@ def comment_line(text, marker="!"):
 
 def write_comment(stream, text=""):
     stream.write(comment_line(text))
+
+
+def write_export_version(stream):
+    write_comment(stream, f" Exported by Asymmetry {asymmetry.__version__}")
 
 
 def write_recipe_header(stream, payload, *, x_range=None, bake_waterfall_offset=True):

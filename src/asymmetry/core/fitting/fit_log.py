@@ -31,6 +31,7 @@ from asymmetry.core.data.reduction_recipe import (
     recipe_source_declarations,
     recorded_data_period,
 )
+from asymmetry.core.fitting.curve_record import CurveRecord
 from asymmetry.core.fitting.fit_quality import format_fit_confidence
 from asymmetry.core.fitting.parameters import get_param_info
 from asymmetry.core.fitting.result_summary import fit_statistic_labels
@@ -285,6 +286,39 @@ class FitLog:
             lines.append("")
             lines.extend(param_lines)
         return "\n".join(lines)
+
+    # -- one exported curve ---------------------------------------------------
+
+    @staticmethod
+    def curve_lines(record: CurveRecord) -> list[str]:
+        """Describe the fit behind one exported curve, one fact per line."""
+        if not record.fitted:
+            return [f"Model: {_recorded(record.model)}", "Preview: not fitted"]
+        revision = record.computation_revision
+        producer = f"Asymmetry {record.producing_version}" if record.producing_version else None
+        lines = [
+            f"Fitted by: {_recorded(producer)}"
+            + (f" (computation revision {revision})" if revision is not None else ""),
+            f"Model: {_recorded(record.model)}",
+            f"Fitted range: {_recorded(record.fit_range)}",
+            *(record.statistics or ("Fit statistic: not recorded",)),
+        ]
+        if not record.parameters:
+            return [*lines, "Parameters: not recorded"]
+        rows = []
+        for parameter in record.parameters:
+            error = f" +/- {parameter.error:.4g}" if parameter.error is not None else ""
+            if parameter.error is None and parameter.role != "fixed":
+                error = " +/- not recorded"
+            rows.append((f"{parameter.value:.8g}{error} {parameter.unit}".rstrip(), parameter))
+        name_width = max(len(parameter.name) for _, parameter in rows)
+        value_width = max(len(text) for text, _ in rows)
+        lines.append("Parameters:")
+        lines.extend(
+            f"  {parameter.name:<{name_width}} = {text:<{value_width}}  {parameter.role}".rstrip()
+            for text, parameter in rows
+        )
+        return lines
 
     # -- many records (export report) ---------------------------------------
 

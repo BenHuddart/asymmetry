@@ -360,6 +360,11 @@ selected series. ``Export GLE (PDF)…`` / ``Export GLE (EPS)…`` likewise appe
 transformed columns (and point the plot and fitted curve at them, so the
 figure matches the screen), but currently write only the **active** series —
 they warn and name that series; export the others separately, or use TSV.
+Each GLE ``.dat`` and ``.fit`` file names the exporting Asymmetry version, and the
+table lists whether each parameter was ``global``, ``per set``, ``local`` or
+``fixed`` in the run fits, or ``derived`` from them. A trend-model ``.fit`` file
+gives its model, coefficients, statistic and range, in the coordinate that was
+fitted (see :ref:`the curve-file header <export-fit-provenance>`).
 TSV and GLE data comments record ``Computation revision`` separately for each
 series and run. ``unknown`` identifies errors with no captured execution
 revision; exporting never upgrades historical errors to current marginals.
