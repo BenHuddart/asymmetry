@@ -16,9 +16,14 @@ temperature, a field or a run index the same way.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.utils.run_metadata import (
+    fields_are_effectively_constant,
+    temperatures_are_effectively_constant,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from asymmetry.core.representation.group import DataGroup
@@ -111,6 +116,29 @@ def format_phase_range(group: DataGroup) -> str:
     return format_axis_range(low, high, group.order_key)
 
 
+def format_group_range(
+    temperatures_k: list[float], fields_gauss: list[float], order_key: str
+) -> str:
+    """Spell what varies across an ordinary group, e.g. ``"5 – 50 K"``.
+
+    If temperature and field both vary, the one the group is ordered by is given,
+    or both for a group ordered by run number. A run without a finite value does
+    not count, and a group in which neither varies has no range.
+    """
+    spans = {}
+    for key, values, is_constant, decimals in (
+        ("temperature", temperatures_k, temperatures_are_effectively_constant, 2),
+        ("field", fields_gauss, fields_are_effectively_constant, 1),
+    ):
+        finite = [value for value in values if math.isfinite(value)]
+        if finite and not is_constant(finite):
+            ends = (
+                f"{end:.{decimals}f}".rstrip("0").rstrip(".") for end in (min(finite), max(finite))
+            )
+            spans[key] = _RANGE_DASH.join(ends) + _AXIS_FORMATS[key][1]
+    return spans.get(order_key) or ", ".join(spans.values())
+
+
 def format_phase_boundary(boundary: tuple[float, float] | None, order_key: str) -> str:
     """Spell one break estimate as ``"16.5 ± 0.5 K"``.
 
@@ -129,6 +157,7 @@ __all__ = [
     "EXCLUDED_PHASE_HATCH_COLOR",
     "EXCLUDED_PHASE_HATCH_PATTERN",
     "format_axis_value",
+    "format_group_range",
     "format_phase_boundary",
     "format_phase_range",
     "phase_color",

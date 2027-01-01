@@ -15,7 +15,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontMetrics
 
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.representation.base import RepresentationType
@@ -24,10 +23,10 @@ from asymmetry.core.representation.project_model import ProjectModel
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.gui.panels.data_browser import (
     _EXCLUDED_BADGE,
-    _INFO_INDICATOR,
     DataBrowserPanel,
 )
 from asymmetry.gui.utils.phase_colors import EXCLUDED_PHASE_HATCH_COLOR, phase_color
+from asymmetry.gui.widgets.group_header import GROUP_HEADER_ROLE
 from asymmetry.gui.widgets.run_table_delegate import (
     BADGE_ROLE,
     PHASE_STRIPE_HATCHED_ROLE,
@@ -41,10 +40,6 @@ pytestmark = [pytest.mark.gui, pytest.mark.usefixtures("qapp"), pytest.mark.styl
 _PHASE_I_RUNS = (1, 2, 3)
 _PHASE_II_RUNS = (4, 5)
 _EXCLUDED_RUN = 6
-
-#: Cell padding either side of the Run column's text, allowed for when checking
-#: that a phase header's label fits inside the column's 150 px cap.
-_RUN_COLUMN_TEXT_MARGIN_PX = 8
 
 
 def _dataset(rn: int, *, temperature: float) -> MuonDataset:
@@ -185,15 +180,16 @@ def test_phases_render_between_series_header_and_its_runs() -> None:
 def test_phase_header_shows_name_range_and_indicator() -> None:
     panel, _model, parent_id, phase_ids = _panel_with_partition()
     row = _row_of_key(panel, f"group:{phase_ids[0]}")
-    assert panel._table.item(row, 0).text().strip() == "▾ Phase I"
-    assert panel._table.item(row, 1).text() == "1.8 – 16.0 K"
-    assert panel._table.item(row, 3).text() == f"3 runs{_INFO_INDICATOR}"
+    header = panel._table.item(row, 0).data(GROUP_HEADER_ROLE)
+    assert header.label.strip() == "▾ Phase I"
+    assert (header.span, header.count, header.has_info) == ("1.8 – 16.0 K", "3 runs", True)
 
 
 def test_series_header_gains_the_info_indicator_once_partitioned() -> None:
     panel, _model, parent_id, _phase_ids = _panel_with_partition()
     row = _row_of_key(panel, f"group:{parent_id}")
-    assert panel._table.item(row, 3).text() == f"6 runs{_INFO_INDICATOR}"
+    header = panel._table.item(row, 0).data(GROUP_HEADER_ROLE)
+    assert (header.count, header.has_info) == ("6 runs", True)
 
 
 def test_phase_members_are_indented_one_level_deeper_than_the_phase_header() -> None:
@@ -228,7 +224,8 @@ def test_excluded_run_is_hatched_italic_and_badged() -> None:
 def test_plain_runs_carry_no_stripe() -> None:
     panel, _model, parent_id, phase_ids = _panel_with_partition()
     header_row = _row_of_key(panel, f"group:{phase_ids[0]}")
-    assert panel._table.item(header_row, 0).data(PHASE_STRIPE_ROLE) == phase_color(1)
+    header = panel._table.item(header_row, 0).data(GROUP_HEADER_ROLE)
+    assert header.phase_color == phase_color(1)
     panel.add_dataset(_dataset(9, temperature=3.0))
     assert panel._table.item(_row_of_key(panel, 9), 0).data(PHASE_STRIPE_ROLE) is None
 
@@ -605,61 +602,3 @@ def test_a_standalone_restore_rebuilds_the_phases_from_the_state_block() -> None
     assert rebuilt[0].phase_boundaries == {"lower": None, "upper": (19.0, 3.0)}
     assert rebuilt[0].phase_provenance["model_title"] == "Two damped lines"
     assert _row_keys(fresh) == _row_keys(source)
-
-
-# ── header hit zones ─────────────────────────────────────────────────────────
-
-
-def test_phase_chevron_zone_sits_one_indent_right_of_a_group_chevron() -> None:
-    panel, _model, parent_id, phase_ids = _panel_with_partition()
-    series_edge = panel._chevron_right_edge(_row_of_key(panel, f"group:{parent_id}"))
-    phase_edge = panel._chevron_right_edge(_row_of_key(panel, f"group:{phase_ids[0]}"))
-    assert phase_edge > series_edge
-
-
-def test_info_indicator_zone_is_the_right_edge_of_the_count_column() -> None:
-    panel, _model, parent_id, phase_ids = _panel_with_partition()
-    row = _row_of_key(panel, f"group:{phase_ids[0]}")
-    right = panel._table.columnViewportPosition(3) + panel._table.columnWidth(3)
-    assert panel._hit_info_indicator(row, right - 1)
-    assert not panel._hit_info_indicator(row, panel._table.columnViewportPosition(3))
-
-
-def test_an_unpartitioned_group_header_has_no_info_zone() -> None:
-    panel = DataBrowserPanel()
-    panel.set_project_model(ProjectModel())
-    panel.add_dataset(_dataset(1, temperature=2.0))
-    panel.add_dataset(_dataset(2, temperature=3.0))
-    gid = panel.create_data_group([1, 2], name="Plain")
-    row = _row_of_key(panel, f"group:{gid}")
-    right = panel._table.columnViewportPosition(3) + panel._table.columnWidth(3)
-    assert not panel._hit_info_indicator(row, right - 1)
-
-
-def test_default_phase_names_fit_the_run_column() -> None:
-    """The Run column is capped at 150 px, so a phase header must fit inside it.
-
-    The wizard's own default names run to "Phase V"; if the widest of them
-    elides, every phase past the first reads as "Phase …" and the ordinal — the
-    one thing the sub-header exists to state — is lost.
-    """
-    panel, model, parent_id, _phase_ids = _panel_with_partition()
-    numerals = ("I", "II", "III", "IV", "V")
-    phase_ids = model.create_phase_groups(
-        parent_id,
-        [
-            _phase_spec(ordinal, f"Phase {numeral}", (rn,), (1.8, 1.8), lower=None, upper=None)
-            for ordinal, (numeral, rn) in enumerate(
-                zip(numerals, (1, 2, 3, 4, 5), strict=True), start=1
-            )
-        ],
-    )
-    panel.sync_groups_from_project_model()
-
-    measured = []
-    for phase_id in phase_ids:
-        item = panel._table.item(_row_of_key(panel, f"group:{phase_id}"), 0)
-        measured.append(item.text())
-        width = QFontMetrics(item.font()).horizontalAdvance(item.text())
-        assert width <= panel._table.columnWidth(0) - _RUN_COLUMN_TEXT_MARGIN_PX, item.text()
-    assert len(measured) == len(numerals)

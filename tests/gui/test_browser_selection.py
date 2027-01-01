@@ -91,7 +91,8 @@ def test_selected_run_paint_survives_multiple_selection_and_focus_change(qapp, k
             )
             assert separation >= 40, "Selection must stand apart from the member tint"
         if kind is not None:
-            assert before[0][0] == table.item(0, 0).background().color()
+            header = {"user": tokens.GROUP_HEADER_BG, "auto": tokens.AUTO_GROUP_HEADER_BG}[kind]
+            assert before[0][0] == QColor(header)
         table.setFocus()
     assert before[selected_row][0] != before[current_row][0]
 

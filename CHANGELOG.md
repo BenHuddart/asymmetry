@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Give the y parameters in **Parameters** a row of their own, so that several fit on one line. **Subplots**,
   **Overlay**, **Table** and **⋯** are together on the row below.
 - Shorten long run titles in the data browser in the middle, so that the end that tells runs apart stays visible.
+- Fit **Run**, **Title**, **T (K)** and **B (G)** in the data browser at its default width. Group and phase headers
+  span the table and give the range of temperature or field with the run count, and **+ Column** above the table
+  replaces the **+** beside it.
 - Export the main plot as a PDF, SVG, PNG or EPS figure with the matplotlib script and data that draw it, using
   **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
   It comes first in every export menu; the GLE entries remain. EPS has no transparency, so overlapping fills hide

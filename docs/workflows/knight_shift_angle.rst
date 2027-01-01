@@ -68,7 +68,7 @@ Walkthrough
 
 #. **Generate and tag the orientations.** Choose **File → Simulate Preset →
    Generic — two-site Knight shift angle scan**. In the Data Browser, open
-   the column header rail's **+** menu and choose **Angle (°)**. Double-click
+   the **+ Column** menu and choose **Angle (°)**. Double-click
    each cell in that column and enter the number of degrees from the run's
    title (0, 15, …, 165). Select all 12 runs, right-click and choose
    **Form Data Group**. Name it ``Two-site angle scan``.

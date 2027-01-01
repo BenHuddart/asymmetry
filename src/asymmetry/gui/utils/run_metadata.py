@@ -7,6 +7,8 @@ import numpy as np
 from asymmetry.core.data.dataset import UNRECORDED_FIELD_SOURCE, MuonDataset
 from asymmetry.core.fourier.spectrum import reference_field_gauss
 
+_TEMPERATURE_ABS_TOL_K = 5e-3
+_TEMPERATURE_REL_TOL = 2e-3
 _FIELD_ABS_TOL_G = 1e-3
 _FIELD_REL_TOL = 1e-4
 
@@ -23,6 +25,13 @@ def is_effectively_constant(values: list[float], *, abs_tol: float, rel_tol: flo
     span = float(np.max(arr) - np.min(arr))
     tolerance = max(abs_tol, rel_tol * max(abs(center), 1.0))
     return span <= tolerance
+
+
+def temperatures_are_effectively_constant(temperatures_k: list[float]) -> bool:
+    """Allow for the scatter of a sample thermometer at one setpoint."""
+    return is_effectively_constant(
+        temperatures_k, abs_tol=_TEMPERATURE_ABS_TOL_K, rel_tol=_TEMPERATURE_REL_TOL
+    )
 
 
 def fields_are_effectively_constant(fields_gauss: list[float]) -> bool:

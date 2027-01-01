@@ -341,7 +341,7 @@ component; the observable is the Ag-mask initial asymmetry :math:`a_0`, and
 the trend to plot is :math:`a_0` against steering current.
 
 The steering currents come from the school guide, ``Basics 2026.docx``.
-In the Data Browser, use **+ → Custom column…** to add a
+In the Data Browser, use **+ Column → Custom column…** to add a
 :ref:`logbook column <logbook-columns>` named ``Steering current (A)``.
 Enter the current on each corresponding run. Open **View → Show Fit Parameters**,
 select the fit series, and use that column on the **x** rail. Choose the

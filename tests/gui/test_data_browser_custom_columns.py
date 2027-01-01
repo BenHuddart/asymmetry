@@ -33,14 +33,19 @@ from asymmetry.gui.panels.data_browser import (
 )
 
 
+def _column_actions(panel):
+    """Return what the **+ Column** menu offers when it opens."""
+    panel._bar.column_menu.aboutToShow.emit()
+    return panel._bar.column_menu.actions()
+
+
 def _trigger_add_field_action(panel, text):
-    """Trigger an action from the rail "+" menu by its label, returning the action."""
-    menu = panel._build_add_field_menu()
-    for action in menu.actions():
+    """Trigger an action from the **+ Column** menu by its label, returning the action."""
+    for action in _column_actions(panel):
         if action.text() == text:
             action.trigger()
             return action
-    raise AssertionError(f"no add-field menu action labelled {text!r}")
+    raise AssertionError(f"no + Column menu action labelled {text!r}")
 
 
 def _angle_cell_item(panel, row=0):
@@ -244,34 +249,26 @@ def test_rename_metadata_column_keeps_source_key(qapp):
     assert header == "Crystal orientation"
 
 
-def test_add_field_rail_button_is_themed(qapp):
+def test_the_column_button_is_reached_by_keyboard(qapp):
+    panel = DataBrowserPanel()
+    button = panel._bar.column_button
+    assert button.text() == "+ Column"
+    assert button.focusPolicy() & Qt.FocusPolicy.TabFocus
+    assert button.menu() is panel._bar.column_menu
+
+
+def test_the_column_menu_offers_custom_and_angle(qapp):
     panel = DataBrowserPanel()
     panel.add_dataset(_dataset(6))
 
-    # The rail "+" is present, carries a theme stylesheet and a helpful tooltip,
-    # and there is no longer a footer add-column button.
-    assert panel._add_field_btn.text() == "+"
-    assert panel._add_field_btn.styleSheet()
-    assert "custom field" in panel._add_field_btn.toolTip().lower()
-    assert not hasattr(panel, "_add_column_btn")
-
-
-def test_add_field_menu_offers_custom_and_angle(qapp):
-    panel = DataBrowserPanel()
-    panel.add_dataset(_dataset(6))
-
-    labels = [a.text() for a in panel._build_add_field_menu().actions()]
+    labels = [a.text() for a in _column_actions(panel)]
     assert labels == ["Custom column…", ANGLE_COLUMN_LABEL]
 
     # The Angle entry is enabled until the singleton field exists, then disabled.
-    angle = next(
-        a for a in panel._build_add_field_menu().actions() if a.text() == ANGLE_COLUMN_LABEL
-    )
+    angle = next(a for a in _column_actions(panel) if a.text() == ANGLE_COLUMN_LABEL)
     assert angle.isEnabled()
     panel.add_angle_column()
-    angle = next(
-        a for a in panel._build_add_field_menu().actions() if a.text() == ANGLE_COLUMN_LABEL
-    )
+    angle = next(a for a in _column_actions(panel) if a.text() == ANGLE_COLUMN_LABEL)
     assert not angle.isEnabled()
 
 
@@ -400,71 +397,6 @@ def test_deleting_angle_field_clears_stored_values(qapp):
     panel.add_angle_column()
     panel._rebuild_table()
     assert panel.custom_column_value(dataset, ANGLE_COLUMN_ID) == ""
-
-
-def test_add_field_rail_button_is_keyboard_reachable(qapp, monkeypatch):
-    # The rail "+" is the sole affordance for adding a field, so it must stay
-    # keyboard-reachable (Tab) and activatable — not NoFocus. Activating it opens
-    # the add-field menu (stubbed here to avoid a modal popup in the test).
-    panel = DataBrowserPanel()
-    panel.add_dataset(_dataset(11))
-    panel.resize(320, 200)
-    panel.show()
-    qapp.processEvents()
-
-    btn = panel._add_field_btn
-    assert btn.focusPolicy() != Qt.FocusPolicy.NoFocus
-    assert btn.focusPolicy() & Qt.FocusPolicy.TabFocus
-    btn.setFocus()
-    qapp.processEvents()
-    assert btn.hasFocus()
-
-    # Activating via the keyboard pops the add-field menu. Stub the menu builder
-    # (consulted by the connected _show_add_field_menu slot) so no real modal menu
-    # is created mid-event, and capture that the menu was exec'd.
-    class _StubMenu:
-        def __init__(self):
-            self.execed = False
-
-        def exec(self, *args, **kwargs):
-            self.execed = True
-
-    stub = _StubMenu()
-    monkeypatch.setattr(panel, "_build_add_field_menu", lambda: stub)
-    QTest.keyClick(btn, Qt.Key.Key_Space)
-    qapp.processEvents()
-    assert stub.execed
-
-    # The real menu still offers both entries.
-    assert [a.text() for a in DataBrowserPanel._build_add_field_menu(panel).actions()] == [
-        "Custom column…",
-        ANGLE_COLUMN_LABEL,
-    ]
-
-
-def test_add_field_rail_strip_aligns_with_header(qapp):
-    # The "+" strip spans the table's top frame plus the header height so its
-    # top/bottom border lines land exactly on the header's, joining seamlessly.
-    panel = DataBrowserPanel()
-    panel.add_dataset(_dataset(9))
-    panel.resize(320, 200)
-    panel.show()
-    qapp.processEvents()
-    panel._sync_rail_header_height()
-    header = panel._table.horizontalHeader()
-    assert header.height() > 0
-    frame_offset = header.geometry().top()
-    assert panel._add_field_btn.height() == frame_offset + header.height()
-
-    # The button's bottom edge coincides with the header's bottom edge.
-    table_row = panel._table.parentWidget()
-    header_bottom = panel._table.mapTo(table_row, header.geometry().bottomLeft()).y()
-    btn = panel._add_field_btn
-    btn_bottom = btn.parentWidget().mapTo(table_row, btn.geometry().bottomLeft()).y()
-    assert btn_bottom == header_bottom
-
-    # The rail does not add a table column — it is a sibling widget.
-    assert panel._table.columnCount() == len(panel._COLUMNS)
 
 
 def test_delete_custom_column_removes_it(qapp):

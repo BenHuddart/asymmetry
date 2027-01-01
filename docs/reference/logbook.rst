@@ -10,7 +10,7 @@ Logbook workflows
 *columns scrolled into view while* **Run** *stays pinned at the left edge.*
 *The Data Browser exposes* **Run**, **Title**, **T (K)**, *and* **B (G)**
 *directly, and additional metadata or custom columns can be added through the*
-*header* **Add column…** *menu or the* **+** *button on the right rail.*
+*header* **Add column…** *menu or the* **+ Column** *button above the table.*
 
 The Data Browser doubles as the run logbook in the Asymmetry GUI: a
 searchable, filterable, sortable run table that drives every downstream
@@ -44,11 +44,10 @@ of two ways:
 * **Right-click a header → Add column…** for the built-in run-quality fields
   (points, histograms, counts, events/frame, …).
 
-**Custom columns** are yours to fill in. Click the **+** button on the
-top-right rail of the browser and choose **Custom column…** to append an empty,
-editable column of free-form text — a label like ``annealed`` / ``as-grown``, a
-steering current, a sample batch, anything — or choose **Angle (°)** for the
-built-in sample-orientation field, which accepts finite numeric degrees (or
+**Custom columns** are yours to fill in. Click **+ Column** above the table and
+choose **Custom column…** to append an empty, editable column of free-form text
+— a label like ``annealed`` / ``as-grown``, a steering current, a sample batch,
+anything — or choose **Angle (°)** for the built-in sample-orientation field, which accepts finite numeric degrees (or
 blank to clear) and rejects non-numeric input. Double-click any cell to type a
 value for that run; all custom-column values are empty by default, entered per
 run, and saved with the project.
@@ -79,9 +78,8 @@ scrolling) and resumes when you widen the panel.
 * **Sorting, filtering, and resizing:** Click the pinned **Run** header to sort
   by run number, right-click it for **Filter…** or **Add column…**, or drag its
   right edge to resize the **Run** column.
-* **Groups and phases:** Group and phase headers remain aligned with the pinned
-  **Run** column while scrolled, and clicking a header's chevron collapses or
-  expands it in place.
+* **Groups and phases:** Group and phase headers do not scroll sideways: the
+  name, range, run count and ⓘ stay where they are and can be clicked there.
 * **Keyboard navigation:** Clicking a pinned **Run** cell leaves keyboard focus
   in the Data Browser table. Moving left with the Left arrow or ``Shift+Tab`` —
   or opening an inline editor on a cell tucked behind the pinned edge — scrolls

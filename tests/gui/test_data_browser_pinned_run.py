@@ -293,11 +293,11 @@ def test_pinned_run_group_and_phase_headers_align_and_chevron_toggles_while_scro
     col0_w = table.columnWidth(0)
     min_scroll = table._min_scrollable_width()
     total_w = sum(table.columnWidth(c) for c in range(table.columnCount()))
-    rail_chrome = panel._RAIL_WIDTH + 24
+    chrome = 24
     # Wide enough to keep pinning active beside Run, yet narrower than all columns.
     panel_w = max(
-        col0_w + min_scroll + rail_chrome + 32,
-        min(total_w - 20, col0_w + min_scroll + rail_chrome + 96),
+        col0_w + min_scroll + chrome + 32,
+        min(total_w - 20, col0_w + min_scroll + chrome + 96),
     )
     panel.resize(panel_w, 340)
     panel.show()
@@ -320,7 +320,7 @@ def test_pinned_run_group_and_phase_headers_align_and_chevron_toggles_while_scro
     # Click phase-1 chevron directly on the pinned viewport while horizontally scrolled.
     phase1_row = _row_for_key("group:phase-1")
     phase1_rect = pinned.visualRect(pinned.model().index(phase1_row, 0))
-    chevron_x = panel._chevron_right_edge(phase1_row, view=pinned) - 6
+    chevron_x = panel._header_layout(phase1_row).chevron.right() - 6
     QTest.mouseClick(
         table.pinned_viewport(),
         Qt.MouseButton.LeftButton,
@@ -357,7 +357,7 @@ def test_pinned_run_group_and_phase_headers_align_and_chevron_toggles_while_scro
 
     # Double-click outside the chevron on pinned viewport to re-expand.
     parent_rect = pinned.visualRect(pinned.model().index(0, 0))
-    outside_x = min(pinned.width() - 4, panel._chevron_right_edge(0, view=pinned) + 12)
+    outside_x = min(pinned.width() - 4, panel._header_layout(0).chevron.right() + 12)
     QTest.mouseDClick(
         table.pinned_viewport(),
         Qt.MouseButton.LeftButton,
@@ -526,6 +526,9 @@ def test_data_browser_remains_in_tab_focus_chain(qapp):
 
     QTest.keyClick(before_btn, Qt.Key.Key_Tab)
     qapp.processEvents()
+    assert qapp.focusWidget() is panel._bar.column_button
+    QTest.keyClick(panel._bar.column_button, Qt.Key.Key_Tab)
+    qapp.processEvents()
     assert qapp.focusWidget() is table
 
     before_btn.setFocus()
@@ -645,7 +648,7 @@ def test_pinned_table_enforces_ltr_and_delegate_invariant(qapp):
     panel.close()
 
 
-def test_passive_sync_in_narrow_dock_preserves_wide_group_run_column_width(qapp):
+def test_passive_sync_in_narrow_dock_preserves_run_column_width(qapp):
     panel = DataBrowserPanel()
     panel.setMinimumWidth(140)
     panel.resize(190, 260)
@@ -658,8 +661,8 @@ def test_passive_sync_in_narrow_dock_preserves_wide_group_run_column_width(qapp)
     panel.add_angle_column()
     qapp.processEvents()
 
-    # Creating a group with a long label widens column 0 past the narrow dock's
-    # pinning budget; passive sync must NOT clamp and permanently truncate Run.
+    # Indenting the runs of a group widens column 0 past the narrow dock's pinning
+    # budget; passive sync must NOT clamp and permanently truncate Run.
     gid = panel.create_data_group([1001, 1002, 1003, 1004], name="Long Field Calibration Group")
     assert gid is not None
     qapp.processEvents()
@@ -672,7 +675,7 @@ def test_passive_sync_in_narrow_dock_preserves_wide_group_run_column_width(qapp)
     assert not panel._user_sized_columns
 
     # Widening the dock restores pinning at the preserved full column-0 width.
-    wide_panel_w = fitted_col0_w + table._min_scrollable_width() + panel._RAIL_WIDTH + 120
+    wide_panel_w = fitted_col0_w + table._min_scrollable_width() + 120
     panel.resize(wide_panel_w, 260)
     qapp.processEvents()
     assert table.columnWidth(0) == fitted_col0_w

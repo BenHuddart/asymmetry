@@ -212,9 +212,12 @@ The data browser shows:
 * Temperature (K)
 * Magnetic field (G)
 
-A title too long for its column is shortened in the middle, so that the end,
-which often tells the runs of a scan apart, stays visible. Hover over it to
-read it in full.
+The title column narrows to keep the other three in view. A title too long for
+it is shortened in the middle, so that the end, which often tells the runs of a
+scan apart, stays visible. Hover over it to read it in full.
+
+**+ Column** above the table adds a column of your own; see
+:ref:`logbook-columns`.
 
 Use **Options → Use temperature from log** to switch the fixed temperature
 column from the scalar/header temperature to the average of the sample
@@ -339,8 +342,25 @@ a batch fit runs over, and its owned fit series stay attached to it (see
 
 Select two or more loaded runs, right-click, and choose **Form Data Group** to
 create one; a **Group name:** prompt asks for its display name. Groups appear
-as headers in the browser with their member runs nested beneath, and a
-group's context menu (right-click its header) offers:
+as headers in the browser with their member runs nested beneath. A header runs
+across the whole width of the table, and its right end stays in view while you
+scroll sideways. It gives the group's name, the range that its runs cover and
+how many there are, such as ``▾ Cold runs    2 – 50 K  12 runs``. Click the
+arrow, or double-click the header, to collapse or expand the group.
+
+The range is of the temperatures or fields shown in the **T (K)** and **B (G)**
+columns, whichever varies:
+
+* If both vary, it is the quantity the group is ordered by, or both for a group
+  ordered by run number.
+* If neither varies, no range is given.
+* Runs without a value are left out.
+
+The range follows an edited field and a change of temperature or field source.
+In a narrow panel the range is dropped first, and then the end of the name.
+Hover over the header to read all of it.
+
+A group's context menu (right-click its header) offers:
 
 * **Collapse Group** / **Expand Group** — hide or show its member rows.
 * **Rename Group** — change the display name.
@@ -404,9 +424,11 @@ When you **Apply phases** from the Global Fit Wizard's Phases step (see
 group gains one nested sub-group per phase — a contiguous run of the series
 sharing one template and one Global/Local assignment. A phase renders as a
 sub-header beneath its parent group, indented one level deeper than an
-ordinary group header: a collapse chevron, the phase's colour swatch, a name
-and range (``▾ Phase I``, with ``1.8 – 16.0 K`` in the Title column), and a
-run count carrying an ⓘ indicator (``3 runs ⓘ``). Phase names are Roman
+ordinary group header: a collapse chevron, a stripe and name in the phase's
+colour, and at the right its range, run count and an ⓘ indicator
+(``▾ Phase I    1.8 – 16.0 K  3 runs ⓘ``). The range is the one recorded when
+the phase was defined, in the coordinate the phases were ordered by; it does not
+follow later edits. Phase names are Roman
 numerals in sweep order — Phase I is the coldest (or lowest-field) phase —
 and each phase keeps a stable identity colour from a five-colour, cold-to-hot
 palette that cycles for a sixth phase and beyond.

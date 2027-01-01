@@ -17,6 +17,8 @@ from PySide6.QtGui import (
     QFocusEvent,
     QFont,
     QMouseEvent,
+    QPainter,
+    QPaintEvent,
     QPalette,
     QResizeEvent,
     QShowEvent,
@@ -110,6 +112,14 @@ class _PinnedColumnView(QTableView):
             "}"
         )
 
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self.viewport())
+        edge = QRect(self.viewport().width() - 1, 0, 1, self.viewport().height())
+        painter.fillRect(edge, self._owner.pinned_divider_color())
+        self._owner.paint_full_width_rows(painter, event.rect())
+        painter.end()
+
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         # The table owns the overlay. PySide6 can assign reverse ownership for a focus proxy.
         self._owner.setFocus(event.reason())
@@ -140,6 +150,9 @@ class PinnedFirstColumnTable(QTableWidget):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        #: Paints over a row in each of the two viewports, after its cells and
+        #: grid, given the row and the rect from :meth:`full_width_rect`.
+        self.row_painter: Callable[[QPainter, int, QRect], None] | None = None
         self._header_press: tuple[QHeaderView, int, int, int, int] | None = None
         # Left-to-right keeps column 0 anchored to the left edge so RTL locales
         # cannot place the main table's column 0 opposite the pinned overlay.
@@ -234,6 +247,29 @@ class PinnedFirstColumnTable(QTableWidget):
         bar = self.horizontalScrollBar()
         return self._pinned_view.isVisible() and bar is not None and bar.value() > bar.minimum()
 
+    def pinned_divider_color(self) -> QColor:
+        """Return the divider's colour, stronger once columns have scrolled behind it."""
+        return QColor(tokens.BORDER_STRONG if self.is_pinned_divider_active() else tokens.BORDER)
+
+    def full_width_rect(self, row: int) -> QRect:
+        """Return *row* across the visible columns, above its grid line.
+
+        Both viewports share their origin, so the rect is the same in each and
+        does not move as the columns scroll.
+        """
+        header = self.horizontalHeader()
+        width = min(self.viewport().width(), header.length() - header.offset())
+        return QRect(0, self.rowViewportPosition(row), width, self.rowHeight(row) - 1)
+
+    def paint_full_width_rows(self, painter: QPainter, exposed: QRect) -> None:
+        """Run :attr:`row_painter` over the rows that *exposed* touches."""
+        first, last = self.rowAt(exposed.top()), self.rowAt(exposed.bottom())
+        if self.row_painter is None or first < 0:
+            return
+        for row in range(first, self.rowCount() if last < 0 else last + 1):
+            if not self.isRowHidden(row):
+                self.row_painter(painter, row, self.full_width_rect(row))
+
     def set_sort_indicator(self, column: int, order: Qt.SortOrder) -> None:
         """Apply (or clear when ``column < 0``) the sort indicator on both headers."""
         shown = column >= 0
@@ -316,6 +352,12 @@ class PinnedFirstColumnTable(QTableWidget):
     # ------------------------------------------------------------------
     # Interaction, scrolling, and keyboard navigation
     # ------------------------------------------------------------------
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self.viewport())
+        self.paint_full_width_rows(painter, event.rect())
+        painter.end()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         _mouse_press_without_auto_scroll(self, event, super().mousePressEvent)
@@ -410,6 +452,9 @@ class PinnedFirstColumnTable(QTableWidget):
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
         super().scrollContentsBy(dx, dy)
+        if dx != 0:
+            # Qt moves the painted pixels, but full-width rows stay where they are.
+            self.viewport().update()
         if dx != 0 and self.state() == QAbstractItemView.State.EditingState:
             self._clamp_active_editors()
 
@@ -582,11 +627,12 @@ class PinnedFirstColumnTable(QTableWidget):
         self._update_pinned_geometry()
 
     def _update_pinned_divider(self, *_args) -> None:
-        color = QColor(tokens.BORDER_STRONG if self.is_pinned_divider_active() else tokens.BORDER)
+        color = self.pinned_divider_color()
         palette = self._pinned_divider.palette()
         if palette.color(QPalette.ColorRole.Window) != color:
             palette.setColor(QPalette.ColorRole.Window, color)
             self._pinned_divider.setPalette(palette)
+            self._pinned_view.viewport().update()
 
     def _update_pinned_geometry(self) -> None:
         if self.columnCount() <= 0:
@@ -622,7 +668,8 @@ class PinnedFirstColumnTable(QTableWidget):
         top = header_geo.top() if header_visible else vp_geo.top()
         total_h = max(0, vp_geo.bottom() - top + 1)
         self._pinned_view.setGeometry(vp_geo.left(), top, col0_w, total_h)
-        self._pinned_divider.setGeometry(max(0, col0_w - 1), 0, 1, total_h)
+        # Below the column header the pinned view paints the divider itself, under full-width rows.
+        self._pinned_divider.setGeometry(max(0, col0_w - 1), 0, 1, header_h)
         self._pinned_view.show()
         self._pinned_view.raise_()
         self._pinned_divider.raise_()

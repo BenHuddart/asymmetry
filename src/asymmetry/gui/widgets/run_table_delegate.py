@@ -7,6 +7,7 @@ from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPalett
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget
 
 from asymmetry.gui.styles import tokens
+from asymmetry.gui.widgets.group_header import GROUP_HEADER_ROLE, PHASE_STRIPE_WIDTH
 
 #: Item-data role carrying the run comment shown as the Title cell's second line.
 COMMENT_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -15,10 +16,6 @@ CUSTOM_COLUMN_ROLE = Qt.ItemDataRole.UserRole + 2
 #: Item-data role carrying a multi-period cue (e.g. "2 periods · Red active")
 #: shown as the Title cell's second line, so a buried 2nd period is visible.
 PERIOD_ROLE = Qt.ItemDataRole.UserRole + 3
-#: Item-data role stamped on a group-header col-0 item carrying the owning
-#: group's ``kind`` ("user"/"auto"), so the row-highlight delegate can pick the
-#: blue or red-grey selected/focused header tint without a panel lookup.
-GROUP_KIND_ROLE = Qt.ItemDataRole.UserRole + 4
 #: Item-data role on a col-0 item carrying the left-edge stripe colour that
 #: marks the row's phase (transitions plan, D2), or ``None`` for no stripe. The
 #: stripe is a decoration painted by the row delegate rather than a background
@@ -32,10 +29,6 @@ PHASE_STRIPE_HATCHED_ROLE = Qt.ItemDataRole.UserRole + 6
 #: Item-data role carrying a Title-cell badge (e.g. the excluded-run note),
 #: rendered as the muted second line ahead of any comment or period cue.
 BADGE_ROLE = Qt.ItemDataRole.UserRole + 7
-#: Item-data role on a header's col-0 item carrying its nesting level: 0 for a
-#: top-level group header, 1 for a phase sub-header. The chevron hit-test reads
-#: it so a click on a phase header's chevron lands where the chevron is drawn.
-INDENT_LEVEL_ROLE = Qt.ItemDataRole.UserRole + 8
 #: Item-data role on the col-0 item of a run whose periods can be shown as child
 #: rows: ``True`` while they are shown. Absent on every other row.
 PERIODS_SHOWN_ROLE = Qt.ItemDataRole.UserRole + 9
@@ -44,33 +37,17 @@ PERIODS_SHOWN_ROLE = Qt.ItemDataRole.UserRole + 9
 PERIOD_CHIP_ROLE = Qt.ItemDataRole.UserRole + 10
 #: Column index of the two-line Title cell.
 TITLE_COLUMN = 1
-#: Width of the phase stripe drawn at the left edge of a member row's Run cell.
-PHASE_STRIPE_WIDTH = 4
 
 
 class RowHighlightDelegate(QStyledItemDelegate):
-    """Full row-highlight painter implementing the six-state background ladder.
+    """Paint run rows: a selected row fills with its own tint and a left bar in Run.
 
-    State                          Background            Left bar (col 0 only)
-    ─────────────────────────────  ────────────────────  ──────────────────────
-    Group header normal            GROUP_HEADER_BG       –
-    Group header selected          GROUP_HEADER_SEL_BG   –
-    Group header focused           GROUP_HEADER_FOCUS_BG –  (white text)
-    Member / run current           BROWSER_CURRENT_BG   3 px solid ACCENT
-    Member / run selected          BROWSER_SELECTED_BG  2 px solid ACCENT
-    Member / run unselected        item bg role          –
-
-    The current selected run has a right-pointing marker in a reserved gutter.
-    Native selection/focus painting never overrides these token-based fills.
-    Title cells render comments on a second line.
+    The current selected run has the darker tint, the wider bar and a right-pointing
+    marker in a reserved gutter. Native selection/focus painting never overrides
+    these fills. Title cells render comments on a second line. Header rows are
+    painted across all columns by :mod:`asymmetry.gui.widgets.group_header`.
     """
 
-    _SENTINEL = "group:"
-    _HEADER_SEL_BG = QColor(tokens.GROUP_HEADER_SEL_BG)
-    _HEADER_FOC_BG = QColor(tokens.GROUP_HEADER_FOCUS_BG)
-    #: Auto groups use red-grey header tints.
-    _AUTO_HEADER_SEL_BG = QColor(tokens.AUTO_GROUP_HEADER_SEL_BG)
-    _AUTO_HEADER_FOC_BG = QColor(tokens.AUTO_GROUP_HEADER_FOCUS_BG)
     _MEMBER_FOC_BG = QColor(tokens.BROWSER_CURRENT_BG)
     _MEMBER_SEL_BG = QColor(tokens.BROWSER_SELECTED_BG)
     _ACCENT = QColor(tokens.ACCENT)
@@ -244,12 +221,17 @@ class RowHighlightDelegate(QStyledItemDelegate):
             option.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText
             option.textElideMode = Qt.TextElideMode.ElideMiddle
 
+    @staticmethod
+    def _is_header(index) -> bool:
+        return index.siblingAtColumn(0).data(GROUP_HEADER_ROLE) is not None
+
     def sizeHint(self, option, index):  # noqa: N802 — Qt override
         hint = super().sizeHint(option, index)
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
-        key = index.data(Qt.ItemDataRole.UserRole)
-        if index.column() == 0 and not (isinstance(key, str) and key.startswith(self._SENTINEL)):
+        if self._is_header(index):
+            hint.setWidth(0)  # a header spans the table, so it asks no column for room
+        elif index.column() == 0:
             fm = opt.fontMetrics
             # Qt's hint omits the item padding that the style sheet adds when it paints.
             padding = 2 * fm.horizontalAdvance(" ")
@@ -260,43 +242,27 @@ class RowHighlightDelegate(QStyledItemDelegate):
         return hint
 
     def paint(self, painter, option, index):
+        if self._is_header(index):
+            return
         table = self.parent()
-        col0 = table.item(index.row(), 0)
-        is_header = (
-            col0 is not None
-            and isinstance(col0.data(Qt.ItemDataRole.UserRole), str)
-            and col0.data(Qt.ItemDataRole.UserRole).startswith(self._SENTINEL)
-        )
         is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
         has_comment = bool(self._cell_second_line(index))
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
-        run_gutter = not is_header and index.column() == 0
+        run_gutter = index.column() == 0
         if run_gutter:
             fm = opt.fontMetrics
             opt.rect.adjust(fm.height() + self._decoration_width(index, fm), 0, 0, 0)
 
         if is_selected:
             is_focused = index.row() == table.currentRow()
-            if is_header:
-                is_auto = col0 is not None and col0.data(GROUP_KIND_ROLE) == "auto"
-                if is_auto:
-                    bg = self._AUTO_HEADER_FOC_BG if is_focused else self._AUTO_HEADER_SEL_BG
-                else:
-                    bg = self._HEADER_FOC_BG if is_focused else self._HEADER_SEL_BG
-            else:
-                bg = self._MEMBER_FOC_BG if is_focused else self._MEMBER_SEL_BG
+            bg = self._MEMBER_FOC_BG if is_focused else self._MEMBER_SEL_BG
 
             # Native painting must not replace the selection fill with the member tint.
             opt.state = opt.state & ~self._CLEAR_FLAGS
             opt.backgroundBrush = QBrush()
 
             painter.fillRect(option.rect, bg)
-
-            if is_header and is_focused:
-                pal = QPalette(opt.palette)
-                pal.setColor(QPalette.ColorRole.Text, self._WHITE)
-                opt.palette = pal
 
             if has_comment:
                 self._draw_two_line_cell(painter, opt, index, selected=True)

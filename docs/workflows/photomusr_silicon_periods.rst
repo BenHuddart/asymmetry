@@ -226,7 +226,7 @@ Inspect the inversion in Fit Parameters
 ----------------------------------------
 
 Open **View → Show Fit Parameters** (or **Analysis → Fit Parameters**) and
-select the Red series. In the Data Browser, choose **+ → Custom column…** and
+select the Red series. In the Data Browser, choose **+ Column → Custom column…** and
 enter a name such as ``Laser delay (µs)`` in **Column name:**. Click **OK**.
 Double-click the cells of runs ``103287`` to ``103298`` to enter each delay in
 μs from the school table. Their Red and Green rows take the same values. Leave

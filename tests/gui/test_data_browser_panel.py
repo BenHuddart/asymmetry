@@ -1589,60 +1589,6 @@ def test_export_logbook_rtf_keeps_italic_temperature_and_field_headers(
 # ── Phase 3 data-browser polish ────────────────────────────────────────────
 
 
-def test_group_header_count_in_last_column(qapp: QApplication) -> None:
-    """Group header row shows right-aligned 'N runs' count in col 3; col 1 is blank."""
-    panel = DataBrowserPanel()
-    panel.add_dataset(_dataset(601))
-    panel.add_dataset(_dataset(602))
-    panel.create_data_group([601, 602], name="T = 10 K")
-
-    header_row = None
-    for row in range(panel._table.rowCount()):
-        item = panel._table.item(row, 0)
-        if item is not None and isinstance(item.data(Qt.ItemDataRole.UserRole), str):
-            header_row = row
-            break
-
-    assert header_row is not None
-    col1_item = panel._table.item(header_row, 1)
-    assert col1_item is not None
-    assert col1_item.text() == ""
-
-    count_item = panel._table.item(header_row, 3)
-    assert count_item is not None
-    assert count_item.text() == "2 runs"
-    assert count_item.textAlignment() & Qt.AlignmentFlag.AlignRight
-
-
-def test_group_header_count_singular(qapp: QApplication) -> None:
-    """A group with one member shows '1 run' (not '1 runs')."""
-    panel = DataBrowserPanel()
-    panel.add_dataset(_dataset(611))
-    panel.add_dataset(_dataset(612))
-    gid = panel.create_data_group([611, 612], name="Two runs")
-    assert gid is not None
-    # Remove one member to get down to a single-member group
-    panel.remove_runs_from_group([612])
-    # After ungrouping a member, if <2 members remain the group is dissolved.
-    # Instead create a proper 2-member group and check the label after renaming
-    # won't change the count — so just test directly: a fresh 1-member scenario
-    # is not possible via the public API (create_data_group requires >=2).
-    # Test the singular branch by patching the member list length directly.
-    group = panel._project_model.data_group(gid)
-    if group is None:
-        return  # group dissolved — test N/A for this path
-    group.member_run_numbers = [611]
-    panel._rebuild_run_to_groups()
-    panel._rebuild_table()
-    for row in range(panel._table.rowCount()):
-        item = panel._table.item(row, 0)
-        if item is not None and isinstance(item.data(Qt.ItemDataRole.UserRole), str):
-            count_item = panel._table.item(row, 3)
-            assert count_item is not None
-            assert count_item.text() == "1 run"
-            break
-
-
 def test_footer_hint_exists(qapp: QApplication) -> None:
     """DataBrowserPanel has a footer hint label with the selection key hints."""
     panel = DataBrowserPanel()
@@ -1957,7 +1903,7 @@ def test_overflowing_extra_columns_fall_back_to_honest_scrolling(
     QApplication.processEvents()
     header = panel._table.horizontalHeader()
     assert not panel._user_sized_columns  # extras must not trip the latch
-    assert header.sectionSize(1) >= panel._TITLE_FIT_FLOOR
+    assert header.sectionSize(1) >= metrics.char_width(10, panel._table.font())
     total = sum(header.sectionSize(i) for i in range(panel._table.columnCount()))
     assert total > panel._table.viewport().width()
     panel.close()
@@ -2045,11 +1991,11 @@ def test_sort_by_run_number_ignores_combined_dataset_sentinel(qapp: QApplication
 from asymmetry.core.representation.group import PhaseSpec  # noqa: E402
 from asymmetry.core.representation.project_model import ProjectModel  # noqa: E402
 from asymmetry.gui.panels.data_browser import (  # noqa: E402
-    _AUTO_GROUP_HEADER_BACKGROUND,
     _AUTO_GROUP_MEMBER_BACKGROUND,
-    _GROUP_HEADER_BACKGROUND,
     _GROUP_MEMBER_BACKGROUND,
 )
+from asymmetry.gui.styles import metrics  # noqa: E402
+from asymmetry.gui.widgets.group_header import GROUP_HEADER_ROLE  # noqa: E402
 
 
 def _row_key_texts(panel: DataBrowserPanel) -> list[tuple[object, str]]:
@@ -2329,8 +2275,8 @@ def test_header_and_member_colours_switch_on_kind(qapp: QApplication) -> None:
 
     user_header = panel._table.item(_header_row_for(panel, user_gid), 0)
     auto_header = panel._table.item(_header_row_for(panel, auto_gid), 0)
-    assert user_header.background().color() == _GROUP_HEADER_BACKGROUND
-    assert auto_header.background().color() == _AUTO_GROUP_HEADER_BACKGROUND
+    assert not user_header.data(GROUP_HEADER_ROLE).is_auto
+    assert auto_header.data(GROUP_HEADER_ROLE).is_auto
 
     # Member row tints switch on kind too.
     user_member_bg = None
@@ -2357,14 +2303,14 @@ def test_rename_auto_group_flips_colours_to_user(
     gid = panel.create_data_group([1, 2], name="Auto grp", kind="auto")
 
     header = panel._table.item(_header_row_for(panel, gid), 0)
-    assert header.background().color() == _AUTO_GROUP_HEADER_BACKGROUND
+    assert header.data(GROUP_HEADER_ROLE).is_auto
 
     monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_k: ("Adopted", True))
     panel._rename_group(gid)
 
     assert panel._project_model.data_group(gid).kind == "user"
     header = panel._table.item(_header_row_for(panel, gid), 0)
-    assert header.background().color() == _GROUP_HEADER_BACKGROUND
+    assert not header.data(GROUP_HEADER_ROLE).is_auto
 
 
 # --------------------------------------------------------------------------- #
