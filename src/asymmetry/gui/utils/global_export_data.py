@@ -15,7 +15,9 @@ from asymmetry.core.fitting.curve_record import (
     fitted_range_text,
     trend_record,
 )
+from asymmetry.core.fitting.fit_log import FitLog
 from asymmetry.core.fitting.parameter_models import (
+    CrossGroupFitResult,
     ParameterGroupData,
     evaluate_parameter_model_fit,
 )
@@ -47,6 +49,10 @@ def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.nd
     if scan_key == "field" and x_min > 0.0 and x_max > 0.0:
         return np.geomspace(x_min, x_max, count)
     return np.linspace(x_min, x_max, count)
+
+
+def _producer(result: CrossGroupFitResult) -> str:
+    return FitLog.producer_line(result.producing_version, result.computation_revision)
 
 
 def _error_or_nan(error: float | None) -> float:
@@ -153,6 +159,7 @@ class GlobalExportData:
         with open(data_path, "w", encoding="utf-8") as f:
             write_comment(f, " Local parameter trends")
             write_export_version(f)
+            write_comment(f, f" {_producer(result)}")
             for line in self._global_parameter_table_lines(result, model=self._model):
                 write_comment(f, line)
             write_comment(f)
@@ -280,6 +287,7 @@ class GlobalExportData:
         result = self._result
         if result is not None:
             lines.extend(self._global_parameter_table_lines(result, model=self._model))
+            lines.append(f" {_producer(result)}")
             lines.extend(f" {line}" for line in cross_group_statistics(result))
         return [*lines, *self._fit_quality_lines()]
 

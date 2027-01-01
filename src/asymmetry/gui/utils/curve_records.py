@@ -42,56 +42,33 @@ def curve_metadata(
     grouped_bunch_factor: int | None,
     saved_in: str | None,
 ) -> dict[str, Any]:
-    """Describe a drawn curve; a :class:`CurveRecord` belongs to a fit saved nowhere else.
+    """Say where the project holds a drawn curve's fit, or describe one it does not hold.
 
-    *saved_in* is where the project holds the fit when the curve's key does not
-    settle it: a series id, the representation type of a single fit (one frequency
-    plot shows FFT and MaxEnt fits), :data:`UNSAVED` or :data:`PREVIEW`.
+    *saved_in* is needed when the curve's key does not settle it: a series id, the
+    representation type of a single fit (one frequency plot shows FFT and MaxEnt
+    fits), :data:`UNSAVED` or :data:`PREVIEW`.
     """
-    meta: dict[str, Any] = {} if saved_in is None else {"saved_in": saved_in}
+    meta: dict[str, Any] = {}
     if grouped_bunch_factor is not None:
         meta["grouped_bunch_factor"] = grouped_bunch_factor
     if isinstance(fit_result, CurveRecord):
         return meta | {"record": fit_result.to_dict()}
-    if fit_result is not None:
-        meta["chi_squared"] = float(fit_result.chi_squared)
-        meta["reduced_chi_squared"] = float(fit_result.reduced_chi_squared)
-        meta["parameters"] = [
-            {
-                "name": p.name,
-                "value": float(p.value),
-                "error": float(fit_result.uncertainties.get(p.name, float("nan"))),
-            }
-            for p in fit_result.parameters
-        ]
-    if formula:
-        meta["fit_function"] = str(formula)
-    return meta
+    if saved_in == PREVIEW:
+        return meta | {"record": CurveRecord(model=formula, fitted=False).to_dict()}
+    if saved_in == UNSAVED:
+        summary = fit_result_summary(fit_result)
+        record = summary_record(summary, model=formula, fit_range=None)
+        return meta | {"record": record.to_dict()}
+    return meta if saved_in is None else meta | {"saved_in": saved_in}
 
 
 def displayed_curve_record(
-    key: CurveKey, label: str, metadata: dict[str, Any], saved: SavedFitRecord
+    key: CurveKey, metadata: dict[str, Any], saved: SavedFitRecord
 ) -> CurveRecord:
-    """The provenance of one displayed curve, from its saved fit wherever there is one."""
+    """The provenance of one displayed curve; a blank record when none was kept."""
     if "record" in metadata:
         return CurveRecord.from_dict(metadata["record"])
-    formula = metadata.get("fit_function")
-    saved_in = metadata.get("saved_in")
-    # Older projects mark a preview only by its label, which a renamed fit can share.
-    unmarked_preview = saved_in is None and key[2] == SINGLE_FIT_ID and label == "Preview"
-    if saved_in == PREVIEW or unmarked_preview:
-        return CurveRecord(model=formula, fitted=False)
-    record = None if saved_in == UNSAVED else saved(key, saved_in)
-    if record is not None:
-        return record
-    parameters = metadata.get("parameters") or []
-    summary = {
-        "chi_squared": metadata.get("chi_squared"),
-        "reduced_chi_squared": metadata.get("reduced_chi_squared"),
-        "parameters": {entry["name"]: entry["value"] for entry in parameters},
-        "uncertainties": {entry["name"]: entry["error"] for entry in parameters},
-    }
-    return summary_record(summary, model=formula, fit_range=None)
+    return saved(key, metadata.get("saved_in")) or CurveRecord()
 
 
 @dataclass(frozen=True)
@@ -131,17 +108,18 @@ class CountFitSelection:
 
 def _grouped_record(project, member: int, saved_in: str | None) -> CurveRecord | None:
     """One detector group's fit; an older curve is attributed only when one fit matches."""
-    # A group's synthetic key is -(1000 * source run + group).
-    representation = project.representation(abs(member) // 1000, RepresentationType.TIME_GROUPS)
     records = {
         batch_id: series_record(series, member)
         for batch_id, series in project.batches.items()
         if series.member_kind == "groups"
     }
-    if representation is not None:
-        records[RepresentationType.TIME_GROUPS.value] = grouped_slot_record(
-            representation.fit, member
-        )
+    # A group's synthetic key is -(1000 * |source run| + group), and a combined run is negative.
+    source = abs(member) // 1000
+    for run_number in (source, -source):
+        representation = project.representation(run_number, RepresentationType.TIME_GROUPS)
+        record = representation and grouped_slot_record(representation.fit, member)
+        if record is not None:
+            records[RepresentationType.TIME_GROUPS.value] = record
     if saved_in is not None:
         return records.get(saved_in)
     found = [record for record in records.values() if record is not None]
@@ -155,7 +133,7 @@ def saved_fit_record(window, panel, key: CurveKey, saved_in: str | None) -> Curv
     if fit_id != SINGLE_FIT_ID and not fit_id.startswith(SAVED_FIT_ID_PREFIX):
         series = project.batch(fit_id)
         return series_record(series, run_number) if series is not None else None
-    if run_number < 0:
+    if run_number < 0 and run_number not in project.datasets:
         return _grouped_record(project, run_number, saved_in)
     for rep_type in RepresentationType:
         representation = project.representation(run_number, rep_type)

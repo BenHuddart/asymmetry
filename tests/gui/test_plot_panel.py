@@ -3567,7 +3567,7 @@ class TestPlotPanel:
         panel._fit_curves_by_key[(1101, "P_x", "single")] = (t, fit_px, "Fit Px")
         panel._fit_curves_by_key[(1101, "P_y", "single")] = (t, fit_py, "Fit Py")
         panel._fit_components_by_key[(1101, "P_x", "single")] = [("Component", fit_px)]
-        panel._fit_metadata_by_key[(1101, "P_x", "single")] = {"fit_function": "A0*exp(-lambda*t)"}
+        panel._fit_metadata_by_key[(1101, "P_x", "single")] = {"saved_in": "time_fb_asymmetry"}
 
         state = panel.get_state()
 
@@ -3580,10 +3580,7 @@ class TestPlotPanel:
         assert (1101, "P_y", "single") in restored._fit_curves_by_key
         np.testing.assert_allclose(restored._fit_curves_by_key[(1101, "P_x", "single")][1], fit_px)
         np.testing.assert_allclose(restored._fit_curves_by_key[(1101, "P_y", "single")][1], fit_py)
-        assert (
-            restored._fit_metadata_by_key[(1101, "P_x", "single")]["fit_function"]
-            == "A0*exp(-lambda*t)"
-        )
+        assert restored._fit_metadata_by_key == panel._fit_metadata_by_key
 
     def test_label_field_selection_is_tracked_per_data_group(self, panel: PlotPanel) -> None:
         if not hasattr(panel, "_has_mpl") or not panel._has_mpl:
@@ -4274,7 +4271,8 @@ class TestPlotPanel:
         t_fit = np.linspace(0.0, 10.0, 120)
         y_fit = 0.18 * np.exp(-0.45 * t_fit)
         fit_function = "A0*exp(-lambda*t)+C"
-        panel.plot_fit(t_fit, y_fit, label="Fit", fit_function=fit_function)
+        panel.saved_fit_record = lambda *_: CurveRecord(model=fit_function)
+        panel.plot_fit(t_fit, y_fit, label="Fit")
         panel._annotations = [{"x": 2.0, "y": 0.09, "text": "note", "artist": None}]
 
         target_gle = tmp_path / "asymmetry_plot.gle"

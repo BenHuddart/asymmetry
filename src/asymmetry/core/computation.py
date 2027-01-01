@@ -2,8 +2,18 @@
 
 from dataclasses import fields, is_dataclass, replace
 
+import asymmetry
+
 # Bump for numerical algorithms or interpretation changes; see ARCHITECTURE.md.
 COMPUTATION_REVISION = "33"
+
+
+def producer() -> dict[str, str]:
+    """The execution attribution of a result computed now."""
+    return {
+        "computation_revision": COMPUTATION_REVISION,
+        "producing_version": asymmetry.__version__,
+    }
 
 
 def is_current(revision: str | None) -> bool:

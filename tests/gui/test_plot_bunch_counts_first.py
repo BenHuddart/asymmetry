@@ -423,7 +423,7 @@ def test_grouped_fit_overlays_keep_the_toolbar_bins(mainwindow, tmp_path, comple
         np.testing.assert_allclose(line.get_ydata(), prediction[covered])
         np.testing.assert_allclose(exported["fits"][0]["t"], centres[covered], atol=1e-15)
         np.testing.assert_allclose(exported["fits"][0]["y"], prediction[covered])
-        assert ("chi_squared" in exported["fits"][0]["metadata"]) == complete
+        assert bool(exported["fits"][0]["record"].statistics) == complete
         path = tmp_path / "merged.fit"
         panel._plot_export_context().write_text_files(path.with_suffix(""), exported, "fit", None)
         assert "! Count overlay: linear interpolation at fitted-bin centres" in path.read_text()
@@ -469,7 +469,7 @@ def test_grouped_export_captures_only_fits_drawable_in_the_subplot(
     grouped = (group.time, np.full_like(group.time, 50), "Grouped")
     panel.set_global_fits({run: generic}, grouped_bunch_factors={run: source_factor})
     if source_factor == 1:
-        panel.set_global_fits({run: (*grouped, [], None, "Grouped", str(run))})
+        panel.set_global_fits({run: (*grouped, [], CurveRecord(model="Grouped"), None, str(run))})
     panel.plot_grouped_time_domain_subplots([group])
 
     (payload,) = panel.get_current_plot_export_data()
@@ -477,7 +477,7 @@ def test_grouped_export_captures_only_fits_drawable_in_the_subplot(
     if source_factor == 1:
         ((line, _, _),) = panel._time_view.fits
         (fit,) = payload["fits"]
-        assert fit["metadata"]["fit_function"] == "Grouped"
+        assert fit["record"].model == "Grouped"
         np.testing.assert_array_equal(fit["y"], line.get_ydata())
         np.testing.assert_array_equal(fit["y"], grouped[1])
     else:

@@ -7391,9 +7391,7 @@ class PlotPanel(QWidget):
                     "y": self._convert_frequency_values_for_display(y_fit, dataset),
                     "label": fit_label,
                     "metadata": (metadata := self._fit_metadata_for_key(key)),
-                    "record": displayed_curve_record(
-                        key, fit_label, metadata, self.saved_fit_record
-                    ),
+                    "record": displayed_curve_record(key, metadata, self.saved_fit_record),
                     "components": [
                         {
                             "name": name,
@@ -7940,7 +7938,6 @@ class PlotPanel(QWidget):
                 "rotating": self._projection_bar.rotating_chosen(),
                 "frequency_unit": self.frame_bar.frequency_unit().value,
             }
-            state["fit_metadata"] = {str(rn): meta for rn, meta in self._fit_metadata.items()}
             state["fit_metadata_by_key"] = {
                 self._encode_fit_storage_key(*key): meta
                 for key, meta in self._fit_metadata_by_key.items()
@@ -8185,28 +8182,11 @@ class PlotPanel(QWidget):
         # Restore fit metadata.
         self._fit_metadata = {}
         self._fit_metadata_by_key = {}
-        raw_fit_metadata = state.get("fit_metadata", {})
-        if isinstance(raw_fit_metadata, dict):
-            for rn_str, meta in raw_fit_metadata.items():
-                if isinstance(meta, dict):
-                    try:
-                        self._fit_metadata[int(rn_str)] = meta
-                    except (TypeError, ValueError):
-                        pass
-
-        raw_fit_metadata_by_key = state.get("fit_metadata_by_key", {})
-        if isinstance(raw_fit_metadata_by_key, dict):
-            for storage_key, meta in raw_fit_metadata_by_key.items():
-                decoded = self._decode_fit_storage_key(storage_key)
-                if decoded is None or not isinstance(meta, dict):
-                    continue
+        for storage_key, meta in state.get("fit_metadata_by_key", {}).items():
+            if (decoded := self._decode_fit_storage_key(storage_key)) is not None:
                 self._fit_metadata_by_key[decoded] = meta
-            for (run_number, _axis_key, key_fit_id), meta in self._fit_metadata_by_key.items():
-                if key_fit_id == SINGLE_FIT_ID:
-                    self._fit_metadata.setdefault(run_number, meta)
-        else:
-            for run_number, meta in self._fit_metadata.items():
-                self._fit_metadata_by_key[(run_number, None, SINGLE_FIT_ID)] = meta
+                if decoded[2] == SINGLE_FIT_ID:
+                    self._fit_metadata.setdefault(decoded[0], meta)
 
         self._update_export_enabled()
 

@@ -395,6 +395,7 @@ def test_a_displayed_study_states_its_windows_units_and_weighting(
     source._result.column_error_sources = dict.fromkeys(
         ("g0", "g1"), ColumnErrorSource.ASSUMED_UNIT
     )
+    source._result.producing_version, source._result.computation_revision = "0.31.0", "33"
     source._result.per_group_chi_squared = {"g0": 0.4, "g1": 0.6}
     study = GlobalFitStudy(
         study_id="s",
@@ -420,9 +421,12 @@ def test_a_displayed_study_states_its_windows_units_and_weighting(
     assert f"! Fitted range: 1 to 3{scan_unit}, 5 to 9{scan_unit}\n" in curve
     for text in (curve, data):
         assert "! Residual sum of squares (all groups) = 1\n" in text
+        assert "! Fitted by: Asymmetry 0.31.0 (computation revision 33)\n" in text
         assert "chi-squared" not in text.lower() and "chi_squared" not in text
     local = snapshot._write_local_parameter_fit_files(tmp_path / "out.gle", ["c"])["c"]
     assert f"! Fitted range: 0.1 to 0.5{group_unit}\n" in local.read_text(encoding="utf-8")
+    table, _ = snapshot._write_local_parameter_data_file(tmp_path / "out.gle", ["c"])
+    assert "! Fitted by: Asymmetry 0.31.0 " in table.read_text(encoding="utf-8")
     source.close()
     window.close()
 

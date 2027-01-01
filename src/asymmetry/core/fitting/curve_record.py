@@ -48,13 +48,33 @@ class CurveRecord:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> CurveRecord:
-        return cls(
+        """Read a stored record, refusing fields that could not be exported."""
+        record = cls(
             **{
                 **payload,
                 "statistics": tuple(payload["statistics"]),
                 "parameters": tuple(CurveParameter(**entry) for entry in payload["parameters"]),
             }
         )
+        optional = (
+            record.model,
+            record.fit_range,
+            record.producing_version,
+            record.computation_revision,
+        )
+        texts = [text for text in optional if text is not None] + list(record.statistics)
+        numbers = []
+        for parameter in record.parameters:
+            texts += [parameter.name, parameter.unit, parameter.role]
+            numbers += [parameter.value, 0.0 if parameter.error is None else parameter.error]
+        if (
+            isinstance(payload["statistics"], str)
+            or not isinstance(record.fitted, bool)
+            or not all(isinstance(text, str) for text in texts)
+            or not all(isinstance(number, (int, float)) for number in numbers)
+        ):
+            raise ValueError("expected a curve record of text, numbers and a fitted flag")
+        return record
 
 
 def fitted_range_text(
@@ -184,6 +204,7 @@ def trend_record(
             fit_range.windows or [(fit_range.x_min, fit_range.x_max)], unit
         ),
         computation_revision=result.computation_revision,
+        producing_version=result.producing_version,
         statistics=_statistics(
             label,
             result.chi_squared,
@@ -231,6 +252,7 @@ def cross_group_record(
         model=model.formula_string(),
         fit_range=fit_range,
         computation_revision=result.computation_revision,
+        producing_version=result.producing_version,
         statistics=cross_group_statistics(result),
         parameters=(
             *_set_parameters(

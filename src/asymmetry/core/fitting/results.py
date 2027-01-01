@@ -9,7 +9,6 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-import asymmetry
 from asymmetry.core import computation
 from asymmetry.core.data.ratio_validity import ObservationReport
 from asymmetry.core.fitting.likelihood import Objective
@@ -84,8 +83,7 @@ class FitResult:
         return cls(
             objective=objective,
             success=success,
-            computation_revision=computation.COMPUTATION_REVISION,
-            producing_version=asymmetry.__version__,
+            **computation.producer(),
             **outcome,
         )
 

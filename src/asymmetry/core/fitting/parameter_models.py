@@ -3156,6 +3156,8 @@ class CrossGroupFitResult:
     global_correlations: tuple[list[str], list[list[float]]] | None = None
     input_width_contexts: dict[str, dict] = field(default_factory=dict)
     computation_revision: str | None = None
+    #: Package release that made the fit; None when it was not recorded.
+    producing_version: str | None = None
     column_error_sources: dict[str, ColumnErrorSource] = field(default_factory=dict)
     column_error_floored_groups: tuple[str, ...] | None = None
     error_value: float | None = None
@@ -3198,6 +3200,7 @@ class CrossGroupFitResult:
             "input_width_contexts": dict(self.input_width_contexts),
             "success": bool(self.success),
             "computation_revision": self.computation_revision,
+            "producing_version": self.producing_version,
             "chi_squared": float(self.chi_squared),
             "reduced_chi_squared": recorded_statistic(self.reduced_chi_squared),
             "column_error_sources": dict(self.column_error_sources),
@@ -3318,6 +3321,7 @@ class CrossGroupFitResult:
             input_width_contexts=dict(data.get("input_width_contexts", {})),
             success=success,
             computation_revision=data.get("computation_revision"),
+            producing_version=data.get("producing_version"),
             column_error_floored_groups=tuple(data["column_error_floored_groups"])
             if data.get("column_error_floored_groups") is not None
             else None,
@@ -3551,7 +3555,7 @@ def _run_parameter_model_minuit(
             ParameterModelFitResult(
                 success=False,
                 message=f"iminuit import error: {exc}",
-                computation_revision=computation.COMPUTATION_REVISION,
+                **computation.producer(),
             ),
             float("inf"),
         )
@@ -3644,7 +3648,7 @@ def _run_parameter_model_minuit(
                 m, success_message="Fit successful", failure_prefix="Fit failed"
             ),
             covariance=covariance,
-            computation_revision=computation.COMPUTATION_REVISION,
+            **computation.producer(),
         ),
         float(m.fval),
     )
@@ -3733,7 +3737,7 @@ def fit_parameter_model(
             success=False,
             message=str(exc),
             error_mode=error_mode.value,
-            computation_revision=computation.COMPUTATION_REVISION,
+            **computation.producer(),
         )
 
     weights = resolve_trend_weights(xx, yy, yerr, window_selection, error_mode, error_value)
@@ -3743,7 +3747,7 @@ def fit_parameter_model(
             success=False,
             message=no_trend_points_message(xx, yy, window_selection, error_mode),
             error_mode=error_mode.value,
-            computation_revision=computation.COMPUTATION_REVISION,
+            **computation.producer(),
         )
 
     selected_width = width_context.select(mask) if width_context is not None else None
@@ -3828,7 +3832,7 @@ def fit_parameter_model(
             success=False,
             message="Fit failed",
             error_mode=error_mode.value,
-            computation_revision=computation.COMPUTATION_REVISION,
+            **computation.producer(),
         )
 
     if best_result.success:
@@ -3871,6 +3875,22 @@ def fit_parameter_model(
     return best_result
 
 
+def _failed_joint_fit(
+    message: str,
+    error_mode: ErrorMode,
+    reduced_chi_squared: float = 0.0,
+) -> CrossGroupFitResult:
+    """A joint fit refused before minimization."""
+    return CrossGroupFitResult(
+        success=False,
+        chi_squared=0.0,
+        reduced_chi_squared=reduced_chi_squared,
+        message=message,
+        error_mode=error_mode.value,
+        **computation.producer(),
+    )
+
+
 def global_fit_parameter_model(
     groups: list[ParameterGroupData],
     model: ParameterCompositeModel,
@@ -3894,13 +3914,7 @@ def global_fit_parameter_model(
     error_mode = ErrorMode(error_mode)
     use_xerr = xerr is not None and error_mode not in (ErrorMode.NONE, ErrorMode.SCATTER)
     if len(groups) < 2:
-        return CrossGroupFitResult(
-            success=False,
-            chi_squared=0.0,
-            reduced_chi_squared=0.0,
-            message="Need at least two groups for cross-group fitting",
-            computation_revision=computation.COMPUTATION_REVISION,
-        )
+        return _failed_joint_fit("Need at least two groups for cross-group fitting", error_mode)
 
     if initial_params is None:
         initial_params = dict(model.param_defaults)
@@ -3914,23 +3928,11 @@ def global_fit_parameter_model(
 
     if (fixed_names | global_names | local_names) - all_param_names:
         unknown = sorted((fixed_names | global_names | local_names) - all_param_names)
-        return CrossGroupFitResult(
-            success=False,
-            chi_squared=0.0,
-            reduced_chi_squared=0.0,
-            message=f"Unknown parameter classification: {unknown}",
-            computation_revision=computation.COMPUTATION_REVISION,
-        )
+        return _failed_joint_fit(f"Unknown parameter classification: {unknown}", error_mode)
 
     unknown_bounds = set(parameter_bounds.keys()) - all_param_names
     if unknown_bounds:
-        return CrossGroupFitResult(
-            success=False,
-            chi_squared=0.0,
-            reduced_chi_squared=0.0,
-            message=f"Unknown parameter bounds: {sorted(unknown_bounds)}",
-            computation_revision=computation.COMPUTATION_REVISION,
-        )
+        return _failed_joint_fit(f"Unknown parameter bounds: {sorted(unknown_bounds)}", error_mode)
 
     unclassified = all_param_names - fixed_names - global_names - local_names
     # Default any unspecified parameters to global to avoid accidental omission.
@@ -3962,13 +3964,7 @@ def global_fit_parameter_model(
     try:
         from iminuit import Minuit
     except ImportError as exc:
-        return CrossGroupFitResult(
-            success=False,
-            chi_squared=0.0,
-            reduced_chi_squared=0.0,
-            message=f"iminuit import error: {exc}",
-            computation_revision=computation.COMPUTATION_REVISION,
-        )
+        return _failed_joint_fit(f"iminuit import error: {exc}", error_mode)
 
     fit_param_names: list[str] = []
     fit_init_values: list[float] = []
@@ -4020,28 +4016,14 @@ def global_fit_parameter_model(
         try:
             window_sel = windows_mask(x, windows)
         except ValueError as exc:
-            return CrossGroupFitResult(
-                success=False,
-                chi_squared=0.0,
-                reduced_chi_squared=0.0,
-                message=str(exc),
-                error_mode=error_mode.value,
-                computation_revision=computation.COMPUTATION_REVISION,
-            )
+            return _failed_joint_fit(str(exc), error_mode)
         weights = resolve_trend_weights(x, y, group.yerr, window_sel, error_mode, error_value)
         mask = weights.mask
         if not weights.sigma.size:
             reason = no_trend_points_message(x, y, window_sel, error_mode)
             message = f"{group.group_name}: {reason}"
             if local_names:
-                return CrossGroupFitResult(
-                    success=False,
-                    chi_squared=0.0,
-                    reduced_chi_squared=float("nan"),
-                    message=message,
-                    error_mode=error_mode.value,
-                    computation_revision=computation.COMPUTATION_REVISION,
-                )
+                return _failed_joint_fit(message, error_mode, reduced_chi_squared=float("nan"))
             empty_group_messages.append(message)
         if weights.floor_applied:
             column_error_floored_groups.append(group.group_id)
@@ -4070,13 +4052,8 @@ def global_fit_parameter_model(
         total_points += int(np.count_nonzero(mask))
 
     if not total_points:
-        return CrossGroupFitResult(
-            success=False,
-            chi_squared=0.0,
-            reduced_chi_squared=float("nan"),
-            message="\n".join(empty_group_messages),
-            error_mode=error_mode.value,
-            computation_revision=computation.COMPUTATION_REVISION,
+        return _failed_joint_fit(
+            "\n".join(empty_group_messages), error_mode, reduced_chi_squared=float("nan")
         )
 
     def cost_function(*args: float) -> float:
@@ -4237,7 +4214,7 @@ def global_fit_parameter_model(
         if error_mode.uses_column
         else None,
         error_value=error_value,
-        computation_revision=computation.COMPUTATION_REVISION,
+        **computation.producer(),
     )
 
 
