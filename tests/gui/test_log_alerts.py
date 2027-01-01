@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
@@ -12,9 +14,19 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from asymmetry.core.fourier.phase_fit import PhaseFitCancelled, PhaseFitRejectedError
+from asymmetry.core.representation.base import RepresentationType
+from asymmetry.core.representation.frequency import FrequencyFFT
 from asymmetry.gui.crash_log import session_log
 from asymmetry.gui.mainwindow import MainWindow
 from asymmetry.gui.panels.log_panel import LogPanel
+from asymmetry.gui.windows.grouping.dialog import GroupingDialog
+from tests._qt_helpers import wait_for
+from tests.gui.test_grouping_preview_pane import _histogram_dataset
+from tests.gui.test_mainwindow_additional import (
+    _compute_fourier_sync,
+    _make_fourier_ready_dataset,
+)
 
 pytestmark = [pytest.mark.gui, pytest.mark.styled]
 
@@ -141,3 +153,77 @@ def test_log_opens_with_room_for_six_lines(window: MainWindow, qapp: QApplicatio
     assert text.viewport().height() >= (
         6 * text.fontMetrics().lineSpacing() + 2 * text.document().documentMargin()
     )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "alert"),
+    [("failed", "⚠ Show log (1 error)"), ("refused", "⚠ Show log (1 error)"), ("cancelled", None)],
+)
+def test_recompute_outcome_reported_after_leaving_the_view(
+    window: MainWindow, qapp: QApplication, monkeypatch, outcome: str, alert: str | None
+) -> None:
+    """A cancelled calculation is no problem; a failed or refused one is an error."""
+    dataset = _make_fourier_ready_dataset(1, with_grouping=True)
+    window._data_browser.add_dataset(dataset)
+    window._on_dataset_selected(1)
+    _compute_fourier_sync(window)
+    rep_type = RepresentationType.FREQ_FFT
+    rep = window._project_model.representation(1, rep_type)
+    rep.invalidate()
+    window._frequency_cache(rep_type).pop(1)
+    window._dock_log.discard_unread_information()
+    error = {
+        "failed": RuntimeError("synthetic failure"),
+        "refused": PhaseFitRejectedError(SimpleNamespace(message="synthetic refusal")),
+        "cancelled": PhaseFitCancelled(),
+    }[outcome]
+    monkeypatch.setattr(type(rep), "compute", Mock(side_effect=error))
+
+    window._ensure_frequency_spectra_for_runs_async(
+        [1], rep_type, lambda: None, presentation=window._frequency_presentation_context()
+    )
+    monkeypatch.setattr(window, "_frequency_presentation_context", lambda: ("another view",))
+    wait_for(lambda: not window._frequency_recompute_active, qapp)
+
+    assert _button(window) == (alert or "Show log (1)")
+
+
+def test_fft_that_skips_a_selected_run_is_a_warning(window: MainWindow, monkeypatch) -> None:
+    runs = [_make_fourier_ready_dataset(n, with_grouping=n == 1) for n in (1, 2)]
+    for dataset in runs:
+        window._data_browser.add_dataset(dataset)
+    window._on_dataset_selected(1)
+    monkeypatch.setattr(window._data_browser, "get_selected_datasets", lambda: runs)
+    _compute_fourier_sync(window)
+    assert "[WARNING]  Computed 1 spectrum (1 skipped)." in window._log_panel.to_plain_text()
+
+
+def test_explicit_fft_failure_raises_an_error(window: MainWindow, monkeypatch) -> None:
+    window._data_browser.add_dataset(_make_fourier_ready_dataset(1, with_grouping=True))
+    window._on_dataset_selected(1)
+    monkeypatch.setattr(FrequencyFFT, "compute", Mock(side_effect=RuntimeError("synthetic")))
+    _compute_fourier_sync(window)
+    assert "synthetic" in window._log_panel.to_plain_text()
+    assert _button(window) == "⚠ Show log (1 error)"
+
+
+def test_grouping_without_a_requested_correction_is_a_warning(
+    window: MainWindow, qapp: QApplication, monkeypatch
+) -> None:
+    """A tail with too few counts leaves the run reduced but without its background."""
+    dataset = _histogram_dataset(
+        forward=np.full(200, 100.0), backward=np.r_[np.full(99, 80.0), np.zeros(101)]
+    )
+    dataset.run.grouping.update(background_correction=True, background_mode="tail_fit", alpha=1.17)
+    window._data_browser.add_dataset(dataset)
+    window._on_dataset_selected(dataset.run_number)
+
+    def accept(dialog):
+        wait_for(dialog._apply_btn.isEnabled, qapp)
+        dialog._apply_btn.click()
+        return dialog.result()
+
+    monkeypatch.setattr(GroupingDialog, "exec", accept)
+    window._open_shared_grouping_dialog(selected_run_number=dataset.run_number)
+    assert "background=on (applied=0, missing=1)" in window._log_panel.to_plain_text()
+    assert _button(window) == "⚠ Show log (1 warning)"

@@ -23,7 +23,7 @@ def publish_project(window, application, acquisitions, project_path, dialog):
     _log_source_checks(window._log_panel, application.verification)
     for notice in acquisitions.notices:
         if notice.tag == "grouping":
-            logging.getLogger("asymmetry.gui.mainwindow").info(notice.text)
+            logging.getLogger("asymmetry.gui.mainwindow").log(notice.level, notice.text)
         window._log_panel.log(notice.text, tag=notice.tag, level=notice.level)
     previous = window._restoring_project
     window._restoring_project = True

@@ -3937,10 +3937,12 @@ class MainWindow(QMainWindow):
                 f"{name}=on (applied={count}, missing={missing})" if enabled else f"{name}=off"
                 for name, (enabled, count, missing) in stages.items()
             )
+            uncorrected = deadtime_missing or background_missing
             self._log_panel.log(
                 f"Applied grouping to {updated} dataset(s); skipped {skipped}. "
                 f"F={grouping_result['forward_group']}, B={grouping_result['backward_group']}, "
-                f"alpha={alpha:.6g}, {corrections}"
+                f"alpha={alpha:.6g}, {corrections}",
+                level=logging.WARNING if uncorrected else logging.INFO,
             )
         for reason in skip_reasons:
             self._log_panel.warning(f"  skipped {reason}")
@@ -6158,7 +6160,7 @@ class MainWindow(QMainWindow):
                 results.append((number, spectra, snapshot.result_metadata, None))
             return results
 
-        def _complete(current_count, message=None):
+        def _complete(current_count, message=None, level=logging.ERROR):
             for key in keys:
                 self._frequency_recompute_inflight.discard(key)
             self._finish_frequency_recompute_ui()
@@ -6180,10 +6182,9 @@ class MainWindow(QMainWindow):
                     presentation=presentation,
                 )
             if message is not None:
+                self._log_panel.log(message, level=level)
                 if presentation is None or presentation == self._frequency_presentation_context():
                     self._set_fourier_status(message)
-                else:
-                    self._log_panel.warning(message)
 
         def _record_failure(number, rep):
             self._lazy_recompute_failures.add((number, rep_type))
@@ -6213,7 +6214,7 @@ class MainWindow(QMainWindow):
             message = f"Could not compute {name} for {'; '.join(refusals)}" if refusals else None
             _complete(current_count, message)
 
-        def _unsuccessful(message):
+        def _unsuccessful(message, level=logging.ERROR):
             if not self._frequency_recompute_context(inflight, keys):
                 return
             current = [
@@ -6223,13 +6224,13 @@ class MainWindow(QMainWindow):
             ]
             for number, rep in current:
                 _record_failure(number, rep)
-            _complete(len(current), message if current else None)
+            _complete(len(current), message if current else None, level)
 
         def _error(message):
             _unsuccessful(f"Could not recompute {name}: {message}")
 
         def _cancelled():
-            _unsuccessful(f"{name} computation cancelled.")
+            _unsuccessful(f"{name} computation cancelled.", logging.INFO)
 
         self._tasks.start(
             _worker,
@@ -7583,11 +7584,9 @@ class MainWindow(QMainWindow):
             message += (
                 f" Diamagnetic subtraction skipped: {diamag_skipped} — spectrum left unsubtracted."
             )
-            self._set_fourier_status(message)
-            self._log_panel.warning(f"Diamagnetic subtraction skipped: {diamag_skipped}.")
-        else:
-            self._set_fourier_status(message, success=computed > 0)
-        self._log_panel.log(message, level=logging.WARNING if warnings else logging.INFO)
+        self._set_fourier_status(message, success=computed > 0 and not diamag_skipped)
+        incomplete = warnings or total_skipped or diamag_skipped
+        self._log_panel.log(message, level=logging.WARNING if incomplete else logging.INFO)
 
     def _record_frequency_maxent_recipe(
         self,

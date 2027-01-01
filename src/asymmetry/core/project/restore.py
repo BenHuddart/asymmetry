@@ -116,7 +116,7 @@ def prepare_project_acquisitions(
             if isinstance(dataset, MuonDataset) and dataset.run is not None:
                 run_facts.setdefault(int(dataset.run_number), dataset.run)
     healed = heal_t0_policies(prepared.profiles, run_facts)
-    notices = (*timings, *(RestoreNotice(message, "grouping") for message in healed))
+    notices = (*timings, *(RestoreNotice(message, "grouping", level) for level, message in healed))
     datasets = {}
     ref_cache = {}
     reference_resolver = partial(
