@@ -51,9 +51,11 @@ def test_export_figure_comes_first_and_gle_stays(qapp, monkeypatch, surface):
     assert first.text() == "Export figure…"
     first.trigger()
     assert reached == ["run_figure_export"]
-    gle = next(action for action in others if "GLE" in action.text())
-    gle.trigger()
-    assert reached == ["run_figure_export", "run_gle_export"]
+    gle = [action for action in others if "GLE" in action.text()]
+    assert gle
+    for action in gle:
+        action.trigger()
+    assert reached == ["run_figure_export"] + ["run_gle_export"] * len(gle)
     owner.close()
 
 

@@ -1844,8 +1844,8 @@ use in spreadsheets or other analysis software. A comment header records the
 fitted model and the shared global-parameter values, and per-run reduced χ² and
 χ² columns are appended after the parameter columns.
 
-**Export GLE (PDF)…** / **Export GLE (EPS)…**: Draw the same trend
-using the `GLE Graphics Layout Engine <http://glx.sourceforge.io/>`_
+**Export GLE (PDF)…** / **Export GLE (EPS)…**: Draw the selected
+parameters, including any whose plot is collapsed, using the `GLE Graphics Layout Engine <http://glx.sourceforge.io/>`_
 via the ``gleplot`` Python library:
 
 1. Click **"Export GLE (PDF)…"** or **"Export GLE (EPS)…"** for the format you want
