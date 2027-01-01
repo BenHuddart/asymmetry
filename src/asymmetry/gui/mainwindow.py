@@ -60,7 +60,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressDialog,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QSpinBox,
     QStackedWidget,
@@ -280,7 +279,8 @@ from asymmetry.gui.export_paths import (
 from asymmetry.gui.fit_settings import fit_quality_confidence, set_fit_quality_confidence
 from asymmetry.gui.gle_settings import GleSetupDialog
 from asymmetry.gui.moment_tasks import MomentBatch, MomentInput, MomentReadout, MomentRecipe
-from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView
+from asymmetry.gui.panels.alc_fit_panel import ALCFitPanel
+from asymmetry.gui.panels.alc_panel import ALCScanView
 from asymmetry.gui.panels.data_browser import DataBrowserPanel
 from asymmetry.gui.panels.fit import (
     BATCH_SEEDING_LABELS,
@@ -385,6 +385,7 @@ from asymmetry.gui.utils.vector_projections import projection_specs, view_projec
 from asymmetry.gui.widgets.current_page_sizing import CurrentPageSizingMixin
 from asymmetry.gui.widgets.dock_header import DockHeader
 from asymmetry.gui.widgets.elided_label import ElidedLabel
+from asymmetry.gui.widgets.inspector_page import inspector_scroll_area
 from asymmetry.gui.widgets.loading_overlay import LoadingOverlay
 from asymmetry.gui.widgets.log_dock import LogDock
 from asymmetry.gui.widgets.plot_display_menu import PlotDisplayControl
@@ -618,22 +619,6 @@ _INSPECTOR_DOCK_MAX_CHARS = 60
 #: window with no horizontal scrollbar, while staying leaner than the
 #: pre-refresh fixed 360 px (25% of a 1440-wide window).
 _INSPECTOR_DOCK_WIDTH_FRACTION = 0.20
-
-
-def _inspector_scroll_area(content: QWidget) -> QScrollArea:
-    """Wrap an inspector dock's content so it scrolls instead of growing.
-
-    The deck is visible by default; without this, the tallest panel's minimum
-    height becomes the main window's minimum height, which cannot fit a
-    13-inch laptop screen. On large screens the content fills the dock exactly
-    as before; on small ones it scrolls.
-    """
-    area = QScrollArea()
-    area.setObjectName("inspectorScroll")  # bench.qss keeps the panel-white bg
-    area.setWidgetResizable(True)
-    area.setFrameShape(QFrame.Shape.NoFrame)
-    area.setWidget(content)
-    return area
 
 
 class MainWindow(QMainWindow):
@@ -1498,7 +1483,7 @@ class MainWindow(QMainWindow):
         self._fit_stack.addWidget(self._multi_group_fit_window)
         self._fit_stack.addWidget(self._alc_fit_panel)
         self._dock_fit = QDockWidget("Fit", self)
-        self._dock_fit.setWidget(_inspector_scroll_area(self._fit_stack))
+        self._dock_fit.setWidget(inspector_scroll_area(self._fit_stack))
         # The inspector docks are tabified (share the max of their minimum
         # widths), so all three floor at the compacted Single-fit tab width
         # (~34 chars) to let the deck get as narrow as a 13" screen wants; a
@@ -1520,7 +1505,7 @@ class MainWindow(QMainWindow):
         self._spectrum_stack.addWidget(self._fourier_panel)
         self._spectrum_stack.addWidget(self._maxent_panel)
         self._dock_fourier = QDockWidget("Spectrum", self)
-        self._dock_fourier.setWidget(_inspector_scroll_area(self._spectrum_stack))
+        self._dock_fourier.setWidget(inspector_scroll_area(self._spectrum_stack))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_fourier)
 
         # Right dock — fitted parameter trends (tabbed with fit/fourier). In ALC
@@ -1536,7 +1521,7 @@ class MainWindow(QMainWindow):
             self, self._parameters_stack, self._alc_analysis_widget, self._fit_parameters_panel
         )
         self._dock_fit_parameters = QDockWidget("Parameters", self)
-        self._dock_fit_parameters.setWidget(_inspector_scroll_area(self._scan_trends))
+        self._dock_fit_parameters.setWidget(inspector_scroll_area(self._scan_trends))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock_fit_parameters)
         self._dock_data_browser.setMinimumWidth(metrics.char_width(_BROWSER_DOCK_MIN_CHARS))
         inspector_min = metrics.char_width(_INSPECTOR_DOCK_MIN_CHARS)

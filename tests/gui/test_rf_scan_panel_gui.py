@@ -25,7 +25,8 @@ import asymmetry.gui.mainwindow as mw_module
 from asymmetry.core.data.dataset import Histogram, MuonDataset, Run
 from asymmetry.core.fitting.muon_proton import rf_resonance_mup
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView
+from asymmetry.gui.panels.alc_fit_panel import ALCFitPanel
+from asymmetry.gui.panels.alc_panel import ALCScanView
 
 _A_MU, _A_P, _NU_RF = 515.0, 124.0, 218.5
 

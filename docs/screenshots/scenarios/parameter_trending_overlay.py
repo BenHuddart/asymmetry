@@ -86,9 +86,9 @@ def _build_narrow_scan_inspector(
     overlay_params: Sequence[str] = (),
 ) -> QWidget:
     """Build a default-width Parameters inspector populated with synthetic temperature scans."""
-    from asymmetry.gui.mainwindow import _inspector_scroll_area
     from asymmetry.gui.panels.fit_parameters_panel import FitParametersPanel
     from asymmetry.gui.styles import tokens
+    from asymmetry.gui.widgets.inspector_page import inspector_scroll_area
 
     entries = []
     shorts = {}
@@ -139,7 +139,7 @@ def _build_narrow_scan_inspector(
             panel._y_chips[name].setChecked(True)
         panel.select_series(series_ids)
     _process_events_for(milliseconds=80)
-    return _inspector_scroll_area(panel)
+    return inspector_scroll_area(panel)
 
 
 class ParameterTrendingNarrowStripScenario(Scenario):

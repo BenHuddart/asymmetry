@@ -21,7 +21,8 @@ from asymmetry.core.representation import RepresentationType
 from asymmetry.core.representation.series import FitSeries
 from asymmetry.core.transform.preparation import histogram_observation
 from asymmetry.gui.mainwindow import MainWindow
-from asymmetry.gui.panels.alc_panel import ALCFitPanel, ALCScanView
+from asymmetry.gui.panels.alc_fit_panel import ALCFitPanel
+from asymmetry.gui.panels.alc_panel import ALCScanView
 from asymmetry.gui.scan.session import SCAN_QUANTITY
 
 _FB = RepresentationType.TIME_FB_ASYMMETRY

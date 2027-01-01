@@ -42,7 +42,6 @@ from asymmetry.core.fitting.parameter_models import (
 from asymmetry.core.fitting.parameters import Parameter, ParameterSet
 from asymmetry.core.fitting.trend_result import ColumnErrorSource
 from asymmetry.gui.export_paths import resolve_gle_export_paths
-from asymmetry.gui.mainwindow import _inspector_scroll_area
 from asymmetry.gui.panels.cross_group_fit_dialog import CrossGroupDialogOutput
 from asymmetry.gui.panels.fit_parameters_panel import (
     FitParametersPanel,
@@ -54,6 +53,7 @@ from asymmetry.gui.styles.widgets import CONTEXT_CHIP_OBJECT_NAME
 from asymmetry.gui.utils import gle_export
 from asymmetry.gui.utils.formatting import format_param_label as _format_param_label
 from asymmetry.gui.utils.gle_bounds import GleBounds
+from asymmetry.gui.widgets.inspector_page import inspector_scroll_area
 from asymmetry.gui.windows.fit_results_window import FitResultsWindow
 from tests._qt_helpers import wait_for
 from tests.gui._trend_panel import axes_for, card, select_params
@@ -508,7 +508,7 @@ def test_expanded_cards_share_the_dock_height_without_scrolling(
     panel: FitParametersPanel, qapp: QApplication
 ) -> None:
     """Two cards must divide the dock's viewport, not overflow it."""
-    area = _inspector_scroll_area(panel)
+    area = inspector_scroll_area(panel)
     area.resize(376, 585)
     area.show()
     select_params(panel, ["A0", "Lambda"])
