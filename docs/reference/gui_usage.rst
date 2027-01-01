@@ -1004,7 +1004,8 @@ Main-plot export is driven directly from the plot toolbar, using:
 
 **Export figure…** draws the plot with matplotlib and writes a ``<name>.mplplot``
 folder that redraws it. Nothing else needs to be installed. Choose PDF, SVG or PNG
-in the save dialog's list of file types.
+in the save dialog's list of file types. Use **Export to GLE…** if you need an EPS file or
+a GLE script.
 
 .. code-block:: text
 
@@ -1834,13 +1835,17 @@ Exporting data
 
 The rail's **⋯** menu offers:
 
+**Export figure…**: Draw the trend with matplotlib and save it with the script and
+data that redraw it. No other program is needed. See
+:ref:`Exporting a figure <trend-export-figure>`.
+
 **Export TSV…**: Save the parameter table to a tab-separated (``.tsv``) file for
 use in spreadsheets or other analysis software. A comment header records the
 fitted model and the shared global-parameter values, and per-run reduced χ² and
 χ² columns are appended after the parameter columns.
 
-**Export GLE (PDF)…** / **Export GLE (EPS)…**: Generate a publication-quality
-figure using the `GLE Graphics Layout Engine <http://glx.sourceforge.io/>`_
+**Export GLE (PDF)…** / **Export GLE (EPS)…**: Draw the same trend
+using the `GLE Graphics Layout Engine <http://glx.sourceforge.io/>`_
 via the ``gleplot`` Python library:
 
 1. Click **"Export GLE (PDF)…"** or **"Export GLE (EPS)…"** for the format you want

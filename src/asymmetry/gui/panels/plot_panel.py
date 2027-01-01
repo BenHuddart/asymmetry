@@ -7305,10 +7305,6 @@ class PlotPanel(QWidget):
         self._export_gle_btn.setEnabled(has_data)
         self._gle_format_combo.setEnabled(has_data)
 
-    def export_current_plot(self) -> None:
-        """Export current main-plot view as GLE (with optional compiled output)."""
-        self.exports.export_gle()
-
     # ── rotating reference frame (Options → Advanced) ───────────────────
 
     def set_rrf_feature_enabled(self, enabled: bool) -> None:

@@ -213,9 +213,3 @@ class PlotWorkspacePanel(QWidget):
         self._last_time_view = "fb_asymmetry"
         self.set_available_views(["fb_asymmetry"])
         self.set_active_view("fb_asymmetry")
-
-    def export_current_plot(self) -> None:
-        """Export the currently visible plot panel."""
-        panel = self.current_panel()
-        if hasattr(panel, "export_current_plot"):
-            panel.export_current_plot()

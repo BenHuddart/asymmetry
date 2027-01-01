@@ -332,10 +332,10 @@ the tick labels, and the x-limit boxes all share one reference-shifted scale.
 Exporting the spectrum
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-The plot toolbar's ``Export…`` menu offers ``Export figure…`` (a figure with the
-matplotlib script and data files that draw it), ``Export to GLE…`` (a compiled
-figure with editable ``.gle`` script and data sidecars) and ``Export plotted
-data (text)…`` (the sidecar files alone). On the frequency tab all three mirror what
+The plot toolbar's ``Export…`` menu offers ``Export figure…`` (a PDF, SVG or PNG
+:ref:`figure <export-figure>` with the matplotlib script and data files that draw it),
+``Export to GLE…`` (a compiled figure with editable ``.gle`` script and data sidecars)
+and ``Export plotted data (text)…`` (the sidecar files alone). On the frequency tab all three mirror what
 is on screen rather than the time-domain idiom:
 
 - **Display units and window.** The x column and the exported axis window are
