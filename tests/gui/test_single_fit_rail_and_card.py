@@ -88,7 +88,7 @@ def _fit(tab: SingleFitTab, *, reduced: float = 1.0, dof: int = 60) -> FitResult
 # ── the rail ────────────────────────────────────────────────────────────────
 
 
-def test_rail_rests_on_bounds_only_and_persists_each_toggle(qapp, settings) -> None:
+def test_rail_rests_with_every_chip_off_and_persists_each_toggle(qapp, settings) -> None:
     tab = SingleFitTab(settings=settings)
     try:
         assert [chip.text() for chip in tab._column_chips.values()] == [
@@ -96,12 +96,10 @@ def test_rail_rests_on_bounds_only_and_persists_each_toggle(qapp, settings) -> N
             "Links",
             "Batch",
         ]
-        assert tab._param_table.column_group_visible("bounds") is True
-        assert tab._param_table.column_group_visible("links") is False
-        assert tab._param_table.column_group_visible("batch") is False
+        for group in ("bounds", "links", "batch"):
+            assert tab._param_table.column_group_visible(group) is False
 
         tab._column_chips["links"].setChecked(True)
-        tab._column_chips["bounds"].setChecked(False)
         assert tab._param_table.column_group_visible("links") is True
         assert tab._param_table.column_group_visible("bounds") is False
     finally:
@@ -120,6 +118,18 @@ def test_rail_rests_on_bounds_only_and_persists_each_toggle(qapp, settings) -> N
         reopened.deleteLater()
 
 
+@pytest.mark.parametrize("stored", [True, False])
+def test_a_stored_bounds_choice_is_kept(qapp, settings, stored) -> None:
+    settings.setValue(f"{COLUMN_GROUPS_SETTINGS_KEY}/bounds", stored)
+    tab = SingleFitTab(settings=settings)
+    try:
+        assert tab._column_chips["bounds"].isChecked() is stored
+        assert tab._param_table.column_group_visible("bounds") is stored
+    finally:
+        tab.close()
+        tab.deleteLater()
+
+
 def test_each_chip_is_its_own_settings_key(qapp, settings) -> None:
     """One boolean per group, so a rail state is readable and cannot be malformed."""
     tab = SingleFitTab(settings=settings)
@@ -136,7 +146,7 @@ def test_each_chip_is_its_own_settings_key(qapp, settings) -> None:
     reopened = SingleFitTab(settings=settings)
     try:
         assert reopened._param_table.column_group_visible("batch") is True
-        assert reopened._param_table.column_group_visible("bounds") is True
+        assert reopened._param_table.column_group_visible("bounds") is False
         assert reopened._param_table.column_group_visible("links") is False
     finally:
         reopened.close()
@@ -166,7 +176,7 @@ def test_pop_out_takes_the_live_table_and_gives_it_back(qapp, settings) -> None:
         assert not tab._popped_out_note.isVisibleTo(tab)
         # The chips are back in charge of what is shown.
         assert table.column_group_visible("links") is False
-        assert table.column_group_visible("bounds") is True
+        assert table.column_group_visible("bounds") is False
     finally:
         tab.close()
         tab.deleteLater()

@@ -954,3 +954,45 @@ def test_multi_series_legend_keeps_plot_usable_and_compact_at_default_width(
         strip_vp = strip.viewport()
         for idx, item in enumerate([*series_items, *param_items]):
             _assert_fully_in_viewport(strip_vp, item, f"LegendItem({idx})")
+
+
+@pytest.mark.parametrize(("win_w", "win_h"), [(1280, 720), (1440, 815)])
+def test_y_chips_have_the_dock_width_to_themselves(
+    qapp: QApplication, win_w: int, win_h: int
+) -> None:
+    """Chips share lines and end with +; the plot actions sit together on the next row."""
+    window, dock = _open_parameters_dock(qapp, win_w, win_h)
+    panel = window._fit_parameters_panel
+    ids = _load_four_long_named_multi_param_series(panel)
+    _settle(qapp)
+
+    def top(widget: QWidget) -> int:
+        return widget.mapTo(panel, QPoint(0, 0)).y()
+
+    chips = list(panel._y_chips.values())
+    assert top(chips[0]) == top(chips[1])
+
+    last = chips[-1].geometry()
+    add = panel._add_button.geometry()
+    assert panel._add_button.parentWidget() is panel._y_chip_strip
+    assert add.top() > last.top() or add.left() > last.right()
+
+    actions = (
+        panel._subplots_button,
+        panel._overlay_button,
+        panel._table_button,
+        panel._more_button,
+    )
+    chips_bottom = top(panel._y_chip_strip) + panel._y_chip_strip.height()
+    lefts = [widget.mapTo(panel, QPoint(0, 0)).x() for widget in actions]
+    assert lefts == sorted(lefts)
+    assert all(top(widget) >= chips_bottom for widget in actions)
+    _assert_actions_and_plot_visible(dock)
+
+    # Rebuilding the chips for another series keeps the one + button, still last.
+    panel.select_series(ids[1:2])
+    _settle(qapp)
+    assert panel._y_chip_layout.itemAt(panel._y_chip_layout.count() - 1).widget() is (
+        panel._add_button
+    )
+    assert panel._add_button.isVisibleTo(panel)

@@ -203,7 +203,7 @@ class RowHighlightDelegate(QStyledItemDelegate):
         painter.drawText(
             QRect(rect.left(), rect.top(), rect.width(), title_fm.height()),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            title_fm.elidedText(title, Qt.TextElideMode.ElideRight, rect.width()),
+            title_fm.elidedText(title, opt.textElideMode, rect.width()),
         )
         painter.setFont(comment_font)
         painter.setPen(
@@ -233,6 +233,16 @@ class RowHighlightDelegate(QStyledItemDelegate):
             painter.fillRect(rect, QBrush(QColor(color), Qt.BrushStyle.BDiagPattern))
         else:
             painter.fillRect(rect, QColor(color))
+
+    def initStyleOption(self, option, index):  # noqa: N802 — Qt override
+        """Shorten run titles in the middle: runs of a scan differ at the end.
+
+        Qt drops whole words from the end of text that may wrap, whatever the elide mode.
+        """
+        super().initStyleOption(option, index)
+        if index.column() == TITLE_COLUMN:
+            option.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText
+            option.textElideMode = Qt.TextElideMode.ElideMiddle
 
     def sizeHint(self, option, index):  # noqa: N802 — Qt override
         hint = super().sizeHint(option, index)

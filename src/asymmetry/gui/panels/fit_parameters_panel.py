@@ -35,7 +35,6 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
-    QToolButton,
     QToolTip,
     QVBoxLayout,
     QWidget,
@@ -131,6 +130,7 @@ from asymmetry.gui.styles.widgets import (
     build_segmented_button_qss,
     clear_layout,
     fit_quality_chip_appearance,
+    make_menu_button,
     style_group_state_button,
 )
 from asymmetry.gui.tasks import TaskRunner
@@ -206,11 +206,10 @@ _CHIP_MAX_CHARS = 11
 #: Share of the screen's work area the table pop-out may open at — the table is
 #: as wide as the fit has parameters, so a wide series must stop somewhere.
 _TABLE_DIALOG_SCREEN_FRACTION = 0.9
-#: The ⋯ and + rail buttons are their glyph; Qt's menu-indicator arrow would double it.
-_MENU_BUTTON_QSS = (
-    "QToolButton { padding: 4px 5px; } QToolButton::menu-indicator { image: none; width: 0px; }"
-)
-#: Compact padding for y-parameter chips so a single chip never pushes Overlay off-screen.
+#: Pixels that keep a trend plot readable and a fitted card whole. The empty panel reserves them
+#: too, because the inspector takes its default width from this panel.
+_PLOT_MIN_WIDTH = 280
+#: Compact padding for y-parameter chips so that several share a line.
 _Y_CHIP_BASE_QSS = "QPushButton, QPushButton:checked { padding: 3px 7px; }"
 
 #: Human-readable labels for the advisory member-quality flags (Phase 2).
@@ -591,40 +590,6 @@ class FitParametersPanel(QWidget):
         self._log_x_check.stateChanged.connect(self._refresh_plot)
         x_row.addWidget(self._log_x_check)
         x_row.addStretch(1)
-
-        self._table_button = QPushButton("Table")
-        self._table_button.setToolTip("Show the fitted parameter table.")
-        self._table_button.setEnabled(False)
-        self._table_button.clicked.connect(self._show_table_dialog)
-        x_row.addWidget(self._table_button)
-
-        self._more_menu = QMenu(self)
-        #: Menu entries that only mean anything once the panel holds rows.
-        self._export_actions: list[QAction] = []
-        for label, export in (
-            ("Export figure…", self.exports.export_figure),
-            ("Export TSV…", self.exports.export_tsv),
-            ("Export GLE (PDF)…", lambda: self.exports.export_gle("pdf")),
-            ("Export GLE (EPS)…", lambda: self.exports.export_gle("eps")),
-        ):
-            self._export_actions.append(self._more_menu.addAction(label, export))
-        self._more_menu.addSeparator()
-        self._show_components_action = self._more_menu.addAction("Show components")
-        self._show_components_action.setCheckable(True)
-        self._show_components_action.toggled.connect(self._on_show_components_changed)
-        self._more_menu.addSeparator()
-        # The unconditional entry point to the Knight shift window (the rail's +
-        # menu offers it only when the active series looks like a Knight case).
-        more_knight_action = self._more_menu.addAction("Knight shift window…")
-        more_knight_action.triggered.connect(self.knight_window_requested.emit)
-
-        self._more_button = QToolButton()
-        self._more_button.setText("⋯")
-        self._more_button.setToolTip("Exports and plot options")
-        self._more_button.setMenu(self._more_menu)
-        self._more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._more_button.setStyleSheet(_MENU_BUTTON_QSS)
-        x_row.addWidget(self._more_button)
         layout.addLayout(x_row)
 
         # Fold a periodic Angle abscissa into one period on its own conditional
@@ -671,14 +636,13 @@ class FitParametersPanel(QWidget):
         )
         self._add_knight_action.triggered.connect(self.knight_window_requested.emit)
 
-        self._add_button = QToolButton()
-        self._add_button.setText("+")
-        self._add_button.setToolTip("Add a derived parameter or trend")
-        self._add_button.setMenu(self._add_menu)
-        self._add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._add_button.setStyleSheet(_MENU_BUTTON_QSS)
-        y_row.addWidget(self._add_button)
+        self._add_button = make_menu_button("+", "Add a derived parameter or trend", self._add_menu)
+        self._y_chip_layout.addWidget(self._add_button)
+        layout.addLayout(y_row)
 
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(4)
         self._subplots_button = QPushButton("Subplots")
         self._overlay_button = QPushButton("Overlay")
         self._plot_mode_group = QButtonGroup(self)
@@ -686,15 +650,46 @@ class FitParametersPanel(QWidget):
             button.setCheckable(True)
             button.setStyleSheet(build_segmented_button_qss())
             self._plot_mode_group.addButton(button)
-            y_row.addWidget(button)
+            action_row.addWidget(button)
         self._subplots_button.setChecked(True)
         self._subplots_button.toggled.connect(self._on_plot_mode_changed)
-        layout.addLayout(y_row)
+        action_row.addStretch(1)
+
+        self._table_button = QPushButton("Table")
+        self._table_button.setToolTip("Show the fitted parameter table.")
+        self._table_button.setEnabled(False)
+        self._table_button.clicked.connect(self._show_table_dialog)
+
+        self._more_menu = QMenu(self)
+        #: Menu entries that only mean anything once the panel holds rows.
+        self._export_actions: list[QAction] = []
+        for label, export in (
+            ("Export figure…", self.exports.export_figure),
+            ("Export TSV…", self.exports.export_tsv),
+            ("Export GLE (PDF)…", lambda: self.exports.export_gle("pdf")),
+            ("Export GLE (EPS)…", lambda: self.exports.export_gle("eps")),
+        ):
+            self._export_actions.append(self._more_menu.addAction(label, export))
+        self._more_menu.addSeparator()
+        self._show_components_action = self._more_menu.addAction("Show components")
+        self._show_components_action.setCheckable(True)
+        self._show_components_action.toggled.connect(self._on_show_components_changed)
+        self._more_menu.addSeparator()
+        # The unconditional entry point to the Knight shift window (the rail's +
+        # menu offers it only when the active series looks like a Knight case).
+        more_knight_action = self._more_menu.addAction("Knight shift window…")
+        more_knight_action.triggered.connect(self.knight_window_requested.emit)
+
+        self._more_button = make_menu_button("⋯", "Exports and plot options", self._more_menu)
+        action_row.addWidget(self._table_button)
+        action_row.addWidget(self._more_button)
+        layout.addLayout(action_row)
 
         self._legend_strip = TrendLegendStrip(self)
         layout.addWidget(self._legend_strip)
 
         self._plot_pages = _PlotPages()
+        self._plot_pages.setMinimumWidth(_PLOT_MIN_WIDTH)
         self._card_stack = ParameterCardStack()
         self._card_stack.order_changed.connect(self._on_card_order_changed)
         self._plot_pages.addWidget(self._card_stack)
@@ -3387,6 +3382,7 @@ class FitParametersPanel(QWidget):
                 preferred = display_params[:1]
         checked = set(preferred)
 
+        self._y_chip_layout.removeWidget(self._add_button)
         clear_layout(self._y_chip_layout)
         self._y_chips = {}
         chip_metrics = self._y_chip_strip.fontMetrics()
@@ -3404,6 +3400,7 @@ class FitParametersPanel(QWidget):
             chip.toggled.connect(lambda on, p=name: self._on_chip_toggled(p, on))
             self._y_chip_layout.addWidget(chip)
             self._y_chips[name] = chip
+        self._y_chip_layout.addWidget(self._add_button)
 
         known = set(display_params)
         self._card_order = [name for name in self._card_order if name in known]

@@ -157,7 +157,7 @@ def test_model_row_wraps_instead_of_stacking(app):
 
 
 def test_resting_parameter_table_does_not_scroll_sideways_in_the_dock(tmp_path, app):
-    """At rest the table shows Name·Value·Fix·Min·Max without a scrollbar.
+    """At rest the table shows Name·Value·Fix without a scrollbar, and so does adding Bounds.
 
     The tab's *minimum* width stays under ``char_width(40)`` — the fit-range
     row, not the table, is what the dock can never be narrower than.
@@ -171,10 +171,16 @@ def test_resting_parameter_table_does_not_scroll_sideways_in_the_dock(tmp_path, 
         app.processEvents()
 
         table = tab._param_table
-        assert table.column_group_visible("bounds") is True
-        assert table.column_group_visible("links") is False
-        assert table.column_group_visible("batch") is False
+        for group in ("bounds", "links", "batch"):
+            assert table.column_group_visible(group) is False
         assert table.horizontalScrollBar().maximum() == 0
+        resting_value_width = table.columnWidth(table.COL_VALUE)
+        assert resting_value_width >= table.fontMetrics().horizontalAdvance("-123.456(78)")
+
+        tab._column_chips["bounds"].setChecked(True)
+        app.processEvents()
+        assert table.horizontalScrollBar().maximum() == 0
+        assert table.columnWidth(table.COL_VALUE) < resting_value_width
         assert tab.minimumSizeHint().width() <= char_width(40)
 
         # And still once a fit has run: the χ²ᵣ chip joins the run row, which

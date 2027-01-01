@@ -112,6 +112,8 @@ structural harness.)
 - **`KeyValueGrid`** (`widgets/key_value_grid.py`) — read-only label/value grid.
 - **Chip / result-box builders** (`styles/widgets.py`) — `fit_quality_chip_html`,
   `info/warning/error/success_html`, `make_warning_banner`, `make_*_chip`.
+- **`make_menu_button`** (`styles/widgets.py`) — glyph-only button that opens a
+  menu, such as **+** and **⋯**.
 - **`LoadingOverlay`** (`widgets/loading_overlay.py`) — translucent busy overlay
   over one widget while work is in flight.
 - **`DockHeader`** (`widgets/dock_header.py`) — BENCH dock title bar

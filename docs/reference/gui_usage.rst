@@ -212,6 +212,10 @@ The data browser shows:
 * Temperature (K)
 * Magnetic field (G)
 
+A title too long for its column is shortened in the middle, so that the end,
+which often tells the runs of a scan apart, stays visible. Hover over it to
+read it in full.
+
 Use **Options → Use temperature from log** to switch the fixed temperature
 column from the scalar/header temperature to the average of the sample
 temperature log when a supported log is available. The menu option applies the
@@ -1285,10 +1289,11 @@ Fitting workflow:
 1. **Select a dataset** in the data browser (it will be plotted)
 2. **Adjust parameters** in the table, below the **Parameters** section
    header. Three chips beside the header show or hide a pair of columns
-   each: **Bounds** (**Min**/**Max**, on by default), **Links** (**Link**/
+   each: **Bounds** (**Min**/**Max**), **Links** (**Link**/
    **Tie**, the equality-group selector and the affine-tie editor described
    in :doc:`fitting`) and **Batch** (a read-only role a piped-back batch fit
-   classified this parameter as). Hiding a column never loses what it says —
+   classified this parameter as). All three are off until you turn them on, and
+   each choice is remembered. Hiding a column never loses what it says —
    a linked or tied parameter still paints a small ``⇄2``/``ƒ`` badge in its
    Value cell. The **↗** button beside the chips pops the whole eight-column
    table out into its own window, with **Copy TSV** to copy it to the

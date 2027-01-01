@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fold the log by default to give the plot more height. **Show log** in the status bar opens it, counts unread
   messages and changes when one is a warning or error. Warnings and errors are now marked as such in the log.
+- Show fit parameter values in full in a narrow **Fit** dock: the **Bounds** columns of the **Single** tab are now off
+  by default. A choice you have already made is kept.
+- Give the y parameters in **Parameters** a row of their own, so that several fit on one line. **Subplots**,
+  **Overlay**, **Table** and **⋯** are together on the row below.
+- Shorten long run titles in the data browser in the middle, so that the end that tells runs apart stays visible.
 - Export the main plot as a PDF, SVG or PNG figure with the matplotlib script and data that draw it, using
   **Export figure…**. The script runs without Asymmetry, and no GLE installation is needed.
   It comes first in every export menu; the GLE entries remain, and are the ones to use for EPS.
