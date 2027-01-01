@@ -211,6 +211,14 @@ def test_components_are_stacked_as_on_screen(qapp, tmp_path):
     assert columns[:2] == ["x", "fit"] and len(columns) == 4
 
 
+def test_two_axes_share_one_phase_shading(qapp, tmp_path):
+    phase = PhaseDecoration("blue", "blue", 1, "Phase I", "temperature", (3.0, 7.0), None, None)
+    panel = trend_panel(["A_1", "Lambda"], phase=phase)
+    panel._overlay_button.setChecked(True)
+    _, _, figure = export(panel, tmp_path)
+    assert [len(ax.patches) for ax in figure.axes] == [1, 0]
+
+
 @pytest.mark.parametrize("log_x", [False, True])
 def test_phase_shading_follows_the_screen(qapp, tmp_path, log_x):
     phase = PhaseDecoration(
@@ -225,6 +233,76 @@ def test_phase_shading_follows_the_screen(qapp, tmp_path, log_x):
     edges = [(round(span.x0, 6), round(span.x1, 6)) for span in spans]
     assert edges == ([] if log_x else [(3.0, 7.0), (6.5, 7.5)])
     assert list(points(ax)) == [to_hex("blue")]
+
+
+@pytest.mark.parametrize("log_x", [False, True])
+def test_logarithmic_axes_leave_out_values_they_cannot_show(qapp, tmp_path, log_x):
+    panel = trend_panel(["A_1", "Lambda"])
+    panel._rows[0].values["Lambda"], panel._rows[0].errors["Lambda"] = -0.1, 0.5
+    panel._rows[1].temperature = 0.0
+    panel._log_y_params.add("Lambda")
+    panel._log_x_check.setChecked(log_x)
+    panel._refresh_plot()
+    _, folder, figure = export(panel, tmp_path)
+    kept = slice(2, None) if log_x else slice(None)
+    linear, log = (points(ax)[to_hex("black")] for ax in figure.axes)
+    np.testing.assert_allclose(
+        np.sort(linear[:, 1])[::-1], VALUES["A_1"][[0, 2, 3, 4] if log_x else kept]
+    )
+    assert len(log) == (3 if log_x else 4) and (log[:, 1] > 0).all()
+    bars = figure.axes[1].containers[0][2][0].get_segments()
+    assert len(bars) == len(log)
+    assert " -0.1 " in (folder / "trend.dat").read_text()  # the table keeps the value
+
+
+@pytest.mark.parametrize("name", ["Cost ($)", "Cost ($) at 3 m²", "100% \\alpha_"])
+def test_column_names_are_drawn_as_on_screen(qapp, tmp_path, name):
+    panel = trend_panel(["Lambda"])
+    for row in panel._rows:
+        row.custom_values["cost"] = str(row.temperature)
+    panel.set_custom_x_fields([(name, "custom:cost")])
+    panel._x_combo.setCurrentIndex(panel._x_combo.findData("custom:cost"))
+    _, _, figure = export(panel, tmp_path)
+    figure.canvas.draw()
+    assert figure.axes[0].get_xlabel() == axes_for(panel, "Lambda").get_xlabel() == name
+
+
+def test_nearly_equal_values_stay_apart(qapp, tmp_path):
+    panel = trend_panel(["Lambda"])
+    values = 1000 + 1e-7 * np.arange(1, 6)
+    for row, value in zip(panel._rows, values, strict=True):
+        row.values["Lambda"] = value
+    _, _, figure = export(panel, tmp_path)
+    (drawn,) = points(figure.axes[0]).values()
+    np.testing.assert_allclose(drawn[:, 1] - 1000, values - 1000, rtol=1e-4)
+
+
+def test_several_series_share_one_axis(qapp, tmp_path):
+    rows = {
+        name: [
+            {
+                "run_number": start + index,
+                "field": 100.0,
+                "temperature": temperature,
+                "values": {key: VALUES[key][index] for key in ("A_1", "Lambda")},
+                "errors": {"A_1": 0.1, "Lambda": 0.01},
+            }
+            for index, temperature in enumerate(TEMPERATURE)
+        ]
+        for name, start in (("one", 1), ("two", 11))
+    }
+    panel = FitParametersPanel()
+    panel.load_representation_series([(key, key.title(), value) for key, value in rows.items()])
+    panel.select_series(["one", "two"])
+    select_params(panel, ["A_1", "Lambda"])
+    panel._overlay_button.setChecked(True)
+    panel._log_y_params.add("Lambda")
+    panel._refresh_plot()
+    assert len(panel._figure.axes) == 1
+    _, _, figure = export(panel, tmp_path)
+    (ax,) = figure.axes
+    assert ax.get_ylabel() == panel._figure.axes[0].get_ylabel()
+    assert ax.get_yscale() == panel._figure.axes[0].get_yscale() == "log"
 
 
 def test_logarithmic_parameters_keep_their_scale(qapp, tmp_path):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -49,17 +49,21 @@ class TrendFigure(TrendSnapshot):
 
     def _figure(self, folder: Path) -> Figure:
         names = self.plotted_params
+        # Several series overlaid on screen share one y axis.
+        twin = self.plot_mode == "Overlay" and len(names) == 2 and not self.overlaid
+        together = self.plot_mode == "Overlay" and not twin
         curves = self._curves(folder, names)
-        points = self._points(folder, names)
+        points = self._points(folder, [names] if together else [(name,) for name in names])
         if self.plot_mode == "Subplots":
             panels = [
                 self._axes([name], points, curves, tags={name}, last=name == names[-1])
                 for name in names
             ]
-        elif len(names) == 2:
+        elif twin:
             left, right = names
-            twin = self._axes([right], points, curves, tags={right})
-            panels = [replace(self._axes([left], points, curves, tags={"main", left}), right=twin)]
+            second = replace(self, phase=None)._axes([right], points, curves, tags={right})
+            first = self._axes([left], points, curves, tags={"main", left})
+            panels = [replace(first, right=second)]
         else:
             panels = [self._axes(names, points, curves, tags={"main"})]
         height = 3.0 * len(panels) if len(panels) > 1 else 4.2
@@ -74,19 +78,25 @@ class TrendFigure(TrendSnapshot):
             for note in self._plot_annotations
             if note["axis_tag"] in tags and note["text"].strip()
         ]
-        log_y = not self.show_components and any(name in self.log_y for name in names)
         return Axes(
             tuple(artists),
             ylim=(0.0, None) if self.show_components else None,
             xlabel=MathText(self.x_label) if last else "",
             ylabel=MathText(self.y_labels[names[0]] if len(names) == 1 else "Parameter value"),
             xscale="log" if self.log_x else "linear",
-            yscale="log" if log_y else "linear",
+            yscale="log" if self._is_log_y(names) else "linear",
             legend=any(getattr(artist, "label", None) is not None for artist in artists),
         )
 
-    def _points(self, folder: Path, names) -> dict[str, Points]:
-        """Write the table once and return the points of each parameter in it."""
+    def _is_log_y(self, names) -> bool:
+        return not self.show_components and any(name in self.log_y for name in names)
+
+    def _points(self, folder: Path, axes: list[Sequence[str]]) -> dict[str, Points]:
+        """Write the table once and return the points of each parameter on the *axes*.
+
+        A value without a place on a logarithmic axis stays in the table and is not drawn.
+        """
+        names = [name for group in axes for name in group]
         rows = sorted(self._rows, key=lambda row: self._x_value(row, self.x_key))
         extra = {}
         x_name = _x_param_name(self.x_key)
@@ -96,11 +106,23 @@ class TrendFigure(TrendSnapshot):
             _, errors = self._apply_x_transform(values, errors)
             if _has_errors(errors):
                 extra["x_error"] = errors
+        x_values = np.array([self._x_value(row, self.x_key) for row in rows], dtype=float)
+        x_values, _ = self._apply_x_transform(x_values, None)
+        for name in names:
+            group = next(group for group in axes if name in group)
+            placed = np.ones(len(rows), dtype=bool)
+            if self.log_x:
+                placed &= ~(x_values <= 0)
+            if self._is_log_y(group):
+                placed &= ~(self._series_y_arrays(rows, name)[0] <= 0)
+            if not placed.all():
+                extra[f"drawn_{name}"] = np.where(placed, 1.0, np.nan)
         excluded = np.array([not row.include_in_trend for row in rows])
         if excluded.any():
             extra["excluded"] = excluded
         file = f"{folder.stem}.dat"
         columns = self._write_gle_data_file(folder / file, extra_columns=extra)
+        added = dict(zip(extra, columns[len(columns) - len(extra) :], strict=True))
         points = {}
         for index, name in enumerate(names):
             value, error = self._gle_effective_columns_for_param(name)
@@ -110,10 +132,11 @@ class TrendFigure(TrendSnapshot):
                 columns[self._gle_effective_x_column(self.x_key) - 1],
                 columns[value - 1],
                 columns[error - 1] if _has_errors(self._series_y_arrays(rows, name)[1]) else None,
-                columns[len(columns) - len(extra)] if "x_error" in extra else None,
+                added.get("x_error"),
                 color=(self.phase_color or "black") if single else series_color(index),
                 size=5.0,
-                gray=columns[-1] if "excluded" in extra else None,
+                gray=added.get("excluded"),
+                needs=added.get(f"drawn_{name}"),
                 label=None if single else MathText(self.legend_labels[name]),
             )
         return points

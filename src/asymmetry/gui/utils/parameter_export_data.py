@@ -699,6 +699,7 @@ class ParameterExportData:
                 else f" columns: {' '.join(names)}",
             )
 
+            digits = 8 if extra_columns is None else 15
             for i, row in enumerate(rows):
                 self.check_cancelled()
                 values: list[float] = [
@@ -723,7 +724,7 @@ class ParameterExportData:
                     vals, errs = y_transformed[name]
                     values.extend([float(vals[i]), float(errs[i])])
                 values.extend(float(column[i]) for column in extra.values())
-                f.write(" ".join(f"{v:>16.8g}" for v in values) + "\n")
+                f.write(" ".join(f"{v:>16.{digits}g}" for v in values) + "\n")
         return names
 
     def _gle_x_column(self, x_key: str) -> int:

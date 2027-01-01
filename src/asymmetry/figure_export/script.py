@@ -145,14 +145,15 @@ _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-
 def _text(value: str) -> str:
     """Return *value* so that matplotlib draws its characters, on one line.
 
-    An escaped ``$`` is literal in every matplotlib text. Fallback fonts do not reach text that
-    holds maths, and its own font lacks a superscript minus, so its exponents become maths too.
+    An escaped ``$`` is literal in every matplotlib text, and an odd number of them leaves no
+    maths. Fallback fonts do not reach text that holds maths, and its own font lacks a
+    superscript minus, so its exponents become maths too.
     """
     line = "".join(character if character.isprintable() else " " for character in value)
     if not isinstance(value, MathText):
         return line.replace("$", r"\$")
     parts = re.split(r"(?<!\\)\$", line)
-    if len(parts) > 1:
+    if len(parts) > 1 and len(parts) % 2:
         parts[::2] = [
             re.sub("[⁰¹²³⁴-⁹⁺⁻]+", lambda m: f"$^{{{m[0].translate(_SUPERSCRIPTS)}}}$", plain)
             for plain in parts[::2]

@@ -76,6 +76,12 @@ def drawn(figure, tmp_path, write=one_table):
     return run_figure_script(script_text(figure, ".png"), tmp_path)
 
 
+@pytest.mark.parametrize("text", ["2 m² for $5", r"$T$ at 2 m² for \\$5", "10 m²"])
+def test_exponents_become_maths_only_beside_maths(text):
+    script = script_text(Figure((Axes((), title=MathText(text)),)), ".pdf")
+    assert ("m$^{2}$" in script) is (text.startswith("$T$"))
+
+
 def test_every_parameter_label_has_its_characters(tmp_path, caplog):
     labels = {get_param_info(name).latex_label() for name in PARAM_INFO_REGISTRY}
     labels |= {"$\\lambda$ (µs⁻¹)", r"costs \$5 ($T$, K⁻²)"}

@@ -374,7 +374,8 @@ when others are overlaid.
 
 Runs excluded from the trend are drawn in grey, and the ``excluded`` column of the
 table marks them. Warning diamonds are not drawn; the table's ``Quality flags``
-comments name those runs. With ``Show components``, each ``.fit`` file also has a
+comments name those runs. A value of zero or less has no place on a logarithmic axis: the
+table keeps it, and a ``drawn_…`` column marks it ``nan`` so that it is not drawn. With ``Show components``, each ``.fit`` file also has a
 column for every component.
 
 .. image:: /_generated/screenshots/trend_figure_preview.png
