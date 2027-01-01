@@ -1490,11 +1490,11 @@ on the run's fits:
   when nothing has changed ("New fit: the next Fit is saved beside this run's
   other fits.") — the way to keep a second minimum of the same function
   found from different starting values.
-* **Rename…** names the open fit; clearing the name restores the default.
-* **Delete…** asks first ("Removes this saved fit from the run. The run's
+* **⋯ → Rename…** names the open fit; clearing the name restores the default.
+* **⋯ → Delete…** asks first ("Removes this saved fit from the run. The run's
   other fits and every series are kept.") and then opens the newest
   remaining fit.
-* **Compare…** opens the comparison window described below. It needs two
+* **⋯ → Compare…** opens the comparison window described below. It needs two
   fits on the run.
 
 On the plot, the open fit is the run's single fit as before. Each other saved
@@ -1608,8 +1608,9 @@ change something, or ``Draft``). Clicking the selector opens a menu of every
 series on the active representation, sectioned by owning data group, plus
 **New series from browser selection**; **New series ▾** offers the same
 **From browser selection**, a **From data group…** submenu, and **Copy of
-current** (an untouched duplicate of what is open); **Duplicate**,
-**Rename…** and **Delete…** act on the open series itself. Selecting a
+current** (an untouched duplicate of what is open). **Duplicate**,
+**Rename…** and **Delete…**, in the **⋯** menu beside it, act on the open
+series itself. Selecting a
 different run or group in the Data Browser never rewrites an open series —
 it raises a hint instead: "You selected runs *<range>*, but this tab is
 editing *<series>*. The series keeps its members until you say otherwise.",
@@ -1667,10 +1668,9 @@ was fitted on.
 
    Batch/global fitting follows the same rule: current grouped/bunched
    dataset settings are applied to each selected dataset before fitting.
-   Once a run completes, the footer's outcome chip reads the count of runs
-   that converged cleanly beside the count that failed or converged with a
-   warning — for example ``3 ✓ 1 ⚠`` — with the full sentence on its
-   tooltip.
+   Once a run completes, the footer's outcome chip counts the runs that
+   converged cleanly (✓), converged with a warning (⚠) and failed (✗) — for
+   example ``3 ✓ 1 ⚠ 2 ✗`` — with the full sentence on its tooltip.
 
 After a batch or global fit completes:
 
@@ -1686,8 +1686,11 @@ After a batch or global fit completes:
   while the run has none, so an empty plot row is no wider than before.
 * The Results card carries a **Batch ✓**/**Batch ⚠** tag, an "*N* of *M*
   converged" headline, and one verdict chip per run (for example
-  ``3001 ✓ 0.98``, coloured by that run's own fit quality). Flagged runs
-  still count as converged. Hover over a failed run's chip for its reason,
+  ``3001 ✓ 0.98``, coloured by that run's own fit quality). Failed runs (✗)
+  come first, then flagged runs (⚠), then the rest; this order does not affect
+  how the series is fitted. Flagged runs still count as converged. A series of
+  more than 12 runs shows the first 12 chips, and **Show all** *N* opens the
+  rest. Hover over a failed run's chip for its reason,
   or click a converged run's chip to open its fitted-parameter window.
 * The card keeps this outcome beside **Saved as a new series:**
   after a first recording, or **Re-ran** *<name>* **— results replaced.**
@@ -1748,20 +1751,22 @@ Fitting a group directly
 
 .. image:: /_generated/screenshots/batch_tab_group_binding.png
    :alt: Batch tab bound to a data group, showing the Series section reading
-      Draft and one member unticked in the Batch members list
+      Draft and one member excluded on the Batch members line
    :width: 100%
 
 *The Batch tab bound to the "T scan — EuO" group via* **Fit this group…***,*
 *before its first run: the* **Series** *section reads* **Draft** *(no*
-*series recorded yet), and the* **Batch members** *checklist has the 69 K*
-*run unticked — excluded from this analysis without leaving the group.*
+*series recorded yet), and the* **Batch members** *line counts the 69 K run*
+*as excluded from this analysis. It stays in the group.*
 
 Choosing **Fit this group…** from a data group's context menu (rather than
-just selecting its runs) binds the Batch tab to that group: a **Fitting
-group: <name>** banner appears above a new **Batch members** section listing
-every member run with a checkbox (three at a time, scrolling for a longer
-batch). Untick a run to exclude it from *this* analysis without removing it
-from the group — the exclusion is recorded on the fit series, not the group,
+just selecting its runs) binds the Batch tab to that group, whose name appears
+beside the **Batch members** heading. The line below counts the runs that are
+included, excluded and unavailable, for example ``3 included, 1 excluded``.
+**Choose…** opens the **Choose batch members** window with a checkbox for each
+run; a run that cannot be fitted is greyed out with its reason. Untick a run to
+exclude it from *this* analysis without removing it from the group. **OK**
+applies the choice, and **Cancel** changes nothing. The exclusion is recorded on the fit series, not the group,
 so the same group can still be fit a second time with a different model over
 its full membership. When the group already owns a series, the draft is
 seeded from its newest one's recipe, so the natural next run is either an

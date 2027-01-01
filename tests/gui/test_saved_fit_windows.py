@@ -102,7 +102,7 @@ def test_saved_fits_menu_restores_exact_window_for_refit(saved_window_project, m
     assert_refit()
     _choose_fit(tab, monkeypatch, checked=True)
     assert_refit()
-    tab._compare_fits_btn.click()
+    tab._compare_fits_action.trigger()
     compare = window._saved_fit_compare_window
     assert compare.panel.a_key() == original.fit_id
     compare.panel._continue.click()

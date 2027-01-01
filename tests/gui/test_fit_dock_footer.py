@@ -294,7 +294,7 @@ def test_spare_height_collects_below_the_batch_results(settings) -> None:
         tab.resize(500, 1600)
         tab.show()
         QTest.qWait(1)
-        assert tab._members_group.height() == tab._members_group.sizeHint().height()
+        assert tab._members_section.height() == tab._members_section.sizeHint().height()
     finally:
         tab.close()
         tab.deleteLater()

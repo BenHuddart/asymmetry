@@ -64,7 +64,7 @@ A residual is the measured asymmetry minus the fitted value. Compare the
 points with the curve around the dip and along the recovery. The vertical gap
 is positive for a point above the curve and negative below it. Look for
 stretches of points on the same side of the curve and compare the gaps with
-the error bars. If you have two saved fits for the run, **Compare…** in
+the error bars. If you have two saved fits for the run, **⋯ → Compare…** in
 **Saved fits** plots their :ref:`normalised residuals <saved-single-fits>`.
 See :doc:`/reference/assessing_a_fit` for more ways to assess a result.
 

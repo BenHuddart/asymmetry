@@ -97,7 +97,7 @@ class SingleFitSavedFitsScenario(Scenario):
         assert single_tab.fit_window() == short_fit.fit_range
         assert single_tab._saved_fit_hint.isHidden()
 
-        single_tab._compare_fits_btn.click()
+        single_tab._compare_fits_action.trigger()
         compare = window._saved_fit_compare_window
         compare.panel.set_a(full_fit.fit_id)
         compare.panel.set_b(gaussian_fit.fit_id)

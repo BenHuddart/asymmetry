@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by default. A choice you have already made is kept.
 - Keep **Fit**, **Run series**, **Run grouped fit** and **Build Scan** in view at the bottom of the **Fit** dock while
   its page scrolls, with **Stop**, a progress bar and a short verdict beside them.
+- Shorten the **Fit** dock pages. **Rename…**, **Delete…**, **Duplicate** and **Compare…** are now in a **⋯** menu, and
+  **Batch members** is one line with a **Choose…** button that opens the list of runs.
+- List failed and flagged runs first in batch results, mark failed runs **✗** instead of **⚠**, and fold series of more
+  than 12 runs.
 - Give the y parameters in **Parameters** a row of their own, so that several fit on one line. **Subplots**,
   **Overlay**, **Table** and **⋯** are together on the row below.
 - Shorten long run titles in the data browser in the middle, so that the end that tells runs apart stays visible.

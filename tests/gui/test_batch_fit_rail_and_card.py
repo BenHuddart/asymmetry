@@ -16,8 +16,8 @@ pytestmark = [pytest.mark.gui, pytest.mark.styled]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QSettings  # noqa: E402
-from PySide6.QtWidgets import QPushButton  # noqa: E402
+from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtWidgets import QDialog, QPushButton  # noqa: E402
 
 from asymmetry.core.data.dataset import MuonDataset  # noqa: E402
 from asymmetry.core.fitting.engine import FitResult  # noqa: E402
@@ -28,12 +28,12 @@ from asymmetry.core.fitting.parameters import Parameter, ParameterSet  # noqa: E
 from asymmetry.gui.panels.fit.global_tab import (  # noqa: E402
     _COL_MAX,
     _COL_MIN,
-    _MEMBERS_LIST_MAX_ROWS,
     COLUMN_GROUPS_SETTINGS_KEY,
     GlobalFitTab,
 )
 from asymmetry.gui.panels.fit.tab_base import VALUE_COL_CHARS  # noqa: E402
-from asymmetry.gui.styles.metrics import char_width, row_height  # noqa: E402
+from asymmetry.gui.styles.metrics import char_width  # noqa: E402
+from asymmetry.gui.widgets.batch_members import MemberChooser  # noqa: E402
 from asymmetry.gui.windows.fit_results_window import FitResultsWindow  # noqa: E402
 
 #: The inspector dock the Fit tabs are designed against, in characters (~320 px).
@@ -207,11 +207,12 @@ def test_a_converged_batch_renders_one_chip_per_member(qapp, settings) -> None:
         assert card.tag_text() == "Batch ⚠"
         assert "2 of 3 converged" in card.content_html()
         chips = [button.text() for button in card._members.findChildren(QPushButton)]
+        assert chips[0].startswith("3003")
         assert any(text.startswith("3001 ✓") for text in chips)
-        assert any(text.startswith("3003 ⚠") for text in chips)
+        assert any(text.startswith("3003 ✗") for text in chips)
         assert tab._outcome_chip.isVisibleTo(tab)
         # Counts only on the chip; the sentence they stand for is on the tooltip.
-        assert tab._outcome_chip.text() == "2 ✓ 1 ⚠"
+        assert tab._outcome_chip.text() == "2 ✓ 1 ✗"
         assert tab._outcome_chip.toolTip() == "3 runs: 2 converged without flags, 1 failed"
     finally:
         tab.close()
@@ -233,7 +234,7 @@ def test_a_flagged_but_converged_member_still_counts_as_converged(qapp, settings
 
         assert "2 of 2 converged" in card.content_html()
         chips = [button.text() for button in card._members.findChildren(QPushButton)]
-        assert [text.split()[1] for text in chips] == ["✓", "⚠"]
+        assert [text.split()[1] for text in chips] == ["⚠", "✓"]
         assert card.tag_text() == "Batch ⚠"
         assert tab._outcome_chip.text() == "1 ✓ 1 ⚠"
         assert tab._outcome_chip.toolTip() == "2 runs: 1 converged without flags, 1 flagged"
@@ -296,38 +297,91 @@ def test_send_to_batch_tags_the_card_with_the_source_run(qapp, settings) -> None
         tab.deleteLater()
 
 
-# ── the members list ────────────────────────────────────────────────────────
+# ── the members ─────────────────────────────────────────────────────────────
 
 
-def test_the_members_list_is_as_tall_as_its_runs(qapp, settings) -> None:
-    """Two runs, two rows — not a QListWidget's square default box."""
+def _answer(monkeypatch, code, *ticks) -> None:
+    """Have the chooser opened by **Choose…** untick *ticks* and close with *code*."""
+
+    def _exec(chooser):
+        for run in ticks:
+            chooser._items[run].setCheckState(Qt.CheckState.Unchecked)
+        return code
+
+    monkeypatch.setattr(MemberChooser, "exec", _exec)
+
+
+def test_choose_leaves_out_the_unticked_runs_on_ok_only(qapp, settings, monkeypatch) -> None:
     tab = GlobalFitTab(member_kind="runs", settings=settings)
     try:
-        tab.set_datasets([_dataset(3001 + i) for i in range(2)])
-        members = tab._members_list
+        tab.set_datasets(
+            [_dataset(3001 + i) for i in range(3)], {3009: "No complete bins at Bunch 32."}
+        )
+        section = tab._members_section
+        changes = []
+        tab.members_changed.connect(lambda: changes.append(True))
+        assert section.summary.text() == "3 included, 1 unavailable"
+        assert "3009: No complete bins at Bunch 32." in section.summary.toolTip()
+        assert tab.member_chooser().row_texts()[-1] == "3009: No complete bins at Bunch 32."
 
-        assert members.count() == 2
-        assert members.height() == 2 * row_height() + 2 * members.frameWidth()
-        assert members.verticalScrollBar().maximum() == 0
+        _answer(monkeypatch, QDialog.DialogCode.Rejected, 3002)
+        section.choose_button.click()
+        assert [ds.run_number for ds in tab.batch_datasets()] == [3001, 3002, 3003]
+        _answer(monkeypatch, QDialog.DialogCode.Accepted)
+        section.choose_button.click()
+        assert not changes
+
+        _answer(monkeypatch, QDialog.DialogCode.Accepted, 3002)
+        section.choose_button.click()
+        assert [ds.run_number for ds in tab.batch_datasets()] == [3001, 3003]
+        assert section.summary.text() == "2 included, 1 excluded, 1 unavailable"
+        assert changes == [True]
     finally:
         tab.close()
         tab.deleteLater()
 
 
-def test_a_long_batch_caps_the_members_list_and_scrolls(qapp, settings) -> None:
-    """Past three runs the list stops growing and scrolls inside itself."""
+def test_a_bound_group_is_named_as_plain_text(qapp, settings) -> None:
     tab = GlobalFitTab(member_kind="runs", settings=settings)
     try:
-        tab.resize(char_width(_DOCK_CHARS), 1200)
-        tab.show()
-        tab.set_datasets([_dataset(3001 + i) for i in range(4)])
-        qapp.processEvents()
-        members = tab._members_list
+        tab.set_datasets([_dataset(3001), _dataset(3002)])
+        tab.set_bound_group("g1", "T < 5 K")
+        section = tab._members_section
+        assert section._suffix_label.text() == "T &lt; 5 K"
+        assert section.toolTip() == "<span>Fitting group: T &lt; 5 K</span>"
+        tab.clear_bound_group()
+        assert section._suffix_label.isHidden() and not section.toolTip()
+    finally:
+        tab.close()
+        tab.deleteLater()
 
-        assert _MEMBERS_LIST_MAX_ROWS == 3
-        assert members.count() == 4
-        assert members.height() == _MEMBERS_LIST_MAX_ROWS * row_height() + 2 * members.frameWidth()
-        assert members.verticalScrollBar().maximum() > 0
+
+def test_a_long_series_leads_with_its_problems_and_folds_the_rest(qapp, settings) -> None:
+    tab = GlobalFitTab(member_kind="runs", settings=settings)
+    try:
+        results = {3001 + i: _result(1.0) for i in range(50)}
+        results[3040] = _result(1.0, success=False)
+        results[3030] = _result(1.0, error=2.5)
+        tab._render_fit_summary(results, tag_prefix="Batch", detail_html="")
+        card = tab._results_card
+        layout = card._members_layout
+        chips = [layout.itemAt(i).widget() for i in range(layout.count())]
+
+        assert [chip.text().split()[:2] for chip in chips[:3]] == [
+            ["3040", "✗"],
+            ["3030", "⚠"],
+            ["3001", "✓"],
+        ]
+        assert tab._outcome_chip.text() == "48 ✓ 1 ⚠ 1 ✗"
+        assert list(tab._member_results) == list(results)
+        assert sum(not chip.isHidden() for chip in chips) == 12
+        fold = card._show_all_members
+        assert fold.text() == "Show all 50"
+        fold.click()
+        assert not any(chip.isHidden() for chip in chips) and fold.text() == "Show fewer"
+
+        tab._render_fit_summary({3001: _result(1.0)}, tag_prefix="Batch", detail_html="")
+        assert fold.isHidden()
     finally:
         tab.close()
         tab.deleteLater()

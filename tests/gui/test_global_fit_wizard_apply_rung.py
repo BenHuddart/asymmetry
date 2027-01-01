@@ -103,12 +103,7 @@ def test_exempt_runs_are_left_out_of_the_coupled_series(qapp, hopping) -> None:
     # Unticked members, not a third role: the pool keeps them, the fit does not.
     assert [int(dataset.run_number) for dataset in tab._member_pool] == list(_RUNS)
     assert [int(dataset.run_number) for dataset in tab.batch_datasets()] == list(_COUPLED)
-    unticked = [
-        tab._members_list.item(row).data(Qt.ItemDataRole.UserRole)
-        for row in range(tab._members_list.count())
-        if tab._members_list.item(row).checkState() == Qt.CheckState.Unchecked
-    ]
-    assert unticked == list(_EXEMPT)
+    assert tab.member_chooser().excluded() == set(_EXEMPT)
     assert sorted(emitted["results"]) == list(_COUPLED)
     assert set(_table_roles(tab).values()) <= {"Global", "Local", "Fixed", "File"}
     assert _table_roles(tab) == {
