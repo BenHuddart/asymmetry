@@ -18,7 +18,7 @@ from asymmetry.gui.utils.gle_export import (
     extract_gle_data_dependencies,
 )
 from asymmetry.gui.utils.gle_figure import gle_figure, gle_subplots, save_gle_figure
-from asymmetry.gui.utils.global_export_data import GlobalExportData
+from asymmetry.gui.utils.global_export_data import GLE_AXIS_LABELS, GlobalExportData
 
 
 @dataclass(frozen=True)
@@ -115,7 +115,8 @@ class GlobalGleSnapshot(GlobalExportData):
         )
         file_map = self._write_fit_subplot_files(gle_path)
 
-        x_label = self._x_label_gle()
+        x_label = self._scan_axis_label()
+        x_label = GLE_AXIS_LABELS.get(x_label, x_label)
         y_label = self._parameter_label_gle(self._parameter_name, model_param=False)
         for idx, group in enumerate(self._groups):
             ax = subplot_axes[idx]
@@ -292,7 +293,7 @@ class GlobalGleSnapshot(GlobalExportData):
             order = np.argsort(x_arr)
             traces.append((pname, x_arr[order], y_arr[order], e_arr[order]))
 
-        all_traces = list(traces)
+        names = [name for name, *_ in traces]
         selected_names = self.selected_local
         if selected_names:
             traces = [t for t in traces if t[0] in selected_names]
@@ -302,10 +303,11 @@ class GlobalGleSnapshot(GlobalExportData):
             ax.set_title("No local parameters selected")
             return fig
 
-        data_path, col_map = self._write_local_parameter_data_file(gle_path, all_traces)
-        fit_file_map = self._write_local_parameter_fit_files(gle_path, all_traces)
+        data_path, col_map = self._write_local_parameter_data_file(gle_path, names)
+        fit_file_map = self._write_local_parameter_fit_files(gle_path, names)
 
-        x_label = self._local_group_axis_label_gle()
+        x_label = self._group_axis_label()
+        x_label = GLE_AXIS_LABELS.get(x_label, x_label)
         plot_mode = self.local_plot_mode
         if plot_mode == "Subplots" and len(traces) > 1:
             num_cols = 1

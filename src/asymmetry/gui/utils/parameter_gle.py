@@ -116,6 +116,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     yaxis="y",
                     include_labels=show_subplot_fit_legend,
                     fit_file_map=fit_file_map,
+                    stem=gle_path.stem,
                     bounds=bounds,
                 )
                 # One subplot per parameter — series identity, so a phase-owned
@@ -173,6 +174,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     yaxis="y",
                     include_labels=show_fit_legend,
                     fit_file_map=fit_file_map,
+                    stem=gle_path.stem,
                     bounds=bounds,
                 )
                 self._add_gle_model_overlay(
@@ -182,6 +184,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     yaxis="y2",
                     include_labels=show_fit_legend,
                     fit_file_map=fit_file_map,
+                    stem=gle_path.stem,
                     bounds=bounds,
                 )
                 ax.errorbar_from_file(
@@ -238,6 +241,7 @@ class ParameterGleSnapshot(ParameterExportData):
                         yaxis="y",
                         include_labels=show_fit_legend,
                         fit_file_map=fit_file_map,
+                        stem=gle_path.stem,
                         bounds=bounds,
                     )
                     override = phase.color if (single_param and phase is not None) else None
@@ -314,6 +318,7 @@ class ParameterGleSnapshot(ParameterExportData):
         include_labels: bool = False,
         fit_file_map: dict[tuple[str, int], Path] | None = None,
         *,
+        stem: str,
         bounds: GleBounds,
     ) -> None:
         fit = self._model_fits.get(param_name)
@@ -340,7 +345,7 @@ class ParameterGleSnapshot(ParameterExportData):
                 if include_labels
                 else None
             )
-            base_name = f"{_safe_data_name(param_name)}_range_{int(range_index)}"
+            range_name = f"{_safe_data_name(param_name)}_range_{int(range_index)}"
 
             if show_components and range_index < len(fit.ranges):
                 fit_range = fit.ranges[range_index]
@@ -365,7 +370,7 @@ class ParameterGleSnapshot(ParameterExportData):
                             color=fill_color,
                             alpha=0.3,
                             yaxis=yaxis,
-                            data_name=f"component_{base_name}_{cname}_fill",
+                            data_name=f"{stem}_component_{range_name}_{cname}_fill",
                         )
                         ax.plot(
                             xs,
@@ -374,7 +379,7 @@ class ParameterGleSnapshot(ParameterExportData):
                             color=fill_color,
                             linewidth=1,
                             yaxis=yaxis,
-                            data_name=f"component_{base_name}_{cname}_edge",
+                            data_name=f"{stem}_component_{range_name}_{cname}_edge",
                         )
                         cumulative = upper
 
@@ -401,7 +406,7 @@ class ParameterGleSnapshot(ParameterExportData):
                     linewidth=1,
                     yaxis=yaxis,
                     label=line_label,
-                    data_name=f"model_{base_name}",
+                    data_name=f"{stem}_model_{range_name}",
                 )
 
     def _add_gle_annotations(self, ax, axis_tag: str) -> None:

@@ -20,11 +20,27 @@ from asymmetry.gui.utils.formatting import (
     resolve_width_context_param_info,
 )
 from asymmetry.gui.utils.gle_export import (
+    dedup_export_token,
     safe_file_token,
 )
 from asymmetry.gui.utils.parameter_export_data import _PARAMETER_FIT_CURVE_SAMPLE_COUNT
+from asymmetry.gui.utils.recipe_export import write_comment
 
 __all__ = ["GlobalExportData", "ParameterGroupData", "resolve_model_param_info"]
+
+#: Acquisition coordinates have italic symbols in GLE; other labels are plain text.
+GLE_AXIS_LABELS = {"B (G)": "{\\it B} (G)", "T (K)": "{\\it T} (K)"}
+
+
+def scan_samples(x_min: float, x_max: float, scan_key: str, count: int) -> np.ndarray:
+    """Sample a fit curve along its scan axis, geometrically over positive fields."""
+    if scan_key == "field" and x_min > 0.0 and x_max > 0.0:
+        return np.geomspace(x_min, x_max, count)
+    return np.linspace(x_min, x_max, count)
+
+
+def _error_or_nan(error: float | None) -> float:
+    return float(error) if error is not None and np.isfinite(error) and error >= 0 else np.nan
 
 
 @dataclass(frozen=True)
@@ -38,6 +54,8 @@ class GlobalExportData:
             raise TaskCancelledError
 
     _groups: Any
+    #: From every fitted group, as in the window, even when only some are exported.
+    _width_contexts: Any
     _result: Any
     _model: Any
     _curve_cache: Any
@@ -52,10 +70,11 @@ class GlobalExportData:
     def _write_local_parameter_fit_files(
         self,
         gle_path: Path,
-        traces: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]],
+        names: list[str],
     ) -> dict[str, Path]:
         fit_files: dict[str, Path] = {}
-        for pname, _x_arr, _y_arr, _e_arr in traces:
+        used: set[str] = set()
+        for pname in names:
             self.check_cancelled()
             fit = self._local_model_fits.get(pname)
             if fit is None or not fit.active or fit.x_key != self._local_group_x_key():
@@ -65,15 +84,14 @@ class GlobalExportData:
             if not curves:
                 continue
 
-            fit_path = gle_path.with_name(
-                f"{gle_path.stem}_local_{self._safe_data_name(pname)}.fit"
-            )
+            token = dedup_export_token(self._safe_data_name(pname), used)
+            fit_path = gle_path.with_name(f"{gle_path.stem}_local_{token}.fit")
             info = resolve_model_param_info(self._model, pname)
             with open(fit_path, "w", encoding="utf-8") as f:
-                f.write("! Local parameter model fit curve\n")
-                f.write(f"! parameter: {info.plain_label()}\n")
-                f.write(f"! x-axis: {self._local_group_axis_label_plain()}\n")
-                f.write("! columns: x y\n")
+                write_comment(f, " Local parameter model fit curve")
+                write_comment(f, f" parameter: {info.plain_label()}")
+                write_comment(f, f" x-axis: {self._group_axis_label()}")
+                write_comment(f, " columns: x y")
                 for cidx, curve in enumerate(curves):
                     self.check_cancelled()
                     if cidx > 0:
@@ -87,108 +105,57 @@ class GlobalExportData:
         return fit_files
 
     def _write_local_parameter_data_file(
-        self,
-        gle_path: Path,
-        traces: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]],
+        self, gle_path: Path, names: list[str]
     ) -> tuple[Path, dict[str, tuple[int, int]]]:
+        """Write one row per group; return each parameter's one-based column pair."""
         data_path = gle_path.with_name(f"{gle_path.stem}_local_parameters.dat")
+        result = self._result
 
-        x_keys: dict[str, float] = {}
-        for _pname, x_arr, _y_arr, _e_arr in traces:
-            self.check_cancelled()
-            for xv in x_arr:
-                self.check_cancelled()
-                x_keys[f"{float(xv):.12g}"] = float(xv)
-        x_values = np.array(sorted(x_keys.values()), dtype=float)
-
+        headers = [self._group_axis_label()]
         col_map: dict[str, tuple[int, int]] = {}
-        columns: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-        for idx, (pname, x_arr, y_arr, e_arr) in enumerate(traces):
-            self.check_cancelled()
-            y_out = np.full_like(x_values, np.nan, dtype=float)
-            e_out = np.full_like(x_values, np.nan, dtype=float)
-            local = {
-                f"{float(x):.12g}": (float(y), float(e))
-                for x, y, e in zip(x_arr, y_arr, e_arr, strict=True)
-            }
-            for i, xv in enumerate(x_values):
-                self.check_cancelled()
-                key = f"{float(xv):.12g}"
-                if key in local:
-                    yv, ev = local[key]
-                    y_out[i] = yv
-                    e_out[i] = ev if np.isfinite(ev) and ev >= 0 else np.nan
-            columns[pname] = (y_out, e_out)
-            y_col = 2 + idx * 2
-            e_col = y_col + 1
-            col_map[pname] = (y_col, e_col)
+        global_values: list[float] = []
 
-        global_cols: list[tuple[str, float, float]] = []
-        if self._result is not None:
-            for p in self._result.global_parameters:
-                self.check_cancelled()
-                err = self._result.global_uncertainties.get(p.name, np.nan)
-                err_val = (
-                    float(err) if err is not None and np.isfinite(err) and err >= 0 else np.nan
-                )
-                global_cols.append((p.name, float(p.value), err_val))
+        def add_columns(name: str) -> tuple[int, int]:
+            info = resolve_model_param_info(self._model, name)
+            unit = f" ({info.unit})" if info.unit else ""
+            headers.extend([f"{name}{unit}", f"err_{name}{unit}"])
+            return len(headers) - 1, len(headers)
 
+        for name in names:
+            col_map[name] = add_columns(name)
+        for parameter in result.global_parameters:
+            add_columns(parameter.name)
+            error = result.global_uncertainties.get(parameter.name)
+            global_values.extend([float(parameter.value), _error_or_nan(error)])
+        headers.append("group")
+
+        groups = sorted(
+            (group for group in self._groups if group.group_id in result.local_parameters),
+            key=lambda group: float(group.group_variable_value),
+        )
         with open(data_path, "w", encoding="utf-8") as f:
-            f.write("! Local parameter trends\n")
+            write_comment(f, " Local parameter trends")
+            for line in self._global_parameter_table_lines(result, model=self._model):
+                write_comment(f, line)
+            write_comment(f)
+            write_comment(f, f" columns: {' '.join(headers)}")
+            write_comment(f, " Column map:")
+            for column, header in enumerate(headers, start=1):
+                write_comment(f, f"   c{column:>2} = {header}")
+            write_comment(f, " Groups:")
+            for number, group in enumerate(groups, start=1):
+                write_comment(f, f"   group {number} = {group.group_name or group.group_id}")
 
-            if self._result is not None:
-                for line in self._global_parameter_table_lines(self._result, model=self._model):
-                    self.check_cancelled()
-                    f.write(line + "\n")
-                f.write("!\n")
-
-            f.write(f"! columns: {self._local_group_axis_label_plain()}")
-            for pname, _x, _y, _e in traces:
+            for number, group in enumerate(groups, start=1):
                 self.check_cancelled()
-                info = resolve_model_param_info(self._model, pname)
-                unit = f" ({info.unit})" if info.unit else ""
-                f.write(f" {pname}{unit} err_{pname}{unit}")
-            for gname, _gval, _gerr in global_cols:
-                self.check_cancelled()
-                info = resolve_model_param_info(self._model, gname)
-                unit = f" ({info.unit})" if info.unit else ""
-                f.write(f" {gname}{unit} err_{gname}{unit}")
-            f.write("\n")
-
-            col_idx = 1
-            f.write("! Column map:\n")
-            f.write(f"!   c{col_idx:>2} = {self._local_group_axis_label_plain()}\n")
-            col_idx += 1
-            for pname, _x, _y, _e in traces:
-                self.check_cancelled()
-                info = resolve_model_param_info(self._model, pname)
-                unit = f" ({info.unit})" if info.unit else ""
-                f.write(f"!   c{col_idx:>2} = {pname}{unit}\n")
-                col_idx += 1
-                f.write(f"!   c{col_idx:>2} = err_{pname}{unit}\n")
-                col_idx += 1
-            for gname, _gval, _gerr in global_cols:
-                self.check_cancelled()
-                info = resolve_model_param_info(self._model, gname)
-                unit = f" ({info.unit})" if info.unit else ""
-                f.write(f"!   c{col_idx:>2} = {gname}{unit}\n")
-                col_idx += 1
-                f.write(f"!   c{col_idx:>2} = err_{gname}{unit}\n")
-                col_idx += 1
-
-            for row_idx, xv in enumerate(x_values):
-                self.check_cancelled()
-                parts = [f"{xv:.10g}"]
-                for pname, _x, _y, _e in traces:
-                    self.check_cancelled()
-                    yv, ev = columns[pname]
-                    parts.append(f"{yv[row_idx]:.10g}")
-                    parts.append(f"{ev[row_idx]:.10g}")
-                for _gname, gval, gerr in global_cols:
-                    self.check_cancelled()
-                    parts.append(f"{gval:.10g}")
-                    parts.append(f"{gerr:.10g}")
-                f.write(" ".join(parts) + "\n")
+                local = result.local_parameters[group.group_id]
+                errors = result.local_uncertainties.get(group.group_id, {})
+                row = [float(group.group_variable_value)]
+                for name in names:
+                    present = name in local
+                    row.append(float(local[name].value) if present else np.nan)
+                    row.append(_error_or_nan(errors.get(name)) if present else np.nan)
+                f.write(" ".join(f"{v:.10g}" for v in (*row, *global_values, number)) + "\n")
 
         return data_path, col_map
 
@@ -196,10 +163,13 @@ class GlobalExportData:
         """Write explicit per-group data and fit files for GLE export."""
         written: dict[str, dict[str, object]] = {}
         header_lines = self._fit_metadata_header_lines()
-        x_axis_label = self._local_group_axis_label_plain()
+        x_axis_label = self._scan_axis_label()
+        used: set[str] = set()
         for group in self._groups:
             self.check_cancelled()
-            token = self._safe_file_token(group.group_name or group.group_id)
+            token = dedup_export_token(
+                self._safe_file_token(group.group_name or group.group_id), used
+            )
             data_path = gle_path.with_name(f"{gle_path.stem}_{token}_data.dat")
             fit_path = gle_path.with_name(f"{gle_path.stem}_{token}_fit.fit")
             group_label = str(group.group_name or group.group_id)
@@ -222,13 +192,13 @@ class GlobalExportData:
             yerr = yerr[order]
 
             with open(data_path, "w", encoding="utf-8") as f:
-                f.write("! Cross-group fit data\n")
-                f.write(f"! group: {group_label}\n")
+                write_comment(f, " Cross-group fit data")
+                write_comment(f, f" group: {group_label}")
                 for line in header_lines:
                     self.check_cancelled()
-                    f.write(line + "\n")
-                f.write(f"! x-axis: {x_axis_label}\n")
-                f.write("! columns: x y yerr\n")
+                    write_comment(f, line)
+                write_comment(f, f" x-axis: {x_axis_label}")
+                write_comment(f, " columns: x y yerr")
                 for xv, yv, ev in zip(x, y, yerr, strict=True):
                     self.check_cancelled()
                     ev_out = ev if np.isfinite(ev) and ev > 0 else np.nan
@@ -239,13 +209,13 @@ class GlobalExportData:
             if sampled is not None:
                 xs, ys = sampled
                 with open(fit_path, "w", encoding="utf-8") as f:
-                    f.write("! Cross-group fit model curve\n")
-                    f.write(f"! group: {group_label}\n")
+                    write_comment(f, " Cross-group fit model curve")
+                    write_comment(f, f" group: {group_label}")
                     for line in header_lines:
                         self.check_cancelled()
-                        f.write(line + "\n")
-                    f.write(f"! x-axis: {x_axis_label}\n")
-                    f.write("! columns: x y\n")
+                        write_comment(f, line)
+                    write_comment(f, f" x-axis: {x_axis_label}")
+                    write_comment(f, " columns: x y")
                     for xv, yv in zip(xs, ys, strict=True):
                         self.check_cancelled()
                         f.write(f"{xv:.10g} {yv:.10g}\n")
@@ -275,58 +245,58 @@ class GlobalExportData:
             except Exception:
                 formula = ""
             if formula:
-                lines.append(f"! model: {formula}")
+                lines.append(f" model: {formula}")
 
         result = self._result
         if result is not None:
             lines.extend(self._global_parameter_table_lines(result, model=self._model))
             if np.isfinite(result.chi_squared):
-                lines.append(f"! chi_squared: {float(result.chi_squared):.8g}")
+                lines.append(f" chi_squared: {float(result.chi_squared):.8g}")
             lines.append(
-                f"! reduced_chi_squared: {format_fit_statistic(result.reduced_chi_squared, '.8g')}"
+                f" reduced_chi_squared: {format_fit_statistic(result.reduced_chi_squared, '.8g')}"
             )
             if result.dof is not None:
-                lines.append(f"! residual_degrees_of_freedom: {result.dof}")
-            lines.append(f"! error_mode: {result.error_mode}")
+                lines.append(f" residual_degrees_of_freedom: {result.dof}")
+            lines.append(f" error_mode: {result.error_mode}")
             if result.column_error_floor_applied is not None:
-                lines.append(f"! column_error_floor_applied: {result.column_error_floor_applied}")
-            lines.append(f"! uses_effective_variance: {result.uses_effective_variance}")
+                lines.append(f" column_error_floor_applied: {result.column_error_floor_applied}")
+            lines.append(f" uses_effective_variance: {result.uses_effective_variance}")
             for group, source in sorted(result.column_error_sources.items()):
-                lines.append(f"! column_error_source[{group}]: {source.value}")
+                lines.append(f" column_error_source[{group}]: {source.value}")
             if result.quality_reason:
-                lines.append(f"! quality_reason: {result.quality_reason}")
+                lines.append(f" quality_reason: {result.quality_reason}")
             if result.n_points:
-                lines.append(f"! n_points: {int(result.n_points)}")
+                lines.append(f" n_points: {int(result.n_points)}")
             if result.per_group_chi_squared:
-                lines.append("! Per-group chi-squared:")
+                lines.append(" Per-group chi-squared:")
                 for gid in sorted(result.per_group_chi_squared):
                     chi = result.per_group_chi_squared[gid]
                     npts = result.per_group_n_points.get(gid)
                     npts_txt = f" (n={int(npts)})" if npts is not None else ""
-                    lines.append(f"!   {gid}: {float(chi):.8g}{npts_txt}")
+                    lines.append(f"   {gid}: {float(chi):.8g}{npts_txt}")
             if result.global_correlations is not None:
                 names, matrix = result.global_correlations
-                lines.append("! Global parameter correlations:")
-                lines.append("!   " + " ".join(str(n) for n in names))
+                lines.append(" Global parameter correlations:")
+                lines.append("   " + " ".join(str(n) for n in names))
                 for i, name in enumerate(names):
                     row = matrix[i] if i < len(matrix) else []
                     row_txt = " ".join(f"{float(v):+.3f}" for v in row)
-                    lines.append(f"!   {name}: {row_txt}")
+                    lines.append(f"   {name}: {row_txt}")
         return lines
 
     @staticmethod
     def _global_parameter_table_lines(result, model=None) -> list[str]:
-        """Return the ``! Global parameter table`` provenance lines for a result.
+        """Return the ``Global parameter table`` provenance lines for a result.
 
         Shared by the fit-subplot and local-parameter exports so the global /
         fixed parameter formatting (units, precision, ``nan`` sentinel, ``[fixed]``
-        flag) stays identical across both. Lines have no trailing newline.
+        flag) stays identical across both. Lines omit the leading ``!``.
         """
         lines: list[str] = []
         if not (len(result.global_parameters) or len(result.fixed_parameters)):
             return lines
-        lines.append("! Global parameter table:")
-        lines.append("!   Parameter                     Value                Uncertainty")
+        lines.append(" Global parameter table:")
+        lines.append("   Parameter                     Value                Uncertainty")
         for p in result.global_parameters:
             info = resolve_model_param_info(model, p.name)
             unit = f" ({info.unit})" if info.unit else ""
@@ -334,11 +304,11 @@ class GlobalExportData:
             err_text = "nan"
             if err is not None and np.isfinite(err):
                 err_text = f"{float(err):.10g}"
-            lines.append(f"!   {p.name}{unit:<24} {float(p.value):>16.10g} {err_text:>24}")
+            lines.append(f"   {p.name}{unit:<24} {float(p.value):>16.10g} {err_text:>24}")
         for p in result.fixed_parameters:
             info = resolve_model_param_info(model, p.name)
             unit = f" ({info.unit})" if info.unit else ""
-            lines.append(f"!   {p.name}{unit} [fixed] = {float(p.value):.10g}")
+            lines.append(f"   {p.name}{unit} [fixed] = {float(p.value):.10g}")
         return lines
 
     def _sample_group_fit_curve(
@@ -373,10 +343,7 @@ class GlobalExportData:
 
         x_min = float(np.nanmin(xx))
         x_max = float(np.nanmax(xx))
-        if self._local_group_x_key() == "field" and x_min > 0.0 and x_max > 0.0:
-            xs = np.geomspace(x_min, x_max, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
-        else:
-            xs = np.linspace(x_min, x_max, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
+        xs = scan_samples(x_min, x_max, self._x_key, _PARAMETER_FIT_CURVE_SAMPLE_COUNT)
         try:
             ys = np.asarray(self._model.function(xs, **kwargs), dtype=float)
         except KeyError:
@@ -445,48 +412,23 @@ class GlobalExportData:
             return "field"
         return "run"
 
-    def _local_group_axis_label_plain(self) -> str:
-        known = {
+    def _group_axis_label(self) -> str:
+        """Name the displayed group variable, which need not be the other coordinate."""
+        return self._group_variable_label_override or {
             "field": "T (K)",
             "temperature": "B (G)",
-            "run": "Group variable",
-        }
-        if self._x_key in known:
-            return known[self._x_key]
-        if self._group_variable_label_override:
-            return self._group_variable_label_override
-        return "Group variable"
+        }.get(self._x_key, "Group variable")
 
-    def _local_group_axis_label_gle(self) -> str:
-        known = {
-            "field": "{\\it T} (K)",
-            "temperature": "{\\it B} (G)",
-            "run": "Group variable",
-        }
-        if self._x_key in known:
-            return known[self._x_key]
-        if self._group_variable_label_override:
-            return self._group_variable_label_override
-        return "Group variable"
-
-    def _x_label_gle(self) -> str:
-        # Known keys keep the {\it B}/{\it T} classics; a custom study label is
-        # rendered as plain text (GLE-safe) since it carries no math markup.
-        known = {
-            "field": "{\\it B} (G)",
-            "temperature": "{\\it T} (K)",
+    def _scan_axis_label(self) -> str:
+        return self._x_label_override or {
+            "field": "B (G)",
+            "temperature": "T (K)",
             "run": "Run Number",
-        }
-        if self._x_key in known:
-            return known[self._x_key]
-        if self._x_label_override:
-            return self._x_label_override
-        return "x"
+        }.get(self._x_key, "x")
 
     def _parameter_label_gle(self, name: str | None, *, model_param: bool = True) -> str:
         if not name:
             return "y"
         if model_param:
             return resolve_model_param_info(self._model, name).gle_label()
-        contexts = [g.width_context for g in self._groups]
-        return resolve_width_context_param_info(name, contexts).gle_label()
+        return resolve_width_context_param_info(name, self._width_contexts).gle_label()

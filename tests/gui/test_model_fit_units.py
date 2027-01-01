@@ -426,8 +426,11 @@ def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports
     assert window._local_y_selector_table.item(0, 0).text() == "ν (MHz)"
     assert window._parameter_label("nu") == r"$\nu$ (MHz)"
     assert window._parameter_label("nu", model_param=False) == r"$\nu$ (µs⁻¹)"
-    assert window._parameter_label_gle("nu") == r"\nu{} (MHz)"
-    assert window._parameter_label_gle("nu", model_param=False) == r"\nu{} ({\rm \mu}s^{-1})"
+    assert window._gle_snapshot()._parameter_label_gle("nu") == r"\nu{} (MHz)"
+    assert (
+        window._gle_snapshot()._parameter_label_gle("nu", model_param=False)
+        == r"\nu{} ({\rm \mu}s^{-1})"
+    )
 
     # Export headers and local-parameter tables also report MHz for Redfield's nu.
     export = window._gle_snapshot()
@@ -435,15 +438,7 @@ def test_global_parameter_fit_window_redfield_preserves_mhz_in_table_and_exports
     assert "nu (MHz)" in header_text
     assert "nu (µs⁻¹)" not in header_text
 
-    traces = [
-        (
-            "nu",
-            np.array([100.0, 200.0]),
-            np.array([10.0, 15.0]),
-            np.array([0.5, 0.6]),
-        )
-    ]
-    data_path, _ = export._write_local_parameter_data_file(tmp_path / "redfield.gle", traces)
+    data_path, _ = export._write_local_parameter_data_file(tmp_path / "redfield.gle", ["nu"])
     data_text = data_path.read_text(encoding="utf-8")
     assert "nu (MHz)" in data_text
     assert "err_nu (MHz)" in data_text
@@ -560,6 +555,12 @@ def test_cross_group_ordinates_use_width_context_units(qapp: QApplication) -> No
     window._x_key = "temperature"
     assert window._parameter_label("nu", model_param=False) == r"$\nu$ (MHz)"
     assert window._gle_snapshot()._parameter_label_gle("nu", model_param=False) == r"\nu{} (MHz)"
+
+    groups[1].width_context = abragam_ctx
+    window._group_visibility = {"g2": False}
+    shown = window._gle_snapshot(window._shown_groups())
+    assert window._parameter_label("nu", model_param=False) == r"$\nu$"
+    assert shown._parameter_label_gle("nu", model_param=False) == r"\nu{}"
     window.close()
 
 

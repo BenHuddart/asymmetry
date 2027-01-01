@@ -145,6 +145,13 @@ def test_trend_component_stack_and_negative_total_extend_observation_range(trend
     assert hi > 0.75  # Nonnegative stack extends above the observations.
 
 
+def test_component_tables_never_replace_the_trend_table(trend, tmp_path):
+    stem = "component_sigma_range_0_constant_edge"
+    script = tmp_path / f"{stem}.gle"
+    replace(trend._gle_snapshot(), show_components=True).build(glp, script, tmp_path)
+    assert "Column map" in script.with_suffix(".dat").read_text(encoding="utf-8")
+
+
 def test_negative_observations_are_visible_below_component_baseline(trend, tmp_path):
     trend._rows[1].values["sigma"] = -0.4
     script = tmp_path / "negative.gle"

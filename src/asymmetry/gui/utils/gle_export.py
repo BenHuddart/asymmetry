@@ -58,17 +58,17 @@ def safe_file_token(value: str, fallback: str = "dataset") -> str:
 def dedup_export_token(base: str, used: set[str] | None) -> str:
     """Return a token unique within *used*, suffixing ``_2``, ``_3`` on clash.
 
-    Guards against two exported series whose labels sanitize to the same
+    Tokens differing only in case clash: Windows and macOS disks fold it. Guards against two exported series whose labels sanitize to the same
     token silently overwriting each other's ``.dat``/``.fit`` files.
     """
     if used is None:
         return base
     token = base
     n = 2
-    while token in used:
+    while token.casefold() in used:
         token = f"{base}_{n}"
         n += 1
-    used.add(token)
+    used.add(token.casefold())
     return token
 
 
@@ -109,13 +109,16 @@ def prune_stale_sidecars(export_dir: Path, gle_path: Path, kept: list[Path]) -> 
     referenced.add(gle_path.name)
     referenced.update(gle_path.with_suffix(f".{fmt}").name for fmt in _KNOWN_COMPILED_SUFFIXES)
 
+    # A case-insensitive disk can hold a referenced file under another spelling.
+    live = [export_dir / name for name in referenced if (export_dir / name).exists()]
+
     removed: list[str] = []
     for entry in export_dir.iterdir():
         if not entry.is_file():
             continue
         if entry.suffix not in _STALE_SIDECAR_SUFFIXES:
             continue
-        if entry.name in referenced:
+        if any(entry.samefile(path) for path in live):
             continue
         try:
             entry.unlink()

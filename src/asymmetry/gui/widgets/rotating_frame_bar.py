@@ -146,13 +146,16 @@ def frame_badge_text(frames: Sequence[RotatingFrame]) -> str:
     return " · ".join(parts)
 
 
-def rotated_ylabel(label: str, frames: Sequence[RotatingFrame]) -> str:
+def rotated_ylabel(label: str, frames: Sequence[RotatingFrame], *, plain: bool = False) -> str:
     """The y label of a rotated projection, naming its relation to B₁ when shared."""
     component = label.removeprefix("P′_")
     axes = {str(frame.b1_axis) for frame in frames}
+    parallel, perpendicular = ("∥ B₁", "⊥ B₁") if plain else (r"\parallel B_1", r"\perp B_1")
     relation = ""
     if len(axes) == 1:
-        relation = r"\parallel B_1" if axes == {component} else r"\perp B_1"
+        relation = parallel if axes == {component} else perpendicular
+    if plain:
+        return f"a_0 {label}(t) {relation} (%)"
     return rf"$a_0 P'_{{{component}}}(t)\ {relation}$ (%)"
 
 
